@@ -1630,3 +1630,28 @@ def test_pairing_manager_rejects_malformed_exchange_arguments():
     assert manager.exchange(None, ORIGIN) is None
     assert manager.exchange(code, "x" * 513) is None
     assert manager.exchange(code, ORIGIN) is not None
+
+
+def test_workspace_reads_share_process_lock_with_patch_transactions(tmp_path, monkeypatch) -> None:
+    _client, registry, _pairing, _code = _build_apply_client(tmp_path)
+    workspace_id = next(iter(registry._grants))
+    journal = registry._journal
+    acquired: list[str] = []
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def observed_lock(root_key: str, *, timeout_seconds: float = 30.0):
+        acquired.append(root_key)
+        yield
+
+    monkeypatch.setattr(journal, "workspace_write_lock", observed_lock)
+    try:
+        assert registry.display_name(workspace_id) == "project"
+        assert registry.list_files(workspace_id)
+        assert registry.read_text(workspace_id, "main.py") == "print('ODEI')"
+        registry.search_text(workspace_id, "ODEI")
+        assert len(acquired) == 4
+        assert set(acquired) == {registry._grants[workspace_id].root_key}
+    finally:
+        registry.close()
