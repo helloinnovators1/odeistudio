@@ -7,6 +7,7 @@ const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require(
 const pty = require("node-pty");
 const { isTrustedAppUrl } = require("./security.cjs");
 const { readWorkspaceTextFile, listWorkspaceFiles } = require("./workspace-files.cjs");
+const { terminateTerminalSessions } = require("./workspace-lifecycle.cjs");
 
 const execFileAsync = promisify(execFile);
 const APP_URL = process.env.ODEI_DESKTOP_URL || "https://zurios.vercel.app/odeistudio?window=ide";
@@ -47,6 +48,7 @@ function requireWorkspace() {
     resolved = fs.realpathSync(selectedWorkspace);
     metadata = fs.statSync(resolved, { bigint: true });
   } catch {
+    terminateTerminalSessions(terminals);
     selectedWorkspace = null;
     selectedWorkspaceIdentity = null;
     throw new Error("The selected workspace is no longer available");
@@ -58,6 +60,7 @@ function requireWorkspace() {
     || metadata.ino !== selectedWorkspaceIdentity.ino
     || metadata.birthtimeNs !== selectedWorkspaceIdentity.birthtimeNs
   ) {
+    terminateTerminalSessions(terminals);
     selectedWorkspace = null;
     selectedWorkspaceIdentity = null;
     throw new Error("The selected workspace identity changed; select it again");
@@ -123,7 +126,7 @@ function publishBrowserState() {
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1440, height: 900, minWidth: 760, minHeight: 560,
-    title: "OIPTECH Core",
+    title: "ODEI Studio",
     backgroundColor: "#f3f4f6",
     autoHideMenuBar: true,
     titleBarStyle: "hidden",
@@ -148,8 +151,7 @@ function createMainWindow() {
     if (!isTrustedAppUrl(target)) event.preventDefault();
   });
   mainWindow.on("closed", () => {
-    for (const terminal of terminals.values()) terminal.kill();
-    terminals.clear();
+    terminateTerminalSessions(terminals);
     if (browserView) { browserView.webContents.close(); browserView = null; }
     mainWindow = null;
   });
@@ -179,6 +181,7 @@ handle("odei:workspace:select", async () => {
   if (!metadata.isDirectory()) {
     throw new Error("The selected workspace is not a directory");
   }
+  terminateTerminalSessions(terminals);
   selectedWorkspace = selectedPath;
   selectedWorkspaceIdentity = {
     dev: metadata.dev, ino: metadata.ino, birthtimeNs: metadata.birthtimeNs,
