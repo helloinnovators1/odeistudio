@@ -1493,3 +1493,35 @@ def test_workspace_handle_refuses_write_access_without_durable_journal(tmp_path)
             registry.register_selected_root(selected, allow_patch_apply=True)
     finally:
         registry.close()
+
+def test_pairing_manager_bounds_live_sessions_without_evicting_valid_bearers() -> None:
+    now = [100.0]
+    manager = PairingManager(
+        token_ttl_seconds=10,
+        max_active_tokens=1,
+        clock=lambda: now[0],
+    )
+    first_code = manager.issue_pairing_code()
+    first_token = manager.exchange(first_code, ORIGIN)
+    assert first_token is not None
+    second_code = manager.issue_pairing_code()
+    assert manager.exchange(second_code, ORIGIN) is None
+    assert manager.is_valid(first_token)
+    now[0] += 11
+    second_token = manager.exchange(second_code, ORIGIN)
+    assert second_token is not None
+    assert manager.is_valid(second_token)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_active_tokens": 0},
+        {"max_active_tokens": True},
+        {"max_failed_attempts": 0},
+        {"failure_window_seconds": True},
+    ],
+)
+def test_pairing_manager_rejects_invalid_resource_bounds(kwargs) -> None:
+    with pytest.raises(ValueError):
+        PairingManager(**kwargs)

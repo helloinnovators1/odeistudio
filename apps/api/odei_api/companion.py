@@ -199,20 +199,39 @@ class PairingManager:
         clock: Callable[[], float] = time.monotonic,
         max_failed_attempts: int = 5,
         failure_window_seconds: int = 60,
+        max_active_tokens: int = 128,
     ) -> None:
-        if pairing_ttl_seconds < 1 or token_ttl_seconds < 1:
-            raise ValueError("Pairing and token TTLs must be positive")
+        if (
+            isinstance(pairing_ttl_seconds, bool) or not isinstance(pairing_ttl_seconds, int)
+            or pairing_ttl_seconds < 1
+            or isinstance(token_ttl_seconds, bool) or not isinstance(token_ttl_seconds, int)
+            or token_ttl_seconds < 1
+            or isinstance(max_active_tokens, bool) or not isinstance(max_active_tokens, int)
+            or not 1 <= max_active_tokens <= 4096
+            or isinstance(max_failed_attempts, bool) or not isinstance(max_failed_attempts, int)
+            or max_failed_attempts < 1
+            or isinstance(failure_window_seconds, bool) or not isinstance(failure_window_seconds, int)
+            or failure_window_seconds < 1
+        ):
+            raise ValueError("Pairing, token and rate-limit bounds must be positive integers")
         self.pairing_ttl_seconds = pairing_ttl_seconds
         self.token_ttl_seconds = token_ttl_seconds
         self._clock = clock
         self._max_failed_attempts = max_failed_attempts
         self._failure_window_seconds = failure_window_seconds
+        self._max_active_tokens = max_active_tokens
         self._pairing_code: str | None = None
         self._pairing_expires_at = 0.0
         self._tokens: dict[str, float] = {}
         self._failed_attempts: dict[str, deque[float]] = {}
 
+    def _prune_expired_tokens(self, now: float) -> None:
+        for digest, expiry in list(self._tokens.items()):
+            if now >= expiry:
+                self._tokens.pop(digest, None)
+
     def issue_pairing_code(self) -> str:
+        self._prune_expired_tokens(self._clock())
         self._pairing_code = secrets.token_urlsafe(18)
         self._pairing_expires_at = self._clock() + self.pairing_ttl_seconds
         self._failed_attempts.clear()
@@ -220,6 +239,7 @@ class PairingManager:
 
     def exchange(self, code: str, origin: str) -> str | None:
         now = self._clock()
+        self._prune_expired_tokens(now)
         attempts = self._failed_attempts.setdefault(origin, deque())
         while attempts and now - attempts[0] >= self._failure_window_seconds:
             attempts.popleft()
@@ -237,6 +257,11 @@ class PairingManager:
             attempts.append(now)
             if now >= self._pairing_expires_at:
                 self._pairing_code = None
+            return None
+
+        if len(self._tokens) >= self._max_active_tokens:
+            # Keep the valid one-time pairing code available for retry after an
+            # existing session expires; never evict a still-valid bearer.
             return None
 
         self._pairing_code = None

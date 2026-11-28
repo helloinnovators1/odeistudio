@@ -229,3 +229,18 @@ def test_capability_digest_rejects_file_directory_path_collisions(paths):
             proposal_version=1,
             files=items,
         )
+
+def test_capability_replay_cache_is_bounded_and_fails_closed() -> None:
+    now = [100]
+    cache = CapabilityReplayCache(clock=lambda: now[0], max_entries=1)
+    assert cache.consume("first", 110)
+    assert not cache.consume("second", 110)
+    assert not cache.consume("first", 110)
+    now[0] = 111
+    assert cache.consume("second", 120)
+
+
+@pytest.mark.parametrize("capacity", [0, -1, True, 1.5, 1_000_001])
+def test_capability_replay_cache_rejects_invalid_capacity(capacity) -> None:
+    with pytest.raises(ValueError):
+        CapabilityReplayCache(max_entries=capacity)

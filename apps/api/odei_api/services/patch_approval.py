@@ -183,8 +183,11 @@ def issue_patch_apply_capability(
 class CapabilityReplayCache:
     """Process-local one-use jti cache; restart invalidates outstanding capabilities."""
 
-    def __init__(self, *, clock=time.time) -> None:
+    def __init__(self, *, clock=time.time, max_entries: int = 10_000) -> None:
+        if isinstance(max_entries, bool) or not isinstance(max_entries, int) or not 1 <= max_entries <= 1_000_000:
+            raise ValueError("Replay-cache capacity must be an integer between 1 and 1000000")
         self._clock = clock
+        self._max_entries = max_entries
         self._lock = threading.Lock()
         self._used: dict[str, int] = {}
 
@@ -196,7 +199,8 @@ class CapabilityReplayCache:
             for key, expiry in list(self._used.items()):
                 if expiry <= now:
                     self._used.pop(key, None)
-            if jti in self._used:
+            if jti in self._used or len(self._used) >= self._max_entries:
+                # Fail closed rather than evicting an unexpired one-use token.
                 return False
             self._used[jti] = expires_at
             return True

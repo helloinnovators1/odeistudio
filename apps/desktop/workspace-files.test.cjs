@@ -173,8 +173,12 @@ test("workspace enumeration ignores symlinks and hard links without following th
 
 test("workspace enumeration enforces bounded traversal", () => {
   withWorkspace((root) => {
-    for (let index = 0; index < 40; index += 1) fs.mkdirSync(path.join(root, "directory-" + index));
-    assert.deepEqual(listWorkspaceFiles(root, identity(root)), []);
+    let nested = root;
+    for (let index = 0; index < 66; index += 1) {
+      nested = path.join(nested, "nested");
+      fs.mkdirSync(nested);
+    }
+    assert.throws(() => listWorkspaceFiles(root, identity(root)), /nesting exceeds the safe limit/);
   });
 });
 
