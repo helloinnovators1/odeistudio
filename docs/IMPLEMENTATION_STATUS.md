@@ -732,6 +732,6 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Workspace display-name, file-list, file-read, text-search, patch-permission and transaction-receipt reads now acquire the same process-shared SQLite workspace lock used by patch application and startup recovery.
 - This prevents an individual read/list/search operation in another companion process from observing the middle of a multi-file patch transaction.
 - Added a focused regression test asserting these read entry points acquire the shared lock.
-- This does **not** make a multi-request preview snapshot atomic: the patch-preview route currently lists files and reads changed files in separate calls, each with its own lock acquisition. A future single-call snapshot operation is still needed to prevent a patch between those calls from producing a mixed preview.
+- The patch-preview route now uses one registry operation to enumerate files and read all requested base contents under a single lock, preventing a patch from interleaving between list and per-file reads. Missing create targets are distinguished from occupied/unreadable paths and existing update targets remain fail-closed.
 - The lock remains local to companion processes sharing the per-user state directory. It is not an API-authoritative project lease and cannot yet be drained by server-side project deletion.
-- The focused test has been added but has not yet been executed in hosted CI; this branch has no PR and no CI run was initiated.
+- A focused regression test now covers the shared-lock read entry points and atomic preview-base snapshot. The updated tests have not yet been executed in hosted CI; this branch has no PR and no CI run was initiated.
