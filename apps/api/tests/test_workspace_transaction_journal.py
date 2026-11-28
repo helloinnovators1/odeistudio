@@ -508,14 +508,14 @@ def test_workspace_write_lock_serializes_independent_companion_instances(tmp_pat
                 first_acquired.set()
                 if not release_first.wait(3):
                     raise AssertionError("test did not release the first workspace lock")
-        except BaseException as exc:
+        except Exception as exc:
             errors.append(exc)
 
     def acquire_second():
         try:
             with second.workspace_write_lock(root_key, timeout_seconds=3):
                 second_acquired.set()
-        except BaseException as exc:
+        except Exception as exc:
             errors.append(exc)
 
     first_thread = threading.Thread(target=hold_first)
@@ -550,14 +550,14 @@ def test_workspace_write_lock_is_bounded_and_serializes_other_roots(tmp_path):
                 acquired.set()
                 if not release.wait(2):
                     raise AssertionError("test did not release first root lock")
-        except BaseException as exc:
+        except Exception as exc:
             errors.append(exc)
 
     def acquire_second_root():
         try:
             with journal.workspace_write_lock("0" * 64, timeout_seconds=2):
                 second_acquired.set()
-        except BaseException as exc:
+        except Exception as exc:
             errors.append(exc)
 
     first = threading.Thread(target=hold_first_root)
@@ -587,6 +587,7 @@ def test_workspace_write_lock_is_bounded_and_serializes_other_roots(tmp_path):
 ])
 def test_workspace_write_lock_rejects_invalid_bounds(tmp_path, root_key, timeout):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
-    with pytest.raises(ValueError, match="identity or timeout"):
-        with journal.workspace_write_lock(root_key, timeout_seconds=timeout):
-            pass
+    with pytest.raises(ValueError, match="identity or timeout"), journal.workspace_write_lock(
+        root_key, timeout_seconds=timeout,
+    ):
+        pass
