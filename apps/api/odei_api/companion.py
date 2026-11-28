@@ -490,7 +490,14 @@ def create_companion_app(
                 raise HTTPException(status_code=409, detail="The selected workspace is read-only")
         except WorkspaceNotFound as exc:
             raise HTTPException(status_code=404, detail="The selected workspace is no longer available") from exc
-        challenge = apply_challenges.issue(workspace_id, session_token)
+        try:
+            challenge = apply_challenges.issue(workspace_id, session_token)
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Apply challenge capacity is temporarily exhausted; retry after expiry",
+                headers={"Retry-After": str(apply_challenges.ttl_seconds)},
+            ) from exc
         return {
             "workspace_id": workspace_id,
             "challenge": challenge,
