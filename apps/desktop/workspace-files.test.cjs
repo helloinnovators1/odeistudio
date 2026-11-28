@@ -75,7 +75,7 @@ test("detects in-place modification during a descriptor read", () => {
       const result = originalRead.apply(this, args);
       if (result > 0 && !mutated) {
         mutated = true;
-        fs.writeFileSync(file, "change");
+        fs.writeFileSync(file, "changed-after-read");
       }
       return result;
     };
