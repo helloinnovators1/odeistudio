@@ -239,6 +239,12 @@ class WorkspaceHandleRegistry:
                         absent_paths.add(requested_path)
                         continue
                     raise
+                except (ValueError, OSError):
+                    # An unindexed directory, special node or unreadable entry
+                    # is not an available create target; the route returns 409.
+                    if actual_path is None:
+                        continue
+                    raise
                 base_files[candidate] = content
             return files, base_files, absent_paths
 
