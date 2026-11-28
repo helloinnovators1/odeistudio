@@ -79,9 +79,10 @@ class DurableWorkspaceJournal:
     ):
         """Hold a per-workspace SQLite OS lock across recovery or a filesystem transaction.
 
-        The lock is shared by companion processes using the same per-user journal
-        directory and is released automatically by the OS if a process exits.
-        It is deliberately local coordination, not a server-authoritative lease.
+        The single lock database is shared by companion processes using the same
+        per-user journal directory. It serializes workspace writes globally for
+        now, avoiding per-project lock-file accumulation; the OS releases it if
+        a process exits. This is local coordination, not a server lease.
         """
         if (
             not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None
@@ -98,7 +99,8 @@ class DurableWorkspaceJournal:
                 raise WorkspaceJournalError("Workspace lock directory is not a safe directory")
             if os.name != "nt":
                 os.chmod(lock_directory, 0o700)
-            lock_path = lock_directory / (root_key + ".sqlite3")
+            # One bounded lock database avoids an unbounded file per workspace identity.
+        lock_path = lock_directory / "workspace-write-lock.sqlite3"
             if lock_path.exists() or lock_path.is_symlink():
                 lock_metadata = os.lstat(lock_path)
                 if not stat.S_ISREG(lock_metadata.st_mode) or stat.S_ISLNK(lock_metadata.st_mode):
@@ -108,6 +110,8 @@ class DurableWorkspaceJournal:
             )
             connection.execute(f"PRAGMA busy_timeout = {int(timeout_seconds * 1000)}")
             connection.execute("PRAGMA synchronous = FULL")
+            if os.name != "nt":
+                os.chmod(lock_path, 0o600)
             try:
                 # A distinct database per root avoids serializing unrelated projects.
                 connection.execute("BEGIN EXCLUSIVE")
