@@ -1651,7 +1651,11 @@ def test_workspace_reads_share_process_lock_with_patch_transactions(tmp_path, mo
         assert registry.list_files(workspace_id)
         assert registry.read_text(workspace_id, "main.py") == "print('ODEI')"
         registry.search_text(workspace_id, "ODEI")
-        assert len(acquired) == 4
+        files, base, absent = registry.read_patch_base(workspace_id, ["main.py", "new.py"])
+        assert [item.path for item in files] == ["main.py"]
+        assert base["main.py"] == "print('ODEI')"
+        assert absent == {"new.py"}
+        assert len(acquired) == 5
         assert set(acquired) == {registry._grants[workspace_id].root_key}
     finally:
         registry.close()
