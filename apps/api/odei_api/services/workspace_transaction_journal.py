@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 import stat
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +72,57 @@ class DurableWorkspaceJournal:
         self.path = Path(path).expanduser()
         self._prepare_parent()
         self._initialize()
+
+    @contextmanager
+    def workspace_write_lock(
+        self, root_key: str, *, timeout_seconds: float = 30.0,
+    ):
+        """Hold a per-workspace SQLite OS lock across recovery or a filesystem transaction.
+
+        The lock is shared by companion processes using the same per-user journal
+        directory and is released automatically by the OS if a process exits.
+        It is deliberately local coordination, not a server-authoritative lease.
+        """
+        if (
+            not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None
+            or isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not 0 < timeout_seconds <= 300
+        ):
+            raise ValueError("Workspace lock identity or timeout is invalid")
+        lock_directory = self.path.parent / "workspace-locks"
+        try:
+            lock_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            directory_metadata = os.lstat(lock_directory)
+            if not stat.S_ISDIR(directory_metadata.st_mode) or stat.S_ISLNK(directory_metadata.st_mode):
+                raise WorkspaceJournalError("Workspace lock directory is not a safe directory")
+            if os.name != "nt":
+                os.chmod(lock_directory, 0o700)
+            lock_path = lock_directory / (root_key + ".sqlite3")
+            if lock_path.exists() or lock_path.is_symlink():
+                lock_metadata = os.lstat(lock_path)
+                if not stat.S_ISREG(lock_metadata.st_mode) or stat.S_ISLNK(lock_metadata.st_mode):
+                    raise WorkspaceJournalError("Workspace lock file is not a regular file")
+            connection = sqlite3.connect(
+                lock_path, timeout=float(timeout_seconds), isolation_level=None,
+            )
+            connection.execute(f"PRAGMA busy_timeout = {int(timeout_seconds * 1000)}")
+            connection.execute("PRAGMA synchronous = FULL")
+            try:
+                # A distinct database per root avoids serializing unrelated projects.
+                connection.execute("BEGIN EXCLUSIVE")
+                yield
+                connection.execute("COMMIT")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
+            finally:
+                connection.close()
+        except sqlite3.OperationalError as exc:
+            raise WorkspaceJournalError("Could not acquire the workspace filesystem write lock") from exc
+        except OSError as exc:
+            raise WorkspaceJournalError("Could not prepare the workspace filesystem write lock") from exc
 
     def _prepare_parent(self) -> None:
         parent = self.path.parent
