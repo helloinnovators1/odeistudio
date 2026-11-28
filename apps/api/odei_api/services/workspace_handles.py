@@ -142,7 +142,8 @@ class WorkspaceHandleRegistry:
                 from odei_api.services.workspace_patch_apply import (
                     recover_pending_patch_transactions,
                 )
-                recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                with self._journal.workspace_write_lock(grant.root_key):
+                    recover_pending_patch_transactions(grant, self._journal, grant.root_key)
         except Exception:
             if grant.platform == "nt":
                 from odei_api.services.windows_file_handles import close_directory_handle
@@ -354,7 +355,10 @@ class WorkspaceHandleRegistry:
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
-            return apply_single_file_patch(grant, file)
+            if self._journal is None:
+                raise WorkspaceHandleError("A durable workspace journal is required for patch application")
+            with self._journal.workspace_write_lock(grant.root_key):
+                return apply_single_file_patch(grant, file)
 
     def apply_patch_batch(self, workspace_id: str, files: list[dict]) -> dict:
         """Apply a signed multi-file batch under one workspace lock.
@@ -367,9 +371,12 @@ class WorkspaceHandleRegistry:
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
-            return apply_file_patch_batch(
-                grant, files, journal=self._journal, root_key=grant.root_key
-            )
+            if self._journal is None:
+                raise WorkspaceHandleError("A durable workspace journal is required for patch application")
+            with self._journal.workspace_write_lock(grant.root_key):
+                return apply_file_patch_batch(
+                    grant, files, journal=self._journal, root_key=grant.root_key
+                )
 
     def revoke(self, workspace_id: str) -> bool:
         with self._lock:
