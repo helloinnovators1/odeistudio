@@ -4,6 +4,7 @@ import base64
 import ctypes
 import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -1596,3 +1597,36 @@ def test_companion_returns_retryable_response_when_apply_challenge_capacity_is_f
         assert "temporarily exhausted" in exhausted.json()["detail"]
     finally:
         registry.close()
+
+
+
+def test_pairing_code_exchange_is_atomic_across_concurrent_callers():
+    manager = PairingManager(max_failed_attempts=100)
+    code = manager.issue_pairing_code()
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        tokens = list(pool.map(lambda _: manager.exchange(code, ORIGIN), range(32)))
+    issued = [token for token in tokens if token is not None]
+    assert len(issued) == 1
+    assert manager.is_valid(issued[0])
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"pairing_ttl_seconds": 0},
+    {"pairing_ttl_seconds": 3601},
+    {"pairing_ttl_seconds": True},
+    {"token_ttl_seconds": 86401},
+    {"token_ttl_seconds": False},
+    {"max_failed_attempts": 101},
+    {"failure_window_seconds": 3601},
+])
+def test_pairing_manager_rejects_out_of_range_lifecycle_limits(kwargs):
+    with pytest.raises(ValueError, match="permitted ranges"):
+        PairingManager(**kwargs)
+
+
+def test_pairing_manager_rejects_malformed_exchange_arguments():
+    manager = PairingManager()
+    code = manager.issue_pairing_code()
+    assert manager.exchange(None, ORIGIN) is None
+    assert manager.exchange(code, "x" * 513) is None
+    assert manager.exchange(code, ORIGIN) is not None
