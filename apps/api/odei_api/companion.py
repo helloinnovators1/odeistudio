@@ -695,8 +695,9 @@ def create_companion_app(
         require_bearer(request)
         require_selected_workspace(workspace_id)
         try:
-            indexed_files = await run_in_threadpool(registry.list_files, workspace_id)
-            base_files = {item.path: "" for item in indexed_files}
+            indexed_files, base_files, absent_paths = await run_in_threadpool(
+                registry.read_patch_base, workspace_id, list(payload.changes)
+            )
             paths_by_casefold = {item.path.casefold(): item.path for item in indexed_files}
 
             for path in payload.changes:
@@ -709,21 +710,7 @@ def create_companion_app(
                             status_code=400,
                             detail="New files can only be previewed at the workspace root",
                         )
-                    if path.casefold() in paths_by_casefold:
-                        raise HTTPException(
-                            status_code=409,
-                            detail="A file with this path already exists; refresh the workspace",
-                        )
-                    try:
-                        await run_in_threadpool(registry.read_text, workspace_id, path)
-                    except FileNotFoundError:
-                        pass
-                    except (ValueError, OSError) as exc:
-                        raise HTTPException(
-                            status_code=409,
-                            detail="The new path exists or cannot be safely inspected",
-                        ) from exc
-                    else:
+                    if path.casefold() in paths_by_casefold or path not in absent_paths:
                         raise HTTPException(
                             status_code=409,
                             detail="A file with this path already exists; refresh the workspace",
@@ -736,16 +723,6 @@ def create_companion_app(
                         status_code=409,
                         detail="The base file no longer exists; refresh the workspace",
                     )
-                try:
-                    current_content = await run_in_threadpool(
-                        registry.read_text, workspace_id, actual_path
-                    )
-                except (ValueError, OSError) as exc:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="The base file is no longer safely readable",
-                    ) from exc
-                base_files[actual_path] = current_content
 
             proposal = build_patch_proposal(
                 base_files, payload.changes, payload.expected_base_hashes
