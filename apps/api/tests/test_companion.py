@@ -1525,3 +1525,52 @@ def test_pairing_manager_bounds_live_sessions_without_evicting_valid_bearers() -
 def test_pairing_manager_rejects_invalid_resource_bounds(kwargs) -> None:
     with pytest.raises(ValueError):
         PairingManager(**kwargs)
+
+
+
+def test_apply_challenge_capacity_fails_closed_without_evicting_live_challenges():
+    now = [100.0]
+    manager = ApplyChallengeManager(
+        ttl_seconds=10, max_entries=2, clock=lambda: now[0],
+    )
+    first = manager.issue("workspace-1", "session-1")
+    second = manager.issue("workspace-2", "session-2")
+    with pytest.raises(RuntimeError, match="capacity is exhausted"):
+        manager.issue("workspace-3", "session-3")
+    assert manager.consume(first, "workspace-1", "session-1")
+    assert manager.consume(second, "workspace-2", "session-2")
+
+
+def test_apply_challenge_manager_prunes_expired_entries_before_capacity_check():
+    now = [100.0]
+    manager = ApplyChallengeManager(
+        ttl_seconds=5, max_entries=1, clock=lambda: now[0],
+    )
+    expired = manager.issue("workspace-1", "session-1")
+    now[0] += 5
+    current = manager.issue("workspace-2", "session-2")
+    assert not manager.consume(expired, "workspace-1", "session-1")
+    assert manager.consume(current, "workspace-2", "session-2")
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"ttl_seconds": 0},
+    {"ttl_seconds": 301},
+    {"ttl_seconds": True},
+    {"max_entries": 0},
+    {"max_entries": 4097},
+    {"max_entries": False},
+])
+def test_apply_challenge_manager_rejects_unbounded_configuration(kwargs):
+    with pytest.raises(ValueError, match="bounded positive integers"):
+        ApplyChallengeManager(**kwargs)
+
+
+def test_apply_challenge_manager_rejects_empty_binding_and_wrong_session():
+    manager = ApplyChallengeManager()
+    with pytest.raises(ValueError, match="identifiers are required"):
+        manager.issue("", "session-1")
+    challenge = manager.issue("workspace-1", "session-1")
+    assert not manager.consume(challenge, "workspace-1", "session-2")
+    assert manager.consume(challenge, "workspace-1", "session-1")
+    assert not manager.consume(challenge, "workspace-1", "session-1")
