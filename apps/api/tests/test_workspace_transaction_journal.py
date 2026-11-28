@@ -537,32 +537,46 @@ def test_workspace_write_lock_serializes_independent_companion_instances(tmp_pat
     assert not second_thread.is_alive()
 
 
-def test_workspace_write_locks_are_isolated_per_root(tmp_path):
+def test_workspace_write_lock_is_bounded_and_serializes_other_roots(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     acquired = threading.Event()
     release = threading.Event()
+    second_acquired = threading.Event()
     errors = []
 
-    def hold_other_root():
+    def hold_first_root():
         try:
             with journal.workspace_write_lock("f" * 64, timeout_seconds=2):
                 acquired.set()
                 if not release.wait(2):
-                    raise AssertionError("test did not release independent root lock")
+                    raise AssertionError("test did not release first root lock")
         except BaseException as exc:
             errors.append(exc)
 
-    thread = threading.Thread(target=hold_other_root)
-    thread.start()
+    def acquire_second_root():
+        try:
+            with journal.workspace_write_lock("0" * 64, timeout_seconds=2):
+                second_acquired.set()
+        except BaseException as exc:
+            errors.append(exc)
+
+    first = threading.Thread(target=hold_first_root)
+    second = threading.Thread(target=acquire_second_root)
+    first.start()
     try:
         assert acquired.wait(1)
-        with journal.workspace_write_lock("0" * 64, timeout_seconds=1):
-            pass
+        second.start()
+        assert not second_acquired.wait(0.15)
+        release.set()
+        assert second_acquired.wait(2)
     finally:
         release.set()
-        thread.join(2)
+        first.join(2)
+        if second.ident is not None:
+            second.join(2)
     assert not errors
-    assert not thread.is_alive()
+    assert not first.is_alive()
+    assert not second.is_alive()
 
 
 @pytest.mark.parametrize("root_key,timeout", [
