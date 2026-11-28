@@ -557,6 +557,12 @@ def create_companion_app(
             raise HTTPException(status_code=404, detail="The selected workspace is no longer available") from exc
         except WorkspaceHandleError as exc:
             raise HTTPException(status_code=409, detail="The selected workspace is not enabled for patch application") from exc
+        except WorkspaceJournalError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Durable workspace transaction coordination is unavailable; retry later",
+                headers={"Retry-After": "5"},
+            ) from exc
         except WorkspacePatchBatchError as exc:
             logger.error(
                 "Patch batch failed (rollback_complete=%s; applied=%s; rolled_back=%s; rollback_failures=%s)",
