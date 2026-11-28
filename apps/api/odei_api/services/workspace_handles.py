@@ -169,9 +169,26 @@ class WorkspaceHandleRegistry:
         finally:
             grant.lock.release()
 
+    @contextmanager
+    def _borrow_consistent(self, workspace_id: str) -> Iterator[_WorkspaceGrant]:
+        """Serialize reads with patch transactions across companion processes.
+
+        A multi-file patch is compensated on failure, but its individual file
+        replacements are visible to the operating system while it is running.
+        Taking the same process-shared lock prevents this registry from
+        returning a mixed pre/post-transaction view. The local grant lock still
+        protects the retained native handle and cache within this process.
+        """
+        with self._borrow(workspace_id) as grant:
+            if self._journal is None:
+                yield grant
+            else:
+                with self._journal.workspace_write_lock(grant.root_key):
+                    yield grant
+
     def display_name(self, workspace_id: str) -> str:
         """Return only the selected folder basename, never its full path."""
-        with self._borrow(workspace_id) as grant:
+        with self._borrow_consistent(workspace_id) as grant:
             return grant.label
 
     def list_files(
@@ -181,7 +198,7 @@ class WorkspaceHandleRegistry:
         max_files: int = DEFAULT_MAX_FILES,
         max_total_bytes: int = DEFAULT_MAX_TOTAL_BYTES,
     ) -> list[ProjectFile]:
-        with self._borrow(workspace_id) as grant:
+        with self._borrow_consistent(workspace_id) as grant:
             if grant.platform == "nt":
                 return list_project_files_from_windows_handle(
                     grant.handle, kernel32=grant.kernel32,
@@ -198,7 +215,7 @@ class WorkspaceHandleRegistry:
         *,
         max_bytes: int = MAX_TEXT_FILE_BYTES,
     ) -> str:
-        with self._borrow(workspace_id) as grant:
+        with self._borrow_consistent(workspace_id) as grant:
             if grant.platform == "nt":
                 return read_project_text_file_from_windows_handle(
                     grant.handle, relative_path, max_bytes=max_bytes
@@ -233,7 +250,7 @@ class WorkspaceHandleRegistry:
         bytes_scanned = 0
         skipped_files = 0
         truncated = False
-        with self._borrow(workspace_id) as grant:
+        with self._borrow_consistent(workspace_id) as grant:
             if grant.platform == "nt":
                 files = list_project_files_from_windows_handle(
                     grant.handle, kernel32=grant.kernel32,
@@ -336,14 +353,14 @@ class WorkspaceHandleRegistry:
 
     def can_apply_patch(self, workspace_id: str) -> bool:
         """Report whether the selected root was opened with patch-write rights."""
-        with self._borrow(workspace_id) as grant:
+        with self._borrow_consistent(workspace_id) as grant:
             return grant.allow_patch_apply
 
     def transaction_receipt(
         self, workspace_id: str, transaction_id: str
     ) -> dict[str, Any] | None:
         """Read a durable transaction receipt scoped to the selected workspace."""
-        with self._borrow(workspace_id) as grant:
+        with self._borrow_consistent(workspace_id) as grant:
             if self._journal is None:
                 return None
             return self._journal.receipt(grant.root_key, transaction_id)
