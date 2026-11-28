@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
 
 import pytest
 
@@ -488,3 +489,90 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+
+def test_workspace_write_lock_serializes_independent_companion_instances(tmp_path):
+    database = tmp_path / "private" / "journal.sqlite3"
+    first = DurableWorkspaceJournal(database)
+    second = DurableWorkspaceJournal(database)
+    root_key = "e" * 64
+    first_acquired = threading.Event()
+    release_first = threading.Event()
+    second_acquired = threading.Event()
+    errors = []
+
+    def hold_first():
+        try:
+            with first.workspace_write_lock(root_key, timeout_seconds=3):
+                first_acquired.set()
+                if not release_first.wait(3):
+                    raise AssertionError("test did not release the first workspace lock")
+        except BaseException as exc:
+            errors.append(exc)
+
+    def acquire_second():
+        try:
+            with second.workspace_write_lock(root_key, timeout_seconds=3):
+                second_acquired.set()
+        except BaseException as exc:
+            errors.append(exc)
+
+    first_thread = threading.Thread(target=hold_first)
+    second_thread = threading.Thread(target=acquire_second)
+    first_thread.start()
+    try:
+        assert first_acquired.wait(2)
+        second_thread.start()
+        assert not second_acquired.wait(0.15)
+        release_first.set()
+        assert second_acquired.wait(2)
+    finally:
+        release_first.set()
+        first_thread.join(3)
+        if second_thread.ident is not None:
+            second_thread.join(3)
+    assert not errors
+    assert not first_thread.is_alive()
+    assert not second_thread.is_alive()
+
+
+def test_workspace_write_locks_are_isolated_per_root(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    acquired = threading.Event()
+    release = threading.Event()
+    errors = []
+
+    def hold_other_root():
+        try:
+            with journal.workspace_write_lock("f" * 64, timeout_seconds=2):
+                acquired.set()
+                if not release.wait(2):
+                    raise AssertionError("test did not release independent root lock")
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=hold_other_root)
+    thread.start()
+    try:
+        assert acquired.wait(1)
+        with journal.workspace_write_lock("0" * 64, timeout_seconds=1):
+            pass
+    finally:
+        release.set()
+        thread.join(2)
+    assert not errors
+    assert not thread.is_alive()
+
+
+@pytest.mark.parametrize("root_key,timeout", [
+    ("invalid", 1),
+    ("a" * 64, 0),
+    ("a" * 64, 301),
+    ("a" * 64, True),
+])
+def test_workspace_write_lock_rejects_invalid_bounds(tmp_path, root_key, timeout):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="identity or timeout"):
+        with journal.workspace_write_lock(root_key, timeout_seconds=timeout):
+            pass
