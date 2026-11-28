@@ -684,3 +684,15 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Exact reconciled-head Security Scanning [45047325153](https://github.com/helloinnovators1/odeistudio/actions/runs/45047325153) passed 4/4 jobs, including CodeQL, dependency audits and secret scanning.
 - An earlier Windows test run failed because the simulated same-size write did not deterministically change the observed timestamp. The regression was corrected and the exact reconciled-head matrix passed.
 - This is snapshot consistency hardening only. It does not enable multi-file writes, transaction journaling, crash recovery or rollback. PR #56 remains open and unmerged pending independent review.
+
+
+## Companion apply-challenge saturation hardening — 2026-11-28
+
+- The bounded local companion apply-challenge registry now fails closed at capacity instead of evicting an unexpired session-bound challenge. Expired challenges are pruned before capacity is evaluated; challenge TTL and capacity reject booleans, non-integers and out-of-range values.
+- The authenticated challenge endpoint returns HTTP 503 with a bounded Retry-After when capacity is exhausted. This is retryable back-pressure, not silent invalidation of an outstanding owner-approved operation.
+- Added unit coverage for capacity preservation, expiry pruning, invalid bounds, workspace/session binding, one-use consumption and the endpoint's retryable response.
+- Exact implementation/test commit: `3565948952b45435e8ebf921d00265ceb0b63c40`. API CI run [46159626675](https://github.com/helloinnovators1/odeistudio/actions/runs/46159626675) completed successfully (8/8 jobs): MongoDB replica-set transaction integration; Ubuntu Python 3.10/3.12; Windows Python 3.10/3.12; web tests, root/subpath builds and authenticated ODID browser journey; desktop security tests on Ubuntu and Windows.
+- The green CI run validates this commit only. No security-scanning run was produced for this latest branch head, and it does not constitute production or target-device acceptance.
+- The full project deletion workflow remains deliberately disabled: there is still no durable server-authoritative companion write lease spanning the complete local filesystem transaction, no owner-authorized resumable project-deletion coordinator/worker, and no complete drain/cleanup proof for runs, parallel jobs, merges, conversations, indexes, snapshots, artifacts, GridFS upload intents and filesystem activity. Do not enable project deletion until these are implemented and fault-injection tested.
+- The project-wide source inventory remains 340 tracked paths. Critical project-scoped stores and worker paths have received targeted review, but a line-by-line audit of all 340 paths and all external side effects is not complete. Production ODID/API/Mongo configuration, secret rotation, protected-main administration, Windows 10 build 18362 target-device durability, representative retrieval-quality labels and full #88–#90 acceptance remain outstanding.
+- No PR was opened for this working branch, no merge or production deployment was performed, and the build-first / batch-and-deploy-later policy remains in effect.
