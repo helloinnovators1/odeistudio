@@ -705,3 +705,14 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Added a 32-caller concurrent exchange regression test, invalid configuration tests and malformed argument tests.
 - Implementation commit: `50dd9d7b770c4680f0075cc8edbe7f155123b4b2`; regression-test commit: `08bf07ba1c526af70b3a2200ea2e5b7eb8a0aebb`. CI run [46183573183](https://github.com/helloinnovators1/odeistudio/actions/runs/46183573183) was pending at the time this status was written; no passing result is claimed.
 - This is process-local pairing serialization only. It does not provide a durable server-authoritative project lease, cross-process filesystem exclusion, or project deletion drain. Those remain prerequisites to enabling project deletion.
+
+
+## Companion cross-process filesystem write coordination — 2026-11-28
+
+- Added a SQLite OS-backed exclusive lock shared by companion processes using the same per-user companion state directory. Approved single-file and batch patch operations hold it for the entire filesystem transaction; startup recovery holds the same lock while replaying pending journal records. Process exit releases the OS lock automatically.
+- The lock uses one bounded lock database rather than one file per selected workspace. The current implementation deliberately serializes all companion workspace writes for correctness; this may reduce concurrency across unrelated workspaces and should be optimized only with equivalent crash/race tests.
+- Lock acquisition or durable transaction-coordination failures return a retryable HTTP 503 with Retry-After instead of an unhandled server error.
+- Added tests for cross-instance exclusion, cross-root serialization, independent journal objects and invalid lock bounds. The tests are in CI on the current working branch.
+- This closes only the local companion-process race. It is not a server-authoritative API project lease: API project deletion still cannot observe or drain the local companion transaction. Complete project deletion remains disabled and must not be exposed until the signed lease/heartbeat/release protocol and deletion worker are implemented and tested.
+- Windows desktop CI initially exposed a flaky same-length overwrite test (`workspace-files.test.cjs`, “detects in-place modification during a descriptor read”). The test mutation now changes file length, making the race check deterministic. The corrected commit `ed40adeb2801ba7c05d56542e5ddbdd25117f80d` passed all 8 CI jobs in run [46183808033](https://github.com/helloinnovators1/odeistudio/actions/runs/46183808033). That run predates the SQLite lock implementation.
+- Latest code commit `61d8cdb3a9681b31a2a5c9bf6f9b2b9749efc6b7` has CI run [46184073319](https://github.com/helloinnovators1/odeistudio/actions/runs/46184073319) queued; no result is claimed yet.
