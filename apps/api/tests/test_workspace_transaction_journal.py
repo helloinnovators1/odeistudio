@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
+import time
 import os
 import threading
 
@@ -591,3 +593,36 @@ def test_workspace_write_lock_rejects_invalid_bounds(tmp_path, root_key, timeout
         root_key, timeout_seconds=timeout,
     ):
         pass
+
+
+
+def _hold_workspace_lock_in_child(database_path, root_key, acquired):
+    journal = DurableWorkspaceJournal(database_path)
+    with journal.workspace_write_lock(root_key, timeout_seconds=5):
+        acquired.set()
+        time.sleep(30)
+
+
+
+def test_workspace_write_lock_is_released_after_companion_process_crash(tmp_path):
+    database = tmp_path / "private" / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "9" * 64
+    context = multiprocessing.get_context("spawn")
+    acquired = context.Event()
+    process = context.Process(
+        target=_hold_workspace_lock_in_child,
+        args=(str(database), root_key, acquired),
+    )
+    process.start()
+    try:
+        assert acquired.wait(10), "child process did not acquire the workspace lock"
+        process.terminate()
+        process.join(10)
+        assert not process.is_alive()
+        with journal.workspace_write_lock(root_key, timeout_seconds=3):
+            pass
+    finally:
+        if process.is_alive():
+            process.terminate()
+            process.join(5)
