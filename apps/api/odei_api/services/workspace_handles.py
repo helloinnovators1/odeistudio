@@ -208,6 +208,40 @@ class WorkspaceHandleRegistry:
                 int(grant.handle), max_files=max_files, max_total_bytes=max_total_bytes
             )
 
+    def read_patch_base(
+        self, workspace_id: str, requested_paths: list[str],
+    ) -> tuple[list[ProjectFile], dict[str, str], set[str]]:
+        """Read a complete patch-preview base under one cross-process lock."""
+        with self._borrow_consistent(workspace_id) as grant:
+            if grant.platform == "nt":
+                files = list_project_files_from_windows_handle(
+                    grant.handle, kernel32=grant.kernel32,
+                )
+            else:
+                files = list_project_files_from_posix_fd(int(grant.handle))
+            paths_by_casefold = {item.path.casefold(): item.path for item in files}
+            base_files = {item.path: "" for item in files}
+            absent_paths: set[str] = set()
+            for requested_path in requested_paths:
+                actual_path = paths_by_casefold.get(requested_path.casefold())
+                candidate = actual_path or requested_path
+                try:
+                    if grant.platform == "nt":
+                        content = read_project_text_file_from_windows_handle(
+                            grant.handle, candidate,
+                        )
+                    else:
+                        content = read_project_text_file_from_posix_fd(
+                            int(grant.handle), candidate,
+                        )
+                except FileNotFoundError:
+                    if actual_path is None:
+                        absent_paths.add(requested_path)
+                        continue
+                    raise
+                base_files[candidate] = content
+            return files, base_files, absent_paths
+
     def read_text(
         self,
         workspace_id: str,
