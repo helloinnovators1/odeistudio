@@ -224,20 +224,21 @@ class PairingManager:
     ) -> None:
         if (
             isinstance(pairing_ttl_seconds, bool) or not isinstance(pairing_ttl_seconds, int)
-            or pairing_ttl_seconds < 1
+            or not 1 <= pairing_ttl_seconds <= 3600
             or isinstance(token_ttl_seconds, bool) or not isinstance(token_ttl_seconds, int)
-            or token_ttl_seconds < 1
+            or not 1 <= token_ttl_seconds <= 86400
             or isinstance(max_active_tokens, bool) or not isinstance(max_active_tokens, int)
             or not 1 <= max_active_tokens <= 4096
             or isinstance(max_failed_attempts, bool) or not isinstance(max_failed_attempts, int)
-            or max_failed_attempts < 1
+            or not 1 <= max_failed_attempts <= 100
             or isinstance(failure_window_seconds, bool) or not isinstance(failure_window_seconds, int)
-            or failure_window_seconds < 1
+            or not 1 <= failure_window_seconds <= 3600
         ):
-            raise ValueError("Pairing, token and rate-limit bounds must be positive integers")
+            raise ValueError("Pairing, token and rate-limit bounds are outside their permitted ranges")
         self.pairing_ttl_seconds = pairing_ttl_seconds
         self.token_ttl_seconds = token_ttl_seconds
         self._clock = clock
+        self._lock = threading.RLock()
         self._max_failed_attempts = max_failed_attempts
         self._failure_window_seconds = failure_window_seconds
         self._max_active_tokens = max_active_tokens
@@ -252,59 +253,70 @@ class PairingManager:
                 self._tokens.pop(digest, None)
 
     def issue_pairing_code(self) -> str:
-        self._prune_expired_tokens(self._clock())
-        self._pairing_code = secrets.token_urlsafe(18)
-        self._pairing_expires_at = self._clock() + self.pairing_ttl_seconds
-        self._failed_attempts.clear()
-        return self._pairing_code
+        with self._lock:
+            now = self._clock()
+            self._prune_expired_tokens(now)
+            self._pairing_code = secrets.token_urlsafe(18)
+            self._pairing_expires_at = now + self.pairing_ttl_seconds
+            self._failed_attempts.clear()
+            return self._pairing_code
 
     def exchange(self, code: str, origin: str) -> str | None:
-        now = self._clock()
-        self._prune_expired_tokens(now)
-        attempts = self._failed_attempts.setdefault(origin, deque())
-        while attempts and now - attempts[0] >= self._failure_window_seconds:
-            attempts.popleft()
-        if len(attempts) >= self._max_failed_attempts:
+        if not isinstance(code, str) or not isinstance(origin, str) or not 1 <= len(origin) <= 512:
             return None
+        with self._lock:
+            now = self._clock()
+            self._prune_expired_tokens(now)
+            attempts = self._failed_attempts.setdefault(origin, deque())
+            while attempts and now - attempts[0] >= self._failure_window_seconds:
+                attempts.popleft()
+            if len(attempts) >= self._max_failed_attempts:
+                return None
 
-        valid = (
-            self._pairing_code is not None
-            and now < self._pairing_expires_at
-            and code.isascii()
-            and 1 <= len(code) <= 128
-            and hmac.compare_digest(code, self._pairing_code)
-        )
-        if not valid:
-            attempts.append(now)
-            if now >= self._pairing_expires_at:
-                self._pairing_code = None
-            return None
+            valid = (
+                self._pairing_code is not None
+                and now < self._pairing_expires_at
+                and code.isascii()
+                and 1 <= len(code) <= 128
+                and hmac.compare_digest(code, self._pairing_code)
+            )
+            if not valid:
+                attempts.append(now)
+                if now >= self._pairing_expires_at:
+                    self._pairing_code = None
+                return None
 
-        if len(self._tokens) >= self._max_active_tokens:
-            # Keep the valid one-time pairing code available for retry after an
-            # existing session expires; never evict a still-valid bearer.
-            return None
+            if len(self._tokens) >= self._max_active_tokens:
+                # Keep the valid one-time pairing code available for retry after an
+                # existing session expires; never evict a still-valid bearer.
+                return None
 
-        self._pairing_code = None
-        self._failed_attempts.clear()
-        token = secrets.token_urlsafe(32)
-        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        self._tokens[digest] = now + self.token_ttl_seconds
-        return token
+            self._pairing_code = None
+            self._failed_attempts.clear()
+            token = secrets.token_urlsafe(32)
+            digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            self._tokens[digest] = now + self.token_ttl_seconds
+            return token
 
     def is_valid(self, token: str) -> bool:
+        if not isinstance(token, str) or not token or len(token) > 256:
+            return False
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        expiry = self._tokens.get(digest)
-        if expiry is None:
-            return False
-        if self._clock() >= expiry:
-            self._tokens.pop(digest, None)
-            return False
-        return True
+        with self._lock:
+            expiry = self._tokens.get(digest)
+            if expiry is None:
+                return False
+            if self._clock() >= expiry:
+                self._tokens.pop(digest, None)
+                return False
+            return True
 
     def revoke(self, token: str) -> bool:
+        if not isinstance(token, str) or not token or len(token) > 256:
+            return False
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        return self._tokens.pop(digest, None) is not None
+        with self._lock:
+            return self._tokens.pop(digest, None) is not None
 
 
 def _validate_origins(origins: Iterable[str]) -> set[str]:
