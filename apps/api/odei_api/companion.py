@@ -141,15 +141,31 @@ class ApplyPatchRequest(BaseModel):
 
 
 class ApplyChallengeManager:
-    """Short-lived, session-bound challenges invalidated on companion restart."""
+    """Bounded, short-lived, session-bound one-time apply challenges."""
 
-    def __init__(self, *, ttl_seconds: int = 60, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self, *, ttl_seconds: int = 60, max_entries: int = 128,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        if (
+            isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int)
+            or not 1 <= ttl_seconds <= 300
+            or isinstance(max_entries, bool) or not isinstance(max_entries, int)
+            or not 1 <= max_entries <= 4096
+        ):
+            raise ValueError("Challenge TTL and capacity must be bounded positive integers")
         self.ttl_seconds = ttl_seconds
+        self._max_entries = max_entries
         self._clock = clock
         self._lock = threading.Lock()
         self._challenges: dict[str, tuple[float, str, str]] = {}
 
     def issue(self, workspace_id: str, session_token: str) -> str:
+        if (
+            not isinstance(workspace_id, str) or not workspace_id
+            or not isinstance(session_token, str) or not session_token
+        ):
+            raise ValueError("Workspace and session identifiers are required")
         challenge = secrets.token_urlsafe(32)
         digest = hashlib.sha256(challenge.encode("utf-8")).hexdigest()
         session_digest = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
@@ -158,16 +174,21 @@ class ApplyChallengeManager:
             for key, value in list(self._challenges.items()):
                 if value[0] <= now:
                     self._challenges.pop(key, None)
-            if len(self._challenges) >= 128:
-                oldest = next(iter(self._challenges))
-                self._challenges.pop(oldest, None)
+            # Never evict an unexpired challenge: callers can retry after
+            # expiry, while valid approvals remain usable until their deadline.
+            if len(self._challenges) >= self._max_entries:
+                raise RuntimeError("Apply challenge capacity is exhausted")
             self._challenges[digest] = (
                 now + self.ttl_seconds, workspace_id, session_digest,
             )
         return challenge
 
     def consume(self, challenge: str, workspace_id: str, session_token: str) -> bool:
-        if not isinstance(challenge, str) or not 32 <= len(challenge) <= 128:
+        if (
+            not isinstance(challenge, str) or not 32 <= len(challenge) <= 128
+            or not isinstance(workspace_id, str)
+            or not isinstance(session_token, str)
+        ):
             return False
         digest = hashlib.sha256(challenge.encode("utf-8")).hexdigest()
         session_digest = hashlib.sha256(session_token.encode("utf-8")).hexdigest()
