@@ -696,3 +696,12 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - The full project deletion workflow remains deliberately disabled: there is still no durable server-authoritative companion write lease spanning the complete local filesystem transaction, no owner-authorized resumable project-deletion coordinator/worker, and no complete drain/cleanup proof for runs, parallel jobs, merges, conversations, indexes, snapshots, artifacts, GridFS upload intents and filesystem activity. Do not enable project deletion until these are implemented and fault-injection tested.
 - The project-wide source inventory remains 340 tracked paths. Critical project-scoped stores and worker paths have received targeted review, but a line-by-line audit of all 340 paths and all external side effects is not complete. Production ODID/API/Mongo configuration, secret rotation, protected-main administration, Windows 10 build 18362 target-device durability, representative retrieval-quality labels and full #88–#90 acceptance remain outstanding.
 - No PR was opened for this working branch, no merge or production deployment was performed, and the build-first / batch-and-deploy-later policy remains in effect.
+
+
+## Companion pairing concurrency hardening — 2026-11-28
+
+- Serialized pairing-code issue/exchange, bearer validation and revocation with a re-entrant lock. A concurrent one-time pairing exchange can now mint at most one bearer session within a companion process; token expiry pruning and capacity checks share the same critical section.
+- Added explicit upper/lower bounds for pairing TTL (1–3600 seconds), bearer TTL (1–86400 seconds), failed-attempt count (1–100), and failure window (1–3600 seconds). Malformed/non-string exchange inputs fail closed.
+- Added a 32-caller concurrent exchange regression test, invalid configuration tests and malformed argument tests.
+- Implementation commit: `50dd9d7b770c4680f0075cc8edbe7f155123b4b2`; regression-test commit: `08bf07ba1c526af70b3a2200ea2e5b7eb8a0aebb`. CI run [46183573183](https://github.com/helloinnovators1/odeistudio/actions/runs/46183573183) was pending at the time this status was written; no passing result is claimed.
+- This is process-local pairing serialization only. It does not provide a durable server-authoritative project lease, cross-process filesystem exclusion, or project deletion drain. Those remain prerequisites to enabling project deletion.
