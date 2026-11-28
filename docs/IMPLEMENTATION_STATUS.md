@@ -725,3 +725,13 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Latest implementation/test commit: `1913b07fce4df8dd6ccb94bd6a7b7808f6e608b2`. Exact-head CI run [46184442817](https://github.com/helloinnovators1/odeistudio/actions/runs/46184442817) completed successfully, all 8 jobs: Ubuntu and Windows Python 3.10/3.12, MongoDB replica-set integration, web tests/builds/authenticated browser journey, and desktop security tests on Ubuntu and Windows. Windows Python 3.10 reported 716 passed and 28 skipped.
 - The local SQLite lock is process-shared only among companion processes using the same per-user state directory. It serializes all companion filesystem writes globally and is automatically released on process exit. It does not create a durable server-authoritative API lease and cannot be observed or drained by API project deletion.
 - Complete project deletion remains disabled. The outstanding API lease/heartbeat/release protocol, deletion coordinator/worker, active-run/parallel-job/merge/companion drain, full resource cleanup and fault-injected restart recovery are still required.
+
+
+### Companion read/write consistency follow-up (2026-11-28)
+
+- Workspace display-name, file-list, file-read, text-search, patch-permission and transaction-receipt reads now acquire the same process-shared SQLite workspace lock used by patch application and startup recovery.
+- This prevents an individual read/list/search operation in another companion process from observing the middle of a multi-file patch transaction.
+- Added a focused regression test asserting these read entry points acquire the shared lock.
+- This does **not** make a multi-request preview snapshot atomic: the patch-preview route currently lists files and reads changed files in separate calls, each with its own lock acquisition. A future single-call snapshot operation is still needed to prevent a patch between those calls from producing a mixed preview.
+- The lock remains local to companion processes sharing the per-user state directory. It is not an API-authoritative project lease and cannot yet be drained by server-side project deletion.
+- The focused test has been added but has not yet been executed in hosted CI; this branch has no PR and no CI run was initiated.
