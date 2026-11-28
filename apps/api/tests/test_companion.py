@@ -1574,3 +1574,25 @@ def test_apply_challenge_manager_rejects_empty_binding_and_wrong_session():
     assert not manager.consume(challenge, "workspace-1", "session-2")
     assert manager.consume(challenge, "workspace-1", "session-1")
     assert not manager.consume(challenge, "workspace-1", "session-1")
+
+
+
+def test_companion_returns_retryable_response_when_apply_challenge_capacity_is_full(tmp_path):
+    client, registry, _pairing, code, workspace_id, _settings, _original = _build_apply_client(tmp_path)
+    try:
+        headers = _paired_headers(client, code)
+        for _ in range(128):
+            response = client.post(
+                f"/v1/workspaces/{workspace_id}/apply-challenge",
+                headers=headers,
+            )
+            assert response.status_code == 200
+        exhausted = client.post(
+            f"/v1/workspaces/{workspace_id}/apply-challenge",
+            headers=headers,
+        )
+        assert exhausted.status_code == 503
+        assert exhausted.headers["Retry-After"] == "60"
+        assert "temporarily exhausted" in exhausted.json()["detail"]
+    finally:
+        registry.close()
