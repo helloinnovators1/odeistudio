@@ -1,5 +1,5 @@
 """Authenticated and audited MAC controls for synthetic demo data."""
-from __future__ import annotations__
+from __future__ import annotations
 
 import logging
 from typing import Any
@@ -15,6 +15,7 @@ from odei_api.services.demo_data_store import DemoDataError
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/mac/demo-data", tags=["mac-demo-data"])
+principal_dependency = Depends(get_current_principal)
 
 
 class DemoSettingsRequest(BaseModel):
@@ -75,7 +76,7 @@ async def _transaction(client: Any, callback):
 
 
 @router.get("")
-async def demo_data_status(request: Request, principal: Principal = Depends(get_current_principal)):
+async def demo_data_status(request: Request, principal: Principal = principal_dependency):
     store, audit, client = await _context(request, principal, "mac:read")
     async def operation(session):
         state = await store.get_state(session=session)
