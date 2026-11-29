@@ -50,15 +50,21 @@ class ConversationStore:
     def __init__(self):
         self.documents = {}
 
-    async def create(self, *, organization_id, project_id, owner_issuer, owner_subject, title):
+    async def create(
+        self, *, organization_id, project_id, owner_issuer, owner_subject,
+        title, audit_store=None, audit_event=None, conversation_id=None,
+    ):
         now = datetime.now(timezone.utc)
         document = {
-            "conversation_id": uuid4().hex, "organization_id": organization_id,
+            "conversation_id": conversation_id or uuid4().hex,
+            "organization_id": organization_id,
             "project_id": project_id, "owner_issuer": owner_issuer,
             "owner_subject": owner_subject, "title": title, "messages": [],
             "version": 0, "created_at": now, "updated_at": now,
         }
         self.documents[document["conversation_id"]] = document
+        if audit_store is not None:
+            await audit_store.append(**audit_event)
         return document
 
     async def list_for_owner(self, *, organization_id, project_id, owner_issuer, owner_subject, limit=30):
@@ -91,7 +97,11 @@ class ConversationStore:
         await audit_store.append(**audit_event)
         return True
 
-    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None):
+    async def append(
+        self, *, organization_id, project_id, owner_issuer, owner_subject,
+        conversation_id, role, content, expected_version=None, mode=None,
+        audit_store=None, audit_event=None,
+    ):
         item = await self.get_for_owner(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject,
@@ -107,6 +117,12 @@ class ConversationStore:
         item["messages"].append(message)
         item["version"] += 1
         item["updated_at"] = message["created_at"]
+        if audit_store is not None:
+            event = dict(audit_event)
+            metadata = dict(event.get("metadata") or {})
+            metadata["version"] = item["version"]
+            event["metadata"] = metadata
+            await audit_store.append(**event)
         return item
 
 
