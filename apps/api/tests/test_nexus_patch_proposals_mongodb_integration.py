@@ -39,7 +39,6 @@ async def test_patch_proposal_store_persists_owner_decisions_with_optimistic_ver
         assert topology.get("setName") or topology.get("msg") == "isdbgrid"
         await store.initialize()
         audit_store = MongoAuditEventStore(database["audit_events"])
-        audit_store = MongoAuditEventStore(database["audit_events"])
         failed_proposal_id = uuid4().hex
         with pytest.raises(PyMongoError, match="audit write failed"):
             await store.create(
