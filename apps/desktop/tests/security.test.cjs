@@ -1,0 +1,25 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { isTrustedAppFrame } = require("../security.cjs");
+
+const APP = "https://zurios.vercel.app/odeistudio?window=ide";
+const ORIGINS = ["https://zurios.vercel.app", "http://127.0.0.1:3002", "http://localhost:3002"];
+
+test("trusts ODEI base route and nested routes", () => {
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio", APP, ORIGINS), true);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio/nexus?tab=chat", APP, ORIGINS), true);
+});
+
+test("rejects same-origin sibling apps and path-prefix tricks", () => {
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/", APP, ORIGINS), false);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/zurios", APP, ORIGINS), false);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio-evil", APP, ORIGINS), false);
+});
+
+test("allows explicit local development origins only", () => {
+  assert.equal(isTrustedAppFrame("http://localhost:3002/", APP, ORIGINS), true);
+  assert.equal(isTrustedAppFrame("http://localhost:3002/nexus", APP, ORIGINS), true);
+  assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/", APP, ORIGINS), true);
+  assert.equal(isTrustedAppFrame("https://evil.example/odeistudio", APP, ORIGINS), false);
+  assert.equal(isTrustedAppFrame("not a url", APP, ORIGINS), false);
+});
