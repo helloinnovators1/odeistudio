@@ -1633,7 +1633,7 @@ def test_pairing_manager_rejects_malformed_exchange_arguments():
 
 
 def test_workspace_reads_share_process_lock_with_patch_transactions(tmp_path, monkeypatch) -> None:
-    _client, registry, _pairing, _code = _build_apply_client(tmp_path)
+    _client, registry, _pairing, _code, _workspace_id, _settings, _original = _build_apply_client(tmp_path)
     workspace_id = next(iter(registry._grants))
     journal = registry._journal
     acquired: list[str] = []
