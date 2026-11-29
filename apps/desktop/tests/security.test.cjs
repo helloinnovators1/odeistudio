@@ -3,10 +3,9 @@ const assert = require("node:assert/strict");
 const { isTrustedAppFrame } = require("../security.cjs");
 
 const APP = "https://zurios.vercel.app/odeistudio?window=ide";
-const ORIGINS = ["https://zurios.vercel.app", "http://127.0.0.1:3002", "http://localhost:3002"];
 
 test("trusts ODEI base route and nested routes", () => {
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio", APP, ORIGINS), true);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio", APP), true);
   assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio/nexus?tab=chat", APP, ORIGINS), true);
 });
 
