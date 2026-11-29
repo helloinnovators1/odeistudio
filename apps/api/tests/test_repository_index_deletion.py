@@ -116,8 +116,8 @@ async def test_delete_project_index_removes_all_revisions_without_cross_tenant_d
 async def test_delete_project_index_is_idempotent():
     database = Database()
     store = MongoRepositoryIndexStore(database)
-    first = await store.delete_project_index(organization_id="org-a", project_id="project-a")
-    second = await store.delete_project_index(organization_id="org-a", project_id="project-a")
+    first = await store.delete_project_index(organization_id="org-a", project_id="project-a", **audit_kwargs())
+    second = await store.delete_project_index(organization_id="org-a", project_id="project-a", **audit_kwargs())
     assert sum(first.values()) == 12
     assert sum(second.values()) == 0
 
