@@ -1,0 +1,91 @@
+"""Route-level tests for MAC synthetic demo-data governance."""
+from __future__ import annotations
+
+import json
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.mac_demo_data_api import router
+
+ISSUER = "https://identity.example.test/"
+
+
+class FakeAudit:
+    def __init__(self): self.events = []
+    async def append(self, **event): self.events.append(event)
+
+
+class FakeDemoStore:
+    def __init__(self):
+        self.state = {"enabled": False, "hidden": False, "seeded": False, "fixture_count": 0, "updated_at": None}
+    async def get_state(self, **_kwargs): return dict(self.state)
+    async def seed(self, **_kwargs):
+        self.state.update({"seeded": True, "fixture_count": 6})
+        return 6
+    async def update_settings(self, *, enabled, hidden, **_kwargs):
+        if enabled is True and not self.state["seeded"]:
+            from odei_api.services.demo_data_store import DemoDataError
+            raise DemoDataError("Seed synthetic demo data before enabling it.")
+        if enabled is not None: self.state["enabled"] = enabled
+        if hidden is not None: self.state["hidden"] = hidden
+        return dict(self.state)
+    async def remove(self, **_kwargs):
+        count = self.state["fixture_count"]
+        self.state.update({"enabled": False, "hidden": True, "seeded": False, "fixture_count": 0})
+        return count
+
+
+class Session:
+    async def __aenter__(self): return self
+    async def __aexit__(self, *_args): return False
+    async def with_transaction(self, callback): return await callback(self)
+
+
+class Client:
+    def start_session(self): return Session()
+
+
+def client(monkeypatch, roles):
+    principal = Principal(subject="operator", issuer=ISSUER)
+    registry = json.dumps([{"issuer": ISSUER, "subject": "operator", "roles": list(roles)}])
+    import odei_api.services.mac_demo_data_api as api
+    monkeypatch.setattr(api, "get_settings", lambda: type("Settings", (), {"mac_platform_operators_json": registry})())
+    app = FastAPI()
+    app.include_router(router)
+    app.state.demo_data_store = FakeDemoStore()
+    app.state.audit_event_store = FakeAudit()
+    app.state.mongo_database = type("DB", (), {"client": Client()})()
+    app.dependency_overrides[get_current_principal] = lambda: principal
+    return TestClient(app), app.state.demo_data_store, app.state.audit_event_store
+
+
+def test_demo_data_read_and_mutation_are_mac_role_controlled_and_audited(monkeypatch):
+    api, store, audit = client(monkeypatch, ["platform_owner"])
+    assert api.get("/api/v1/mac/demo-data").status_code == 200
+    assert api.post("/api/v1/mac/demo-data/seed").status_code == 200
+    assert api.patch("/api/v1/mac/demo-data", json={"enabled": True}).json()["demo_data"]["enabled"]
+    assert api.patch("/api/v1/mac/demo-data", json={"hidden": True}).json()["demo_data"]["hidden"]
+    removed = api.delete("/api/v1/mac/demo-data").json()["demo_data"]
+    assert removed["removed_count"] == 6
+    assert removed["enabled"] is False and removed["hidden"] is True
+    assert [event["action"] for event in audit.events] == [
+        "mac.demo_data.read", "mac.demo_data.seed", "mac.demo_data.settings.update",
+        "mac.demo_data.settings.update", "mac.demo_data.remove",
+    ]
+
+
+def test_read_only_auditor_cannot_mutate_demo_data(monkeypatch):
+    api, _store, _audit = client(monkeypatch, ["read_only_auditor"])
+    assert api.get("/api/v1/mac/demo-data").status_code == 200
+    assert api.post("/api/v1/mac/demo-data/seed").status_code == 403
+    assert api.patch("/api/v1/mac/demo-data", json={"hidden": True}).status_code == 403
+    assert api.delete("/api/v1/mac/demo-data").status_code == 403
+
+
+def test_enable_requires_seed_and_rejects_empty_settings(monkeypatch):
+    api, _store, _audit = client(monkeypatch, ["platform_owner"])
+    assert api.patch("/api/v1/mac/demo-data", json={"enabled": True}).status_code == 409
+    assert api.patch("/api/v1/mac/demo-data", json={}).status_code == 422
+    assert api.patch("/api/v1/mac/demo-data", json={"enabled": "true"}).status_code == 422
