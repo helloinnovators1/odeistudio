@@ -76,7 +76,10 @@ class ConversationStore:
             return None
         return item
 
-    async def delete_for_owner(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id):
+    async def delete_for_owner(
+        self, *, organization_id, project_id, owner_issuer, owner_subject,
+        conversation_id, audit_store, audit_event,
+    ):
         item = await self.get_for_owner(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject,
@@ -85,6 +88,7 @@ class ConversationStore:
         if item is None:
             return False
         del self.documents[conversation_id]
+        await audit_store.append(**audit_event)
         return True
 
     async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None):
