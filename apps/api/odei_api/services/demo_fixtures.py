@@ -101,5 +101,7 @@ def validate_demo_fixtures(fixtures=DEMO_FIXTURES) -> dict:
     check("bounds", "Fixture count and size bounds", len(rows) <= 100 and all(
         len(str(item)) <= 8000 for item in rows
     ), "Dataset stays within 100 records and bounded per-record size.")
+    check("expected_count", "Complete fixture dataset", len(rows) == len(DEMO_FIXTURES),
+          "The expected synthetic test dataset is complete; missing or extra fixture records fail validation.")
     return {"valid": all(item["passed"] for item in checks), "fixture_count": len(rows),
             "module_counts": counts, "checks": checks}
