@@ -397,12 +397,28 @@ class MongoParallelJobStore:
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease changed before retry scheduling")
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": current["project_id"]},
+                session=session,
+            )
+            if project is None:
+                raise ParallelJobConflict("project no longer exists")
+            # A transient failure is not permission to requeue work after the
+            # project tombstone. Release the lease as terminal cancellation so
+            # deletion can drain without waiting for lease expiry or restarting
+            # this worker into an active-only fence failure.
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,
+                allow_deleting=True,
             )
-            cancelled = bool(current.get("cancel_requested"))
-            retryable = current["attempt"] < current["max_attempts"] and not cancelled
+            deleting = project.get("status") == "deleting"
+            cancelled = bool(current.get("cancel_requested")) or deleting
+            retryable = (
+                not deleting
+                and current["attempt"] < current["max_attempts"]
+                and not cancelled
+            )
             outcome = "cancelled" if cancelled else "queued" if retryable else "failed"
             updated = await self._jobs.find_one_and_update(
                 {"_id": current["_id"], "organization_id": organization_id,
