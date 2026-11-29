@@ -5,7 +5,7 @@ This roadmap is dependency ordered. Status is based on merged source and test ev
 ## Authoritative status — 2026-11-29
 
 **Audit:** OPEN, ongoing source-by-source. **Production release:** NO-GO.  
-**Current main:** `2670a86d4fe2fdb1150f93ca8bd2894888dda39a` (2026-11-29). **Audit-start baseline:** `41aeefeb6b3b27a197464e824da366f0e2e6a74c`.
+**Status snapshot:** 2026-11-29. **Audit-start baseline:** `41aeefeb6b3b27a197464e824da366f0e2e6a74c`.
 
 ### Whole-product module status
 - **30 logical modules total**
@@ -25,7 +25,7 @@ ODID authentication, tenant/RBAC, workspace editor, NEXUS chat, excerpt inspecti
 Authenticated browser QA/accessibility/visual regression; complete autonomous tool/test/verify/repair/review loop; Agents Window/CLI/cloud/background agent workflows.
 
 ### Current implementation branch and open work
-- PR #135: Electron IPC origin/path trust and Git pathspec remediation. Undefined test variable fixed; rerun checks are in progress and branch merge-conflict/base synchronization remains.
+- PR #135: Electron IPC origin/path trust and Git pathspec remediation. Undefined test variable fixed; checks are running for the updated head. Branch merge-conflict/base synchronization remains before merge.
 - Merged PR #136: deterministic synthetic fixtures, MAC API lifecycle (seed/refresh, ON/OFF, hide/unhide, remove), dedicated MAC Console from View menu and Workspace Settings, tests and documentation/module catalog synchronization. Product-wide query filtering/labels and autonomous cross-module demo journeys remain incomplete.
 - Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
 
