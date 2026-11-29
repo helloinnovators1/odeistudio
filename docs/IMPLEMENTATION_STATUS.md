@@ -19,7 +19,8 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 
 - **PR #135:** Electron IPC origin/path trust and Git pathspec hardening. The undefined `ORIGINS` test variable was corrected. CI for the updated head is running; branch synchronization/merge-conflict status must be reconciled before merge.
 - **Merged PR #136:** MAC-governed synthetic demo lifecycle, deterministic fixtures, authenticated/audited API, dedicated MAC Console modal (View menu and Workspace Settings entry), tests and module/docs synchronization are in `main`. Product-wide demo-data filtering/labeling and cross-module autonomous demo journeys remain incomplete.
-- **PR #137:** read-only, audited MAC fixture preview API and UI are in implementation/review. Preview is limited to MAC read-authorized users and returns only marker-scoped synthetic fixture records; configured visibility is explicitly not product integration.
+- **PR #129:** snapshot/index retention cleanup is open; latest branch incorporates current-main reconciliation and is undergoing CI.
+- **PR #137:** audited read-only fixture preview is open; exact-head CI is pending.
 - Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
 
 ### Production blockers
