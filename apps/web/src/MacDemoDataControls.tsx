@@ -26,7 +26,7 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
   };
   if (!apiBase) return <p className="settings-note">MAC demo-data controls are unavailable: configure VITE_ODEI_API_BASE_URL.</p>;
   return <section className="mac-demo-controls" aria-labelledby="mac-demo-title">
-    <h2 id="mac-demo-title">MAC demo data</h2>
+    <h2 id="mac-demo-title">Synthetic demo fixtures</h2>
     <p className="settings-note">Platform-operator controls. Synthetic records only. All mutations are server-authorized and audited.</p>
     {busy && <p role="status">Working…</p>}
     {error && <p role="alert" className="mac-demo-error">{error}</p>}
