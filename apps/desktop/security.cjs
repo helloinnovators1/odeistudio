@@ -1,7 +1,7 @@
 const pathWithinBase = (pathname, basePath) => {
-  const base = basePath.replace(/\\/+$/, "") || "/";
+  const base = basePath.replace(/[/]+$/, "") || "/";
   if (base === "/") return true;
-  const candidate = pathname.replace(/\\/+$/, "") || "/";
+  const candidate = pathname.replace(/[/]+$/, "") || "/";
   return candidate === base || candidate.startsWith(base + "/");
 };
 
