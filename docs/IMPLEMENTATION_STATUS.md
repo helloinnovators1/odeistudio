@@ -751,3 +751,7 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Latest remediation branch head before this documentation update: `6574268be7c810a607e27c93d5b9320a753b44cb`.
 - The latest commits have no associated GitHub Actions workflow runs yet. The newly added regression tests and the full API suite remain unexecuted in CI; do not treat them as verified.
 - Branch remains an implementation branch, not a release candidate: no PR, merge, production deployment or Vercel build was initiated.
+
+
+- Follow-up test review corrected the deletion-drain cancellation count: in the fixture one job is already leased and one remains blocked, so the group cancellation operation changes two records (one queued/blocked record and one leased record).
+- Latest focused implementation/test commit: `247e65dc14508e6e996db86173419334c81b57cd`. It has not yet run in CI.
