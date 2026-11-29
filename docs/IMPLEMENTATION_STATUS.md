@@ -8,10 +8,10 @@
 
 ### Module counts
 
-- **29 total logical modules**
-- **4 built foundations (13.8%)**
-- **22 partial/in progress (75.9%)**
-- **3 planned/not built (10.3%)**
+- **30 total logical modules**
+- **4 built foundations (13.3%)**
+- **22 partial/in progress (73.3%)**
+- **3 planned/not built (10.0%)**
 
 The authoritative module-by-module status and acceptance gates are in [Canonical Module Catalog](MODULE_CATALOG.md). These labels do not mean production readiness.
 
