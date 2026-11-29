@@ -36,5 +36,9 @@ Merged in PR #136. A dedicated MAC Console modal is accessible from the workbenc
 ## MAC fixture preview — PR #137 (merged)
 A read-only `GET /api/v1/mac/demo-data/fixtures` endpoint requires `mac:read`, returns only seeded records carrying the reserved demo marker (bounded to 100), and is transactionally audited. It returns `configured_visible` based on enabled/hidden settings; this is **not** a claim that product modules currently filter or display demo fixtures. The MAC Console preview labels records as synthetic. Product-wide integration remains a separate acceptance gate.
 
+
+## Fixture integrity validation — PR #141
+A MAC-read-only `GET /api/v1/mac/demo-data/validate` runs deterministic integrity checks over either seeded fixture records or the static template dataset. Checks cover the reserved marker, synthetic IDs, unique IDs, supported module types, required fields/states, project references, sensitive-field absence, and bounded record count/size. The response includes module counts and source (`template` or `persisted`) and is transactionally audited. This is fixture integrity validation, not product-wide E2E acceptance.
+
 ## Autonomous test coverage
 API tests exercise deterministic seed/refresh, default OFF state, enable gating, hide/unhide independence, marked-only deletion, API authorization, audit event creation and strict request validation. Browser transport tests cover bearer-only calls, endpoint/method contracts, HTTPS validation and permission errors. PR #137 adds read-only preview API and UI tests; it is open and not yet merged. CI is required to verify the exact PR head before merge.
