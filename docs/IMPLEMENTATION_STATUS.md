@@ -18,7 +18,7 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 ### Current implementation activity
 
 - **PR #135:** Electron IPC origin/path trust and Git pathspec hardening; exact-head CI and independent review are pending.
-- **Current branch:** MAC synthetic demo-data lifecycle, deterministic fixtures, module catalog and documentation synchronization. API/store controls are proposed; the MAC API/store and workspace Settings controls are proposed; product-wide demo-data filtering and labeling remain incomplete.
+- **Current branch:** MAC synthetic demo-data lifecycle, deterministic fixtures, module catalog and documentation synchronization. API/store and Workspace Settings controls are proposed; product-wide demo-data filtering and labeling remain incomplete.
 - Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
 
 ### Production blockers
