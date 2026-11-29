@@ -54,7 +54,7 @@ class Collection:
                 return False
         return True
 
-    async def find_one(self, query):
+    async def find_one(self, query, **_kwargs):
         for row in self.rows:
             if self._matches(row, query):
                 return dict(row)
