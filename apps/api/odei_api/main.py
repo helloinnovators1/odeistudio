@@ -30,8 +30,8 @@ from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_profiles import load_execution_profiles
 from odei_api.services.execution_runs import MongoExecutionRunStore
 from odei_api.services.github_app import GitHubAppInstallationClient
-from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_demo_data_api import router as mac_demo_data_router
+from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
 from odei_api.services.mad_incidents import (
