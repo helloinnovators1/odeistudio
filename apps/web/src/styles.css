@@ -192,3 +192,16 @@ body{min-height:0}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 /* Keep the closed NEXUS panel hidden regardless of stylesheet import order. */
 .nexus-pane.nexus-pane-hidden{display:none}
+
+/* MAC synthetic demo-data governance panel */
+.mac-demo-controls { border: 1px solid var(--border, #334155); border-radius: 12px; padding: 14px; margin: 16px 0; }
+.mac-demo-controls h2 { margin: 0 0 8px; font-size: 1rem; }
+.mac-demo-state { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.mac-demo-state div { padding: 8px; border-radius: 8px; background: var(--surface-muted, rgba(148,163,184,.12)); }
+.mac-demo-state dt { font-size: .75rem; opacity: .75; }
+.mac-demo-state dd { margin: 4px 0 0; font-weight: 600; }
+.mac-demo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mac-demo-actions button { border: 1px solid var(--border, #64748b); border-radius: 8px; padding: 7px 10px; background: transparent; color: inherit; cursor: pointer; }
+.mac-demo-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.mac-demo-error { color: #b91c1c; }
+.mac-demo-notice { color: #15803d; }
