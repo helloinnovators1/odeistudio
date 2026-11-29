@@ -105,6 +105,7 @@ async def create_conversation(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             title=payload.title,
+            conversation_id=conversation_id,
             audit_store=audit_store,
             audit_event={
                 "organization_id": organization_id,
