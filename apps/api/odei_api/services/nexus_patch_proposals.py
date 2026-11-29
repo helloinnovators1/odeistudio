@@ -215,6 +215,7 @@ class MongoPatchProposalStore:
                 event = dict(audit_event)
                 metadata = dict(event.get("metadata") or {})
                 metadata["version"] = updated["version"]
+                metadata["file_count"] = len(updated["files"])
                 event["metadata"] = metadata
                 await audit_store.append(**event, session=session)
             return updated
