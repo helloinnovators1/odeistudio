@@ -124,6 +124,10 @@ class MongoPatchProposalStore:
         audit_store: Any | None = None,
         audit_event: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("proposal audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("proposal audit event must be an object")
         now = datetime.now(timezone.utc)
         document = {
             "proposal_id": proposal_id or uuid4().hex,
@@ -183,6 +187,10 @@ class MongoPatchProposalStore:
     ) -> dict[str, Any] | None:
         if decision not in {"approved", "rejected"}:
             raise ValueError("Unsupported proposal decision")
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("proposal audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("proposal audit event must be an object")
         now = datetime.now(timezone.utc)
         if self._client is None or self._projects is None:
             raise RuntimeError("patch proposal writes require transactional project lifecycle fencing")
