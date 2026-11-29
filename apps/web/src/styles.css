@@ -205,3 +205,9 @@ body{min-height:0}
 .mac-demo-actions button:disabled { opacity: .45; cursor: not-allowed; }
 .mac-demo-error { color: #b91c1c; }
 .mac-demo-notice { color: #15803d; }
+
+/* Dedicated MAC Console modal */
+.mac-console-dialog{width:min(760px,calc(100vw - 28px));max-height:min(86vh,900px);overflow:auto;}
+.mac-console-open{margin:8px 0 12px;}
+.mac-console-dialog>.pane-heading{position:sticky;top:0;z-index:2;background:#191f29;}
+.mac-console-dialog>.settings-note{line-height:1.6;}
