@@ -5,6 +5,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
+const { isTrustedAppFrame } = require("./security.cjs");
 
 const execFileAsync = promisify(execFile);
 const APP_URL = process.env.ODEI_DESKTOP_URL || "https://zurios.vercel.app/odeistudio?window=ide";
@@ -21,8 +22,9 @@ function trusted(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
     throw new Error("Untrusted ODEI desktop IPC sender");
   }
-  const origin = new URL(event.senderFrame.url).origin;
-  if (!ALLOWED_APP_ORIGINS.has(origin)) throw new Error("ODEI desktop API is unavailable to this origin");
+  if (!isTrustedAppFrame(event.senderFrame.url, APP_URL, [...ALLOWED_APP_ORIGINS])) {
+    throw new Error("ODEI desktop API is unavailable outside the application route");
+  }
 }
 function handle(channel, fn) {
   ipcMain.handle(channel, async (event, ...args) => { trusted(event); return fn(...args); });
