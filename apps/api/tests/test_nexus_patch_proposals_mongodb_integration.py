@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from pymongo import AsyncMongoClient
 
+from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 
 
@@ -31,21 +32,41 @@ async def test_patch_proposal_store_persists_owner_decisions_with_optimistic_ver
         topology = await client.admin.command("hello")
         assert topology.get("setName") or topology.get("msg") == "isdbgrid"
         await store.initialize()
+        audit_store = MongoAuditEventStore(database["audit_events"])
+        proposal_id = uuid4().hex
         created = await store.create(
             organization_id="org-integration",
             project_id="project-integration",
             owner_issuer="https://identity.example.test/",
             owner_subject="proposal-author",
             title="Integration proposal",
+            proposal_id=proposal_id,
             files=[{
                 "path": "main.py",
                 "operation": "update",
                 "base_sha256": "a" * 64,
                 "result_sha256": "b" * 64,
-                "content": "print('approved')\n",
-                "unified_diff": "-print('old')\n+print('approved')\n",
+                "content": "print('approved')\\n",
+                "unified_diff": "-print('old')\\n+print('approved')\\n",
             }],
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": "org-integration",
+                "actor_issuer": "https://identity.example.test/",
+                "actor_subject": "proposal-author",
+                "action": "nexus.patch_proposal.create",
+                "target_type": "nexus_patch_proposal",
+                "target_id": proposal_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": "project-integration", "file_count": 1, "version": 0},
+            },
         )
+        assert await database["audit_events"].count_documents({
+            "action": "nexus.patch_proposal.create",
+            "target_id": proposal_id,
+            "outcome": "success",
+        }) == 1
         assert created["status"] == "pending"
         assert created["version"] == 0
         loaded = await store.get(
@@ -71,10 +92,29 @@ async def test_patch_proposal_store_persists_owner_decisions_with_optimistic_ver
             decision="approved",
             actor_issuer="https://identity.example.test/",
             actor_subject="project-owner",
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": "org-integration",
+                "actor_issuer": "https://identity.example.test/",
+                "actor_subject": "project-owner",
+                "action": "nexus.patch_proposal.decision",
+                "target_type": "nexus_patch_proposal",
+                "target_id": proposal_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": "project-integration", "decision": "approved"},
+            },
         )
         assert approved is not None
         assert approved["status"] == "approved"
         assert approved["version"] == 1
+        assert await database["audit_events"].count_documents({
+            "action": "nexus.patch_proposal.decision",
+            "target_id": proposal_id,
+            "outcome": "success",
+            "metadata.version": 1,
+            "metadata.file_count": 1,
+        }) == 1
         assert await store.decide(
             organization_id="org-integration",
             project_id="project-integration",
