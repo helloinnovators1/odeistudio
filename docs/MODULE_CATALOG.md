@@ -9,7 +9,7 @@
 | Status | Modules | Share |
 |---|---:|---:|
 | Built foundation | 4 | 13.3% |
-| Partial / in progress | 22 | 73.3% |
+| Partial / in progress | 23 | 76.7% |
 | Planned / not built | 3 | 10.0% |
 | **Total** | **30** | **100%** |
 
