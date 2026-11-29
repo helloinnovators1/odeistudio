@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import MonacoEditor from "@monaco-editor/react";
 import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
+import MacDemoDataControls from "./MacDemoDataControls";
 import {
   connectToCompanion,
   disconnectFromCompanion,
@@ -883,6 +884,8 @@ export default function App() {
             <label><input type="radio" name="chat-side" value="right" checked={chatSide === "right"} onChange={() => updateChatSide("right")} /> Right side</label>
           </fieldset>
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
+          <hr />
+          {token ? <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} /> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
         </section>
       </div>}
