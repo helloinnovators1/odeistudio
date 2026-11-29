@@ -21,6 +21,7 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 - **Merged PR #137:** audited read-only fixture preview API and MAC Console UI; exact-head API CI, container and security checks passed.
 - **Merged PR #138:** desktop IPC origin/path hardening and Git pathspec remediation; exact-head API CI and security scanning passed.
 - **Merged PR #139:** repository index deletion, workspace snapshot retention and lifecycle cleanup; API CI, container and security checks passed.
+- **PR #141:** MAC-only fixture integrity validator (marker, IDs, types, required fields, states, project links, sensitive fields and size bounds); exact-head CI pending.
 - Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
 
 ### Production blockers
