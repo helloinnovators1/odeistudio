@@ -94,7 +94,10 @@ class MongoConversationStore:
     async def delete_for_owner(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, conversation_id: str,
+        audit_store: Any, audit_event: dict[str, Any],
     ) -> bool:
+        if audit_store is None or not isinstance(audit_event, dict):
+            raise ValueError("an audit store and event are required for conversation deletion")
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=organization_id,
@@ -107,6 +110,8 @@ class MongoConversationStore:
                 "owner_issuer": owner_issuer,
                 "owner_subject": owner_subject,
             }, session=session)
+            if result.deleted_count == 1:
+                await audit_store.append(**audit_event, session=session)
         return result.deleted_count == 1
 
     async def append(
