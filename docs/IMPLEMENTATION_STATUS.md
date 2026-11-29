@@ -1,5 +1,64 @@
 # Implementation Status
 
+## Current authoritative snapshot — 2026-11-28
+
+**Audit state: OPEN; implementation and source-by-source review continue.**  
+**Production release: NO-GO.**  
+**Baseline:** main `41aeefeb6b3b27a197464e824da366f0e2e6a74c` before this implementation branch. PR work and this branch are not merged.
+
+### Module counts
+
+- **29 total logical modules**
+- **4 built foundations (13.8%)**
+- **22 partial/in progress (75.9%)**
+- **3 planned/not built (10.3%)**
+
+The authoritative module-by-module status and acceptance gates are in [Canonical Module Catalog](MODULE_CATALOG.md). These labels do not mean production readiness.
+
+### Current implementation activity
+
+- **PR #135:** Electron IPC origin/path trust and Git pathspec hardening; exact-head CI and independent review are pending.
+- **Current branch:** MAC synthetic demo-data lifecycle, deterministic fixtures, module catalog and documentation synchronization. API/store controls are proposed; the MAC UI and product-wide demo-data filtering are not implemented.
+- Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
+
+### Production blockers
+
+- Production ODID issuer/client/callback/resource/scopes/JWKS and tenant membership acceptance.
+- Production MongoDB replica-set/sharded topology, least-privilege access, backup/PITR and restore validation.
+- Rotation/revocation of previously exposed DB credentials; managed secret storage and credential-history review.
+- Concrete provider/secret-manager adapters accepted in real staging accounts.
+- Dedicated hardened execution workers and hostile-code isolation.
+- Migration/rollback, crash recovery, fault-injection and canary drills.
+- Authenticated browser E2E, accessibility and deterministic visual acceptance.
+- Physical target Windows acceptance, signed desktop installer/update/recovery and cross-platform packaging.
+- Monitoring, alerting, SLO/on-call, incident handling and restore drills.
+- Branch protection, required checks and independent review.
+- Reproducible desktop dependency lock and supply-chain acceptance.
+
+### Demo data governance
+
+MAC is the control authority for synthetic demo fixtures:
+- ON/OFF; enabling requires seeded fixtures.
+- Hide/unhide independently from enabled.
+- Seed/refresh deterministic fixtures idempotently.
+- Remove demo fixtures only (reserved marker) and disable/hide as a safety default.
+
+The current branch adds the store and authenticated/audited API. It does **not** yet provide the MAC dashboard controls or guarantee every module filters/labels demo data. Do not enable fixtures in production before those downstream gates.
+
+### Reconciliation policy
+
+New current status replaces stale historical snapshots. Historical documents remain preserved but cannot override this snapshot. A PR or passing CI does not equal merged or production-accepted. No deployment, migration, secret rotation or production acceptance is claimed.
+
+See:
+- [Module Catalog](MODULE_CATALOG.md)
+- [Roadmap](ROADMAP.md)
+- [Production Readiness](PRODUCTION_READINESS.md)
+- [Ongoing audit report](ONGOING_AUDIT_2026-11-28.md)
+
+---
+
+# Implementation Status
+
 ## Authoritative repository snapshot — 2026-11-23
 
 This snapshot supersedes older dated snapshots retained below. It separates merged repository implementation, unmerged pull requests, exact-head CI evidence and external production acceptance.
