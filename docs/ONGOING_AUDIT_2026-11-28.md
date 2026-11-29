@@ -27,16 +27,16 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 **Incomplete:** product-wide demo filtering/labels and autonomous cross-module demo test journeys. Demo data remains OFF and must not be activated in production before these gates.
 
 ### PR #135 — Electron desktop IPC and Git pathspec security
-[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) fixes the undefined `ORIGINS` variable in its security test; latest API CI rerun is underway after workflow/base synchronization; PR remains open pending green exact-head checks and mergeability.
+[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) fixes the undefined `ORIGINS` variable in its security test; latest API CI rerun is underway. PR remains open, with base synchronization/merge conflicts to resolve before merge.
 
 ### PR #129 — Repository index and workspace snapshot cleanup
-[PR #129](https://github.com/helloinnovators1/odeistudio/pull/129) has been reconciled with merged main changes; API CI is rerunning for the latest branch head, including the smoke-script synchronization.
-
-### PR #137 — MAC fixture preview
-[PR #137](https://github.com/helloinnovators1/odeistudio/pull/137) adds a bounded, read-only, audited fixture preview to MAC Console. Exact-head CI is pending. Product-wide demo module filtering/labels remain incomplete.
+[PR #129](https://github.com/helloinnovators1/odeistudio/pull/129) has API/container/security checks passed but conflicts with changes already merged to main; conflict resolution and validation are outstanding.
 
 ### Other merged PRs
-PR #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update and #134 smoke-title compatibility are merged. PR #127 is merged (canonical ODEI title). PR #93 remains open/stale and needs current deployment evidence plus conflict reconciliation before merge.
+PR #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update and #134 smoke-title compatibility are merged. PR #127 is merged (canonical ODEI Studio title). PR #93 remains open/stale and requires current deployment evidence and conflict reconciliation before merge.
+
+### PR #137 — MAC fixture preview
+[PR #137](https://github.com/helloinnovators1/odeistudio/pull/137) adds a bounded read-only preview API and MAC Console UI for synthetic fixtures. Exact-head CI is pending; no product-facing modules are integrated.
 
 ## Audit scope reviewed
 
