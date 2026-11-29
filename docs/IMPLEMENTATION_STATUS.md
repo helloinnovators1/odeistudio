@@ -23,6 +23,16 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 - **Merged PR #139:** repository index deletion, workspace snapshot retention and lifecycle cleanup; API CI, container and security checks passed.
 - Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
 
+
+
+## Follow-up change under review — parallel-job deletion drain
+
+- Retry scheduling now reads the authoritative project state in the same MongoDB transaction as the worker-lease transition.
+- A transient worker failure after the project is tombstoned becomes terminal `cancelled`; it cannot requeue work behind the active-only claim fence.
+- Added a regression test covering a leased job whose retryable failure arrives after the project changes to `deleting`.
+- This change is isolated on branch `fix/parallel-job-deletion-retry-drain`, based on the current `main` head. It has not been merged, run through hosted CI, or deployed. The test is not yet verified by CI.
+- This closes only one worker-drain edge case. Project-wide deletion remains unimplemented; the server-authoritative desktop-companion lease, deletion coordinator/worker, complete resource cleanup, and crash-recovery acceptance remain release blockers.
+
 ### Production blockers
 
 - Production ODID issuer/client/callback/resource/scopes/JWKS and tenant membership acceptance.
