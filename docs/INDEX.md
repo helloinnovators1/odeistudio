@@ -7,8 +7,8 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
 - [Implementation status](IMPLEMENTATION_STATUS.md) — current 2026-11-29 status, module counts, release gates and open work.
 - [Canonical module catalog](MODULE_CATALOG.md) — numbered 30-module inventory with status and acceptance gates.
-- [Ongoing audit report — 2026-11-28](ONGOING_AUDIT_2026-11-28.md) — current audit scope, findings, PRs and production blockers.
-- [Verified delivery snapshot — 2026-11-22](VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md) — historical snapshot, superseded by the current 2026-11-28 status.
+- [Ongoing audit report — updated 2026-11-29](ONGOING_AUDIT_2026-11-28.md) — current audit scope, findings, merged work, PRs and production blockers.
+- [Verified delivery snapshot — 2026-11-22](VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md) — historical snapshot, superseded by the current 2026-11-29 status.
 - [Implementation roadmap](ROADMAP.md) — phased delivery, dependencies and acceptance gates.
 - [Production and Deployment Readiness](PRODUCTION_READINESS.md) — production go/no-go gates, configuration inventory, staging/rollback and operational acceptance.
 - [Multi-provider Hosting, Domain and Infrastructure Deployment Matrix](PROVIDER_DEPLOYMENT_MATRIX.md) — Namecheap/Bluehost registrar and DNS, Vercel frontend, API/worker hosting, MongoDB, storage, secrets, identity and provider cutover.
