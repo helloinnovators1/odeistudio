@@ -64,6 +64,8 @@ class FakePatchStore:
             "decided_by_subject": None,
             "decided_at": None,
         }
+        if values.get("audit_store") is not None:
+            await values["audit_store"].append(**values["audit_event"])
         self.documents[item["proposal_id"]] = item
         return item
 
@@ -82,7 +84,7 @@ class FakePatchStore:
             return item
         return None
 
-    async def decide(self, *, organization_id, project_id, proposal_id, expected_version, decision, actor_issuer, actor_subject):
+    async def decide(self, *, organization_id, project_id, proposal_id, expected_version, decision, actor_issuer, actor_subject, audit_store=None, audit_event=None):
         item = await self.get(organization_id=organization_id, project_id=project_id, proposal_id=proposal_id)
         if item is None or item["status"] != "pending" or item["version"] != expected_version:
             return None
@@ -92,6 +94,12 @@ class FakePatchStore:
         item["decided_by_subject"] = actor_subject
         item["decided_at"] = datetime.now(timezone.utc)
         item["updated_at"] = item["decided_at"]
+        if audit_store is not None:
+            event = dict(audit_event)
+            metadata = dict(event.get("metadata") or {})
+            metadata.update({"version": item["version"], "file_count": len(item["files"])})
+            event["metadata"] = metadata
+            await audit_store.append(**event)
         return item
 
 
