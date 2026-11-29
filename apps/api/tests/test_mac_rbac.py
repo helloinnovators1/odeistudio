@@ -172,3 +172,17 @@ def test_deployment_request_and_approval_permissions_are_separate():
     mac_rbac.require_mac_permission(approval_only, "mac:deployments:approve")
     with pytest.raises(HTTPException):
         mac_rbac.require_mac_permission(approval_only, "mac:deployments:request")
+
+
+def test_demo_data_management_permission_is_limited_to_platform_admin_roles():
+    for role in ("platform_owner", "super_admin", "infrastructure_admin"):
+        access = mac_rbac.resolve_mac_access(json.dumps([{
+            "issuer": ISSUER, "subject": SUBJECT, "roles": [role],
+        }]), issuer=ISSUER, subject=SUBJECT)
+        mac_rbac.require_mac_permission(access, "mac:demo:manage")
+    for role in ("security_admin", "deployment_approver", "read_only_auditor"):
+        access = mac_rbac.resolve_mac_access(json.dumps([{
+            "issuer": ISSUER, "subject": SUBJECT, "roles": [role],
+        }]), issuer=ISSUER, subject=SUBJECT)
+        with pytest.raises(HTTPException):
+            mac_rbac.require_mac_permission(access, "mac:demo:manage")
