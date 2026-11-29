@@ -33,7 +33,7 @@ All calls require the ODID bearer token and no ambient browser credentials are s
 Merged in PR #136. A dedicated MAC Console modal is accessible from the workbench View menu and Workspace Settings. It includes demo-data controls when an in-memory ODID session and `VITE_ODEI_API_BASE_URL` are configured. Operators can refresh status, seed, turn ON/OFF, hide/unhide, or remove. Server permissions remain authoritative; unauthorized users receive an audited denial. The access token is never persisted by this control panel.
 
 
-## MAC fixture preview — PR #137
+## MAC fixture preview — PR #137 (merged)
 A read-only `GET /api/v1/mac/demo-data/fixtures` endpoint requires `mac:read`, returns only seeded records carrying the reserved demo marker (bounded to 100), and is transactionally audited. It returns `configured_visible` based on enabled/hidden settings; this is **not** a claim that product modules currently filter or display demo fixtures. The MAC Console preview labels records as synthetic. Product-wide integration remains a separate acceptance gate.
 
 ## Autonomous test coverage
