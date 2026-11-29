@@ -133,7 +133,9 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
         )
         artifact = await artifacts.put(
             organization_id=run.organization_id, project_id=run.project_id,
-            task_id=run.task_id, run_id=run.id, exit_code=0, duration_ms=123,
+            task_id=run.task_id, run_id=run.id,
+            worker_id="worker-integration", lease_token=claimed.lease_token,
+            exit_code=0, duration_ms=123,
             timed_out=False, stdout="api_key=super_secret_value_123456", stderr="",
             stdout_truncated=False, stderr_truncated=False,
         )
