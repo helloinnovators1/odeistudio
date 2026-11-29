@@ -4,7 +4,7 @@
 
 **Audit state: OPEN; implementation and source-by-source review continue.**  
 **Production release: NO-GO.**  
-**Current main:** `2670a86d4fe2fdb1150f93ca8bd2894888dda39a` (2026-11-29). The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point. PR work and this branch are not merged.
+**Status snapshot:** 2026-11-29. The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point; subsequent work has been merged into main where noted below.
 
 ### Module counts
 
@@ -17,8 +17,8 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 
 ### Current implementation activity
 
-- **PR #135:** Electron IPC origin/path trust and Git pathspec hardening. The undefined `ORIGINS` test variable was corrected; latest CI rerun is underway, and merge conflict/base synchronization remains.
-- **Merged PR #136:** MAC-governed synthetic demo lifecycle, deterministic fixtures, authenticated/audited API, dedicated MAC Console modal (View menu and Workspace Settings entry), tests and module/docs synchronization are now in `main`. Product-wide demo-data filtering/labeling and cross-module autonomous demo journeys remain incomplete.
+- **PR #135:** Electron IPC origin/path trust and Git pathspec hardening. The undefined `ORIGINS` test variable was corrected. CI for the updated head is running; branch synchronization/merge-conflict status must be reconciled before merge.
+- **Merged PR #136:** MAC-governed synthetic demo lifecycle, deterministic fixtures, authenticated/audited API, dedicated MAC Console modal (View menu and Workspace Settings entry), tests and module/docs synchronization are in `main`. Product-wide demo-data filtering/labeling and cross-module autonomous demo journeys remain incomplete.
 - Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
 
 ### Production blockers
