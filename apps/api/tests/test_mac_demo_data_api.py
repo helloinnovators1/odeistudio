@@ -70,6 +70,7 @@ def test_demo_data_read_and_mutation_are_mac_role_controlled_and_audited(monkeyp
     removed = api.delete("/api/v1/mac/demo-data").json()["demo_data"]
     assert removed["removed_count"] == 6
     assert removed["enabled"] is False and removed["hidden"] is True
+    assert store.state["fixture_count"] == 0
     assert [event["action"] for event in audit.events] == [
         "mac.demo_data.read", "mac.demo_data.seed", "mac.demo_data.settings.update",
         "mac.demo_data.settings.update", "mac.demo_data.remove",
