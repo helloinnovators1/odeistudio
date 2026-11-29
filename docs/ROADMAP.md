@@ -36,7 +36,7 @@ Synthetic demo records are deterministic and marked with a reserved marker. MAC 
 - Seed/refresh idempotently.
 - Remove only marked demo records; deletion disables and hides by default.
 
-The current feature branch adds fixtures, store, authenticated/audited API, and tests. Do not enable demo fixtures in production until MAC UI, demo visibility/filtering across modules, and isolation tests are completed.
+The current feature branch adds fixtures, store, authenticated/audited API, dedicated MAC Console (View menu and Settings entry), and tests. Do not enable demo fixtures in production until visibility/filtering across modules and isolation tests are completed.
 
 ### Production NO-GO gates
 Production ODID registration and tenant acceptance; production Mongo topology/least privilege and restore proof; credential rotation/history review and managed secret storage; concrete provider adapters; hardened worker fleet and hostile-code isolation; staging migration/rollback/fault injection; authenticated E2E/accessibility/visual acceptance; physical target-device acceptance and signed installers; monitoring/on-call/recovery drills; branch protection/independent reviews; reproducible desktop dependency lock and cross-platform packaging.
