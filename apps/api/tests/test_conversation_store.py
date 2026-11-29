@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import pytest
+from pymongo.errors import PyMongoError
 
 from odei_api.services.conversation_store import (
     MAX_CONVERSATION_MESSAGES,
@@ -25,17 +26,45 @@ class Cursor:
 
 
 class FakeSession:
+    def __init__(self):
+        self.failed = False
+        self.pending = []
+
     async def __aenter__(self):
         return self
-    async def __aexit__(self, *_):
+
+    async def __aexit__(self, exc_type, _exc, _tb):
+        self.failed = exc_type is not None
+        if exc_type is None:
+            for operation in self.pending:
+                operation()
+        self.pending.clear()
         return False
+
     async def start_transaction(self):
         return self
 
 
 class FakeClient:
+    def __init__(self):
+        self.session = None
+
     def start_session(self):
-        return FakeSession()
+        self.session = FakeSession()
+        return self.session
+
+
+class FakeAudit:
+    def __init__(self, *, fail=False):
+        self.fail = fail
+        self.events = []
+        self.session = None
+
+    async def append(self, **event):
+        self.session = event.pop("session")
+        if self.fail:
+            raise PyMongoError("audit insert failed")
+        self.events.append(event)
 
 
 class FakeProjects:
@@ -70,12 +99,16 @@ class Collection:
                 return deepcopy(row)
         return None
 
-    async def delete_one(self, query, **_kwargs):
+    async def delete_one(self, query, **kwargs):
         key = query["conversation_id"]
         row = self.documents.get(key)
         if row is None or any(row.get(field) != query[field] for field in ("organization_id", "project_id", "owner_issuer", "owner_subject")):
             return type("DeleteResult", (), {"deleted_count": 0})()
-        del self.documents[key]
+        session = kwargs.get("session")
+        if session is None:
+            del self.documents[key]
+        else:
+            session.pending.append(lambda: self.documents.pop(key, None))
         return type("DeleteResult", (), {"deleted_count": 1})()
     async def find_one_and_update(self, query, update, return_document=None, **_kwargs):
         row = self.documents.get(query["conversation_id"])
@@ -205,9 +238,11 @@ async def test_conversation_store_rejects_invalid_title_and_message():
 
 
 @pytest.mark.asyncio
-async def test_conversation_delete_is_owner_scoped():
+async def test_conversation_delete_is_owner_scoped_and_audited_in_transaction():
     collection = Collection()
-    store = make_store(collection)
+    client = FakeClient()
+    store = MongoConversationStore(collection, client, FakeProjects())
+    audit = FakeAudit()
     created = await store.create(
         organization_id="org-a", project_id="project-a",
         owner_issuer="https://id.example/", owner_subject="alice", title="Delete me",
@@ -216,9 +251,58 @@ async def test_conversation_delete_is_owner_scoped():
         "organization_id": "org-a", "project_id": "project-a",
         "owner_issuer": "https://id.example/",
         "conversation_id": created["conversation_id"],
+        "audit_store": audit,
+        "audit_event": {
+            "organization_id": "org-a",
+            "actor_issuer": "https://id.example/",
+            "actor_subject": "alice",
+            "action": "nexus.conversation.delete",
+            "target_type": "nexus_conversation",
+            "target_id": created["conversation_id"],
+            "outcome": "success",
+            "request_id": "request-1",
+        },
     }
     assert await store.delete_for_owner(**common, owner_subject="mallory") is False
+    assert audit.events == []
     assert await store.delete_for_owner(**common, owner_subject="alice") is True
+    assert len(audit.events) == 1
+    assert audit.session is client.session
+
+
+@pytest.mark.asyncio
+async def test_conversation_delete_rolls_back_when_audit_insert_fails():
+    collection = Collection()
+    client = FakeClient()
+    store = MongoConversationStore(collection, client, FakeProjects())
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Keep me",
+    )
+    audit = FakeAudit(fail=True)
+    with pytest.raises(PyMongoError, match="audit insert failed"):
+        await store.delete_for_owner(
+            organization_id="org-a", project_id="project-a",
+            owner_issuer="https://id.example/", owner_subject="alice",
+            conversation_id=created["conversation_id"],
+            audit_store=audit,
+            audit_event={
+                "organization_id": "org-a",
+                "actor_issuer": "https://id.example/",
+                "actor_subject": "alice",
+                "action": "nexus.conversation.delete",
+                "target_type": "nexus_conversation",
+                "target_id": created["conversation_id"],
+                "outcome": "success",
+                "request_id": "request-2",
+            },
+        )
+    assert client.session.failed is True
+    assert await store.get_for_owner(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice",
+        conversation_id=created["conversation_id"],
+    ) is not None
 
 
 @pytest.mark.asyncio
