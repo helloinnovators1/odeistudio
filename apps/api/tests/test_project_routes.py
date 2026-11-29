@@ -248,6 +248,49 @@ def test_project_create_rechecks_org_membership_inside_transaction():
             setattr(app.state, key, value)
 
 
+def test_project_member_add_rechecks_target_org_membership_inside_transaction():
+    previous = {
+        key: getattr(app.state, key, None)
+        for key in ("mongo_database", "mongo_client", "audit_event_store")
+    }
+    database, audit = Database(), Audit()
+    project_id = "project-target-race"
+    database["projects"].rows.append({
+        "organization_id": "org-1", "project_id": project_id,
+        "name": "Project", "description": "", "status": "active",
+        "owner_issuer": "https://identity.example/", "owner_subject": "owner",
+        "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+        "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+    })
+
+    class RevokingTargetMongoClient(MongoClient):
+        @asynccontextmanager
+        async def start_session(self):
+            # The target passed its preflight lookup, then loses org membership
+            # before the project-membership transaction is admitted.
+            database["organization_memberships"].rows[1]["status"] = "inactive"
+            yield Session()
+
+    app.state.mongo_database = database
+    app.state.mongo_client = RevokingTargetMongoClient()
+    app.state.audit_event_store = audit
+    app.dependency_overrides[get_current_principal] = lambda: Principal(
+        subject="owner", issuer="https://identity.example/",
+    )
+    try:
+        response = TestClient(app).put(
+            f"/api/v1/organizations/org-1/projects/{project_id}/members",
+            json={"identity_issuer": "https://identity.example/", "identity_subject": "member"},
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"]["code"] == "ORGANIZATION_ACCESS_DENIED"
+        assert database["project_memberships"].rows == []
+    finally:
+        app.dependency_overrides.pop(get_current_principal, None)
+        for key, value in previous.items():
+            setattr(app.state, key, value)
+
+
 def test_project_membership_target_must_be_active_org_member():
     previous = {
         key: getattr(app.state, key, None)
