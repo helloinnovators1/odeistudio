@@ -743,3 +743,11 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Parallel-job group cancellation also remains available during deletion. For an active project it retains the existing worker-driven cancellation behavior. For a deleting project it marks queued/blocked jobs terminally cancelled immediately (so no new worker claim is needed or permitted) and flags already leased jobs for cancellation; leased workers may finish with a terminal cancelled transition.
 - Added an integration test for queued execution cancellation after the tombstone and a parallel-job regression test covering queued, blocked and leased jobs during deletion.
 - These changes are committed on the remediation branch but have not yet been executed in CI. Complete project deletion remains unimplemented; these are drain primitives, not a deletion coordinator.
+
+
+### Follow-up verification note
+
+- The parallel-job deletion-drain test double now enforces the actual project-status selector in `fence_project_write`, so it will reject a call that accidentally uses the active-only fence while the project is deleting.
+- Latest remediation branch head before this documentation update: `6574268be7c810a607e27c93d5b9320a753b44cb`.
+- The latest commits have no associated GitHub Actions workflow runs yet. The newly added regression tests and the full API suite remain unexecuted in CI; do not treat them as verified.
+- Branch remains an implementation branch, not a release candidate: no PR, merge, production deployment or Vercel build was initiated.
