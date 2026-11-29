@@ -336,3 +336,44 @@ async def test_worker_heartbeat_persists_lifecycle_and_ttl_index():
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_can_cancel_queued_execution_after_tombstone():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_execution_drain_{uuid4().hex}"
+    database = client[database_name]
+    run_id = uuid4().hex
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": "org-drain", "project_id": "project-drain",
+            "status": "active",
+        })
+        store = MongoExecutionRunStore(
+            database["execution_runs"], database["execution_run_events"],
+            client, projects=database["projects"],
+        )
+        await store.initialize()
+        await store.create(ExecutionRun(
+            id=run_id, organization_id="org-drain", project_id="project-drain",
+            task_id="task-drain", requester_issuer="https://identity.example.test/",
+            requester_subject="owner", profile_id="python-tests",
+            snapshot_sha256="a" * 64, arguments=(),
+        ))
+        await database["projects"].update_one(
+            {"organization_id": "org-drain", "project_id": "project-drain"},
+            {"$set": {"status": "deleting"}},
+        )
+        cancelled = await store.request_cancel(
+            organization_id="org-drain", run_id=run_id, actor_id="deletion-worker",
+        )
+        assert cancelled.status is ExecutionRunStatus.CANCELLED
+        assert cancelled.cancel_requested is True
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
