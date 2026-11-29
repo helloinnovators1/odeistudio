@@ -31,7 +31,7 @@ By default the desktop host loads `https://zurios.vercel.app/odeistudio?window=i
 
 ## Security boundaries
 
-The web renderer receives a narrow `contextBridge` API. Node integration is disabled, context isolation and Chromium sandboxing are enabled, and IPC accepts only the top-level ODEI app frame from the configured app origin (plus the explicit localhost development origins). Embedded browser pages have no preload and no Node integration. Browser navigation is restricted to HTTP(S). Terminal commands execute with the current desktop user's permissions; only use this local desktop app with workspaces and commands you trust. The terminal is not exposed through the public ODEI web deployment.
+The web renderer receives a narrow `contextBridge` API. Node integration is disabled, context isolation and Chromium sandboxing are enabled, and IPC accepts only the top-level ODEI app frame from the configured app origin and configured application path. For local development, set `ODEI_DESKTOP_URL` to the local development URL; the production app does not grant IPC to alternate localhost origins. Embedded browser pages have no preload and no Node integration. Browser navigation is restricted to HTTP(S). Terminal commands execute with the current desktop user's permissions; only use this local desktop app with workspaces and commands you trust. The terminal is not exposed through the public ODEI web deployment.
 
 Git commits use the user's configured Git identity and normal Git hooks. A commit can fail until `user.name` and `user.email` are configured in Git.
 
