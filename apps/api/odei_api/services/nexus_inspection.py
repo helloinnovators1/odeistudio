@@ -32,11 +32,11 @@ from odei_api.services.nexus_tasks import (
 )
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal, sha256_text
 from odei_api.services.secret_redaction import redact_secrets
-from odei_api.services.tasks import TaskStatus
 from odei_api.services.selected_excerpt_tools import (
     SelectedExcerptToolError,
     SelectedExcerptTools,
 )
+from odei_api.services.tasks import TaskStatus
 
 logger = logging.getLogger(__name__)
 _MAX_REPAIR_ITERATIONS = 3
