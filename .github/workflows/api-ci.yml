@@ -6,12 +6,13 @@ on:
       - "apps/api/**"
       - "apps/web/**"
       - "apps/desktop/**"
+      - "scripts/**"
       - ".github/workflows/api-ci.yml"
   pull_request:
     paths:
       - "apps/api/**"
       - "apps/web/**"
-      - "apps/desktop/**"
+      - "scripts/**"
       - ".github/workflows/api-ci.yml"
   workflow_dispatch:
 
@@ -131,6 +132,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run browser end-to-end tests
         run: npm run test:e2e
+
+  production-smoke-script:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Test production smoke title compatibility
+        run: bash scripts/test-production-smoke-title.sh
 
   desktop-security:
     runs-on: ubuntu-latest
