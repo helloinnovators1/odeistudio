@@ -66,7 +66,6 @@ def client(monkeypatch, roles):
 def test_demo_data_read_and_mutation_are_mac_role_controlled_and_audited(monkeypatch):
     api, store, audit = client(monkeypatch, ["platform_owner"])
     assert api.get("/api/v1/mac/demo-data").status_code == 200
-    assert api.get("/api/v1/mac/demo-data/fixtures").status_code == 200
     assert api.post("/api/v1/mac/demo-data/seed").status_code == 200
     assert api.patch("/api/v1/mac/demo-data", json={"enabled": True}).json()["demo_data"]["enabled"]
     assert api.patch("/api/v1/mac/demo-data", json={"hidden": True}).json()["demo_data"]["hidden"]
@@ -87,6 +86,7 @@ def test_demo_data_read_and_mutation_are_mac_role_controlled_and_audited(monkeyp
 def test_read_only_auditor_cannot_mutate_demo_data(monkeypatch):
     api, _store, audit = client(monkeypatch, ["read_only_auditor"])
     assert api.get("/api/v1/mac/demo-data").status_code == 200
+    assert api.get("/api/v1/mac/demo-data/fixtures").status_code == 200
     assert api.post("/api/v1/mac/demo-data/seed").status_code == 403
     assert api.patch("/api/v1/mac/demo-data", json={"hidden": True}).status_code == 403
     assert api.delete("/api/v1/mac/demo-data").status_code == 403
