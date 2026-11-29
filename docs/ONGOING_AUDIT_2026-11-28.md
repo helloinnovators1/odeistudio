@@ -1,131 +1,85 @@
-# ODEI Studio Ongoing Project Audit — 2026-11-28
+# ODEI Studio Ongoing Project Audit — 2026-11-29
 
-## Status
+## Current status
 
-**Audit: OPEN / IN PROGRESS. Production: NO-GO.**
+**Audit: OPEN / IN PROGRESS. Production: NO-GO.**  
+**Audit-start baseline:** main `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; status updated 2026-11-29.
 
-This report records a continuation of source review and verified CI evidence. It is not a claim that every source file, external integration, deployed environment, or device has been exhaustively reviewed.
+## Whole-product module inventory
 
-## Repository and scope
+30 logical modules:
+- 4 built foundation (13.3%)
+- 23 partial/in progress (76.7%)
+- 3 planned/not built (10.0%)
 
-Repository: [helloinnovators1/odeistudio](https://github.com/helloinnovators1/odeistudio)
+See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, evidence and gates. Built foundation does not mean production readiness.
 
-Source areas reviewed in this continuation:
-- OIDC/JWKS access-token verification and client allowlisting.
-- Organization/project membership and owner/member authorization.
-- MAC platform-operator role registry and permission enforcement.
-- OCI sandbox profile validation, container argument construction, workspace validation, output bounds and cleanup.
-- Signed patch-approval capability validation, replay handling and workspace apply primitives.
-- Repository-index source filtering, secret-pattern exclusions, path safety and snapshot/tenant scoping.
-- Local companion pairing/session authorization, exact Origin/Host checks, loopback-only behavior, bounded file access and patch approval.
-- Electron main/preload bridge, filesystem/Git/terminal/browser privileged IPC.
-- CI workflows, dependency audits, secret scan, CodeQL, production smoke and dependency-update configuration.
+## Merged implementation and remaining PRs
 
-## Findings and remediation
+### Merged PR #136 — MAC synthetic demo-data lifecycle and module status
+[PR #136](https://github.com/helloinnovators1/odeistudio/pull/136) is merged to `main` at `2670a86d4fe2fdb1150f93ca8bd2894888dda39a`. It adds:
+- Synthetic deterministic fixture data tagged with reserved marker `odei-demo-v1`.
+- Idempotent seed/refresh and MAC-controlled ON/OFF, hide/unhide and remove.
+- Server-owned MAC permission, audit logging and transactional mutation/audit behavior.
+- Dedicated MAC Console modal from View menu and Workspace Settings, bearer token kept in memory, bounded responses and explicit removal confirmation.
+- Lifecycle/RBAC/API/web tests and synchronized module/roadmap documentation.
 
-### High: Electron privileged IPC was authorized by origin only
+**Incomplete:** product-wide demo filtering/labels and autonomous cross-module demo test journeys. Demo data remains OFF and must not be activated in production before these gates.
 
-**Affected:** `apps/desktop/main.cjs` — `trusted(event)`.
+### PR #135 — Electron desktop IPC and Git pathspec security
+[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) fixes the undefined `ORIGINS` variable in its security test; latest API CI rerun is underway. PR remains open, with base synchronization/merge conflicts to resolve before merge.
 
-Previously, the desktop host accepted the top-level frame whenever its origin was in the allowlist. The production ODEI app is hosted under a path on a shared origin. Same-origin sibling application routes therefore could invoke privileged desktop APIs, including workspace file access, terminal, Git and browser controls.
+### PR #129 — Repository index and workspace snapshot cleanup
+[PR #129](https://github.com/helloinnovators1/odeistudio/pull/129) has API/container/security checks passed but conflicts with changes already merged to main; conflict resolution and validation are outstanding.
 
-**Remediation proposed in PR #135:** require frames to match the configured application origin and be inside its base path or a nested route. Local development is allowed only when the desktop app is explicitly configured to load that local URL; the production app does not grant IPC to alternate localhost origins. Regression tests cover ODEI routes, sibling paths, prefix tricks, invalid URLs and local IPv4/IPv6 origins. A dedicated desktop CI job was added.
+### Other merged PRs
+PR #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update and #134 smoke-title compatibility are merged. PR #127 and #93 remain open but stale/conflicting and require audit/reconciliation before merge.
 
-PR: https://github.com/helloinnovators1/odeistudio/pull/135
+## Audit scope reviewed
 
-### Medium: desktop Git operations accepted Git pathspec magic
 
-**Affected:** desktop Git diff, stage and unstage IPC handlers.
+## Source areas reviewed so far
 
-Validated repository-relative paths were passed to Git as pathspecs. Git pathspec magic can broaden a filename selection (for example, a path that begins with `:(glob)`) and cause a stage/unstage operation to affect more than the requested literal file.
+- OIDC/JWKS token verification and client allowlist.
+- Organization/project membership and owner/member access.
+- MAC platform operator registry and server-side permission checks.
+- OCI sandbox profiles, container argument construction, workspace validation, resource bounds and cleanup.
+- Signed patch approval capabilities, replay and path validation.
+- Repository index path safety and secret redaction (PR #128 merged); lifecycle deletion/retention cleanup PR #129 remains open with conflicts to resolve.
+- Local companion pairing/session/origin controls and patch-apply primitives.
+- Electron main/preload bridge and privileged filesystem/Git/terminal/browser operations.
+- CI/security workflows, dependency auditing, secret scan, CodeQL, smoke tests and dependency-update configuration.
+- MAC environment revision governance and deployment attempt lifecycle foundations.
+- MAD incident/telemetry API and worker foundations.
 
-**Remediation proposed in PR #135:** prefix each validated path with Git's `:(literal)` pathspec mode for diff, stage and unstage. A regression test covers magic-prefixed filenames and a local Git test verified a magic-like filename stages only that exact file.
+This is not yet a complete source-by-source audit. The full database store/migration, frontend, integrations, worker concurrency/recovery, deployment and external operational audit remains.
 
-### Medium: desktop dependency audit coverage and reproducibility gap
+## Existing follow-up PRs
 
-The desktop package was not included in dependency auditing and has no committed package lock. PR #135 adds a desktop npm audit job. This uses the package manifest to resolve dependencies at CI time; a committed lockfile and reproducible desktop build matrix remain open.
+- #128 repository index descriptor/path substitution and redaction hardening.
+- #129 repository index/snapshot lifecycle fencing and cleanup.
+- #130 CodeQL action update.
+- #131 React type dependency update.
+- #132 Monaco Editor update.
+- #133 Vitest update.
+- #134 production smoke title compatibility.
+- #135 desktop IPC/pathspec security.
+- #136 MAC synthetic demo-data and status reconciliation.
 
-### Medium: repository index path substitution and secret-redaction hardening are pending
+Open PRs are not counted as merged or production accepted.
 
-PR #128 proposes descriptor-relative no-follow file reads, root identity checks, hard-link rejection, stable-file checks and retrieval-boundary secret redaction. It remains a separate open PR and is not represented as merged into main.
+## Production release blockers
 
-PR: https://github.com/helloinnovators1/odeistudio/pull/128
+- Production ODID issuer/client/callback/resource/scopes/JWKS and tenant acceptance.
+- Production MongoDB replica-set/sharded topology, least privilege, backup/PITR and restore proof.
+- Rotation/revocation of database credential disclosed in setup material and credential history review.
+- Managed secrets/vault and concrete provider adapters accepted in real staging accounts.
+- Dedicated hardened execution worker fleet and hostile-code isolation.
+- Migration/rollback, crash recovery, fault injection and canary drills.
+- Authenticated browser E2E, accessibility and visual acceptance.
+- Physical target Windows acceptance, signed desktop installer/update/recovery and cross-platform builds.
+- Monitoring, alerting, SLO/on-call, incident operations and restore drills.
+- Branch protection, independent reviews and required checks.
+- Reproducible desktop dependency lock and supply-chain acceptance.
 
-### Medium: snapshot/index lifecycle cleanup is pending
-
-PR #129 proposes scheduled cleanup for expired workspace snapshots and lifecycle fencing. It is still an open PR and is not treated as deployed.
-
-PR: https://github.com/helloinnovators1/odeistudio/pull/129
-
-### Production smoke title mismatch
-
-The production smoke check expected a title inconsistent with the currently deployed legacy title. PR #134 accepts the canonical and legacy titles while retaining route, asset, API and missing-asset checks.
-
-PR: https://github.com/helloinnovators1/odeistudio/pull/134
-
-## Controls observed in source
-
-- Authentication fails closed when issuer, audience, JWKS endpoint or client allowlist is missing.
-- JWT verification is restricted to RS256 and access-token types, with mandatory identity and token claims.
-- Organization and project access are resolved using server-owned active membership/owner records.
-- MAC operator permissions are configured server-side by issuer and subject, not client claims.
-- Execution profiles are server-defined, digest-pinned and resource bounded; OCI execution disables network, drops capabilities, uses read-only container root, no-new-privileges, non-root identity and bounded output/time.
-- Companion pairing codes are one-use, short-lived, bounded and rate-limited; browser requests are restricted by exact origins and loopback host checks.
-- Patch apply primitives enforce approved path rules, hashes, bounded files, no-follow descriptor reads and recovery/compensation controls.
-
-These observations do not replace adversarial testing, independent review, or deployment verification.
-
-## Verified CI evidence
-
-### PR #134 smoke-title compatibility
-
-Exact-head CI and Security Scanning for PR #134 head `a38e5f9fa38e9a4a33ff8c252d2037fc1e91f371` completed successfully:
-- API CI: https://github.com/helloinnovators1/odeistudio/actions/runs/46219450230
-- Security Scanning: https://github.com/helloinnovators1/odeistudio/actions/runs/46219450225
-
-API CI covered Linux and Windows with Python 3.10 and 3.12, MongoDB transaction integration, web tests/builds and browser acceptance; the smoke-title regression job passed. Security scanning covered secret scanning, Python dependency audit, web dependency audit and CodeQL.
-
-### PR #135 desktop IPC remediation
-
-Desktop security regression CI passed for the path/origin test job on the current audit branch. The full API CI and Security Scanning matrix is still in progress/pending; exact-head final status must be rechecked before approval.
-
-PR: https://github.com/helloinnovators1/odeistudio/pull/135
-
-## Remaining production blockers
-
-- Production ODEI identity issuer/client/redirect/resource/scopes/JWKS registration and acceptance.
-- Dedicated production API and MongoDB provisioning/configuration, replica-set or sharded transaction-capable topology, backups and restore validation.
-- Managed secret storage, credential rotation and a complete secret-history review.
-- Dedicated hardened worker fleet, provider adapters and hostile-code isolation acceptance.
-- Staging migration, rollback, fault-injection and transaction recovery acceptance.
-- Authenticated browser end-to-end, accessibility and visual acceptance.
-- Physical Windows/macOS/Linux desktop acceptance, signing/installer/update/recovery validation.
-- Monitoring, alerting, incident ownership, recovery objectives and operational drills.
-- Branch protection, independent review/approval and merge governance.
-- Reproducible desktop package lock/build; audit desktop dependency tree and native packaging across supported OSes.
-
-## Audit checklist
-
-| Area | Status |
-|---|---|
-| Initial repository inventory | Initial pass complete |
-| CI failure history and smoke mismatch | Initial pass; smoke compatibility fix proposed |
-| API auth/JWKS | Source pass; adversarial review incomplete |
-| Org/project authorization | Source pass; comprehensive route-by-route review incomplete |
-| MAC RBAC | Source pass; full privilege matrix testing incomplete |
-| Database stores/migrations | Incomplete source-by-source |
-| Worker lease/cancellation/retry | Partial source pass; full failure/race review incomplete |
-| OCI sandbox | Source pass; dedicated infrastructure acceptance missing |
-| Repository indexing/snapshot provenance | Partial; PR #128 pending |
-| Secret redaction/retrieval | Partial; PR #128 pending |
-| Companion and patch apply | Source pass; platform parity/fault injection incomplete |
-| Electron IPC security | Finding fixed in proposed PR #135; awaiting CI/review/merge |
-| Web frontend | Initial source scan; component-by-component audit incomplete |
-| Desktop build and dependency supply chain | Audit job proposed; lockfile and cross-platform packaging incomplete |
-| CI/CD and dependency update configuration | Initial pass; governance/branch protections incomplete |
-| Deployment and operations | NO-GO; external acceptance incomplete |
-| Full regression/release audit | Not complete |
-
-## Safety of actions
-
-No production deployment, database migration, secret rotation, PR merge or release was performed. The security changes are proposed in PR #135 and must pass exact-head CI and independent review before merge.
+PRs #128, #130–#134 and #136 have been merged. No production deployment, migration, secret rotation or external acceptance is claimed.
