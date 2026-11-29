@@ -24,6 +24,10 @@ describe("MAC demo-data transport", () => {
     expect(fetcher.mock.calls.map(call => call[1]?.method)).toEqual(["POST", "PATCH", "PATCH", "DELETE"]);
     expect(fetcher.mock.calls.map(call => String(call[0])).map(url => url.split("/").pop())).toEqual(["seed", "demo-data", "demo-data", "demo-data"]);
   });
+  it("bounds response bodies and rejects oversized payloads", async () => {
+    const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response("x".repeat(128_001)));
+    await expect(getDemoDataState("https://api.example.test", "token", oversized)).rejects.toThrow("oversized response");
+  });
   it("rejects insecure bases and maps permission denial", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(getDemoDataState("http://api.example.test", "token", fetcher)).rejects.toThrow("HTTPS");
