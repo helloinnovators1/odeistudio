@@ -492,9 +492,12 @@ class MongoParallelJobStore:
         if self._client is None or self._projects is None:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
         async with self._client.start_session() as session, await session.start_transaction():
+            # Cancellation is a drain operation, not new project work. It
+            # must remain available after the project tombstone so deletion
+            # can request cancellation of queued and leased jobs.
             await fence_project_write(
                 self._projects, organization_id=organization_id,
-                project_id=project_id, session=session,
+                project_id=project_id, session=session, allow_deleting=True,
             )
             queued = await self._jobs.update_many(
                 {"organization_id": organization_id, "project_id": project_id,
