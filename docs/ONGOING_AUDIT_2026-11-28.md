@@ -1,4 +1,4 @@
-# ODEI Studio Ongoing Project Audit — 2026-11-28
+# ODEI Studio Ongoing Project Audit — 2026-11-29
 
 ## Current status
 
@@ -14,24 +14,29 @@
 
 See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, evidence and gates. Built foundation does not mean production readiness.
 
-## Active implementation branches / PRs
+## Merged implementation and remaining PRs
+
+### Merged PR #136 — MAC synthetic demo-data lifecycle and module status
+[PR #136](https://github.com/helloinnovators1/odeistudio/pull/136) is merged to `main` at `2670a86d4fe2fdb1150f93ca8bd2894888dda39a`. It adds:
+- Synthetic deterministic fixture data tagged with reserved marker `odei-demo-v1`.
+- Idempotent seed/refresh and MAC-controlled ON/OFF, hide/unhide and remove.
+- Server-owned MAC permission, audit logging and transactional mutation/audit behavior.
+- Dedicated MAC Console modal from View menu and Workspace Settings, bearer token kept in memory, bounded responses and explicit removal confirmation.
+- Lifecycle/RBAC/API/web tests and synchronized module/roadmap documentation.
+
+**Incomplete:** product-wide demo filtering/labels and autonomous cross-module demo test journeys. Demo data remains OFF and must not be activated in production before these gates.
 
 ### PR #135 — Electron desktop IPC and Git pathspec security
-[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) restricts privileged IPC to configured app origin/path and literalizes Git pathspecs. Exact-head CI/review still pending at audit snapshot.
+[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) fixes the undefined `ORIGINS` variable in its security test; latest API CI rerun is underway. PR remains open, with base synchronization/merge conflicts to resolve before merge.
 
-### PR #136 — MAC synthetic demo-data lifecycle and module status
-[PR #136](https://github.com/helloinnovators1/odeistudio/pull/136) proposes:
-- Synthetic deterministic fixture data, tagged with reserved marker `odei-demo-v1`.
-- Idempotent seed/refresh.
-- MAC server-owned permission for ON/OFF, hide/unhide and remove.
-- Audited successful actions and denied permissions; transaction-bound success audit.
-- Workspace Settings controls using in-memory ODID bearer; response-size bounds and explicit delete confirmation.
-- Tests for store lifecycle, role authorization, audits, validation and web transport.
-- Synchronization of README, Roadmap, Implementation Status, module catalog and docs index.
+### PR #129 — Repository index and workspace snapshot cleanup
+[PR #129](https://github.com/helloinnovators1/odeistudio/pull/129) has API/container/security checks passed but conflicts with changes already merged to main; conflict resolution and validation are outstanding.
 
-**Incomplete:** downstream product-wide demo filtering/labels and autonomous cross-module demo test journeys. A dedicated MAC Console modal is now integrated into the workbench (View menu and Workspace Settings entry). Prior validated head API/container/security CI passed; CI is re-running for the newer console/UI/docs commits. Demo data must remain disabled in production until filtering and isolation acceptance are completed.
+### Other merged PRs
+PR #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update and #134 smoke-title compatibility are merged. PR #127 and #93 remain open but stale/conflicting and require audit/reconciliation before merge.
 
-Initial CI detected defects (incorrect future-import spelling, dependency-default lint violations, import ordering, test variable/audit assertions, and a reused Response body in the browser test). These were corrected. Validation on code commit `825e03cedf1db1357bdd7ec7e7a7613addf0ab3d` passed API CI 6/6 (run [46249318872](https://github.com/helloinnovators1/odeistudio/actions/runs/46249318872)), container build/smoke (run [46249318833](https://github.com/helloinnovators1/odeistudio/actions/runs/46249318833)), and security 4/4 including CodeQL (run [46249318927](https://github.com/helloinnovators1/odeistudio/actions/runs/46249318927)). Subsequent PR commits are documentation-only, verified by compare. PR remains open/unmerged; independent review and merge approval are still required.
+## Audit scope reviewed
+
 
 ## Source areas reviewed so far
 
@@ -77,4 +82,4 @@ Open PRs are not counted as merged or production accepted.
 - Branch protection, independent reviews and required checks.
 - Reproducible desktop dependency lock and supply-chain acceptance.
 
-No production deployment, migration, secret rotation, PR merge or external acceptance is claimed.
+PRs #128, #130–#134 and #136 have been merged. No production deployment, migration, secret rotation or external acceptance is claimed.
