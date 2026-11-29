@@ -211,16 +211,33 @@ async def delete_conversation(
     principal: Principal = principal_dependency,
 ) -> dict:
     store = await _context(request, organization_id, project_id, principal)
+    audit_store = getattr(request.app.state, "audit_event_store", None)
+    if audit_store is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "AUDIT_STORE_UNAVAILABLE", "message": "Conversation deletion requires durable audit storage."},
+        )
     try:
         deleted = await store.delete_for_owner(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             conversation_id=conversation_id,
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.conversation.delete",
+                "target_type": "nexus_conversation",
+                "target_id": conversation_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id},
+            },
         )
     except PyMongoError as exc:
-        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_DELETE_FAILED", "message": "NEXUS could not delete this conversation."}) from exc
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_DELETE_FAILED", "message": "NEXUS could not delete this conversation or its audit record."}) from exc
     if not deleted:
         await _audit(request, principal, organization_id, project_id, "nexus.conversation.delete", "denied", conversation_id, {"reason": "not_found_or_not_owner"})
         raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
-    await _audit(request, principal, organization_id, project_id, "nexus.conversation.delete", "success", conversation_id)
     return {"conversation_id": conversation_id, "deleted": True}
