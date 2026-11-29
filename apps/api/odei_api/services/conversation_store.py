@@ -42,6 +42,7 @@ class MongoConversationStore:
         owner_issuer: str, owner_subject: str, title: str,
         audit_store: Any | None = None,
         audit_event: dict[str, Any] | None = None,
+        conversation_id: str | None = None,
     ) -> dict:
         if (audit_store is None) != (audit_event is None):
             raise ValueError("audit store and event must be provided together")
@@ -52,7 +53,7 @@ class MongoConversationStore:
             raise ConversationStoreError("Conversation title must contain 1 to 120 characters")
         now = datetime.now(timezone.utc)
         document = {
-            "conversation_id": uuid4().hex,
+            "conversation_id": conversation_id or uuid4().hex,
             "organization_id": organization_id,
             "project_id": project_id,
             "owner_issuer": owner_issuer,
