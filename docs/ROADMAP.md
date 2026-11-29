@@ -26,7 +26,7 @@ Authenticated browser QA/accessibility/visual regression; complete autonomous to
 
 ### Current implementation branch and open work
 - PR #135: Electron IPC origin/path trust and Git pathspec remediation. Latest exact-head CI and review still required.
-- Current feature branch adds deterministic synthetic demo fixtures and MAC-governed API lifecycle: seed/refresh, ON/OFF, hide/unhide and remove. Workspace Settings UI and API/store controls are included in this branch; product-wide query filtering/labels remain unimplemented.
+- Current feature branch adds deterministic synthetic demo fixtures and MAC-governed API lifecycle: seed/refresh, ON/OFF, hide/unhide and remove. Workspace Settings UI and API/store controls are included in this branch (dedicated MAC console integration is still open); product-wide query filtering/labels remain unimplemented.
 - Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
 
 ### Demo data policy
