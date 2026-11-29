@@ -122,4 +122,4 @@ def test_fixture_validator_detects_marker_and_relationship_errors():
     assert report["fixture_count"] == 2
     assert not report["checks"][0]["passed"]
     assert not report["checks"][4]["passed"]
-    assert not report["checks"][5]["passed"]
+    assert not report["checks"][6]["passed"]
