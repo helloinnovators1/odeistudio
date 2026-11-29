@@ -86,7 +86,7 @@ async def demo_data_status(request: Request, principal: Principal = principal_de
 
 
 @router.patch("")
-async def demo_data_settings(body: DemoSettingsRequest, request: Request, principal: Principal = Depends(get_current_principal)):
+async def demo_data_settings(body: DemoSettingsRequest, request: Request, principal: Principal = principal_dependency):
     if body.enabled is None and body.hidden is None:
         raise HTTPException(status_code=422, detail={"code": "MAC_DEMO_DATA_NOOP", "message": "Specify enabled or hidden."})
     store, audit, client = await _context(request, principal, "mac:demo:manage")
@@ -101,7 +101,7 @@ async def demo_data_settings(body: DemoSettingsRequest, request: Request, princi
 
 
 @router.post("/seed")
-async def seed_demo_data(request: Request, principal: Principal = Depends(get_current_principal)):
+async def seed_demo_data(request: Request, principal: Principal = principal_dependency):
     store, audit, client = await _context(request, principal, "mac:demo:manage")
     async def operation(session):
         count = await store.seed(session=session)
@@ -111,7 +111,7 @@ async def seed_demo_data(request: Request, principal: Principal = Depends(get_cu
 
 
 @router.delete("")
-async def remove_demo_data(request: Request, principal: Principal = Depends(get_current_principal)):
+async def remove_demo_data(request: Request, principal: Principal = principal_dependency):
     store, audit, client = await _context(request, principal, "mac:demo:manage")
     async def operation(session):
         count = await store.remove(session=session)
