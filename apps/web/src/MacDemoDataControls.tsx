@@ -21,7 +21,7 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
   }, [apiBase, token]);
   useEffect(() => { void refresh(); }, [refresh]);
   const action = async (work: () => Promise<MacDemoDataState>, message: string) => {
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError(""); setNotice(""); setPreview(null);
     try { setState(await work()); setNotice(message); }
     catch (e) { setError(e instanceof Error ? e.message : "MAC operation failed."); }
     finally { setBusy(false); }
@@ -52,7 +52,7 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
     </>}
     {preview && <section className="mac-demo-preview" aria-label="Synthetic demo fixture preview">
       <h3>Fixture preview · {preview.fixtures.length} records</h3>
-      <p className="settings-note">Product visibility: {preview.visible ? "ON" : "OFF"}. MAC preview is read-only and still available when hidden.</p>
+      <p className="settings-note">Configured demo mode: {preview.configured_visible ? "ON" : "OFF"}. Product modules are not yet universally wired to these flags; MAC preview is read-only and available when hidden.</p>
       <ul>{preview.fixtures.map(fixture => <li key={fixture._id}><strong>{fixture.kind.replace(/_/g, " ")}</strong> · {String(fixture.name ?? fixture.title ?? fixture.profile ?? fixture._id)} <span className="mac-demo-label">Synthetic demo</span></li>)}</ul>
     </section>}
   </section>;
