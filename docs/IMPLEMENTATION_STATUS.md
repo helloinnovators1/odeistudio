@@ -1,6 +1,6 @@
 # Implementation Status
 
-## Current authoritative snapshot — 2026-11-28
+## Current authoritative snapshot — 2026-11-29
 
 **Audit state: OPEN; implementation and source-by-source review continue.**  
 **Production release: NO-GO.**  
