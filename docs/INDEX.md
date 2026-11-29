@@ -26,6 +26,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [NEXUS patch proposals](PATCH_PROPOSALS.md) — bounded multi-file patch validation, content hashes, diff output and review workflow.
 - [Local approved patch application](LOCAL_PATCH_APPLICATION.md) — signed, challenge-bound one-file local apply flow, companion verification and remaining rollback/recovery limits.
 - [Master Admin Console requirements](MAC_REQUIREMENTS.md) — central configuration and governance plane.
+- [MAC synthetic demo-data governance](MAC_DEMO_DATA.md) — fixture lifecycle, authorization, audit and ON/OFF/hide/remove controls.
 - [MAC environment governance](MAC_ENVIRONMENTS.md) — authenticated environment revisions, author submission, independent approval, promotion-pointer updates, rollback drafts and deployment boundaries.
 - [Data model](DATA_MODEL.md) — canonical entities, tenancy and persistence rules.
 - [API and event contracts](API_AND_EVENTS.md) — API conventions and asynchronous event model.
