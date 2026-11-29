@@ -755,3 +755,11 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 
 - Follow-up test review corrected the deletion-drain cancellation count: in the fixture one job is already leased and one remains blocked, so the group cancellation operation changes two records (one queued/blocked record and one leased record).
 - Latest focused implementation/test commit: `247e65dc14508e6e996db86173419334c81b57cd`. It has not yet run in CI.
+
+## Follow-up: retryable parallel-job failures during project deletion
+
+- Parallel-job retry scheduling now reads the authoritative project state in the same MongoDB transaction as the lease transition.
+- A retryable worker failure while the project is tombstoned is finalized as terminal `cancelled`, not requeued. This prevents a deletion drain from leaving retry work queued behind the active-only worker-claim fence and avoids an uncaught lifecycle-fence failure in the worker supervisor.
+- The retry path still permits bounded requeue only while the project is active; a pre-existing cancellation request remains terminal.
+- Added regression coverage for a leased job whose transient failure arrives after the project transitions to `deleting`.
+- This is a source-level change and test addition only. No CI run has been initiated for the latest branch head; the new test remains unverified by hosted CI. Project deletion remains disabled because the server-authoritative companion lease and complete deletion coordinator are still missing.
