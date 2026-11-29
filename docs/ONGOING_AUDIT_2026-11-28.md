@@ -27,7 +27,7 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 **Incomplete:** product-wide demo filtering/labels and autonomous cross-module demo test journeys. Demo data remains OFF and must not be activated in production before these gates.
 
 ### PR #135 — Electron desktop IPC and Git pathspec security
-[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) restricts privileged IPC to the configured ODEI origin/path and literalizes Git pathspecs. The undefined `ORIGINS` test defect and workflow conflicts have been fixed; latest exact-head API CI passed, but GitHub mergeability still needs recalculation.
+[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) fixes the undefined `ORIGINS` variable in its security test; latest API CI rerun is underway. PR remains open, with base synchronization/merge conflicts to resolve before merge.
 
 ### PR #129 — Repository index and workspace snapshot cleanup
 [PR #129](https://github.com/helloinnovators1/odeistudio/pull/129) has API/container/security checks passed but conflicts with changes already merged to main; conflict resolution and validation are outstanding.
