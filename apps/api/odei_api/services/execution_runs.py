@@ -660,9 +660,12 @@ class MongoExecutionRunStore:
             if current is None:
                 raise ExecutionRunNotFound("execution run was not found")
             if self._projects is not None:
+                # Cancellation is a drain operation and must remain possible
+                # after the project stops accepting new work.
                 await fence_project_write(
                     self._projects, organization_id=current["organization_id"],
                     project_id=current["project_id"], session=session,
+                    allow_deleting=True,
                 )
             status = ExecutionRunStatus(current["status"])
             if status is ExecutionRunStatus.CANCELLED and current.get("cancel_requested"):
