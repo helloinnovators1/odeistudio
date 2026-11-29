@@ -43,7 +43,7 @@ No “built foundation” label implies production-ready.
 | M22 | MCP gateway and tool governance | Partial | Configured server/schema foundation; provider lifecycle, policy and end-to-end governed tool loop |
 | M23 | GitHub App and repository integration | Partial | GitHub App client foundations; production app installation, scopes, webhook and action acceptance |
 | M24 | Electron desktop host and privileged bridge | Partial | Desktop host/bridge exists; IPC security remediation PR, signing, installers and OS acceptance |
-| M25 | MAC synthetic demo-data controls | Partial / in implementation | This branch adds fixtures and MAC API controls; workspace-settings control panel is added; downstream demo-mode filtering and labeling remain |
+| M25 | MAC synthetic demo-data controls | Partial / in implementation | This branch adds fixtures and MAC API controls; a dedicated MAC Console entry is added from View menu and Workspace Settings; downstream demo-mode filtering and labeling remain |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
 | M27 | Authenticated browser QA, accessibility and visual regression | Planned | Authenticated ODID journeys, keyboard/screen reader/axe checks and deterministic baselines |
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
