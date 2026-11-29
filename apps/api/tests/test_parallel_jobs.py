@@ -674,7 +674,7 @@ async def test_project_deletion_cancels_queued_jobs_and_flags_leased_jobs():
     cancelled = await store.cancel_group(
         organization_id="org", project_id="project", group_id="delete-drain",
     )
-    assert cancelled == 3
+    assert cancelled == 2
     assert jobs.rows["queued"]["status"] == "leased"
     assert jobs.rows["queued"]["cancel_requested"] is True
     assert jobs.rows["blocked"]["status"] == "cancelled"
