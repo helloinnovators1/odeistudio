@@ -44,7 +44,7 @@ DEMO_FIXTURES = (
 
 def validate_demo_fixtures(fixtures=DEMO_FIXTURES) -> dict:
     """Validate synthetic fixture integrity and cross-record relationships."""
-    rows = [dict(item) for item in fixtures]
+    rows = [dict(item) if isinstance(item, dict) else {} for item in fixtures]
     supported = {"project", "task", "execution", "incident"}
     required = {
         "project": {"_id", "demo_marker", "kind", "name", "status", "description"},
@@ -90,9 +90,14 @@ def validate_demo_fixtures(fixtures=DEMO_FIXTURES) -> dict:
         and (item.get("kind") != "execution" or isinstance(item.get("duration_seconds"), int) and 0 <= item["duration_seconds"] <= 3600)
         for item in rows
     ), "Priority, severity and duration fields use bounded values.")
-    check("sensitive_fields", "No credential-shaped fields", all(
-        not (sensitive & {str(key).lower() for key in item.keys()}) for item in rows
-    ), "No password, token, secret, credential, API-key, authorization, or private-key fields are present.")
+    def has_sensitive_key(value) -> bool:
+        if isinstance(value, dict):
+            return any(str(key).lower() in sensitive or has_sensitive_key(item) for key, item in value.items())
+        if isinstance(value, (list, tuple)):
+            return any(has_sensitive_key(item) for item in value)
+        return False
+    check("sensitive_fields", "No credential-shaped fields", not any(has_sensitive_key(item) for item in rows),
+          "No password, token, secret, credential, API-key, authorization, or private-key fields are present.");
     check("bounds", "Fixture count and size bounds", len(rows) <= 100 and all(
         len(str(item)) <= 8000 for item in rows
     ), "Dataset stays within 100 records and bounded per-record size.")
