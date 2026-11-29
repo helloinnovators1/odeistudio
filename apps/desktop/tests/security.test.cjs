@@ -20,6 +20,7 @@ test("allows explicit local development origins only", () => {
   assert.equal(isTrustedAppFrame("http://localhost:3002/", APP, ORIGINS), true);
   assert.equal(isTrustedAppFrame("http://localhost:3002/nexus", APP, ORIGINS), true);
   assert.equal(isTrustedAppFrame("http://127.0.0.1:3002/", APP, ORIGINS), true);
+  assert.equal(isTrustedAppFrame("http://[::1]:3002/", APP, ["http://[::1]:3002"]), true);
   assert.equal(isTrustedAppFrame("https://evil.example/odeistudio", APP, ORIGINS), false);
   assert.equal(isTrustedAppFrame("not a url", APP, ORIGINS), false);
 });
