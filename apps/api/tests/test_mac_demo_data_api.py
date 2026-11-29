@@ -73,7 +73,7 @@ def test_demo_data_read_and_mutation_are_mac_role_controlled_and_audited(monkeyp
     preview = api.get("/api/v1/mac/demo-data/fixtures").json()["demo_data"]
     assert len(preview["fixtures"]) == 6
     assert all(item["demo_marker"] == DEMO_MARKER for item in preview["fixtures"])
-    assert preview["visible"] is False and preview["enabled"] is True and preview["hidden"] is True
+    assert preview["configured_visible"] is False and preview["enabled"] is True and preview["hidden"] is True
     removed = api.delete("/api/v1/mac/demo-data").json()["demo_data"]
     assert removed["removed_count"] == 6
     assert removed["enabled"] is False and removed["hidden"] is True
