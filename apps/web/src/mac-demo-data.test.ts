@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getDemoDataState, removeDemoData, seedDemoData, updateDemoDataSettings } from "./mac-demo-data";
+import { getDemoDataFixtures, getDemoDataState, removeDemoData, seedDemoData, updateDemoDataSettings } from "./mac-demo-data";
 
 const state = { enabled: false, hidden: false, seeded: false, fixture_count: 0, updated_at: null };
 const ok = (payload: unknown) => new Response(JSON.stringify({ demo_data: payload }), { status: 200 });
@@ -34,5 +34,24 @@ describe("MAC demo-data transport", () => {
     expect(fetcher).not.toHaveBeenCalled();
     fetcher.mockResolvedValue(new Response(JSON.stringify({ detail: { message: "MAC role denied" } }), { status: 403 }));
     await expect(getDemoDataState("https://api.example.test", "token", fetcher)).rejects.toThrow("MAC role denied");
+  });
+});
+
+describe("MAC synthetic fixture preview", () => {
+  it("requests the read-only preview with bearer-only transport and validates fixture data", async () => {
+    const payload = {fixtures: [{_id: "demo-project-001", kind: "project", demo_marker: "odei-demo-v1"}], enabled: false, hidden: true, visible: false};
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({demo_data: payload}), {status: 200}));
+    const result = await getDemoDataFixtures("https://api.example.test", "memory-token", fetcher);
+    expect(result.visible).toBe(false);
+    expect(result.fixtures).toHaveLength(1);
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(url).toBe("https://api.example.test/api/v1/mac/demo-data/fixtures");
+    expect(init?.method).toBe("GET");
+    expect(init?.credentials).toBe("omit");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer memory-token");
+  });
+  it("rejects preview payloads with malformed fixture markers", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({demo_data: {fixtures: [{_id: "x", kind: "project", demo_marker: 4}], enabled: false, hidden: false, visible: false}}), {status: 200}));
+    await expect(getDemoDataFixtures("https://api.example.test", "token", fetcher)).rejects.toThrow("invalid fixture preview");
   });
 });
