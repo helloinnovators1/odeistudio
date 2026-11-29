@@ -26,11 +26,14 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 
 **Incomplete:** product-wide demo filtering/labels and autonomous cross-module demo test journeys. Demo data remains OFF and must not be activated in production before these gates.
 
-### PR #135 — Electron desktop IPC and Git pathspec security
-[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) fixes the undefined `ORIGINS` variable in its security test; latest API CI rerun is underway. PR remains open, with base synchronization/merge conflicts to resolve before merge.
+### PR #138 — Electron desktop IPC and Git pathspec security
+[PR #138](https://github.com/helloinnovators1/odeistudio/pull/138) is the clean current-mainline replacement for superseded PR #135. It restricts privileged IPC to the configured ODEI origin/path, literalizes Git pathspecs, and adds desktop regression/dependency checks. Exact-head CI is pending.
 
-### PR #129 — Repository index and workspace snapshot cleanup
-[PR #129](https://github.com/helloinnovators1/odeistudio/pull/129) has API/container/security checks passed but conflicts with changes already merged to main; conflict resolution and validation are outstanding.
+### PR #139 — Repository index and workspace snapshot cleanup
+[PR #139](https://github.com/helloinnovators1/odeistudio/pull/139) is the clean current-mainline replacement for superseded PR #129. It reconciles repository index deletion and snapshot retention with #128 path hardening, #127 title branding and #136 demo lifecycle. Exact-head CI is pending.
+
+### Superseded PRs
+PR #135 and #129 are closed without merging to avoid their conflicts; their work is carried forward in #138 and #139 respectively.
 
 ### Other merged PRs
 PR #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update and #134 smoke-title compatibility are merged. PR #127 is merged (canonical ODEI Studio title). PR #93 remains open/stale and requires current deployment evidence and conflict reconciliation before merge.
