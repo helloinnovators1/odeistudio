@@ -313,3 +313,28 @@ def test_repository_binding_cannot_change_while_execution_is_active():
         assert remove.json()["detail"]["code"] == "REPOSITORY_BINDING_LOCKED"
     finally:
         restore(previous)
+
+def test_repository_binding_rechecks_owner_org_membership_inside_transaction():
+    principal = Principal(subject="owner", issuer="https://id.example/")
+    previous, database, _audit = install(principal)
+
+    class RevokingClient(FakeClient):
+        def start_session(self):
+            # Simulate organization membership revocation after the route's
+            # preflight authorization but before the binding transaction.
+            database["organization_memberships"].rows[0]["status"] = "inactive"
+            return FakeSession()
+
+    database.client = RevokingClient()
+    app.state.mongo_client = database.client
+    try:
+        response = TestClient(app).put(
+            "/api/v1/organizations/org/projects/project/repository-binding",
+            json={"installation_id": 77, "owner": "acme", "repository": "service"},
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"]["code"] == "ORGANIZATION_ACCESS_DENIED"
+        assert database["nexus_repository_bindings"].rows == []
+    finally:
+        restore(previous)
+
