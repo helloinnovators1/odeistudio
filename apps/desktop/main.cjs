@@ -5,7 +5,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
-const { isTrustedAppFrame } = require("./security.cjs");
+const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
 
 const execFileAsync = promisify(execFile);
 const APP_URL = process.env.ODEI_DESKTOP_URL || "https://zurios.vercel.app/odeistudio?window=ide";
@@ -220,20 +220,20 @@ handle("odei:git:status", async () => {
 });
 handle("odei:git:diff", async (filePath) => {
   const args = ["diff", "--no-ext-diff", "--no-color"];
-  if (filePath) args.push("--", ...validateGitPaths([filePath]));
+  if (filePath) args.push("--", ...validateGitPaths([filePath]).map(literalGitPath));
   const [unstaged, staged] = await Promise.all([
-    git(args), git(["diff", "--cached", "--no-ext-diff", "--no-color", ...(filePath ? ["--", ...validateGitPaths([filePath])] : [])]),
+    git(args), git(["diff", "--cached", "--no-ext-diff", "--no-color", ...(filePath ? ["--", ...validateGitPaths([filePath]).map(literalGitPath)] : [])]),
   ]);
   return { unstaged, staged };
 });
 handle("odei:git:stage", async (paths) => {
   const safe = validateGitPaths(paths);
-  await git(["add", "--", ...safe]);
+  await git(["add", "--", ...safe.map(literalGitPath)]);
   return { staged: safe };
 });
 handle("odei:git:unstage", async (paths) => {
   const safe = validateGitPaths(paths);
-  await git(["reset", "--", ...safe]);
+  await git(["reset", "--", ...safe.map(literalGitPath)]);
   return { unstaged: safe };
 });
 handle("odei:git:commit", async (message) => {
