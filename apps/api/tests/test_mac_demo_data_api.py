@@ -83,9 +83,10 @@ def test_read_only_auditor_cannot_mutate_demo_data(monkeypatch):
     assert api.post("/api/v1/mac/demo-data/seed").status_code == 403
     assert api.patch("/api/v1/mac/demo-data", json={"hidden": True}).status_code == 403
     assert api.delete("/api/v1/mac/demo-data").status_code == 403
-    assert len(audit.events) == 3
-    assert all(event["outcome"] == "denied" for event in audit.events)
-    assert all(event["action"] == "mac.demo_data.authorization" for event in audit.events)
+    denied = [event for event in audit.events if event["outcome"] == "denied"]
+    assert len(denied) == 3
+    assert all(event["action"] == "mac.demo_data.authorization" for event in denied)
+    assert len(audit.events) == 4  # one successful status read and three denied mutations
 
 
 def test_enable_requires_seed_and_rejects_empty_settings(monkeypatch):
