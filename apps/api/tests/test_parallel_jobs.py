@@ -652,3 +652,20 @@ def test_parallel_job_store_rejects_missing_project_fence():
     with pytest.raises(ValueError, match="projects collection"):
         MongoParallelJobStore(Collection(), Collection(), Collection(), FakeClient(), None)
 
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_can_cancel_parallel_jobs_after_tombstone():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects(status="active")
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="delete-drain",
+        jobs=[{"job_id": "queued"}, {"job_id": "blocked", "depends_on": ["queued"]}],
+    )
+    projects.status = "deleting"
+    cancelled = await store.cancel_group(
+        organization_id="org", project_id="project", group_id="delete-drain",
+    )
+    assert cancelled == 2
+    assert all(row["cancel_requested"] for row in jobs.rows.values())
