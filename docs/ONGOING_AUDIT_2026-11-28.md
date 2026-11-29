@@ -33,6 +33,14 @@ Previously, the desktop host accepted the top-level frame whenever its origin wa
 
 PR: https://github.com/helloinnovators1/odeistudio/pull/135
 
+### Medium: desktop Git operations accepted Git pathspec magic
+
+**Affected:** desktop Git diff, stage and unstage IPC handlers.
+
+Validated repository-relative paths were passed to Git as pathspecs. Git pathspec magic can broaden a filename selection (for example, a path that begins with `:(glob)`) and cause a stage/unstage operation to affect more than the requested literal file.
+
+**Remediation proposed in PR #135:** prefix each validated path with Git's `:(literal)` pathspec mode for diff, stage and unstage. A regression test covers magic-prefixed filenames and a local Git test verified a magic-like filename stages only that exact file.
+
 ### Medium: desktop dependency audit coverage and reproducibility gap
 
 The desktop package was not included in dependency auditing and has no committed package lock. PR #135 adds a desktop npm audit job. This uses the package manifest to resolve dependencies at CI time; a committed lockfile and reproducible desktop build matrix remain open.
