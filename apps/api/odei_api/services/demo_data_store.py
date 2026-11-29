@@ -35,6 +35,10 @@ class MongoDemoDataStore:
             "updated_at": state.get("updated_at"),
         }
 
+    async def list_fixtures(self, *, session: Any = None) -> list[dict[str, Any]]:
+        cursor = self.fixtures.find({"demo_marker": DEMO_MARKER}, session=session).sort("_id", ASCENDING)
+        return await cursor.to_list(length=100)
+
     async def seed(self, *, session: Any = None) -> int:
         for item in DEMO_FIXTURES:
             await self.fixtures.replace_one({"_id": item["_id"], "demo_marker": DEMO_MARKER}, item, upsert=True, session=session)
