@@ -5,7 +5,7 @@ This roadmap is dependency ordered. Status is based on merged source and test ev
 ## Authoritative status — 2026-11-29
 
 **Audit:** OPEN, ongoing source-by-source. **Production release:** NO-GO.  
-**Baseline:** `main` commit `41aeefeb6b3b27a197464e824da366f0e2e6a74c` before the current feature branch.
+**Current main:** `2670a86d4fe2fdb1150f93ca8bd2894888dda39a` (2026-11-29). **Audit-start baseline:** `41aeefeb6b3b27a197464e824da366f0e2e6a74c`.
 
 ### Whole-product module status
 - **30 logical modules total**
@@ -25,8 +25,8 @@ ODID authentication, tenant/RBAC, workspace editor, NEXUS chat, excerpt inspecti
 Authenticated browser QA/accessibility/visual regression; complete autonomous tool/test/verify/repair/review loop; Agents Window/CLI/cloud/background agent workflows.
 
 ### Current implementation branch and open work
-- PR #135: Electron IPC origin/path trust and Git pathspec remediation. Latest exact-head CI and review still required.
-- Current feature branch adds deterministic synthetic demo fixtures and MAC-governed API lifecycle: seed/refresh, ON/OFF, hide/unhide and remove. Workspace Settings now links to a dedicated MAC Console modal, also accessible from View menu; API/store controls are included. Product-wide query filtering/labels remain unimplemented.
+- PR #135: Electron IPC origin/path trust and Git pathspec remediation. Undefined test variable fixed; rerun checks are in progress and branch merge-conflict/base synchronization remains.
+- Merged PR #136: deterministic synthetic fixtures, MAC API lifecycle (seed/refresh, ON/OFF, hide/unhide, remove), dedicated MAC Console from View menu and Workspace Settings, tests and documentation/module catalog synchronization. Product-wide query filtering/labels and autonomous cross-module demo journeys remain incomplete.
 - Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
 
 ### Demo data policy
@@ -36,7 +36,7 @@ Synthetic demo records are deterministic and marked with a reserved marker. MAC 
 - Seed/refresh idempotently.
 - Remove only marked demo records; deletion disables and hides by default.
 
-The current feature branch adds fixtures, store, authenticated/audited API, dedicated MAC Console (View menu and Settings entry), and tests. Do not enable demo fixtures in production until visibility/filtering across modules and isolation tests are completed.
+Merged PR #136 adds synthetic fixtures, store, authenticated/audited API, dedicated MAC Console (View menu and Settings entry), and tests. Do not enable demo fixtures in production until visibility/filtering across modules, cross-module autonomous journeys and isolation acceptance are completed.
 
 ### Production NO-GO gates
 Production ODID registration and tenant acceptance; production Mongo topology/least privilege and restore proof; credential rotation/history review and managed secret storage; concrete provider adapters; hardened worker fleet and hostile-code isolation; staging migration/rollback/fault injection; authenticated E2E/accessibility/visual acceptance; physical target-device acceptance and signed installers; monitoring/on-call/recovery drills; branch protection/independent reviews; reproducible desktop dependency lock and cross-platform packaging.
