@@ -22,7 +22,7 @@ function trusted(event) {
   if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
     throw new Error("Untrusted ODEI desktop IPC sender");
   }
-  if (!isTrustedAppFrame(event.senderFrame.url, APP_URL, [...ALLOWED_APP_ORIGINS])) {
+  if (!isTrustedAppFrame(event.senderFrame.url, APP_URL)) {
     throw new Error("ODEI desktop API is unavailable outside the application route");
   }
 }
