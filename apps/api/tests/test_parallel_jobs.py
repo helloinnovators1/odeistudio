@@ -387,6 +387,32 @@ async def test_parallel_job_retry_is_bounded_and_respects_cancellation():
 
 
 @pytest.mark.asyncio
+async def test_parallel_job_retry_becomes_terminal_cancelled_after_project_tombstone():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="delete-retry-group",
+        jobs=[{"job_id": "delete-retry-job"}], max_attempts=3,
+    )
+    claimed = await store.claim_next(worker_id="worker-delete")
+    assert claimed is not None and claimed.status == "leased"
+
+    projects.status = "deleting"
+    drained = await store.retry(
+        organization_id="org", job_id=claimed.id, worker_id="worker-delete",
+        lease_token=claimed.lease_token, expected_version=claimed.version,
+        delay_seconds=30,
+    )
+
+    assert drained.status == "cancelled"
+    assert drained.worker_id is None
+    assert drained.lease_token is None
+    assert jobs.rows[next(iter(jobs.rows))]["status"] == "cancelled"
+    assert events.events[-1]["event"] == "job.cancelled"
+
+
+@pytest.mark.asyncio
 async def test_nexus_parallel_handler_resumes_existing_execution_run():
     from odei_api.services.execution_runs import ExecutionRunStatus
 
