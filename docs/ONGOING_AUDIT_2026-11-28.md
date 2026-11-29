@@ -29,14 +29,14 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 ### Merged PR #138 — Electron desktop IPC and Git pathspec security
 [PR #138](https://github.com/helloinnovators1/odeistudio/pull/138) merged after exact-head API CI and security scanning passed. It restricts privileged IPC to the configured ODEI origin/path, literalizes Git pathspecs, and adds desktop regression/dependency checks. PR #135 was superseded and closed without merging.
 
-### PR #139 — Repository index and workspace snapshot cleanup
-[PR #139](https://github.com/helloinnovators1/odeistudio/pull/139) is the clean current-mainline replacement for superseded PR #129. It reconciles repository index deletion and snapshot retention with #128 path hardening, #127 title branding and #136 demo lifecycle. Exact-head CI is pending.
+### Merged PR #139 — Repository index and workspace snapshot cleanup
+[PR #139](https://github.com/helloinnovators1/odeistudio/pull/139) merged after API CI, container build/smoke and security checks passed. It reconciles repository index deletion and snapshot retention with #128 path hardening, #127 title branding, #136 demo lifecycle and #138 desktop hardening. PR #129 was superseded and closed without merge.
 
 ### Superseded PRs
 PR #135 and #129 are closed without merging to avoid their conflicts; their work is carried forward in #138 and #139 respectively.
 
 ### Other merged PRs
-PR #127 title branding, #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update, #134 smoke-title compatibility, #136 demo-data lifecycle, #137 demo-fixture preview, #138 desktop IPC hardening and #140 historical deployment evidence reconciliation are merged. PR #93 is closed without merge as superseded by #140.
+PR #127 title branding, #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update, #134 smoke-title compatibility, #136 demo-data lifecycle, #137 demo-fixture preview, #138 desktop IPC hardening, #139 repository/workspace lifecycle cleanup and #140 historical deployment evidence reconciliation are merged. PR #93 is closed without merge as superseded by #140.
 
 ### Merged PR #137 — MAC fixture preview
 [PR #137](https://github.com/helloinnovators1/odeistudio/pull/137) adds a bounded read-only preview API and MAC Console UI for synthetic fixtures. Exact-head API CI, container and security checks passed; product-facing modules are not yet integrated.
