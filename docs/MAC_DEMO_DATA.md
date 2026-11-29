@@ -1,6 +1,6 @@
 # MAC Synthetic Demo Data Governance
 
-**Status:** Proposed implementation on feature branch; not merged or production-accepted.
+**Status:** Merged into `main` in PR #136; implementation is partial and not production-accepted.
 
 ## Safety model
 Demo records are synthetic, deterministic, and tagged with the reserved marker `odei-demo-v1`. No real credentials, users, customer content or external service secrets are used. Seed is idempotent. Remove deletes only records bearing this exact marker from the demo fixture collection; it never targets production business collections.
@@ -30,7 +30,7 @@ All calls require the ODID bearer token and no ambient browser credentials are s
 - One synthetic incident
 
 ## UI
-A dedicated MAC Console modal is accessible from the workbench View menu and Workspace Settings. It includes demo-data controls when an in-memory ODID session and `VITE_ODEI_API_BASE_URL` are configured. Operators can refresh status, seed, turn ON/OFF, hide/unhide, or remove. Server permissions remain authoritative; unauthorized users receive an audited denial. The access token is never persisted by this control panel.
+Merged in PR #136. A dedicated MAC Console modal is accessible from the workbench View menu and Workspace Settings. It includes demo-data controls when an in-memory ODID session and `VITE_ODEI_API_BASE_URL` are configured. Operators can refresh status, seed, turn ON/OFF, hide/unhide, or remove. Server permissions remain authoritative; unauthorized users receive an audited denial. The access token is never persisted by this control panel.
 
 ## Autonomous test coverage
 API tests exercise deterministic seed/refresh, default OFF state, enable gating, hide/unhide independence, marked-only deletion, API authorization, audit event creation and strict request validation. Browser transport tests cover bearer-only calls, endpoint/method contracts, HTTPS validation and permission errors. CI is required to verify the exact PR head before merge.
