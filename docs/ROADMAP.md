@@ -2,7 +2,7 @@
 
 This roadmap is dependency ordered. Status is based on merged source and test evidence; a design document, open PR or passing CI alone does not equal completion or production readiness.
 
-## Authoritative status — 2026-11-28
+## Authoritative status — 2026-11-29
 
 **Audit:** OPEN, ongoing source-by-source. **Production release:** NO-GO.  
 **Baseline:** `main` commit `41aeefeb6b3b27a197464e824da366f0e2e6a74c` before the current feature branch.
