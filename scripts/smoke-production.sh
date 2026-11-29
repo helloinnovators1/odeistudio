@@ -22,7 +22,7 @@ grep -q '<title>Zuri OS</title>' <<<"$root_html" || fail "root route no longer s
 pass "Zuri OS root remains intact"
 
 app_html="$(curl --fail --silent --show-error "$BASE_URL/odeistudio")" || fail "ODEI route is unavailable"
-grep -Eq '<title>ODEI Studio(Window)?</title>' <<<"$app_html" || fail "ODEI route does not serve ODEI Studio"
+grep -Eq '<title>ODEI Studio( Window)?</title>' <<<"$app_html" || fail "ODEI route does not serve ODEI Studio"
 js_path="$(sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' <<<"$app_html" | head -n 1)"
 css_path="$(sed -n 's/.*href="\([^"]*\.css\)".*/\1/p' <<<"$app_html" | head -n 1)"
 [[ -n "$js_path" ]] || fail "HTML does not reference a JavaScript module"
