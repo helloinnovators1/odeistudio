@@ -8,7 +8,7 @@ This roadmap is dependency ordered. Status is based on merged source and test ev
 **Baseline:** `main` commit `41aeefeb6b3b27a197464e824da366f0e2e6a74c` before the current feature branch.
 
 ### Whole-product module status
-- **29 logical modules total**
+- **30 logical modules total**
 - **4 built foundations**
 - **22 partial / in progress**
 - **3 planned / not built**
