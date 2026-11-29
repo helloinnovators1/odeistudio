@@ -1,7 +1,7 @@
 # Canonical ODEI Studio Module Catalog
 
 **Snapshot date:** 2026-11-29  
-**Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current main is `2670a86d4fe2fdb1150f93ca8bd2894888dda39a.  
+**Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
 ## Executive counts
@@ -43,7 +43,7 @@ No “built foundation” label implies production-ready.
 | M22 | MCP gateway and tool governance | Partial | Configured server/schema foundation; provider lifecycle, policy and end-to-end governed tool loop |
 | M23 | GitHub App and repository integration | Partial | GitHub App client foundations; production app installation, scopes, webhook and action acceptance |
 | M24 | Electron desktop host and privileged bridge | Partial | Desktop host/bridge exists; IPC security remediation PR, signing, installers and OS acceptance |
-| M25 | MAC synthetic demo-data controls | Partial / in implementation | This branch adds fixtures and MAC API controls; a dedicated MAC Console entry is added from View menu and Workspace Settings; downstream demo-mode filtering and labeling remain |
+| M25 | MAC synthetic demo-data controls | Partial / in implementation | PR #136 is merged: synthetic fixtures, authenticated/audited MAC API, dedicated Console modal and lifecycle controls; product-wide demo filtering/labels and autonomous cross-module test journeys remain |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
 | M27 | Authenticated browser QA, accessibility and visual regression | Planned | Authenticated ODID journeys, keyboard/screen reader/axe checks and deterministic baselines |
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
