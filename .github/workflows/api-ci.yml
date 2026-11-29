@@ -102,7 +102,8 @@ jobs:
           )
           for optional_test in \
             tests/test_mac_store_mongodb_integration.py \
-            tests/test_mad_incident_mongodb_integration.py; do
+            tests/test_mad_incident_mongodb_integration.py \
+            tests/test_workspace_snapshot_retention.py; do
             if [[ -f "$optional_test" ]]; then
               tests+=("$optional_test")
             fi
