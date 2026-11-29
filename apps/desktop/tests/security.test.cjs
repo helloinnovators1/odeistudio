@@ -10,9 +10,9 @@ test("trusts ODEI base route and nested routes", () => {
 });
 
 test("rejects same-origin sibling apps and path-prefix tricks", () => {
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/", APP, ORIGINS), false);
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/zurios", APP, ORIGINS), false);
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio-evil", APP, ORIGINS), false);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/", APP), false);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/zurios", APP), false);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio-evil", APP), false);
 });
 
 test("local development is allowed only when it is the configured app origin", () => {
