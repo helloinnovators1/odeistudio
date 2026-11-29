@@ -29,7 +29,7 @@ Authenticated browser QA/accessibility/visual regression; complete autonomous to
 - Merged PR #136: deterministic synthetic fixtures, MAC API lifecycle (seed/refresh, ON/OFF, hide/unhide, remove), dedicated MAC Console from View menu and Workspace Settings, tests and documentation/module catalog synchronization. Product-wide query filtering/labels and autonomous cross-module demo journeys remain incomplete.
 - **Merged PR #138:** Electron IPC origin/path and Git pathspec hardening; CI/security passed.
 - PR #139: current-mainline repository index/workspace snapshot cleanup, retaining #128 security and #136 demo lifecycle; CI pending.
-- PR #137: MAC-only read-only synthetic fixture preview; exact-head CI pending.
+- Merged PR #137: MAC-only read-only synthetic fixture preview API and Console UI; exact-head CI/security passed.
 - Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
 
 ### Demo data policy
