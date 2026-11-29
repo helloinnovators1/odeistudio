@@ -21,7 +21,7 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 - **Merged PR #136:** MAC-governed synthetic demo lifecycle, deterministic fixtures, authenticated/audited API, dedicated MAC Console modal (View menu and Workspace Settings entry), tests and module/docs synchronization are in `main`. Product-wide demo-data filtering/labeling and cross-module autonomous demo journeys remain incomplete.
 - **Merged PR #138:** desktop IPC origin/path hardening and Git pathspec remediation; exact-head API CI and security scanning passed.
 - **PR #139:** current-mainline repository index and workspace snapshot lifecycle cleanup; exact-head CI pending.
-- **PR #137:** audited read-only fixture preview is open; exact-head CI pending.
+- **Merged PR #137:** audited read-only fixture preview API and MAC Console UI; exact-head API CI, container and security checks passed.
 - Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
 
 ### Production blockers
