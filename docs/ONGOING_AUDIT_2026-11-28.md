@@ -31,7 +31,7 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 
 **Incomplete:** downstream product-wide demo filtering/labels and autonomous cross-module demo test journeys. A dedicated MAC Console modal is now integrated into the workbench (View menu and Workspace Settings entry). Prior validated head API/container/security CI passed; CI is re-running for the newer console/UI/docs commits. Demo data must remain disabled in production until filtering and isolation acceptance are completed.
 
-Initial CI detected defects (incorrect future-import spelling, dependency-default lint violations, import ordering, test variable/audit assertions, and a reused Response body in the browser test). These were corrected in commits; CI reruns remain pending. Do not claim green until exact PR-head runs finish.
+Initial CI detected defects (incorrect future-import spelling, dependency-default lint violations, import ordering, test variable/audit assertions, and a reused Response body in the browser test). These were corrected. Validation on code commit `825e03cedf1db1357bdd7ec7e7a7613addf0ab3d` passed API CI 6/6 (run [46249318872](https://github.com/helloinnovators1/odeistudio/actions/runs/46249318872)), container build/smoke (run [46249318833](https://github.com/helloinnovators1/odeistudio/actions/runs/46249318833)), and security 4/4 including CodeQL (run [46249318927](https://github.com/helloinnovators1/odeistudio/actions/runs/46249318927)). Subsequent PR commits are documentation-only, verified by compare. PR remains open/unmerged; independent review and merge approval are still required.
 
 ## Source areas reviewed so far
 
