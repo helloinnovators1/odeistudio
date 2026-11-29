@@ -4,7 +4,7 @@
 
 **Audit state: OPEN; implementation and source-by-source review continue.**  
 **Production release: NO-GO.**  
-**Baseline:** main `41aeefeb6b3b27a197464e824da366f0e2e6a74c` before this implementation branch. PR work and this branch are not merged.
+**Current main:** `2670a86d4fe2fdb1150f93ca8bd2894888dda39a` (2026-11-29). The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point. PR work and this branch are not merged.
 
 ### Module counts
 
@@ -17,8 +17,8 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 
 ### Current implementation activity
 
-- **PR #135:** Electron IPC origin/path trust and Git pathspec hardening; exact-head CI and independent review are pending.
-- **Current branch:** MAC synthetic demo-data lifecycle, deterministic fixtures, module catalog and documentation synchronization. API/store controls, dedicated MAC Console modal (View menu and Workspace Settings entry), and tests are proposed; product-wide demo-data filtering/labeling remain incomplete.
+- **PR #135:** Electron IPC origin/path trust and Git pathspec hardening. The undefined `ORIGINS` test variable was corrected; latest CI rerun is underway, and merge conflict/base synchronization remains.
+- **Merged PR #136:** MAC-governed synthetic demo lifecycle, deterministic fixtures, authenticated/audited API, dedicated MAC Console modal (View menu and Workspace Settings entry), tests and module/docs synchronization are now in `main`. Product-wide demo-data filtering/labeling and cross-module autonomous demo journeys remain incomplete.
 - Continue auditing auth/RBAC, DB stores/migrations, workers/races/recovery, frontend, desktop, integrations, deployment and production operations.
 
 ### Production blockers
@@ -43,7 +43,7 @@ MAC is the control authority for synthetic demo fixtures:
 - Seed/refresh deterministic fixtures idempotently.
 - Remove demo fixtures only (reserved marker) and disable/hide as a safety default.
 
-The current branch adds the store and authenticated/audited API. It does **not** yet provide the MAC dashboard controls or guarantee every module filters/labels demo data. Do not enable fixtures in production before those downstream gates.
+Merged PR #136 adds the fixture store, authenticated/audited API, dedicated MAC Console UI, seed/refresh, ON/OFF, hide/unhide and remove controls. It does **not** guarantee every module filters/labels demo data or complete autonomous cross-module test journeys. Keep demo fixtures disabled in production until those downstream gates and isolation acceptance pass.
 
 ### Reconciliation policy
 
