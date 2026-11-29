@@ -1,7 +1,7 @@
 # Canonical ODEI Studio Module Catalog
 
 **Snapshot date:** 2026-11-29  
-**Baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c` before this implementation branch.  
+**Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current main is `2670a86d4fe2fdb1150f93ca8bd2894888dda39a.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
 ## Executive counts
