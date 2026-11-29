@@ -56,7 +56,7 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
     </>}
     {validation && <section className="mac-demo-validation" aria-label="Synthetic demo fixture integrity report">
       <h3>Fixture integrity · {validation.valid ? "PASS" : "FAIL"}</h3>
-      <p className="settings-note">Source: {validation.source}. Records: {validation.fixture_count}. This validates fixture structure and relationships only; it is not an end-to-end product module test.</p>
+      <p className="settings-note">Source: {validation.source}. Records: {validation.fixture_count}. Breakdown: {Object.entries(validation.module_counts).map(([kind, count]) => `${kind}: ${count}`).join(", ")}. This validates fixture structure and relationships only; it is not an end-to-end product module test.</p>
       <ul>{validation.checks.map(check => <li key={check.id}><strong>{check.passed ? "PASS" : "FAIL"}</strong> · {check.label} — {check.details}</li>)}</ul>
     </section>}
     {preview && <section className="mac-demo-preview" aria-label="Synthetic demo fixture preview">
