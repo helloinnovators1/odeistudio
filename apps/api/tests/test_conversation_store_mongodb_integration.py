@@ -96,10 +96,27 @@ async def test_conversation_store_enforces_owner_scope_versions_and_limits_on_mo
         assistant_turn = await store.append(
             **scope, role="assistant", content="I can inspect the selected project.",
             expected_version=1,
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": "org-integration",
+                "actor_issuer": "https://identity.example.test/",
+                "actor_subject": "integration-user",
+                "action": "nexus.conversation.message.append",
+                "target_type": "nexus_conversation",
+                "target_id": conversation_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": "project-integration", "role": "assistant"},
+            },
         )
         assert assistant_turn is not None
         assert assistant_turn["version"] == 2
         assert len(assistant_turn["messages"]) == 2
+        assert await database["audit_events"].count_documents({
+            "action": "nexus.conversation.message.append",
+            "target_id": conversation_id,
+            "outcome": "success",
+        }) == 2
 
         assert await store.get_for_owner(
             **(scope | {"owner_subject": "different-user"})
