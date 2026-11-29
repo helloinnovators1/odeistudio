@@ -32,6 +32,7 @@ from odei_api.services.nexus_tasks import (
 )
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal, sha256_text
 from odei_api.services.secret_redaction import redact_secrets
+from odei_api.services.tasks import TaskStatus
 from odei_api.services.selected_excerpt_tools import (
     SelectedExcerptToolError,
     SelectedExcerptTools,
@@ -110,6 +111,12 @@ async def inspect_attached_project_excerpts(
             request, organization_id, project_id,
             payload.execution_repair_task_id, principal,
         )
+        task_status = getattr(_authorized_task.status, "value", _authorized_task.status)
+        if task_status != TaskStatus.REPAIRING.value:
+            raise HTTPException(status_code=409, detail={
+                "code": "TASK_NOT_REPAIRABLE",
+                "message": "Only a task in the repairing state can use failed execution diagnostics.",
+            })
         runs = getattr(request.app.state, "execution_run_store", None)
         artifacts = getattr(request.app.state, "execution_artifact_store", None)
         if runs is None or artifacts is None:
