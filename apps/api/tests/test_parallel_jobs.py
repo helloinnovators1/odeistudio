@@ -408,6 +408,39 @@ async def test_parallel_job_retry_becomes_terminal_cancelled_after_project_tombs
 
 
 @pytest.mark.asyncio
+async def test_project_deletion_cancels_queued_jobs_and_flags_leased_jobs():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="delete-group",
+        jobs=[
+            {"job_id": "leased-job"},
+            {"job_id": "blocked-job", "depends_on": ["leased-job"]},
+        ],
+    )
+    leased = await store.claim_next(worker_id="worker-delete")
+    assert leased is not None and leased.id == "leased-job"
+
+    projects.status = "deleting"
+    changed = await store.cancel_group(
+        organization_id="org", project_id="project", group_id="delete-group",
+    )
+
+    assert changed == 2
+    rows = {row["job_id"]: row for row in jobs.rows.values()}
+    assert rows["blocked-job"]["status"] == "cancelled"
+    assert rows["leased-job"]["status"] == "leased"
+    assert rows["leased-job"]["cancel_requested"] is True
+    finished = await store.finish(
+        organization_id="org", job_id="leased-job", worker_id="worker-delete",
+        lease_token=leased.lease_token, expected_version=leased.version,
+        outcome="cancelled",
+    )
+    assert finished.status == "cancelled"
+
+
+@pytest.mark.asyncio
 async def test_nexus_parallel_handler_resumes_existing_execution_run():
     from odei_api.services.execution_runs import ExecutionRunStatus
 
