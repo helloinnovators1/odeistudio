@@ -735,3 +735,11 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - The patch-preview route now uses one registry operation to enumerate files and read all requested base contents under a single lock, preventing a patch from interleaving between list and per-file reads. Missing create targets are distinguished from occupied/unreadable paths and existing update targets remain fail-closed.
 - The lock remains local to companion processes sharing the per-user state directory. It is not an API-authoritative project lease and cannot yet be drained by server-side project deletion.
 - A focused regression test now covers the shared-lock read entry points and atomic preview-base snapshot. The updated tests have not yet been executed in hosted CI; this branch has no PR and no CI run was initiated.
+
+
+### Project-deletion cancellation drain correction (2026-11-28)
+
+- Execution-run cancellation now uses the lifecycle fence with `allow_deleting=True`. A queued execution can therefore be terminally cancelled after the project tombstone, while active executions can receive a cancellation request and finish their worker cleanup.
+- Parallel-job group cancellation also remains available during deletion. For an active project it retains the existing worker-driven cancellation behavior. For a deleting project it marks queued/blocked jobs terminally cancelled immediately (so no new worker claim is needed or permitted) and flags already leased jobs for cancellation; leased workers may finish with a terminal cancelled transition.
+- Added an integration test for queued execution cancellation after the tombstone and a parallel-job regression test covering queued, blocked and leased jobs during deletion.
+- These changes are committed on the remediation branch but have not yet been executed in CI. Complete project deletion remains unimplemented; these are drain primitives, not a deletion coordinator.
