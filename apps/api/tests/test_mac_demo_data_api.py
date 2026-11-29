@@ -116,7 +116,7 @@ def test_fixture_validator_detects_marker_and_relationship_errors():
     invalid = [dict(DEMO_FIXTURES[0]), dict(DEMO_FIXTURES[2])]
     invalid[0]["demo_marker"] = "untrusted-marker"
     invalid[1]["project_id"] = "missing-project"
-    invalid[1]["password"] = "synthetic-but-forbidden-field"
+    invalid[0]["metadata"] = {"api_key": "synthetic-but-forbidden-field"}
     report = validate_demo_fixtures(invalid)
     assert report["valid"] is False
     assert report["fixture_count"] == 2
