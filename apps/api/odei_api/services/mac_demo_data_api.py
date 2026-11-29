@@ -89,7 +89,7 @@ async def demo_data_fixture_preview(request: Request, principal: Principal = pri
             {"fixture_count": len(fixtures), "enabled": state["enabled"], "hidden": state["hidden"]}, session,
         )
         return {"fixtures": fixtures, "enabled": state["enabled"], "hidden": state["hidden"],
-                "visible": bool(state["enabled"] and not state["hidden"])}
+                "configured_visible": bool(state["enabled"] and not state["hidden"])}
     return {"demo_data": await _transaction(client, operation)}
 
 
