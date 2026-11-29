@@ -12,6 +12,7 @@ from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.security.mac_rbac import require_mac_permission, resolve_mac_access
 from odei_api.services.demo_data_store import DemoDataError
+from odei_api.services.demo_fixtures import DEMO_MARKER
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/mac/demo-data", tags=["mac-demo-data"])
@@ -73,6 +74,23 @@ async def _audit(audit: Any, principal: Principal, action: str, outcome: str, me
 async def _transaction(client: Any, callback):
     async with client.start_session() as session:
         return await session.with_transaction(lambda active: callback(active))
+
+
+@router.get("/fixtures")
+async def demo_data_fixture_preview(request: Request, principal: Principal = principal_dependency):
+    """Read-only MAC preview of the synthetic fixtures, never a product-data route."""
+    store, audit, client = await _context(request, principal, "mac:read")
+    async def operation(session):
+        state = await store.get_state(session=session)
+        fixtures = await store.list_fixtures(session=session) if state["seeded"] else []
+        fixtures = [item for item in fixtures if item.get("demo_marker") == DEMO_MARKER][:100]
+        await _audit(
+            audit, principal, "mac.demo_data.preview", "success",
+            {"fixture_count": len(fixtures), "enabled": state["enabled"], "hidden": state["hidden"]}, session,
+        )
+        return {"fixtures": fixtures, "enabled": state["enabled"], "hidden": state["hidden"],
+                "visible": bool(state["enabled"] and not state["hidden"])}
+    return {"demo_data": await _transaction(client, operation)}
 
 
 @router.get("")
