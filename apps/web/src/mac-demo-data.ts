@@ -18,6 +18,34 @@ function apiBase(value: string): string {
   return parsed.toString().replace(/\/+$/, "");
 }
 
+async function readBounded(response: Response): Promise<string> {
+  const maxBytes = 128_000;
+  const header = Number(response.headers.get("Content-Length"));
+  if (Number.isFinite(header) && header > maxBytes) throw new Error("MAC demo-data API returned an oversized response.");
+  if (!response.body) {
+    const raw = await response.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new Error("MAC demo-data API returned an oversized response.");
+    return raw;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) { await reader.cancel(); throw new Error("MAC demo-data API returned an oversized response."); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return new TextDecoder("utf-8", {fatal: true}).decode(bytes); }
+  catch { throw new Error("MAC demo-data API returned invalid UTF-8."); }
+}
+
 async function request(base: string, token: string, method: string, path: string, body: unknown, fetcher: Fetcher): Promise<MacDemoDataState> {
   if (!token || token.length > 8192 || !/^[A-Za-z0-9\-._~+/]+=*$/.test(token)) throw new TypeError("An in-memory ODID access token is required.");
   const response = await fetcher(apiBase(base) + "/api/v1/mac/demo-data" + path, {
@@ -25,8 +53,7 @@ async function request(base: string, token: string, method: string, path: string
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "omit", cache: "no-store", redirect: "error",
   });
-  const raw = await response.text();
-  if (raw.length > 128_000) throw new Error("MAC demo-data API returned an oversized response.");
+  const raw = await readBounded(response);
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { throw new Error("MAC demo-data API returned invalid JSON."); }
   if (!response.ok) {
