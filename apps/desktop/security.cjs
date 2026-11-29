@@ -5,14 +5,14 @@ const pathWithinBase = (pathname, basePath) => {
   return candidate === base || candidate.startsWith(base + "/");
 };
 
-function isTrustedAppFrame(frameUrl, appUrl, allowedOrigins = []) {
+function isTrustedAppFrame(frameUrl, appUrl) {
   try {
     const frame = new URL(frameUrl);
     const app = new URL(appUrl);
-    if (frame.origin === app.origin) return pathWithinBase(frame.pathname, app.pathname);
-    if (!allowedOrigins.includes(frame.origin)) return false;
-    // Explicit local development origins are trusted independently of production base paths.
-    return frame.origin.startsWith("http://localhost:") || frame.origin.startsWith("http://127.0.0.1:") || frame.origin.startsWith("http://[::1]:");
+    // The configured app origin is the only IPC-capable origin. Local development
+    // works by configuring APP_URL to the local server, not by trusting arbitrary
+    // localhost ports while the production app is loaded.
+    return frame.origin === app.origin && pathWithinBase(frame.pathname, app.pathname);
   } catch {
     return false;
   }
