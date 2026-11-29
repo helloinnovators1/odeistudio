@@ -29,6 +29,7 @@ Authenticated browser QA/accessibility/visual regression; complete autonomous to
 - **Merged PR #137:** MAC-only read-only synthetic fixture preview API and Console UI; exact-head CI/security passed.
 - **Merged PR #138:** Electron IPC origin/path and Git pathspec hardening; CI/security passed.
 - **Merged PR #139:** repository index/workspace snapshot cleanup, retaining #128 path hardening, #127 title branding, #136 demo lifecycle and #138 desktop security; CI/security passed.
+- PR #141: audited fixture-integrity validation API and MAC Console report; CI pending.
 - Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
 
 ### Demo data policy
