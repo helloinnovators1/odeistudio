@@ -93,15 +93,33 @@ async def create_conversation(
     principal: Principal = principal_dependency,
 ) -> dict:
     store = await _context(request, organization_id, project_id, principal)
+    audit_store = getattr(request.app.state, "audit_event_store", None)
+    if audit_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "AUDIT_STORE_UNAVAILABLE",
+            "message": "Conversation creation requires durable audit storage.",
+        })
+    conversation_id = uuid4().hex
     try:
         document = await store.create(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             title=payload.title,
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.conversation.create",
+                "target_type": "nexus_conversation",
+                "target_id": conversation_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id},
+            },
         )
     except (ConversationStoreError, PyMongoError) as exc:
-        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_CREATE_FAILED", "message": "NEXUS could not create the conversation."}) from exc
-    await _audit(request, principal, organization_id, project_id, "nexus.conversation.create", "success", document["conversation_id"])
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_CREATE_FAILED", "message": "NEXUS could not create the conversation or its audit record."}) from exc
     return _response(document)
 
 
@@ -180,12 +198,30 @@ async def append_conversation_message(
     store = await _context(request, organization_id, project_id, principal)
     if payload.role != "user":
         raise HTTPException(status_code=400, detail={"code": "INVALID_MESSAGE_ROLE", "message": "Only user messages may be submitted through this endpoint."})
+    audit_store = getattr(request.app.state, "audit_event_store", None)
+    if audit_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "AUDIT_STORE_UNAVAILABLE",
+            "message": "Conversation message append requires durable audit storage.",
+        })
     try:
         document = await store.append(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             conversation_id=conversation_id, role="user", content=payload.content,
             expected_version=payload.expected_version,
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.conversation.message.append",
+                "target_type": "nexus_conversation",
+                "target_id": conversation_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id, "role": "user"},
+            },
         )
     except ConversationStoreError as exc:
         raise HTTPException(status_code=422, detail={"code": "INVALID_CONVERSATION_MESSAGE", "message": str(exc)}) from exc
@@ -194,7 +230,6 @@ async def append_conversation_message(
     if document is None:
         await _audit(request, principal, organization_id, project_id, "nexus.conversation.message.append", "denied", conversation_id, {"reason": "not_found_not_owner_or_version_limit"})
         raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found or has changed. Reload before retrying."})
-    await _audit(request, principal, organization_id, project_id, "nexus.conversation.message.append", "success", conversation_id, {"role": "user", "version": document["version"]})
     return _response(document)
 
 
