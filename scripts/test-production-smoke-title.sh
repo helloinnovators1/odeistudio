@@ -3,7 +3,7 @@ set -euo pipefail
 
 smoke_script="$(dirname "$0")/smoke-production.sh"
 pattern='<title>ODEI Studio(Window)?</title>'
-grep -Eq "$pattern" "$smoke_script" || {
+grep -Fq "$pattern" "$smoke_script" || {
   echo "FAIL: smoke script must accept canonical and legacy ODEI titles" >&2
   exit 1
 }
