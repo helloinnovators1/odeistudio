@@ -1,5 +1,5 @@
 export interface MacDemoFixture { _id: string; kind: string; demo_marker: string; [key: string]: unknown; }
-export interface MacDemoFixturePreview { fixtures: MacDemoFixture[]; enabled: boolean; hidden: boolean; visible: boolean; }
+export interface MacDemoFixturePreview { fixtures: MacDemoFixture[]; enabled: boolean; hidden: boolean; configured_visible: boolean; }
 
 export interface MacDemoDataState {
   enabled: boolean;
@@ -76,7 +76,7 @@ export function seedDemoData(base: string, token: string, fetcher: Fetcher = fet
 export function removeDemoData(base: string, token: string, fetcher: Fetcher = fetch) { return request(base, token, "DELETE", "", undefined, fetcher); }
 
 export async function getDemoDataFixtures(base: string, token: string, fetcher: Fetcher = fetch): Promise<MacDemoFixturePreview> {
-  if (!token || token.length > 8192 || !/^[A-Za-z0-9\\-._~+/]+=*$/.test(token)) throw new TypeError("An in-memory ODID access token is required.");
+  if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/=-]+$/.test(token)) throw new TypeError("An in-memory ODID access token is required.");
   const response = await fetcher(apiBase(base) + "/api/v1/mac/demo-data/fixtures", {
     method: "GET", headers: {Accept: "application/json", Authorization: "Bearer " + token},
     credentials: "omit", cache: "no-store", redirect: "error",
@@ -90,6 +90,6 @@ export async function getDemoDataFixtures(base: string, token: string, fetcher: 
     throw new Error(message);
   }
   const preview = (payload as {demo_data?: unknown}).demo_data as Partial<MacDemoFixturePreview> | undefined;
-  if (!preview || !Array.isArray(preview.fixtures) || preview.fixtures.length > 100 || typeof preview.enabled !== "boolean" || typeof preview.hidden !== "boolean" || typeof preview.visible !== "boolean" || preview.fixtures.some(item => !item || typeof item !== "object" || typeof item._id !== "string" || typeof item.kind !== "string" || typeof item.demo_marker !== "string")) throw new Error("MAC demo-data API returned an invalid fixture preview.");
+  if (!preview || !Array.isArray(preview.fixtures) || preview.fixtures.length > 100 || typeof preview.enabled !== "boolean" || typeof preview.hidden !== "boolean" || typeof preview.configured_visible !== "boolean" || preview.fixtures.some(item => !item || typeof item !== "object" || typeof item._id !== "string" || typeof item.kind !== "string" || typeof item.demo_marker !== "string")) throw new Error("MAC demo-data API returned an invalid fixture preview.");
   return preview as MacDemoFixturePreview;
 }
