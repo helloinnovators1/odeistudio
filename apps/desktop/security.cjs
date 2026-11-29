@@ -12,7 +12,7 @@ function isTrustedAppFrame(frameUrl, appUrl, allowedOrigins = []) {
     if (frame.origin === app.origin) return pathWithinBase(frame.pathname, app.pathname);
     if (!allowedOrigins.includes(frame.origin)) return false;
     // Explicit local development origins are trusted independently of production base paths.
-    return frame.origin.startsWith("http://localhost:") || frame.origin.startsWith("http://127.0.0.1:");
+    return frame.origin.startsWith("http://localhost:") || frame.origin.startsWith("http://127.0.0.1:") || frame.origin.startsWith("http://[::1]:");
   } catch {
     return false;
   }
