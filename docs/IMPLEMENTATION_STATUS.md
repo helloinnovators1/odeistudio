@@ -27,9 +27,9 @@ The authoritative module-by-module status and acceptance gates are in [Canonical
 
 ## Follow-up change under review — parallel-job deletion drain
 
-- Retry scheduling now reads the authoritative project state in the same MongoDB transaction as the worker-lease transition.
-- A transient worker failure after the project is tombstoned becomes terminal `cancelled`; it cannot requeue work behind the active-only claim fence.
-- Added a regression test covering a leased job whose retryable failure arrives after the project changes to `deleting`.
+- Retry scheduling now reads the authoritative project state in the same MongoDB transaction as the worker-lease transition. A transient failure after tombstoning becomes terminal `cancelled`; it cannot requeue work behind the active-only claim fence.
+- Parallel-group cancellation is now a drain operation permitted after tombstoning: queued/blocked jobs become terminally cancelled immediately, while leased jobs receive a cancellation request and retain their lease so workers can finish.
+- Added regression tests for both a retryable failure and queued/blocked/leased group cancellation after the project changes to `deleting`.
 - This change is isolated on branch `fix/parallel-job-deletion-retry-drain`, based on the current `main` head. It has not been merged, run through hosted CI, or deployed. The test is not yet verified by CI.
 - This closes only one worker-drain edge case. Project-wide deletion remains unimplemented; the server-authoritative desktop-companion lease, deletion coordinator/worker, complete resource cleanup, and crash-recovery acceptance remain release blockers.
 
