@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from pymongo import AsyncMongoClient
 
+from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.conversation_store import MongoConversationStore
 
 
@@ -74,8 +75,28 @@ async def test_conversation_store_enforces_owner_scope_versions_and_limits_on_mo
         )
         assert len(listed) == 1
         assert listed[0]["version"] == 2
-        assert await store.delete_for_owner(**scope) is True
+        audit_store = MongoAuditEventStore(database["audit_events"])
+        assert await store.delete_for_owner(
+            **scope,
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": "org-integration",
+                "actor_issuer": "https://identity.example.test/",
+                "actor_subject": "integration-user",
+                "action": "nexus.conversation.delete",
+                "target_type": "nexus_conversation",
+                "target_id": created["conversation_id"],
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": "project-integration"},
+            },
+        ) is True
         assert await store.get_for_owner(**scope) is None
+        assert await database["audit_events"].count_documents({
+            "action": "nexus.conversation.delete",
+            "target_id": created["conversation_id"],
+            "outcome": "success",
+        }) == 1
     finally:
         await client.drop_database(database_name)
         await client.close()
