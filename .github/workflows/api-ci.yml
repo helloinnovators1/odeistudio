@@ -5,12 +5,14 @@ on:
     paths:
       - "apps/api/**"
       - "apps/web/**"
+      - "apps/desktop/**"
       - "scripts/**"
       - ".github/workflows/api-ci.yml"
   pull_request:
     paths:
       - "apps/api/**"
       - "apps/web/**"
+      - "apps/desktop/**"
       - "scripts/**"
       - ".github/workflows/api-ci.yml"
   workflow_dispatch:
@@ -139,3 +141,18 @@ jobs:
         uses: actions/checkout@v7
       - name: Test production smoke title compatibility
         run: bash scripts/test-production-smoke-title.sh
+
+  desktop-security:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Run desktop IPC security regression tests
+        run: npm run test:security
