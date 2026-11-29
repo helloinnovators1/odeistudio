@@ -19,7 +19,7 @@ Provider operations must use supported APIs and permission scopes. The MAC must 
 
 ## Current status
 
-**Audit: OPEN. Production: NO-GO.** Current main baseline at audit start: `41aeefeb6b3b27a197464e824da366f0e2e6a74c`. Whole-product logical module inventory: **30 total — 4 built foundations, 23 partial/in progress, 3 planned/not built**. See [canonical module catalog](docs/MODULE_CATALOG.md) and [current implementation status](docs/IMPLEMENTATION_STATUS.md).
+**Audit: OPEN. Production: NO-GO.** Current main snapshot: `2670a86d4fe2fdb1150f93ca8bd2894888dda39a` (2026-11-29). Whole-product logical module inventory: **30 total — 4 built foundations, 23 partial/in progress, 3 planned/not built**. The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point, not current main. See [canonical module catalog](docs/MODULE_CATALOG.md) and [current implementation status](docs/IMPLEMENTATION_STATUS.md).
 
 The mainline contains foundational NEXUS, companion, workspace, execution, MAC and MAD features. Partial foundations are not complete modules and do not imply production readiness. The current implementation branch adds MAC-governed demo fixture lifecycle controls and status reconciliation. Demo fixtures are synthetic and deterministic; MAC controls ON/OFF, hide/unhide, seed/refresh and remove. The demo-data controls are accessible through a dedicated MAC Console modal from the workbench View menu and Workspace Settings. Complete filtering/labeling across product modules remains unfinished.
 
