@@ -5,8 +5,10 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 ## Start here
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
-- [Implementation status](IMPLEMENTATION_STATUS.md) — verified work, unverified items and next steps.
-- [Verified delivery snapshot — 2026-11-22](VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md) — current merged capabilities, CI evidence, safety boundaries and operational blockers.
+- [Implementation status](IMPLEMENTATION_STATUS.md) — current 2026-11-29 status, module counts, release gates and open work.
+- [Canonical module catalog](MODULE_CATALOG.md) — numbered 30-module inventory with status and acceptance gates.
+- [Ongoing audit report — 2026-11-28](ONGOING_AUDIT_2026-11-28.md) — current audit scope, findings, PRs and production blockers.
+- [Verified delivery snapshot — 2026-11-22](VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md) — historical snapshot, superseded by the current 2026-11-28 status.
 - [Implementation roadmap](ROADMAP.md) — phased delivery, dependencies and acceptance gates.
 - [Production and Deployment Readiness](PRODUCTION_READINESS.md) — production go/no-go gates, configuration inventory, staging/rollback and operational acceptance.
 - [Multi-provider Hosting, Domain and Infrastructure Deployment Matrix](PROVIDER_DEPLOYMENT_MATRIX.md) — Namecheap/Bluehost registrar and DNS, Vercel frontend, API/worker hosting, MongoDB, storage, secrets, identity and provider cutover.
@@ -25,6 +27,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [NEXUS patch proposals](PATCH_PROPOSALS.md) — bounded multi-file patch validation, content hashes, diff output and review workflow.
 - [Local approved patch application](LOCAL_PATCH_APPLICATION.md) — signed, challenge-bound one-file local apply flow, companion verification and remaining rollback/recovery limits.
 - [Master Admin Console requirements](MAC_REQUIREMENTS.md) — central configuration and governance plane.
+- [MAC synthetic demo-data governance](MAC_DEMO_DATA.md) — fixture lifecycle, authorization, audit and ON/OFF/hide/remove controls.
 - [MAC environment governance](MAC_ENVIRONMENTS.md) — authenticated environment revisions, author submission, independent approval, promotion-pointer updates, rollback drafts and deployment boundaries.
 - [Data model](DATA_MODEL.md) — canonical entities, tenancy and persistence rules.
 - [API and event contracts](API_AND_EVENTS.md) — API conventions and asynchronous event model.

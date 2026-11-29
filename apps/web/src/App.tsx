@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import MonacoEditor from "@monaco-editor/react";
 import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
+import MacDemoDataControls from "./MacDemoDataControls";
 import {
   connectToCompanion,
   disconnectFromCompanion,
@@ -80,6 +81,7 @@ export default function App() {
   const [chatSide, setChatSide] = useState<ChatPanelSide>(() => readChatPanelSide());
   const [mobileView, setMobileView] = useState<"explorer" | "editor" | "nexus">(() => chatOpen ? "nexus" : "editor");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [macConsoleOpen, setMacConsoleOpen] = useState(false);
   const [bottomPanel, setBottomPanel] = useState<"output" | "problems" | "terminal">("output");
   const [activeWorkbenchMenu, setActiveWorkbenchMenu] = useState<string | null>(null);
   const isIDEWindow = new URLSearchParams(window.location.search).get("window") === "ide";
@@ -115,7 +117,7 @@ export default function App() {
   // Keep modal dialogs keyboard-operable: move focus in, contain Tab navigation,
   // close on Escape, and restore focus to the control that opened the dialog.
   useEffect(() => {
-    if (!patchDialogOpen && !settingsOpen) return;
+    if (!patchDialogOpen && !settingsOpen && !macConsoleOpen) return;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     if (!dialog) return;
     const activeDialog = dialog;
@@ -131,7 +133,8 @@ export default function App() {
       if (event.key === "Escape") {
         event.preventDefault();
         if (patchDialogOpen) setPatchDialogOpen(false);
-        else setSettingsOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
+        else setMacConsoleOpen(false);
         return;
       }
       if (event.key !== "Tab") return;
@@ -156,7 +159,7 @@ export default function App() {
       document.removeEventListener("keydown", onKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [patchDialogOpen, settingsOpen]);
+  }, [patchDialogOpen, settingsOpen, macConsoleOpen]);
 
   useEffect(() => {
     if (!isIDEWindow || activeEditorView !== "browser" || !window.odeiDesktop?.browser || !browserSurfaceRef.current) return;
@@ -617,6 +620,7 @@ export default function App() {
       case "explorer": setIdeSidebarView("explorer"); document.querySelector<HTMLElement>(".explorer-pane")?.focus(); setMessage("Explorer is active. Connect the companion to browse selected folders."); break;
       case "agents": setChatOpen(true); break;
       case "settings": setSettingsOpen(true); break;
+      case "mac-console": setSettingsOpen(false); setMacConsoleOpen(true); break;
       case "terminal": setBottomPanel("terminal"); setChatOpen(true); setMessage("Use NEXUS task plans and explicitly approved isolated execution for commands. An unrestricted local shell is not exposed by the web client."); break;
       case "output": setBottomPanel("output"); break;
       case "problems": setBottomPanel("problems"); break;
@@ -630,7 +634,7 @@ export default function App() {
     File:[{label:"Open Workspace",command:"open-workspace"},{label:"Close Active Editor",command:"close-editor"},{label:"Home",command:"home"}],
     Edit:[{label:"Find in Workspace",command:"search"},{label:"Settings",command:"settings"}],
     Selection:[{label:"Focus File Filter",command:"quick-open"}],
-    View:[{label:"Explorer",command:"explorer"},{label:"NEXUS Chat",command:"agents"},{label:"Output",command:"output"},{label:"Problems",command:"problems"},{label:"Terminal",command:"terminal"}],
+    View:[{label:"Explorer",command:"explorer"},{label:"NEXUS Chat",command:"agents"},{label:"MAC Console",command:"mac-console"},{label:"Output",command:"output"},{label:"Problems",command:"problems"},{label:"Terminal",command:"terminal"}],
     Go:[{label:"Quick Open",command:"quick-open"}],
     Run:[{label:"Run Task",command:"run"}],
     Terminal:[{label:"Show Terminal Panel",command:"terminal"}],
@@ -883,7 +887,18 @@ export default function App() {
             <label><input type="radio" name="chat-side" value="right" checked={chatSide === "right"} onChange={() => updateChatSide("right")} /> Right side</label>
           </fieldset>
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
+          <hr />
+          {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
+        </section>
+      </div>}
+
+      {macConsoleOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMacConsoleOpen(false); }}>
+        <section className="settings-dialog mac-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mac-console-title">
+          <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
+          <p className="settings-note">Platform administration · Access is verified by the MAC API for every operation. Only synthetic demo fixtures are managed here.</p>
+          {token ? <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} /> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
+          <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
         </section>
       </div>}
       </>}

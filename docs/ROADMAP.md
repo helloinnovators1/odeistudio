@@ -1,22 +1,49 @@
 # ODEI Studio Implementation Roadmap
 
-This roadmap is ordered by dependencies. Status is updated only from repository artifacts and completed test evidence. A checked item means the described artifact or test exists; it does not imply production readiness. A design document alone does not count as an implemented capability.
+This roadmap is dependency ordered. Status is based on merged source and test evidence; a design document, open PR or passing CI alone does not equal completion or production readiness.
 
-## Current verified delivery position — 2026-11-22
+## Authoritative status — 2026-11-29
 
-This status supersedes older roadmap statements below. Older phase checklists remain historical and must be reconciled as the relevant implementation work is reviewed.
+**Audit:** OPEN, ongoing source-by-source. **Production release:** NO-GO.  
+**Baseline:** `main` commit `41aeefeb6b3b27a197464e824da366f0e2e6a74c` before the current feature branch.
 
-- **NEXUS chat and identity:** browser PKCE foundation, refresh/revocation lifecycle, server-authorized organization/project selection, consent, streamed chat/cancellation, durable owner-scoped conversations, attached-excerpt inspection, task planning/approval and patch-proposal review are integrated. Real ODID registration and staging validation remain external.
-- **Local companion:** selected-folder scanning, read-only workspace access, signed challenge-bound single-file apply and the `odei-companion --diagnose` prerequisite report are integrated. PR #54 adds strict integer validation for the companion proposal version but remains open and unmerged. Multi-file transactions, durable rollback and crash recovery are not implemented. Actual Windows 10 build 18362.1256 device acceptance remains open.
-- **NEXUS execution:** PRs #26–#33 and #35 are merged. The stack contains OCI sandbox foundation, durable run/event/lease persistence, bounded snapshot ingestion and GridFS storage, authenticated project/task execution routes, standalone worker, panel execution integration and durable event history. This is repository integration, not a deployed worker service.
-- **MAD:** PR #49's authenticated MAD dashboard is merged. PR #55 consolidates transactional incident and alert-observation auditing with MAC environment governance; it is open, unmerged and passed exact-head API CI (6/6) and security (4/4). Real infrastructure telemetry, external alert delivery, ODID scope provisioning and production configuration remain external.
-- **MAC:** PR #41's server-enforced platform RBAC foundation is integrated. PR #55 adds environment governance, approval workflow, deployment ledger/worker and revision-store migration tooling together with MAD transactional audit; it remains open and unmerged. Concrete cloud-provider and external secret-manager adapters, provider-side reconciliation/rollback, deployed worker and operator-run migration/staging acceptance remain outstanding.
-- **NEXUS safety follow-ups:** PR #52 adds strict proposal-version validation and PR #53 adds path-hierarchy conflict rejection; both remain open, reconciled with current main, and passed fresh exact-head API CI (6/6) and security (4/4). PR #54 was closed as a duplicate after its regression test was consolidated into #52.
-- **Integration hygiene:** PRs #50 and #51 were closed as superseded by consolidated PR #55; PR #54 was closed as a duplicate of #52. PRs #52, #53 and #55 remain open and unmerged; independent review is still required. No production deployment is implied.
-- **Execution security:** before untrusted multi-tenant code is enabled, provision a dedicated Linux worker, pre-verified immutable image digests, hardened isolation (gVisor/Kata/microVM or equivalent), no host credentials, restricted egress, quotas, content/DLP/malware policy, backup/restore and crash/cancellation/recovery acceptance.
-- **Agents Window / CLI / cloud/background agents:** not implemented as complete end-to-end workflows.
-- **CI:** PR #55 exact-head API CI [45044833414](https://github.com/helloinnovators1/odeistudio/actions/runs/45044833414) passed 6/6 jobs and Security Scanning [45044833406](https://github.com/helloinnovators1/odeistudio/actions/runs/45044833406) passed 4/4 jobs. PRs #52 and #53 also passed fresh exact-head API and security checks. This does not validate Windows 10 version 1903 on the user's physical device.
-- **Production:** no deployment is claimed. Real ODID, MongoDB, model/provider, worker, secret-manager and hosting configuration; staging E2E; target Windows device acceptance; backup/restore and production rollback remain mandatory gates.
+### Whole-product module status
+- **30 logical modules total**
+- **4 built foundations**
+- **23 partial / in progress**
+- **3 planned / not built**
+
+The [Canonical Module Catalog](MODULE_CATALOG.md) is the authoritative, numbered module inventory. It includes every module, status, evidence and next acceptance gate. Status pages and roadmap must be updated together with implementation. Old phase checklists below are historical context; do not let stale dated statements override the current snapshot.
+
+### Built foundation
+API foundation; local companion pairing/read-only bounded workspace; durable owner-scoped conversations; durable task/event persistence foundations. These are foundations, not production-ready modules.
+
+### In progress
+ODID authentication, tenant/RBAC, workspace editor, NEXUS chat, excerpt inspection, task planning, patch review/application, repository indexing, execution runs/sandbox/workers/parallel jobs, MAC/MAD, MCP/GitHub, Electron desktop, CI/security/QA, and provider/infrastructure operations.
+
+### Planned
+Authenticated browser QA/accessibility/visual regression; complete autonomous tool/test/verify/repair/review loop; Agents Window/CLI/cloud/background agent workflows.
+
+### Current implementation branch and open work
+- PR #135: Electron IPC origin/path trust and Git pathspec remediation. Latest exact-head CI and review still required.
+- Current feature branch adds deterministic synthetic demo fixtures and MAC-governed API lifecycle: seed/refresh, ON/OFF, hide/unhide and remove. Workspace Settings now links to a dedicated MAC Console modal, also accessible from View menu; API/store controls are included. Product-wide query filtering/labels remain unimplemented.
+- Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
+
+### Demo data policy
+Synthetic demo records are deterministic and marked with a reserved marker. MAC is intended to manage:
+- Toggle demo data ON/OFF (enabling requires seeding).
+- Hide/unhide independently.
+- Seed/refresh idempotently.
+- Remove only marked demo records; deletion disables and hides by default.
+
+The current feature branch adds fixtures, store, authenticated/audited API, dedicated MAC Console (View menu and Settings entry), and tests. Do not enable demo fixtures in production until visibility/filtering across modules and isolation tests are completed.
+
+### Production NO-GO gates
+Production ODID registration and tenant acceptance; production Mongo topology/least privilege and restore proof; credential rotation/history review and managed secret storage; concrete provider adapters; hardened worker fleet and hostile-code isolation; staging migration/rollback/fault injection; authenticated E2E/accessibility/visual acceptance; physical target-device acceptance and signed installers; monitoring/on-call/recovery drills; branch protection/independent reviews; reproducible desktop dependency lock and cross-platform packaging.
+
+See [Implementation Status](IMPLEMENTATION_STATUS.md), [Module Catalog](MODULE_CATALOG.md), and [Production Readiness](PRODUCTION_READINESS.md). No production deployment, migration, rotation, or acceptance is claimed.
+
+---
 
 ## Phase 0 — Repository and security baseline
 
