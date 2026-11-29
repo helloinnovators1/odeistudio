@@ -29,7 +29,7 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 - Tests for store lifecycle, role authorization, audits, validation and web transport.
 - Synchronization of README, Roadmap, Implementation Status, module catalog and docs index.
 
-**Incomplete:** downstream product-wide demo filtering/labels and autonomous cross-module demo test journeys. A dedicated MAC Console modal is now integrated into the workbench (View menu and Workspace Settings entry). Exact-head API/container/security CI has passed; demo data must remain disabled in production until filtering and isolation acceptance are completed.
+**Incomplete:** downstream product-wide demo filtering/labels and autonomous cross-module demo test journeys. A dedicated MAC Console modal is now integrated into the workbench (View menu and Workspace Settings entry). Prior validated head API/container/security CI passed; CI is re-running for the newer console/UI/docs commits. Demo data must remain disabled in production until filtering and isolation acceptance are completed.
 
 Initial CI detected defects (incorrect future-import spelling, dependency-default lint violations, import ordering, test variable/audit assertions, and a reused Response body in the browser test). These were corrected in commits; CI reruns remain pending. Do not claim green until exact PR-head runs finish.
 
