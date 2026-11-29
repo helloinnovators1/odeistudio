@@ -54,6 +54,8 @@ class Collection:
         if row is None:
             return SimpleNamespace(matched_count=0)
         row.update(update.get("$set", {}))
+        for key, amount in update.get("$inc", {}).items():
+            row[key] = row.get(key, 0) + amount
         return SimpleNamespace(matched_count=1)
 
 
@@ -171,6 +173,7 @@ def test_project_create_list_and_membership_lifecycle():
         assert project["owner"]["subject"] == "owner"
         assert audit.events[-1]["action"] == "project.create"
         assert audit.events[-1]["session"] is not None
+        assert database["organization_memberships"].rows[0]["project_admission_write_seq"] == 1
 
         listed = client.get("/api/v1/organizations/org-1/projects")
         assert listed.status_code == 200, listed.text
@@ -184,6 +187,8 @@ def test_project_create_list_and_membership_lifecycle():
         assert member.json()["status"] == "active"
         assert audit.events[-1]["action"] == "project.member.add"
         assert audit.events[-1]["session"] is not None
+        assert database["organization_memberships"].rows[0]["project_admission_write_seq"] == 2
+        assert database["organization_memberships"].rows[1]["project_admission_write_seq"] == 1
 
         members = client.get(
             f"/api/v1/organizations/org-1/projects/{project['project_id']}/members"
@@ -201,6 +206,42 @@ def test_project_create_list_and_membership_lifecycle():
         assert removed.json()["status"] == "inactive"
         assert audit.events[-1]["action"] == "project.member.remove"
         assert audit.events[-1]["session"] is not None
+        assert database["organization_memberships"].rows[0]["project_admission_write_seq"] == 3
+    finally:
+        app.dependency_overrides.pop(get_current_principal, None)
+        for key, value in previous.items():
+            setattr(app.state, key, value)
+
+
+def test_project_create_rechecks_org_membership_inside_transaction():
+    previous = {
+        key: getattr(app.state, key, None)
+        for key in ("mongo_database", "mongo_client", "audit_event_store")
+    }
+    database, audit = Database(), Audit()
+
+    class RevokingMongoClient(MongoClient):
+        @asynccontextmanager
+        async def start_session(self):
+            # Simulate revocation after the route's preflight membership check
+            # but before its transactional admission fence.
+            database["organization_memberships"].rows[0]["status"] = "inactive"
+            yield Session()
+
+    app.state.mongo_database = database
+    app.state.mongo_client = RevokingMongoClient()
+    app.state.audit_event_store = audit
+    app.dependency_overrides[get_current_principal] = lambda: Principal(
+        subject="owner", issuer="https://identity.example/",
+    )
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects",
+            json={"name": "Race Project", "description": ""},
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"]["code"] == "ORGANIZATION_ACCESS_DENIED"
+        assert database["projects"].rows == []
     finally:
         app.dependency_overrides.pop(get_current_principal, None)
         for key, value in previous.items():
