@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  getDemoDataState, removeDemoData, seedDemoData, updateDemoDataSettings,
-  type MacDemoDataState,
+  getDemoDataState, getDemoDataFixtures, removeDemoData, seedDemoData, updateDemoDataSettings,
+  type MacDemoDataState, type MacDemoFixturePreview,
 } from "./mac-demo-data";
 
 interface Props { apiBase: string; token: string; }
@@ -11,6 +11,8 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [preview, setPreview] = useState<MacDemoFixturePreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true); setError(""); setNotice("");
     try { setState(await getDemoDataState(apiBase, token)); }
@@ -24,6 +26,7 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
     catch (e) { setError(e instanceof Error ? e.message : "MAC operation failed."); }
     finally { setBusy(false); }
   };
+  const previewFixtures = async () => { setPreviewBusy(true); setError(""); try { setPreview(await getDemoDataFixtures(apiBase, token)); } catch (e) { setError(e instanceof Error ? e.message : "Could not preview synthetic fixtures."); } finally { setPreviewBusy(false); } };
   if (!apiBase) return <p className="settings-note">MAC demo-data controls are unavailable: configure VITE_ODEI_API_BASE_URL.</p>;
   return <section className="mac-demo-controls" aria-labelledby="mac-demo-title">
     <h2 id="mac-demo-title">Synthetic demo fixtures</h2>
@@ -44,7 +47,13 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
         <button type="button" disabled={busy} onClick={() => void action(() => updateDemoDataSettings(apiBase, token, { hidden: !state.hidden }), state.hidden ? "Demo data unhidden." : "Demo data hidden.")}>{state.hidden ? "Unhide" : "Hide"}</button>
         <button type="button" disabled={busy || !state.fixture_count} onClick={() => { if (window.confirm("Remove all synthetic demo fixtures? This cannot be undone. It will also turn demo data OFF and hide it.")) void action(() => removeDemoData(apiBase, token), "Demo fixtures removed; data is disabled and hidden."); }}>Remove all</button>
         <button type="button" disabled={busy} onClick={() => void refresh()}>Refresh status</button>
+        <button type="button" disabled={busy || previewBusy} onClick={() => void previewFixtures()}>{previewBusy ? "Loading preview…" : "Preview fixtures"}</button>
       </div>
     </>}
+    {preview && <section className="mac-demo-preview" aria-label="Synthetic demo fixture preview">
+      <h3>Fixture preview · {preview.fixtures.length} records</h3>
+      <p className="settings-note">Product visibility: {preview.visible ? "ON" : "OFF"}. MAC preview is read-only and still available when hidden.</p>
+      <ul>{preview.fixtures.map(fixture => <li key={fixture._id}><strong>{fixture.kind.replace(/_/g, " ")}</strong> · {String(fixture.name ?? fixture.title ?? fixture.profile ?? fixture._id)} <span className="mac-demo-label">Synthetic demo</span></li>)}</ul>
+    </section>}
   </section>;
 }
