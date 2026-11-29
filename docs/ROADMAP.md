@@ -10,7 +10,7 @@ This roadmap is dependency ordered. Status is based on merged source and test ev
 ### Whole-product module status
 - **30 logical modules total**
 - **4 built foundations**
-- **22 partial / in progress**
+- **23 partial / in progress**
 - **3 planned / not built**
 
 The [Canonical Module Catalog](MODULE_CATALOG.md) is the authoritative, numbered module inventory. It includes every module, status, evidence and next acceptance gate. Status pages and roadmap must be updated together with implementation. Old phase checklists below are historical context; do not let stale dated statements override the current snapshot.
