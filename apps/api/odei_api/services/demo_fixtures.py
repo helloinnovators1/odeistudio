@@ -84,6 +84,12 @@ def validate_demo_fixtures(fixtures=DEMO_FIXTURES) -> dict:
     check("relationships", "Project relationships", all(
         item.get("project_id") in project_ids for item in rows if item.get("kind") in {"task", "execution"}
     ), "Tasks and executions reference a project fixture.")
+    check("field_values", "Priorities, severities and execution duration", all(
+        (item.get("kind") != "task" or item.get("priority") in {"low", "normal", "high"})
+        and (item.get("kind") != "incident" or item.get("severity") in {"info", "low", "warning", "critical"})
+        and (item.get("kind") != "execution" or isinstance(item.get("duration_seconds"), int) and 0 <= item["duration_seconds"] <= 3600)
+        for item in rows
+    ), "Priority, severity and duration fields use bounded values.")
     check("sensitive_fields", "No credential-shaped fields", all(
         not (sensitive & {str(key).lower() for key in item.keys()}) for item in rows
     ), "No password, token, secret, credential, API-key, authorization, or private-key fields are present.")
