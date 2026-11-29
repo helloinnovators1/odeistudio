@@ -46,8 +46,8 @@ async def test_patch_proposal_store_persists_owner_decisions_with_optimistic_ver
                 "operation": "update",
                 "base_sha256": "a" * 64,
                 "result_sha256": "b" * 64,
-                "content": "print('approved')\\n",
-                "unified_diff": "-print('old')\\n+print('approved')\\n",
+                "content": "print('approved')\n",
+                "unified_diff": "-print('old')\n+print('approved')\n",
             }],
             audit_store=audit_store,
             audit_event={
