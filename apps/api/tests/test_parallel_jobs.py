@@ -655,7 +655,7 @@ def test_parallel_job_store_rejects_missing_project_fence():
 
 
 @pytest.mark.asyncio
-async def test_project_deletion_can_cancel_parallel_jobs_after_tombstone():
+async def test_project_deletion_cancels_queued_jobs_and_flags_leased_jobs():
     jobs, groups, events = Collection(), Collection(), Collection()
     projects = FakeProjects(status="active")
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
@@ -663,9 +663,20 @@ async def test_project_deletion_can_cancel_parallel_jobs_after_tombstone():
         organization_id="org", project_id="project", group_id="delete-drain",
         jobs=[{"job_id": "queued"}, {"job_id": "blocked", "depends_on": ["queued"]}],
     )
+    leased = await store.claim_next(worker_id="worker-delete")
+    assert leased is not None and leased.id == "queued"
     projects.status = "deleting"
     cancelled = await store.cancel_group(
         organization_id="org", project_id="project", group_id="delete-drain",
     )
-    assert cancelled == 2
-    assert all(row["cancel_requested"] for row in jobs.rows.values())
+    assert cancelled == 3
+    assert jobs.rows["queued"]["status"] == "leased"
+    assert jobs.rows["queued"]["cancel_requested"] is True
+    assert jobs.rows["blocked"]["status"] == "cancelled"
+    assert jobs.rows["blocked"]["cancel_requested"] is True
+    await store.finish(
+        organization_id="org", job_id="queued", worker_id="worker-delete",
+        lease_token=leased.lease_token, expected_version=leased.version,
+        outcome="cancelled",
+    )
+    assert jobs.rows["queued"]["status"] == "cancelled"
