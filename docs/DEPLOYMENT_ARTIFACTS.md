@@ -2,6 +2,12 @@
 
 **Status:** deployment scaffolding is implemented; no provider account, domain, environment, or live deployment is configured by this repository change.
 
+## Historical external deployment verification (2026-11-23)
+PR #93 recorded a Vercel production deployment snapshot for `https://zurios.vercel.app/odeistudio` and host-project rewrites to the separate `odeistudio.vercel.app` frontend. It reported HTTP 200 for the host root, ODEI root, trailing slash, `/odeistudio/nexus`, and JS/CSS assets, with no runtime errors in the checked one-hour window. The reported frontend source commit was `49a54ca353976b2c595155f8d7956e6126f3b7a5`.
+
+**Current verification status (2026-11-29):** the historical deployment snapshot has not been independently reverified. Treat external availability, rewrites, and deployment readiness as unconfirmed today. This record does not change the full-product production **NO-GO** decision.
+
+
 ## Web frontend — Vercel
 
 Configure a Vercel project for this repository with:
