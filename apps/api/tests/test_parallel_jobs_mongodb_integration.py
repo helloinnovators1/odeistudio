@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_runs import (
@@ -16,6 +17,25 @@ from odei_api.services.execution_runs import (
 from odei_api.services.nexus_parallel_execution import NexusParallelExecutionHandler
 from odei_api.services.parallel_job_worker import ParallelJobWorker
 from odei_api.services.parallel_jobs import MongoParallelJobStore
+
+class FailingAuditStore:
+    async def append(self, **_event):
+        raise PyMongoError("audit write failed")
+
+
+def _parallel_audit_event(organization_id: str, group_id: str, action: str) -> dict:
+    return {
+        "organization_id": organization_id,
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "owner",
+        "action": action,
+        "target_type": "nexus_parallel_job_group",
+        "target_id": group_id,
+        "outcome": "success",
+        "request_id": uuid4().hex,
+        "metadata": {"project_id": "project-integration"},
+    }
+
 
 
 def _audit_event(organization_id: str, target_id: str, action: str) -> dict:
@@ -61,6 +81,21 @@ async def test_parallel_worker_orchestrates_real_execution_run_and_cancellation(
         await audit.initialize()
         await runs.initialize()
         await jobs.initialize()
+        with pytest.raises(PyMongoError, match="audit write failed"):
+            await jobs.create_group(
+                organization_id="org-integration", project_id="project-integration",
+                group_id="audit-failed-group", jobs=[{"job_id": "audit-failed-job"}],
+                audit_store=FailingAuditStore(),
+                audit_event=_parallel_audit_event(
+                    "org-integration", "audit-failed-group", "nexus.parallel_jobs.create",
+                ),
+            )
+        assert await database["nexus_parallel_job_groups"].count_documents({
+            "group_id": "audit-failed-group",
+        }) == 0
+        assert await database["nexus_parallel_jobs"].count_documents({
+            "group_id": "audit-failed-group",
+        }) == 0
         await tasks.create_index([("_id", 1), ("organization_id", 1)], unique=True)
         await task_events.create_index(
             [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True,
@@ -113,7 +148,16 @@ async def test_parallel_worker_orchestrates_real_execution_run_and_cancellation(
                     "requested_by_subject": "owner",
                 },
             }],
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "completed-group", "nexus.parallel_jobs.create",
+            ),
         )
+        assert await database["audit_events"].count_documents({
+            "action": "nexus.parallel_jobs.create",
+            "target_id": "completed-group",
+            "outcome": "success",
+        }) == 1
         handler = NexusParallelExecutionHandler(
             runs=runs, audit=audit, tasks=tasks, task_events=task_events,
             poll_seconds=0.25,
@@ -159,11 +203,38 @@ async def test_parallel_worker_orchestrates_real_execution_run_and_cancellation(
                     "requested_by_subject": "owner",
                 },
             }],
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "cancelled-group", "nexus.parallel_jobs.create",
+            ),
         )
+        with pytest.raises(PyMongoError, match="audit write failed"):
+            await jobs.cancel_group(
+                organization_id=organization_id, project_id=project_id,
+                group_id="cancelled-group",
+                audit_store=FailingAuditStore(),
+                audit_event=_parallel_audit_event(
+                    organization_id, "cancelled-group", "nexus.parallel_jobs.cancel",
+                ),
+            )
+        before_cancel = await database["nexus_parallel_jobs"].find_one({
+            "organization_id": organization_id, "job_id": "cancelled-job",
+        })
+        assert before_cancel is not None
+        assert before_cancel.get("cancel_requested") is not True
         await jobs.cancel_group(
             organization_id=organization_id, project_id=project_id,
             group_id="cancelled-group",
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "cancelled-group", "nexus.parallel_jobs.cancel",
+            ),
         )
+        assert await database["audit_events"].count_documents({
+            "action": "nexus.parallel_jobs.cancel",
+            "target_id": "cancelled-group",
+            "outcome": "success",
+        }) == 1
         assert await worker.run_once() == "cancelled"
         cancelled_job = await jobs.get(
             organization_id=organization_id, project_id=project_id,
