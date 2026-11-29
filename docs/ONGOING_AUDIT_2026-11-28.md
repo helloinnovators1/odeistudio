@@ -27,13 +27,16 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 **Incomplete:** product-wide demo filtering/labels and autonomous cross-module demo test journeys. Demo data remains OFF and must not be activated in production before these gates.
 
 ### PR #135 — Electron desktop IPC and Git pathspec security
-[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) fixes the undefined `ORIGINS` variable in its security test; latest API CI rerun is underway. PR remains open, with base synchronization/merge conflicts to resolve before merge.
+[PR #135](https://github.com/helloinnovators1/odeistudio/pull/135) restricts privileged IPC to the configured ODEI origin/path and literalizes Git pathspecs. The undefined `ORIGINS` test defect and workflow conflicts have been fixed; latest exact-head API CI passed, but GitHub mergeability still needs recalculation.
 
 ### PR #129 — Repository index and workspace snapshot cleanup
 [PR #129](https://github.com/helloinnovators1/odeistudio/pull/129) has API/container/security checks passed but conflicts with changes already merged to main; conflict resolution and validation are outstanding.
 
 ### Other merged PRs
-PR #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update and #134 smoke-title compatibility are merged. PR #127 and #93 remain open but stale/conflicting and require audit/reconciliation before merge.
+PR #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update and #134 smoke-title compatibility are merged. PR #127 is merged (canonical ODEI Studio title). PR #93 remains open/stale and requires current deployment evidence and conflict reconciliation before merge.
+
+### PR #137 — MAC fixture preview
+[PR #137](https://github.com/helloinnovators1/odeistudio/pull/137) adds a bounded read-only preview API and MAC Console UI for synthetic fixtures. Exact-head CI is pending; no product-facing modules are integrated.
 
 ## Audit scope reviewed
 
