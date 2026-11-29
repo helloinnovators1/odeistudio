@@ -7,6 +7,12 @@ from odei_api.services.demo_data_store import DemoDataError, MongoDemoDataStore
 from odei_api.services.demo_fixtures import DEMO_FIXTURES, DEMO_MARKER
 
 
+class FakeCursor:
+    def __init__(self, rows): self.rows = list(rows)
+    def sort(self, key, direction): self.rows.sort(key=lambda item: item.get(key)); return self
+    async def to_list(self, length): return self.rows[:length]
+
+
 class FakeCollection:
     def __init__(self):
         self.records = {}
@@ -16,6 +22,10 @@ class FakeCollection:
 
     async def find_one(self, query, **_kwargs):
         return self.records.get(query["_id"])
+
+    def find(self, query, **_kwargs):
+        rows = [item for item in self.records.values() if all(item.get(key) == value for key, value in query.items())]
+        return FakeCursor(rows)
 
     async def count_documents(self, query, **_kwargs):
         return sum(1 for item in self.records.values() if item.get("demo_marker") == query.get("demo_marker"))
@@ -80,3 +90,13 @@ async def test_remove_deletes_only_marked_demo_records_and_disables(store):
     assert state["enabled"] is False and state["hidden"] is True
     assert state["fixture_count"] == 0
     assert "real-record" in store.fixtures.records
+
+
+@pytest.mark.asyncio
+async def test_list_fixtures_is_marker_scoped_and_bounded(store):
+    await store.seed()
+    store.fixtures.records["real-record"] = {"_id": "real-record", "kind": "project"}
+    rows = await store.list_fixtures()
+    assert len(rows) == len(DEMO_FIXTURES)
+    assert all(row["demo_marker"] == DEMO_MARKER for row in rows)
+    assert "real-record" not in {row["_id"] for row in rows}
