@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.demo_fixtures import DEMO_FIXTURES, DEMO_MARKER
 from odei_api.services.mac_demo_data_api import router
 
 ISSUER = "https://identity.example.test/"
@@ -21,6 +22,7 @@ class FakeDemoStore:
     def __init__(self):
         self.state = {"enabled": False, "hidden": False, "seeded": False, "fixture_count": 0, "updated_at": None}
     async def get_state(self, **_kwargs): return dict(self.state)
+    async def list_fixtures(self, **_kwargs): return [dict(item) for item in DEMO_FIXTURES] if self.state["seeded"] else []
     async def seed(self, **_kwargs):
         self.state.update({"seeded": True, "fixture_count": 6})
         return 6
@@ -67,26 +69,31 @@ def test_demo_data_read_and_mutation_are_mac_role_controlled_and_audited(monkeyp
     assert api.post("/api/v1/mac/demo-data/seed").status_code == 200
     assert api.patch("/api/v1/mac/demo-data", json={"enabled": True}).json()["demo_data"]["enabled"]
     assert api.patch("/api/v1/mac/demo-data", json={"hidden": True}).json()["demo_data"]["hidden"]
+    preview = api.get("/api/v1/mac/demo-data/fixtures").json()["demo_data"]
+    assert len(preview["fixtures"]) == 6
+    assert all(item["demo_marker"] == DEMO_MARKER for item in preview["fixtures"])
+    assert preview["configured_visible"] is False and preview["enabled"] is True and preview["hidden"] is True
     removed = api.delete("/api/v1/mac/demo-data").json()["demo_data"]
     assert removed["removed_count"] == 6
     assert removed["enabled"] is False and removed["hidden"] is True
     assert store.state["fixture_count"] == 0
     assert [event["action"] for event in audit.events] == [
         "mac.demo_data.read", "mac.demo_data.seed", "mac.demo_data.settings.update",
-        "mac.demo_data.settings.update", "mac.demo_data.remove",
+        "mac.demo_data.settings.update", "mac.demo_data.preview", "mac.demo_data.remove",
     ]
 
 
 def test_read_only_auditor_cannot_mutate_demo_data(monkeypatch):
     api, _store, audit = client(monkeypatch, ["read_only_auditor"])
     assert api.get("/api/v1/mac/demo-data").status_code == 200
+    assert api.get("/api/v1/mac/demo-data/fixtures").status_code == 200
     assert api.post("/api/v1/mac/demo-data/seed").status_code == 403
     assert api.patch("/api/v1/mac/demo-data", json={"hidden": True}).status_code == 403
     assert api.delete("/api/v1/mac/demo-data").status_code == 403
     denied = [event for event in audit.events if event["outcome"] == "denied"]
     assert len(denied) == 3
     assert all(event["action"] == "mac.demo_data.authorization" for event in denied)
-    assert len(audit.events) == 4  # one successful status read and three denied mutations
+    assert len(audit.events) == 5  # two successful reads and three denied mutations
 
 
 def test_enable_requires_seed_and_rejects_empty_settings(monkeypatch):
