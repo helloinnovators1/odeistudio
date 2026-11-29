@@ -3,7 +3,7 @@
 ## Current status
 
 **Audit: OPEN / IN PROGRESS. Production: NO-GO.**  
-**Baseline:** main `41aeefeb6b3b27a197464e824da366f0e2e6a74c` at audit start.
+**Audit-start baseline:** main `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; status updated 2026-11-29.
 
 ## Whole-product module inventory
 
@@ -45,7 +45,7 @@ PR #128 path/index security hardening, #130 CodeQL action update, #131 React typ
 - MAC platform operator registry and server-side permission checks.
 - OCI sandbox profiles, container argument construction, workspace validation, resource bounds and cleanup.
 - Signed patch approval capabilities, replay and path validation.
-- Repository index path safety and secret redaction (open hardening PRs).
+- Repository index path safety and secret redaction (PR #128 merged); lifecycle deletion/retention cleanup PR #129 remains open with conflicts to resolve.
 - Local companion pairing/session/origin controls and patch-apply primitives.
 - Electron main/preload bridge and privileged filesystem/Git/terminal/browser operations.
 - CI/security workflows, dependency auditing, secret scan, CodeQL, smoke tests and dependency-update configuration.
