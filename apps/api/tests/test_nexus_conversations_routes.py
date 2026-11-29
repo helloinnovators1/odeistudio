@@ -71,7 +71,7 @@ def _delete():
     )
 
 
-def test_conversation_delete_commits_success_audit():
+def test_conversation_delete_commits_success_audit(monkeypatch):
     store, audit = ConversationStore(), Audit()
     previous = _install(monkeypatch, store, audit)
     try:
@@ -84,7 +84,7 @@ def test_conversation_delete_commits_success_audit():
         _restore(previous)
 
 
-def test_conversation_delete_does_not_commit_when_audit_fails():
+def test_conversation_delete_does_not_commit_when_audit_fails(monkeypatch):
     store, audit = ConversationStore(), Audit(fail=True)
     previous = _install(monkeypatch, store, audit)
     try:
