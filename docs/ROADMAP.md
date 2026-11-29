@@ -25,11 +25,10 @@ ODID authentication, tenant/RBAC, workspace editor, NEXUS chat, excerpt inspecti
 Authenticated browser QA/accessibility/visual regression; complete autonomous tool/test/verify/repair/review loop; Agents Window/CLI/cloud/background agent workflows.
 
 ### Current implementation branch and open work
-- PR #135: Electron IPC origin/path trust and Git pathspec remediation. Undefined test variable fixed; checks are running for the updated head. Branch merge-conflict/base synchronization remains before merge.
 - Merged PR #136: deterministic synthetic fixtures, MAC API lifecycle (seed/refresh, ON/OFF, hide/unhide, remove), dedicated MAC Console from View menu and Workspace Settings, tests and documentation/module catalog synchronization. Product-wide query filtering/labels and autonomous cross-module demo journeys remain incomplete.
+- **Merged PR #137:** MAC-only read-only synthetic fixture preview API and Console UI; exact-head CI/security passed.
 - **Merged PR #138:** Electron IPC origin/path and Git pathspec hardening; CI/security passed.
-- PR #139: current-mainline repository index/workspace snapshot cleanup, retaining #128 security and #136 demo lifecycle; CI pending.
-- Merged PR #137: MAC-only read-only synthetic fixture preview API and Console UI; exact-head CI/security passed.
+- **Merged PR #139:** repository index/workspace snapshot cleanup, retaining #128 path hardening, #127 title branding, #136 demo lifecycle and #138 desktop security; CI/security passed.
 - Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
 
 ### Demo data policy
