@@ -112,7 +112,6 @@ def test_enable_requires_seed_and_rejects_empty_settings(monkeypatch):
 
 
 def test_fixture_validator_detects_marker_and_relationship_errors():
-    from odei_api.services.demo_fixtures import validate_demo_fixtures
     invalid = [dict(DEMO_FIXTURES[0]), dict(DEMO_FIXTURES[2])]
     invalid[0]["demo_marker"] = "untrusted-marker"
     invalid[1]["project_id"] = "missing-project"
