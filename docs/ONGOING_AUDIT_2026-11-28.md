@@ -32,6 +32,9 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 ### Merged PR #139 — Repository index and workspace snapshot cleanup
 [PR #139](https://github.com/helloinnovators1/odeistudio/pull/139) merged after API CI, container build/smoke and security checks passed. It reconciles repository index deletion and snapshot retention with #128 path hardening, #127 title branding, #136 demo lifecycle and #138 desktop hardening. PR #129 was superseded and closed without merge.
 
+### PR #141 — MAC fixture integrity validator
+[PR #141](https://github.com/helloinnovators1/odeistudio/pull/141) adds read-only, audited validation for the synthetic fixture set and a MAC Console report. It checks fixture markers, identifiers, supported kinds, required fields/state, relationships, sensitive-field absence and size bounds. It is not a product module E2E workflow; exact-head CI is pending.
+
 ### Superseded PRs
 PR #135 and #129 are closed without merging to avoid their conflicts; their work is carried forward in #138 and #139 respectively.
 
