@@ -24,6 +24,7 @@ from odei_api.security.auth import (
 )
 from odei_api.security.mac_rbac import resolve_mac_access
 from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.demo_data_store import MongoDemoDataStore
 from odei_api.services.conversation_store import MongoConversationStore
 from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_profiles import load_execution_profiles
@@ -31,6 +32,7 @@ from odei_api.services.execution_runs import MongoExecutionRunStore
 from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
+from odei_api.services.mac_demo_data_api import router as mac_demo_data_router
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
@@ -97,6 +99,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.audit_event_store = None
         application.state.mac_environment_store = None
         application.state.mac_deployment_store = None
+        application.state.demo_data_store = None
         application.state.mad_incident_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
@@ -114,6 +117,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await mac_deployment_store.initialize()
             application.state.mac_deployment_store = mac_deployment_store
+            demo_data_store = MongoDemoDataStore(
+                application.state.mongo_database["mac_demo_data_settings"],
+                application.state.mongo_database["mac_demo_fixtures"],
+            )
+            await demo_data_store.initialize()
+            application.state.demo_data_store = demo_data_store
             incident_store = MongoMadIncidentStore(application.state.mongo_database["mad_incidents"])
             await incident_store.initialize()
             application.state.mad_incident_store = incident_store
@@ -239,6 +248,7 @@ app.include_router(repository_intelligence_router)
 app.include_router(nexus_repository_bindings_router)
 app.include_router(projects_router)
 app.include_router(mac_environment_router)
+app.include_router(mac_demo_data_router)
 
 # Keep origins empty until the deployment's exact web origins are configured.
 # Wildcard CORS with credentials is deliberately not enabled.
