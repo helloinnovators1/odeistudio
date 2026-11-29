@@ -27,6 +27,7 @@ Authenticated browser QA/accessibility/visual regression; complete autonomous to
 ### Current implementation branch and open work
 - PR #135: Electron IPC origin/path trust and Git pathspec remediation. Undefined test variable fixed; checks are running for the updated head. Branch merge-conflict/base synchronization remains before merge.
 - Merged PR #136: deterministic synthetic fixtures, MAC API lifecycle (seed/refresh, ON/OFF, hide/unhide, remove), dedicated MAC Console from View menu and Workspace Settings, tests and documentation/module catalog synchronization. Product-wide query filtering/labels and autonomous cross-module demo journeys remain incomplete.
+- PR #137: adds a bounded, read-only, audited fixture preview in MAC Console for seeded synthetic records; it reports configured visibility without claiming product modules are integrated.
 - Continue comprehensive audits of authorization, stores/migrations, worker concurrency/recovery, frontend, desktop, integrations and operations.
 
 ### Demo data policy
