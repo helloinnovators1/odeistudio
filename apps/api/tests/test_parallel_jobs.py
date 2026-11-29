@@ -52,7 +52,12 @@ class FakeProjects:
         self.status = status
     async def find_one(self, *_args, **_kwargs):
         return {"status": self.status}
-    async def update_one(self, *_args, **_kwargs):
+    async def update_one(self, query, *_args, **_kwargs):
+        expected = query.get("status")
+        if isinstance(expected, dict) and "$in" in expected:
+            return Result(1 if self.status in expected["$in"] else 0)
+        if expected is not None and self.status != expected:
+            return Result(0)
         return Result(1)
 
 
