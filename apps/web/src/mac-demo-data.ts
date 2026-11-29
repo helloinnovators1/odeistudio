@@ -1,0 +1,46 @@
+export interface MacDemoDataState {
+  enabled: boolean;
+  hidden: boolean;
+  seeded: boolean;
+  fixture_count: number;
+  updated_at: string | null;
+}
+type Fetcher = typeof fetch;
+
+function apiBase(value: string): string {
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { throw new TypeError("Configure a valid ODEI API base URL."); }
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+  if ((parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback))
+    || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new TypeError("Demo-data MAC API must use HTTPS or loopback HTTP, without URL credentials.");
+  }
+  return parsed.toString().replace(/\/+$/, "");
+}
+
+async function request(base: string, token: string, method: string, path: string, body: unknown, fetcher: Fetcher): Promise<MacDemoDataState> {
+  if (!token || token.length > 8192 || !/^[A-Za-z0-9\-._~+/]+=*$/.test(token)) throw new TypeError("An in-memory ODID access token is required.");
+  const response = await fetcher(apiBase(base) + "/api/v1/mac/demo-data" + path, {
+    method, headers: { Accept: "application/json", Authorization: "Bearer " + token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: "omit", cache: "no-store", redirect: "error",
+  });
+  const raw = await response.text();
+  if (raw.length > 128_000) throw new Error("MAC demo-data API returned an oversized response.");
+  let payload: unknown;
+  try { payload = JSON.parse(raw); } catch { throw new Error("MAC demo-data API returned invalid JSON."); }
+  if (!response.ok) {
+    const detail = (payload as {detail?: {message?: unknown} | string})?.detail;
+    const message = typeof detail === "string" ? detail : detail && typeof detail.message === "string" ? detail.message : response.status === 403 ? "Your verified MAC role cannot manage demo data." : "MAC demo-data request failed (" + response.status + ").";
+    throw new Error(message);
+  }
+  const state = (payload as {demo_data?: unknown}).demo_data;
+  if (!state || typeof state !== "object" || Array.isArray(state)) throw new Error("MAC demo-data API returned an invalid state.");
+  const item = state as Partial<MacDemoDataState>;
+  if (typeof item.enabled !== "boolean" || typeof item.hidden !== "boolean" || typeof item.seeded !== "boolean" || typeof item.fixture_count !== "number") throw new Error("MAC demo-data API returned an invalid state.");
+  return item as MacDemoDataState;
+}
+export function getDemoDataState(base: string, token: string, fetcher: Fetcher = fetch) { return request(base, token, "GET", "", undefined, fetcher); }
+export function updateDemoDataSettings(base: string, token: string, changes: {enabled?: boolean; hidden?: boolean}, fetcher: Fetcher = fetch) { return request(base, token, "PATCH", "", changes, fetcher); }
+export function seedDemoData(base: string, token: string, fetcher: Fetcher = fetch) { return request(base, token, "POST", "/seed", {}, fetcher); }
+export function removeDemoData(base: string, token: string, fetcher: Fetcher = fetch) { return request(base, token, "DELETE", "", undefined, fetcher); }
