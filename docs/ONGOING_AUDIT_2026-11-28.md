@@ -36,10 +36,10 @@ See [canonical module catalog](MODULE_CATALOG.md) for numbered inventory, eviden
 PR #135 and #129 are closed without merging to avoid their conflicts; their work is carried forward in #138 and #139 respectively.
 
 ### Other merged PRs
-PR #127 title branding, #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update, #134 smoke-title compatibility, #136 demo-data lifecycle, #138 desktop IPC hardening and #140 historical deployment evidence reconciliation are merged. PR #93 is closed without merge as superseded by #140.
+PR #127 title branding, #128 path/index security hardening, #130 CodeQL action update, #131 React type update, #132 Monaco update, #133 Vitest update, #134 smoke-title compatibility, #136 demo-data lifecycle, #137 demo-fixture preview, #138 desktop IPC hardening and #140 historical deployment evidence reconciliation are merged. PR #93 is closed without merge as superseded by #140.
 
-### PR #137 — MAC fixture preview
-[PR #137](https://github.com/helloinnovators1/odeistudio/pull/137) adds a bounded read-only preview API and MAC Console UI for synthetic fixtures. Exact-head CI is pending; no product-facing modules are integrated.
+### Merged PR #137 — MAC fixture preview
+[PR #137](https://github.com/helloinnovators1/odeistudio/pull/137) adds a bounded read-only preview API and MAC Console UI for synthetic fixtures. Exact-head API CI, container and security checks passed; product-facing modules are not yet integrated.
 
 ## Audit scope reviewed
 
