@@ -16,7 +16,7 @@ describe("MAC demo-data transport", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer memory-token");
   });
   it("covers seed, toggle, hide and delete endpoints", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(ok(state));
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => ok(state));
     await seedDemoData("https://api.example.test", "token", fetcher);
     await updateDemoDataSettings("https://api.example.test", "token", { enabled: true }, fetcher);
     await updateDemoDataSettings("https://api.example.test", "token", { hidden: true }, fetcher);
