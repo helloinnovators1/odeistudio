@@ -27,15 +27,27 @@ async def _context(request: Request, principal: Principal, permission: str):
     settings = get_settings()
     if not settings.mac_platform_operators_json.strip():
         raise HTTPException(status_code=503, detail={"code": "MAC_OPERATOR_REGISTRY_NOT_CONFIGURED", "message": "Platform operator assignments are not configured."})
+    audit = getattr(request.app.state, "audit_event_store", None)
     try:
         access = resolve_mac_access(settings.mac_platform_operators_json, issuer=principal.issuer, subject=principal.subject)
         require_mac_permission(access, permission)
-    except HTTPException:
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            if audit is None:
+                raise HTTPException(status_code=503, detail={"code": "MAC_AUDIT_UNAVAILABLE", "message": "Denied MAC access cannot be durably audited."}) from exc
+            try:
+                await audit.append(
+                    organization_id="platform", actor_issuer=principal.issuer, actor_subject=principal.subject,
+                    action="mac.demo_data.authorization", target_type="demo_data", target_id="synthetic-fixtures",
+                    outcome="denied", request_id=uuid4().hex, metadata={"required_permission": permission},
+                )
+            except Exception as audit_exc:
+                logger.error("MAC demo-data denial audit failed (%s)", type(audit_exc).__name__)
+                raise HTTPException(status_code=503, detail={"code": "MAC_AUDIT_UNAVAILABLE", "message": "Denied MAC access cannot be durably audited."}) from audit_exc
         raise
     except ValueError as exc:
         raise HTTPException(status_code=503, detail={"code": "MAC_OPERATOR_REGISTRY_INVALID", "message": "MAC operator assignments are unavailable."}) from exc
     store = getattr(request.app.state, "demo_data_store", None)
-    audit = getattr(request.app.state, "audit_event_store", None)
     database = getattr(request.app.state, "mongo_database", None)
     if store is None or audit is None or database is None:
         raise HTTPException(status_code=503, detail={"code": "MAC_DEMO_DATA_UNAVAILABLE", "message": "Demo-data and audit storage are unavailable."})
