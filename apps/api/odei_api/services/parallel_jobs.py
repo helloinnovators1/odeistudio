@@ -493,17 +493,29 @@ class MongoParallelJobStore:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
         async with self._client.start_session() as session, await session.start_transaction():
             # Cancellation is a drain operation, not new project work. It
-            # must remain available after the project tombstone so deletion
-            # can request cancellation of queued and leased jobs.
+            # must remain available after the project tombstone.
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None:
+                raise ParallelJobConflict("project no longer exists")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session, allow_deleting=True,
             )
+            deleting = project.get("status") == "deleting"
+            queued_update = (
+                {"$set": {"status": "cancelled", "cancel_requested": True,
+                          "updated_at": now}, "$inc": {"version": 1}}
+                if deleting else
+                {"$set": {"status": "queued", "cancel_requested": True,
+                          "available_at": now, "updated_at": now}, "$inc": {"version": 1}}
+            )
             queued = await self._jobs.update_many(
                 {"organization_id": organization_id, "project_id": project_id,
                  "group_id": group_id, "status": {"$in": ["queued", "blocked"]}},
-                {"$set": {"status": "queued", "cancel_requested": True,
-                          "available_at": now, "updated_at": now}, "$inc": {"version": 1}},
+                queued_update,
                 session=session,
             )
             leased = await self._jobs.update_many(
