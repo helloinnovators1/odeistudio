@@ -29,7 +29,7 @@ Source areas reviewed in this continuation:
 
 Previously, the desktop host accepted the top-level frame whenever its origin was in the allowlist. The production ODEI app is hosted under a path on a shared origin. Same-origin sibling application routes therefore could invoke privileged desktop APIs, including workspace file access, terminal, Git and browser controls.
 
-**Remediation proposed in PR #135:** require same-origin frames to be inside the configured ODEI base path or a nested route; retain explicitly allowlisted local development origins. Regression tests cover ODEI routes, sibling paths, prefix tricks, invalid URLs and local IPv4/IPv6 origins. A dedicated desktop CI job was added.
+**Remediation proposed in PR #135:** require frames to match the configured application origin and be inside its base path or a nested route. Local development is allowed only when the desktop app is explicitly configured to load that local URL; the production app does not grant IPC to alternate localhost origins. Regression tests cover ODEI routes, sibling paths, prefix tricks, invalid URLs and local IPv4/IPv6 origins. A dedicated desktop CI job was added.
 
 PR: https://github.com/helloinnovators1/odeistudio/pull/135
 
