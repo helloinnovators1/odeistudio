@@ -1,4 +1,6 @@
 export interface MacDemoFixture { _id: string; kind: string; demo_marker: string; [key: string]: unknown; }
+export interface MacDemoDataValidationCheck { id: string; label: string; passed: boolean; details: string; }
+export interface MacDemoDataValidation { valid: boolean; fixture_count: number; module_counts: Record<string, number>; checks: MacDemoDataValidationCheck[]; source: "template" | "persisted"; seeded: boolean; enabled: boolean; hidden: boolean; configured_visible: boolean; }
 export interface MacDemoFixturePreview { fixtures: MacDemoFixture[]; enabled: boolean; hidden: boolean; configured_visible: boolean; }
 
 export interface MacDemoDataState {
@@ -92,4 +94,23 @@ export async function getDemoDataFixtures(base: string, token: string, fetcher: 
   const preview = (payload as {demo_data?: unknown}).demo_data as Partial<MacDemoFixturePreview> | undefined;
   if (!preview || !Array.isArray(preview.fixtures) || preview.fixtures.length > 100 || typeof preview.enabled !== "boolean" || typeof preview.hidden !== "boolean" || typeof preview.configured_visible !== "boolean" || preview.fixtures.some(item => !item || typeof item !== "object" || typeof item._id !== "string" || typeof item.kind !== "string" || typeof item.demo_marker !== "string")) throw new Error("MAC demo-data API returned an invalid fixture preview.");
   return preview as MacDemoFixturePreview;
+}
+
+export async function validateDemoDataFixtures(base: string, token: string, fetcher: Fetcher = fetch): Promise<MacDemoDataValidation> {
+  if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/=-]+$/.test(token)) throw new TypeError("An in-memory ODID access token is required.");
+  const response = await fetcher(apiBase(base) + "/api/v1/mac/demo-data/validate", {
+    method: "GET", headers: {Accept: "application/json", Authorization: "Bearer " + token},
+    credentials: "omit", cache: "no-store", redirect: "error",
+  });
+  const raw = await readBounded(response);
+  let payload: unknown;
+  try { payload = JSON.parse(raw); } catch { throw new Error("MAC fixture validation API returned invalid JSON."); }
+  if (!response.ok) {
+    const detail = (payload as {detail?: {message?: unknown} | string})?.detail;
+    const message = typeof detail === "string" ? detail : detail && typeof detail.message === "string" ? detail.message : response.status === 403 ? "Your verified MAC role cannot validate demo fixtures." : "MAC fixture validation failed (" + response.status + ").";
+    throw new Error(message);
+  }
+  const report = (payload as {demo_data?: unknown})?.demo_data as Partial<MacDemoDataValidation> | undefined;
+  if (!report || typeof report.valid !== "boolean" || !Number.isInteger(report.fixture_count) || report.fixture_count! < 0 || report.fixture_count! > 100 || !report.module_counts || typeof report.module_counts !== "object" || !Array.isArray(report.checks) || report.checks.length > 20 || report.checks.some(check => !check || typeof check.id !== "string" || typeof check.label !== "string" || typeof check.passed !== "boolean" || typeof check.details !== "string") || (report.source !== "template" && report.source !== "persisted") || typeof report.seeded !== "boolean" || typeof report.enabled !== "boolean" || typeof report.hidden !== "boolean" || typeof report.configured_visible !== "boolean") throw new Error("MAC fixture validation API returned an invalid report.");
+  return report as MacDemoDataValidation;
 }
