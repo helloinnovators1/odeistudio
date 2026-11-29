@@ -421,6 +421,8 @@ async def inspect_attached_project_excerpts(
             file_count=len(payload.workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=422, detail={"code": "NEXUS_INSPECTION_FAILED", "message": "NEXUS could not safely inspect the attached excerpts."}) from exc
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("NEXUS read-only inspection failed: %s", type(exc).__name__)
         await _append_nexus_chat_audit(
