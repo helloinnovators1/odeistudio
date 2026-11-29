@@ -6,7 +6,7 @@ const APP = "https://zurios.vercel.app/odeistudio?window=ide";
 
 test("trusts ODEI base route and nested routes", () => {
   assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio", APP), true);
-  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio/nexus?tab=chat", APP, ORIGINS), true);
+  assert.equal(isTrustedAppFrame("https://zurios.vercel.app/odeistudio/nexus?tab=chat", APP), true);
 });
 
 test("rejects same-origin sibling apps and path-prefix tricks", () => {
