@@ -39,10 +39,10 @@ describe("MAC demo-data transport", () => {
 
 describe("MAC synthetic fixture preview", () => {
   it("requests the read-only preview with bearer-only transport and validates fixture data", async () => {
-    const payload = {fixtures: [{_id: "demo-project-001", kind: "project", demo_marker: "odei-demo-v1"}], enabled: false, hidden: true, visible: false};
+    const payload = {fixtures: [{_id: "demo-project-001", kind: "project", demo_marker: "odei-demo-v1"}], enabled: false, hidden: true, configured_visible: false};
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({demo_data: payload}), {status: 200}));
     const result = await getDemoDataFixtures("https://api.example.test", "memory-token", fetcher);
-    expect(result.visible).toBe(false);
+    expect(result.configured_visible).toBe(false);
     expect(result.fixtures).toHaveLength(1);
     const [url, init] = fetcher.mock.calls[0]!;
     expect(url).toBe("https://api.example.test/api/v1/mac/demo-data/fixtures");
@@ -51,7 +51,7 @@ describe("MAC synthetic fixture preview", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer memory-token");
   });
   it("rejects preview payloads with malformed fixture markers", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({demo_data: {fixtures: [{_id: "x", kind: "project", demo_marker: 4}], enabled: false, hidden: false, visible: false}}), {status: 200}));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({demo_data: {fixtures: [{_id: "x", kind: "project", demo_marker: 4}], enabled: false, hidden: false, configured_visible: false}}), {status: 200}));
     await expect(getDemoDataFixtures("https://api.example.test", "token", fetcher)).rejects.toThrow("invalid fixture preview");
   });
 });
