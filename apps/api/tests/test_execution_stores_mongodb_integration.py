@@ -255,6 +255,15 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
             organization_id=repair_run.organization_id, run_id=repair_run_id,
             worker_id="worker-repair", lease_token=repair_claim.lease_token,
         )
+        repair_artifact = await artifacts.put(
+            organization_id=repair_run.organization_id, project_id=repair_run.project_id,
+            task_id=repair_run.task_id, run_id=repair_run.id,
+            worker_id="worker-repair", lease_token=repair_claim.lease_token,
+            exit_code=1, duration_ms=45, timed_out=False,
+            stdout="repair output", stderr="test failed",
+            stdout_truncated=False, stderr_truncated=False,
+        )
+        assert repair_artifact["run_id"] == repair_run.id
         failed_repair_run = await runs.finish(
             organization_id=repair_run.organization_id, run_id=repair_run_id,
             worker_id="worker-repair", lease_token=repair_claim.lease_token,
@@ -338,6 +347,26 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
         assert await database["workspace_snapshots"].count_documents(
             {"_id": snapshot["snapshot_id"]}
         ) == 0
+
+        # Project deletion marks every remaining snapshot and recent artifact,
+        # then reuses the crash-resumable GridFS cleanup path regardless of age.
+        snapshot_batch = await snapshots.mark_project_for_deletion(
+            organization_id="org-integration", project_id="project-integration", limit=10,
+        )
+        assert snapshot_batch == {"marked": 2, "active_references": 0, "remaining": 0}
+        assert await snapshots.delete_expired(limit=10) == 2
+        assert await database["workspace_snapshots"].count_documents({
+            "organization_id": "org-integration", "project_id": "project-integration",
+        }) == 0
+
+        artifact_batch = await artifacts.mark_project_for_deletion(
+            organization_id="org-integration", project_id="project-integration", limit=10,
+        )
+        assert artifact_batch == {"marked": 1, "active_references": 0, "remaining": 0}
+        assert await artifacts.delete_expired(retention_days=365, limit=10) == 1
+        assert await database["execution_artifacts"].count_documents({
+            "organization_id": "org-integration", "project_id": "project-integration",
+        }) == 0
     finally:
         await client.drop_database(database_name)
         await client.close()
