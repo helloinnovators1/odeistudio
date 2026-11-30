@@ -79,6 +79,8 @@ class Collection:
                 rows = [r for r in rows if r.get(key) in value["$in"]]
             elif isinstance(value, dict) and "$gt" in value:
                 rows = [r for r in rows if r.get(key) and r[key] > value["$gt"]]
+            elif isinstance(value, dict) and "$ne" in value:
+                rows = [r for r in rows if r.get(key) != value["$ne"]]
             elif value is not None and not isinstance(value, dict):
                 rows = [r for r in rows if (value in r.get(key, []) if isinstance(r.get(key), list) else r.get(key) == value)]
         return Cursor(rows)
@@ -715,17 +717,53 @@ async def test_claim_loop_cancels_queued_parallel_jobs_after_project_tombstone()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
     await store.create_group(
         organization_id="org", project_id="project", group_id="queued-delete",
-        jobs=[{"job_id": "queued-job"}],
+        jobs=[{"job_id": "queued-job"},
+              {"job_id": "blocked-child", "depends_on": ["queued-job"]}],
     )
     projects.status = "deleting"
 
     assert await store.claim_next(worker_id="replacement-worker") is None
-    row = next(row for row in jobs.rows.values() if row["job_id"] == "queued-job")
-    assert row["status"] == "cancelled"
-    assert row["cancel_requested"] is True
-    assert row["worker_id"] is None
-    assert any(
+    queued = next(row for row in jobs.rows.values() if row["job_id"] == "queued-job")
+    blocked = next(row for row in jobs.rows.values() if row["job_id"] == "blocked-child")
+    assert queued["status"] == "cancelled" and queued["cancel_requested"] is True
+    assert blocked["status"] == "cancelled" and blocked["cancel_requested"] is True
+    assert queued["worker_id"] is None
+    assert sum(
         event.get("event") == "job.cancelled"
         and event.get("reason") == "project_deletion"
         for event in events.rows.values()
+    ) == 2
+
+
+@pytest.mark.asyncio
+async def test_parallel_worker_cannot_renew_or_checkpoint_after_cancellation():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="cancel-lease",
+        jobs=[{"job_id": "leased-job"}],
     )
+    claimed = await store.claim_next(worker_id="worker")
+    assert claimed is not None
+    await store.cancel_group(
+        organization_id="org", project_id="project", group_id="cancel-lease",
+    )
+
+    with pytest.raises(ParallelJobConflict, match="worker lease is missing"):
+        await store.heartbeat(
+            organization_id="org", job_id=claimed.id, worker_id="worker",
+            lease_token=claimed.lease_token,
+        )
+    with pytest.raises(ParallelJobConflict, match="checkpoint version changed"):
+        await store.checkpoint(
+            organization_id="org", job_id=claimed.id, worker_id="worker",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+            checkpoint={"step": "late"},
+        )
+
+    finished = await store.finish(
+        organization_id="org", job_id=claimed.id, worker_id="worker",
+        lease_token=claimed.lease_token, expected_version=claimed.version,
+        outcome="completed",
+    )
+    assert finished.status == "cancelled"
