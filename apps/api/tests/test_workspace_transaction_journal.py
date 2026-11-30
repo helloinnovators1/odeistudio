@@ -8,7 +8,6 @@ import pytest
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     WorkspaceJournalError,
-    workspace_root_key,
 )
 
 
@@ -153,6 +152,9 @@ def test_registry_recovers_interrupted_batch_after_process_restart(tmp_path, mon
     monkeypatch.setattr(workspace_patch_apply, "apply_single_file_patch", simulate_process_crash)
     with pytest.raises(KeyboardInterrupt):
         first_registry.apply_patch_batch(workspace_id, _batch_for_recovery(project))
+    # Capture the real platform-specific identity key. A synthetic placeholder
+    # made the Windows pending-journal assertion vacuous.
+    root_key = first_registry._grants[workspace_id].root_key
     first_registry.close()
     monkeypatch.setattr(workspace_patch_apply, "apply_single_file_patch", real_apply)
 
@@ -168,12 +170,7 @@ def test_registry_recovers_interrupted_batch_after_process_restart(tmp_path, mon
         assert restarted_registry.read_text(recovered_id, "main.py") == "before"
         assert not (project / "created.txt").exists()
         assert (project / "deleted.txt").read_text(encoding="utf-8") == "preserve me"
-        assert journal.pending(
-            workspace_root_key(
-                project,
-                f"posix:{os.stat(project).st_dev}:{os.stat(project).st_ino}",
-            ) if os.name != "nt" else "0" * 64
-        ) == []
+        assert journal.pending(root_key) == []
     finally:
         restarted_registry.close()
 
