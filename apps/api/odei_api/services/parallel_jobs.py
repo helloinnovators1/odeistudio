@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from pymongo import ReturnDocument
 
-from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.project_lifecycle import ProjectLifecycleWriteBlocked, fence_project_write
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _MAX_CHECKPOINT_BYTES = 256_000
@@ -242,6 +242,53 @@ class MongoParallelJobStore:
             "status": "queued", "available_at": {"$lte": now},
         }).sort("created_at", 1).limit(100).to_list(length=100)
         for candidate in candidates:
+            # A queued job may predate the project tombstone or may have been
+            # left behind by an interrupted deletion coordinator. Retire it
+            # here rather than attempting an active-only claim that raises out
+            # of the worker polling loop.
+            if self._client is None or self._projects is None:
+                raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
+            try:
+                async with self._client.start_session() as session, await session.start_transaction():
+                    project = await self._projects.find_one(
+                        {"organization_id": candidate["organization_id"],
+                         "project_id": candidate["project_id"]},
+                        session=session,
+                    )
+                    if project is None:
+                        continue
+                    if project.get("status") == "deleting":
+                        await fence_project_write(
+                            self._projects,
+                            organization_id=candidate["organization_id"],
+                            project_id=candidate["project_id"],
+                            session=session,
+                            allow_deleting=True,
+                        )
+                        cancelled = await self._jobs.find_one_and_update(
+                            {"_id": candidate["_id"], "version": candidate["version"],
+                             "status": "queued"},
+                            {"$set": {"status": "cancelled", "cancel_requested": True,
+                                      "updated_at": now}, "$inc": {"version": 1}},
+                            return_document=ReturnDocument.AFTER,
+                            session=session,
+                        )
+                        if cancelled is not None:
+                            await self._events.insert_one({
+                                "organization_id": candidate["organization_id"],
+                                "job_id": candidate["job_id"],
+                                "version": cancelled["version"],
+                                "event": "job.cancelled",
+                                "reason": "project_deletion",
+                                "occurred_at": now,
+                            }, session=session)
+                        continue
+                    if project.get("status") != "active":
+                        continue
+            except ProjectLifecycleWriteBlocked:
+                # The tombstone won the race with this worker's preflight.
+                # The next poll will observe it and terminalize the queued row.
+                continue
             dependencies = candidate.get("depends_on", [])
             if dependencies and not candidate.get("cancel_requested", False):
                 rows = await self._jobs.find({
