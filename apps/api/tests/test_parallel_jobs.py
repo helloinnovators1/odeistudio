@@ -862,6 +862,8 @@ async def test_project_wide_parallel_drain_cancels_queue_signals_workers_and_rea
         "stale_leases_cancelled": 0,
         "queued_remaining": 0, "active_remaining": 0,
     }
+    group = next(row for row in groups.rows.values() if row["group_id"] == "project-drain")
+    assert group["status"] == "cancelled"
 
 
 @pytest.mark.asyncio
