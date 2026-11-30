@@ -5,7 +5,6 @@ import asyncio
 import logging
 from typing import Any
 
-from pymongo.errors import PyMongoError
 
 logger = logging.getLogger(__name__)
 
