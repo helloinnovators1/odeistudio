@@ -45,17 +45,23 @@ describe("searchNexusRepository", () => {
     expect(result.results[0]).toEqual(validResult);
   });
 
-  it("encodes tenant identifiers and query text", async () => {
+  it("encodes query text while rejecting unsafe tenant path identifiers", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({
       revision: 1, limit: 5, mode: "exact", results: [],
     }));
     await searchNexusRepository(
-      "https://api.example.test/", "org space", "project/one",
+      "https://api.example.test/", "org-a_1", "project.one-1",
       "token", "hello world", 5, fetcher,
     );
     const url = new URL(fetcher.mock.calls[0][0] as string);
-    expect(url.pathname).toContain("/org%20space/projects/project%2Fone/");
+    expect(url.pathname).toContain("/org-a_1/projects/project.one-1/");
     expect(url.searchParams.get("q")).toBe("hello world");
+    await expect(searchNexusRepository(
+      "https://api.example.test", "org-a", "project/one", "token", "needle", 5, fetcher,
+    )).rejects.toThrow("safe 1 to 128 character path identifier");
+    await expect(searchNexusRepository(
+      "https://api.example.test", "../org", "project-a", "token", "needle", 5, fetcher,
+    )).rejects.toThrow("safe 1 to 128 character path identifier");
   });
 
   it("fails closed when result provenance is incomplete or inconsistent", async () => {
