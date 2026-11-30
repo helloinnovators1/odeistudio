@@ -1,6 +1,17 @@
 from __future__ import annotations
 
+import sys
+import types
+
 import pytest
+
+# The traversal helper is testable with mocked Win32 APIs on POSIX runners too.
+# The production module imports msvcrt at module load, so supply a harmless
+# import shim only when the host platform does not provide the Windows module.
+try:
+    import msvcrt  # noqa: F401
+except ImportError:
+    sys.modules["msvcrt"] = types.ModuleType("msvcrt")
 
 from odei_api.services import windows_file_handles
 
