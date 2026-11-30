@@ -92,7 +92,10 @@ class ExecutionWorker:
             profile = self.registry.get(run.profile_id)
             if not run.snapshot_id:
                 raise RuntimeError("Execution run has no immutable snapshot reference")
-            stored = await self.snapshots.get_archive_for_worker(snapshot_id=run.snapshot_id)
+            stored = await self.snapshots.get_archive_for_worker(
+                organization_id=run.organization_id, project_id=run.project_id,
+                snapshot_id=run.snapshot_id,
+            )
             if stored is None:
                 raise RuntimeError("Workspace snapshot is missing or expired")
             metadata, archive = stored
