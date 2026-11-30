@@ -70,20 +70,39 @@ class Collection:
             self.rows[row["_id"]] = dict(row)
     async def delete_one(self, query, **_kwargs):
         self.rows.pop(query["_id"], None)
-    def find(self, query):
+    def find(self, query, **_kwargs):
         rows = list(self.rows.values())
         for key, value in query.items():
-            if isinstance(value, dict) and "$lte" in value:
-                rows = [r for r in rows if r.get(key) and r[key] <= value["$lte"]]
+            if key == "$or":
+                def matches(row, clause):
+                    for field, expected in clause.items():
+                        actual = row.get(field)
+                        if isinstance(expected, dict):
+                            if "$lte" in expected and (actual is None or actual > expected["$lte"]): return False
+                            if "$in" in expected and actual not in expected["$in"]: return False
+                            if "$gt" in expected and (actual is None or actual <= expected["$gt"]): return False
+                            if "$ne" in expected and actual == expected["$ne"]: return False
+                            if "$exists" in expected and ((field in row) is not expected["$exists"]): return False
+                        elif actual != expected:
+                            return False
+                    return True
+                rows = [row for row in rows if any(matches(row, clause) for clause in value)]
+            elif isinstance(value, dict) and "$lte" in value:
+                rows = [r for r in rows if r.get(key) is not None and r[key] <= value["$lte"]]
             elif isinstance(value, dict) and "$in" in value:
                 rows = [r for r in rows if r.get(key) in value["$in"]]
             elif isinstance(value, dict) and "$gt" in value:
-                rows = [r for r in rows if r.get(key) and r[key] > value["$gt"]]
+                rows = [r for r in rows if r.get(key) is not None and r[key] > value["$gt"]]
             elif isinstance(value, dict) and "$ne" in value:
                 rows = [r for r in rows if r.get(key) != value["$ne"]]
+            elif isinstance(value, dict) and "$exists" in value:
+                rows = [r for r in rows if (key in r) is value["$exists"]]
             elif value is not None and not isinstance(value, dict):
                 rows = [r for r in rows if (value in r.get(key, []) if isinstance(r.get(key), list) else r.get(key) == value)]
         return Cursor(rows)
+
+    async def count_documents(self, query, **_kwargs):
+        return len(await self.find(query).to_list(10000))
     async def find_one(self, query, **_kwargs):
         rows = await self.find(query).to_list(100)
         return rows[0] if rows else None
@@ -92,6 +111,8 @@ class Collection:
         if row is None:
             return None
         row.update(update.get("$set", {}))
+        for key in update.get("$unset", {}):
+            row.pop(key, None)
         for key, amount in update.get("$inc", {}).items():
             row[key] = row.get(key, 0) + amount
         return row
@@ -100,6 +121,8 @@ class Collection:
         if row is None:
             return Result(0)
         row.update(update.get("$set", {}))
+        for key in update.get("$unset", {}):
+            row.pop(key, None)
         for key, amount in update.get("$inc", {}).items():
             row[key] = row.get(key, 0) + amount
         return Result()
@@ -107,6 +130,8 @@ class Collection:
         rows = await self.find(query).to_list(1000)
         for row in rows:
             row.update(update.get("$set", {}))
+            for key in update.get("$unset", {}):
+                row.pop(key, None)
             for key, amount in update.get("$inc", {}).items():
                 row[key] = row.get(key, 0) + amount
         return Result(len(rows))
@@ -806,3 +831,98 @@ async def test_parallel_worker_cannot_renew_or_checkpoint_after_cancellation():
         outcome="completed",
     )
     assert finished.status == "cancelled"
+
+class FakeAuditStore:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_drains_parallel_jobs_with_durable_events_and_audit():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects()
+    audit = FakeAuditStore()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects, audit_store=audit)
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="delete-group",
+        jobs=[
+            {"job_id": "queued"},
+            {"job_id": "blocked", "depends_on": ["queued"]},
+            {"job_id": "leased"},
+            {"job_id": "expired"},
+        ],
+    )
+    await store.create_group(
+        organization_id="org", project_id="other-project", group_id="other-group",
+        jobs=[{"job_id": "unrelated"}],
+    )
+    live = await store.claim_next(worker_id="live-worker")
+    assert live.job_id == "queued"
+    live = await store.claim_next(worker_id="live-worker")
+    assert live.job_id == "leased"
+    expired = next(row for row in jobs.rows.values() if row["job_id"] == "expired")
+    expired.update({
+        "status": "leased", "worker_id": "expired-worker",
+        "lease_token": "e" * 32, "lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+    })
+    projects.status = "deleting"
+
+    drained = await store.cancel_project_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+    assert drained == {
+        "queued_cancelled": 2, "active_signalled": 1, "stale_leases_cancelled": 1,
+        "active_remaining": 1, "queued_remaining": 0,
+    }
+    by_id = {row["job_id"]: row for row in jobs.rows.values()}
+    assert by_id["queued"]["status"] == "cancelled"
+    assert by_id["blocked"]["status"] == "cancelled"
+    assert by_id["expired"]["status"] == "cancelled"
+    assert by_id["leased"]["status"] == "leased"
+    assert by_id["leased"]["cancel_requested"] is True
+    assert by_id["leased"]["lease_token"] == live.lease_token
+    assert by_id["unrelated"]["status"] == "queued"
+    assert len(audit.events) == 4
+    assert all(event["action"] == "project.deletion.parallel_job_drain" for event in audit.events)
+    assert sum(event["event"] == "job.cancelled" for event in events.events) >= 3
+
+    repeated = await store.cancel_project_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+    assert repeated == {
+        "queued_cancelled": 0, "active_signalled": 0, "stale_leases_cancelled": 0,
+        "active_remaining": 1, "queued_remaining": 0,
+    }
+    assert len(audit.events) == 4
+
+    completed = await store.finish(
+        organization_id="org", job_id="leased", worker_id="live-worker",
+        lease_token=live.lease_token, expected_version=by_id["leased"]["version"],
+        outcome="completed",
+    )
+    assert completed.status == "cancelled"
+    final = await store.cancel_project_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+    assert final["active_remaining"] == 0
+    assert final["queued_remaining"] == 0
+
+
+@pytest.mark.asyncio
+async def test_project_parallel_job_drain_requires_tombstone_and_audit_store():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    with pytest.raises(RuntimeError, match="audit stores"):
+        await store.cancel_project_for_deletion(
+            organization_id="org", project_id="project",
+        )
+    store = MongoParallelJobStore(
+        jobs, groups, events, FakeClient(), FakeProjects("active"), audit_store=FakeAuditStore(),
+    )
+    with pytest.raises(ParallelJobConflict, match="committed deletion tombstone"):
+        await store.cancel_project_for_deletion(
+            organization_id="org", project_id="project",
+        )
