@@ -456,6 +456,7 @@ class MongoExecutionRunStore:
                 {"_id": run_id, "organization_id": organization_id,
                  "worker_id": worker_id, "lease_token": lease_token,
                  "status": {"$in": ["leased", "running", "collecting"]},
+                 "cancel_requested": {"$ne": True},
                  "lease_expires_at": {"$gt": now}},
                 session=session,
             )
@@ -470,6 +471,7 @@ class MongoExecutionRunStore:
                 {"_id": run_id, "organization_id": organization_id,
                  "worker_id": worker_id, "lease_token": lease_token,
                  "status": {"$in": ["leased", "running", "collecting"]},
+                 "cancel_requested": {"$ne": True},
                  "lease_expires_at": {"$gt": now}},
                 {"$set": {"lease_expires_at": expiry, "updated_at": now}},
                 session=session,
@@ -644,6 +646,211 @@ class MongoExecutionRunStore:
                     }, session=session)
             await self._audit_in_transaction(audit_event, session)
         return self._from_document(updated)
+
+    async def cancel_project_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        tasks: Any, task_events: Any, limit: int = 100,
+    ) -> dict[str, int]:
+        """Cancel queued runs, signal live leases and close expired leases during deletion.
+
+        This is an internal deletion-coordinator operation, not a user cancellation
+        endpoint. It only runs after the project tombstone has committed. Queued
+        runs and runs whose worker lease has expired are made terminal in this
+        transaction. Live workers retain their lease and receive a cancellation
+        signal so they can stop safely and persist terminal events before cleanup.
+        """
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+            raise ValueError("project execution drain limit is invalid")
+        if self._projects is None or self._audit is None:
+            raise RuntimeError("project execution drain requires lifecycle and audit stores")
+        if tasks is None or task_events is None:
+            raise RuntimeError("project execution drain requires task and task-event stores")
+
+        now = datetime.now(timezone.utc)
+        queued_cancelled = 0
+        active_signalled = 0
+        stale_leases_cancelled = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None or project.get("status") != "deleting":
+                raise ExecutionRunConflict("project execution drain requires a committed deletion tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            cursor = self._runs.find(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": {"$in": [
+                        ExecutionRunStatus.QUEUED.value,
+                        ExecutionRunStatus.LEASED.value,
+                        ExecutionRunStatus.RUNNING.value,
+                        ExecutionRunStatus.COLLECTING.value,
+                    ]},
+                },
+                session=session,
+            ).sort("created_at", 1).limit(limit)
+            rows = await cursor.to_list(length=limit)
+            for current in rows:
+                previous_status = ExecutionRunStatus(current["status"])
+                queued = previous_status is ExecutionRunStatus.QUEUED
+                lease_expiry = current.get("lease_expires_at")
+                if isinstance(lease_expiry, datetime) and lease_expiry.tzinfo is None:
+                    # PyMongo may decode BSON dates as naive UTC datetimes.
+                    lease_expiry = lease_expiry.replace(tzinfo=timezone.utc)
+                live_lease = (
+                    not queued and isinstance(lease_expiry, datetime)
+                    and lease_expiry > now
+                )
+                already_signalled = bool(current.get("cancel_requested"))
+                if live_lease and already_signalled:
+                    continue
+
+                # A missing/expired lease cannot be resumed after tombstoning.
+                # Revoke it and make the run terminal; only a live exact lease
+                # remains eligible to finish its own cancellation.
+                terminalize = queued or not live_lease
+                next_status = (
+                    ExecutionRunStatus.CANCELLED if terminalize else previous_status
+                )
+                update_filter = {
+                    "_id": current["_id"],
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "version": current["version"],
+                    "status": previous_status.value,
+                }
+                updated = await self._runs.find_one_and_update(
+                    update_filter,
+                    {
+                        "$set": {
+                            "status": next_status.value,
+                            "cancel_requested": True,
+                            "cancel_requested_at": current.get("cancel_requested_at") or now,
+                            "updated_at": now,
+                            **({
+                                "worker_id": None,
+                                "lease_token": None,
+                                "lease_expires_at": None,
+                            } if terminalize else {}),
+                        },
+                        "$inc": {"version": 1},
+                        **({"$unset": {"active_task_id": ""}} if terminalize else {}),
+                    },
+                    return_document=ReturnDocument.AFTER,
+                    session=session,
+                )
+                if updated is None:
+                    continue
+                run = self._from_document(updated)
+                await self._events.insert_one(
+                    _event(
+                        run,
+                        event_type="execution.cancel_requested",
+                        version=run.version,
+                        actor_id="project-deletion-worker",
+                        from_status=previous_status.value,
+                        to_status=next_status.value,
+                        reason="project_deletion",
+                        lease_expired=not queued and not live_lease,
+                    ),
+                    session=session,
+                )
+                await self._audit_in_transaction({
+                    "organization_id": organization_id,
+                    "actor_issuer": "https://odei-studio.internal",
+                    "actor_subject": "project-deletion-worker",
+                    "action": "project.deletion.execution_drain",
+                    "target_type": "nexus_execution_run",
+                    "target_id": run.id,
+                    "outcome": "success",
+                    "request_id": uuid4().hex,
+                    "metadata": {
+                        "project_id": project_id,
+                        "from_status": previous_status.value,
+                        "to_status": next_status.value,
+                        "lease_expired": not queued and not live_lease,
+                    },
+                }, session)
+                if terminalize:
+                    task = await tasks.find_one(
+                        {
+                            "_id": run.task_id,
+                            "organization_id": organization_id,
+                            "project_id": project_id,
+                            "status": "executing",
+                        },
+                        session=session,
+                    )
+                    if task is not None:
+                        task_updated = await tasks.find_one_and_update(
+                            {
+                                "_id": task["_id"],
+                                "organization_id": organization_id,
+                                "project_id": project_id,
+                                "version": task["version"],
+                                "status": "executing",
+                            },
+                            {"$set": {"status": "cancelled", "updated_at": now},
+                             "$inc": {"version": 1}},
+                            return_document=ReturnDocument.AFTER,
+                            session=session,
+                        )
+                        if task_updated is None:
+                            raise ExecutionRunConflict(
+                                "task changed while queued or expired execution was cancelled for project deletion"
+                            )
+                        await task_events.insert_one({
+                            "event_id": str(uuid4()),
+                            "organization_id": organization_id,
+                            "project_id": project_id,
+                            "task_id": run.task_id,
+                            "actor_id": "project-deletion-worker",
+                            "type": "task.cancelled",
+                            "from_status": "executing",
+                            "to_status": "cancelled",
+                            "version": task_updated["version"],
+                            "occurred_at": now,
+                        }, session=session)
+                    if queued:
+                        queued_cancelled += 1
+                    else:
+                        stale_leases_cancelled += 1
+                else:
+                    active_signalled += 1
+
+            active_remaining = await self._runs.count_documents(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": {"$in": [
+                        ExecutionRunStatus.LEASED.value,
+                        ExecutionRunStatus.RUNNING.value,
+                        ExecutionRunStatus.COLLECTING.value,
+                    ]},
+                    "lease_expires_at": {"$gt": now},
+                },
+                session=session,
+            )
+            queued_remaining = await self._runs.count_documents(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": ExecutionRunStatus.QUEUED.value,
+                },
+                session=session,
+            )
+        return {
+            "queued_cancelled": queued_cancelled,
+            "active_signalled": active_signalled,
+            "stale_leases_cancelled": stale_leases_cancelled,
+            "active_remaining": active_remaining,
+            "queued_remaining": queued_remaining,
+        }
 
     async def request_cancel(self, *, organization_id: str, run_id: str, actor_id: str,
                              audit_event: Mapping[str, Any] | None = None,
