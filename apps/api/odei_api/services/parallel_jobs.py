@@ -352,7 +352,8 @@ class MongoParallelJobStore:
             current = await self._jobs.find_one({
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "leased", "lease_expires_at": {"$gt": now},
+                "status": "leased", "cancel_requested": {"$ne": True},
+                "lease_expires_at": {"$gt": now},
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
@@ -363,7 +364,8 @@ class MongoParallelJobStore:
             result = await self._jobs.update_one(
                 {"organization_id": organization_id, "job_id": job_id,
                  "worker_id": worker_id, "lease_token": lease_token,
-                 "status": "leased", "lease_expires_at": {"$gt": now}},
+                 "status": "leased", "cancel_requested": {"$ne": True},
+                 "lease_expires_at": {"$gt": now}},
                 {"$set": {"lease_expires_at": now + timedelta(seconds=lease_seconds),
                           "updated_at": now}}, session=session,
             )
@@ -383,7 +385,7 @@ class MongoParallelJobStore:
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
                 "lease_expires_at": {"$gt": now}, "status": "leased",
-                "version": expected_version,
+                "cancel_requested": {"$ne": True}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("job lease expired or checkpoint version changed")
@@ -520,6 +522,10 @@ class MongoParallelJobStore:
             )
             if project is None:
                 raise ParallelJobConflict("project no longer exists")
+            # A durable cancellation signal wins over a handler's late success
+            # result; a cancelled job must never unblock dependent work.
+            if current.get("cancel_requested"):
+                outcome = "cancelled"
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session, allow_deleting=True,
