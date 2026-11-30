@@ -1,6 +1,8 @@
 """Tenant-scoped GridFS storage for immutable workspace snapshot archives."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import io
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -45,6 +47,12 @@ class MongoWorkspaceSnapshotStore:
     ) -> dict[str, Any]:
         if not 1 <= retention_days <= 30:
             raise ValueError("snapshot retention must be between 1 and 30 days")
+        if (
+            not isinstance(sha256, str)
+            or len(sha256) != 64
+            or not hmac.compare_digest(hashlib.sha256(archive).hexdigest(), sha256)
+        ):
+            raise ValueError("snapshot SHA-256 must match the archive bytes")
         snapshot_id = uuid4().hex
         now = datetime.now(timezone.utc)
         blob_id = await self._bucket.upload_from_stream(
@@ -126,6 +134,13 @@ class MongoWorkspaceSnapshotStore:
             raise SnapshotStoreError("Snapshot blob is missing") from exc
         if len(archive) != document["archive_bytes"]:
             raise SnapshotStoreError("Snapshot blob size does not match metadata")
+        expected_sha256 = document.get("sha256")
+        if (
+            not isinstance(expected_sha256, str)
+            or len(expected_sha256) != 64
+            or not hmac.compare_digest(hashlib.sha256(archive).hexdigest(), expected_sha256)
+        ):
+            raise SnapshotStoreError("Snapshot blob checksum does not match metadata")
         return document, archive
 
     async def delete_for_tenant(self, *, organization_id: str, project_id: str, snapshot_id: str) -> bool:
