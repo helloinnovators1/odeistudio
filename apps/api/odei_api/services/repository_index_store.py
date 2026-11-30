@@ -353,7 +353,15 @@ class MongoRepositoryIndexStore:
                 "active_merges_remaining": int(active_merge is not None),
             }
             if any(blockers.values()):
-                return {**deleted, **blockers, **{f"{name}_remaining": 0 for name, _ in collections}}
+                for name, collection in collections:
+                    remaining[name] = await collection.count_documents(
+                        {"organization_id": organization_id, "project_id": project_id},
+                        session=session,
+                    )
+                return {
+                    **deleted, **blockers,
+                    **{f"{name}_remaining": count for name, count in remaining.items()},
+                }
 
             for name, collection in collections:
                 rows = await collection.find(
