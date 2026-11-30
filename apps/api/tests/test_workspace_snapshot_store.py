@@ -52,6 +52,9 @@ class Collection:
             elif isinstance(value, dict) and "$lte" in value:
                 if row.get(key) is None or row[key] > value["$lte"]:
                     return False
+            elif isinstance(value, dict) and "$in" in value:
+                if row.get(key) not in value["$in"]:
+                    return False
             elif row.get(key) != value:
                 return False
         return True
@@ -97,6 +100,7 @@ class Database:
         self.collections = {
             "workspace_snapshots": Collection(),
             "execution_runs": Collection(),
+            "audit_events": Collection(),
             "projects": Collection([
                 {"organization_id": "org", "project_id": "project", "status": "active"},
             ]),
