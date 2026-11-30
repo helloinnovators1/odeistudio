@@ -219,28 +219,47 @@ class MongoParallelJobStore:
                 )
                 if project is None:
                     continue
-                retry = (
-                    project.get("status") == "active"
-                    and row["attempt"] < row["max_attempts"] and not cancelled
+                project_active = project.get("status") == "active"
+                retry = project_active and row["attempt"] < row["max_attempts"] and not cancelled
+                # For an active project, an expired pre-cancelled lease must be
+                # claimable again so the configured handler can propagate the
+                # cancellation to its linked durable execution record. During
+                # project deletion, the project-wide run drain handles that
+                # record independently and the parallel job can be terminalized.
+                resume_cancellation = project_active and cancelled
+                next_status = (
+                    "queued" if resume_cancellation or retry
+                    else "cancelled" if cancelled or not project_active
+                    else "failed"
                 )
-                next_status = "cancelled" if cancelled else "queued" if retry else "failed"
                 await fence_project_write(
                     self._projects, organization_id=row["organization_id"],
                     project_id=row["project_id"], session=session, allow_deleting=True,
                 )
+                update_doc = {
+                    "$set": {"status": next_status,
+                             "worker_id": None, "lease_token": None, "lease_expires_at": None,
+                             "available_at": now, "updated_at": now},
+                    "$inc": {"version": 1},
+                }
+                if resume_cancellation:
+                    update_doc["$set"]["cancel_requested"] = True
+                else:
+                    update_doc["$unset"] = {"cancel_requested": ""}
                 update = await self._jobs.update_one(
                     {"_id": row["_id"], "version": row["version"], "lease_expires_at": {"$lte": now}},
-                    {"$set": {"status": next_status,
-                              "worker_id": None, "lease_token": None, "lease_expires_at": None,
-                              "available_at": now, "updated_at": now},
-                     "$unset": {"cancel_requested": ""},
-                     "$inc": {"version": 1}}, session=session,
+                    update_doc, session=session,
                 )
                 if update.modified_count:
                     await self._events.insert_one({
                         "organization_id": row["organization_id"], "job_id": row["job_id"],
                         "version": row["version"] + 1,
-                        "event": "job.cancelled" if cancelled else "job.retry_scheduled" if retry else "job.failed",
+                        "event": (
+                            "job.cancel_requested" if resume_cancellation
+                            else "job.cancelled" if cancelled or not project_active
+                            else "job.retry_scheduled" if retry else "job.failed"
+                        ),
+                        "reason": "cancellation_retry" if resume_cancellation else None,
                         "occurred_at": now,
                     }, session=session)
         candidates = await self._jobs.find({
