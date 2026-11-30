@@ -82,9 +82,6 @@ class ParallelJobWorker:
             return "lease_lost"
         payload = claimed.get("payload", {})
         checkpoint = claimed.get("checkpoint")
-        if not isinstance(payload, dict):
-            await self._finish(job, lease_token, job.version, "failed")
-            return "failed"
         if claimed.get("cancel_requested"):
             # The project may have been tombstoned after this worker claimed
             # the lease but before it began executing the job payload. Give
@@ -92,7 +89,7 @@ class ParallelJobWorker:
             # (for example, an execution run) is cancelled too; never invoke
             # the ordinary job handler or user code in this path.
             cancel_before_start = getattr(self.handler, "cancel_before_start", None)
-            if callable(cancel_before_start):
+            if callable(cancel_before_start) and isinstance(payload, dict):
                 try:
                     await cancel_before_start(job, payload, checkpoint)
                 except ParallelJobConflict:
@@ -103,6 +100,13 @@ class ParallelJobWorker:
                         job.id, type(exc).__name__,
                     )
                     return "cancel_pending"
+                except (ValueError, TypeError, KeyError) as exc:
+                    # Malformed payloads have no safe linked operation to
+                    # propagate; the already-authorized job itself still cancels.
+                    logger.warning(
+                        "Skipped linked cancellation for invalid payload (job_id=%s, error=%s)",
+                        job.id, type(exc).__name__,
+                    )
             try:
                 await self.store.finish(
                     organization_id=job.organization_id, job_id=job.id,
@@ -112,6 +116,9 @@ class ParallelJobWorker:
             except ParallelJobConflict:
                 return "lease_lost"
             return "cancelled"
+        if not isinstance(payload, dict):
+            await self._finish(job, lease_token, job.version, "failed")
+            return "failed"
 
         current_version = int(claimed["version"])
         stopped = asyncio.Event()
