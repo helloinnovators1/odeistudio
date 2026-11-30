@@ -640,6 +640,45 @@ async def test_worker_schedules_retry_for_transient_nexus_state_failure():
 
 
 @pytest.mark.asyncio
+async def test_worker_finishes_tombstoned_claim_without_running_job_handler():
+    initial = ParallelJob(
+        id="cancel-before-start", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=2, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker-a", lease_token="lease-token",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+
+    class Store:
+        def __init__(self):
+            self.finish_args = None
+
+        async def claim_next(self, **kwargs):
+            return initial
+
+        async def get_claimed(self, **kwargs):
+            return {
+                "payload": {"should_not_execute": True},
+                "checkpoint": None, "cancel_requested": True, "version": 2,
+            }
+
+        async def finish(self, **kwargs):
+            self.finish_args = kwargs
+
+    async def handler(*_args):
+        raise AssertionError("a tombstoned job payload must not execute")
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=handler,
+        lease_seconds=30, heartbeat_seconds=5,
+    )
+    assert await worker.run_once() == "cancelled"
+    assert store.finish_args["outcome"] == "cancelled"
+    assert store.finish_args["expected_version"] == 2
+
+
+@pytest.mark.asyncio
 async def test_group_cancellation_makes_dependency_blocked_jobs_claimable_for_cleanup():
     jobs, groups, events = Collection(), Collection(), Collection()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
