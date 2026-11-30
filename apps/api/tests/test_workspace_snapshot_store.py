@@ -47,33 +47,21 @@ class Collection:
             if key == "$or":
                 if not any(Collection._matches(row, clause) for clause in value):
                     return False
-            elif isinstance(value, dict) and "$in" in value:
-                actual = row.get(key)
-                for part in key.split("."):
-                    actual = actual.get(part) if isinstance(actual, dict) else None
+                continue
+            actual = row
+            for part in key.split("."):
+                actual = actual.get(part) if isinstance(actual, dict) else None
+            if isinstance(value, dict) and "$in" in value:
                 if actual not in value["$in"]:
                     return False
             elif isinstance(value, dict) and "$lte" in value:
-                actual = row.get(key)
-                for part in key.split("."):
-                    actual = actual.get(part) if isinstance(actual, dict) else None
                 if actual is None or actual > value["$lte"]:
                     return False
             elif isinstance(value, dict) and "$gt" in value:
-                actual = row.get(key)
-                for part in key.split("."):
-                    actual = actual.get(part) if isinstance(actual, dict) else None
                 if actual is None or actual <= value["$gt"]:
                     return False
-            elif isinstance(value, dict) and "$in" in value:
-                if row.get(key) not in value["$in"]:
-                    return False
-            else:
-                actual = row.get(key)
-                for part in key.split("."):
-                    actual = actual.get(part) if isinstance(actual, dict) else None
-                if actual != value:
-                    return False
+            elif actual != value:
+                return False
         return True
 
     def find(self, query):
