@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
 from types import SimpleNamespace
 
 import pytest
@@ -80,10 +81,24 @@ class Collection:
         return SimpleNamespace(deleted_count=before - len(self.rows))
 
 
+class DownloadStream:
+    def __init__(self, archive):
+        self.archive = archive
+
+    async def read(self):
+        return self.archive
+
+
 class Bucket:
     def __init__(self):
         self.deleted = []
         self.fail_next = False
+        self.archives = {}
+
+    async def open_download_stream(self, blob_id):
+        if blob_id not in self.archives:
+            raise NoFile("missing blob")
+        return DownloadStream(self.archives[blob_id])
 
     async def delete(self, blob_id):
         if self.fail_next:
@@ -216,3 +231,55 @@ async def test_expired_snapshot_cleanup_resumes_after_gridfs_delete_failure(monk
     assert await store.delete_expired(limit=10) == 1
     assert database["workspace_snapshots"].rows == []
     assert bucket.deleted == ["blob-fault"]
+
+
+@pytest.mark.asyncio
+async def test_worker_archive_read_verifies_sha256_before_returning(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    archive = b"immutable snapshot archive"
+    bucket.archives["blob-valid"] = archive
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    database["workspace_snapshots"].rows.append({
+        "_id": "snapshot-valid", "blob_id": "blob-valid",
+        "organization_id": "org", "project_id": "project", "state": "available",
+        "expires_at": datetime.now(timezone.utc) + timedelta(days=1),
+        "archive_bytes": len(archive), "sha256": hashlib.sha256(archive).hexdigest(),
+    })
+
+    store = MongoWorkspaceSnapshotStore(database)
+    document, loaded = await store.get_archive_for_worker(
+        organization_id="org", project_id="project", snapshot_id="snapshot-valid",
+    )
+
+    assert document["_id"] == "snapshot-valid"
+    assert loaded == archive
+
+
+@pytest.mark.asyncio
+async def test_worker_archive_read_rejects_same_size_corrupted_blob(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    expected = b"immutable snapshot archive"
+    corrupted = b"IMmutable snapshot archive"
+    assert len(corrupted) == len(expected)
+    bucket.archives["blob-corrupt"] = corrupted
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    database["workspace_snapshots"].rows.append({
+        "_id": "snapshot-corrupt", "blob_id": "blob-corrupt",
+        "organization_id": "org", "project_id": "project", "state": "available",
+        "expires_at": datetime.now(timezone.utc) + timedelta(days=1),
+        "archive_bytes": len(expected), "sha256": hashlib.sha256(expected).hexdigest(),
+    })
+
+    store = MongoWorkspaceSnapshotStore(database)
+    with pytest.raises(snapshot_module.SnapshotStoreError, match="checksum"):
+        await store.get_archive_for_worker(
+            organization_id="org", project_id="project", snapshot_id="snapshot-corrupt",
+        )
