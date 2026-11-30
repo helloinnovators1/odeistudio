@@ -131,6 +131,16 @@ class ParallelJobWorker:
         async def save_checkpoint(value: dict[str, Any]) -> None:
             nonlocal current_version
             if stopped.is_set():
+                # A cancellation signal stops lease renewal before the handler
+                # finishes propagating it to the linked execution run. Do not
+                # write another checkpoint, but allow cancellation polling to
+                # complete while the original lease is still valid.
+                cancelled = await self.store.cancellation_requested(
+                    organization_id=job.organization_id, job_id=job.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                )
+                if cancelled:
+                    return
                 raise ParallelJobConflict("worker lost its lease")
             saved = await self.store.checkpoint(
                 organization_id=job.organization_id, job_id=job.id,
@@ -140,12 +150,13 @@ class ParallelJobWorker:
             current_version = saved.version
 
         async def cancellation_requested() -> bool:
-            if stopped.is_set():
-                raise ParallelJobConflict("worker no longer owns its lease")
-            return await self.store.cancellation_requested(
+            cancelled = await self.store.cancellation_requested(
                 organization_id=job.organization_id, job_id=job.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            if stopped.is_set() and not cancelled:
+                raise ParallelJobConflict("worker no longer owns its lease")
+            return cancelled
 
         try:
             result = await self.handler(
