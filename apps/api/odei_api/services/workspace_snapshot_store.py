@@ -106,9 +106,13 @@ class MongoWorkspaceSnapshotStore:
             sort=[("created_at", -1)],
         )
 
-    async def get_archive_for_worker(self, *, snapshot_id: str) -> tuple[dict[str, Any], bytes] | None:
+    async def get_archive_for_worker(
+        self, *, organization_id: str, project_id: str, snapshot_id: str,
+    ) -> tuple[dict[str, Any], bytes] | None:
+        """Load an unexpired archive only inside the owning tenant/project boundary."""
         document = await self._metadata.find_one({
-            "_id": snapshot_id, "state": "available",
+            "_id": snapshot_id, "organization_id": organization_id,
+            "project_id": project_id, "state": "available",
             "expires_at": {"$gt": datetime.now(timezone.utc)},
         })
         if document is None:
@@ -135,7 +139,8 @@ class MongoWorkspaceSnapshotStore:
                 project_id=project_id, session=session, allow_deleting=True,
             )
             active_run = await self._runs.find_one(
-                {"snapshot_id": snapshot_id,
+                {"organization_id": organization_id, "project_id": project_id,
+                 "snapshot_id": snapshot_id,
                  "status": {"$in": ["queued", "leased", "running", "collecting"]}},
                 session=session,
             )
@@ -176,7 +181,9 @@ class MongoWorkspaceSnapshotStore:
                     project_id=row["project_id"], session=session, allow_deleting=True,
                 )
                 active_run = await self._runs.find_one(
-                    {"snapshot_id": row["_id"],
+                    {"organization_id": row["organization_id"],
+                     "project_id": row["project_id"],
+                     "snapshot_id": row["_id"],
                      "status": {"$in": ["queued", "leased", "running", "collecting"]}},
                     session=session,
                 )
