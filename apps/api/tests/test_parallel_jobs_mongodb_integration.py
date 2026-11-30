@@ -18,6 +18,7 @@ from odei_api.services.nexus_parallel_execution import NexusParallelExecutionHan
 from odei_api.services.parallel_job_worker import ParallelJobWorker
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 
+
 class FailingAuditStore:
     async def append(self, **_event):
         raise PyMongoError("audit write failed")
@@ -35,7 +36,6 @@ def _parallel_audit_event(organization_id: str, group_id: str, action: str) -> d
         "request_id": uuid4().hex,
         "metadata": {"project_id": "project-integration"},
     }
-
 
 
 def _audit_event(organization_id: str, target_id: str, action: str) -> dict:
