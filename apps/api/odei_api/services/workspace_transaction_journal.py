@@ -97,7 +97,7 @@ class DurableWorkspaceJournal:
     @property
     def lease_path(self) -> Path:
         """Separate SQLite file so a filesystem lease never blocks journal writes."""
-        return self.path.with_name("workspace-lease.sqlite3")
+        return self.path.with_name(f"{self.path.stem}.leases.sqlite3")
 
     def _connect(self) -> sqlite3.Connection:
         if self.path.is_symlink():
