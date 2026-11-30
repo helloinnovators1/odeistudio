@@ -56,6 +56,14 @@ class FakeProjects:
         return Result(1)
 
 
+class FakeAuditStore:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
+
+
 class Collection:
     def __init__(self):
         self.rows = {}
@@ -783,7 +791,10 @@ async def test_claim_loop_cancels_queued_parallel_jobs_after_project_tombstone()
 async def test_project_wide_parallel_drain_cancels_queue_signals_workers_and_reaps_expired_leases():
     jobs, groups, events = Collection(), Collection(), Collection()
     projects = FakeProjects()
-    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
+    audit = FakeAuditStore()
+    store = MongoParallelJobStore(
+        jobs, groups, events, FakeClient(), projects, audit_store=audit,
+    )
     await store.create_group(
         organization_id="org", project_id="project", group_id="project-drain",
         jobs=[
@@ -832,6 +843,8 @@ async def test_project_wide_parallel_drain_cancels_queue_signals_workers_and_rea
         and event.get("reason") == "project_deletion"
         for event in events.rows.values()
     ) == 5
+    assert len(audit.events) == 5
+    assert all(event["action"] == "project.deletion.parallel_job_drain" for event in audit.events)
 
     # A live worker holding the pre-cancellation version can still finalize
     # exactly the cancellation version, but cannot complete the deleted work.
