@@ -578,26 +578,160 @@ class MongoParallelJobStore:
                 project_id=project_id, session=session, allow_deleting=True,
             )
             deleting = project.get("status") == "deleting"
-            queued_update = (
-                {"$set": {"status": "cancelled", "cancel_requested": True,
-                          "updated_at": now}, "$inc": {"version": 1}}
-                if deleting else
-                {"$set": {"status": "queued", "cancel_requested": True,
-                          "available_at": now, "updated_at": now}, "$inc": {"version": 1}}
-            )
-            queued = await self._jobs.update_many(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "group_id": group_id, "status": {"$in": ["queued", "blocked"]}},
-                queued_update,
+            queued_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "group_id": group_id, "status": {"$in": ["queued", "blocked"]},
+            }, session=session).limit(_MAX_JOBS_PER_GROUP).to_list(length=_MAX_JOBS_PER_GROUP)
+            changed = 0
+            for current in queued_rows:
+                next_status = "cancelled" if deleting else "queued"
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": current["status"]},
+                    {"$set": {
+                        "status": next_status, "cancel_requested": True,
+                        "cancel_requested_at": now, "available_at": now,
+                        "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"],
+                    "event": "job.cancelled" if deleting else "job.cancel_requested",
+                    "reason": "project_deletion" if deleting else "group_cancellation",
+                    "occurred_at": now,
+                }, session=session)
+                changed += 1
+
+            leased_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "group_id": group_id, "status": "leased",
+                "cancel_requested": {"$ne": True},
+            }, session=session).limit(_MAX_JOBS_PER_GROUP).to_list(length=_MAX_JOBS_PER_GROUP)
+            for current in leased_rows:
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": "leased", "cancel_requested": {"$ne": True}},
+                    {"$set": {
+                        "cancel_requested": True, "cancel_requested_at": now,
+                        "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"], "event": "job.cancel_requested",
+                    "reason": "project_deletion" if deleting else "group_cancellation",
+                    "occurred_at": now,
+                }, session=session)
+                changed += 1
+        return changed
+
+    async def cancel_project_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Boundedly cancel queued work and signal/revoke every project worker lease."""
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+            raise ValueError("project parallel-job drain limit is invalid")
+        if self._client is None or self._projects is None:
+            raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
+        now = datetime.now(timezone.utc)
+        queued_cancelled = 0
+        active_signalled = 0
+        stale_leases_cancelled = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
                 session=session,
             )
-            leased = await self._jobs.update_many(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "group_id": group_id, "status": "leased"},
-                {"$set": {"cancel_requested": True, "updated_at": now}},
-                session=session,
+            if project is None or project.get("status") != "deleting":
+                raise ParallelJobConflict("parallel-job deletion drain requires a committed project tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
             )
-        return queued.modified_count + leased.modified_count
+            queued_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": {"$in": ["queued", "blocked"]},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            for current in queued_rows:
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": current["status"]},
+                    {"$set": {
+                        "status": "cancelled", "cancel_requested": True,
+                        "cancel_requested_at": now, "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"], "event": "job.cancelled",
+                    "reason": "project_deletion", "occurred_at": now,
+                }, session=session)
+                queued_cancelled += 1
+
+            leased_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased",
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            for current in leased_rows:
+                lease_expiry = current.get("lease_expires_at")
+                if isinstance(lease_expiry, datetime) and lease_expiry.tzinfo is None:
+                    lease_expiry = lease_expiry.replace(tzinfo=timezone.utc)
+                live_lease = isinstance(lease_expiry, datetime) and lease_expiry > now
+                if live_lease and current.get("cancel_requested"):
+                    continue
+                terminalize = not live_lease
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": "leased"},
+                    {"$set": {
+                        "status": "cancelled" if terminalize else "leased",
+                        "cancel_requested": True, "cancel_requested_at": now,
+                        "updated_at": now,
+                        **({
+                            "worker_id": None, "lease_token": None,
+                            "lease_expires_at": None,
+                        } if terminalize else {}),
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"],
+                    "event": "job.cancelled" if terminalize else "job.cancel_requested",
+                    "reason": "project_deletion", "occurred_at": now,
+                }, session=session)
+                if terminalize:
+                    stale_leases_cancelled += 1
+                else:
+                    active_signalled += 1
+
+            queued_remaining = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": {"$in": ["queued", "blocked"]},
+            }, session=session).limit(limit + 1).to_list(length=limit + 1)
+            active_remaining = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased",
+            }, session=session).limit(limit + 1).to_list(length=limit + 1)
+        return {
+            "queued_cancelled": queued_cancelled,
+            "active_signalled": active_signalled,
+            "stale_leases_cancelled": stale_leases_cancelled,
+            "queued_remaining": len(queued_remaining),
+            "active_remaining": len(active_remaining),
+        }
 
     async def cancellation_requested(
         self, *, organization_id: str, job_id: str, worker_id: str, lease_token: str,
