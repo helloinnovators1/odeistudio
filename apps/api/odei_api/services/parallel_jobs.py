@@ -239,7 +239,7 @@ class MongoParallelJobStore:
                         "occurred_at": now,
                     }, session=session)
         candidates = await self._jobs.find({
-            "status": "queued", "available_at": {"$lte": now},
+            "status": {"$in": ["queued", "blocked"]}, "available_at": {"$lte": now},
         }).sort("created_at", 1).limit(100).to_list(length=100)
         for candidate in candidates:
             # A queued job may predate the project tombstone or may have been
@@ -267,7 +267,7 @@ class MongoParallelJobStore:
                         )
                         cancelled = await self._jobs.find_one_and_update(
                             {"_id": candidate["_id"], "version": candidate["version"],
-                             "status": "queued"},
+                             "status": {"$in": ["queued", "blocked"]}},
                             {"$set": {"status": "cancelled", "cancel_requested": True,
                                       "updated_at": now}, "$inc": {"version": 1}},
                             return_document=ReturnDocument.AFTER,
