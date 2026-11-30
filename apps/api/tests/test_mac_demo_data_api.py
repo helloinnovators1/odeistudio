@@ -122,3 +122,26 @@ def test_fixture_validator_detects_marker_and_relationship_errors():
     assert not report["checks"][0]["passed"]
     assert not report["checks"][4]["passed"]
     assert not report["checks"][6]["passed"]
+
+def test_fixture_validator_fails_closed_on_malformed_unhashable_fields():
+    invalid = [dict(DEMO_FIXTURES[0]), dict(DEMO_FIXTURES[2])]
+    invalid[0]["_id"] = {"unexpected": "object"}
+    invalid[1]["project_id"] = ["not", "a", "project-id"]
+    invalid[1]["status"] = ["not", "a", "status"]
+    report = validate_demo_fixtures(invalid)
+    assert report["valid"] is False
+    assert not report["checks"][0]["passed"]
+    assert not report["checks"][1]["passed"]
+    assert not report["checks"][3]["passed"]
+    assert not report["checks"][4]["passed"]
+
+
+def test_fixture_validator_rejects_boolean_execution_duration_and_obfuscated_secret_keys():
+    invalid = [dict(item) for item in DEMO_FIXTURES]
+    execution = next(item for item in invalid if item["kind"] == "execution")
+    execution["duration_seconds"] = True
+    invalid[0]["metadata"] = {"nested": [{"refreshToken": "synthetic-secret"}]}
+    report = validate_demo_fixtures(invalid)
+    assert report["valid"] is False
+    assert not report["checks"][5]["passed"]
+    assert not report["checks"][6]["passed"]
