@@ -1,6 +1,6 @@
 # Canonical ODEI Studio Module Catalog
 
-**Snapshot date:** 2026-11-29  
+**Snapshot date:** 2026-11-30 (branch-local; unmerged changes are identified in the inventory)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -43,7 +43,7 @@ No “built foundation” label implies production-ready.
 | M22 | MCP gateway and tool governance | Partial | Configured server/schema foundation; provider lifecycle, policy and end-to-end governed tool loop |
 | M23 | GitHub App and repository integration | Partial | GitHub App client foundations; production app installation, scopes, webhook and action acceptance |
 | M24 | Electron desktop host and privileged bridge | Partial | Desktop host/bridge exists; IPC security remediation PR, signing, installers and OS acceptance |
-| M25 | MAC synthetic demo-data controls | Partial / in implementation | PR #136 lifecycle and PR #137 fixture preview merged; PR #141 integrity validator is in review. Product-wide demo filtering/labels and autonomous cross-module test journeys remain |
+| M25 | MAC synthetic demo-data controls | Partial / in implementation | MAC-governed fixture lifecycle and read-only preview; this branch adds audited fixture integrity validation and malformed-record regression coverage. Product-wide demo filtering/labels and autonomous cross-module test journeys remain |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
 | M27 | Authenticated browser QA, accessibility and visual regression | Planned | Authenticated ODID journeys, keyboard/screen reader/axe checks and deterministic baselines |
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
