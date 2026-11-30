@@ -80,6 +80,15 @@ class ParallelJobWorker:
         )
         if claimed is None:
             return "lease_lost"
+        if claimed.get("cancel_requested"):
+            # The project may have been tombstoned after this worker claimed
+            # the lease but before it began executing the job payload.
+            await self.store.finish(
+                organization_id=job.organization_id, job_id=job.id,
+                worker_id=self.worker_id, lease_token=lease_token,
+                expected_version=int(claimed["version"]), outcome="cancelled",
+            )
+            return "cancelled"
         payload = claimed.get("payload", {})
         checkpoint = claimed.get("checkpoint")
         if not isinstance(payload, dict):
