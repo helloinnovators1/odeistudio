@@ -759,7 +759,8 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     row["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
-    assert row["status"] == "failed"
+    assert row["status"] == "cancelled"
+    assert row.get("cancel_requested") is None
 
 
 @pytest.mark.asyncio
