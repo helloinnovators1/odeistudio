@@ -15,6 +15,7 @@ from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_runs import (
     ExecutionRun,
+    ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
@@ -471,6 +472,13 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
         assert queued["lease_token"] is None
         assert active["status"] == "running" and active["cancel_requested"] is True
         assert active["lease_token"] == claimed.lease_token
+        # A cancelled worker may finish, but must not keep extending its lease.
+        with pytest.raises(ExecutionRunConflict, match="worker lease is missing"):
+            await runs.heartbeat(
+                organization_id=organization_id, run_id=run_running,
+                worker_id="drain-worker", lease_token=claimed.lease_token,
+                lease_seconds=60,
+            )
         assert stale["status"] == "cancelled" and stale["lease_token"] is None
         assert untouched["status"] == "queued" and untouched["cancel_requested"] is False
         assert (await database["tasks"].find_one({"_id": task_queued}))["status"] == "cancelled"
