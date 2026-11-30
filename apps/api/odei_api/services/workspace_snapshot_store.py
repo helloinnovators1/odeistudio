@@ -9,6 +9,7 @@ from uuid import uuid4
 from gridfs.asynchronous import AsyncGridFSBucket
 from gridfs.errors import NoFile
 
+from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.project_lifecycle import fence_project_write
 
 
@@ -25,6 +26,7 @@ class MongoWorkspaceSnapshotStore:
         self._client = database.client
         self._runs = database["execution_runs"]
         self._bucket = AsyncGridFSBucket(database, bucket_name="workspace_snapshot_blobs")
+        self._audit = MongoAuditEventStore(database["audit_events"])
 
     async def initialize(self) -> None:
         await self._metadata.create_index(
@@ -208,6 +210,18 @@ class MongoWorkspaceSnapshotStore:
                 "organization_id": organization_id, "project_id": project_id,
                 "state": "available",
             }, session=session)
+            await self._audit.append(
+                organization_id=organization_id,
+                actor_issuer="https://odei-studio.internal",
+                actor_subject="project-deletion-worker",
+                action="project.deletion.snapshot_mark",
+                target_type="workspace_snapshot_set", target_id=project_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={
+                    "marked": marked_count, "active_references": active_references,
+                    "remaining": remaining,
+                }, session=session,
+            )
         return {
             "marked": marked_count,
             "active_references": active_references,
