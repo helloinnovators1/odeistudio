@@ -93,7 +93,7 @@ def validate_demo_fixtures(fixtures=DEMO_FIXTURES) -> dict:
     ), "Each fixture has its required fields and a supported state.")
     check("relationships", "Project relationships", all(
         isinstance(item.get("project_id"), str) and item["project_id"] in project_ids
-        for item in rows if item.get("kind") in {"task", "execution"}
+        for item in rows if isinstance(item.get("kind"), str) and item["kind"] in {"task", "execution"}
     ), "Tasks and executions reference a project fixture.")
     check("field_values", "Priorities, severities and execution duration", all(
         (item.get("kind") != "task" or isinstance(item.get("priority"), str) and item["priority"] in {"low", "normal", "high"})
