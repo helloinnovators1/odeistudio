@@ -297,10 +297,13 @@ class MongoRepositoryIndexStore:
 
     async def delete_project_index(
         self, *, organization_id: str, project_id: str,
+        audit_store: MongoAuditEventStore, audit_event: dict[str, Any],
     ) -> dict[str, int]:
-        """Idempotently remove every persisted index revision in one fenced transaction."""
+        """Idempotently remove every index revision and its audit event atomically."""
         if not organization_id or not project_id:
             raise ValueError("organization_id and project_id are required")
+        if audit_store is None or not isinstance(audit_event, dict):
+            raise ValueError("an audit store and event are required for index deletion")
         deleted: dict[str, int] = {}
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
@@ -324,6 +327,11 @@ class MongoRepositoryIndexStore:
                     "project_id": project_id,
                 }, session=session)
                 deleted[name] = result.deleted_count
+            event = dict(audit_event)
+            metadata = dict(event.get("metadata") or {})
+            metadata["deleted_collections"] = deleted
+            event["metadata"] = metadata
+            await audit_store.append(**event, session=session)
         return deleted
 
     @staticmethod

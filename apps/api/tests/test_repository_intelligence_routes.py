@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from pymongo.errors import PyMongoError
 
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
@@ -61,9 +62,16 @@ class SnapshotStore:
 
 
 class RepositoryStore:
-    async def delete_project_index(self, *, organization_id, project_id):
+    async def delete_project_index(
+        self, *, organization_id, project_id, audit_store, audit_event,
+    ):
         assert (organization_id, project_id) == ("org-1", "project-1")
         self.deleted = True
+        try:
+            await audit_store.append(**audit_event)
+        except Exception:
+            self.deleted = False
+            raise
         return {"state": 1, "files": 2, "symbols": 3, "references": 4, "imports": 5, "chunks": 6}
 
     async def get_state(self, *, organization_id, project_id):
@@ -292,3 +300,42 @@ def test_repository_index_delete_is_owner_only():
                        for event in audit.events)
     finally:
         _restore_state(previous)
+
+def test_repository_index_delete_rolls_back_when_audit_write_fails():
+    previous, _audit = _install_state(Principal(
+        subject="owner", issuer="https://identity.example/",
+    ))
+
+    class FailingAudit:
+        async def append(self, **_event):
+            raise PyMongoError("audit store unavailable")
+
+    app.state.audit_event_store = FailingAudit()
+    store = app.state.repository_index_store
+    try:
+        response = TestClient(app).delete(
+            "/api/v1/organizations/org-1/projects/project-1/repository-index",
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "REPOSITORY_INDEX_DELETE_INCOMPLETE"
+        assert store.deleted is False
+    finally:
+        _restore_state(previous)
+
+
+def test_repository_index_delete_requires_audit_store_before_mutation():
+    previous, _audit = _install_state(Principal(
+        subject="owner", issuer="https://identity.example/",
+    ))
+    app.state.audit_event_store = None
+    store = app.state.repository_index_store
+    try:
+        response = TestClient(app).delete(
+            "/api/v1/organizations/org-1/projects/project-1/repository-index",
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "AUDIT_STORE_UNAVAILABLE"
+        assert not getattr(store, "deleted", False)
+    finally:
+        _restore_state(previous)
+

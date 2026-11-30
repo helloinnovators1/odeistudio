@@ -7,6 +7,30 @@ import pytest
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 
 
+class Audit:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
+
+
+def audit_kwargs():
+    return {
+        "audit_store": Audit(),
+        "audit_event": {
+            "organization_id": "org-a",
+            "actor_issuer": "https://identity.example/",
+            "actor_subject": "owner",
+            "action": "repository.index.delete",
+            "target_type": "project",
+            "target_id": "project-a",
+            "outcome": "success",
+            "request_id": "request-1",
+        },
+    }
+
+
 class FakeSession:
     async def __aenter__(self):
         return self
@@ -70,7 +94,7 @@ async def test_delete_project_index_removes_all_revisions_without_cross_tenant_d
     database = Database()
     store = MongoRepositoryIndexStore(database)
 
-    deleted = await store.delete_project_index(organization_id="org-a", project_id="project-a")
+    deleted = await store.delete_project_index(organization_id="org-a", project_id="project-a", **audit_kwargs())
 
     assert deleted == {
         "state": 2, "files": 2, "symbols": 2, "references": 2,
@@ -92,8 +116,8 @@ async def test_delete_project_index_removes_all_revisions_without_cross_tenant_d
 async def test_delete_project_index_is_idempotent():
     database = Database()
     store = MongoRepositoryIndexStore(database)
-    first = await store.delete_project_index(organization_id="org-a", project_id="project-a")
-    second = await store.delete_project_index(organization_id="org-a", project_id="project-a")
+    first = await store.delete_project_index(organization_id="org-a", project_id="project-a", **audit_kwargs())
+    second = await store.delete_project_index(organization_id="org-a", project_id="project-a", **audit_kwargs())
     assert sum(first.values()) == 12
     assert sum(second.values()) == 0
 
@@ -102,4 +126,4 @@ async def test_delete_project_index_is_idempotent():
 async def test_delete_project_index_rejects_empty_scope():
     store = MongoRepositoryIndexStore(Database())
     with pytest.raises(ValueError):
-        await store.delete_project_index(organization_id="", project_id="project-a")
+        await store.delete_project_index(organization_id="", project_id="project-a", **audit_kwargs())

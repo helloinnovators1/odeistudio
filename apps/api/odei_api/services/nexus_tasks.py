@@ -488,6 +488,9 @@ async def nexus_project_chat_stream(
     conversation_store = getattr(request.app.state, "conversation_store", None)
     if conversation_store is None:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
+    audit_store = getattr(request.app.state, "audit_event_store", None)
+    if audit_store is None:
+        raise HTTPException(status_code=503, detail={"code": "AUDIT_STORE_UNAVAILABLE", "message": "Conversation writes require durable audit storage."})
     try:
         conversation = await conversation_store.get_for_owner(
             organization_id=organization_id, project_id=project_id,
@@ -502,6 +505,18 @@ async def nexus_project_chat_stream(
             conversation_id=payload.conversation_id, role="user",
             content=payload.messages[-1]["content"], mode=payload.mode,
             expected_version=conversation["version"],
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "nexus.conversation.message.append",
+                "target_type": "nexus_conversation",
+                "target_id": payload.conversation_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"project_id": project_id, "role": "user", "mode": payload.mode},
+            },
         )
         if persisted_user is None:
             raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
@@ -595,6 +610,18 @@ async def nexus_project_chat_stream(
                     owner_issuer=principal.issuer, owner_subject=principal.subject,
                     conversation_id=payload.conversation_id, role="assistant",
                     content=answer, mode=payload.mode, expected_version=persisted_user["version"],
+                    audit_store=audit_store,
+                    audit_event={
+                        "organization_id": organization_id,
+                        "actor_issuer": principal.issuer,
+                        "actor_subject": principal.subject,
+                        "action": "nexus.conversation.message.append",
+                        "target_type": "nexus_conversation",
+                        "target_id": payload.conversation_id,
+                        "outcome": "success",
+                        "request_id": uuid4().hex,
+                        "metadata": {"project_id": project_id, "role": "assistant", "mode": payload.mode},
+                    },
                 )
                 if saved is None:
                     raise RuntimeError("Conversation version changed during streamed generation")
@@ -697,6 +724,9 @@ async def nexus_project_chat(
     model_messages = payload.messages
     persisted_user_message = None
     conversation_store = getattr(request.app.state, "conversation_store", None)
+    audit_store = getattr(request.app.state, "audit_event_store", None)
+    if payload.conversation_id is not None and audit_store is None:
+        raise HTTPException(status_code=503, detail={"code": "AUDIT_STORE_UNAVAILABLE", "message": "Conversation writes require durable audit storage."})
     if payload.conversation_id is not None:
         if conversation_store is None:
             raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
@@ -714,6 +744,18 @@ async def nexus_project_chat(
                 conversation_id=payload.conversation_id, role="user",
                 content=payload.messages[-1]["content"], mode=payload.mode,
                 expected_version=conversation["version"],
+                audit_store=audit_store,
+                audit_event={
+                    "organization_id": organization_id,
+                    "actor_issuer": principal.issuer,
+                    "actor_subject": principal.subject,
+                    "action": "nexus.conversation.message.append",
+                    "target_type": "nexus_conversation",
+                    "target_id": payload.conversation_id,
+                    "outcome": "success",
+                    "request_id": uuid4().hex,
+                    "metadata": {"project_id": project_id, "role": "user", "mode": payload.mode},
+                },
             )
             if persisted_user_message is None:
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
@@ -772,6 +814,18 @@ async def nexus_project_chat(
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 conversation_id=payload.conversation_id, role="assistant",
                 content=result.answer, mode=payload.mode, expected_version=persisted_user_message["version"],
+                audit_store=audit_store,
+                audit_event={
+                    "organization_id": organization_id,
+                    "actor_issuer": principal.issuer,
+                    "actor_subject": principal.subject,
+                    "action": "nexus.conversation.message.append",
+                    "target_type": "nexus_conversation",
+                    "target_id": payload.conversation_id,
+                    "outcome": "success",
+                    "request_id": uuid4().hex,
+                    "metadata": {"project_id": project_id, "role": "assistant", "mode": payload.mode},
+                },
             )
             if saved is None:
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "The conversation changed while NEXUS was responding. Reload history before continuing."})
