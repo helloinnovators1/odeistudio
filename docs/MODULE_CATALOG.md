@@ -30,12 +30,12 @@ No “built foundation” label implies production-ready.
 | M09 | Durable task records and append-only task events | Built | Mongo-backed task persistence/events and workspace snapshot retention cleanup (PR #139); transaction-capable Mongo and full operational acceptance |
 | M10 | Task planning, approval and execution lifecycle | Partial | Plan/approval and task foundations; complete execution loop and failure handling |
 | M11 | Patch proposal creation and review | Partial | Persisted bounded proposals; complete multi-file transactional application |
-| M12 | Companion-approved local patch apply | Partial | Signed challenge-bound single-file apply; journaled multi-file transactions, rollback, crash recovery |
-| M13 | Repository indexing, intelligence and retrieval | Partial | PR #128 path/index hardening and PR #139 marker-safe deletion/lifecycle cleanup merged; complete provenance, safe retrieval and acceptance remain |
-| M14 | Durable execution runs, events and history | Partial | Persisted runs, leases, cancellation/history foundations; failure/race/recovery acceptance |
+| M12 | Companion-approved local patch apply | Partial | Signed challenge-bound apply; journaled multi-file transactions, rollback and crash recovery. Cross-service durable project write lease/revocation is still missing, so project deletion must remain disabled until the local companion can participate in the tombstone drain |
+| M13 | Repository indexing, intelligence and retrieval | Partial | PR #128 path/index hardening and PR #139 marker-safe deletion/lifecycle cleanup merged; PR #147 adds bounded, audited tombstone-gated index purge. Authenticated browser citations, owner-approved retrieval benchmark and semantic-provider acceptance remain separate gates |
+| M14 | Durable execution runs, events and history | Partial | Persisted runs, leases, cancellation/history; PR #147 adds tombstone-scoped bounded run drain, queued-task cancellation, expired-lease recovery and worker cancellation checks. Target-device crash/recovery acceptance remains |
 | M15 | Isolated OCI execution sandbox | Partial | OCI restrictions and bounded execution; dedicated hardened runtime and hostile-code acceptance |
 | M16 | Execution worker lifecycle and fleet operations | Partial | Worker/lease foundations; deployed fleet, monitoring, scale, crash/recovery drills |
-| M17 | Parallel jobs/worktree orchestration | Partial | Durable job foundations; end-to-end agent/worktree orchestration |
+| M17 | Parallel jobs/worktree orchestration | Partial | Durable jobs/worktrees; PR #147 adds audited project-wide queue/lease drain, cancellation-safe heartbeat/checkpoint/finish and pre-start cancellation propagation. End-to-end agent/worktree orchestration and merge acceptance remain |
 | M18 | MAC server-enforced platform RBAC | Partial | Server-owned issuer/subject assignments; operator provisioning, full policy tests and review |
 | M19 | MAC environment revisions and approvals | Partial | Draft/revision/two-person approval/promote/rollback draft; external vault/provider acceptance |
 | M20 | MAC deployment ledger and worker | Partial | Deployment attempt/worker foundation; real provider reconciliation, rollback and worker operations |
