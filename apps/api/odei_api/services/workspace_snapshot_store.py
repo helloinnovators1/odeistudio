@@ -162,6 +162,58 @@ class MongoWorkspaceSnapshotStore:
         })
         return True
 
+    async def mark_project_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Durably mark a bounded batch of unreferenced snapshots for tombstone cleanup."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("snapshot deletion batch limit is invalid")
+        now = datetime.now(timezone.utc)
+        marked_count = 0
+        active_references = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "status": "deleting"},
+                session=session,
+            )
+            if project is None:
+                raise SnapshotStoreError("snapshot deletion requires a committed project tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            rows = await self._metadata.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "state": "available",
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            for row in rows:
+                active_run = await self._runs.find_one(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "snapshot_id": row["_id"],
+                     "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                    session=session,
+                )
+                if active_run is not None:
+                    active_references += 1
+                    continue
+                result = await self._metadata.update_one(
+                    {"_id": row["_id"], "organization_id": organization_id,
+                     "project_id": project_id, "state": "available"},
+                    {"$set": {"state": "deleting", "deleting_at": now}},
+                    session=session,
+                )
+                marked_count += result.modified_count
+            remaining = await self._metadata.count_documents({
+                "organization_id": organization_id, "project_id": project_id,
+                "state": "available",
+            }, session=session)
+        return {
+            "marked": marked_count,
+            "active_references": active_references,
+            "remaining": remaining,
+        }
+
     async def delete_expired(self, *, limit: int = 100) -> int:
         if not 1 <= limit <= 1000:
             raise ValueError("deletion batch limit is invalid")
