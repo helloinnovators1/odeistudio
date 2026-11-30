@@ -13,6 +13,7 @@ import { createNexusConversation, deleteNexusConversation, getNexusConversation,
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
+import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
 import {
   cancelNexusExecution,
   createNexusExecution,
@@ -136,7 +137,21 @@ export default function NexusChatPanel({
   const [workspaceSearchBusy, setWorkspaceSearchBusy] = useState(false);
   const [workspaceSearchError, setWorkspaceSearchError] = useState("");
   const workspaceSearchAbortRef = useRef<AbortController | null>(null);
+  const [repositorySearchQuery, setRepositorySearchQuery] = useState("");
+  const [repositorySearchResults, setRepositorySearchResults] = useState<NexusRepositorySearchResponse | null>(null);
+  const [repositorySearchBusy, setRepositorySearchBusy] = useState(false);
+  const [repositorySearchError, setRepositorySearchError] = useState("");
+  const repositorySearchAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
+  useEffect(() => {
+    repositorySearchAbortRef.current?.abort();
+    repositorySearchAbortRef.current = null;
+    setRepositorySearchQuery("");
+    setRepositorySearchResults(null);
+    setRepositorySearchError("");
+    setRepositorySearchBusy(false);
+    return () => repositorySearchAbortRef.current?.abort();
+  }, [access?.accessToken, organizationId, projectId]);
   const [contextSearch, setContextSearch] = useState("");
   const [useAttachedTools, setUseAttachedTools] = useState(false);
   const [mode, setMode] = useState<"ask" | "plan" | "agent" | "debug">(initialMode);
@@ -1243,6 +1258,43 @@ export default function NexusChatPanel({
     }
   }
 
+  async function submitRepositorySearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
+    const query = repositorySearchQuery.trim();
+    if (!query) {
+      setRepositorySearchError("Enter a repository search term.");
+      return;
+    }
+    repositorySearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    repositorySearchAbortRef.current = controller;
+    setRepositorySearchBusy(true);
+    setRepositorySearchError("");
+    setRepositorySearchResults(null);
+    const requestedOrganization = organizationId;
+    const requestedProject = projectId;
+    const requestedToken = access.accessToken;
+    try {
+      const result = await searchNexusRepository(
+        config.apiBaseUrl, requestedOrganization, requestedProject,
+        requestedToken, query, 20, fetch, controller.signal,
+      );
+      if (!controller.signal.aborted &&
+          organizationId === requestedOrganization && projectId === requestedProject &&
+          access?.accessToken === requestedToken) {
+        setRepositorySearchResults(result);
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setRepositorySearchError(errorMessage(cause));
+    } finally {
+      if (repositorySearchAbortRef.current === controller) {
+        repositorySearchAbortRef.current = null;
+        setRepositorySearchBusy(false);
+      }
+    }
+  }
+
   async function submitWorkspaceSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!workspaceContext || demoMode) return;
@@ -1615,6 +1667,37 @@ export default function NexusChatPanel({
             </label>
           )}
           {selectedProject && <p className="nexus-selected-project">Project: <strong>{selectedProject.name}</strong></p>}
+          {selectedProject && (
+            <section className="nexus-repository-search" aria-label="Project repository search">
+              <form className="nexus-workspace-search" onSubmit={(event) => void submitRepositorySearch(event)}>
+                <label htmlFor="nexus-repository-search">SEARCH PROJECT REPOSITORY</label>
+                <div className="nexus-workspace-search-row">
+                  <input id="nexus-repository-search" type="search" value={repositorySearchQuery}
+                    maxLength={512} disabled={repositorySearchBusy || conversationBusy}
+                    placeholder="Search the current indexed project…"
+                    onChange={(event) => setRepositorySearchQuery(event.target.value)} />
+                  <button type="submit" disabled={repositorySearchBusy || conversationBusy || !repositorySearchQuery.trim()}>
+                    {repositorySearchBusy ? "Searching…" : "Search index"}
+                  </button>
+                </div>
+                <p className="nexus-muted">Authenticated exact search of this project's current index. Results include source hash, index revision and immutable snapshot provenance.</p>
+              </form>
+              {repositorySearchError && <p className="nexus-error" role="alert">{repositorySearchError}</p>}
+              {repositorySearchResults && (
+                <div className="nexus-repository-search-results" aria-live="polite">
+                  <p className="nexus-muted">{repositorySearchResults.results.length} results · index revision {repositorySearchResults.revision}</p>
+                  {repositorySearchResults.results.map((result, index) => (
+                    <article className="nexus-repository-search-result" key={result.path + ":" + result.line + ":" + index}>
+                      <strong>{result.path}:{result.line}</strong>
+                      <pre>{result.snippet}</pre>
+                      <small>SHA-256 {result.sha256} · Snapshot {result.snapshot_id} · Revision {result.revision}</small>
+                    </article>
+                  ))}
+                  {repositorySearchResults.results.length === 0 && <p className="nexus-muted">No matching indexed source lines.</p>}
+                </div>
+              )}
+            </section>
+          )}
           {selectedProject && (
             <div className="nexus-conversation-controls">
               <label htmlFor="nexus-conversation-id">CONVERSATION HISTORY</label>
