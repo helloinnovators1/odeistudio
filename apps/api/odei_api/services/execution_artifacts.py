@@ -143,12 +143,44 @@ class MongoExecutionArtifactStore:
         rows = await cursor.to_list(length=limit)
         deleted = 0
         for row in rows:
-            active_run = await self._runs.find_one({
-                "organization_id": row["organization_id"], "_id": row["run_id"],
-                "status": {"$in": ["queued", "leased", "running", "collecting"]},
-            })
-            if active_run is not None:
-                continue
+            # Retention cleanup is also a project-deletion drain operation.
+            # Fence it against the same project tombstone used by artifact
+            # writers, and persist a cleanup marker before touching GridFS so
+            # a worker restart can safely resume after either blob deletion.
+            async with self._client.start_session() as session, await session.start_transaction():
+                await fence_project_write(
+                    self._projects,
+                    organization_id=row["organization_id"],
+                    project_id=row["project_id"],
+                    session=session,
+                    allow_deleting=True,
+                )
+                active_run = await self._runs.find_one(
+                    {
+                        "organization_id": row["organization_id"],
+                        "project_id": row["project_id"],
+                        "_id": row["run_id"],
+                        "status": {"$in": ["queued", "leased", "running", "collecting"]},
+                    },
+                    session=session,
+                )
+                if active_run is not None:
+                    continue
+                marked = await self._metadata.update_one(
+                    {
+                        "_id": row["_id"],
+                        "organization_id": row["organization_id"],
+                        "project_id": row["project_id"],
+                        "created_at": {"$lte": cutoff},
+                    },
+                    {"$set": {
+                        "state": "deleting",
+                        "deleting_at": datetime.now(timezone.utc),
+                    }},
+                    session=session,
+                )
+                if marked.matched_count != 1:
+                    continue
             for bucket, blob_id in (
                 (self._stdout, row["stdout_blob_id"]),
                 (self._stderr, row["stderr_blob_id"]),
@@ -156,9 +188,17 @@ class MongoExecutionArtifactStore:
                 try:
                     await bucket.delete(blob_id)
                 except NoFile:
+                    # A previous cleanup attempt may have deleted this blob
+                    # before crashing; the durable marker makes this retry safe.
                     pass
-            await self._metadata.delete_one({"_id": row["_id"], "created_at": {"$lte": cutoff}})
-            deleted += 1
+            removed = await self._metadata.delete_one({
+                "_id": row["_id"],
+                "organization_id": row["organization_id"],
+                "project_id": row["project_id"],
+                "state": "deleting",
+                "created_at": {"$lte": cutoff},
+            })
+            deleted += removed.deleted_count
         return deleted
 
     @staticmethod
