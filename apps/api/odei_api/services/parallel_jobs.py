@@ -813,9 +813,11 @@ class MongoParallelJobStore:
     async def cancellation_requested(
         self, *, organization_id: str, job_id: str, worker_id: str, lease_token: str,
     ) -> bool:
+        now = datetime.now(timezone.utc)
         row = await self._jobs.find_one({
             "organization_id": organization_id, "job_id": job_id,
-            "worker_id": worker_id, "lease_token": lease_token, "status": "leased",
+            "worker_id": worker_id, "lease_token": lease_token,
+            "status": "leased", "lease_expires_at": {"$gt": now},
         })
         if row is None:
             raise ParallelJobConflict("worker no longer owns this job lease")
