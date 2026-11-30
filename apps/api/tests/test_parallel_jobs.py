@@ -860,9 +860,9 @@ async def test_project_deletion_drains_parallel_jobs_with_durable_events_and_aud
         jobs=[{"job_id": "unrelated"}],
     )
     live = await store.claim_next(worker_id="live-worker")
-    assert live.job_id == "queued"
+    assert live.id == "queued"
     live = await store.claim_next(worker_id="live-worker")
-    assert live.job_id == "leased"
+    assert live.id == "leased"
     expired = next(row for row in jobs.rows.values() if row["job_id"] == "expired")
     expired.update({
         "status": "leased", "worker_id": "expired-worker",
