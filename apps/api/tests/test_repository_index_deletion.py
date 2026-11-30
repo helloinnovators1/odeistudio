@@ -120,12 +120,14 @@ async def test_delete_project_index_removes_all_revisions_without_cross_tenant_d
         "state": 2, "files": 2, "symbols": 2, "references": 2,
         "imports": 2, "chunks": 2,
     }
-    for name, collection in database.collections.items():
-        if name == "projects":
-            continue
+    for name in (
+        "repository_index_state", "repository_index_files", "repository_index_symbols",
+        "repository_index_references", "repository_index_imports", "repository_index_chunks",
+    ):
+        collection = database.collections[name]
         assert collection.rows == [
-            {"organization_id": "org-b", "project_id": "project-a", "revision_id": "other-tenant"},
-            {"organization_id": "org-a", "project_id": "project-b", "revision_id": "other-project"},
+            {"organization_id": "org-b", "project_id": "project-a", "revision_id": "other-tenant", "_id": "row-2"},
+            {"organization_id": "org-a", "project_id": "project-b", "revision_id": "other-project", "_id": "row-3"},
         ]
         assert collection.queries == [{
             "organization_id": "org-a", "project_id": "project-a",
