@@ -289,7 +289,7 @@ async def test_put_persists_intent_before_upload_and_commits_metadata(monkeypatc
 
     intent = database["workspace_snapshot_upload_intents"].rows[0]
     assert intent["state"] == "committed"
-    assert intent["blob_id"] == result["snapshot_id"] or intent["blob_id"] == "blob-1"
+    assert intent["blob_id"] == "blob-1"
     assert database["workspace_snapshots"].rows[0]["blob_id"] == "blob-1"
     assert bucket.uploaded[0][2]["intent_id"] == result["snapshot_id"]
 
