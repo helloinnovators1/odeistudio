@@ -332,25 +332,22 @@ class MongoRepositoryIndexStore:
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session, allow_deleting=True,
             )
-            active_run = await self._runs.find_one(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "status": {"$in": ["queued", "leased", "running", "collecting"]}},
-                session=session,
-            )
-            active_job = await self._parallel_jobs.find_one(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "status": {"$in": ["queued", "blocked", "leased"]}},
-                session=session,
-            )
-            active_merge = await self._merge_approvals.find_one(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "status": "consuming"},
-                session=session,
-            )
             blockers = {
-                "active_runs_remaining": int(active_run is not None),
-                "active_jobs_remaining": int(active_job is not None),
-                "active_merges_remaining": int(active_merge is not None),
+                "active_runs_remaining": await self._runs.count_documents(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                    session=session,
+                ),
+                "active_jobs_remaining": await self._parallel_jobs.count_documents(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "status": {"$in": ["queued", "blocked", "leased"]}},
+                    session=session,
+                ),
+                "active_merges_remaining": await self._merge_approvals.count_documents(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "status": "consuming"},
+                    session=session,
+                ),
             }
             if any(blockers.values()):
                 for name, collection in collections:
@@ -380,16 +377,17 @@ class MongoRepositoryIndexStore:
                     {"organization_id": organization_id, "project_id": project_id},
                     session=session,
                 )
-            await audit_store.append(
-                organization_id=organization_id,
-                actor_issuer="https://odei-studio.internal",
-                actor_subject="project-deletion-worker",
-                action="project.deletion.repository_index_purge_batch",
-                target_type="project_repository_index", target_id=project_id,
-                outcome="success", request_id=uuid4().hex,
-                metadata={"deleted": deleted, "remaining": remaining, "limit": limit},
-                session=session,
-            )
+            if any(deleted.values()):
+                await audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.repository_index_purge_batch",
+                    target_type="project_repository_index", target_id=project_id,
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={"deleted": deleted, "remaining": remaining, "limit": limit},
+                    session=session,
+                )
         return {
             **deleted,
             **blockers,
