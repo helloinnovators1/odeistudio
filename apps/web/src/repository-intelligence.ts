@@ -40,8 +40,11 @@ function apiBase(value: string): string {
 
 function safeIdentifier(value: string, label: string): string {
   const clean = value.trim();
-  if (!clean || clean.length > 128 || clean !== value) {
-    throw new TypeError(`${label} must contain 1 to 128 trimmed characters.`);
+  // These values occupy individual API path segments. Reject separators and
+  // reserved path syntax instead of relying on percent-encoding to survive
+  // proxies and ASGI path normalization.
+  if (!/^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/.test(clean) || clean !== value) {
+    throw new TypeError(`${label} must be a safe 1 to 128 character path identifier.`);
   }
   return clean;
 }
