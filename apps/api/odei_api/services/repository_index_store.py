@@ -36,6 +36,7 @@ class MongoRepositoryIndexStore:
         self._chunks = database["repository_index_chunks"]
         self._state = database["repository_index_state"]
         self._projects = database["projects"]
+        self._runs = database["execution_runs"]
         self._client = database.client
 
     async def initialize(self) -> None:
@@ -294,6 +295,64 @@ class MongoRepositoryIndexStore:
                 "Could not clean up unpublished repository index revision (%s)",
                 type(exc).__name__,
             )
+
+    async def delete_project_index_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        audit_store: MongoAuditEventStore,
+    ) -> dict[str, int]:
+        """Purge every index revision only after a tombstone and execution drain."""
+        if not organization_id or not project_id:
+            raise ValueError("organization_id and project_id are required")
+        if audit_store is None:
+            raise ValueError("project index deletion requires an audit store")
+        deleted = {"state": 0, "files": 0, "symbols": 0, "references": 0, "imports": 0, "chunks": 0}
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None or project.get("status") != "deleting":
+                raise RepositoryIndexConflict(
+                    "repository index purge requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            active_run = await self._runs.find_one(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                session=session,
+            )
+            if active_run is not None:
+                return {**deleted, "active_runs_remaining": 1}
+            state_result = await self._state.delete_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            deleted["state"] = state_result.deleted_count
+            for name, collection in (
+                ("files", self._files),
+                ("symbols", self._symbols),
+                ("references", self._references),
+                ("imports", self._imports),
+                ("chunks", self._chunks),
+            ):
+                result = await collection.delete_many(
+                    {"organization_id": organization_id, "project_id": project_id},
+                    session=session,
+                )
+                deleted[name] = result.deleted_count
+            await audit_store.append(
+                organization_id=organization_id,
+                actor_issuer="https://odei-studio.internal",
+                actor_subject="project-deletion-worker",
+                action="project.deletion.repository_index_purge",
+                target_type="project_repository_index", target_id=project_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={"deleted": deleted}, session=session,
+            )
+        return {**deleted, "active_runs_remaining": 0}
 
     async def delete_project_index(
         self, *, organization_id: str, project_id: str,
