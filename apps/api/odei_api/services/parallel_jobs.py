@@ -701,7 +701,7 @@ class MongoParallelJobStore:
             }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
             missing_lease_rows = await self._jobs.find({
                 "organization_id": organization_id, "project_id": project_id,
-                "status": "leased", "lease_expires_at": {"$exists": False},
+                "status": "leased", "lease_expires_at": {"$in": [None]},
             }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
 
             async def signal_or_revoke_lease(current: dict[str, Any], *, terminalize: bool) -> bool:
