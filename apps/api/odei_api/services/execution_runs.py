@@ -456,6 +456,7 @@ class MongoExecutionRunStore:
                 {"_id": run_id, "organization_id": organization_id,
                  "worker_id": worker_id, "lease_token": lease_token,
                  "status": {"$in": ["leased", "running", "collecting"]},
+                 "cancel_requested": {"$ne": True},
                  "lease_expires_at": {"$gt": now}},
                 session=session,
             )
@@ -470,6 +471,7 @@ class MongoExecutionRunStore:
                 {"_id": run_id, "organization_id": organization_id,
                  "worker_id": worker_id, "lease_token": lease_token,
                  "status": {"$in": ["leased", "running", "collecting"]},
+                 "cancel_requested": {"$ne": True},
                  "lease_expires_at": {"$gt": now}},
                 {"$set": {"lease_expires_at": expiry, "updated_at": now}},
                 session=session,
