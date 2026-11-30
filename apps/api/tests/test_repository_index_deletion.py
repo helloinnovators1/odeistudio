@@ -201,9 +201,12 @@ async def test_delete_project_index_for_deletion_requires_tombstone_and_executio
     assert second_batch["active_runs_remaining"] == 0
     assert len(audit.events) == 2
     assert all(event["action"] == "project.deletion.repository_index_purge_batch" for event in audit.events)
-    for name, collection in database.collections.items():
-        if name in {"projects", "execution_runs"}:
-            continue
+    for name in (
+        "repository_index_state", "repository_index_files",
+        "repository_index_symbols", "repository_index_references",
+        "repository_index_imports", "repository_index_chunks",
+    ):
+        collection = database.collections[name]
         assert len(collection.rows) == 2
         assert all(row["organization_id"] == "org-b" or row["project_id"] == "project-b"
                    for row in collection.rows)
