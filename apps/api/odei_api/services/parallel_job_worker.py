@@ -80,20 +80,38 @@ class ParallelJobWorker:
         )
         if claimed is None:
             return "lease_lost"
-        if claimed.get("cancel_requested"):
-            # The project may have been tombstoned after this worker claimed
-            # the lease but before it began executing the job payload.
-            await self.store.finish(
-                organization_id=job.organization_id, job_id=job.id,
-                worker_id=self.worker_id, lease_token=lease_token,
-                expected_version=int(claimed["version"]), outcome="cancelled",
-            )
-            return "cancelled"
         payload = claimed.get("payload", {})
         checkpoint = claimed.get("checkpoint")
         if not isinstance(payload, dict):
             await self._finish(job, lease_token, job.version, "failed")
             return "failed"
+        if claimed.get("cancel_requested"):
+            # The project may have been tombstoned after this worker claimed
+            # the lease but before it began executing the job payload. Give
+            # domain handlers a cancellation-only hook so linked durable work
+            # (for example, an execution run) is cancelled too; never invoke
+            # the ordinary job handler or user code in this path.
+            cancel_before_start = getattr(self.handler, "cancel_before_start", None)
+            if callable(cancel_before_start):
+                try:
+                    await cancel_before_start(job, payload, checkpoint)
+                except ParallelJobConflict:
+                    return "lease_lost"
+                except (RetryableParallelJobError, PyMongoError) as exc:
+                    logger.warning(
+                        "Could not propagate pre-start cancellation (job_id=%s, error=%s)",
+                        job.id, type(exc).__name__,
+                    )
+                    return "cancel_pending"
+            try:
+                await self.store.finish(
+                    organization_id=job.organization_id, job_id=job.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                    expected_version=int(claimed["version"]), outcome="cancelled",
+                )
+            except ParallelJobConflict:
+                return "lease_lost"
+            return "cancelled"
 
         current_version = int(claimed["version"])
         stopped = asyncio.Event()
