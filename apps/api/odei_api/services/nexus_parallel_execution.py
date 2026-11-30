@@ -122,6 +122,21 @@ class NexusParallelExecutionHandler:
         except PyMongoError as exc:
             raise RetryableParallelJobError("NEXUS cancellation could not be persisted") from exc
 
+    async def cancel_before_start(
+        self, job: ParallelJob, payload: dict[str, Any],
+        checkpoint: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Propagate a pre-start job cancellation to its referenced execution run."""
+        async def no_checkpoint(_value: dict[str, Any]) -> None:
+            return None
+
+        async def cancellation_requested() -> bool:
+            return True
+
+        return await self(
+            job, payload, checkpoint, no_checkpoint, cancellation_requested,
+        )
+
     async def __call__(
         self,
         job: ParallelJob,
