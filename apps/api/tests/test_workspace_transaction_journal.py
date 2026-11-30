@@ -8,6 +8,7 @@ import pytest
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     WorkspaceJournalError,
+    workspace_root_key,
 )
 
 
