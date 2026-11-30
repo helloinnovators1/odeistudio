@@ -30,7 +30,7 @@ def zip_bytes() -> bytes:
 
 
 @pytest.mark.asyncio
-async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durable():
+async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durable(monkeypatch):
     uri = os.getenv("MONGODB_TEST_URI")
     if not uri:
         pytest.skip("MONGODB_TEST_URI is not configured")
@@ -286,6 +286,40 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
         assert exhausted_run.status is ExecutionRunStatus.FAILED
         assert exhausted_task["status"] == "repairing"
         assert exhausted_task["version"] == 9
+
+        # Project tombstones must still permit drain-only artifact cleanup.
+        # Simulate a crash after stdout deletion: the durable marker and
+        # idempotent NoFile handling must let the next worker finish stderr.
+        await database["projects"].update_one(
+            {"organization_id": "org-integration", "project_id": "project-integration"},
+            {"$set": {"status": "deleting"}},
+        )
+        await database["execution_artifacts"].update_one(
+            {"organization_id": run.organization_id, "project_id": run.project_id, "run_id": run.id},
+            {"$set": {"created_at": datetime.now(timezone.utc) - timedelta(days=2)}},
+        )
+        delete_stderr = artifacts._stderr.delete
+        attempts = 0
+
+        async def fail_stderr_once(blob_id):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("injected GridFS interruption")
+            return await delete_stderr(blob_id)
+
+        monkeypatch.setattr(artifacts._stderr, "delete", fail_stderr_once)
+        with pytest.raises(RuntimeError, match="injected GridFS interruption"):
+            await artifacts.delete_expired(retention_days=1, limit=10)
+        pending_cleanup = await database["execution_artifacts"].find_one(
+            {"organization_id": run.organization_id, "project_id": run.project_id, "run_id": run.id}
+        )
+        assert pending_cleanup is not None
+        assert pending_cleanup["state"] == "deleting"
+        assert await artifacts.delete_expired(retention_days=1, limit=10) == 1
+        assert await database["execution_artifacts"].count_documents(
+            {"organization_id": run.organization_id, "project_id": run.project_id, "run_id": run.id}
+        ) == 0
 
         await database["workspace_snapshots"].update_one(
             {"_id": snapshot["snapshot_id"]},
