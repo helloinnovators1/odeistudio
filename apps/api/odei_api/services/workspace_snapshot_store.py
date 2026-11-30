@@ -47,6 +47,12 @@ class MongoWorkspaceSnapshotStore:
     ) -> dict[str, Any]:
         if not 1 <= retention_days <= 30:
             raise ValueError("snapshot retention must be between 1 and 30 days")
+        if (
+            not isinstance(sha256, str)
+            or len(sha256) != 64
+            or not hmac.compare_digest(hashlib.sha256(archive).hexdigest(), sha256)
+        ):
+            raise ValueError("snapshot SHA-256 must match the archive bytes")
         snapshot_id = uuid4().hex
         now = datetime.now(timezone.utc)
         blob_id = await self._bucket.upload_from_stream(
