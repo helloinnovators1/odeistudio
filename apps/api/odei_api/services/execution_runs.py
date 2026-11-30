@@ -697,6 +697,9 @@ class MongoExecutionRunStore:
                 previous_status = ExecutionRunStatus(current["status"])
                 queued = previous_status is ExecutionRunStatus.QUEUED
                 lease_expiry = current.get("lease_expires_at")
+                if isinstance(lease_expiry, datetime) and lease_expiry.tzinfo is None:
+                    # PyMongo may decode BSON dates as naive UTC datetimes.
+                    lease_expiry = lease_expiry.replace(tzinfo=timezone.utc)
                 live_lease = (
                     not queued and isinstance(lease_expiry, datetime)
                     and lease_expiry > now
