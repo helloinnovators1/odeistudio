@@ -45,7 +45,7 @@ No “built foundation” label implies production-ready.
 | M24 | Electron desktop host and privileged bridge | Partial | Desktop host/bridge exists; IPC security remediation PR, signing, installers and OS acceptance |
 | M25 | MAC synthetic demo-data controls | Partial / in implementation | PR #136 merged lifecycle API/console; PR #137 merged bounded read-only fixture preview. Product-wide demo filtering/labels and autonomous cross-module test journeys remain |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
-| M27 | Authenticated browser QA, accessibility and visual regression | Planned | Authenticated ODID journeys, keyboard/screen reader/axe checks and deterministic baselines |
+| M27 | Authenticated browser QA, accessibility and visual regression | Partial | Playwright shell coverage plus this branch's authenticated ODID project repository-search/citation journey; conversation/task/patch/companion/MAC/MAD journeys, keyboard/screen-reader/axe checks and deterministic visual baselines remain |
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
 | M29 | Agents Window, CLI, cloud/background agent experiences | Planned | Durable resumable sessions, user-facing UI/CLI and production runtime |
 | M30 | Provider/infrastructure operations and production release | Partial | Deployment matrix/docs; concrete adapters, staging, secrets, storage, monitoring, backup/restore and rollback acceptance |
