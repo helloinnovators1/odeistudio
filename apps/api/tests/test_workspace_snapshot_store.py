@@ -94,6 +94,11 @@ class Bucket:
         self.deleted = []
         self.fail_next = False
         self.archives = {}
+        self.uploaded = []
+
+    async def upload_from_stream(self, filename, stream, metadata):
+        self.uploaded.append((filename, stream.read(), metadata))
+        return f"blob-{len(self.uploaded)}"
 
     async def open_download_stream(self, blob_id):
         if blob_id not in self.archives:
@@ -283,3 +288,24 @@ async def test_worker_archive_read_rejects_same_size_corrupted_blob(monkeypatch)
         await store.get_archive_for_worker(
             organization_id="org", project_id="project", snapshot_id="snapshot-corrupt",
         )
+
+
+@pytest.mark.asyncio
+async def test_put_rejects_mismatched_digest_before_gridfs_upload(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        await store.put(
+            organization_id="org", project_id="project", task_id="task",
+            owner_issuer="https://identity.example.test/", owner_subject="owner",
+            archive=b"archive", sha256="a" * 64, file_count=1,
+            total_bytes=7,
+        )
+
+    assert bucket.uploaded == []
