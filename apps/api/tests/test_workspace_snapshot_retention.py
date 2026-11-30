@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from pymongo.errors import PyMongoError
 
 from odei_api.services.workspace_snapshot_retention import run_snapshot_retention
 
@@ -13,6 +12,10 @@ async def test_snapshot_retention_runs_periodically_and_stops_cleanly():
     called = asyncio.Event()
 
     class Store:
+        async def reconcile_upload_intents(self, *, limit):
+            assert limit == 25
+            return {"recovered": 0, "discarded": 0, "quarantined": 0}
+
         async def delete_expired(self, *, limit):
             assert limit == 25
             called.set()
@@ -33,6 +36,9 @@ async def test_snapshot_retention_retries_after_a_failed_batch():
     attempts = 0
 
     class Store:
+        async def reconcile_upload_intents(self, *, limit):
+            return {"recovered": 0, "discarded": 0, "quarantined": 0}
+
         async def delete_expired(self, *, limit):
             nonlocal attempts
             attempts += 1
