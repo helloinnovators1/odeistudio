@@ -97,6 +97,8 @@ def test_journal_creates_private_state_directory_and_database(tmp_path):
     DurableWorkspaceJournal(database)
     assert (database.parent.stat().st_mode & 0o777) == 0o700
     assert (database.stat().st_mode & 0o777) == 0o600
+    lease_database = database.with_name(f"{database.stem}.leases.sqlite3")
+    assert (lease_database.stat().st_mode & 0o777) == 0o600
 
 
 def test_journal_refuses_symlink_database(tmp_path):
@@ -560,3 +562,13 @@ def test_workspace_registry_applies_deletion_barrier_to_patch_batch(tmp_path):
         assert target.read_text(encoding="utf-8") == "before"
     finally:
         registry.close()
+
+
+def test_journal_refuses_symlink_lifecycle_database(tmp_path):
+    target = tmp_path / "target.sqlite3"
+    target.touch()
+    journal = tmp_path / "journal.sqlite3"
+    lease_database = journal.with_name(f"{journal.stem}.leases.sqlite3")
+    lease_database.symlink_to(target)
+    with pytest.raises(WorkspaceJournalError, match="symbolic link"):
+        DurableWorkspaceJournal(journal)
