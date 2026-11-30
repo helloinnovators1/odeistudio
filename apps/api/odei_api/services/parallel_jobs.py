@@ -297,38 +297,44 @@ class MongoParallelJobStore:
                 }).to_list(length=len(dependencies))
                 if len(rows) != len(dependencies) or any(r["status"] != "completed" for r in rows):
                     if any(r["status"] in {"failed", "cancelled"} for r in rows):
-                        async with self._client.start_session() as session, await session.start_transaction():
-                            await fence_project_write(
-                                self._projects, organization_id=candidate["organization_id"],
-                                project_id=candidate["project_id"], session=session,
-                            )
-                            await self._jobs.update_one(
-                                {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
-                                {"$set": {"status": "cancelled", "updated_at": now}, "$inc": {"version": 1}},
-                                session=session,
-                            )
+                        try:
+                            async with self._client.start_session() as session, await session.start_transaction():
+                                await fence_project_write(
+                                    self._projects, organization_id=candidate["organization_id"],
+                                    project_id=candidate["project_id"], session=session,
+                                )
+                                await self._jobs.update_one(
+                                    {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
+                                    {"$set": {"status": "cancelled", "updated_at": now}, "$inc": {"version": 1}},
+                                    session=session,
+                                )
+                        except ProjectLifecycleWriteBlocked:
+                            continue
                     continue
             token = uuid4().hex
             if self._client is None or self._projects is None:
                 raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
-            async with self._client.start_session() as session, await session.start_transaction():
-                claimed = await self._jobs.find_one_and_update(
-                    {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
-                    {"$set": {"status": "leased", "worker_id": worker_id, "lease_token": token,
-                              "lease_expires_at": now + timedelta(seconds=lease_seconds), "updated_at": now},
-                     "$inc": {"attempt": 1, "version": 1}},
-                    return_document=ReturnDocument.AFTER, session=session,
-                )
-                if claimed is not None:
-                    await fence_project_write(
-                        self._projects, organization_id=claimed["organization_id"],
-                        project_id=claimed["project_id"], session=session,
+            try:
+                async with self._client.start_session() as session, await session.start_transaction():
+                    claimed = await self._jobs.find_one_and_update(
+                        {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
+                        {"$set": {"status": "leased", "worker_id": worker_id, "lease_token": token,
+                                  "lease_expires_at": now + timedelta(seconds=lease_seconds), "updated_at": now},
+                         "$inc": {"attempt": 1, "version": 1}},
+                        return_document=ReturnDocument.AFTER, session=session,
                     )
-                    await self._events.insert_one({
-                        "organization_id": claimed["organization_id"], "job_id": claimed["job_id"],
-                        "version": claimed["version"], "event": "job.leased",
-                        "worker_id": worker_id, "occurred_at": now,
-                    }, session=session)
+                    if claimed is not None:
+                        await fence_project_write(
+                            self._projects, organization_id=claimed["organization_id"],
+                            project_id=claimed["project_id"], session=session,
+                        )
+                        await self._events.insert_one({
+                            "organization_id": claimed["organization_id"], "job_id": claimed["job_id"],
+                            "version": claimed["version"], "event": "job.leased",
+                            "worker_id": worker_id, "occurred_at": now,
+                        }, session=session)
+            except ProjectLifecycleWriteBlocked:
+                continue
             if claimed is not None:
                 return self._from_doc(claimed)
         return None
