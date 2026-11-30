@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -495,8 +496,8 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
 def test_write_lease_serializes_with_deletion_barrier_across_connections(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
     root_key = "a" * 64
-    writer_entered = __import__('threading').Event()
-    release_writer = __import__('threading').Event()
+    writer_entered = threading.Event()
+    release_writer = threading.Event()
 
     def writer():
         with journal.write_lease(root_key):
@@ -532,7 +533,10 @@ def test_deletion_barrier_is_durable_idempotent_and_root_scoped(tmp_path):
     assert reopened.lifecycle_state(other_root) is None
     with reopened.write_lease(other_root):
         pass
-    with pytest.raises(WorkspaceJournalError, match="deletion barrier"), reopened.write_lease(first_root):
+    with (
+        pytest.raises(WorkspaceJournalError, match="deletion barrier"),
+        reopened.write_lease(first_root),
+    ):
         pytest.fail("the persisted deletion barrier must survive restart")
 
 
