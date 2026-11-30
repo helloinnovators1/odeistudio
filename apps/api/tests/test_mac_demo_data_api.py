@@ -128,6 +128,7 @@ def test_fixture_validator_fails_closed_on_malformed_unhashable_fields():
     invalid[0]["_id"] = {"unexpected": "object"}
     invalid[1]["project_id"] = ["not", "a", "project-id"]
     invalid[1]["status"] = ["not", "a", "status"]
+    invalid.append({"_id": "demo-malformed", "demo_marker": DEMO_MARKER, "kind": ["task"]})
     report = validate_demo_fixtures(invalid)
     assert report["valid"] is False
     assert not report["checks"][0]["passed"]
