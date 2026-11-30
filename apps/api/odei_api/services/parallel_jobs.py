@@ -739,14 +739,14 @@ class MongoParallelJobStore:
                 if await signal_or_revoke_lease(current, terminalize=True):
                     stale_leases_cancelled += 1
 
-            queued_remaining = await self._jobs.find({
+            queued_remaining = await self._jobs.count_documents({
                 "organization_id": organization_id, "project_id": project_id,
                 "status": {"$in": ["queued", "blocked"]},
-            }, session=session).limit(limit + 1).to_list(length=limit + 1)
-            active_remaining = await self._jobs.find({
+            }, session=session)
+            active_remaining = await self._jobs.count_documents({
                 "organization_id": organization_id, "project_id": project_id,
                 "status": "leased",
-            }, session=session).limit(limit + 1).to_list(length=limit + 1)
+            }, session=session)
         return {
             "queued_cancelled": queued_cancelled,
             "active_signalled": active_signalled,
