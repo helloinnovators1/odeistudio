@@ -42,7 +42,7 @@ class NexusParallelExecutionHandler:
         self.task_events = task_events
         self.poll_seconds = poll_seconds
 
-    async def cancel(
+    async def cancel_before_start(
         self, job: ParallelJob, payload: dict[str, Any],
         checkpoint: dict[str, Any] | None = None,
     ) -> None:
