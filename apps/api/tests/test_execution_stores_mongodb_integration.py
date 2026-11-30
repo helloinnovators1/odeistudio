@@ -354,6 +354,9 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
             organization_id="org-integration", project_id="project-integration", limit=10,
         )
         assert snapshot_batch == {"marked": 2, "active_references": 0, "remaining": 0}
+        assert await database["audit_events"].count_documents({
+            "action": "project.deletion.snapshot_mark", "target_id": "project-integration",
+        }) == 1
         assert await snapshots.delete_expired(limit=10) == 2
         assert await database["workspace_snapshots"].count_documents({
             "organization_id": "org-integration", "project_id": "project-integration",
@@ -363,6 +366,9 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
             organization_id="org-integration", project_id="project-integration", limit=10,
         )
         assert artifact_batch == {"marked": 1, "active_references": 0, "remaining": 0}
+        assert await database["audit_events"].count_documents({
+            "action": "project.deletion.execution_artifact_mark", "target_id": "project-integration",
+        }) == 1
         assert await artifacts.delete_expired(retention_days=365, limit=10) == 1
         assert await database["execution_artifacts"].count_documents({
             "organization_id": "org-integration", "project_id": "project-integration",
