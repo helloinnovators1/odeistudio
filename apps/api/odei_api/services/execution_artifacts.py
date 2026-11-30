@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -11,6 +12,8 @@ from gridfs.errors import NoFile
 
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
+
+logger = logging.getLogger(__name__)
 
 
 class ExecutionArtifactStoreError(RuntimeError):
@@ -83,10 +86,38 @@ class MongoExecutionArtifactStore:
                 )
                 await self._metadata.insert_one(document, session=session)
             return self.public_metadata(document)
-        except Exception:
-            await self._stdout.delete(stdout_id)
-            if stderr_id is not None:
-                await self._stderr.delete(stderr_id)
+        except Exception as error:
+            # A transaction can commit on MongoDB while its acknowledgement is
+            # lost to the client. Never delete blobs until the metadata outcome is
+            # known: doing so could turn a committed artifact into a broken record.
+            try:
+                persisted = await self._metadata.find_one({
+                    "organization_id": organization_id, "project_id": project_id,
+                    "task_id": task_id, "run_id": run_id,
+                })
+            except Exception as recovery_error:  # noqa: BLE001 - preserve data on an unknown commit outcome
+                logger.warning(
+                    "Execution artifact commit outcome is unknown (%s); preserving GridFS blobs",
+                    type(recovery_error).__name__,
+                )
+                raise error
+            if (
+                persisted is not None
+                and persisted.get("stdout_blob_id") == stdout_id
+                and persisted.get("stderr_blob_id") == stderr_id
+            ):
+                return self.public_metadata(persisted)
+            try:
+                await self._stdout.delete(stdout_id)
+                if stderr_id is not None:
+                    await self._stderr.delete(stderr_id)
+            except NoFile:
+                pass
+            except Exception as cleanup_error:  # noqa: BLE001 - preserve the original storage failure
+                logger.warning(
+                    "Uncommitted execution artifact blob cleanup failed (%s)",
+                    type(cleanup_error).__name__,
+                )
             raise
 
     async def get_for_tenant(
