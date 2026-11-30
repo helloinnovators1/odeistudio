@@ -24,6 +24,8 @@ class MongoWorkspaceSnapshotStore:
 
     def __init__(self, database: Any):
         self._metadata = database["workspace_snapshots"]
+        self._upload_intents = database["workspace_snapshot_upload_intents"]
+        self._gridfs_files = database["workspace_snapshot_blobs.files"]
         self._projects = database["projects"]
         self._client = database.client
         self._runs = database["execution_runs"]
@@ -38,6 +40,8 @@ class MongoWorkspaceSnapshotStore:
             [("organization_id", 1), ("task_id", 1), ("created_at", -1)]
         )
         await self._metadata.create_index([("expires_at", 1)])
+        await self._upload_intents.create_index([("state", 1), ("updated_at", 1)])
+        await self._gridfs_files.create_index([("metadata.intent_id", 1)], unique=True, sparse=True)
 
     async def put(
         self, *, organization_id: str, project_id: str, task_id: str,
@@ -55,16 +59,6 @@ class MongoWorkspaceSnapshotStore:
             raise ValueError("snapshot SHA-256 must match the archive bytes")
         snapshot_id = uuid4().hex
         now = datetime.now(timezone.utc)
-        blob_id = await self._bucket.upload_from_stream(
-            f"{snapshot_id}.zip", io.BytesIO(archive),
-            metadata={
-                "snapshot_id": snapshot_id,
-                "organization_id": organization_id,
-                "project_id": project_id,
-                "task_id": task_id,
-                "sha256": sha256,
-            },
-        )
         document = {
             "_id": snapshot_id,
             "organization_id": organization_id,
@@ -72,7 +66,7 @@ class MongoWorkspaceSnapshotStore:
             "task_id": task_id,
             "owner_issuer": owner_issuer,
             "owner_subject": owner_subject,
-            "blob_id": blob_id,
+            "blob_id": None,
             "sha256": sha256,
             "file_count": file_count,
             "total_bytes": total_bytes,
@@ -81,17 +75,179 @@ class MongoWorkspaceSnapshotStore:
             "expires_at": now + timedelta(days=retention_days),
             "state": "available",
         }
+        intent = {
+            **document,
+            "state": "pending",
+            "blob_id": None,
+            "updated_at": now,
+        }
+        # Commit a tenant/project-fenced intent before starting the non-transactional
+        # GridFS upload. GridFS files metadata carries the same intent ID, allowing
+        # recovery even if the process dies before upload_from_stream returns.
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            await self._upload_intents.insert_one(intent, session=session)
+
+        blob_id = await self._bucket.upload_from_stream(
+            f"{snapshot_id}.zip", io.BytesIO(archive),
+            metadata={
+                "snapshot_id": snapshot_id,
+                "intent_id": snapshot_id,
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "task_id": task_id,
+                "sha256": sha256,
+            },
+        )
+        document["blob_id"] = blob_id
         try:
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
                     self._projects, organization_id=organization_id,
                     project_id=project_id, session=session,
                 )
+                claimed = await self._upload_intents.update_one(
+                    {"_id": snapshot_id, "state": "pending"},
+                    {"$set": {"state": "committed", "blob_id": blob_id,
+                              "updated_at": datetime.now(timezone.utc)}},
+                    session=session,
+                )
+                if claimed.matched_count != 1:
+                    raise SnapshotStoreError("Snapshot upload intent was claimed for recovery")
                 await self._metadata.insert_one(document, session=session)
         except Exception:
-            await self._bucket.delete(blob_id)
+            # Do not eagerly delete the blob. A process/transaction failure can
+            # occur after GridFS has durably committed; the intent is the recovery
+            # record and the reconciler decides whether to finalize or discard it.
+            recovered = await self._metadata.find_one({"_id": snapshot_id})
+            if recovered is not None and recovered.get("state") == "available":
+                return self.public_metadata(recovered)
             raise
         return self.public_metadata(document)
+
+    async def reconcile_upload_intents(
+        self, *, limit: int = 100, stale_after_seconds: int = 300,
+    ) -> dict[str, int]:
+        """Recover completed GridFS uploads whose metadata transaction was interrupted.
+
+        Only intents with a completed GridFS files record are claimed. An in-flight
+        upload has no files record until GridFS closes it, so this routine never
+        deletes or adopts a partially written upload. Pending intents without a
+        completed files record are retained for a later retry/operational review.
+        """
+        if not 1 <= limit <= 1000:
+            raise ValueError("upload-intent reconciliation batch limit is invalid")
+        if not 60 <= stale_after_seconds <= 86400:
+            raise ValueError("upload-intent stale interval is invalid")
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)
+        cursor = self._upload_intents.find({
+            "state": {"$in": ["pending", "reconciling"]},
+            "updated_at": {"$lte": cutoff},
+        }).limit(limit)
+        intents = await cursor.to_list(length=limit)
+        recovered = discarded = quarantined = 0
+        for intent in intents:
+            intent_id = intent["_id"]
+            file_record = await self._gridfs_files.find_one({"metadata.intent_id": intent_id})
+            if file_record is None:
+                # No completed GridFS file exists. In particular, do not delete
+                # chunks or the intent: an uploader may still be writing them.
+                continue
+            claim = await self._upload_intents.update_one(
+                {"_id": intent_id, "state": intent["state"],
+                 "updated_at": {"$lte": cutoff}},
+                {"$set": {"state": "reconciling", "updated_at": datetime.now(timezone.utc)}},
+            )
+            if claim.matched_count != 1:
+                continue
+            metadata = file_record.get("metadata") or {}
+            if any(metadata.get(key) != intent.get(source) for key, source in (
+                ("snapshot_id", "_id"), ("organization_id", "organization_id"),
+                ("project_id", "project_id"), ("task_id", "task_id"),
+                ("sha256", "sha256"),
+            )) or file_record.get("length") != intent.get("archive_bytes"):
+                await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {"state": "quarantined", "updated_at": datetime.now(timezone.utc)}},
+                )
+                quarantined += 1
+                continue
+            try:
+                stream = await self._bucket.open_download_stream(file_record["_id"])
+                archive = await stream.read()
+            except NoFile:
+                await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {"state": "pending", "updated_at": datetime.now(timezone.utc)}},
+                )
+                continue
+            if (
+                len(archive) != intent["archive_bytes"]
+                or not hmac.compare_digest(hashlib.sha256(archive).hexdigest(), intent["sha256"])
+            ):
+                await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {"state": "quarantined", "updated_at": datetime.now(timezone.utc)}},
+                )
+                quarantined += 1
+                continue
+            project = await self._projects.find_one({
+                "organization_id": intent["organization_id"],
+                "project_id": intent["project_id"],
+            })
+            if project is None or project.get("status") not in {"active", "deleting"}:
+                await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {"state": "quarantined", "updated_at": datetime.now(timezone.utc)}},
+                )
+                quarantined += 1
+                continue
+            if project.get("status") == "deleting":
+                # This archive was never published as a snapshot, so no run can
+                # reference it. A committed project tombstone authorizes cleanup.
+                try:
+                    await self._bucket.delete(file_record["_id"])
+                except NoFile:
+                    pass
+                await self._upload_intents.delete_one({"_id": intent_id, "state": "reconciling"})
+                discarded += 1
+                continue
+            document = {
+                key: intent[key] for key in (
+                    "_id", "organization_id", "project_id", "task_id",
+                    "owner_issuer", "owner_subject", "sha256", "file_count",
+                    "total_bytes", "archive_bytes", "created_at", "expires_at",
+                )
+            }
+            document.update({"blob_id": file_record["_id"], "state": "available"})
+            try:
+                async with self._client.start_session() as session, await session.start_transaction():
+                    await fence_project_write(
+                        self._projects, organization_id=intent["organization_id"],
+                        project_id=intent["project_id"], session=session,
+                    )
+                    await self._metadata.insert_one(document, session=session)
+                    finalized = await self._upload_intents.update_one(
+                        {"_id": intent_id, "state": "reconciling"},
+                        {"$set": {"state": "committed", "blob_id": file_record["_id"],
+                                  "updated_at": datetime.now(timezone.utc)}},
+                        session=session,
+                    )
+                    if finalized.matched_count != 1:
+                        raise SnapshotStoreError("Snapshot upload intent changed during recovery")
+                recovered += 1
+            except Exception:
+                # A concurrent tombstone or transient database failure must not
+                # erase the completed blob. Leave a durable intent for retry.
+                await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {"state": "pending", "updated_at": datetime.now(timezone.utc)}},
+                )
+                raise
+        return {"recovered": recovered, "discarded": discarded, "quarantined": quarantined}
 
     async def get_for_tenant(
         self, *, organization_id: str, project_id: str, snapshot_id: str,
