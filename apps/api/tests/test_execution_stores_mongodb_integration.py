@@ -19,8 +19,8 @@ from odei_api.services.execution_runs import (
     MongoExecutionRunStore,
 )
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
-from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.project_lifecycle import begin_project_deletion
+from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 
 
 def zip_bytes() -> bytes:
