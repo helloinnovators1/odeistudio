@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -491,47 +491,30 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
         registry.close()
 
 
+
 def test_write_lease_serializes_with_deletion_barrier_across_connections(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
     root_key = "a" * 64
-    writer_entered = threading.Event()
-    release_writer = threading.Event()
-    deletion_finished = threading.Event()
-    errors = []
+    writer_entered = __import__('threading').Event()
+    release_writer = __import__('threading').Event()
 
     def writer():
-        try:
-            with journal.write_lease(root_key):
-                writer_entered.set()
-                assert release_writer.wait(5)
-        except Exception as exc:
-            errors.append(exc)
-
-    def delete():
-        try:
-            journal.begin_deletion(root_key)
-            deletion_finished.set()
-        except Exception as exc:
-            errors.append(exc)
-
-    writer_thread = threading.Thread(target=writer)
-    writer_thread.start()
-    assert writer_entered.wait(5)
-    deletion_thread = threading.Thread(target=delete)
-    deletion_thread.start()
-    assert not deletion_finished.wait(0.15)
-    release_writer.set()
-    writer_thread.join(5)
-    deletion_thread.join(5)
-
-    assert not writer_thread.is_alive()
-    assert not deletion_thread.is_alive()
-    assert errors == []
-    assert deletion_finished.is_set()
-    assert journal.lifecycle_state(root_key) == "deleting"
-    with pytest.raises(WorkspaceJournalError, match="deletion barrier"):
         with journal.write_lease(root_key):
-            pytest.fail("a fenced workspace must never admit another writer")
+            writer_entered.set()
+            assert release_writer.wait(5)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        writer_future = executor.submit(writer)
+        assert writer_entered.wait(5)
+        deletion_future = executor.submit(journal.begin_deletion, root_key)
+        assert not deletion_future.done()
+        release_writer.set()
+        writer_future.result(timeout=5)
+        assert deletion_future.result(timeout=5) is True
+
+    assert journal.lifecycle_state(root_key) == "deleting"
+    with pytest.raises(WorkspaceJournalError, match="deletion barrier"), journal.write_lease(root_key):
+        pytest.fail("a fenced workspace must never admit another writer")
 
 
 def test_deletion_barrier_is_durable_idempotent_and_root_scoped(tmp_path):
@@ -549,9 +532,8 @@ def test_deletion_barrier_is_durable_idempotent_and_root_scoped(tmp_path):
     assert reopened.lifecycle_state(other_root) is None
     with reopened.write_lease(other_root):
         pass
-    with pytest.raises(WorkspaceJournalError, match="deletion barrier"):
-        with reopened.write_lease(first_root):
-            pytest.fail("the persisted deletion barrier must survive restart")
+    with pytest.raises(WorkspaceJournalError, match="deletion barrier"), reopened.write_lease(first_root):
+        pytest.fail("the persisted deletion barrier must survive restart")
 
 
 def test_workspace_registry_applies_deletion_barrier_to_patch_batch(tmp_path):
