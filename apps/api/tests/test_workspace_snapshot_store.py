@@ -123,9 +123,17 @@ async def test_expired_snapshot_cleanup_skips_active_runs_and_deletes_inactive_b
          "organization_id": "org", "project_id": "project", "state": "available",
          "expires_at": now - timedelta(seconds=1)},
     ])
-    database["execution_runs"].rows.append({
-        "snapshot_id": "active-snapshot", "status": "running",
-    })
+    database["execution_runs"].rows.extend([
+        {
+            "organization_id": "org", "project_id": "project",
+            "snapshot_id": "active-snapshot", "status": "running",
+        },
+        {
+            # A run in another tenant must not keep this project's snapshot alive.
+            "organization_id": "other-org", "project_id": "other-project",
+            "snapshot_id": "expired-snapshot", "status": "running",
+        },
+    ])
 
     store = MongoWorkspaceSnapshotStore(database)
     deleted = await store.delete_expired(limit=10)
