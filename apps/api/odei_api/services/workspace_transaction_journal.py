@@ -15,9 +15,10 @@ import secrets
 import sqlite3
 import stat
 import time
+from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
