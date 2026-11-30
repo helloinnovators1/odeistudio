@@ -1,6 +1,6 @@
 # Canonical ODEI Studio Module Catalog
 
-**Snapshot date:** 2026-11-29  
+**Snapshot date:** 2026-11-30 (branch-local; unmerged changes are identified in the inventory)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -31,7 +31,7 @@ No “built foundation” label implies production-ready.
 | M10 | Task planning, approval and execution lifecycle | Partial | Plan/approval and task foundations; complete execution loop and failure handling |
 | M11 | Patch proposal creation and review | Partial | Persisted bounded proposals; complete multi-file transactional application |
 | M12 | Companion-approved local patch apply | Partial | Signed challenge-bound single-file apply; journaled multi-file transactions, rollback, crash recovery |
-| M13 | Repository indexing, intelligence and retrieval | Partial | PR #128 path/index hardening and PR #139 marker-safe deletion/lifecycle cleanup merged; complete provenance, safe retrieval and acceptance remain |
+| M13 | Repository indexing, intelligence and retrieval | Partial | PR #128 path/index hardening and PR #139 marker-safe deletion/lifecycle cleanup merged; this branch adds authenticated project-scoped exact search and source citations in the browser. Owner-approved retrieval-quality benchmark and semantic-provider acceptance remain |
 | M14 | Durable execution runs, events and history | Partial | Persisted runs, leases, cancellation/history foundations; failure/race/recovery acceptance |
 | M15 | Isolated OCI execution sandbox | Partial | OCI restrictions and bounded execution; dedicated hardened runtime and hostile-code acceptance |
 | M16 | Execution worker lifecycle and fleet operations | Partial | Worker/lease foundations; deployed fleet, monitoring, scale, crash/recovery drills |
