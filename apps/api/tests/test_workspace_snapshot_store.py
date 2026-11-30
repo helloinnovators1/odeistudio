@@ -122,6 +122,8 @@ class Database:
         self.client = FakeClient()
         self.collections = {
             "workspace_snapshots": Collection(),
+            "workspace_snapshot_upload_intents": Collection(),
+            "workspace_snapshot_blobs.files": Collection(),
             "execution_runs": Collection(),
             "audit_events": Collection(),
             "projects": Collection([
