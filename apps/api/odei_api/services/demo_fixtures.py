@@ -61,7 +61,13 @@ def validate_demo_fixtures(fixtures=DEMO_FIXTURES) -> dict:
     sensitive = {"password", "secret", "token", "credential", "private_key", "api_key", "authorization"}
     identifiers = [item.get("_id") for item in rows]
     kinds = [item.get("kind") for item in rows]
-    project_ids = {item.get("_id") for item in rows if item.get("kind") == "project"}
+    # Persisted fixture documents are untrusted input: malformed BSON values must
+    # produce a failed integrity check, never a TypeError/500 from set membership.
+    valid_identifiers = [value for value in identifiers if isinstance(value, str)]
+    project_ids = {
+        item.get("_id") for item in rows
+        if item.get("kind") == "project" and isinstance(item.get("_id"), str)
+    }
     counts = {kind: kinds.count(kind) for kind in sorted(supported)}
     checks = []
 
@@ -72,27 +78,38 @@ def validate_demo_fixtures(fixtures=DEMO_FIXTURES) -> dict:
         item.get("demo_marker") == DEMO_MARKER and isinstance(item.get("_id"), str)
         and item["_id"].startswith("demo-") for item in rows
     ), "Every record has the reserved marker and a synthetic demo ID.")
-    check("unique_ids", "Unique fixture identifiers", len(identifiers) == len(set(identifiers)),
-          "Fixture IDs are unique within the dataset.")
-    check("module_types", "Supported module types", all(kind in supported for kind in kinds),
-          "Fixture records use project, task, execution, or incident types.")
+    check("unique_ids", "Unique fixture identifiers",
+          len(valid_identifiers) == len(identifiers) and len(valid_identifiers) == len(set(valid_identifiers)),
+          "Every fixture has a string ID and IDs are unique within the dataset.")
+    check("module_types", "Supported module types", all(
+        isinstance(kind, str) and kind in supported for kind in kinds
+    ), "Fixture records use project, task, execution, or incident types.")
     check("required_fields", "Required fields and allowed states", all(
-        required.get(item.get("kind"), set()).issubset(item.keys())
-        and item.get("status") in allowed_status.get(item.get("kind"), set())
+        isinstance(item.get("kind"), str)
+        and required.get(item["kind"], set()).issubset(item.keys())
+        and isinstance(item.get("status"), str)
+        and item["status"] in allowed_status.get(item["kind"], set())
         for item in rows
     ), "Each fixture has its required fields and a supported state.")
     check("relationships", "Project relationships", all(
-        item.get("project_id") in project_ids for item in rows if item.get("kind") in {"task", "execution"}
+        isinstance(item.get("project_id"), str) and item["project_id"] in project_ids
+        for item in rows if item.get("kind") in {"task", "execution"}
     ), "Tasks and executions reference a project fixture.")
     check("field_values", "Priorities, severities and execution duration", all(
-        (item.get("kind") != "task" or item.get("priority") in {"low", "normal", "high"})
-        and (item.get("kind") != "incident" or item.get("severity") in {"info", "low", "warning", "critical"})
-        and (item.get("kind") != "execution" or isinstance(item.get("duration_seconds"), int) and 0 <= item["duration_seconds"] <= 3600)
+        (item.get("kind") != "task" or isinstance(item.get("priority"), str) and item["priority"] in {"low", "normal", "high"})
+        and (item.get("kind") != "incident" or isinstance(item.get("severity"), str) and item["severity"] in {"info", "low", "warning", "critical"})
+        and (item.get("kind") != "execution" or type(item.get("duration_seconds")) is int and 0 <= item["duration_seconds"] <= 3600)
         for item in rows
     ), "Priority, severity and duration fields use bounded values.")
     def has_sensitive_key(value) -> bool:
         if isinstance(value, dict):
-            return any(str(key).lower() in sensitive or has_sensitive_key(item) for key, item in value.items())
+            for key, item in value.items():
+                normalized = "".join(character for character in str(key).lower() if character.isalnum())
+                if normalized in sensitive or normalized.endswith((
+                    "password", "secret", "token", "credential", "privatekey", "apikey", "authorization"
+                )) or has_sensitive_key(item):
+                    return True
+            return False
         if isinstance(value, (list, tuple)):
             return any(has_sensitive_key(item) for item in value)
         return False
