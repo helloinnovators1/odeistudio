@@ -33,7 +33,7 @@ class FakeSession:
     async def __aexit__(self, *_):
         return False
 
-    def start_transaction(self):
+    async def start_transaction(self):
         return FakeTransaction(self.client)
 
 
