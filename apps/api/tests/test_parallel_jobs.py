@@ -706,3 +706,26 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
     assert row["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_claim_loop_cancels_queued_parallel_jobs_after_project_tombstone():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="queued-delete",
+        jobs=[{"job_id": "queued-job"}],
+    )
+    projects.status = "deleting"
+
+    assert await store.claim_next(worker_id="replacement-worker") is None
+    row = next(row for row in jobs.rows.values() if row["job_id"] == "queued-job")
+    assert row["status"] == "cancelled"
+    assert row["cancel_requested"] is True
+    assert row["worker_id"] is None
+    assert any(
+        event.get("event") == "job.cancelled"
+        and event.get("reason") == "project_deletion"
+        for event in events.rows.values()
+    )
