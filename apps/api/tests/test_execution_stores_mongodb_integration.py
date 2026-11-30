@@ -20,6 +20,7 @@ from odei_api.services.execution_runs import (
 )
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
+from odei_api.services.project_lifecycle import begin_project_deletion
 
 
 def zip_bytes() -> bytes:
@@ -369,6 +370,129 @@ async def test_worker_heartbeat_persists_lifecycle_and_ttl_index():
             index.get("expireAfterSeconds") == 30 * 24 * 60 * 60
             for index in indexes.values()
         )
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_project_run_drain_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    organization_id = "org-project-drain"
+    project_id = "project-being-deleted"
+    other_project_id = "unrelated-project"
+    task_running, task_queued, task_other = (uuid4().hex for _ in range(3))
+    run_running, run_queued, run_other = (uuid4().hex for _ in range(3))
+    now = datetime.now(timezone.utc)
+
+    def task_document(task_id: str, target_project: str) -> dict:
+        return {
+            "_id": task_id, "organization_id": organization_id,
+            "project_id": target_project, "owner_id": "owner",
+            "goal": "test deletion drain", "status": "executing",
+            "plan": "approved", "version": 1,
+            "created_at": now, "updated_at": now,
+        }
+
+    def run_document(run_id: str, task_id: str, target_project: str) -> ExecutionRun:
+        return ExecutionRun(
+            id=run_id, organization_id=organization_id, project_id=target_project,
+            task_id=task_id, requester_issuer="https://identity.example.test/",
+            requester_subject="owner", profile_id="python-tests",
+            snapshot_sha256="a" * 64, arguments=(),
+        )
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_many([
+            {"organization_id": organization_id, "project_id": project_id, "status": "active"},
+            {"organization_id": organization_id, "project_id": other_project_id, "status": "active"},
+        ])
+        await database["tasks"].insert_many([
+            task_document(task_running, project_id),
+            task_document(task_queued, project_id),
+            task_document(task_other, other_project_id),
+        ])
+        await database["task_events"].create_index(
+            [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True
+        )
+        await audit.initialize()
+        await runs.initialize()
+        await runs.create(run_document(run_running, task_running, project_id))
+        await runs.create(run_document(run_queued, task_queued, project_id))
+        await runs.create(run_document(run_other, task_other, other_project_id))
+
+        claimed = await runs.claim_next(worker_id="drain-worker", lease_seconds=60)
+        assert claimed is not None and claimed.id == run_running and claimed.lease_token
+        await runs.mark_running(
+            organization_id=organization_id, run_id=run_running,
+            worker_id="drain-worker", lease_token=claimed.lease_token,
+        )
+        async with client.start_session() as session, await session.start_transaction():
+            await begin_project_deletion(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+
+        drained = await runs.cancel_project_for_deletion(
+            organization_id=organization_id, project_id=project_id,
+            tasks=database["tasks"], task_events=database["task_events"], limit=10,
+        )
+        assert drained == {
+            "queued_cancelled": 1, "active_signalled": 1,
+            "active_remaining": 1, "queued_remaining": 0,
+        }
+        queued = await database["execution_runs"].find_one({"_id": run_queued})
+        active = await database["execution_runs"].find_one({"_id": run_running})
+        untouched = await database["execution_runs"].find_one({"_id": run_other})
+        assert queued["status"] == "cancelled" and queued["cancel_requested"] is True
+        assert queued["lease_token"] is None
+        assert active["status"] == "running" and active["cancel_requested"] is True
+        assert active["lease_token"] == claimed.lease_token
+        assert untouched["status"] == "queued" and untouched["cancel_requested"] is False
+        assert (await database["tasks"].find_one({"_id": task_queued}))["status"] == "cancelled"
+        assert (await database["tasks"].find_one({"_id": task_running}))["status"] == "executing"
+        assert await database["audit_events"].count_documents({
+            "action": "project.deletion.execution_drain", "target_type": "nexus_execution_run",
+        }) == 2
+
+        # Repeated drain passes are idempotent and do not revoke an active lease.
+        repeated = await runs.cancel_project_for_deletion(
+            organization_id=organization_id, project_id=project_id,
+            tasks=database["tasks"], task_events=database["task_events"], limit=10,
+        )
+        assert repeated == {
+            "queued_cancelled": 0, "active_signalled": 0,
+            "active_remaining": 1, "queued_remaining": 0,
+        }
+
+        # The already-running worker may finish its cancellation while the
+        # project remains tombstoned; final task/run state commits atomically.
+        finished = await runs.finish(
+            organization_id=organization_id, run_id=run_running,
+            worker_id="drain-worker", lease_token=claimed.lease_token,
+            outcome=ExecutionRunStatus.CANCELLED,
+            tasks=database["tasks"], task_events=database["task_events"],
+        )
+        assert finished.status is ExecutionRunStatus.CANCELLED
+        assert (await database["tasks"].find_one({"_id": task_running}))["status"] == "cancelled"
+        final = await runs.cancel_project_for_deletion(
+            organization_id=organization_id, project_id=project_id,
+            tasks=database["tasks"], task_events=database["task_events"], limit=10,
+        )
+        assert final["active_remaining"] == 0
+        assert final["queued_remaining"] == 0
     finally:
         await client.drop_database(database_name)
         await client.close()
