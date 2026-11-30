@@ -690,18 +690,21 @@ class MongoParallelJobStore:
                 }, session=session)
                 queued_cancelled += 1
 
-            leased_rows = await self._jobs.find({
+            live_rows = await self._jobs.find({
                 "organization_id": organization_id, "project_id": project_id,
-                "status": "leased",
+                "status": "leased", "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True},
             }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
-            for current in leased_rows:
-                lease_expiry = current.get("lease_expires_at")
-                if isinstance(lease_expiry, datetime) and lease_expiry.tzinfo is None:
-                    lease_expiry = lease_expiry.replace(tzinfo=timezone.utc)
-                live_lease = isinstance(lease_expiry, datetime) and lease_expiry > now
-                if live_lease and current.get("cancel_requested"):
-                    continue
-                terminalize = not live_lease
+            stale_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased", "lease_expires_at": {"$lte": now},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            missing_lease_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased", "lease_expires_at": {"$exists": False},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+
+            async def signal_or_revoke_lease(current: dict[str, Any], *, terminalize: bool) -> bool:
                 updated = await self._jobs.find_one_and_update(
                     {"_id": current["_id"], "version": current["version"],
                      "status": "leased"},
@@ -717,17 +720,24 @@ class MongoParallelJobStore:
                     return_document=ReturnDocument.AFTER, session=session,
                 )
                 if updated is None:
-                    continue
+                    return False
                 await self._events.insert_one({
                     "organization_id": organization_id, "job_id": current["job_id"],
                     "version": updated["version"],
                     "event": "job.cancelled" if terminalize else "job.cancel_requested",
                     "reason": "project_deletion", "occurred_at": now,
                 }, session=session)
-                if terminalize:
-                    stale_leases_cancelled += 1
-                else:
+                return True
+
+            for current in live_rows:
+                if await signal_or_revoke_lease(current, terminalize=False):
                     active_signalled += 1
+            stale_ids = {row["_id"] for row in stale_rows}
+            for current in (*stale_rows, *(
+                row for row in missing_lease_rows if row["_id"] not in stale_ids
+            )):
+                if await signal_or_revoke_lease(current, terminalize=True):
+                    stale_leases_cancelled += 1
 
             queued_remaining = await self._jobs.find({
                 "organization_id": organization_id, "project_id": project_id,
