@@ -7,6 +7,18 @@ import pytest
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 
 
+class Cursor:
+    def __init__(self, rows):
+        self.rows = list(rows)
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
 class FakeSession:
     async def __aenter__(self):
         return self
@@ -31,33 +43,40 @@ class FakeAuditStore:
 
 class Collection:
     def __init__(self, rows=None):
-        self.rows = list(rows or [])
+        self.rows = [dict(row) for row in (rows or [])]
+        for index, row in enumerate(self.rows):
+            row.setdefault("_id", f"row-{index}")
         self.queries = []
 
+    @staticmethod
+    def _matches(row, query):
+        for key, value in query.items():
+            if isinstance(value, dict) and "$in" in value:
+                if row.get(key) not in value["$in"]:
+                    return False
+            elif row.get(key) != value:
+                return False
+        return True
+
     async def find_one(self, query, **_kwargs):
-        for row in self.rows:
-            matched = True
-            for key, value in query.items():
-                if isinstance(value, dict) and "$in" in value:
-                    matched = row.get(key) in value["$in"]
-                else:
-                    matched = row.get(key) == value
-                if not matched:
-                    break
-            if matched:
-                return row
-        return None
+        return next((row for row in self.rows if self._matches(row, query)), None)
+
+    def find(self, query, **_kwargs):
+        return Cursor([row for row in self.rows if self._matches(row, query)])
+
+    async def count_documents(self, query, **_kwargs):
+        return sum(1 for row in self.rows if self._matches(row, query))
 
     async def delete_one(self, query, **_kwargs):
         self.queries.append(query)
         before = len(self.rows)
-        self.rows = [row for row in self.rows if not all(row.get(k) == v for k, v in query.items())]
+        self.rows = [row for row in self.rows if not self._matches(row, query)]
         return SimpleNamespace(deleted_count=before-len(self.rows))
 
     async def delete_many(self, query, **_kwargs):
         self.queries.append(query)
         before = len(self.rows)
-        self.rows = [row for row in self.rows if not all(row.get(k) == v for k, v in query.items())]
+        self.rows = [row for row in self.rows if not self._matches(row, query)]
         return SimpleNamespace(deleted_count=before-len(self.rows))
 
 
@@ -80,6 +99,8 @@ class Database:
             {"organization_id": "org-a", "project_id": "project-a", "status": "active"},
         ])
         self.collections["execution_runs"] = Collection()
+        self.collections["nexus_parallel_jobs"] = Collection()
+        self.collections["nexus_repository_merge_approvals"] = Collection()
         async def update_one(query, update, **_kwargs):
             return SimpleNamespace(matched_count=1)
         self.collections["projects"].update_one = update_one
@@ -142,18 +163,41 @@ async def test_delete_project_index_for_deletion_requires_tombstone_and_executio
         organization_id="org-a", project_id="project-a", audit_store=audit,
     )
     assert blocked["active_runs_remaining"] == 1
-    assert sum(blocked.values()) == 1
+    assert blocked["files_remaining"] == 2
     assert database.collections["repository_index_state"].rows
 
     database.collections["execution_runs"].rows.clear()
-    deleted = await store.delete_project_index_for_deletion(
+    database.collections["nexus_parallel_jobs"].rows.append({
+        "organization_id": "org-a", "project_id": "project-a", "status": "leased",
+    })
+    blocked_jobs = await store.delete_project_index_for_deletion(
         organization_id="org-a", project_id="project-a", audit_store=audit,
     )
-    assert deleted == {
-        "state": 2, "files": 2, "symbols": 2, "references": 2,
-        "imports": 2, "chunks": 2, "active_runs_remaining": 0,
-    }
-    assert len(audit.events) == 1
+    assert blocked_jobs["active_jobs_remaining"] == 1
+    assert blocked_jobs["files_remaining"] == 2
+    database.collections["nexus_parallel_jobs"].rows.clear()
+    database.collections["nexus_repository_merge_approvals"].rows.append({
+        "organization_id": "org-a", "project_id": "project-a", "status": "consuming",
+    })
+    blocked_merge = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit,
+    )
+    assert blocked_merge["active_merges_remaining"] == 1
+    assert blocked_merge["files_remaining"] == 2
+    database.collections["nexus_repository_merge_approvals"].rows.clear()
+
+    first_batch = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit, limit=1,
+    )
+    assert first_batch["files"] == 1
+    assert first_batch["files_remaining"] == 1
+    second_batch = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit, limit=1,
+    )
+    assert second_batch["files"] == 1
+    assert second_batch["files_remaining"] == 0
+    assert second_batch["active_runs_remaining"] == 0
+    assert len(audit.events) == 2
     assert audit.events[0]["action"] == "project.deletion.repository_index_purge"
     for name, collection in database.collections.items():
         if name in {"projects", "execution_runs"}:
