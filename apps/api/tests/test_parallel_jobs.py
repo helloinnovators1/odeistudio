@@ -70,20 +70,25 @@ class Collection:
             self.rows[row["_id"]] = dict(row)
     async def delete_one(self, query, **_kwargs):
         self.rows.pop(query["_id"], None)
-    def find(self, query):
+    def find(self, query, **_kwargs):
         rows = list(self.rows.values())
         for key, value in query.items():
             if isinstance(value, dict) and "$lte" in value:
-                rows = [r for r in rows if r.get(key) and r[key] <= value["$lte"]]
+                rows = [r for r in rows if r.get(key) is not None and r[key] <= value["$lte"]]
             elif isinstance(value, dict) and "$in" in value:
                 rows = [r for r in rows if r.get(key) in value["$in"]]
             elif isinstance(value, dict) and "$gt" in value:
-                rows = [r for r in rows if r.get(key) and r[key] > value["$gt"]]
+                rows = [r for r in rows if r.get(key) is not None and r[key] > value["$gt"]]
             elif isinstance(value, dict) and "$ne" in value:
                 rows = [r for r in rows if r.get(key) != value["$ne"]]
+            elif isinstance(value, dict) and "$exists" in value:
+                rows = [r for r in rows if (key in r) is value["$exists"]]
             elif value is not None and not isinstance(value, dict):
                 rows = [r for r in rows if (value in r.get(key, []) if isinstance(r.get(key), list) else r.get(key) == value)]
         return Cursor(rows)
+
+    async def count_documents(self, query, **kwargs):
+        return len(await self.find(query, **kwargs).to_list(100_000))
     async def find_one(self, query, **_kwargs):
         rows = await self.find(query).to_list(100)
         return rows[0] if rows else None
