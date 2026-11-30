@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
 
 
 logger = logging.getLogger(__name__)
 
 
 async def run_snapshot_retention(
-    snapshot_store: Any, *, interval_seconds: float = 300.0, batch_size: int = 100,
+    snapshot_store, *, interval_seconds: float = 300.0, batch_size: int = 100,
 ) -> None:
     """Repeatedly delete expired snapshots without interrupting API availability.
 
@@ -33,7 +32,7 @@ async def run_snapshot_retention(
                 logger.info("Expired workspace snapshot retention removed %d snapshot(s)", deleted)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - keep the long-lived supervisor alive
             # The retention task is a long-lived supervisor. A lifecycle conflict,
             # transient database error, or unexpected batch fault must not silently
             # terminate reconciliation for the lifetime of the API process.
