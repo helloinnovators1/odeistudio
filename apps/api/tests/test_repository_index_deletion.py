@@ -40,7 +40,7 @@ class Collection:
 
 
 class Database:
-    def __init__(self):
+    def __init__(self, *, project_status="active"):
         self.client = FakeClient()
         self.collections = {}
         for name in (
@@ -54,11 +54,23 @@ class Database:
                 {"organization_id": "org-b", "project_id": "project-a", "revision_id": "other-tenant"},
                 {"organization_id": "org-a", "project_id": "project-b", "revision_id": "other-project"},
             ])
+        self.project_fence_query = None
         self.collections["projects"] = Collection([
-            {"organization_id": "org-a", "project_id": "project-a", "status": "active"},
+            {"organization_id": "org-a", "project_id": "project-a", "status": project_status},
         ])
         async def update_one(query, update, **_kwargs):
-            return SimpleNamespace(matched_count=1)
+            self.project_fence_query = query
+            project = self.collections["projects"].rows[0]
+            expected = query.get("status")
+            status_matches = (
+                project.get("status") in expected.get("$in", [])
+                if isinstance(expected, dict) else project.get("status") == expected
+            )
+            return SimpleNamespace(matched_count=int(
+                project.get("organization_id") == query.get("organization_id")
+                and project.get("project_id") == query.get("project_id")
+                and status_matches
+            ))
         self.collections["projects"].update_one = update_one
 
     def __getitem__(self, name):
@@ -103,3 +115,17 @@ async def test_delete_project_index_rejects_empty_scope():
     store = MongoRepositoryIndexStore(Database())
     with pytest.raises(ValueError):
         await store.delete_project_index(organization_id="", project_id="project-a")
+
+
+@pytest.mark.asyncio
+async def test_delete_project_index_is_permitted_after_project_tombstone():
+    database = Database(project_status="deleting")
+    store = MongoRepositoryIndexStore(database)
+
+    deleted = await store.delete_project_index(
+        organization_id="org-a", project_id="project-a",
+    )
+
+    assert deleted["state"] == 2
+    assert deleted["files"] == 2
+    assert database.project_fence_query["status"] == {"$in": ["active", "deleting"]}
