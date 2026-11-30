@@ -649,13 +649,13 @@ class MongoExecutionRunStore:
         self, *, organization_id: str, project_id: str,
         tasks: Any, task_events: Any, limit: int = 100,
     ) -> dict[str, int]:
-        """Cancel queued runs and signal already-leased workers during project drain.
+        """Cancel queued runs, signal live leases and close expired leases during deletion.
 
         This is an internal deletion-coordinator operation, not a user cancellation
         endpoint. It only runs after the project tombstone has committed. Queued
-        runs are made terminal in this transaction; leased/running/collecting runs
-        retain their lease and receive a cancellation signal so their current
-        workers can stop safely and persist terminal events before cleanup proceeds.
+        runs and runs whose worker lease has expired are made terminal in this
+        transaction. Live workers retain their lease and receive a cancellation
+        signal so they can stop safely and persist terminal events before cleanup.
         """
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
             raise ValueError("project execution drain limit is invalid")
@@ -667,6 +667,7 @@ class MongoExecutionRunStore:
         now = datetime.now(timezone.utc)
         queued_cancelled = 0
         active_signalled = 0
+        stale_leases_cancelled = 0
         async with self._client.start_session() as session, await session.start_transaction():
             project = await self._projects.find_one(
                 {"organization_id": organization_id, "project_id": project_id},
@@ -688,7 +689,6 @@ class MongoExecutionRunStore:
                         ExecutionRunStatus.RUNNING.value,
                         ExecutionRunStatus.COLLECTING.value,
                     ]},
-                    "cancel_requested": {"$ne": True},
                 },
                 session=session,
             ).sort("created_at", 1).limit(limit)
@@ -696,30 +696,45 @@ class MongoExecutionRunStore:
             for current in rows:
                 previous_status = ExecutionRunStatus(current["status"])
                 queued = previous_status is ExecutionRunStatus.QUEUED
-                next_status = ExecutionRunStatus.CANCELLED if queued else previous_status
+                lease_expiry = current.get("lease_expires_at")
+                live_lease = (
+                    not queued and isinstance(lease_expiry, datetime)
+                    and lease_expiry > now
+                )
+                already_signalled = bool(current.get("cancel_requested"))
+                if live_lease and already_signalled:
+                    continue
+
+                # A missing/expired lease cannot be resumed after tombstoning.
+                # Revoke it and make the run terminal; only a live exact lease
+                # remains eligible to finish its own cancellation.
+                terminalize = queued or not live_lease
+                next_status = (
+                    ExecutionRunStatus.CANCELLED if terminalize else previous_status
+                )
+                update_filter = {
+                    "_id": current["_id"],
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "version": current["version"],
+                    "status": previous_status.value,
+                }
                 updated = await self._runs.find_one_and_update(
-                    {
-                        "_id": current["_id"],
-                        "organization_id": organization_id,
-                        "project_id": project_id,
-                        "version": current["version"],
-                        "status": previous_status.value,
-                        "cancel_requested": {"$ne": True},
-                    },
+                    update_filter,
                     {
                         "$set": {
                             "status": next_status.value,
                             "cancel_requested": True,
-                            "cancel_requested_at": now,
+                            "cancel_requested_at": current.get("cancel_requested_at") or now,
                             "updated_at": now,
                             **({
                                 "worker_id": None,
                                 "lease_token": None,
                                 "lease_expires_at": None,
-                            } if queued else {}),
+                            } if terminalize else {}),
                         },
                         "$inc": {"version": 1},
-                        **({"$unset": {"active_task_id": ""}} if queued else {}),
+                        **({"$unset": {"active_task_id": ""}} if terminalize else {}),
                     },
                     return_document=ReturnDocument.AFTER,
                     session=session,
@@ -736,6 +751,7 @@ class MongoExecutionRunStore:
                         from_status=previous_status.value,
                         to_status=next_status.value,
                         reason="project_deletion",
+                        lease_expired=not queued and not live_lease,
                     ),
                     session=session,
                 )
@@ -752,9 +768,10 @@ class MongoExecutionRunStore:
                         "project_id": project_id,
                         "from_status": previous_status.value,
                         "to_status": next_status.value,
+                        "lease_expired": not queued and not live_lease,
                     },
                 }, session)
-                if queued:
+                if terminalize:
                     task = await tasks.find_one(
                         {
                             "_id": run.task_id,
@@ -780,7 +797,7 @@ class MongoExecutionRunStore:
                         )
                         if task_updated is None:
                             raise ExecutionRunConflict(
-                                "task changed while queued execution was cancelled for project deletion"
+                                "task changed while queued or expired execution was cancelled for project deletion"
                             )
                         await task_events.insert_one({
                             "event_id": str(uuid4()),
@@ -794,7 +811,10 @@ class MongoExecutionRunStore:
                             "version": task_updated["version"],
                             "occurred_at": now,
                         }, session=session)
-                    queued_cancelled += 1
+                    if queued:
+                        queued_cancelled += 1
+                    else:
+                        stale_leases_cancelled += 1
                 else:
                     active_signalled += 1
 
@@ -807,6 +827,7 @@ class MongoExecutionRunStore:
                         ExecutionRunStatus.RUNNING.value,
                         ExecutionRunStatus.COLLECTING.value,
                     ]},
+                    "lease_expires_at": {"$gt": now},
                 },
                 session=session,
             )
@@ -821,6 +842,7 @@ class MongoExecutionRunStore:
         return {
             "queued_cancelled": queued_cancelled,
             "active_signalled": active_signalled,
+            "stale_leases_cancelled": stale_leases_cancelled,
             "active_remaining": active_remaining,
             "queued_remaining": queued_remaining,
         }
