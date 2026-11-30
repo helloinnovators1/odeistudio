@@ -391,8 +391,8 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
     organization_id = "org-project-drain"
     project_id = "project-being-deleted"
     other_project_id = "unrelated-project"
-    task_running, task_queued, task_other = (uuid4().hex for _ in range(3))
-    run_running, run_queued, run_other = (uuid4().hex for _ in range(3))
+    task_running, task_queued, task_stale, task_other = (uuid4().hex for _ in range(4))
+    run_running, run_queued, run_stale, run_other = (uuid4().hex for _ in range(4))
     now = datetime.now(timezone.utc)
 
     def task_document(task_id: str, target_project: str) -> dict:
@@ -422,6 +422,7 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
         await database["tasks"].insert_many([
             task_document(task_running, project_id),
             task_document(task_queued, project_id),
+            task_document(task_stale, project_id),
             task_document(task_other, other_project_id),
         ])
         await database["task_events"].create_index(
@@ -431,7 +432,16 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
         await runs.initialize()
         await runs.create(run_document(run_running, task_running, project_id))
         await runs.create(run_document(run_queued, task_queued, project_id))
+        await runs.create(run_document(run_stale, task_stale, project_id))
         await runs.create(run_document(run_other, task_other, other_project_id))
+        await database["execution_runs"].update_one(
+            {"_id": run_stale},
+            {"$set": {
+                "status": "running", "worker_id": "expired-worker",
+                "lease_token": "e" * 32,
+                "lease_expires_at": now - timedelta(seconds=1),
+            }, "$inc": {"version": 1}},
+        )
 
         claimed = await runs.claim_next(worker_id="drain-worker", lease_seconds=60)
         assert claimed is not None and claimed.id == run_running and claimed.lease_token
@@ -450,22 +460,25 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
             tasks=database["tasks"], task_events=database["task_events"], limit=10,
         )
         assert drained == {
-            "queued_cancelled": 1, "active_signalled": 1,
+            "queued_cancelled": 1, "active_signalled": 1, "stale_leases_cancelled": 1,
             "active_remaining": 1, "queued_remaining": 0,
         }
         queued = await database["execution_runs"].find_one({"_id": run_queued})
         active = await database["execution_runs"].find_one({"_id": run_running})
+        stale = await database["execution_runs"].find_one({"_id": run_stale})
         untouched = await database["execution_runs"].find_one({"_id": run_other})
         assert queued["status"] == "cancelled" and queued["cancel_requested"] is True
         assert queued["lease_token"] is None
         assert active["status"] == "running" and active["cancel_requested"] is True
         assert active["lease_token"] == claimed.lease_token
+        assert stale["status"] == "cancelled" and stale["lease_token"] is None
         assert untouched["status"] == "queued" and untouched["cancel_requested"] is False
         assert (await database["tasks"].find_one({"_id": task_queued}))["status"] == "cancelled"
+        assert (await database["tasks"].find_one({"_id": task_stale}))["status"] == "cancelled"
         assert (await database["tasks"].find_one({"_id": task_running}))["status"] == "executing"
         assert await database["audit_events"].count_documents({
             "action": "project.deletion.execution_drain", "target_type": "nexus_execution_run",
-        }) == 2
+        }) == 3
 
         # Repeated drain passes are idempotent and do not revoke an active lease.
         repeated = await runs.cancel_project_for_deletion(
@@ -473,7 +486,7 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
             tasks=database["tasks"], task_events=database["task_events"], limit=10,
         )
         assert repeated == {
-            "queued_cancelled": 0, "active_signalled": 0,
+            "queued_cancelled": 0, "active_signalled": 0, "stale_leases_cancelled": 0,
             "active_remaining": 1, "queued_remaining": 0,
         }
 
@@ -493,6 +506,7 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
         )
         assert final["active_remaining"] == 0
         assert final["queued_remaining"] == 0
+        assert final["stale_leases_cancelled"] == 0
     finally:
         await client.drop_database(database_name)
         await client.close()
