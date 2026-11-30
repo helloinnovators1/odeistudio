@@ -48,19 +48,32 @@ class Collection:
                 if not any(Collection._matches(row, clause) for clause in value):
                     return False
             elif isinstance(value, dict) and "$in" in value:
-                if row.get(key) not in value["$in"]:
+                actual = row.get(key)
+                for part in key.split("."):
+                    actual = actual.get(part) if isinstance(actual, dict) else None
+                if actual not in value["$in"]:
                     return False
             elif isinstance(value, dict) and "$lte" in value:
-                if row.get(key) is None or row[key] > value["$lte"]:
+                actual = row.get(key)
+                for part in key.split("."):
+                    actual = actual.get(part) if isinstance(actual, dict) else None
+                if actual is None or actual > value["$lte"]:
                     return False
             elif isinstance(value, dict) and "$gt" in value:
-                if row.get(key) is None or row[key] <= value["$gt"]:
+                actual = row.get(key)
+                for part in key.split("."):
+                    actual = actual.get(part) if isinstance(actual, dict) else None
+                if actual is None or actual <= value["$gt"]:
                     return False
             elif isinstance(value, dict) and "$in" in value:
                 if row.get(key) not in value["$in"]:
                     return False
-            elif row.get(key) != value:
-                return False
+            else:
+                actual = row.get(key)
+                for part in key.split("."):
+                    actual = actual.get(part) if isinstance(actual, dict) else None
+                if actual != value:
+                    return False
         return True
 
     def find(self, query):
@@ -78,6 +91,10 @@ class Collection:
             row[key] = row.get(key, 0) + amount
         return SimpleNamespace(matched_count=1, modified_count=1)
 
+    async def insert_one(self, document, **_kwargs):
+        self.rows.append(dict(document))
+        return SimpleNamespace(inserted_id=document.get("_id"))
+
     async def delete_one(self, query, **_kwargs):
         before = len(self.rows)
         self.rows = [row for row in self.rows if not self._matches(row, query)]
@@ -93,15 +110,23 @@ class DownloadStream:
 
 
 class Bucket:
-    def __init__(self):
+    def __init__(self, database=None):
+        self.database = database
         self.deleted = []
         self.fail_next = False
         self.archives = {}
         self.uploaded = []
 
     async def upload_from_stream(self, filename, stream, metadata):
-        self.uploaded.append((filename, stream.read(), metadata))
-        return f"blob-{len(self.uploaded)}"
+        archive = stream.read()
+        self.uploaded.append((filename, archive, metadata))
+        blob_id = f"blob-{len(self.uploaded)}"
+        self.archives[blob_id] = archive
+        if self.database is not None:
+            self.database["workspace_snapshot_blobs.files"].rows.append({
+                "_id": blob_id, "length": len(archive), "metadata": dict(metadata),
+            })
+        return blob_id
 
     async def open_download_stream(self, blob_id):
         if blob_id not in self.archives:
@@ -241,6 +266,72 @@ async def test_expired_snapshot_cleanup_resumes_after_gridfs_delete_failure(monk
     assert await store.delete_expired(limit=10) == 1
     assert database["workspace_snapshots"].rows == []
     assert bucket.deleted == ["blob-fault"]
+
+
+
+@pytest.mark.asyncio
+async def test_put_persists_intent_before_upload_and_commits_metadata(monkeypatch):
+    database = Database()
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    archive = b"snapshot intent archive"
+    store = MongoWorkspaceSnapshotStore(database)
+
+    result = await store.put(
+        organization_id="org", project_id="project", task_id="task",
+        owner_issuer="https://identity.example.test/", owner_subject="owner",
+        archive=archive, sha256=hashlib.sha256(archive).hexdigest(),
+        file_count=1, total_bytes=len(archive),
+    )
+
+    intent = database["workspace_snapshot_upload_intents"].rows[0]
+    assert intent["state"] == "committed"
+    assert intent["blob_id"] == result["snapshot_id"] or intent["blob_id"] == "blob-1"
+    assert database["workspace_snapshots"].rows[0]["blob_id"] == "blob-1"
+    assert bucket.uploaded[0][2]["intent_id"] == result["snapshot_id"]
+
+
+@pytest.mark.asyncio
+async def test_upload_intent_reconciles_completed_blob_after_interrupted_commit(monkeypatch):
+    database = Database()
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    archive = b"snapshot recovered after crash"
+    store = MongoWorkspaceSnapshotStore(database)
+    original_start_session = database.client.start_session
+    calls = 0
+
+    def fail_second_session():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("injected crash before metadata transaction")
+        return original_start_session()
+
+    database.client.start_session = fail_second_session
+    with pytest.raises(OSError, match="injected crash"):
+        await store.put(
+            organization_id="org", project_id="project", task_id="task",
+            owner_issuer="https://identity.example.test/", owner_subject="owner",
+            archive=archive, sha256=hashlib.sha256(archive).hexdigest(),
+            file_count=1, total_bytes=len(archive),
+        )
+    database.client.start_session = original_start_session
+    intent = database["workspace_snapshot_upload_intents"].rows[0]
+    intent["updated_at"] = datetime.now(timezone.utc) - timedelta(hours=1)
+
+    result = await store.reconcile_upload_intents(limit=10)
+
+    assert result == {"recovered": 1, "discarded": 0, "quarantined": 0}
+    assert database["workspace_snapshots"].rows[0]["_id"] == intent["_id"]
+    assert database["workspace_snapshots"].rows[0]["blob_id"] == "blob-1"
+    assert intent["state"] == "committed"
 
 
 @pytest.mark.asyncio
