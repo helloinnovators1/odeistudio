@@ -15,9 +15,9 @@ import secrets
 import sqlite3
 import stat
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
@@ -33,6 +33,13 @@ CREATE TABLE IF NOT EXISTS patch_transactions (
 );
 CREATE INDEX IF NOT EXISTS patch_transactions_root_state
     ON patch_transactions(root_key, state, created_at);
+"""
+_LEASE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS workspace_lifecycle (
+    root_key TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK (state IN ('active', 'deleting')),
+    updated_at REAL NOT NULL
+);
 """
 
 
@@ -83,6 +90,13 @@ class DurableWorkspaceJournal:
             os.chmod(parent, 0o700)
         if self.path.is_symlink():
             raise WorkspaceJournalError("Journal database must not be a symbolic link")
+        if self.lease_path.is_symlink():
+            raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
+
+    @property
+    def lease_path(self) -> Path:
+        """Separate SQLite file so a filesystem lease never blocks journal writes."""
+        return self.path.with_name("workspace-lease.sqlite3")
 
     def _connect(self) -> sqlite3.Connection:
         if self.path.is_symlink():
@@ -96,13 +110,104 @@ class DurableWorkspaceJournal:
             os.chmod(self.path, 0o600)
         return connection
 
+    def _lease_connect(self) -> sqlite3.Connection:
+        if self.lease_path.is_symlink():
+            raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
+        connection = sqlite3.connect(self.lease_path, timeout=30, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 30000")
+        connection.execute("PRAGMA synchronous = FULL")
+        if os.name != "nt":
+            os.chmod(self.lease_path, 0o600)
+        return connection
+
     def _initialize(self) -> None:
         try:
             with closing(self._connect()) as connection:
                 connection.execute("PRAGMA journal_mode = WAL")
                 connection.executescript(_SCHEMA)
+            with closing(self._lease_connect()) as connection:
+                connection.execute("PRAGMA journal_mode = WAL")
+                connection.executescript(_LEASE_SCHEMA)
         except (OSError, sqlite3.Error) as exc:
             raise WorkspaceJournalError("Could not initialize the durable workspace journal") from exc
+
+    @contextmanager
+    def write_lease(self, root_key: str) -> Iterator[None]:
+        """Hold a cross-process, crash-released write lease for one selected root.
+
+        The lease database is separate from the before-image journal so filesystem
+        writes can append journal records while this transaction remains held.
+        BEGIN IMMEDIATE serializes lease acquisition against the deletion barrier.
+        """
+        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+            raise ValueError("Workspace root key is invalid")
+        connection = self._lease_connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
+            ).fetchone()
+            if row is None:
+                connection.execute(
+                    "INSERT INTO workspace_lifecycle(root_key, state, updated_at) "
+                    "VALUES (?, 'active', ?)", (root_key, time.time()),
+                )
+            elif row["state"] != "active":
+                raise WorkspaceJournalError("Workspace writes are fenced by the deletion barrier")
+            yield
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def begin_deletion(self, root_key: str) -> bool:
+        """Fence new writers after all existing cross-process leases drain.
+
+        This internal primitive must only be called after the owner-authorized
+        server-side project tombstone has committed. The SQLite write lock waits
+        for an in-flight lease; every later lease acquisition then fails closed.
+        """
+        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+            raise ValueError("Workspace root key is invalid")
+        connection = self._lease_connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
+            ).fetchone()
+            if row is not None and row["state"] == "deleting":
+                connection.commit()
+                return False
+            connection.execute(
+                "INSERT INTO workspace_lifecycle(root_key, state, updated_at) VALUES (?, 'deleting', ?) "
+                "ON CONFLICT(root_key) DO UPDATE SET state='deleting', updated_at=excluded.updated_at",
+                (root_key, time.time()),
+            )
+            connection.commit()
+            return True
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def lifecycle_state(self, root_key: str) -> str | None:
+        """Return lifecycle state for an exact workspace identity."""
+        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+            raise ValueError("Workspace root key is invalid")
+        try:
+            with closing(self._lease_connect()) as connection:
+                row = connection.execute(
+                    "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise WorkspaceJournalError("Could not read workspace lifecycle state") from exc
+        return row["state"] if row else None
 
     @staticmethod
     def _validate_payload(files: list[dict[str, Any]], before_images: list[str | None]) -> str:
