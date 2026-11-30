@@ -515,7 +515,19 @@ class MongoParallelJobStore:
                 "version": expected_version,
             }, session=session)
             if current is None:
-                raise ParallelJobConflict("job lease expired or job state changed")
+                # A cancellation signal increments the durable job version so
+                # it has its own event. Permit the still-owning worker to finish
+                # exactly that one-version-ahead cancellation, but never to
+                # checkpoint, heartbeat or complete the cancelled job.
+                current = await self._jobs.find_one({
+                    "organization_id": organization_id, "job_id": job_id,
+                    "worker_id": worker_id, "lease_token": lease_token,
+                    "lease_expires_at": {"$gt": now}, "status": "leased",
+                    "version": expected_version + 1, "cancel_requested": True,
+                }, session=session)
+                if current is None:
+                    raise ParallelJobConflict("job lease expired or job state changed")
+                expected_version = current["version"]
             project = await self._projects.find_one(
                 {"organization_id": organization_id, "project_id": current["project_id"]},
                 session=session,
