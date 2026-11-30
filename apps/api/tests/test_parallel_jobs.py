@@ -791,6 +791,7 @@ async def test_project_wide_parallel_drain_cancels_queue_signals_workers_and_rea
             {"job_id": "queued-job"},
             {"job_id": "blocked-child", "depends_on": ["live-job"]},
             {"job_id": "stale-job"},
+            {"job_id": "missing-lease-job"},
         ],
     )
     claimed = await store.claim_next(worker_id="worker")
@@ -801,6 +802,11 @@ async def test_project_wide_parallel_drain_cancels_queue_signals_workers_and_rea
         "lease_token": "d" * 32,
         "lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
     })
+    missing = next(row for row in jobs.rows.values() if row["job_id"] == "missing-lease-job")
+    missing.update({
+        "status": "leased", "worker_id": "orphaned-worker",
+        "lease_token": "m" * 32, "lease_expires_at": None,
+    })
     projects.status = "deleting"
 
     drained = await store.cancel_project_for_deletion(
@@ -808,22 +814,24 @@ async def test_project_wide_parallel_drain_cancels_queue_signals_workers_and_rea
     )
     assert drained == {
         "queued_cancelled": 2, "active_signalled": 1,
-        "stale_leases_cancelled": 1,
+        "stale_leases_cancelled": 2,
         "queued_remaining": 0, "active_remaining": 1,
     }
     live = next(row for row in jobs.rows.values() if row["job_id"] == "live-job")
     queued = next(row for row in jobs.rows.values() if row["job_id"] == "queued-job")
     blocked = next(row for row in jobs.rows.values() if row["job_id"] == "blocked-child")
     stale = next(row for row in jobs.rows.values() if row["job_id"] == "stale-job")
+    missing = next(row for row in jobs.rows.values() if row["job_id"] == "missing-lease-job")
     assert live["status"] == "leased" and live["cancel_requested"] is True
     assert live["version"] == claimed.version + 1
     assert queued["status"] == "cancelled" and blocked["status"] == "cancelled"
     assert stale["status"] == "cancelled" and stale["lease_token"] is None
+    assert missing["status"] == "cancelled" and missing["lease_token"] is None
     assert sum(
         event.get("event") in {"job.cancelled", "job.cancel_requested"}
         and event.get("reason") == "project_deletion"
         for event in events.rows.values()
-    ) == 4
+    ) == 5
 
     # A live worker holding the pre-cancellation version can still finalize
     # exactly the cancellation version, but cannot complete the deleted work.
