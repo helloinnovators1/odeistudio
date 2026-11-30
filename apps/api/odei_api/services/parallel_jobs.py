@@ -88,9 +88,14 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
 class MongoParallelJobStore:
     """Mongo-backed job groups; workers coordinate only through atomic leases."""
 
-    def __init__(self, jobs: Any, groups: Any, events: Any, client: Any | None = None, projects: Any | None = None):
+    def __init__(
+        self, jobs: Any, groups: Any, events: Any,
+        client: Any | None = None, projects: Any | None = None,
+        audit_store: Any | None = None,
+    ):
         self._jobs, self._groups, self._events = jobs, groups, events
         self._client, self._projects = client, projects
+        self._audit_store = audit_store
 
     async def initialize(self) -> None:
         await self._groups.create_index(
@@ -650,8 +655,8 @@ class MongoParallelJobStore:
         """Boundedly cancel queued work and signal/revoke every project worker lease."""
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
             raise ValueError("project parallel-job drain limit is invalid")
-        if self._client is None or self._projects is None:
-            raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
+        if self._client is None or self._projects is None or self._audit_store is None:
+            raise RuntimeError("parallel-job deletion drain requires transaction, lifecycle and audit stores")
         now = datetime.now(timezone.utc)
         queued_cancelled = 0
         active_signalled = 0
@@ -688,6 +693,17 @@ class MongoParallelJobStore:
                     "version": updated["version"], "event": "job.cancelled",
                     "reason": "project_deletion", "occurred_at": now,
                 }, session=session)
+                await self._audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.parallel_job_drain",
+                    target_type="nexus_parallel_job", target_id=current["job_id"],
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={"project_id": project_id, "from_status": current["status"],
+                              "to_status": "cancelled", "lease_expired": False},
+                    session=session,
+                )
                 queued_cancelled += 1
 
             live_rows = await self._jobs.find({
@@ -727,6 +743,18 @@ class MongoParallelJobStore:
                     "event": "job.cancelled" if terminalize else "job.cancel_requested",
                     "reason": "project_deletion", "occurred_at": now,
                 }, session=session)
+                await self._audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.parallel_job_drain",
+                    target_type="nexus_parallel_job", target_id=current["job_id"],
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={"project_id": project_id, "from_status": "leased",
+                              "to_status": "cancelled" if terminalize else "leased",
+                              "lease_expired": terminalize},
+                    session=session,
+                )
                 return True
 
             for current in live_rows:
@@ -747,12 +775,20 @@ class MongoParallelJobStore:
                 "organization_id": organization_id, "project_id": project_id,
                 "status": "leased",
             }, session=session)
+            await self._groups.update_many(
+                {"organization_id": organization_id, "project_id": project_id},
+                {"$set": {
+                    "status": "cancelled" if active_remaining == 0 and queued_remaining == 0 else "cancelling",
+                    "updated_at": now,
+                }},
+                session=session,
+            )
         return {
             "queued_cancelled": queued_cancelled,
             "active_signalled": active_signalled,
             "stale_leases_cancelled": stale_leases_cancelled,
-            "queued_remaining": len(queued_remaining),
-            "active_remaining": len(active_remaining),
+            "queued_remaining": queued_remaining,
+            "active_remaining": active_remaining,
         }
 
     async def cancellation_requested(
