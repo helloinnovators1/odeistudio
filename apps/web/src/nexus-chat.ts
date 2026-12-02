@@ -41,7 +41,7 @@ export async function listNexusModels(
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
   const url = base + "/api/v1/organizations/" + encodeURIComponent(organizationId) + "/projects/" + encodeURIComponent(projectId) + "/nexus/models";
   const response = await fetcher(url, {
     method: "GET",
