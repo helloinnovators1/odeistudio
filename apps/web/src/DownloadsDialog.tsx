@@ -43,8 +43,15 @@ export function isOfficialReleaseAssetUrl(value: string): boolean {
       && url.pathname.startsWith("/helloinnovators1/odeistudio/releases/download/");
   } catch { return false; }
 }
+export function isOfficialReleasePageUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "github.com"
+      && url.pathname.startsWith("/helloinnovators1/odeistudio/releases/");
+  } catch { return false; }
+}
 export function isInstallerAsset(name: string): boolean {
-  return /\\.(exe|dmg|appimage)$/i.test(name);
+  return /\.(exe|dmg|appimage)$/i.test(name);
 }
 
 export default function DownloadsDialog({ onClose }: Props) {
@@ -55,7 +62,7 @@ export default function DownloadsDialog({ onClose }: Props) {
   useEffect(() => {
     const controller = new AbortController();
     void fetch(RELEASES_URL, {
-      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      headers: { Accept: "application/vnd.github+json" },
       signal: controller.signal,
     }).then(async (response) => {
       if (!response.ok) throw new Error(response.status === 403
@@ -65,7 +72,7 @@ export default function DownloadsDialog({ onClose }: Props) {
       if (!Array.isArray(payload)) throw new Error("GitHub returned an unexpected release response.");
       const valid = payload.filter((item): item is StudioRelease =>
         Boolean(item && typeof item === "object" && typeof item.tag_name === "string"
-          && typeof item.html_url === "string" && Array.isArray(item.assets)),
+          && typeof item.html_url === "string" && isOfficialReleasePageUrl(item.html_url) && Array.isArray(item.assets)),
       );
       setReleases(valid);
     }).catch((cause: unknown) => {
@@ -97,7 +104,7 @@ export default function DownloadsDialog({ onClose }: Props) {
           <article className="downloads-release" key={release.tag_name}>
             <div className="downloads-release-heading"><strong>{release.name || "ODEI Studio " + release.tag_name}</strong><span>{release.tag_name}</span></div>
             <small>{release.published_at ? new Date(release.published_at).toLocaleDateString() : "Release date unavailable"}</small>
-            {release.assets.filter((asset) => /\.(exe|dmg|appimage)$/i.test(asset.name) || /sha256/i.test(asset.name)).map((asset) => (
+            {release.assets.filter((asset) => (isInstallerAsset(asset.name) || /sha256/i.test(asset.name)) && isOfficialReleaseAssetUrl(asset.browser_download_url)).map((asset) => (
               <a className="downloads-asset" key={asset.name} href={asset.browser_download_url} target="_blank" rel="noreferrer">
                 <span><b>{asset.name}</b><small>{downloadPlatformFor(asset.name)} · {formatDownloadSize(asset.size)}</small></span><span>Download ↗</span>
               </a>

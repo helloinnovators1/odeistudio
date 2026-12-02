@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downloadPlatformFor, formatDownloadSize, isInstallerAsset, isOfficialReleaseAssetUrl } from "./DownloadsDialog";
+import { downloadPlatformFor, formatDownloadSize, isInstallerAsset, isOfficialReleaseAssetUrl, isOfficialReleasePageUrl } from "./DownloadsDialog";
 
 describe("Studio download metadata helpers", () => {
   it("recognizes the desktop installer formats", () => {
@@ -28,5 +28,7 @@ describe("Studio download metadata helpers", () => {
     expect(isOfficialReleaseAssetUrl("http://github.com/helloinnovators1/odeistudio/releases/download/v1/Studio.exe")).toBe(false);
     expect(isOfficialReleaseAssetUrl("https://evil.example/helloinnovators1/odeistudio/releases/download/v1/Studio.exe")).toBe(false);
     expect(isOfficialReleaseAssetUrl("https://github.com/other/repo/releases/download/v1/Studio.exe")).toBe(false);
+    expect(isOfficialReleasePageUrl("https://github.com/helloinnovators1/odeistudio/releases/tag/v1")).toBe(true);
+    expect(isOfficialReleasePageUrl("https://evil.example/helloinnovators1/odeistudio/releases/tag/v1")).toBe(false);
   });
 });
