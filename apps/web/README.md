@@ -20,7 +20,7 @@ Actual ODID issuer/client/redirect/resource/scope configuration, production API 
 
 The authenticated project-scoped `GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/models` endpoint returns only model IDs and display metadata for routes whose server-side credentials are configured. The NEXUS panel loads this catalog after project selection and sends only the selected `model_id`; it never sends provider keys or provider URLs.
 
-Configure `NEXUS_MODELS_JSON` on the API server with 1–32 allowlisted entries. Supported routes are `openai` and `openai-compatible`. Compatible providers require an HTTPS `base_url` (loopback HTTP is allowed only for local development) and an `api_key_env` name whose value is provisioned in the server process environment. Example:
+Configure `NEXUS_MODELS_JSON` on the API server with 1–32 allowlisted entries. Supported routes are `openai` and `openai-responses-compatible`. The latter must implement the OpenAI Responses API and requires an HTTPS `base_url` (loopback HTTP is allowed only for local development) and an `api_key_env` name whose value is provisioned in the server process environment. Example:
 
 ```json
 [
@@ -43,7 +43,7 @@ Configure `NEXUS_MODELS_JSON` on the API server with 1–32 allowlisted entries.
 ]
 ```
 
-When `NEXUS_MODELS_JSON` is empty, the legacy `OPENAI_API_KEY` + `ODEI_MODEL` configuration remains the single default route. Missing credentials remove a route from the catalog; malformed entries fail closed. At most one model can be marked default. Model metadata is not proof that a provider is reachable: a real authenticated model call and provider health check are still required. This first routing increment supports OpenAI and OpenAI-compatible APIs; it does not yet implement native Anthropic, Google, local-model, or ODEI AI Gateway adapters.
+When `NEXUS_MODELS_JSON` is empty, the legacy `OPENAI_API_KEY` + `ODEI_MODEL` configuration remains the single default route. Missing credentials remove a route from the catalog; malformed entries fail closed. At most one model can be marked default. Model metadata is not proof that a provider is reachable: a real authenticated model call and provider health check are still required. This first routing increment supports OpenAI and OpenAI Responses-API-compatible endpoints; it does not yet implement native Anthropic, Google, local-model, or ODEI AI Gateway adapters.
 
 ## Explicit capability boundaries
 
