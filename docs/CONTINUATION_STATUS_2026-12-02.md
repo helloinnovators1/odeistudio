@@ -140,3 +140,24 @@ A follow-up inspection of `MongoExecutionArtifactStore.put` found that it calls 
 - Added and indexed the project lifecycle writer audit.
 - Updated the offline delivery register with the new blocker and its required test evidence.
 - No application source code was changed in this audit increment; no claim of code remediation or test success is made.
+
+
+## Continuation refresh — PR #159 current head
+
+**Inspected head:** `4dd7f1dfbe438156db8cf10abc6ecea0c975d4e4`  
+**PR state:** open, draft, unmerged; GitHub reports `mergeable=false`.  
+**Exact-head Actions:** no pull-request workflow runs returned; CI is unverified.
+
+### New source-level confirmation
+
+The lifecycle audit has now been checked against the actual branch source and test file. `MongoExecutionArtifactStore.put` still invokes the project write fence with `allow_deleting=True`, even though that option permits both active and deleting project states. The current `test_execution_artifacts.py` tests retention fencing and active-run retention protection, but not the three required creation-path cases: active project success, deleting project rejection, and cleanup of already-uploaded GridFS blobs when the metadata transaction fails.
+
+This is an open P0 #86 defect, not a completed fix. See [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md) and [DELIVERY_REGISTER_OFFLINE.md](DELIVERY_REGISTER_OFFLINE.md).
+
+### Delivery and offline status
+
+- Documentation-only audit refreshes were committed to this branch; no application source fix was made.
+- A direct local Git clone could not be completed because this runtime could not resolve `github.com`. GitHub connector access is not equivalent to a retained local/offline working tree.
+- No new downloadable installer/report bundle was produced in this continuation. Existing previously generated reports are stale relative to this source-level confirmation and should not be represented as current.
+- Build-first remains mandatory: implement and test the artifact fence correction in the local/offline checkout before committing source changes.
+- Keep deletion disabled. Do not merge, deploy or publish a release.
