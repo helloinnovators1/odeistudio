@@ -95,6 +95,15 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - Real target-device installation, upgrade, rollback and uninstall tests.
 
 
+### Companion cross-process write lease
+
+- Added a per-selected-workspace SQLite lease database under the private per-user companion state directory.
+- Workspace patch application and pending-journal recovery hold a SQLite write transaction for the complete filesystem operation. Separate companion processes therefore cannot apply conflicting patches to the same native workspace concurrently.
+- SQLite releases the lock when a process exits or crashes; the existing write-ahead journal remains the recovery authority and hash-guarded rollback still refuses to overwrite external edits.
+- Lease files are keyed by the opaque native workspace identity hash, isolated per workspace, created with private POSIX directory/file permissions, and reject symlink lock databases.
+- Added tests for same-root exclusion, independent-root concurrency, invalid identities, private state permissions, and registry-to-filesystem integration.
+- This closes the cross-process patch-writer serialization gap for the current companion patch entry points. It does not yet implement the cloud project lifecycle deletion coordinator or prove every possible local filesystem writer uses this companion.
+
 ### Execution artifact retention hardening
 
 - Artifact retention now fences each candidate against the exact organization/project lifecycle document in the same MongoDB transaction used to mark the artifact as deleting.
