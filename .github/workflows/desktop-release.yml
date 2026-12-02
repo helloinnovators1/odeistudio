@@ -24,7 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ github.ref }}
+  # Isolate each commit so an older queued package run cannot block newer fixes.
+  group: desktop-release-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
