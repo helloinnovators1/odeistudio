@@ -5,7 +5,8 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
-const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");\nconst { pathToFileURL } = require("node:url");
+const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
+const { pathToFileURL } = require("node:url");
 
 const execFileAsync = promisify(execFile);
 const PACKAGED_RENDERER = path.join(process.resourcesPath, "web", "index.html");
