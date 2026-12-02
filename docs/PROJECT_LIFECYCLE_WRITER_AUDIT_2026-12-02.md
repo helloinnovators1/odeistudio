@@ -174,3 +174,18 @@ The current branch review also covered the following service/route paths:
 - The inspected `projects.py` router exposes project creation/listing and project-member operations, but no whole-project deletion route was found. This is consistent with the current decision not to expose destructive deletion before the coordinator exists.
 
 This is a focused service/route inventory, not a proof that every background scheduler, event consumer, integration callback or filesystem mutation has been exhaustively discovered. The full repository audit remains open.
+
+
+## 10. Artifact upload/retrieval and worker-test gap — second pass
+
+The complete `MongoExecutionArtifactStore.put` implementation and `ExecutionWorker.run_once` call site were reviewed together.
+
+- Artifact idempotency lookup currently happens before the run lease and project fence checks. A caller that supplies the tenant/project/task/run tuple can receive existing public artifact metadata without proving worker ownership. Move lookup after authorization inside the transaction.
+- Stdout/stderr GridFS uploads occur before the lifecycle/lease transaction. Exception compensation handles ordinary failures, but a process crash between blob upload and metadata commit can orphan blobs. Introduce a durable upload-intent/finalization/reconciliation protocol, or demonstrate equivalent crash safety with the exact deployed MongoDB/GridFS transaction architecture.
+- The worker already has the exact `run.lease_token` and worker ID after claim and calls `mark_collecting` before `put`; the call currently does not pass either credential. The store must independently revalidate both in the database.
+- Worker snapshot retrieval uses only snapshot ID at the store query boundary; tenant/project/task/digest checks happen after bytes have been downloaded. Change the storage API to require the claimed run's exact tenant/project/task/digest and reject before opening the blob stream.
+- Existing artifact tests cover retention deletion and active-run retention protection, not artifact creation, worker lease binding, idempotency authorization, blob upload crash windows, or GridFS orphan reconciliation.
+- Existing snapshot tests cover expiry cleanup retry and active-run retention protection using in-memory fake collections. They do not test direct-delete tenant/task scoping, stale metadata races, or replica-set transaction behavior.
+- Existing execution-run tests are primarily model/request validation and constructor validation; they do not exercise the actual worker claim → heartbeat → collecting → artifact → terminalization path with a real transactional database.
+
+**Updated P0 order:** (1) artifact lease binding + idempotency gate + durable upload intent/reconciliation; (2) worker snapshot query tenant binding; (3) mandatory companion before-image journal for single-file and batch writes; (4) snapshot direct-delete tenant/task/run scoping and retry protocol; (5) deletion coordinator and full cleanup/restart recovery. Preserve deleting-aware writes only for verified pre-existing worker leases draining to terminal states.
