@@ -73,8 +73,9 @@ async def _append_nexus_chat_audit(
     model: str | None = None,
     tool_calls: int = 0,
     mode: str = "ask",
+    action: str = "nexus.chat.request",
 ) -> None:
-    """Audit chat access without recording prompts, source text or model output."""
+    """Audit NEXUS access without recording prompts, source text or model output."""
     store = getattr(request.app.state, "audit_event_store", None)
     if store is None:
         raise HTTPException(
@@ -91,7 +92,7 @@ async def _append_nexus_chat_audit(
             organization_id=organization_id,
             actor_issuer=principal.issuer,
             actor_subject=principal.subject,
-            action="nexus.chat.request",
+            action=action,
             target_type="project",
             target_id=project_id,
             outcome=outcome,
@@ -491,7 +492,8 @@ async def list_project_nexus_models(
         ) from exc
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
-        outcome="model_catalog_read", message_count=0, file_count=0, mode="ask",
+        outcome="success", message_count=0, file_count=0, mode="ask",
+        action="nexus.model_catalog.read",
     )
     return {
         "models": models,
