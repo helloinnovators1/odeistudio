@@ -111,6 +111,20 @@ def test_invalid_catalog_and_unsafe_provider_urls_fail_closed(monkeypatch):
         model_client.list_available_models()
 
 
+def test_catalog_rejects_non_string_provider_values(monkeypatch):
+    catalog = json.dumps([{
+        "id": "invalid",
+        "label": "Invalid provider",
+        "provider": ["openai"],
+        "model": "model",
+        "api_key_env": "NEXUS_KEY",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    with pytest.raises(model_client.ModelConfigurationError, match="entry is invalid"):
+        model_client.list_available_models()
+
+
 def test_legacy_openai_configuration_remains_the_default(monkeypatch):
     monkeypatch.setattr(
         model_client, "get_settings",
