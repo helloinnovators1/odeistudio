@@ -111,3 +111,60 @@ async def test_mongodb_tombstone_blocks_new_writes_but_allows_existing_worker_dr
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_project_write_fence_allows_explicit_drain_only_for_same_tenant_project():
+    projects = Mock()
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
+    session = object()
+
+    await fence_project_write(
+        projects, organization_id="org-a", project_id="project-a",
+        session=session, allow_deleting=True,
+    )
+
+    query, update = projects.update_one.await_args.args[:2]
+    assert query == {
+        "organization_id": "org-a",
+        "project_id": "project-a",
+        "status": {"$in": ["active", "deleting"]},
+    }
+    assert update == {"$inc": {"lifecycle_write_seq": 1}}
+    assert projects.update_one.await_args.kwargs == {"session": session}
+
+
+@pytest.mark.asyncio
+async def test_begin_project_deletion_atomically_tombstones_only_active_scoped_project():
+    projects = Mock()
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
+    session = object()
+
+    await begin_project_deletion(
+        projects, organization_id="org-a", project_id="project-a", session=session,
+    )
+
+    query, update = projects.update_one.await_args.args[:2]
+    assert query == {
+        "organization_id": "org-a",
+        "project_id": "project-a",
+        "status": "active",
+    }
+    assert update["$set"]["status"] == "deleting"
+    assert update["$set"]["deleting_at"].tzinfo is not None
+    assert update["$inc"] == {"lifecycle_write_seq": 1}
+    assert projects.update_one.await_args.kwargs == {"session": session}
+
+
+@pytest.mark.asyncio
+async def test_begin_project_deletion_rejects_missing_or_already_tombstoned_project():
+    projects = Mock()
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=0))
+
+    with pytest.raises(HTTPException) as raised:
+        await begin_project_deletion(
+            projects, organization_id="org-a", project_id="project-a", session=object(),
+        )
+
+    assert raised.value.status_code == 409
+    assert raised.value.detail["code"] == "PROJECT_LIFECYCLE_CLOSED"
