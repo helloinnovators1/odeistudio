@@ -53,3 +53,20 @@ At the last PR inspection, #159 was open, draft, unmerged and mergeable. On insp
 The GitHub connector provides repository file reads/writes but does not provide a writable local checkout or a local build/test runner in this session. Per the project's build-first rule, this audit finding is documented now, but the source correction must not be committed until it can be built and tested in the offline/local repository environment. Keep the source change and its tests together in one implementation batch, then commit the verified batch to the active branch.
 
 **Safety decision:** whole-project deletion remains NO-GO. The current tombstone/fence helper is not, by itself, a complete deletion coordinator or proof that every writer is fenced.
+
+
+## 7. Branch-source verification refresh — PR head 7d068c01
+
+The source files were re-read directly from `feat/standalone-desktop-downloads` after the audit was recorded:
+
+- `project_lifecycle.py` confirms that the default fence matches only `status: active`, while `allow_deleting=True` explicitly admits both `active` and `deleting`.
+- `execution_artifacts.py` still passes `allow_deleting=True` from `MongoExecutionArtifactStore.put` before inserting new artifact metadata. **The critical defect is therefore still present on the inspected branch head.**
+- `apps/api/tests/test_execution_artifacts.py` currently covers retention fencing and active-run retention protection. The inspected test file does not contain the required `put` regression tests for active-project success, deleting-project rejection, or GridFS blob compensation after transaction failure.
+- The retention method's deleting-state allowance is a distinct cleanup path and should not be removed indiscriminately; it must retain tests for resumable tombstone cleanup and active-run protection.
+- The task-store source was also re-read. The previously documented constructor/fence claims must still be validated against the complete persistence implementation and every worker call site; a partial source excerpt is not an exhaustive writer audit.
+
+**Current-head CI:** GitHub Actions returned zero pull-request workflow runs for inspected PR head `7d068c01da5d641c6dc5e0220a787dd0796610e9`. Current-head CI is **unverified**. Earlier successful runs on older commits are historical evidence only.
+
+**Implementation disposition:** no application source fix or regression test has been committed in this continuation. The GitHub connector currently permits source inspection and documentation updates, but this session has no writable offline checkout or local build/test runner. The build-first requirement remains in force; do not make a source-only GitHub Contents API commit and call it tested.
+
+**Next safe implementation batch:** in the local/offline checkout, change only the artifact `put` fence to active-only; add the three missing `put` regression cases; run focused artifact tests, all API tests, MongoDB replica-set lifecycle tests, API CI and security scans; then commit the tested source+test batch and refresh this audit with the exact commit and workflow run IDs.
