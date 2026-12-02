@@ -101,6 +101,7 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - Active execution runs are checked with organization, project and run identifiers before cleanup proceeds.
 - GridFS stdout/stderr blobs are removed only after the metadata tombstone commits; a subsequent retention pass retries rows left in deleting state and treats already-missing blobs as completed cleanup.
 - Added focused regression coverage for tenant/project fencing, resumable deletion and active-run protection. CI must pass before this increment is considered verified.
+- Snapshot retention now also resumes GridFS cleanup for records already marked deleting, even when their normal expiry date is still in the future; this covers a crash after a user-requested snapshot deletion commits its tombstone.
 - This is retention hardening, not the complete project-deletion coordinator. Owner-authorized deletion, durable companion write lease, full worker drain and whole-project cleanup/recovery remain outstanding.
 
 ## 4. Offline distribution and repository handoff
