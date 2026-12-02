@@ -105,14 +105,14 @@ async function taskRequest(
 export function createNexusTask(
   apiBaseUrl: string, organizationId: string, projectId: string,
   accessToken: string, task: string, projectContext = "",
-  signal?: AbortSignal, fetcher: typeof fetch = fetch,
+  signal?: AbortSignal, fetcher: typeof fetch = fetch, modelId?: string,
 ): Promise<NexusTask> {
   const goal = task.trim();
   if (!goal || goal.length > 8_000) throw new TypeError("Task description must contain 1 to 8,000 characters.");
   if (projectContext.length > 24_000) throw new TypeError("Selected project context exceeds 24,000 characters.");
   return taskRequest(
     apiBaseUrl, organizationId, projectId, accessToken, "", "POST",
-    { task: goal, project_context: projectContext, cloud_model_consent: true },
+    { task: goal, project_context: projectContext, cloud_model_consent: true, ...(modelId ? { model_id: modelId } : {}) },
     signal, fetcher,
   );
 }
