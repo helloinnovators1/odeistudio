@@ -35,9 +35,8 @@ def test_workspace_lease_is_exclusive_across_processes_and_released_on_crash(tmp
     try:
         assert ready.wait(10), "child process did not acquire the workspace lease"
         lease = DurableWorkspaceLease(directory, timeout_seconds=0.2)
-        with pytest.raises(WorkspaceJournalError, match="busy in another"):
-            with lease.acquire(root_key):
-                pytest.fail("two processes acquired the same workspace lease")
+        with pytest.raises(WorkspaceJournalError, match="busy in another"), lease.acquire(root_key):
+            pytest.fail("two processes acquired the same workspace lease")
     finally:
         process.terminate()
         process.join(10)
@@ -50,10 +49,8 @@ def test_workspace_lease_excludes_a_second_connection_for_same_root(tmp_path):
     lease = DurableWorkspaceLease(tmp_path / "leases", timeout_seconds=0.1)
     root_key = "a" * 64
 
-    with lease.acquire(root_key):
-        with pytest.raises(WorkspaceJournalError, match="busy in another"):
-            with lease.acquire(root_key):
-                pytest.fail("a second process/connection entered an active lease")
+    with lease.acquire(root_key), pytest.raises(WorkspaceJournalError, match="busy in another"), lease.acquire(root_key):
+        pytest.fail("a second process/connection entered an active lease")
 
     with lease.acquire(root_key):
         pass
@@ -62,27 +59,24 @@ def test_workspace_lease_excludes_a_second_connection_for_same_root(tmp_path):
 def test_workspace_leases_are_independent_per_root(tmp_path):
     lease = DurableWorkspaceLease(tmp_path / "leases", timeout_seconds=0.1)
 
-    with lease.acquire("b" * 64):
-        with lease.acquire("c" * 64):
-            pass
+    with lease.acquire("b" * 64), lease.acquire("c" * 64):
+        pass
 
 
 def test_workspace_lease_rejects_untrusted_root_keys_and_symlinks(tmp_path):
     directory = tmp_path / "leases"
     lease = DurableWorkspaceLease(directory)
 
-    with pytest.raises(ValueError, match="root identity"):
-        with lease.acquire("../outside"):
-            pass
+    with pytest.raises(ValueError, match="root identity"), lease.acquire("../outside"):
+        pass
 
     if os.name != "nt":
         target = directory / ("d" * 64 + ".sqlite3")
         target.touch()
         link = directory / ("e" * 64 + ".sqlite3")
         link.symlink_to(target)
-        with pytest.raises(WorkspaceJournalError, match="symbolic link"):
-            with lease.acquire("e" * 64):
-                pass
+        with pytest.raises(WorkspaceJournalError, match="symbolic link"), lease.acquire("e" * 64):
+            pass
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX state-directory permission check")
