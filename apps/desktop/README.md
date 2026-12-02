@@ -14,6 +14,7 @@ npm ci
 VITE_DESKTOP_BUILD=true npm run build
 cd ../desktop
 npm install
+npm run patch:node-gyp
 npm run rebuild
 npm run dist
 ```

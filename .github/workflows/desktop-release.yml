@@ -66,6 +66,9 @@ jobs:
       - name: Install desktop dependencies without running native scripts
         working-directory: apps/desktop
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Apply node-gyp compatibility patch for tar v8
+        working-directory: apps/desktop
+        run: npm run patch:node-gyp
       - name: Run desktop IPC security regression tests
         working-directory: apps/desktop
         run: npm run test:security
