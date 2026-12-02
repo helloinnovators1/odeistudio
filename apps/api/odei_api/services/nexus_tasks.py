@@ -20,7 +20,7 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from odei_api.config import get_settings
-from odei_api.model_client import ModelConfigurationError, get_openai_client
+from odei_api.model_client import ModelConfigurationError, get_openai_client, list_available_models
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
 from odei_api.services.execution_runs import ExecutionRunConflict
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
@@ -52,6 +52,7 @@ class NexusChatRequest(BaseModel):
     messages: list[dict[str, StrictStr]] = Field(min_length=1, max_length=20)
     workspace_files: list[dict[str, StrictStr]] = Field(default_factory=list, max_length=5)
     cloud_model_consent: StrictBool
+    model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     mode: Literal["ask", "debug", "agent"] = "ask"
     execution_repair_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
@@ -222,7 +223,7 @@ async def create_project_task(
         raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE", "message": "NEXUS task storage is not configured."})
     task_id = uuid4().hex
     try:
-        client, model = get_openai_client()
+        client, model = get_openai_client(payload.model_id)
         plan = await run_in_threadpool(
             create_task_plan, client, model=model, task=payload.task,
             project_context=payload.project_context, cloud_model_consent=True,
