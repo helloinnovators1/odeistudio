@@ -30,7 +30,11 @@ from odei_api.services.project_files import (
     read_project_text_file_from_posix_fd,
     read_project_text_file_from_windows_handle,
 )
-from odei_api.services.workspace_transaction_journal import workspace_root_key
+from odei_api.services.workspace_transaction_journal import (
+    DurableWorkspaceLease,
+    default_lease_directory,
+    workspace_root_key,
+)
 
 
 class WorkspaceHandleError(RuntimeError):
@@ -57,10 +61,16 @@ class _WorkspaceGrant:
 class WorkspaceHandleRegistry:
     """Own and revoke native handles for explicitly selected workspace roots."""
 
-    def __init__(self, journal: Any | None = None) -> None:
+    def __init__(
+        self, journal: Any | None = None, lease: DurableWorkspaceLease | None = None
+    ) -> None:
         self._lock = threading.RLock()
         self._grants: dict[str, _WorkspaceGrant] = {}
         self._journal = journal
+        self._lease = lease or (
+            DurableWorkspaceLease(default_lease_directory())
+            if journal is not None else None
+        )
 
     def register_selected_root(
         self, selected_path: str | Path, *, allow_patch_apply: bool = False
@@ -138,7 +148,11 @@ class WorkspaceHandleRegistry:
                 from odei_api.services.workspace_patch_apply import (
                     recover_pending_patch_transactions,
                 )
-                recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                if self._lease is None:
+                    recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                else:
+                    with self._lease.acquire(grant.root_key):
+                        recover_pending_patch_transactions(grant, self._journal, grant.root_key)
         except Exception:
             if grant.platform == "nt":
                 from odei_api.services.windows_file_handles import close_directory_handle
@@ -350,7 +364,10 @@ class WorkspaceHandleRegistry:
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
-            return apply_single_file_patch(grant, file)
+            if self._lease is None:
+                return apply_single_file_patch(grant, file)
+            with self._lease.acquire(grant.root_key):
+                return apply_single_file_patch(grant, file)
 
     def apply_patch_batch(self, workspace_id: str, files: list[dict]) -> dict:
         """Apply a signed multi-file batch under one workspace lock.
@@ -363,9 +380,14 @@ class WorkspaceHandleRegistry:
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
-            return apply_file_patch_batch(
-                grant, files, journal=self._journal, root_key=grant.root_key
-            )
+            if self._lease is None:
+                return apply_file_patch_batch(
+                    grant, files, journal=self._journal, root_key=grant.root_key
+                )
+            with self._lease.acquire(grant.root_key):
+                return apply_file_patch_batch(
+                    grant, files, journal=self._journal, root_key=grant.root_key
+                )
 
     def revoke(self, workspace_id: str) -> bool:
         with self._lock:
