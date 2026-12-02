@@ -17,7 +17,11 @@ function isTrustedAppFrame(frameUrl, appUrl) {
       const appPath = path.resolve(fileURLToPath(app));
       const framePath = path.resolve(fileURLToPath(frame));
       const appDir = path.dirname(appPath);
-      return framePath === appPath || framePath.startsWith(appDir + path.sep);
+      const relative = path.relative(appDir, framePath);
+      return framePath === appPath || (
+        relative !== "" && relative !== ".." &&
+        !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative)
+      );
     }
     return frame.protocol === app.protocol &&
       frame.origin === app.origin &&

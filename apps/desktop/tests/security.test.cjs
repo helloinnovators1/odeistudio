@@ -33,7 +33,7 @@ test("packaged file renderer trusts only its own resource directory", () => {
   const appUrl = pathToFileURL(appFile).toString();
   assert.equal(isTrustedAppFrame(appUrl, appUrl), true);
   assert.equal(isTrustedAppFrame(pathToFileURL(path.join(path.dirname(appFile), "assets", "index.js")).toString(), appUrl), true);
-  assert.equal(isTrustedAppFrame(pathToFileURL(path.join(path.dirname(appFile), "..", "outside.html")).toString(), appUrl), false);
+  assert.equal(isTrustedAppFrame(pathToFileURL(path.join(path.dirname(appFile), "..", "outside.html")).toString(), appUrl), false);\n  assert.equal(isTrustedAppFrame(pathToFileURL(path.join(path.dirname(appFile) + "-sibling", "index.html")).toString(), appUrl), false);
   assert.equal(isTrustedAppFrame("https://evil.example/", appUrl), false);
 });
 
@@ -41,5 +41,5 @@ test("Git paths are forced to literal pathspecs", () => {
   assert.equal(literalGitPath("src/file.ts"), ":(literal)src/file.ts");
   assert.equal(literalGitPath(":(glob)**/secret"), ":(literal):(glob)**/secret");
   assert.equal(literalGitPath("a\\b.txt"), ":(literal)a/b.txt");
-  assert.throws(() => literalGitPath(""), TypeError);
+  assert.throws(() => literalGitPath(""), TypeError);\n  assert.throws(() => literalGitPath("bad\\0path"), TypeError);
 });
