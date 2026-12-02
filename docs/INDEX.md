@@ -2,6 +2,10 @@
 
 Welcome to the engineering and product documentation for ODEI Studio, an African-built AI-native Development Operating System (AI-DOS).
 
+## Project lifecycle safety
+
+- [Project lifecycle writer audit (2026-12-02)](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md) — critical artifact-write fencing finding, audited call sites and #86 deletion gates.
+
 ## Desktop distribution
 
 - [Delivery register and offline handoff](DELIVERY_REGISTER_OFFLINE.md) — repository deliverables, latest CI evidence, lifecycle priorities, offline boundaries and release gates.
