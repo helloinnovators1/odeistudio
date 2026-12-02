@@ -1,5 +1,5 @@
 {
-  "name": "@odei/studio-desktop",
+  "name": "odei-studio-desktop",
   "version": "0.1.0",
   "private": true,
   "description": "Native ODEI Studio desktop host for Windows, macOS and Linux",
@@ -36,11 +36,20 @@
       {
         "from": "../web/dist",
         "to": "web",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }]
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -49,10 +58,31 @@
       "createStartMenuShortcut": true
     },
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }]
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
     },
     "linux": {
-      "target": [{ "target": "AppImage", "arch": ["x64"] }]
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "desktopName": "odei-studio",
+      "category": "Development"
     }
+  },
+  "author": {
+    "name": "ODEI Studio",
+    "email": "hello.innovators1@gmail.com"
   }
 }
