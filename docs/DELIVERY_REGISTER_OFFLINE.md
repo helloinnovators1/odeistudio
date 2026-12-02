@@ -56,7 +56,7 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 **Still required**
 - Exercise the new tombstone tests in the current CI run and add concurrent transaction race/fault-injection coverage against a real replica set.
 - Complete inventory of every project-scoped writer, scheduled task, queue consumer and worker entry point, with tests proving each is fenced.
-- Durable companion write lease that spans filesystem transactions and coordinates across processes/restarts; an in-process workspace mutex is not sufficient.
+- Exhaustive inventory and enforcement of the new cross-process companion lease across every local filesystem mutation entry point; current coverage is selected-workspace patch application and pending-journal recovery.
 - Owner-authorized deletion request with audit event, idempotency key and durable deletion job record.
 - Resumable deletion coordinator/worker with explicit state transitions, retries, lease recovery and operator visibility.
 - Drain/coordination for active execution runs, parallel jobs, child processes and merge-back operations before destructive cleanup.
@@ -120,7 +120,7 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - GridFS stdout/stderr blobs are removed only after the metadata tombstone commits; a subsequent retention pass retries rows left in deleting state and treats already-missing blobs as completed cleanup.
 - Added focused regression coverage for tenant/project fencing, resumable deletion and active-run protection. CI must pass before this increment is considered verified.
 - Snapshot retention now also resumes GridFS cleanup for records already marked deleting, even when their normal expiry date is still in the future; this covers a crash after a user-requested snapshot deletion commits its tombstone.
-- This is retention hardening, not the complete project-deletion coordinator. Owner-authorized deletion, durable companion write lease, full worker drain and whole-project cleanup/recovery remain outstanding.
+- This is retention hardening, not the complete project-deletion coordinator. Owner-authorized deletion, exhaustive companion-writer lease coverage, full worker drain and whole-project cleanup/recovery remain outstanding.
 
 ## 4. Offline distribution and repository handoff
 
