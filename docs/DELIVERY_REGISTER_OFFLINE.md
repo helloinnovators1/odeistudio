@@ -27,19 +27,19 @@ This register distinguishes code present in the repository from CI evidence, dev
 
 ## 2. Latest GitHub Actions evidence
 
-Commit: `ac80c7c7fdbdaacdb121d632b1c1ea126005dc77`
+Commit: `620a00c35c4dd8e1548b1b6ae4bae6ec47c8f8e1`
 
 | Workflow | Latest result | Interpretation |
 |---|---|---|
-| API CI | Passed | Ubuntu and Windows Python 3.10/3.12, web, MongoDB integration, production smoke and desktop-security jobs completed successfully |
+| API CI | Passed | The commit's API CI workflow completed successfully |
 | API Container Build | Passed | The commit's API container workflow completed successfully |
-| Security Scanning | Passed | The PR security workflow completed successfully; the push-triggered security run also passed |
-| Desktop Release — Windows | Passed | Current head run `46912103126`: Windows x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
-| Desktop Release — Linux | Passed | Current head run `46912103126`: Linux x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
-| Desktop Release — macOS | Queued | Current head run `46912103126` has not yet completed macOS packaging; do not claim a complete cross-platform green matrix |
+| Security Scanning | Passed | The commit's security workflow completed successfully |
+| Desktop Release — Windows | Passed | Windows x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
+| Desktop Release — Linux | Passed | Linux x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
+| Desktop Release — macOS | Cancelled | The latest recorded attempt did not verify macOS; do not claim a complete cross-platform green matrix |
 | Draft release publication | Skipped | Correctly skipped for a pull-request event; no public release was created |
 
-The Windows/Linux results are CI artifacts, not proof of installation or operation on end-user devices. The macOS job remains queued and unverified at this snapshot. Inspect the latest Actions run before relying on this snapshot for later commits.
+The Windows/Linux results are CI artifacts, not proof of installation or operation on end-user devices. The macOS job remains unverified. Inspect the latest Actions run before relying on this snapshot for later commits.
 
 ## 3. Lifecycle and execution priorities — implementation status
 
@@ -52,9 +52,9 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - Existing service-level fence integration in several project-scoped stores and workers.
 
 **Still required**
-- Add concurrent transaction race/fault-injection coverage against a real MongoDB replica set; the current-head API CI matrix, MongoDB integration and lifecycle regression tests passed.
+- Exercise the new tombstone tests in the current CI run and add concurrent transaction race/fault-injection coverage against a real replica set.
 - Complete inventory of every project-scoped writer, scheduled task, queue consumer and worker entry point, with tests proving each is fenced.
-- Complete inventory of every local companion filesystem writer, proving every mutating entry point uses the new cross-process workspace lease; the current lease covers selected-workspace patch application and pending-journal recovery only.
+- Durable companion write lease that spans filesystem transactions and coordinates across processes/restarts; an in-process workspace mutex is not sufficient.
 - Owner-authorized deletion request with audit event, idempotency key and durable deletion job record.
 - Resumable deletion coordinator/worker with explicit state transitions, retries, lease recovery and operator visibility.
 - Drain/coordination for active execution runs, parallel jobs, child processes and merge-back operations before destructive cleanup.
@@ -109,7 +109,7 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - SQLite releases the lock when a process exits or crashes; the existing write-ahead journal remains the recovery authority and hash-guarded rollback still refuses to overwrite external edits.
 - Lease files are keyed by the opaque native workspace identity hash, isolated per workspace, created with private POSIX directory/file permissions, and reject symlink lock databases.
 - Added tests for same-root exclusion, independent-root concurrency, process-termination lock release, invalid identities, private state permissions, and registry-to-filesystem integration.
-- This closes cross-process patch-writer serialization for the current selected-workspace patch and pending-recovery entry points. It does not yet implement the cloud project lifecycle deletion coordinator or prove every possible local filesystem writer uses this companion.
+- This closes the cross-process patch-writer serialization gap for the current companion patch entry points. It does not yet implement the cloud project lifecycle deletion coordinator or prove every possible local filesystem writer uses this companion.
 
 ### Execution artifact retention hardening
 
@@ -118,7 +118,7 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - GridFS stdout/stderr blobs are removed only after the metadata tombstone commits; a subsequent retention pass retries rows left in deleting state and treats already-missing blobs as completed cleanup.
 - Added focused regression coverage for tenant/project fencing, resumable deletion and active-run protection. CI must pass before this increment is considered verified.
 - Snapshot retention now also resumes GridFS cleanup for records already marked deleting, even when their normal expiry date is still in the future; this covers a crash after a user-requested snapshot deletion commits its tombstone.
-- This is retention hardening, not the complete project-deletion coordinator. Owner-authorized deletion, full worker drain, exhaustive writer coverage and whole-project cleanup/recovery remain outstanding.
+- This is retention hardening, not the complete project-deletion coordinator. Owner-authorized deletion, durable companion write lease, full worker drain and whole-project cleanup/recovery remain outstanding.
 
 ## 4. Offline distribution and repository handoff
 
