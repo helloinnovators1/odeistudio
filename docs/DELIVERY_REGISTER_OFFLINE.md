@@ -204,3 +204,16 @@ Current PR head at this refresh: `65adda8ae1c902c161d02249ded1fed0efe75efd` (84 
 - No source-code correction has been committed or claimed tested. The build-first/offline constraint is still binding.
 - No local/offline clone or downloadable installer bundle was created in this session. A direct GitHub network clone attempt failed because the runtime could not resolve `github.com`; GitHub connector access does not itself create a local offline checkout.
 - Project deletion remains disabled; PR remains unmerged; no deployment or public release was performed.
+
+
+## Holistic continuation — writer/drain and journal audit
+
+- Latest inspected PR #159 head after this documentation batch: `2b84c2306017157ad4619217b3c23398d03451ea` (96 commits, 36 changed files).
+- PR remains open/draft/unmerged; GitHub reports `mergeable=false`.
+- Exact-head pull-request Actions query returned no workflow runs; combined commit status returned no status checks. CI is unverified, not passed.
+- The lifecycle audit now distinguishes new writes from legitimate existing-worker drain. Artifact persistence must be bound to a valid, unexpired worker lease and a collecting run in the same transaction; do not indiscriminately remove deleting-state fences from drain/finalization paths.
+- The companion workspace registry's optional journal configuration is an additional #87 concern: production write-enabled patch grants must require the durable journal and lease.
+- Snapshot direct-delete retry and scope tests remain outstanding; repository index deletion is a cleanup primitive, not a complete project deletion coordinator.
+- No application source or tests were modified. No local build/test was possible from the GitHub connector session, so the source changes remain blocked by the build-first requirement.
+- No offline clone, installer bundle or refreshed downloadable report was produced. GitHub is retaining the documentation commits; a complete offline working copy has not been established.
+- Project deletion remains disabled. No merge, deployment or release was performed.
