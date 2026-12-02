@@ -48,9 +48,11 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 **Present**
 - Tenant/project-scoped repository indexing and explicit index deletion behavior.
 - Transactional project write fence and active-to-deleting tombstone primitive.
+- Additional regression coverage for tenant/project-scoped drain writes, active-only tombstone transition, UTC tombstone timestamp and rejection of repeated/missing-project deletion transitions (commit `3dcbf0db`).
 - Existing service-level fence integration in several project-scoped stores and workers.
 
 **Still required**
+- Exercise the new tombstone tests in the current CI run and add concurrent transaction race/fault-injection coverage against a real replica set.
 - Complete inventory of every project-scoped writer, scheduled task, queue consumer and worker entry point, with tests proving each is fenced.
 - Durable companion write lease that spans filesystem transactions and coordinates across processes/restarts; an in-process workspace mutex is not sufficient.
 - Owner-authorized deletion request with audit event, idempotency key and durable deletion job record.
