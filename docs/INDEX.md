@@ -56,6 +56,8 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Imported upstream ecosystem documentation](upstream/INDEX.md) — preserved source snapshots of Studio specifications, desktop/editor phases, MAC audits, AI gateway and ecosystem operating documents.
 - [68-document mirror index](upstream/MIRROR_INDEX.md) — source paths, provenance and mirror mapping.
 
+- [Autonomous continuation status (2026-12-02)](CONTINUATION_STATUS_2026-12-02.md) — exact-head CI state, deliverables, priorities #86–#90, privacy implementation gap, offline handoff and release gates.
+
 ## Documentation rules
 1. Treat this index as the canonical documentation entry point.
 2. Mark unimplemented capabilities as planned or experimental; never imply that a design document proves implementation.
