@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.project_lifecycle import ProjectLifecycleWriteBlocked
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 
 
@@ -56,7 +55,7 @@ class Database:
                 {"organization_id": "org-a", "project_id": "project-b", "revision_id": "other-project"},
             ])
         self.collections["projects"] = Collection([
-            {"organization_id": "org-a", "project_id": "project-a", "status": "deleting"},
+            {"organization_id": "org-a", "project_id": "project-a", "status": "active"},
         ])
         async def update_one(query, update, **_kwargs):
             project = self.collections["projects"].rows[0]
@@ -106,19 +105,21 @@ async def test_delete_project_index_is_idempotent():
 
 
 @pytest.mark.asyncio
-async def test_delete_project_index_requires_deletion_tombstone():
+async def test_delete_project_index_can_clean_deleting_project_when_explicitly_allowed():
     database = Database()
-    database.collections["projects"].rows[0]["status"] = "active"
+    database.collections["projects"].rows[0]["status"] = "deleting"
     store = MongoRepositoryIndexStore(database)
 
-    with pytest.raises(ProjectLifecycleWriteBlocked) as raised:
-        await store.delete_project_index(organization_id="org-a", project_id="project-a")
+    deleted = await store.delete_project_index(
+        organization_id="org-a", project_id="project-a", allow_deleting=True,
+    )
 
-    assert getattr(raised.value, "status_code", None) == 409
-    for name in ("repository_index_state", "repository_index_files",
-                 "repository_index_symbols", "repository_index_references",
-                 "repository_index_imports", "repository_index_chunks"):
-        assert len(database.collections[name].rows) == 4
+    assert sum(deleted.values()) == 12
+    assert all(not database.collections[name].rows for name in (
+        "repository_index_state", "repository_index_files",
+        "repository_index_symbols", "repository_index_references",
+        "repository_index_imports", "repository_index_chunks",
+    ))
 
 
 @pytest.mark.asyncio

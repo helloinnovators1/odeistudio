@@ -296,7 +296,7 @@ class MongoRepositoryIndexStore:
             )
 
     async def delete_project_index(
-        self, *, organization_id: str, project_id: str,
+        self, *, organization_id: str, project_id: str, allow_deleting: bool = False,
     ) -> dict[str, int]:
         """Idempotently remove every persisted index revision in one fenced transaction."""
         if not organization_id or not project_id:
@@ -305,7 +305,7 @@ class MongoRepositoryIndexStore:
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=organization_id,
-                project_id=project_id, session=session, require_deleting=True,
+                project_id=project_id, session=session, allow_deleting=allow_deleting,
             )
             state_result = await self._state.delete_one({
                 "organization_id": organization_id,
