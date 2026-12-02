@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 import stat
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +63,80 @@ def workspace_root_key(selected_path: str | os.PathLike[str], identity: str) -> 
     canonical = os.path.normcase(os.path.abspath(os.path.expanduser(os.fspath(selected_path))))
     material = (os.name + "\\0" + canonical + "\\0" + identity).encode("utf-8", "strict")
     return hashlib.sha256(material).hexdigest()
+
+
+class DurableWorkspaceLease:
+    """Cross-process, crash-released exclusive lease for one selected workspace.
+
+    Each root has a separate SQLite lock database. BEGIN IMMEDIATE is held for
+    the complete filesystem transaction; the OS releases the lock if the
+    companion process exits or crashes. The database file remains as a stable
+    lock identity, while no stale owner/expiry record can strand the workspace.
+    """
+
+    def __init__(self, directory: str | os.PathLike[str], *, timeout_seconds: float = 30):
+        if not 0.1 <= timeout_seconds <= 300:
+            raise ValueError("Workspace lease timeout is invalid")
+        self.directory = Path(directory).expanduser()
+        self.timeout_seconds = timeout_seconds
+        self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if os.name != "nt":
+            metadata = os.lstat(self.directory)
+            if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
+                raise WorkspaceJournalError("Workspace lease directory is not safe")
+            os.chmod(self.directory, 0o700)
+
+    @contextmanager
+    def acquire(self, root_key: str):
+        if not isinstance(root_key, str) or not re.fullmatch(r"[a-f0-9]{64}", root_key):
+            raise ValueError("Workspace lease root identity is invalid")
+        path = self.directory / f"{root_key}.sqlite3"
+        if path.is_symlink():
+            raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
+        connection = None
+        try:
+            connection = sqlite3.connect(
+                path, timeout=self.timeout_seconds, isolation_level=None
+            )
+            connection.execute(
+                f"PRAGMA busy_timeout = {int(self.timeout_seconds * 1000)}"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS workspace_lease "
+                "(id INTEGER PRIMARY KEY CHECK (id = 1), generation INTEGER NOT NULL)"
+            )
+            connection.execute(
+                "INSERT OR IGNORE INTO workspace_lease (id, generation) VALUES (1, 0)"
+            )
+            connection.commit()
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "UPDATE workspace_lease SET generation = generation + 1 WHERE id = 1"
+            )
+            if os.name != "nt":
+                os.chmod(path, 0o600)
+            yield
+            connection.commit()
+        except sqlite3.OperationalError as exc:
+            if connection is not None:
+                connection.rollback()
+            if "locked" in str(exc).casefold() or "busy" in str(exc).casefold():
+                raise WorkspaceJournalError(
+                    "The selected workspace is busy in another companion process"
+                ) from exc
+            raise WorkspaceJournalError("Could not acquire the durable workspace lease") from exc
+        except Exception:
+            if connection is not None:
+                connection.rollback()
+            raise
+        finally:
+            if connection is not None:
+                connection.close()
+
+
+def default_lease_directory() -> Path:
+    """Return the private per-user directory for cross-process workspace locks."""
+    return default_journal_path().parent / "workspace-leases"
 
 
 class DurableWorkspaceJournal:
