@@ -8,7 +8,8 @@
     "start": "electron .",
     "test:security": "node --test tests/security.test.cjs",
     "rebuild": "electron-rebuild -f -w node-pty",
-    "dist:dir": "electron-builder --dir"
+    "dist:dir": "electron-builder --dir",
+    "dist": "electron-builder"
   },
   "dependencies": {
     "node-pty": "1.1.0"
@@ -27,23 +28,31 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "security.cjs",
       "package.json",
       "node_modules/**/*"
     ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web",
+        "filter": ["**/*"]
+      }
+    ],
     "win": {
-      "target": [
-        "nsis"
-      ]
+      "target": [{ "target": "nsis", "arch": ["x64"] }]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     },
     "mac": {
-      "target": [
-        "dmg"
-      ]
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }]
     },
     "linux": {
-      "target": [
-        "AppImage"
-      ]
+      "target": [{ "target": "AppImage", "arch": ["x64"] }]
     }
   }
 }

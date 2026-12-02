@@ -5,7 +5,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
-const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
+const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");\nconst { pathToFileURL } = require("node:url");
 
 const execFileAsync = promisify(execFile);
 const APP_URL = process.env.ODEI_DESKTOP_URL || "https://zurios.vercel.app/odeistudio?window=ide";

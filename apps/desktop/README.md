@@ -1,14 +1,24 @@
 # ODEI Studio Desktop Host
 
-This is the native Windows/macOS/Linux host for the OIPTECH Core workbench. It provides real operating-system window controls, an isolated Chromium browser surface, a local Git bridge, and interactive PTY sessions.
+The desktop distribution bundles the ODEI Studio web renderer inside the Electron application. Once installed, the IDE shell opens locally and does not depend on the hosted Zuri OS route to render its interface.
 
-## Prerequisites
+## Build a local desktop package
 
-- Node.js 22 or newer and npm 10+
-- Git installed and available on PATH
-- Windows: Visual Studio C++ build tools and Windows SDK for `node-pty`
-- macOS: Xcode command-line tools
-- Linux: make, Python and a C/C++ build toolchain
+Prerequisites: Node.js 22, npm 10+, Git, and the platform's native build tools required by `node-pty`.
+
+From the repository root:
+
+```sh
+cd apps/web
+npm ci
+VITE_DESKTOP_BUILD=true npm run build
+cd ../desktop
+npm install
+npm run rebuild
+npm run dist
+```
+
+Artifacts are written to `apps/desktop/dist`. Windows produces an NSIS installer, macOS produces a DMG for Intel and Apple Silicon, and Linux produces an x64 AppImage.
 
 ## Run
 
@@ -19,20 +29,17 @@ npm run rebuild
 npm start
 ```
 
-By default the desktop host loads `https://zurios.vercel.app/odeistudio?window=ide`. For local web development set `ODEI_DESKTOP_URL=http://127.0.0.1:3002/?window=ide`.
+An unpackaged development run still loads `https://zurios.vercel.app/odeistudio?window=ide` by default. Set `ODEI_DESKTOP_URL=http://127.0.0.1:3002/?window=ide` to use the local Vite development server.
 
 ## Native capabilities
 
-- Native window minimize, maximize/restore and close via Electron `BrowserWindow`.
-- Isolated Chromium `WebContentsView` for browser tabs. It accepts HTTP(S) only; popups are opened externally.
-- Folder selection through the operating-system folder picker.
-- Repository status, staged/unstaged diff, stage, unstage and commit. The selected folder must be the repository root. Git commands use argument arrays (never a shell), a bounded timeout, and a bounded output buffer.
-- Up to four interactive PTY sessions, rooted in the selected workspace.
+- Native window controls, local folder selection and workspace explorer.
+- Repository status, staged/unstaged diff, stage, unstage and commit.
+- Up to four interactive PTY sessions rooted in the selected workspace.
+- Isolated browser view restricted to HTTP(S).
 
 ## Security boundaries
 
-The web renderer receives a narrow `contextBridge` API. Node integration is disabled, context isolation and Chromium sandboxing are enabled, and IPC accepts only the top-level ODEI app frame from the configured app origin and configured application path. For local development, set `ODEI_DESKTOP_URL` to the local development URL; the production app does not grant IPC to alternate localhost origins. Embedded browser pages have no preload and no Node integration. Browser navigation is restricted to HTTP(S). Terminal commands execute with the current desktop user's permissions; only use this local desktop app with workspaces and commands you trust. The terminal is not exposed through the public ODEI web deployment.
+The renderer receives a narrow `contextBridge` API. Node integration is disabled, context isolation and Chromium sandboxing are enabled, and IPC accepts only the configured application route. In packaged builds the trusted renderer must be inside the bundled `resources/web` directory; unrelated local files and remote origins cannot invoke desktop IPC. Embedded browser pages have no preload and no Node integration.
 
-Git commits use the user's configured Git identity and normal Git hooks. A commit can fail until `user.name` and `user.email` are configured in Git.
-
-The web UI must call `window.odeiDesktop` to use these native features. In a normal browser session this API is absent; the web app must retain its honest browser-only fallback.
+Terminal commands execute with the current desktop user's permissions. Only use this local desktop app with workspaces and commands you trust. The terminal is not exposed through the public ODEI web deployment. Git commits use the user's configured Git identity and normal Git hooks.

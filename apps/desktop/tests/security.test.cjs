@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+const path = require("node:path");
 const { isTrustedAppFrame, literalGitPath } = require("../security.cjs");
 
 const APP = "https://zurios.vercel.app/odeistudio?window=ide";
@@ -24,6 +26,15 @@ test("local development is allowed only when it is the configured app origin", (
   assert.equal(isTrustedAppFrame("http://localhost:3002/", APP), false);
   assert.equal(isTrustedAppFrame("https://evil.example/odeistudio", APP), false);
   assert.equal(isTrustedAppFrame("not a url", APP), false);
+});
+
+test("packaged file renderer trusts only its own resource directory", () => {
+  const appFile = path.join(__dirname, "..", "fixtures", "web", "index.html");
+  const appUrl = pathToFileURL(appFile).toString();
+  assert.equal(isTrustedAppFrame(appUrl, appUrl), true);
+  assert.equal(isTrustedAppFrame(pathToFileURL(path.join(path.dirname(appFile), "assets", "index.js")).toString(), appUrl), true);
+  assert.equal(isTrustedAppFrame(pathToFileURL(path.join(path.dirname(appFile), "..", "outside.html")).toString(), appUrl), false);
+  assert.equal(isTrustedAppFrame("https://evil.example/", appUrl), false);
 });
 
 test("Git paths are forced to literal pathspecs", () => {
