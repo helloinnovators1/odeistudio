@@ -102,6 +102,7 @@ def _configured_routes() -> list[ModelRoute]:
             not isinstance(model_id, str) or not _ID.fullmatch(model_id)
             or model_id in seen
             or not isinstance(label, str) or not label.strip() or len(label) > 80
+            or not isinstance(provider, str)
             or provider not in {"openai", "openai-responses-compatible"}
             or not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 128
         ):
