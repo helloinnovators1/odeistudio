@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
+    # JSON array of server-side, OpenAI-compatible model routes; API keys stay in server env.
+    nexus_models_json: str = Field(default="", max_length=65_536)
     mongodb_uri: SecretStr | None = None
     mongodb_database: str = "odei_studio"
     execution_profiles_json: str = ""
