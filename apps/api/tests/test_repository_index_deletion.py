@@ -184,3 +184,20 @@ async def test_unpublished_index_revision_cleanup_skips_active_revision():
         "repository_index_chunks",
     ):
         assert database.collections[name].queries == []
+
+
+@pytest.mark.asyncio
+async def test_unpublished_index_cleanup_does_not_write_after_project_is_closed():
+    database = Database()
+    database.collections["projects"].rows[0]["status"] = "deleted"
+    database.collections["repository_index_state"].rows = []
+    store = MongoRepositoryIndexStore(database)
+
+    await store._cleanup_unpublished_revision("org-a", "project-a", "orphan")
+
+    for name in (
+        "repository_index_files", "repository_index_symbols",
+        "repository_index_references", "repository_index_imports",
+        "repository_index_chunks",
+    ):
+        assert database.collections[name].queries == []
