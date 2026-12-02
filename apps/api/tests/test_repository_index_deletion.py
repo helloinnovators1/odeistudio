@@ -121,11 +121,15 @@ async def test_delete_project_index_can_clean_deleting_project_when_explicitly_a
     )
 
     assert sum(deleted.values()) == 12
-    assert all(not database.collections[name].rows for name in (
+    for name in (
         "repository_index_state", "repository_index_files",
         "repository_index_symbols", "repository_index_references",
         "repository_index_imports", "repository_index_chunks",
-    ))
+    ):
+        assert database.collections[name].rows == [
+            {"organization_id": "org-b", "project_id": "project-a", "revision_id": "other-tenant"},
+            {"organization_id": "org-a", "project_id": "project-b", "revision_id": "other-project"},
+        ]
 
 
 @pytest.mark.asyncio
