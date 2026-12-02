@@ -27,7 +27,7 @@ def test_catalog_lists_only_models_with_configured_server_credentials(monkeypatc
         {
             "id": "fast",
             "label": "Fast model",
-            "provider": "openai-compatible",
+            "provider": "openai-responses-compatible",
             "model": "vendor/fast",
             "api_key_env": "NEXUS_FAST_KEY",
             "base_url": "https://gateway.example/v1",
@@ -48,7 +48,7 @@ def test_catalog_lists_only_models_with_configured_server_credentials(monkeypatc
     assert model_client.list_available_models() == [{
         "id": "fast",
         "label": "Fast model",
-        "provider": "openai-compatible",
+        "provider": "openai-responses-compatible",
         "model": "vendor/fast",
         "is_default": True,
     }]
@@ -58,7 +58,7 @@ def test_selected_model_uses_server_key_and_configured_gateway(monkeypatch):
     catalog = json.dumps([{
         "id": "fast",
         "label": "Fast model",
-        "provider": "openai-compatible",
+        "provider": "openai-responses-compatible",
         "model": "vendor/fast",
         "api_key_env": "NEXUS_FAST_KEY",
         "base_url": "https://gateway.example/v1",
@@ -100,7 +100,7 @@ def test_invalid_catalog_and_unsafe_provider_urls_fail_closed(monkeypatch):
     catalog = json.dumps([{
         "id": "unsafe",
         "label": "Unsafe",
-        "provider": "openai-compatible",
+        "provider": "openai-responses-compatible",
         "model": "model",
         "api_key_env": "NEXUS_KEY",
         "base_url": "http://remote.example/v1",
