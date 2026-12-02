@@ -72,13 +72,13 @@ def test_registry_holds_durable_lease_across_local_patch_transaction(tmp_path):
     workspace_id = registry.register_selected_root(workspace, allow_patch_apply=True)
     content = "created under durable lease"
     result = registry.apply_patch(workspace_id, {
-        "path": "src/new.py",
+        "path": "new.py",
         "operation": "create",
         "base_sha256": None,
         "result_sha256": hashlib.sha256(content.encode()).hexdigest(),
         "content": content,
     })
     assert result["applied"] is True
-    assert (workspace / "src" / "new.py").read_text(encoding="utf-8") == content
+    assert (workspace / "new.py").read_text(encoding="utf-8") == content
     assert list((tmp_path / "lease-state").glob("*.sqlite3"))
     registry.revoke(workspace_id)
