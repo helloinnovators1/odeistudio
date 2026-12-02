@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import os
 
 import pytest
@@ -11,6 +12,38 @@ from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceLease,
     WorkspaceJournalError,
 )
+
+
+def _hold_workspace_lease(directory, root_key, ready, release):
+    lease = DurableWorkspaceLease(directory, timeout_seconds=5)
+    with lease.acquire(root_key):
+        ready.set()
+        release.wait(10)
+
+
+def test_workspace_lease_is_exclusive_across_processes_and_released_on_crash(tmp_path):
+    directory = tmp_path / "leases"
+    root_key = "1" * 64
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    release = context.Event()
+    process = context.Process(
+        target=_hold_workspace_lease,
+        args=(str(directory), root_key, ready, release),
+    )
+    process.start()
+    try:
+        assert ready.wait(10), "child process did not acquire the workspace lease"
+        lease = DurableWorkspaceLease(directory, timeout_seconds=0.2)
+        with pytest.raises(WorkspaceJournalError, match="busy in another"):
+            with lease.acquire(root_key):
+                pytest.fail("two processes acquired the same workspace lease")
+    finally:
+        process.terminate()
+        process.join(10)
+    assert not process.is_alive()
+    with DurableWorkspaceLease(directory, timeout_seconds=1).acquire(root_key):
+        pass
 
 
 def test_workspace_lease_excludes_a_second_connection_for_same_root(tmp_path):
