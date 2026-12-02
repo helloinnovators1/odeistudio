@@ -75,13 +75,14 @@ def test_workspace_lease_rejects_untrusted_root_keys_and_symlinks(tmp_path):
         with lease.acquire("../outside"):
             pass
 
-    target = directory / ("d" * 64 + ".sqlite3")
-    target.touch()
-    link = directory / ("e" * 64 + ".sqlite3")
-    link.symlink_to(target)
-    with pytest.raises(WorkspaceJournalError, match="symbolic link"):
-        with lease.acquire("e" * 64):
-            pass
+    if os.name != "nt":
+        target = directory / ("d" * 64 + ".sqlite3")
+        target.touch()
+        link = directory / ("e" * 64 + ".sqlite3")
+        link.symlink_to(target)
+        with pytest.raises(WorkspaceJournalError, match="symbolic link"):
+            with lease.acquire("e" * 64):
+                pass
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX state-directory permission check")
