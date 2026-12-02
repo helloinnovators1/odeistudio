@@ -62,8 +62,14 @@ class Database:
             matched = (
                 project.get("organization_id") == query.get("organization_id")
                 and project.get("project_id") == query.get("project_id")
-                and project.get("status") == query.get("status")
+                and (
+                    project.get("status") == query.get("status")
+                    if not isinstance(query.get("status"), dict)
+                    else project.get("status") in query["status"].get("$in", [])
+                )
             )
+            if matched:
+                project["lifecycle_write_seq"] = project.get("lifecycle_write_seq", 0) + 1
             return SimpleNamespace(matched_count=1 if matched else 0)
         self.collections["projects"].update_one = update_one
 
