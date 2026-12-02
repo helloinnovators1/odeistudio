@@ -59,3 +59,30 @@ The branch source and worker call site were inspected on 2026-12-02. The current
 No application source change or test result is claimed in this document. The build-first rule remains in force: implement the source correction in a writable local/offline checkout, run focused artifact/run/lifecycle tests and the complete API suite, then commit the tested batch. GitHub connector edits are not a substitute for a local build/test environment.
 
 **Decision:** keep project deletion disabled; keep PR #159 draft/open/unmerged; do not deploy or publish.
+
+
+## 6. Additional creation and retrieval boundary findings
+
+A second pass through the complete artifact store and worker call site found additional issues that belong in the same remediation batch:
+
+### 6.1 Idempotency lookup precedes worker authorization
+
+`put` currently queries existing metadata and returns its public metadata before opening a transaction or checking project lifecycle/run ownership. Even though the lookup is tenant/project/task/run keyed, the caller has not proved it owns the worker lease for that run. Move the idempotency lookup inside the transaction after the exact live lease check. An unauthorized caller must not be able to probe whether an artifact exists or obtain its public metadata.
+
+### 6.2 GridFS writes precede the lifecycle and lease transaction
+
+Both blobs are uploaded before the project fence and metadata transaction. Compensation is attempted if the later transaction fails, but the write is not admitted atomically with the lifecycle barrier, and a process crash between upload and metadata commit can leave untracked blobs.
+
+Prefer a durable upload-intent/reconciliation protocol: create a lease-authorized artifact intent with tenant/project/task/run binding and an expiry/recovery marker, upload blobs tagged with the intent ID, then transactionally finalize metadata while rechecking the exact lease and project fence. A reconciler must delete expired unfinalized uploads idempotently. If a transactional GridFS strategy is used instead, prove its semantics with the supported MongoDB/GridFS deployment; do not assume GridFS upload participates in the metadata transaction.
+
+### 6.3 Worker snapshot retrieval is ID-only at the storage boundary
+
+`get_archive_for_worker(snapshot_id=...)` queries by globally unique snapshot ID and available/expiry state, then the worker validates organization/project/task/digest after reading the blob. The post-read validation is useful defence-in-depth, but the storage query itself should accept and require organization, project, task and expected digest from the claimed run. Reject mismatches before downloading bytes. Add tests for wrong tenant, project, task, digest, expired snapshot and missing blob.
+
+### 6.4 Worker call-site requirements
+
+The worker already holds `run.lease_token` and calls `mark_collecting` before artifact persistence. Pass the exact worker ID and token to the artifact store. The store must independently verify the run in the database; the worker's in-memory run object is not authorization by itself.
+
+### 6.5 Required crash-recovery coverage
+
+Inject process/operation failures after stdout upload, after stderr upload, before intent finalization, after metadata insert but before transaction commit, and during orphan reconciliation. Verify that every blob is either referenced by exactly one authorized metadata row or eventually removed, and that no live lease's valid artifact is accidentally removed.
