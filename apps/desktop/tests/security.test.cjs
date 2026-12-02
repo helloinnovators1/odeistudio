@@ -54,28 +54,30 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-patch-"));
   const fixture = path.join(directory, "install.js");
   const source = [
-    "const tar = require('tar')",
     "const { Transform, promises: { pipeline } } = require('stream')",
-    "await pipeline(",
-    "  res.body,",
-    "  new ShaSum((_, checksum) => {",
-    "    contentShasums[filename] = checksum",
-    "  }),",
-    "  tar.extract({",
-    "    strip: 1,",
-    "    cwd: tarExtractDir,",
-    "    filter: isValid,",
-    "    onwarn",
-    "  })",
-    ")",
-  ].join("\\n");
+    "            await pipeline(",
+    "              res.body,",
+    "              // content checksum",
+    "              new ShaSum((_, checksum) => {",
+    "                const filename = path.basename(release.tarballUrl).trim()",
+    "                contentShasums[filename] = checksum",
+    "                log.verbose('content checksum', filename, checksum)",
+    "              }),",
+    "              tar.extract({",
+    "                strip: 1,",
+    "                cwd: tarExtractDir,",
+    "                filter: isValid,",
+    "                onwarn",
+    "              })",
+    "            )",
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), true);
     const patched = fs.readFileSync(fixture, "utf8");
     assert.match(patched, /PassThrough/);
     assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /Promise\\.all/);
+    assert.match(patched, /Promise\.all/);
     assert.equal(patchNodeGypInstallFile(fixture), false);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
