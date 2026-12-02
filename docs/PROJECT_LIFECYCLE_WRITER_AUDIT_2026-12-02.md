@@ -131,3 +131,33 @@ Do not make a blanket active-only change to worker drain operations. The safe de
 4. a deletion coordinator that waits for all active worker leases, child processes, worktrees and merge-back operations to drain before deleting dependent data.
 
 No application source changes have been made in this pass. The above are source-review findings and implementation requirements, not verified fixes.
+
+
+## 9. Further companion and snapshot deletion review — 2026-12-02
+
+### 9.1 Single-file companion patch path bypasses the durable journal
+
+The earlier companion lease finding is narrower than the source actually requires:
+
+- `WorkspaceHandleRegistry.apply_patch` calls `apply_single_file_patch` directly. It may hold the SQLite workspace lease, but it does not create a durable before-image journal record.
+- `WorkspaceHandleRegistry.apply_patch_batch` calls `apply_file_patch_batch` with `journal=self._journal`. If the registry was constructed without a journal, the batch intentionally runs with compensating rollback only.
+- The constructor permits `WorkspaceHandleRegistry(journal=None, lease=None)`; in that configuration it can still issue write-capable grants. The single-file path then bypasses both journal and cross-process lease; the batch path bypasses the durable journal and lease.
+- Even when a journal is supplied, the single-file method still does not write a journal record. A lease is not a before-image journal.
+
+**Required #87 correction:** production write-capable grants must require a durable journal and durable lease at construction/registration. Both single-file and batch operations must use a durable journal protocol with before-images persisted before the first filesystem mutation. If single-file operations remain supported, implement a one-file transaction through the same journal prepare/apply/finish/recovery machinery; otherwise disable that write path. Add tests for no-journal/no-lease rejection, single-file crash recovery, batch crash recovery, journal commit-record failure, and Windows-native handle recovery. Keep a separately named read-only/test fixture path rather than silently weakening production writes.
+
+### 9.2 Direct snapshot deletion needs stronger transaction binding
+
+The current `MongoWorkspaceSnapshotStore.delete_for_tenant` performs an initial metadata lookup scoped by organization/project, then checks active runs using only `snapshot_id` and active status. Its metadata tombstone update does not constrain the prior state or check `matched_count` before proceeding to GridFS deletion.
+
+**Required correction:**
+1. Bind the active-run check to organization, project, task and snapshot ID (and the exact active run states).
+2. In the transaction, update only the expected snapshot row in an allowed state, scoped by organization/project, and require exactly one matched row before proceeding.
+3. Make concurrent direct-delete and retention workers converge on the same idempotent tombstone/cleanup protocol.
+4. Test cross-tenant/project/task rows, active run for the same snapshot, concurrent deletion, metadata change between initial read and transaction, GridFS failure after tombstone, already-missing blob and retry through retention.
+
+This is a cleanup correctness and availability issue; it is not evidence that a cross-tenant deletion has occurred. The unscoped run query can cause unrelated runs sharing a snapshot identifier to interfere with deletion, while the unchecked update can permit stale cleanup decisions.
+
+### 9.3 Current decision
+
+These are additional source-review findings, not fixes. Do not enable project deletion. The local/offline checkout and test runner remain required before changing source or claiming remediation. Prioritize the single-file journal bypass and lease-bound artifact creation, then snapshot deletion binding/retry tests, then resume the exhaustive project-writer and deletion-coordinator audit.
