@@ -4,16 +4,16 @@
 **Repository:** [helloinnovators1/odeistudio](https://github.com/helloinnovators1/odeistudio)  
 **Branch:** `feat/standalone-desktop-downloads`  
 **Tracking PR:** [#159 — Bundle ODEI Studio for offline desktop distribution](https://github.com/helloinnovators1/odeistudio/pull/159)  
-**Current PR head inspected:** `209b449002dc9a2db3e57964490f9318d805cdd8`  
+**Current PR head inspected:** `65adda8ae1c902c161d02249ded1fed0efe75efd`  
 **Release decision:** OPEN / DRAFT / UNMERGED. Production remains NO-GO.
 
 This report is an evidence-bounded continuation snapshot, not a claim that every product module has been completed. It separates repository implementation, CI evidence, external-device acceptance and work still required.
 
 ## 1. Current verified repository and CI state
 
-At the inspected head, PR #159 is open, draft, mergeable and unmerged. It contains 81 commits, 34 changed files, 1,635 additions and 119 deletions. No merge, deployment or public release was performed.
+At the inspected head, PR #159 is open, draft, mergeable and unmerged. It contains 84 commits, 35 changed files, 1,778 additions and 119 deletions. No merge, deployment or public release was performed.
 
-GitHub Actions for the exact inspected head reported:
+GitHub Actions for the exact inspected head `65adda8ae1c902c161d02249ded1fed0efe75efd` reported:
 
 | Workflow | Exact-head state | Meaning |
 |---|---|---|
@@ -22,7 +22,7 @@ GitHub Actions for the exact inspected head reported:
 | Security Scanning | Passed | Security workflow completed successfully |
 | Desktop Release | Queued | Cross-platform package matrix not yet verified |
 
-A queued desktop workflow is not a successful Windows/macOS/Linux package matrix. Do not infer installer artifacts, device installation success, code signing, notarization or production readiness from the queued run.
+API CI and Security Scanning are pending, API Container Build is in progress, and Desktop Release is queued. These are not completed checks. Do not infer installer artifacts, device installation success, code signing, notarization or production readiness from queued/in-progress runs.
 
 ## 2. Deliverables already present in the repository
 
