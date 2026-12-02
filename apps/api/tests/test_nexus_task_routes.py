@@ -205,6 +205,45 @@ def route_state():
             setattr(app.state, key, value)
 
 
+def test_project_model_catalog_is_authenticated_project_scoped_and_audited(route_state, monkeypatch):
+    _, audit, _, _ = route_state
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.list_available_models",
+        lambda: [{
+            "id": "fast", "label": "Fast model", "provider": "openai",
+            "model": "model-fast", "is_default": True,
+        }],
+    )
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/models",
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "models": [{
+            "id": "fast", "label": "Fast model", "provider": "openai",
+            "model": "model-fast", "is_default": True,
+        }],
+        "default_model_id": "fast",
+    }
+    assert audit.events[-1]["outcome"] == "success"
+    assert audit.events[-1]["target_id"] == "project-1"
+
+
+def test_project_model_catalog_does_not_disclose_models_without_project_access(route_state, monkeypatch):
+    database, audit, _, _ = route_state
+    database.collections["projects"].document = None
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.list_available_models",
+        lambda: [{"id": "private", "label": "Private", "provider": "openai", "model": "private", "is_default": True}],
+    )
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/models",
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "PROJECT_NOT_FOUND"
+    assert audit.events[-1]["outcome"] == "denied"
+
+
 def test_project_task_requires_cloud_consent(route_state):
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks",
