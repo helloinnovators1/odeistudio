@@ -94,6 +94,15 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - Production MongoDB replica-set, secret rotation, backup/restore, monitoring and incident-response drills.
 - Real target-device installation, upgrade, rollback and uninstall tests.
 
+
+### Execution artifact retention hardening
+
+- Artifact retention now fences each candidate against the exact organization/project lifecycle document in the same MongoDB transaction used to mark the artifact as deleting.
+- Active execution runs are checked with organization, project and run identifiers before cleanup proceeds.
+- GridFS stdout/stderr blobs are removed only after the metadata tombstone commits; a subsequent retention pass retries rows left in deleting state and treats already-missing blobs as completed cleanup.
+- Added focused regression coverage for tenant/project fencing, resumable deletion and active-run protection. CI must pass before this increment is considered verified.
+- This is retention hardening, not the complete project-deletion coordinator. Owner-authorized deletion, durable companion write lease, full worker drain and whole-project cleanup/recovery remain outstanding.
+
 ## 4. Offline distribution and repository handoff
 
 The Git repository is the canonical, version-controlled source of truth. The Electron package is designed to include the web renderer under its local resources directory, so the UI does not need to download the hosted web page at launch.
