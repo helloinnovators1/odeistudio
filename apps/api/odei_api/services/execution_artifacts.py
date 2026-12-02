@@ -130,7 +130,10 @@ class MongoExecutionArtifactStore:
         for row in rows:
             organization_id = row.get("organization_id")
             project_id = row.get("project_id")
-            if not isinstance(organization_id, str) or not organization_id or not isinstance(project_id, str) or not project_id:
+            if (
+                not isinstance(organization_id, str) or not organization_id
+                or not isinstance(project_id, str) or not project_id
+            ):
                 continue
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
