@@ -105,13 +105,13 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
           const crypto = require("node:crypto");
-          const files = fs.readdirSync(".").filter((name) => /\\.(exe|dmg|appimage)$/i.test(name)).sort();
+          const files = fs.readdirSync(".").filter((name) => /\.(exe|dmg|appimage)$/i.test(name)).sort();
           if (files.length === 0) throw new Error("No desktop installer artifacts were produced");
           const lines = files.map((name) => {
             const digest = crypto.createHash("sha256").update(fs.readFileSync(name)).digest("hex");
             return `${digest}  ${name}`;
           });
-          fs.writeFileSync("SHA256SUMS.txt", lines.join("\\n") + "\\n");
+          fs.writeFileSync("SHA256SUMS.txt", lines.join("\n") + "\n");
           NODE
           test -s SHA256SUMS.txt
       - name: Upload platform artifacts
