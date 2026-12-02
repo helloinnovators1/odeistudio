@@ -2,6 +2,10 @@
 
 Welcome to the engineering and product documentation for ODEI Studio, an African-built AI-native Development Operating System (AI-DOS).
 
+## Desktop distribution
+
+- [Desktop distribution and release gates](DESKTOP_DISTRIBUTION.md)
+
 ## Start here
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
