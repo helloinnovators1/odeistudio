@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
+import odei_api.services.execution_artifacts as artifact_module
 from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 
 
@@ -36,7 +38,7 @@ class _Cursor:
 
 
 @pytest.mark.asyncio
-async def test_artifact_retention_fences_project_and_resumes_blob_cleanup():
+async def test_artifact_retention_fences_project_and_resumes_blob_cleanup(monkeypatch):
     old = datetime.now(timezone.utc) - timedelta(days=60)
     row = {
         "_id": "artifact-1",
@@ -64,6 +66,10 @@ async def test_artifact_retention_fences_project_and_resumes_blob_cleanup():
         "execution_runs": runs,
         "projects": projects,
     }.__getitem__
+    monkeypatch.setattr(
+        artifact_module, "AsyncGridFSBucket",
+        lambda *_args, **_kwargs: SimpleNamespace(delete=AsyncMock()),
+    )
     store = MongoExecutionArtifactStore(database)
     store._client = client
     store._stdout.delete = AsyncMock()
@@ -88,7 +94,7 @@ async def test_artifact_retention_fences_project_and_resumes_blob_cleanup():
 
 
 @pytest.mark.asyncio
-async def test_artifact_retention_does_not_delete_blobs_for_active_run():
+async def test_artifact_retention_does_not_delete_blobs_for_active_run(monkeypatch):
     old = datetime.now(timezone.utc) - timedelta(days=60)
     row = {
         "_id": "artifact-2",
@@ -116,6 +122,10 @@ async def test_artifact_retention_does_not_delete_blobs_for_active_run():
         "execution_runs": runs,
         "projects": projects,
     }.__getitem__
+    monkeypatch.setattr(
+        artifact_module, "AsyncGridFSBucket",
+        lambda *_args, **_kwargs: SimpleNamespace(delete=AsyncMock()),
+    )
     store = MongoExecutionArtifactStore(database)
     store._client = client
     store._stdout.delete = AsyncMock()
