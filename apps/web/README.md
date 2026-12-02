@@ -35,7 +35,7 @@ Configure `NEXUS_MODELS_JSON` on the API server with 1–32 allowlisted entries.
   {
     "id": "fast",
     "label": "Fast model",
-    "provider": "openai-compatible",
+    "provider": "openai-responses-compatible",
     "model": "provider/model-id",
     "api_key_env": "NEXUS_FAST_MODEL_KEY",
     "base_url": "https://gateway.example/v1"
