@@ -295,7 +295,6 @@ async def _main() -> None:
     runs = MongoExecutionRunStore(
         database["execution_runs"], database["execution_run_events"], client,
         audit_store=audit,
-        projects=database["projects"],
     )
     await runs.initialize()
     snapshots = MongoWorkspaceSnapshotStore(database)
