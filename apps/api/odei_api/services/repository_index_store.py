@@ -12,7 +12,10 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.security.auth import Principal
 from odei_api.services.audit_store import MongoAuditEventStore
-from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.project_lifecycle import (
+    ProjectLifecycleWriteBlocked,
+    fence_project_write,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -274,21 +277,30 @@ class MongoRepositoryIndexStore:
     ) -> None:
         """Remove orphaned build documents unless the revision became active."""
         try:
-            active = await self._state.find_one({
-                "organization_id": organization_id,
-                "project_id": project_id,
-                "revision_id": revision_id,
-            })
-            if active is not None:
-                return
-            for collection in (
-                self._files, self._symbols, self._references, self._imports, self._chunks,
-            ):
-                await collection.delete_many({
+            async with self._client.start_session() as session, await session.start_transaction():
+                await fence_project_write(
+                    self._projects, organization_id=organization_id,
+                    project_id=project_id, session=session, allow_deleting=True,
+                )
+                active = await self._state.find_one({
                     "organization_id": organization_id,
                     "project_id": project_id,
                     "revision_id": revision_id,
-                })
+                }, session=session)
+                if active is not None:
+                    return
+                for collection in (
+                    self._files, self._symbols, self._references, self._imports, self._chunks,
+                ):
+                    await collection.delete_many({
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "revision_id": revision_id,
+                    }, session=session)
+        except ProjectLifecycleWriteBlocked:
+            # A missing project is already outside the deletion scope; the
+            # lifecycle worker owns any remaining orphan reconciliation.
+            return
         except PyMongoError as exc:
             logger.warning(
                 "Could not clean up unpublished repository index revision (%s)",
