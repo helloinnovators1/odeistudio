@@ -65,10 +65,6 @@ export default function DownloadsDialog({ onClose }: Props) {
     return () => controller.abort();
   }, []);
 
-  const assets = releases.flatMap((release) => release.assets
-    .filter((asset) => /\.(exe|dmg|appimage)$/i.test(asset.name) || /sha256/i.test(asset.name))
-    .map((asset) => ({ ...asset, release })));
-
   return (
     <div className="studio-dialog-backdrop downloads-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="studio-feature-dialog downloads-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-downloads-title">
