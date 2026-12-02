@@ -75,6 +75,7 @@ class MongoExecutionArtifactStore:
                 "stdout_bytes": len(safe_stdout.encode("utf-8")),
                 "stderr_bytes": len(safe_stderr.encode("utf-8")),
                 "created_at": datetime.now(timezone.utc),
+                "state": "available",
             }
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
@@ -111,19 +112,54 @@ class MongoExecutionArtifactStore:
         }
 
     async def delete_expired(self, *, retention_days: int = 30, limit: int = 100) -> int:
+        """Mark expired artifacts before deleting blobs so interrupted cleanup is resumable.
+
+        The project fence serializes retention with project tombstoning and every
+        project-scoped writer. A row left in deleting state is retried on the next
+        retention pass even if its original retention cutoff has changed.
+        """
         if not 1 <= retention_days <= 365 or not 1 <= limit <= 1000:
             raise ValueError("artifact retention policy is invalid")
         cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
-        cursor = self._metadata.find({"created_at": {"$lte": cutoff}}).limit(limit)
+        now = datetime.now(timezone.utc)
+        cursor = self._metadata.find({
+            "$or": [{"created_at": {"$lte": cutoff}}, {"state": "deleting"}]
+        }).sort("created_at", 1).limit(limit)
         rows = await cursor.to_list(length=limit)
         deleted = 0
         for row in rows:
-            active_run = await self._runs.find_one({
-                "organization_id": row["organization_id"], "_id": row["run_id"],
-                "status": {"$in": ["queued", "leased", "running", "collecting"]},
-            })
-            if active_run is not None:
+            organization_id = row.get("organization_id")
+            project_id = row.get("project_id")
+            if not isinstance(organization_id, str) or not organization_id or not isinstance(project_id, str) or not project_id:
                 continue
+            async with self._client.start_session() as session, await session.start_transaction():
+                await fence_project_write(
+                    self._projects, organization_id=organization_id,
+                    project_id=project_id, session=session, allow_deleting=True,
+                )
+                active_run = await self._runs.find_one({
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "_id": row["run_id"],
+                    "status": {"$in": ["queued", "leased", "running", "collecting"]},
+                }, session=session)
+                if active_run is not None:
+                    continue
+                marked = await self._metadata.update_one(
+                    {
+                        "_id": row["_id"],
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "$or": [{"created_at": {"$lte": cutoff}}, {"state": "deleting"}],
+                    },
+                    {"$set": {"state": "deleting", "deleting_at": now}},
+                    session=session,
+                )
+                if not marked.matched_count:
+                    continue
+            # GridFS deletion is outside the Mongo transaction. NoFile is
+            # success here: a previous interrupted pass may have removed a
+            # blob while leaving the metadata tombstone.
             for bucket, blob_id in (
                 (self._stdout, row["stdout_blob_id"]),
                 (self._stderr, row["stderr_blob_id"]),
@@ -132,8 +168,13 @@ class MongoExecutionArtifactStore:
                     await bucket.delete(blob_id)
                 except NoFile:
                     pass
-            await self._metadata.delete_one({"_id": row["_id"], "created_at": {"$lte": cutoff}})
-            deleted += 1
+            removed = await self._metadata.delete_one({
+                "_id": row["_id"],
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "state": "deleting",
+            })
+            deleted += removed.deleted_count
         return deleted
 
     @staticmethod
