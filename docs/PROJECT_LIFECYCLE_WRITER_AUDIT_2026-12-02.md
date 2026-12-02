@@ -161,3 +161,16 @@ This is a cleanup correctness and availability issue; it is not evidence that a 
 ### 9.3 Current decision
 
 These are additional source-review findings, not fixes. Do not enable project deletion. The local/offline checkout and test runner remain required before changing source or claiming remediation. Prioritize the single-file journal bypass and lease-bound artifact creation, then snapshot deletion binding/retry tests, then resume the exhaustive project-writer and deletion-coordinator audit.
+
+
+### 9.3 Additional project-scoped writer routes inspected
+
+The current branch review also covered the following service/route paths:
+
+- `MongoConversationStore.create`, `append` and owner deletion all call the active-only project fence in the same transaction as their conversation mutation. Existing conversation deletion is not a whole-project deletion path.
+- Project member add/remove routes authorize the organization member and project owner, then use the active-only project fence in the membership transaction. These paths should remain closed after project tombstoning.
+- Parallel-job group creation and worker claiming use active-only project fencing. Lease-owned heartbeat, checkpoint, finish and expired-lease terminalization use deleting-aware fencing to support drain. The worker operations check worker ID/token/expiry before mutating the job; they must remain distinct from new job admission.
+- Repository index publication uses active-only fencing. Orphan revision cleanup and explicit project-index deletion use deleting-aware cleanup paths and must be invoked only by a future authorized lifecycle/deletion coordinator.
+- The inspected `projects.py` router exposes project creation/listing and project-member operations, but no whole-project deletion route was found. This is consistent with the current decision not to expose destructive deletion before the coordinator exists.
+
+This is a focused service/route inventory, not a proof that every background scheduler, event consumer, integration callback or filesystem mutation has been exhaustively discovered. The full repository audit remains open.
