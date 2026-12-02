@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import "./studio-home.css";
+import DownloadsDialog from "./DownloadsDialog";
 
 interface SpeechRecognitionLike { continuous: boolean; interimResults: boolean; lang: string; onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string; isFinal: boolean }>> }) => void) | null; onerror: ((event: { error?: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; }
 
@@ -31,6 +32,7 @@ export default function ODEIStudioHome({
   const [maximized, setMaximized] = useState(false);
   const [closed, setClosed] = useState(false);
   const [showApps, setShowApps] = useState(false);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -128,6 +130,7 @@ export default function ODEIStudioHome({
       case "show-apps": setShowApps(true); break;
       case "start-plan": onStartChat(prompt.trim() || "Help me plan a new project. Clarify its goal, constraints, architecture and first deliverable.", "plan"); break;
       case "help": setHelpOpen(true); break;
+      case "downloads": setDownloadsOpen(true); break;
     }
   }
 
@@ -139,7 +142,7 @@ export default function ODEIStudioHome({
     Go: [{label:"Open Workspace",action:"open-workspace"},{label:"Focus Prompt",action:"focus-prompt"}],
     Run: [{label:"Start with a Plan",action:"start-plan"}],
     Terminal: [{label:"Open IDE Workspace",action:"open-workspace"}],
-    Help: [{label:"Keyboard Shortcuts",action:"help"}],
+    Help: [{label:"Downloads & Installers",action:"downloads"},{label:"Keyboard Shortcuts",action:"help"}],
   };
 
   async function handleAttachmentChange(event: ChangeEvent<HTMLInputElement>) {
@@ -248,6 +251,7 @@ export default function ODEIStudioHome({
         <span className="studio-home-window-label">ODEI Studio Window</span>
         <div className="studio-home-tools">
           <button type="button" className="studio-ide-label" aria-label="Open IDE in independent window" title="Open IDE in independent window" onClick={openIndependentIDE}>IDE</button>
+          <button type="button" className="studio-topbar-icon studio-download-button" aria-label="Downloads and installers" title="Downloads and installers" onClick={() => setDownloadsOpen(true)}>↓</button>
           <div className="studio-menu-anchor">
             <button type="button" className="studio-topbar-icon" aria-label="Show apps" title="Show apps" aria-expanded={showApps} onClick={() => { setShowApps((open) => !open); setOverflowOpen(false); }}>▦</button>
             {showApps && <div className="studio-topbar-popover studio-app-launcher" role="dialog" aria-label="Apps">
@@ -349,6 +353,7 @@ export default function ODEIStudioHome({
         </section>
       </div>}
       {automationsOpen && <div className="studio-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAutomationsOpen(false); }}><section className="studio-feature-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-automations-title"><div className="studio-dialog-heading"><strong id="studio-automations-title">Automations</strong><button type="button" aria-label="Close automations" onClick={() => setAutomationsOpen(false)}>×</button></div><p>Save automation drafts. Live scheduling and background execution require the automation service to be configured.</p><form onSubmit={saveAutomationDraft}><label htmlFor="studio-automation-name">Automation name</label><input id="studio-automation-name" value={automationName} onChange={(event) => setAutomationName(event.target.value)} placeholder="Review open pull requests" required /><label htmlFor="studio-automation-schedule">Schedule</label><select id="studio-automation-schedule" value={automationSchedule} onChange={(event) => setAutomationSchedule(event.target.value)}><option>Daily</option><option>Weekly</option><option>On repository update</option><option>Manual</option></select><button type="submit" disabled={!automationName.trim()}>Save automation draft</button></form></section></div>}
+      {downloadsOpen && <DownloadsDialog onClose={() => setDownloadsOpen(false)} />}
       {githubOpen && <div className="studio-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setGithubOpen(false); }}><section className="studio-feature-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-github-title"><div className="studio-dialog-heading"><strong id="studio-github-title">Connect GitHub</strong><button type="button" aria-label="Close GitHub connection dialog" onClick={() => setGithubOpen(false)}>×</button></div><p>GitHub repository access requires a configured ODEI GitHub OAuth application or GitHub App installation. This deployment has not supplied that connection, so no repository permissions are requested here.</p><button type="button" onClick={() => { setGithubOpen(false); onOpenWorkspace(); }}>Open local workspace instead</button><button type="button" className="studio-secondary-action" onClick={() => window.open("https://github.com/settings/apps", "_blank", "noopener,noreferrer")}>Review GitHub app settings ↗</button></section></div>}
     </section>
   );
