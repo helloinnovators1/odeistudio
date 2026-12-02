@@ -4,6 +4,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 ## Desktop distribution
 
+- [Delivery register and offline handoff](DELIVERY_REGISTER_OFFLINE.md) — repository deliverables, latest CI evidence, lifecycle priorities, offline boundaries and release gates.
 - [Desktop distribution and release gates](DESKTOP_DISTRIBUTION.md)
 
 ## Start here
@@ -43,7 +44,6 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Hosting integrations](HOSTING_INTEGRATIONS.md) — hosting, cloud, registrar and DNS adapters.
 - [Provider capability research](PROVIDER_CAPABILITY_RESEARCH.md) — verified initial provider surfaces and limits.
 - [Deployment and environments](DEPLOYMENT.md) — local, preview, staging and production deployment.
-- [Deployment artifacts and provider setup](DEPLOYMENT_ARTIFACTS.md) — Vercel web build configuration, non-root API container, runtime settings and release boundaries.
 - [Deployment artifacts and provider setup](DEPLOYMENT_ARTIFACTS.md) — Vercel web build configuration, non-root API container, runtime settings and release boundaries.
 - [Quality and testing](TESTING.md) — test pyramid, security checks and release gates.
 - [Desktop project ingestion](DESKTOP_INGESTION.md) — safe, user-authorized local project indexing without ZIP packaging, plus the `odei-companion --diagnose` prerequisite command.

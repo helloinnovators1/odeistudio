@@ -1,0 +1,140 @@
+# ODEI Studio delivery register and offline handoff
+
+**Snapshot date:** 2026-12-02  
+**Canonical repository:** [helloinnovators1/odeistudio](https://github.com/helloinnovators1/odeistudio)  
+**Active delivery branch:** `feat/standalone-desktop-downloads`  
+**Tracking pull request:** [#159 — Bundle ODEI Studio for offline desktop distribution](https://github.com/helloinnovators1/odeistudio/pull/159)  
+**Release posture:** draft PR; no merge, deployment, or public release.
+
+This register distinguishes code present in the repository from CI evidence, device acceptance, and work that is not yet implemented. A checked-in specification or a passing unit test is not proof of end-to-end production capability.
+
+## 1. Deliverables present in the repository
+
+| Deliverable | Repository location | Evidence / status |
+|---|---|---|
+| Electron desktop host | `apps/desktop/` | Implemented foundation; packaged renderer is loaded from local app resources |
+| Packaged web renderer | `apps/web/`, desktop build workflow | Build step and package-content verification are configured |
+| Desktop IPC trust boundary | `apps/desktop/security.cjs`, `preload.cjs`, tests | Regression tests cover trusted frame/resource paths and Git path handling |
+| Windows installer definition | `apps/desktop/package.json`, workflow | NSIS x64 target configured |
+| macOS installer definition | same | DMG x64 and arm64 targets configured |
+| Linux installer definition | same | AppImage x64 target configured |
+| Cross-platform checksums | `.github/workflows/desktop-release.yml` | Node crypto checksum generation and artifact upload configured |
+| In-app Downloads centre | web application Downloads dialog | Reads official public GitHub Releases metadata; no published installers yet |
+| Tar v8 / node-gyp compatibility | `apps/desktop/scripts/patch-node-gyp.cjs` | Guarded, idempotent patch with regression test |
+| Tenant-scoped project index deletion | API repository index store and tests | Active owner deletion and explicit tombstone-cleanup paths are covered |
+| Project lifecycle write fence | `apps/api/odei_api/services/project_lifecycle.py` | Transactional fence/tombstone primitives and MongoDB integration test (requires configured replica set) |
+| Engineering/product documentation | `docs/` | Canonical index plus product, API, security, operations, roadmap and upstream source documentation |
+
+## 2. Latest GitHub Actions evidence
+
+Commit: `620a00c35c4dd8e1548b1b6ae4bae6ec47c8f8e1`
+
+| Workflow | Latest result | Interpretation |
+|---|---|---|
+| API CI | Passed | The commit's API CI workflow completed successfully |
+| API Container Build | Passed | The commit's API container workflow completed successfully |
+| Security Scanning | Passed | The commit's security workflow completed successfully |
+| Desktop Release — Windows | Passed | Windows x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
+| Desktop Release — Linux | Passed | Linux x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
+| Desktop Release — macOS | Cancelled | The latest recorded attempt did not verify macOS; do not claim a complete cross-platform green matrix |
+| Draft release publication | Skipped | Correctly skipped for a pull-request event; no public release was created |
+
+The Windows/Linux results are CI artifacts, not proof of installation or operation on end-user devices. The macOS job remains unverified. Inspect the latest Actions run before relying on this snapshot for later commits.
+
+## 3. Lifecycle and execution priorities — implementation status
+
+### P0 — Project lifecycle safety (#86)
+
+**Present**
+- Tenant/project-scoped repository indexing and explicit index deletion behavior.
+- Transactional project write fence and active-to-deleting tombstone primitive.
+- Existing service-level fence integration in several project-scoped stores and workers.
+
+**Still required**
+- Complete inventory of every project-scoped writer, scheduled task, queue consumer and worker entry point, with tests proving each is fenced.
+- Durable companion write lease that spans filesystem transactions and coordinates across processes/restarts; an in-process workspace mutex is not sufficient.
+- Owner-authorized deletion request with audit event, idempotency key and durable deletion job record.
+- Resumable deletion coordinator/worker with explicit state transitions, retries, lease recovery and operator visibility.
+- Drain/coordination for active execution runs, parallel jobs, child processes and merge-back operations before destructive cleanup.
+- Coordinated and idempotent cleanup of project memberships, repository indexes, snapshots, GridFS blobs, conversations, tasks, runs, events, artifacts and derived search data.
+- Fault-injection tests for crashes between every cleanup phase, restart recovery, duplicate worker delivery and partial GridFS deletion.
+- Retrieval-quality evaluation with repeatable tenant-isolation and relevance evidence.
+
+**Safety rule:** Do not add or enable a project deletion API until the complete write barrier, worker drain, cleanup and recovery gates are implemented and tested. The tombstone helper alone is not a deletion system.
+
+### P1 — Durable execution and recovery (#87)
+
+- Durable patch journal and before-image recovery foundations exist.
+- Complete crash/restart acceptance on the target Windows 10 build 18362 device remains open.
+- Verify journal replay, rollback, partial writes, filesystem permissions, disk-full behavior and process termination at each transaction boundary.
+
+### P2 — Governed tool execution (#88)
+
+- Approval-controlled execution foundations exist.
+- Complete apply/test/diagnostics/repair loop, tool policy registry, provenance, least privilege and end-to-end approval audit remain open.
+
+### P3 — Parallel jobs and worktrees (#89)
+
+- Parallel job/worktree foundations exist.
+- Complete worker provenance, cancellation, conflict handling, human-approved merge-back and crash recovery acceptance remain open.
+
+### P4 — Browser, MCP and event automation (#90)
+
+- Partial governed integration exists.
+- Complete OAuth isolation, replay protection, quotas, per-tenant authorization, secret handling, recovery and audit acceptance remain open.
+
+### Cross-cutting acceptance
+
+- Authenticated browser journeys, accessibility and visual regression.
+- ODID production issuer/client configuration and packaged desktop callback/API-origin verification.
+- MAC-governed environment/provider integrations and MAD operational controls.
+- Branch protection and independent review.
+- Production MongoDB replica-set, secret rotation, backup/restore, monitoring and incident-response drills.
+- Real target-device installation, upgrade, rollback and uninstall tests.
+
+## 4. Offline distribution and repository handoff
+
+The Git repository is the canonical, version-controlled source of truth. The Electron package is designed to include the web renderer under its local resources directory, so the UI does not need to download the hosted web page at launch.
+
+A local clone can be made available for offline engineering with:
+
+```bash
+git clone https://github.com/helloinnovators1/odeistudio.git
+cd odeistudio
+git switch feat/standalone-desktop-downloads
+```
+
+After cloning, fetch dependencies while online once, then use the checked-in lockfiles and local caches for repeatable offline work where the platform's dependencies are already cached. Native Electron modules and platform-specific installers must be built on supported platform runners or equivalent platform environments; a Windows build cannot produce a properly tested macOS package.
+
+**Important offline boundary:** bundling the renderer makes the desktop UI locally available; it does not provide offline AI inference, provider API access, ODID authentication, MongoDB, cloud workers, or connected GitHub operations. Those services require their respective configured local or remote runtimes.
+
+The in-app Downloads centre reads **published** public GitHub Releases. Draft PR artifacts are not public downloads. Until a reviewed release is published, there are no public installer links. CI artifacts are temporary and have retention limits; they are not a permanent distribution channel.
+
+No installer has been attached to this register and no user-device filesystem has been modified by this GitHub work. To keep a local/offline copy, clone the repository and retain the resulting working tree and Git object database on the user's device or an organization-controlled backup.
+
+## 5. Documentation inventory and maintenance rules
+
+The canonical entry point is [`docs/INDEX.md`](INDEX.md). It links to the ecosystem handbook, architecture, implementation status, module catalog, audit reports, roadmap, production readiness, security, identity, NEXUS, IDE, MAC/MAD, API/event contracts, execution, integrations, operations, testing, desktop ingestion, upstream alignment and preserved upstream source-document mirror.
+
+For every behavior or API change:
+1. Update the relevant feature/API/operations documentation in the same change.
+2. Update the implementation status and acceptance checklist; distinguish implemented, CI-verified, device-verified and production-ready.
+3. Update `docs/INDEX.md` when adding or renaming a canonical document.
+4. Never put credentials, tokens, private keys, connection strings or customer data in the repository.
+5. Do not mark a feature complete based solely on a mock, design, route declaration or unit test.
+6. Record the commit SHA and CI run evidence for each verified delivery batch.
+
+## 6. Release and handoff gates
+
+- [ ] Complete macOS packaging CI successfully.
+- [ ] Complete all three platform installer acceptance journeys.
+- [ ] Verify Windows 10 build 18362 target-device compatibility.
+- [ ] Verify signing/notarization with real credentials and OS-level trust checks.
+- [ ] Verify checksums after downloading artifacts from the intended distribution channel.
+- [ ] Verify packaged ODID sign-in, API origin/CORS and authenticated NEXUS behavior.
+- [ ] Complete lifecycle deletion barrier, drain, cleanup and restart-recovery gates before enabling deletion.
+- [ ] Complete production security, backup/restore, monitoring and incident-response gates.
+- [ ] Review the draft PR and its checks before merge.
+- [ ] Publish a release only after explicit maintainer approval.
+
+**Current decision: NOT READY for production release.** Continue implementation and verification on the feature branch; preserve the draft PR and do not merge, deploy or publish as part of routine autonomous implementation.
