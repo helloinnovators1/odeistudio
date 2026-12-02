@@ -27,13 +27,10 @@ jobs:
         include:
           - platform: windows
             os: windows-latest
-            artifact_glob: "apps/desktop/dist/*.exe"
           - platform: macos
             os: macos-latest
-            artifact_glob: "apps/desktop/dist/*.dmg"
           - platform: linux
             os: ubuntu-22.04
-            artifact_glob: "apps/desktop/dist/*.AppImage"
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -68,7 +65,7 @@ jobs:
         shell: bash
         run: |
           cd apps/desktop/dist
-          find . -maxdepth 1 -type f \\( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \\) -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt
+          find . -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt
           test -s SHA256SUMS.txt
       - name: Upload platform artifacts
         uses: actions/upload-artifact@v6
@@ -94,7 +91,7 @@ jobs:
           merge-multiple: true
       - name: Consolidate checksums
         run: |
-          find release-assets -type f \\( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \\) -print0 | sort -z | xargs -0 sha256sum > release-assets/SHA256SUMS.txt
+          find release-assets -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -print0 | sort -z | xargs -0 sha256sum > release-assets/SHA256SUMS.txt
           test -s release-assets/SHA256SUMS.txt
       - name: Create draft release
         uses: softprops/action-gh-release@v2
