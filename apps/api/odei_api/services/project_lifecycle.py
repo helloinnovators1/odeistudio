@@ -30,6 +30,7 @@ async def fence_project_write(
     project_id: str,
     session: Any,
     allow_deleting: bool = False,
+    require_deleting: bool = False,
 ) -> None:
     if not organization_id or not project_id or session is None:
         raise ValueError("tenant, project and transaction session are required")
@@ -37,7 +38,7 @@ async def fence_project_write(
         {
             "organization_id": organization_id,
             "project_id": project_id,
-            "status": {"$in": ["active", "deleting"]} if allow_deleting else "active",
+            "status": "deleting" if require_deleting else ({"$in": ["active", "deleting"]} if allow_deleting else "active"),
         },
         {"$inc": {"lifecycle_write_seq": 1}},
         session=session,

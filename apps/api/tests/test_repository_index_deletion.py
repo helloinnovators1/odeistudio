@@ -55,10 +55,16 @@ class Database:
                 {"organization_id": "org-a", "project_id": "project-b", "revision_id": "other-project"},
             ])
         self.collections["projects"] = Collection([
-            {"organization_id": "org-a", "project_id": "project-a", "status": "active"},
+            {"organization_id": "org-a", "project_id": "project-a", "status": "deleting"},
         ])
         async def update_one(query, update, **_kwargs):
-            return SimpleNamespace(matched_count=1)
+            project = self.collections["projects"].rows[0]
+            matched = (
+                project.get("organization_id") == query.get("organization_id")
+                and project.get("project_id") == query.get("project_id")
+                and project.get("status") == query.get("status")
+            )
+            return SimpleNamespace(matched_count=1 if matched else 0)
         self.collections["projects"].update_one = update_one
 
     def __getitem__(self, name):
@@ -96,6 +102,22 @@ async def test_delete_project_index_is_idempotent():
     second = await store.delete_project_index(organization_id="org-a", project_id="project-a")
     assert sum(first.values()) == 12
     assert sum(second.values()) == 0
+
+
+@pytest.mark.asyncio
+async def test_delete_project_index_requires_deletion_tombstone():
+    database = Database()
+    database.collections["projects"].rows[0]["status"] = "active"
+    store = MongoRepositoryIndexStore(database)
+
+    with pytest.raises(Exception) as raised:
+        await store.delete_project_index(organization_id="org-a", project_id="project-a")
+
+    assert getattr(raised.value, "status_code", None) == 409
+    for name in ("repository_index_state", "repository_index_files",
+                 "repository_index_symbols", "repository_index_references",
+                 "repository_index_imports", "repository_index_chunks"):
+        assert len(database.collections[name].rows) == 4
 
 
 @pytest.mark.asyncio
