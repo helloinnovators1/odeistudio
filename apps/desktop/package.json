@@ -77,7 +77,6 @@
           ]
         }
       ],
-      "desktopName": "odei-studio",
       "category": "Development"
     }
   },
@@ -88,6 +87,6 @@
   "overrides": {
     "minimatch": "^11.0.9",
     "node-gyp": "^13.1.0",
-    "tar": "7.5.7"
+    "tar": "^7.5.7"
   }
 }
