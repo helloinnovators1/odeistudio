@@ -47,7 +47,6 @@
     }
   },
   "overrides": {
-    "minimatch": "11.0.10",
-    "tar": "8.0.4"
+    "minimatch": "11.0.10"
   }
 }
