@@ -32,7 +32,7 @@ function isTrustedAppFrame(frameUrl, appUrl) {
 }
 
 function literalGitPath(relativePath) {
-  if (typeof relativePath !== "string" || !relativePath || relativePath.includes("\\0")) {
+  if (typeof relativePath !== "string" || !relativePath || relativePath.includes("\0")) {
     throw new TypeError("A non-empty repository-relative Git path is required");
   }
   return ":(literal)" + relativePath.replace(/\\/g, "/");

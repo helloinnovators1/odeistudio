@@ -41,5 +41,6 @@ test("Git paths are forced to literal pathspecs", () => {
   assert.equal(literalGitPath("src/file.ts"), ":(literal)src/file.ts");
   assert.equal(literalGitPath(":(glob)**/secret"), ":(literal):(glob)**/secret");
   assert.equal(literalGitPath("a\\b.txt"), ":(literal)a/b.txt");
-  assert.throws(() => literalGitPath(""), TypeError);\n  assert.throws(() => literalGitPath("bad\\0path"), TypeError);
+  assert.throws(() => literalGitPath(""), TypeError);
+  assert.throws(() => literalGitPath("bad\0path"), TypeError);
 });
