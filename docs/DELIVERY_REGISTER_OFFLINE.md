@@ -192,3 +192,15 @@ Current PR head at this refresh: `65adda8ae1c902c161d02249ded1fed0efe75efd` (84 
 - Required fix: use the default active-only fence for `put`; retain deleting-state allowance only for resumable cleanup; add active-project success and deleting-project rejection tests, including GridFS blob cleanup on transaction failure.
 - **Not fixed or tested yet.** The project build-first/offline rule is preserved: no source correction is committed until the local/offline checkout can run the focused and full API tests.
 - Whole-project deletion remains disabled. This finding is a new #86 blocker, not a completed remediation.
+
+
+## Current-head refresh — 2026-12-02 (PR #159)
+
+- Latest inspected branch head: `4dd7f1dfbe438156db8cf10abc6ecea0c975d4e4` (92 commits, 36 changed files).
+- PR #159 remains open, draft and unmerged. GitHub currently reports `mergeable=false`; no merge was attempted.
+- GitHub Actions returned no pull-request workflow runs for this exact head. Exact-head CI is unverified; older successful workflow results must not be carried forward as current-head evidence.
+- Reinspection of `MongoExecutionArtifactStore.put` confirms it still passes `allow_deleting=True`. The critical project-deletion write-barrier defect remains open. The current artifact tests cover retention behavior but do not yet cover active-only artifact creation, rejection while deleting, or GridFS compensation when the metadata transaction fails.
+- The detailed evidence and safe implementation batch are recorded in [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md).
+- No source-code correction has been committed or claimed tested. The build-first/offline constraint is still binding.
+- No local/offline clone or downloadable installer bundle was created in this session. A direct GitHub network clone attempt failed because the runtime could not resolve `github.com`; GitHub connector access does not itself create a local offline checkout.
+- Project deletion remains disabled; PR remains unmerged; no deployment or public release was performed.
