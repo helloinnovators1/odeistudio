@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from odei_api.services.project_lifecycle import ProjectLifecycleWriteBlocked
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 
 
@@ -110,7 +111,7 @@ async def test_delete_project_index_requires_deletion_tombstone():
     database.collections["projects"].rows[0]["status"] = "active"
     store = MongoRepositoryIndexStore(database)
 
-    with pytest.raises(Exception) as raised:
+    with pytest.raises(ProjectLifecycleWriteBlocked) as raised:
         await store.delete_project_index(organization_id="org-a", project_id="project-a")
 
     assert getattr(raised.value, "status_code", None) == 409
