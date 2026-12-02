@@ -20,7 +20,7 @@ npm run dist
 
 Artifacts are written to `apps/desktop/dist`. Windows produces an x64 NSIS installer, macOS produces separate x64 and arm64 DMGs, and Linux produces an x64 AppImage. The CI release workflow rebuilds the renderer, runs the desktop IPC regression tests, packages all three platforms, and generates a consolidated `SHA256SUMS.txt` file. Tag pushes and manual release runs create a **draft** GitHub Release; a maintainer must review and publish it.
 
-The initial workflow disables automatic certificate discovery. Packages are therefore unsigned until the repository is configured with valid Windows and Apple signing/notarization credentials. Do not distribute unsigned production installers as trusted releases. Configure platform signing secrets before public production distribution.
+The initial workflow disables automatic certificate discovery. It can use the following optional repository secrets for explicit signing: `WINDOWS_CSC_LINK`, `WINDOWS_CSC_KEY_PASSWORD`, `MACOS_CSC_LINK`, `MACOS_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. Without valid certificates and Apple notarization credentials, packages remain unsigned/notarized status is not guaranteed. Do not distribute unsigned production installers as trusted releases. Configure and verify platform signing secrets before public production distribution.
 
 ## Run
 
