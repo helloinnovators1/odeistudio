@@ -168,3 +168,13 @@ For every behavior or API change:
 - [ ] Publish a release only after explicit maintainer approval.
 
 **Current decision: NOT READY for production release.** Continue implementation and verification on the feature branch; preserve the draft PR and do not merge, deploy or publish as part of routine autonomous implementation.
+
+
+## Continuation addendum — 2026-12-02
+
+- Added [CONTINUATION_STATUS_2026-12-02.md](CONTINUATION_STATUS_2026-12-02.md) and indexed it in [INDEX.md](INDEX.md).
+- Exact-head CI snapshot previously inspected at `209b449002dc9a2db3e57964490f9318d805cdd8`: API CI, API Container Build and Security Scanning passed; Desktop Release was queued.
+- Documentation-only PR head after the continuation report: `5a47823adc07aa767d2c2e6d2532d07095deaf90`. The Actions query returned no runs for that SHA at the time of reporting; do not treat prior-head checks as exact-head verification.
+- PR #159 remains draft/open/unmerged. No deployment or public release was performed. The latest PR metadata briefly reported mergeable=false; no merge was attempted.
+- Priorities #86–#90 remain partial; #63, #64 and #84 remain open. Project deletion must remain disabled until the complete #86 barrier, writer/worker inventory, drain, cleanup and restart-recovery gates pass.
+- AI contribution settings remain specification-only: chat ON, coding-session ON, snippets ON with explicit per-snippet selection and confirmation. Runtime consent and collection/export enforcement are not verified.
