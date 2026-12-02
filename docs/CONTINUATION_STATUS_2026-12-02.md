@@ -129,3 +129,14 @@ A chat attachment or repository link does not itself install or synchronize file
 8. Close #64/#63/#84 and production release gates.
 
 **No omission claim:** this register captures the priorities and outstanding gates currently known from the inspected repository/PR context. It is not a substitute for a fresh file-by-file audit of the entire repository; that audit remains open.
+
+
+## Additional writer-audit finding — artifact creation can pass during deletion
+
+A follow-up inspection of `MongoExecutionArtifactStore.put` found that it calls the lifecycle fence with `allow_deleting=True`. That allows a new artifact metadata insert while the project is already marked deleting. Artifact creation should use the default active-only fence; the deleting-state allowance should be limited to resumable cleanup. The source correction and regression tests have **not** been applied because the required local/offline build-and-test environment is not available in this session. See [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md). This is an additional #86 blocker. Whole-project deletion remains disabled.
+
+## Latest continuation activity
+
+- Added and indexed the project lifecycle writer audit.
+- Updated the offline delivery register with the new blocker and its required test evidence.
+- No application source code was changed in this audit increment; no claim of code remediation or test success is made.
