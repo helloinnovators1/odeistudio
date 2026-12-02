@@ -262,3 +262,53 @@ test("NEXUS shortcut toggles the panel and mobile focus view", async ({ page }) 
   await page.keyboard.press("Control+i");
   await expect(page.locator(".workbench")).toHaveClass(/mobile-editor/);
 });
+test("first-window and IDE layouts stay within the viewport across phone, tablet and desktop widths", async ({ page }) => {
+  const widths = [320, 360, 390, 430, 600, 650, 768, 850, 900, 901, 1024, 1180, 1280, 1440, 1920];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "ODEI Studio Window" })).toBeVisible();
+    let dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      home: document.querySelector(".studio-home")?.getBoundingClientRect().width ?? 0,
+    }));
+    expect(dimensions.document, `first-window horizontal overflow at ${width}px`).toBeLessThanOrEqual(dimensions.viewport);
+    expect(dimensions.home, `first-window width mismatch at ${width}px`).toBeLessThanOrEqual(width);
+
+    await page.goto("/?window=ide");
+    await expect(page.locator(".ide-titlebar")).toBeVisible();
+    if (width <= 900) {
+      await expect(page.getByRole("navigation", { name: "Workspace views" })).toBeVisible();
+    } else {
+      await expect(page.getByRole("navigation", { name: "Workspace views" })).toBeHidden();
+    }
+    dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      shell: document.querySelector(".ide-shell")?.getBoundingClientRect().width ?? 0,
+    }));
+    expect(dimensions.document, `IDE horizontal overflow at ${width}px`).toBeLessThanOrEqual(dimensions.viewport);
+    expect(dimensions.shell, `IDE shell width mismatch at ${width}px`).toBeLessThanOrEqual(width);
+  }
+});
+
+test("touch controls and compact home composer remain usable on narrow phones", async ({ page }) => {
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto("/");
+    const prompt = page.getByRole("textbox", { name: "Describe what you want to build" });
+    await expect(prompt).toBeVisible();
+    await expect(page.locator(".studio-home-nav .studio-nav-item").first()).toBeVisible();
+    const promptBox = await prompt.boundingBox();
+    expect(promptBox?.width ?? 0).toBeGreaterThan(200);
+    await page.goto("/?window=ide");
+    const mobileNav = page.getByRole("navigation", { name: "Workspace views" });
+    for (const name of ["Explorer", "Editor", "NEXUS"]) {
+      const button = mobileNav.getByRole("button", { name });
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(32);
+    }
+  }
+});
