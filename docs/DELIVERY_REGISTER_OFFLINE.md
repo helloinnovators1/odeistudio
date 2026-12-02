@@ -217,3 +217,12 @@ Current PR head at this refresh: `65adda8ae1c902c161d02249ded1fed0efe75efd` (84 
 - No application source or tests were modified. No local build/test was possible from the GitHub connector session, so the source changes remain blocked by the build-first requirement.
 - No offline clone, installer bundle or refreshed downloadable report was produced. GitHub is retaining the documentation commits; a complete offline working copy has not been established.
 - Project deletion remains disabled. No merge, deployment or release was performed.
+
+
+## Corrected artifact-creation authorization — 2026-12-02
+
+The earlier note in this register suggesting a blanket active-only fence for `MongoExecutionArtifactStore.put` is superseded by the more precise worker-drain design in [EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md](EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md).
+
+**Correct requirement:** artifact creation must prove, inside the same MongoDB transaction, that the exact organization/project/task/run is in `collecting`, is owned by the calling worker ID and matching unexpired lease token, and then pass the deleting-aware project fence. This allows only an already-authorized worker to finish draining while preventing arbitrary new artifact writes during deletion. The worker call site must pass its own identity and lease token. Both GridFS blobs must be compensated if authorization or metadata persistence fails.
+
+Do not remove deleting-aware fences from legitimate run heartbeat/provenance/finalization paths. Do not allow project deletion to proceed until active worker leases have drained. This correction remains a source implementation and test task; no code fix or test pass is claimed.
