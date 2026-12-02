@@ -16,6 +16,9 @@ on:
       - "apps/desktop/**"
       - "apps/web/**"
       - ".github/workflows/desktop-release.yml"
+      - "README.md"
+      - "docs/INDEX.md"
+      - "docs/DESKTOP_DISTRIBUTION.md"
 
 permissions:
   contents: read
