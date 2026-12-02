@@ -8,9 +8,12 @@ const pty = require("node-pty");
 const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");\nconst { pathToFileURL } = require("node:url");
 
 const execFileAsync = promisify(execFile);
-const APP_URL = process.env.ODEI_DESKTOP_URL || "https://zurios.vercel.app/odeistudio?window=ide";
+const PACKAGED_RENDERER = path.join(process.resourcesPath, "web", "index.html");
+const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged && fs.existsSync(PACKAGED_RENDERER)
+  ? pathToFileURL(PACKAGED_RENDERER).toString()
+  : "https://zurios.vercel.app/odeistudio?window=ide");
 const APP_ORIGIN = new URL(APP_URL).origin;
-const ALLOWED_APP_ORIGINS = new Set([APP_ORIGIN, "http://127.0.0.1:3002", "http://localhost:3002"]);
+const ALLOWED_APP_ORIGINS = new Set([APP_ORIGIN]);
 const MAX_TERMINALS = 4;
 const terminals = new Map();
 let mainWindow;
@@ -120,8 +123,7 @@ function createMainWindow() {
     return { action: "deny" };
   });
   mainWindow.webContents.on("will-navigate", (event, target) => {
-    const targetOrigin = new URL(target).origin;
-    if (!ALLOWED_APP_ORIGINS.has(targetOrigin)) event.preventDefault();
+    if (!isTrustedAppFrame(target, APP_URL)) event.preventDefault();
   });
   mainWindow.on("closed", () => {
     for (const terminal of terminals.values()) terminal.kill();
