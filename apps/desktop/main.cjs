@@ -10,11 +10,11 @@ const { pathToFileURL } = require("node:url");
 
 const execFileAsync = promisify(execFile);
 const PACKAGED_RENDERER = path.join(process.resourcesPath, "web", "index.html");
-const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged && fs.existsSync(PACKAGED_RENDERER)
-  ? pathToFileURL(PACKAGED_RENDERER).toString()
+const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged
+  ? (fs.existsSync(PACKAGED_RENDERER)
+    ? pathToFileURL(PACKAGED_RENDERER).toString()
+    : (() => { throw new Error("Packaged ODEI renderer is missing from resources/web"); })())
   : "https://zurios.vercel.app/odeistudio?window=ide");
-const APP_ORIGIN = new URL(APP_URL).origin;
-const ALLOWED_APP_ORIGINS = new Set([APP_ORIGIN]);
 const MAX_TERMINALS = 4;
 const terminals = new Map();
 let mainWindow;
