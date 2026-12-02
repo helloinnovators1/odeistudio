@@ -45,6 +45,7 @@ class CreateProjectTaskRequest(BaseModel):
     task: str = Field(min_length=1, max_length=8_000)
     project_context: str = Field(default="", max_length=24_000)
     cloud_model_consent: StrictBool
+    model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
 
 class NexusChatRequest(BaseModel):
@@ -559,7 +560,7 @@ async def nexus_project_chat_stream(
         file_count=len(payload.workspace_files), mode=payload.mode,
     )
     try:
-        client, model = get_openai_client()
+        client, model = get_openai_client(payload.model_id)
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
@@ -765,7 +766,7 @@ async def nexus_project_chat(
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
     try:
-        client, model = get_openai_client()
+        client, model = get_openai_client(payload.model_id)
         result = await run_in_threadpool(
             run_nexus_chat,
             client,
