@@ -183,3 +183,12 @@ For every behavior or API change:
 ### Exact-head refresh — 2026-12-02 16:00 UTC
 
 Current PR head at this refresh: `65adda8ae1c902c161d02249ded1fed0efe75efd` (84 commits, 35 changed files). GitHub Actions for this exact head: API CI **pending**, API Container Build **in progress**, Security Scanning **pending**, Desktop Release **queued**. No exact-head check is currently confirmed passed. The continuation status document was refreshed to match. Keep all artifacts and release claims pending until the exact-head jobs complete.
+
+
+### Follow-up writer audit — critical artifact creation fence mismatch
+
+- Audit document: [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md).
+- Found `MongoExecutionArtifactStore.put` passes `allow_deleting=True` to the lifecycle fence. Artifact creation must be active-only; allowing writes during project deletion can repopulate data after the deletion barrier.
+- Required fix: use the default active-only fence for `put`; retain deleting-state allowance only for resumable cleanup; add active-project success and deleting-project rejection tests, including GridFS blob cleanup on transaction failure.
+- **Not fixed or tested yet.** The project build-first/offline rule is preserved: no source correction is committed until the local/offline checkout can run the focused and full API tests.
+- Whole-project deletion remains disabled. This finding is a new #86 blocker, not a completed remediation.
