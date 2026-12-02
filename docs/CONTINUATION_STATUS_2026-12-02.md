@@ -161,3 +161,19 @@ This is an open P0 #86 defect, not a completed fix. See [PROJECT_LIFECYCLE_WRITE
 - No new downloadable installer/report bundle was produced in this continuation. Existing previously generated reports are stale relative to this source-level confirmation and should not be represented as current.
 - Build-first remains mandatory: implement and test the artifact fence correction in the local/offline checkout before committing source changes.
 - Keep deletion disabled. Do not merge, deploy or publish a release.
+
+
+## Additional holistic audit findings — worker drain and desktop journal
+
+A deeper review of the actual branch files has refined the lifecycle correction plan. Worker-owned writes during `deleting` are intentionally needed for already-leased execution runs to finish draining. Therefore the safe artifact-store fix is **not** a blanket removal of every deleting-state allowance. Instead, artifact creation must require a live, matching execution-run worker lease and `collecting` state inside the same transaction, bound to the exact organization/project/task/run, before permitting a narrowly scoped drain write. It must reject caller-supplied identifiers without that proof and compensate both GridFS blobs if metadata commit fails.
+
+Other reviewed findings:
+- Execution-run and task stores require a project collection at construction. New run/task and index publication paths use active-only lifecycle fences; existing worker heartbeat, provenance, terminal transitions and exhausted-run finalization use deleting-aware fences to support drain.
+- Snapshot creation uses an active-only fence and compensates its blob on metadata failure. Snapshot retention has retry/fault tests; direct tenant deletion still needs explicit retry and tenant/run-binding tests, and its active-run lookup should be fully tenant/project scoped.
+- Repository index publication uses an active-only fence. Orphan cleanup and full index deletion have explicit deleting-state cleanup paths; those must remain restricted to the future authorized deletion coordinator.
+- The companion workspace registry allows a configuration without a durable journal; write-capable patch operations can then use a direct path without before-image journaling. Production patch-apply must fail closed unless journal and durable lease are configured.
+- Windows-specific journal/handle acceptance remains unverified on the required Windows 10 build 18362. POSIX lease tests do not substitute for Windows device acceptance.
+
+Detailed call-site evidence, test inventory and safe design are in [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md).
+
+No application source was changed or claimed fixed. This is additional source-review and documentation progress only.
