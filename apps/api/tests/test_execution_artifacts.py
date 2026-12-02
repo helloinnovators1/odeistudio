@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 
@@ -58,12 +58,12 @@ async def test_artifact_retention_fences_project_and_resumes_blob_cleanup():
     projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
     client = Mock()
     client.start_session = Mock(return_value=_Session())
-    database = Mock()
-    database.__getitem__ = Mock(side_effect={
+    database = MagicMock()
+    database.__getitem__.side_effect = {
         "execution_artifacts": metadata,
         "execution_runs": runs,
         "projects": projects,
-    }.__getitem__)
+    }.__getitem__
     store = MongoExecutionArtifactStore(database)
     store._client = client
     store._stdout.delete = AsyncMock()
