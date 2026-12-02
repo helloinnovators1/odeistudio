@@ -177,3 +177,14 @@ Other reviewed findings:
 Detailed call-site evidence, test inventory and safe design are in [PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md).
 
 No application source was changed or claimed fixed. This is additional source-review and documentation progress only.
+
+
+## Current continuation refresh — 2026-12-02 17:50 UTC
+
+- Current PR #159 head: `268efe71dc9bdc106ce0b7847f683ea9b1da4c3f`; 100 commits, 37 changed files.
+- PR remains open and draft, unmerged. GitHub reports mergeable=true at this refresh; this is mergeability metadata, not approval or a release decision.
+- No pull-request workflow runs and no combined commit statuses were returned for this exact head. Exact-head CI is therefore unverified. The immediately preceding documentation/index head `9c75660b2fa01526611e662037949f05279db87b` had API CI success, but that result does not establish checks for the newer head.
+- Added [EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md](EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md) and indexed it. The offline delivery register now explicitly supersedes its earlier blanket active-only artifact-fence suggestion.
+- Corrected design: artifact creation requires a matching, unexpired worker lease for the exact organization/project/task/run in collecting state, inside the metadata transaction; only then may a narrowly scoped deleting-aware fence permit an already-authorized worker to drain. Both GridFS blobs require compensation on failure.
+- This increment is documentation only. No application source code, tests, local offline checkout, installer bundle or new downloadable report was produced. The local build-first/test-first constraint remains unmet; do not represent this as a code fix.
+- Whole-project deletion remains disabled. Keep PR #159 draft/open/unmerged; no merge, deployment or public release was performed.
