@@ -87,6 +87,9 @@
   },
   "overrides": {
     "minimatch": "^11.0.9",
-    "node-gyp": "^13.1.0"
+    "node-gyp": {
+      "tar": "7.5.7"
+    },
+    "tar": "8.0.2"
   }
 }
