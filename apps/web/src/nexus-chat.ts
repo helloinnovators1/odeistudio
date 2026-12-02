@@ -18,10 +18,60 @@ export interface NexusChatRequest {
   cloudModelConsent: true;
   signal?: AbortSignal;
   conversationId?: string;
+  modelId?: string;
   mode?: "ask" | "debug" | "agent";
   executionRepairTaskId?: string;
   executionRepairRunId?: string;
   executionRepairConsent?: true;
+}
+
+export interface NexusModel {
+  id: string;
+  label: string;
+  provider: string;
+  model: string;
+  is_default: boolean;
+}
+
+export async function listNexusModels(
+  apiBaseUrl: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusModel[]> {
+  const base = normalizeApiBaseUrl(apiBaseUrl);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
+  const url = base + "/api/v1/organizations/" + encodeURIComponent(organizationId) + "/projects/" + encodeURIComponent(projectId) + "/nexus/models";
+  const response = await fetcher(url, {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 32_000) throw new NexusChatTransportError("NEXUS returned an oversized model catalog.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch { throw new NexusChatTransportError("NEXUS returned invalid model catalog data.", response.status); }
+  if (!response.ok) {
+    const detail = payload.detail && typeof payload.detail === "object" ? payload.detail as Record<string, unknown> : payload;
+    const code = typeof detail.code === "string" ? detail.code : undefined;
+    throw new NexusChatTransportError(code === "MODEL_CATALOG_UNAVAILABLE" ? "The NEXUS model catalog is unavailable." : "NEXUS could not load available models.", response.status, code);
+  }
+  if (!Array.isArray(payload.models) || payload.models.length > 32) throw new NexusChatTransportError("NEXUS returned an invalid model catalog contract.", response.status);
+  const ids = new Set<string>();
+  const models = payload.models.map((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new NexusChatTransportError("NEXUS returned an invalid model entry.", response.status);
+    const item = value as Record<string, unknown>;
+    if (typeof item.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(item.id) || ids.has(item.id) || typeof item.label !== "string" || !item.label.trim() || item.label.length > 80 || typeof item.provider !== "string" || typeof item.model !== "string" || typeof item.is_default !== "boolean") throw new NexusChatTransportError("NEXUS returned an invalid model entry contract.", response.status);
+    ids.add(item.id);
+    return item as unknown as NexusModel;
+  });
+  if (models.filter((item) => item.is_default).length > 1) throw new NexusChatTransportError("NEXUS returned multiple default models.", response.status);
+  return models;
 }
 
 export interface NexusChatResponse {
@@ -132,6 +182,7 @@ export async function sendNexusChat(
         workspace_files: request.workspaceFiles ?? [],
         cloud_model_consent: true,
         mode: request.mode ?? "ask",
+        ...(request.modelId ? { model_id: request.modelId } : {}),
         ...(request.conversationId ? { conversation_id: request.conversationId } : {}),
       }),
       cache: "no-store",
@@ -441,6 +492,7 @@ export async function sendNexusChatStream(
         cloud_model_consent: true,
         conversation_id: conversationId,
         mode: request.mode ?? "ask",
+        ...(request.modelId ? { model_id: request.modelId } : {}),
       }),
       cache: "no-store",
       credentials: "omit",
@@ -622,6 +674,7 @@ export async function sendNexusChatInspection(
         cloud_model_consent: true,
         conversation_id: conversationId,
         mode: "agent",
+        ...(request.modelId ? { model_id: request.modelId } : {}),
         ...(request.executionRepairTaskId && request.executionRepairRunId && request.executionRepairConsent === true ? {
           execution_repair_task_id: request.executionRepairTaskId,
           execution_repair_run_id: request.executionRepairRunId,
