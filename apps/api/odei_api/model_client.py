@@ -102,7 +102,7 @@ def _configured_routes() -> list[ModelRoute]:
             not isinstance(model_id, str) or not _ID.fullmatch(model_id)
             or model_id in seen
             or not isinstance(label, str) or not label.strip() or len(label) > 80
-            or provider not in {"openai", "openai-compatible"}
+            or provider not in {"openai", "openai-responses-compatible"}
             or not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 128
         ):
             raise ModelConfigurationError("A NEXUS model catalog entry is invalid")
@@ -111,7 +111,7 @@ def _configured_routes() -> list[ModelRoute]:
         if not isinstance(key_env, str) or not _ENV_NAME.fullmatch(key_env):
             raise ModelConfigurationError("A NEXUS model api_key_env is invalid")
         base_url = item.get("base_url")
-        if provider == "openai-compatible":
+        if provider == "openai-responses-compatible":
             base_url = _validate_base_url(base_url)
         elif base_url is not None:
             raise ModelConfigurationError("The openai provider does not accept a custom base_url")
