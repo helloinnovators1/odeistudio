@@ -153,7 +153,6 @@ def make_store(events_collection=None, audit_collection=None):
     tasks = FakeCollection()
     events = events_collection or FakeCollection()
     audit_events = audit_collection or FakeCollection()
-    audit_events = audit_collection or FakeCollection()
     projects = FakeProjectCollection()
     client = FakeClient([tasks, events, audit_events, projects])
     audit_store = MongoAuditEventStore(audit_events)

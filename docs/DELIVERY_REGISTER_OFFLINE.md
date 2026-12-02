@@ -27,7 +27,7 @@ This register distinguishes code present in the repository from CI evidence, dev
 
 ## 2. Latest GitHub Actions evidence
 
-Commit: `620a00c35c4dd8e1548b1b6ae4bae6ec47c8f8e1`
+Last fully verified code head: `ac80c7c7fdbdaacdb121d632b1c1ea126005dc77`
 
 | Workflow | Latest result | Interpretation |
 |---|---|---|
@@ -36,7 +36,7 @@ Commit: `620a00c35c4dd8e1548b1b6ae4bae6ec47c8f8e1`
 | Security Scanning | Passed | The commit's security workflow completed successfully |
 | Desktop Release — Windows | Passed | Windows x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
 | Desktop Release — Linux | Passed | Linux x64 package job completed, including native PTY rebuild, packaged renderer verification and artifact upload |
-| Desktop Release — macOS | Cancelled | The latest recorded attempt did not verify macOS; do not claim a complete cross-platform green matrix |
+| Desktop Release — macOS | Queued / unverified | The latest recorded attempt had not completed macOS packaging; do not claim a complete cross-platform green matrix |
 | Draft release publication | Skipped | Correctly skipped for a pull-request event; no public release was created |
 
 The Windows/Linux results are CI artifacts, not proof of installation or operation on end-user devices. The macOS job remains unverified. Inspect the latest Actions run before relying on this snapshot for later commits.
@@ -44,6 +44,8 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 ## 3. Lifecycle and execution priorities — implementation status
 
 ### P0 — Project lifecycle safety (#86)
+
+**Additional writer-audit correction (current branch; CI pending):** the standalone execution worker was constructing `MongoExecutionRunStore` without its `projects` collection, leaving its optional fence disabled. The store now requires the project lifecycle collection, rejects an explicit `None`, and the worker supplies `database["projects"]`. `MongoTaskStore` has the same fail-closed constructor contract; its unit-test fixture now supplies a project collection that exercises the lifecycle sequence increment. Production app wiring already supplied this collection. These changes close two configuration-dependent bypasses; they do not complete the inventory of every project-scoped writer.
 
 **Present**
 - Tenant/project-scoped repository indexing and explicit index deletion behavior.
