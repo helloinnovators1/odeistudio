@@ -19,7 +19,7 @@ class _AsyncContext:
 
 
 class _Session(_AsyncContext):
-    def start_transaction(self):
+    async def start_transaction(self):
         return _AsyncContext()
 
 
