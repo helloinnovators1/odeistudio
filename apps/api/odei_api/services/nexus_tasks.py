@@ -458,6 +458,46 @@ async def cancel_project_task(
 
 
 
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/models",
+    tags=["nexus"],
+)
+async def list_project_nexus_models(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """List only server-configured NEXUS models after project authorization."""
+    if organization_id != organization_id.strip() or project_id != project_id.strip():
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_RESOURCE_ID", "message": "Resource identifier is invalid."},
+        )
+    try:
+        await _authorize_project(request, organization_id, project_id, principal)
+        models = list_available_models()
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."},
+        ) from exc
+    except ModelConfigurationError as exc:
+        logger.error("NEXUS model catalog is invalid: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "MODEL_CATALOG_UNAVAILABLE", "message": "The NEXUS model catalog is not configured correctly."},
+        ) from exc
+    await _append_nexus_chat_audit(
+        request, principal, organization_id, project_id,
+        outcome="model_catalog_read", message_count=0, file_count=0, mode="ask",
+    )
+    return {
+        "models": models,
+        "default_model_id": next((item["id"] for item in models if item["is_default"]), None),
+    }
+
+
 @router.post(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/chat/stream",
     tags=["nexus"],
