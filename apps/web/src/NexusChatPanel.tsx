@@ -2229,11 +2229,14 @@ export default function NexusChatPanel({
                   onChange={(event) => setSelectedModelId(event.target.value)}>
                   {availableModels.length === 0
                     ? <option value="">{modelsBusy ? "Loading models…" : "No configured models"}</option>
-                    : availableModels.map((item) => (
+                    : <>
+                      {!selectedModelId && <option value="" disabled>Select a model</option>}
+                      {availableModels.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.label}{item.is_default ? " · default" : ""}
                       </option>
-                    ))}
+                      ))}
+                    </>}
                 </select>
               </label>
             )}
