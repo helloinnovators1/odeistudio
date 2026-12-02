@@ -20,7 +20,7 @@ interface Props { onClose: () => void; }
 const RELEASES_URL = "https://api.github.com/repos/helloinnovators1/odeistudio/releases?per_page=8";
 const RELEASE_PAGE = "https://github.com/helloinnovators1/odeistudio/releases";
 
-function formatSize(bytes: number): string {
+export function formatDownloadSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "Size unavailable";
   const units = ["B", "KB", "MB", "GB"];
   let value = bytes;
@@ -28,13 +28,23 @@ function formatSize(bytes: number): string {
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
   return value.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
 }
-function platformFor(name: string): string {
+export function downloadPlatformFor(name: string): string {
   const value = name.toLowerCase();
   if (value.endsWith(".exe")) return "Windows";
   if (value.endsWith(".dmg")) return "macOS";
   if (value.endsWith(".appimage")) return "Linux";
   if (value.includes("sha256")) return "Checksums";
   return "Other asset";
+}
+export function isOfficialReleaseAssetUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "github.com"
+      && url.pathname.startsWith("/helloinnovators1/odeistudio/releases/download/");
+  } catch { return false; }
+}
+export function isInstallerAsset(name: string): boolean {
+  return /\\.(exe|dmg|appimage)$/i.test(name);
 }
 
 export default function DownloadsDialog({ onClose }: Props) {
@@ -89,7 +99,7 @@ export default function DownloadsDialog({ onClose }: Props) {
             <small>{release.published_at ? new Date(release.published_at).toLocaleDateString() : "Release date unavailable"}</small>
             {release.assets.filter((asset) => /\.(exe|dmg|appimage)$/i.test(asset.name) || /sha256/i.test(asset.name)).map((asset) => (
               <a className="downloads-asset" key={asset.name} href={asset.browser_download_url} target="_blank" rel="noreferrer">
-                <span><b>{asset.name}</b><small>{platformFor(asset.name)} · {formatSize(asset.size)}</small></span><span>Download ↗</span>
+                <span><b>{asset.name}</b><small>{downloadPlatformFor(asset.name)} · {formatDownloadSize(asset.size)}</small></span><span>Download ↗</span>
               </a>
             ))}
             <a className="downloads-release-notes" href={release.html_url} target="_blank" rel="noreferrer">View release notes and all assets ↗</a>

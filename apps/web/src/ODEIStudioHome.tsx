@@ -59,7 +59,7 @@ export default function ODEIStudioHome({
   }, [selectedModel]);
 
   useEffect(() => {
-    if (!automationsOpen && !githubOpen && !helpOpen) return;
+    if (!automationsOpen && !githubOpen && !helpOpen && !downloadsOpen) return;
     const dialog = document.querySelector<HTMLElement>(".studio-feature-dialog, .studio-help-dialog");
     if (!dialog) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -73,6 +73,7 @@ export default function ODEIStudioHome({
         event.preventDefault();
         if (automationsOpen) setAutomationsOpen(false);
         else if (githubOpen) setGithubOpen(false);
+        else if (downloadsOpen) setDownloadsOpen(false);
         else setHelpOpen(false);
         return;
       }
@@ -94,7 +95,7 @@ export default function ODEIStudioHome({
       document.removeEventListener("keydown", onKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [automationsOpen, githubOpen, helpOpen]);
+  }, [automationsOpen, githubOpen, helpOpen, downloadsOpen]);
 
   function openIndependentIDE() {
     const url = new URL(window.location.href);

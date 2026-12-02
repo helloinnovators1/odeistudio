@@ -119,7 +119,7 @@ export default function App() {
   // Keep modal dialogs keyboard-operable: move focus in, contain Tab navigation,
   // close on Escape, and restore focus to the control that opened the dialog.
   useEffect(() => {
-    if (!patchDialogOpen && !settingsOpen && !macConsoleOpen) return;
+    if (!patchDialogOpen && !settingsOpen && !macConsoleOpen && !downloadsOpen) return;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     if (!dialog) return;
     const activeDialog = dialog;
@@ -136,6 +136,7 @@ export default function App() {
         event.preventDefault();
         if (patchDialogOpen) setPatchDialogOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
+        else if (downloadsOpen) setDownloadsOpen(false);
         else setMacConsoleOpen(false);
         return;
       }
@@ -161,7 +162,7 @@ export default function App() {
       document.removeEventListener("keydown", onKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [patchDialogOpen, settingsOpen, macConsoleOpen]);
+  }, [patchDialogOpen, settingsOpen, macConsoleOpen, downloadsOpen]);
 
   useEffect(() => {
     if (!isIDEWindow || activeEditorView !== "browser" || !window.odeiDesktop?.browser || !browserSurfaceRef.current) return;
