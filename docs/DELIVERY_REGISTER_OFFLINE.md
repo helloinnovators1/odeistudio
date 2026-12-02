@@ -178,3 +178,8 @@ For every behavior or API change:
 - PR #159 remains draft/open/unmerged. No deployment or public release was performed. The latest PR metadata briefly reported mergeable=false; no merge was attempted.
 - Priorities #86–#90 remain partial; #63, #64 and #84 remain open. Project deletion must remain disabled until the complete #86 barrier, writer/worker inventory, drain, cleanup and restart-recovery gates pass.
 - AI contribution settings remain specification-only: chat ON, coding-session ON, snippets ON with explicit per-snippet selection and confirmation. Runtime consent and collection/export enforcement are not verified.
+
+
+### Exact-head refresh — 2026-12-02 16:00 UTC
+
+Current PR head at this refresh: `65adda8ae1c902c161d02249ded1fed0efe75efd` (84 commits, 35 changed files). GitHub Actions for this exact head: API CI **pending**, API Container Build **in progress**, Security Scanning **pending**, Desktop Release **queued**. No exact-head check is currently confirmed passed. The continuation status document was refreshed to match. Keep all artifacts and release claims pending until the exact-head jobs complete.
