@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import os
 
 import pytest
 
+from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 from odei_api.services.workspace_transaction_journal import (
+    DurableWorkspaceJournal,
     DurableWorkspaceLease,
     WorkspaceJournalError,
 )
@@ -57,3 +60,25 @@ def test_workspace_lease_state_is_private(tmp_path):
     database = directory / ("f" * 64 + ".sqlite3")
     assert (directory.stat().st_mode & 0o777) == 0o700
     assert (database.stat().st_mode & 0o777) == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX native workspace handle integration")
+def test_registry_holds_durable_lease_across_local_patch_transaction(tmp_path):
+    workspace = tmp_path / "selected"
+    workspace.mkdir()
+    lease = DurableWorkspaceLease(tmp_path / "lease-state", timeout_seconds=0.1)
+    journal = DurableWorkspaceJournal(tmp_path / "journal-state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    workspace_id = registry.register_selected_root(workspace, allow_patch_apply=True)
+    content = "created under durable lease"
+    result = registry.apply_patch(workspace_id, {
+        "path": "src/new.py",
+        "operation": "create",
+        "base_sha256": None,
+        "result_sha256": hashlib.sha256(content.encode()).hexdigest(),
+        "content": content,
+    })
+    assert result["applied"] is True
+    assert (workspace / "src" / "new.py").read_text(encoding="utf-8") == content
+    assert list((tmp_path / "lease-state").glob("*.sqlite3"))
+    registry.revoke(workspace_id)
