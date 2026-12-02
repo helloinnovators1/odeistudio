@@ -86,7 +86,7 @@
     "email": "hello.innovators1@gmail.com"
   },
   "overrides": {
-    "minimatch": "^12.0.1",
-    "tar": "^8.0.2"
+    "minimatch": "^11.0.9",
+    "tar": "^8.0.4"
   }
 }
