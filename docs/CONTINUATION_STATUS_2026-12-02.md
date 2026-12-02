@@ -188,3 +188,12 @@ No application source was changed or claimed fixed. This is additional source-re
 - Corrected design: artifact creation requires a matching, unexpired worker lease for the exact organization/project/task/run in collecting state, inside the metadata transaction; only then may a narrowly scoped deleting-aware fence permit an already-authorized worker to drain. Both GridFS blobs require compensation on failure.
 - This increment is documentation only. No application source code, tests, local offline checkout, installer bundle or new downloadable report was produced. The local build-first/test-first constraint remains unmet; do not represent this as a code fix.
 - Whole-project deletion remains disabled. Keep PR #159 draft/open/unmerged; no merge, deployment or public release was performed.
+
+
+## Continuation audit extension — 2026-12-02
+
+- Re-reviewed the complete execution artifact store, execution worker call site, snapshot store, and their tests.
+- Added four further source findings: artifact idempotency returns metadata before lease authorization; GridFS uploads have crash windows before metadata commit; worker snapshot retrieval is ID-only until after blob download; current tests do not exercise real worker lease-to-artifact-to-terminalization or replica-set race behavior.
+- Updated the lifecycle writer audit and artifact remediation document with the required changes and fault-injection matrix.
+- This is another documentation-only audit increment. No source code was modified, no tests were run, and no offline checkout or installer was generated. Do not mark the corresponding runtime work as fixed.
+- Keep project deletion disabled. Keep PR #159 draft/open/unmerged. Do not merge, deploy or release.
