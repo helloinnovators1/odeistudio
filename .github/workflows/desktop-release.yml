@@ -87,7 +87,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           CSC_LINK: ${{ matrix.platform == 'windows' && secrets.WINDOWS_CSC_LINK || matrix.platform == 'macos' && secrets.MACOS_CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'windows' && secrets.WINDOWS_CSC_KEY_PASSWORD || secrets.MACOS_CSC_KEY_PASSWORD || '' }}
+          CSC_KEY_PASSWORD: ${{ (matrix.platform == 'windows' && secrets.WINDOWS_CSC_KEY_PASSWORD) || (matrix.platform == 'macos' && secrets.MACOS_CSC_KEY_PASSWORD) || '' }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -102,7 +102,17 @@ jobs:
         shell: bash
         run: |
           cd apps/desktop/dist
-          find . -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' \) -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt
+          node <<'NODE'
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const files = fs.readdirSync(".").filter((name) => /\\.(exe|dmg|appimage)$/i.test(name)).sort();
+          if (files.length === 0) throw new Error("No desktop installer artifacts were produced");
+          const lines = files.map((name) => {
+            const digest = crypto.createHash("sha256").update(fs.readFileSync(name)).digest("hex");
+            return `${digest}  ${name}`;
+          });
+          fs.writeFileSync("SHA256SUMS.txt", lines.join("\\n") + "\\n");
+          NODE
           test -s SHA256SUMS.txt
       - name: Upload platform artifacts
         uses: actions/upload-artifact@v6
