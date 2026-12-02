@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import MonacoEditor from "@monaco-editor/react";
 import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
+import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
 import {
   connectToCompanion,
@@ -81,6 +82,7 @@ export default function App() {
   const [chatSide, setChatSide] = useState<ChatPanelSide>(() => readChatPanelSide());
   const [mobileView, setMobileView] = useState<"explorer" | "editor" | "nexus">(() => chatOpen ? "nexus" : "editor");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [macConsoleOpen, setMacConsoleOpen] = useState(false);
   const [bottomPanel, setBottomPanel] = useState<"output" | "problems" | "terminal">("output");
   const [activeWorkbenchMenu, setActiveWorkbenchMenu] = useState<string | null>(null);
@@ -681,6 +683,7 @@ export default function App() {
             setChatOpen(next);
             setMobileView(next ? "nexus" : "editor");
           }}>{isIDEWindow ? "Agents Window ↗" : <>NEXUS <kbd>⌘ / Ctrl + I</kbd></>}</button>
+          <button className="toolbar-button" onClick={() => setDownloadsOpen(true)} aria-label="Open downloads">↓ Downloads</button>
           <button className="toolbar-button" onClick={() => setSettingsOpen(true)} aria-label="Open settings">⚙ Settings</button>
           {token && <button className="toolbar-button" onClick={() => void disconnect()}>Disconnect</button>}
           {isIDEWindow && <div className="ide-native-controls" role="group" aria-label="IDE window controls">
@@ -876,6 +879,8 @@ export default function App() {
           <p className="settings-note">Preview only. No files are written, deleted or approved. Applying changes is not enabled.</p>
         </section>
       </div>}
+
+      {downloadsOpen && <DownloadsDialog onClose={() => setDownloadsOpen(false)} />}
 
       {settingsOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
         <section className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">

@@ -18,7 +18,9 @@ npm run rebuild
 npm run dist
 ```
 
-Artifacts are written to `apps/desktop/dist`. Windows produces an NSIS installer, macOS produces a DMG for Intel and Apple Silicon, and Linux produces an x64 AppImage.
+Artifacts are written to `apps/desktop/dist`. Windows produces an x64 NSIS installer, macOS produces separate x64 and arm64 DMGs, and Linux produces an x64 AppImage. The CI release workflow rebuilds the renderer, runs the desktop IPC regression tests, packages all three platforms, and generates a consolidated `SHA256SUMS.txt` file. Tag pushes and manual release runs create a **draft** GitHub Release; a maintainer must review and publish it.
+
+The initial workflow disables automatic certificate discovery. Packages are therefore unsigned until the repository is configured with valid Windows and Apple signing/notarization credentials. Do not distribute unsigned production installers as trusted releases. Configure platform signing secrets before public production distribution.
 
 ## Run
 
@@ -37,6 +39,12 @@ An unpackaged development run still loads `https://zurios.vercel.app/odeistudio?
 - Repository status, staged/unstaged diff, stage, unstage and commit.
 - Up to four interactive PTY sessions rooted in the selected workspace.
 - Isolated browser view restricted to HTTP(S).
+
+## Downloads and releases
+
+The in-app **Downloads** entry reads published release assets directly from the official GitHub Releases API. Draft releases are intentionally not shown. Until the first release is published, the download centre explains that no public installer is available and links to the official release page.
+
+Release artifacts include Windows NSIS, macOS DMG and Linux AppImage packages plus SHA-256 checksums. Verify the checksum before installation. The current workflow does not yet produce a PWA, Android APK, automatic updater, or signed/notarized installer.
 
 ## Security boundaries
 
