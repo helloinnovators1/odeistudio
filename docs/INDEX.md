@@ -4,6 +4,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 ## Project lifecycle safety
 
+- [Execution artifact lease-binding remediation (2026-12-02)](EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md) — exact worker lease, tenant/project/task/run binding, drain-safe authorization and required fault/race tests.
 - [Project lifecycle writer audit (2026-12-02)](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md) — critical artifact-write fencing finding, audited call sites and #86 deletion gates.
 
 ## Desktop distribution
