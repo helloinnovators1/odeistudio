@@ -95,7 +95,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: Install desktop dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install desktop dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Audit desktop dependency tree
         run: npm audit --audit-level=high

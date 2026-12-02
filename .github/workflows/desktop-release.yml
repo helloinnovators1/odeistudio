@@ -56,10 +56,16 @@ jobs:
           npm run build
         env:
           VITE_DESKTOP_BUILD: "true"
-      - name: Install desktop dependencies
+      - name: Install Linux native build prerequisites
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 make
+      - name: Install desktop dependencies without running native scripts
         working-directory: apps/desktop
-        run: npm install --no-audit --no-fund
-      - name: Rebuild native PTY dependency
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run desktop IPC security regression tests
+        working-directory: apps/desktop
+        run: npm run test:security
+      - name: Rebuild native PTY dependency for Electron
         working-directory: apps/desktop
         run: npm run rebuild
       - name: Package native application
