@@ -95,6 +95,13 @@ The Windows/Linux results are CI artifacts, not proof of installation or operati
 - Real target-device installation, upgrade, rollback and uninstall tests.
 
 
+### Repository-index orphan cleanup fencing
+
+- A further writer audit found that the failed-refresh orphan cleanup path deleted revision documents outside the project lifecycle transaction.
+- It now checks the exact tenant/project fence and active-revision pointer, then removes only that orphan revision's files/symbols/references/imports/chunks in the same transaction.
+- A missing/closed project is left to lifecycle reconciliation rather than allowing an unfenced cleanup writer.
+- Added tests for tenant-scoped orphan cleanup and active-revision protection.
+
 ### Companion cross-process write lease
 
 - Added a per-selected-workspace SQLite lease database under the private per-user companion state directory.
