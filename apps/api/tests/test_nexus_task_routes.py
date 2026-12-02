@@ -225,7 +225,8 @@ def test_project_model_catalog_is_authenticated_project_scoped_and_audited(route
         }],
         "default_model_id": "fast",
     }
-    assert audit.events[-1]["outcome"] == "model_catalog_read"
+    assert audit.events[-1]["action"] == "nexus.model_catalog.read"
+    assert audit.events[-1]["outcome"] == "success"
     assert audit.events[-1]["target_id"] == "project-1"
 
 
