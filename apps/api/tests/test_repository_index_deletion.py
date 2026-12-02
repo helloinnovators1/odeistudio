@@ -26,6 +26,12 @@ class Collection:
         self.rows = list(rows or [])
         self.queries = []
 
+    async def find_one(self, query, **_kwargs):
+        return next(
+            (row for row in self.rows if all(row.get(k) == v for k, v in query.items())),
+            None,
+        )
+
     async def delete_one(self, query, **_kwargs):
         self.queries.append(query)
         before = len(self.rows)
@@ -137,3 +143,44 @@ async def test_delete_project_index_rejects_empty_scope():
     store = MongoRepositoryIndexStore(Database())
     with pytest.raises(ValueError):
         await store.delete_project_index(organization_id="", project_id="project-a")
+
+
+@pytest.mark.asyncio
+async def test_unpublished_index_revision_cleanup_is_tenant_scoped_and_lifecycle_fenced():
+    database = Database()
+    database.collections["repository_index_state"].rows = []
+    store = MongoRepositoryIndexStore(database)
+
+    await store._cleanup_unpublished_revision("org-a", "project-a", "old")
+
+    project = database.collections["projects"].rows[0]
+    assert project["lifecycle_write_seq"] == 1
+    for name in (
+        "repository_index_files", "repository_index_symbols",
+        "repository_index_references", "repository_index_imports",
+        "repository_index_chunks",
+    ):
+        rows = database.collections[name].rows
+        assert all(row["revision_id"] != "old" for row in rows)
+        assert len(rows) == 3
+        assert database.collections[name].queries == [{
+            "organization_id": "org-a",
+            "project_id": "project-a",
+            "revision_id": "old",
+        }]
+
+
+@pytest.mark.asyncio
+async def test_unpublished_index_revision_cleanup_skips_active_revision():
+    database = Database()
+    store = MongoRepositoryIndexStore(database)
+
+    await store._cleanup_unpublished_revision("org-a", "project-a", "old")
+
+    assert database.collections["projects"].rows[0]["lifecycle_write_seq"] == 1
+    for name in (
+        "repository_index_files", "repository_index_symbols",
+        "repository_index_references", "repository_index_imports",
+        "repository_index_chunks",
+    ):
+        assert database.collections[name].queries == []
