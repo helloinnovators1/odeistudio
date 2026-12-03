@@ -89,3 +89,12 @@ The root README also records a database credential previously exposed in project
 6. Continue #86–#90, #64 and #84 only against the same preservation, approval and production-release gates.
 
 A passing CI run applies only to the exact commit tested. It does not replace independent review, external provider provisioning, target-device acceptance or production operational drills.
+
+
+## External deployment and integrated-route verification — 2026-12-03
+
+Read-only Vercel inspection confirms the standalone ODEI production deployment is READY at main commit `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`, with alias `odeistudio.vercel.app`. The ODEI project has only `VITE_BASE_PATH=/odeistudio/`; no API/ODID environment variables are configured.
+
+The separate Zuri OS project owns `zurios.vercel.app`. Its latest inspected production deployment remains at `openpayglobal/zurios` commit `e98e1b8f322149a36823bdba99d087f96a8b5a69`, while the repository's current `main` is `754887d6bbc5b34d7d3c13bf1614c1f978e51e83` (407 commits ahead). The latest Zuri OS deployment record is a preview from `feat/mac-secrets-user-workflow-v2`, not a production promotion. Current Zuri OS main has no root or `apps/web/vercel.json`, and `apps/web/src/App.tsx` has no ODEI route/reference. Its inspected environment variables are preview-only, with zero hidden production variables.
+
+Therefore the standalone ODEI deployment does not establish that `https://zurios.vercel.app/odeistudio` is integrated or live. The Zuri OS rewrite/routing and production promotion remain outstanding; do not change the Zuri OS root or promote a deployment until a reviewed integration change and path/asset/deep-link acceptance tests pass. No Vercel settings, domains, environment variables, deployments or aliases were changed.
