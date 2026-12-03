@@ -385,7 +385,7 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     async def authorize_execution(*_args, **_kwargs):
         return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
 
-    def unavailable_model():
+    def unavailable_model(_model_id=None):
         raise ModelConfigurationError("model provider is not configured")
 
     monkeypatch.setattr(
