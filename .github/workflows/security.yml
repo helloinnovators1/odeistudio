@@ -1,10 +1,10 @@
 name: Security Scanning
 
 on:
+  # Security checks must cover stacked fix/test/docs PRs as well as PRs
+  # targeting main; otherwise dependent feature-branch reviews can bypass them.
   push:
-    branches: [main, "feat/**"]
   pull_request:
-    branches: [main]
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:
