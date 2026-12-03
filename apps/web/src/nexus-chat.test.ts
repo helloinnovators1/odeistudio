@@ -8,6 +8,7 @@ import {
   deleteNexusConversation,
   listNexusConversations,
   getNexusConversation,
+  listNexusModels,
   type NexusChatRequest,
 } from "./nexus-chat";
 
@@ -32,6 +33,31 @@ function okResponse(overrides: Record<string, unknown> = {}) {
 }
 
 describe("NEXUS chat transport", () => {
+  it("loads a project-authorized model catalog without exposing credentials", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ id: "fast", label: "Fast model", provider: "openai-compatible", model: "vendor/fast", is_default: true }],
+      default_model_id: "fast",
+    }), { status: 200 }));
+    const models = await listNexusModels(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, fetcher,
+    );
+    expect(models[0]).toMatchObject({ id: "fast", label: "Fast model", is_default: true });
+    const [url, init] = fetcher.mock.calls[0];
+    expect(String(url)).toContain("/nexus/models");
+    expect(init?.method).toBe("GET");
+    expect(init?.credentials).toBe("omit");
+    expect(init?.cache).toBe("no-store");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("sends only the selected model identifier, never provider credentials", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(okResponse());
+    await sendNexusChat({ ...base, modelId: "fast" }, fetcher);
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.model_id).toBe("fast");
+    expect(body).not.toHaveProperty("api_key");
+    expect(body).not.toHaveProperty("base_url");
+  });
   it("sends the authenticated, consented project-scoped request without credentials or caching", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(okResponse());
     const result = await sendNexusChat(base, fetcher);
