@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -120,6 +120,10 @@ export default function NexusChatPanel({
   const projectLoadGenerationRef = useRef(new RequestGeneration());
   const macRequestGenerationRef = useRef(new RequestGeneration());
   const [projectId, setProjectId] = useState("");
+  const [availableModels, setAvailableModels] = useState<NexusModel[]>([]);
+  const [selectedModelId, setSelectedModelId] = useState("");
+  const [modelsBusy, setModelsBusy] = useState(false);
+  const [modelCatalogError, setModelCatalogError] = useState("");
   const [projectBusy, setProjectBusy] = useState(false);
   const [projectError, setProjectError] = useState("");
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
@@ -331,6 +335,37 @@ export default function NexusChatPanel({
       });
     return () => { active = false; };
   }, [access, config.apiBaseUrl]);
+
+  useEffect(() => {
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId) {
+      setAvailableModels([]);
+      setSelectedModelId("");
+      setModelCatalogError("");
+      return;
+    }
+    let active = true;
+    setModelsBusy(true);
+    setModelCatalogError("");
+    void listNexusModels(config.apiBaseUrl, organizationId, projectId, access.accessToken)
+      .then((items) => {
+        if (!active) return;
+        setAvailableModels(items);
+        setSelectedModelId((current) =>
+          items.some((item) => item.id === current)
+            ? current
+            : items.find((item) => item.is_default)?.id ?? (items.length === 1 ? items[0].id : ""),
+        );
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setAvailableModels([]);
+          setSelectedModelId("");
+          setModelCatalogError(errorMessage(cause));
+        }
+      })
+      .finally(() => { if (active) setModelsBusy(false); });
+    return () => { active = false; };
+  }, [access, config.apiBaseUrl, organizationId, projectId]);
 
   useEffect(() => {
     if (!access || !config.apiBaseUrl || !organizationId || !projectId) {
@@ -686,7 +721,7 @@ export default function NexusChatPanel({
     try {
       const task = await createNexusTask(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
-        goal, projectContext, controller.signal,
+        goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
       );
       setTaskPlan(task);
       setExecutionRun(null); setExecutionEvents([]); executionEventVersionRef.current = -1;
@@ -1407,6 +1442,7 @@ export default function NexusChatPanel({
           workspaceFiles: excerpt,
           cloudModelConsent: true,
           mode: "agent",
+          modelId: selectedModelId || undefined,
           ...(repairContext ? {
             executionRepairTaskId: repairContext.taskId,
             executionRepairRunId: repairContext.runId,
@@ -1465,6 +1501,7 @@ export default function NexusChatPanel({
         workspaceFiles: excerpt,
         cloudModelConsent: true,
         mode: mode === "debug" ? "debug" : "ask",
+        modelId: selectedModelId || undefined,
         signal: controller.signal,
       }, (delta) => {
         setMessages((current) => {
@@ -2267,6 +2304,26 @@ export default function NexusChatPanel({
                 <option value="debug">Debug · diagnostics only</option>
               </select>
             </label>
+            {!demoMode && (
+              <label className="nexus-attach-toggle nexus-tools-toggle">
+                <span>Model</span>
+                <select aria-label="NEXUS model" value={selectedModelId}
+                  disabled={modelsBusy || sending || taskBusy || availableModels.length === 0}
+                  onChange={(event) => setSelectedModelId(event.target.value)}>
+                  {availableModels.length === 0
+                    ? <option value="">{modelsBusy ? "Loading models…" : "No configured models"}</option>
+                    : <>
+                      {!selectedModelId && <option value="" disabled>Select a model</option>}
+                      {availableModels.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}{item.is_default ? " · default" : ""}
+                      </option>
+                      ))}
+                    </>}
+                </select>
+              </label>
+            )}
+            {modelCatalogError && <p className="nexus-error" role="alert">{modelCatalogError}</p>}
             {selectedContextCount > 0 && (
               <label className="nexus-attach-toggle nexus-tools-toggle">
                 <input type="checkbox" checked={useAttachedTools}
