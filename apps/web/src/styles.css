@@ -213,3 +213,58 @@ body{min-height:0}
 .mac-console-dialog>.settings-note{line-height:1.6;}
 
 .mac-demo-preview{margin-top:14px;padding:12px;border:1px solid var(--border,#39404a);border-radius:10px;max-height:240px;overflow:auto}.mac-demo-preview h3{font-size:13px;margin:0 0 8px}.mac-demo-preview ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}.mac-demo-preview li{font-size:12px;overflow-wrap:anywhere}.mac-demo-label{display:inline-block;margin-left:6px;padding:2px 6px;border-radius:999px;font-size:10px;background:rgba(243,108,33,.12);color:#f36c21}
+
+/* Responsive hardening: preserve usable IDE columns between tablet and desktop. */
+.ide-shell{width:100%;max-width:100vw;min-width:0}
+.workbench{min-width:0;grid-template-columns:42px minmax(190px,240px) minmax(0,1fr) minmax(280px,340px)}
+.workbench.chat-left{grid-template-columns:42px minmax(190px,240px) minmax(280px,340px) minmax(0,1fr)}
+.workbench.chat-closed{grid-template-columns:42px minmax(190px,240px) minmax(0,1fr)}
+.workbench>.activity-rail,.workbench>.explorer-pane,.workbench>.editor-column,.workbench>.nexus-pane{min-width:0}
+.editor-column,.editor-surface,.nexus-pane,.explorer-pane{max-width:100%;min-width:0}
+.editor-tabs{min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
+.editor-tab{flex:0 0 auto;max-width:min(260px,48vw)}
+.editor-tab>button:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nexus-pane{overflow:hidden}
+.nexus-pane>*{min-width:0}
+.nexus-composer-wrap,.nexus-transcript,.nexus-project-context{min-width:0}
+.nexus-composer-wrap textarea,.nexus-pane input,.nexus-pane select{max-width:100%;min-width:0}
+@media (min-width:901px) and (max-width:1180px){
+  .workbench.chat-right{grid-template-columns:40px minmax(176px,205px) minmax(0,1fr) minmax(248px,280px)}
+  .workbench.chat-left{grid-template-columns:40px minmax(176px,205px) minmax(248px,280px) minmax(0,1fr)}
+  .workbench.chat-closed{grid-template-columns:40px minmax(176px,205px) minmax(0,1fr)}
+  .ide-titlebar{gap:8px;padding-inline:10px}
+  .titlebar-actions{gap:2px}
+  .titlebar-actions .toolbar-button{padding-inline:7px}
+}
+@media (max-width:900px){
+  html,body,#root{max-width:100%;overflow-x:hidden}
+  .ide-titlebar,.titlebar-actions{min-width:0}
+  .brand-lockup{flex:0 1 auto}
+  .titlebar-actions{flex:0 1 auto;justify-content:flex-end}
+  .titlebar-actions .toolbar-button{white-space:nowrap}
+  .mobile-workspace-nav{min-width:0}
+  .workbench,.workbench.chat-right,.workbench.chat-left,.workbench.chat-closed{grid-template-columns:minmax(0,1fr)}
+  .workbench .explorer-pane,.workbench .editor-column,.workbench .nexus-pane{min-width:0;max-width:100%}
+  .editor-column{overflow:hidden}
+  .bottom-panel{min-width:0}
+}
+@media (max-width:650px){
+  .ide-titlebar{gap:6px}
+  .brand-lockup .brand-mark{flex:0 0 auto}
+  .titlebar-actions .toolbar-button{min-width:36px;min-height:38px;padding-inline:6px}
+  .titlebar-actions .toolbar-button kbd{display:none}
+  .editor-tab{max-width:58vw}
+  .bottom-tabs{overflow-x:auto;white-space:nowrap}
+  .statusbar{min-width:0;overflow:hidden}
+  .statusbar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nexus-composer-wrap{max-height:52%;overflow-y:auto}
+  .nexus-context-picker,.nexus-workspace-search-results{max-width:100%;overflow-x:hidden}
+}
+@media (max-width:380px){
+  .ide-titlebar{padding-inline:6px;gap:4px}
+  .brand-lockup b{font-size:9px}
+  .titlebar-actions .toolbar-button{padding-inline:5px;font-size:9px}
+  .mobile-workspace-nav{padding-inline:5px;gap:3px}
+  .mobile-workspace-nav button{padding-inline:4px;font-size:11px}
+  .connection-status{padding-inline:8px}
+}
