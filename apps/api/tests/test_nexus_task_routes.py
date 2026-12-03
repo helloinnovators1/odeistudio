@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key, transition_task
 
 
@@ -49,6 +50,7 @@ class Audit:
 class ConversationStore:
     def __init__(self):
         self.documents = {}
+        self.reject_append = False
 
     async def create(self, *, organization_id, project_id, owner_issuer, owner_subject, title):
         now = datetime.now(timezone.utc)
@@ -88,6 +90,8 @@ class ConversationStore:
         return True
 
     async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None):
+        if self.reject_append:
+            raise ConversationStoreError("Conversation message must contain 1 to 16,000 characters")
         item = await self.get_for_owner(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject,
@@ -846,3 +850,27 @@ def test_task_cancellation_propagates_to_active_execution_run(route_state):
             delattr(app.state, "execution_run_store")
         else:
             app.state.execution_run_store = previous
+
+
+def test_nexus_chat_maps_conversation_validation_errors_to_422(route_state):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Validation boundary"},
+    ).json()
+    conversations.reject_append = True
+    payload = {
+        "messages": [{"role": "user", "content": "x" * 16_001}],
+        "conversation_id": item["conversation_id"],
+        "cloud_model_consent": True,
+    }
+
+    for endpoint in (
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat",
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+    ):
+        response = client.post(endpoint, json=payload)
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "INVALID_CONVERSATION_MESSAGE"
+

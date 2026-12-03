@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, get_openai_client
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
+from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_runs import ExecutionRunConflict
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_chat import NexusChatError, run_nexus_chat, stream_nexus_chat
@@ -505,6 +506,11 @@ async def nexus_project_chat_stream(
         )
         if persisted_user is None:
             raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
+    except ConversationStoreError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_CONVERSATION_MESSAGE", "message": str(exc)},
+        ) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
 
@@ -721,6 +727,11 @@ async def nexus_project_chat(
                 {"role": item["role"], "content": item["content"]}
                 for item in persisted_user_message["messages"][-19:]
             ]
+        except ConversationStoreError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "INVALID_CONVERSATION_MESSAGE", "message": str(exc)},
+            ) from exc
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
     try:
@@ -775,6 +786,11 @@ async def nexus_project_chat(
             )
             if saved is None:
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "The conversation changed while NEXUS was responding. Reload history before continuing."})
+        except ConversationStoreError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "INVALID_CONVERSATION_MESSAGE", "message": str(exc)},
+            ) from exc
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS could not persist its response."}) from exc
     await _append_nexus_chat_audit(
