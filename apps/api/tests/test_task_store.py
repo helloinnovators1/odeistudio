@@ -1,4 +1,5 @@
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
@@ -113,6 +114,29 @@ class FakeCollection:
         return deepcopy(document)
 
 
+class FakeProjectCollection(FakeCollection):
+    def __init__(self):
+        super().__init__()
+        self.documents["project-1"] = {
+            "organization_id": "org-1", "project_id": "project-1",
+            "status": "active", "lifecycle_write_seq": 0,
+        }
+
+    async def update_one(self, query, update, session=None):
+        row = self.documents.get(query.get("project_id"))
+        if row is None or row.get("organization_id") != query.get("organization_id"):
+            return SimpleNamespace(matched_count=0)
+        status = query.get("status")
+        if isinstance(status, dict):
+            allowed = status.get("$in", [])
+            if row.get("status") not in allowed:
+                return SimpleNamespace(matched_count=0)
+        elif row.get("status") != status:
+            return SimpleNamespace(matched_count=0)
+        row["lifecycle_write_seq"] += update.get("$inc", {}).get("lifecycle_write_seq", 0)
+        return SimpleNamespace(matched_count=1)
+
+
 class FailingEventCollection(FakeCollection):
     async def insert_one(self, document, session=None):
         raise RuntimeError("event store unavailable")
@@ -129,9 +153,12 @@ def make_store(events_collection=None, audit_collection=None):
     tasks = FakeCollection()
     events = events_collection or FakeCollection()
     audit_events = audit_collection or FakeCollection()
-    client = FakeClient([tasks, events, audit_events])
+    projects = FakeProjectCollection()
+    client = FakeClient([tasks, events, audit_events, projects])
     audit_store = MongoAuditEventStore(audit_events)
-    return MongoTaskStore(tasks, events, client, audit_store=audit_store), tasks, events
+    return MongoTaskStore(
+        tasks, events, client, audit_store=audit_store, projects=projects,
+    ), tasks, events
 
 
 @pytest.mark.asyncio
@@ -418,3 +445,10 @@ async def test_repair_iteration_rolls_back_when_audit_fails():
     assert raw.get("repair_iterations", 0) == 0
 
 
+
+
+def test_task_store_requires_project_lifecycle_collection():
+    with pytest.raises(TypeError):
+        MongoTaskStore(None, None, None)
+    with pytest.raises(ValueError, match="Project lifecycle storage is required"):
+        MongoTaskStore(None, None, None, projects=None)

@@ -7,6 +7,7 @@ import pytest
 from odei_api.services.execution_runs import (
     ExecutionRun,
     ExecutionRunStatus,
+    MongoExecutionRunStore,
     validate_execution_request,
 )
 
@@ -82,3 +83,10 @@ def test_worker_provenance_requires_complete_exact_review_metadata():
         make_run(**{**values, "worker_pull_request_url": "https://evil.example/pull/12"})
 
 
+
+
+def test_execution_run_store_requires_project_lifecycle_collection():
+    with pytest.raises(TypeError):
+        MongoExecutionRunStore(None, None, None)
+    with pytest.raises(ValueError, match="Project lifecycle storage is required"):
+        MongoExecutionRunStore(None, None, None, projects=None)

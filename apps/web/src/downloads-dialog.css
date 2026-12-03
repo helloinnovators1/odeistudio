@@ -1,0 +1,20 @@
+.downloads-dialog{width:min(620px,calc(100vw - 28px));max-height:min(82dvh,760px);overflow:auto}
+.downloads-dialog .studio-dialog-heading{align-items:flex-start}
+.downloads-dialog .studio-dialog-heading small{display:block;margin-top:5px;color:#9aa6b4;font-size:11px;font-weight:400}
+.downloads-platforms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.downloads-platforms>span{display:grid;gap:4px;padding:10px;border:1px solid #35414e;border-radius:8px;background:#1a222c}
+.downloads-platforms b{font-size:11px}.downloads-platforms small,.downloads-release>small{color:#94a1af;font-size:10px}
+.downloads-state,.downloads-empty{padding:15px;border:1px solid #35414e;border-radius:8px;background:#1a222c;color:#c5ced8;font-size:12px;line-height:1.55}
+.downloads-error{border-color:#754a4a;color:#ffc2c2}
+.downloads-empty strong{display:block;color:#e8edf2}.downloads-empty p{margin:8px 0 0;color:#aab5c0}
+.downloads-release{padding:14px 0;border-top:1px solid #35414e}
+.downloads-release-heading{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.downloads-release-heading strong{font-size:13px}.downloads-release-heading>span{color:#9de5c1;font-size:10px}
+.downloads-asset{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:9px;padding:10px;border:1px solid #35414e;border-radius:7px;color:#e8edf2;text-decoration:none}
+.downloads-asset:hover{border-color:#82c7a3;background:#202a30}
+.downloads-asset>span:first-child{display:grid;gap:4px;min-width:0}.downloads-asset b{overflow-wrap:anywhere;font-size:11px}.downloads-asset small{color:#94a1af;font-size:10px}
+.downloads-asset>span:last-child{flex:0 0 auto;color:#9de5c1;font-size:10px}
+.downloads-release-notes{display:inline-block;margin-top:10px;color:#9de5c1;font-size:10px}
+.downloads-footer{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:15px;padding-top:12px;border-top:1px solid #35414e;color:#8794a2;font-size:10px}
+.downloads-footer a{flex:0 0 auto;color:#9de5c1}
+@media(max-width:520px){.downloads-platforms{grid-template-columns:1fr}.downloads-footer{align-items:flex-start;flex-direction:column}}

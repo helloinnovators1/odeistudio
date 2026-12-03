@@ -1,5 +1,5 @@
 {
-  "name": "@odei/studio-desktop",
+  "name": "odei-studio-desktop",
   "version": "0.1.0",
   "private": true,
   "description": "Native ODEI Studio desktop host for Windows, macOS and Linux",
@@ -8,7 +8,10 @@
     "start": "electron .",
     "test:security": "node --test tests/security.test.cjs",
     "rebuild": "electron-rebuild -f -w node-pty",
-    "dist:dir": "electron-builder --dir"
+    "dist:dir": "electron-builder --dir",
+    "dist": "electron-builder",
+    "postinstall": "node scripts/patch-node-gyp.cjs",
+    "patch:node-gyp": "node scripts/patch-node-gyp.cjs"
   },
   "dependencies": {
     "node-pty": "1.1.0"
@@ -27,23 +30,65 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "security.cjs",
       "package.json",
       "node_modules/**/*"
     ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
     "win": {
       "target": [
-        "nsis"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     },
     "mac": {
       "target": [
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
       ]
     },
     "linux": {
       "target": [
-        "AppImage"
-      ]
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Development"
     }
+  },
+  "author": {
+    "name": "ODEI Studio",
+    "email": "hello.innovators1@gmail.com"
+  },
+  "overrides": {
+    "minimatch": "^11.0.9",
+    "node-gyp": "^13.1.0",
+    "tar": "8.0.5"
   }
 }

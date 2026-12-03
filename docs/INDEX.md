@@ -2,6 +2,16 @@
 
 Welcome to the engineering and product documentation for ODEI Studio, an African-built AI-native Development Operating System (AI-DOS).
 
+## Project lifecycle safety
+
+- [Execution artifact lease-binding remediation (2026-12-02)](EXECUTION_ARTIFACT_LEASE_BINDING_REMEDIATION_2026-12-02.md) — exact worker lease, tenant/project/task/run binding, drain-safe authorization and required fault/race tests.
+- [Project lifecycle writer audit (2026-12-02)](PROJECT_LIFECYCLE_WRITER_AUDIT_2026-12-02.md) — critical artifact-write fencing finding, audited call sites and #86 deletion gates.
+
+## Desktop distribution
+
+- [Delivery register and offline handoff](DELIVERY_REGISTER_OFFLINE.md) — repository deliverables, latest CI evidence, lifecycle priorities, offline boundaries and release gates.
+- [Desktop distribution and release gates](DESKTOP_DISTRIBUTION.md)
+
 ## Start here
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
@@ -15,6 +25,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Multi-provider Hosting, Domain and Infrastructure Deployment Matrix](PROVIDER_DEPLOYMENT_MATRIX.md) — Namecheap/Bluehost registrar and DNS, Vercel frontend, API/worker hosting, MongoDB, storage, secrets, identity and provider cutover.
 - [Engineering standards](ENGINEERING_STANDARDS.md) — code quality, API, testing and contribution rules.
 - [Security and privacy](SECURITY.md) — threat model, secrets, isolation, identity and incident handling.
+- [AI contribution and privacy center](AI_CONTRIBUTION_AND_PRIVACY.md) — three independent ON-by-default contribution settings, explicit snippet selection, provider separation, withdrawal, retention and governance.
 - [Identity integration contract](IDENTITY_INTEGRATION.md) — verified upstream ODID maturity, RFC 9068 access-token profile, required issuer contract and RBAC gates.
 - [ODID browser authentication](ODID_BROWSER_AUTH.md) — provider-neutral Authorization Code + PKCE client, token-handling boundaries and production integration prerequisites.
 - [Global technical research and decisions](RESEARCH_DECISIONS.md) — official sources and implementation choices.
@@ -40,7 +51,6 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Provider capability research](PROVIDER_CAPABILITY_RESEARCH.md) — verified initial provider surfaces and limits.
 - [Deployment and environments](DEPLOYMENT.md) — local, preview, staging and production deployment.
 - [Deployment artifacts and provider setup](DEPLOYMENT_ARTIFACTS.md) — Vercel web build configuration, non-root API container, runtime settings and release boundaries.
-- [Deployment artifacts and provider setup](DEPLOYMENT_ARTIFACTS.md) — Vercel web build configuration, non-root API container, runtime settings and release boundaries.
 - [Quality and testing](TESTING.md) — test pyramid, security checks and release gates.
 - [Desktop project ingestion](DESKTOP_INGESTION.md) — safe, user-authorized local project indexing without ZIP packaging, plus the `odei-companion --diagnose` prerequisite command.
 - [Web workspace client](../apps/web/README.md) — Monaco read-only workspace, local pairing and configurable NEXUS panel.
@@ -50,6 +60,8 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Upstream ecosystem alignment](UPSTREAM_ECOSYSTEM_ALIGNMENT.md) — audited source-repository capabilities, migration boundaries, desktop access, AI gateway, MAC/MAD and implementation work order.
 - [Imported upstream ecosystem documentation](upstream/INDEX.md) — preserved source snapshots of Studio specifications, desktop/editor phases, MAC audits, AI gateway and ecosystem operating documents.
 - [68-document mirror index](upstream/MIRROR_INDEX.md) — source paths, provenance and mirror mapping.
+
+- [Autonomous continuation status (2026-12-02)](CONTINUATION_STATUS_2026-12-02.md) — exact-head CI state, deliverables, priorities #86–#90, privacy implementation gap, offline handoff and release gates.
 
 ## Documentation rules
 1. Treat this index as the canonical documentation entry point.
