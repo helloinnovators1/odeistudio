@@ -20,7 +20,7 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from odei_api.config import get_settings
-from odei_api.model_client import ModelConfigurationError, get_openai_client
+from odei_api.model_client import ModelConfigurationError, get_openai_client, list_available_models
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_runs import ExecutionRunConflict
@@ -46,6 +46,7 @@ class CreateProjectTaskRequest(BaseModel):
     task: str = Field(min_length=1, max_length=8_000)
     project_context: str = Field(default="", max_length=24_000)
     cloud_model_consent: StrictBool
+    model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
 
 class NexusChatRequest(BaseModel):
@@ -53,6 +54,7 @@ class NexusChatRequest(BaseModel):
     messages: list[dict[str, StrictStr]] = Field(min_length=1, max_length=20)
     workspace_files: list[dict[str, StrictStr]] = Field(default_factory=list, max_length=5)
     cloud_model_consent: StrictBool
+    model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     mode: Literal["ask", "debug", "agent"] = "ask"
     execution_repair_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
@@ -72,8 +74,9 @@ async def _append_nexus_chat_audit(
     model: str | None = None,
     tool_calls: int = 0,
     mode: str = "ask",
+    action: str = "nexus.chat.request",
 ) -> None:
-    """Audit chat access without recording prompts, source text or model output."""
+    """Audit NEXUS access without recording prompts, source text or model output."""
     store = getattr(request.app.state, "audit_event_store", None)
     if store is None:
         raise HTTPException(
@@ -90,7 +93,7 @@ async def _append_nexus_chat_audit(
             organization_id=organization_id,
             actor_issuer=principal.issuer,
             actor_subject=principal.subject,
-            action="nexus.chat.request",
+            action=action,
             target_type="project",
             target_id=project_id,
             outcome=outcome,
@@ -223,7 +226,7 @@ async def create_project_task(
         raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE", "message": "NEXUS task storage is not configured."})
     task_id = uuid4().hex
     try:
-        client, model = get_openai_client()
+        client, model = get_openai_client(payload.model_id)
         plan = await run_in_threadpool(
             create_task_plan, client, model=model, task=payload.task,
             project_context=payload.project_context, cloud_model_consent=True,
@@ -458,6 +461,47 @@ async def cancel_project_task(
 
 
 
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/models",
+    tags=["nexus"],
+)
+async def list_project_nexus_models(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """List only server-configured NEXUS models after project authorization."""
+    if organization_id != organization_id.strip() or project_id != project_id.strip():
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "INVALID_RESOURCE_ID", "message": "Resource identifier is invalid."},
+        )
+    try:
+        await _authorize_project(request, organization_id, project_id, principal)
+        models = list_available_models()
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."},
+        ) from exc
+    except ModelConfigurationError as exc:
+        logger.error("NEXUS model catalog is invalid: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "MODEL_CATALOG_UNAVAILABLE", "message": "The NEXUS model catalog is not configured correctly."},
+        ) from exc
+    await _append_nexus_chat_audit(
+        request, principal, organization_id, project_id,
+        outcome="success", message_count=0, file_count=0, mode="ask",
+        action="nexus.model_catalog.read",
+    )
+    return {
+        "models": models,
+        "default_model_id": next((item["id"] for item in models if item["is_default"]), None),
+    }
+
+
 @router.post(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/chat/stream",
     tags=["nexus"],
@@ -524,7 +568,7 @@ async def nexus_project_chat_stream(
         file_count=len(payload.workspace_files), mode=payload.mode,
     )
     try:
-        client, model = get_openai_client()
+        client, model = get_openai_client(payload.model_id)
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
@@ -735,7 +779,7 @@ async def nexus_project_chat(
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
     try:
-        client, model = get_openai_client()
+        client, model = get_openai_client(payload.model_id)
         result = await run_in_threadpool(
             run_nexus_chat,
             client,
