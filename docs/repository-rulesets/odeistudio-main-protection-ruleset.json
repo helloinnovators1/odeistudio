@@ -1,14 +1,98 @@
 {
-  "name":"ODEI Studio - Protected Main",
-  "target":"branch",
-  "source":"helloinnovators1/odeistudio",
-  "enforcement":"active",
-  "conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},
-  "rules":[
-    {"type":"deletion"},
-    {"type":"non_fast_forward"},
-    {"type":"pull_request","parameters":{"required_approving_review_count":1,"dismiss_stale_reviews_on_push":true,"require_code_owner_review":false,"require_last_push_approval":true,"required_review_thread_resolution":true}},
-    {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false,"required_status_checks":[{"context":"API CI"},{"context":"Security Scanning"},{"context":"API Container Build"}]}}
+  "name": "ODEI Studio - Protected Main",
+  "target": "branch",
+  "source": "helloinnovators1/odeistudio",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": [
+        "refs/heads/main"
+      ],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 1,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": true,
+        "required_review_thread_resolution": true
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "web",
+            "app_id": 15368
+          },
+          {
+            "context": "mongodb-integration",
+            "app_id": 15368
+          },
+          {
+            "context": "test (ubuntu-latest, 3.10)",
+            "app_id": 15368
+          },
+          {
+            "context": "test (ubuntu-latest, 3.12)",
+            "app_id": 15368
+          },
+          {
+            "context": "test (windows-latest, 3.10)",
+            "app_id": 15368
+          },
+          {
+            "context": "test (windows-latest, 3.12)",
+            "app_id": 15368
+          },
+          {
+            "context": "production-smoke-script",
+            "app_id": 15368
+          },
+          {
+            "context": "desktop-security",
+            "app_id": 15368
+          },
+          {
+            "context": "Secret scanning",
+            "app_id": 15368
+          },
+          {
+            "context": "CodeQL Python and TypeScript analysis",
+            "app_id": 15368
+          },
+          {
+            "context": "Python dependency audit",
+            "app_id": 15368
+          },
+          {
+            "context": "Web dependency audit",
+            "app_id": 15368
+          },
+          {
+            "context": "Desktop dependency audit",
+            "app_id": 15368
+          },
+          {
+            "context": "build-and-smoke",
+            "app_id": 15368
+          }
+        ]
+      }
+    }
   ],
-  "bypass_actors":[]
+  "bypass_actors": []
 }

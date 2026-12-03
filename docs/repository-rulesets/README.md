@@ -1,49 +1,68 @@
 # Main branch ruleset
 
-**Live status: active and independently verified on 2026-12-03.**
+**Live status:** active on `refs/heads/main`; see [ODEI Studio - Protected Main](https://github.com/helloinnovators1/odeistudio/rules/28698756), ruleset ID `28698756`.
 
-GitHub exposes [ODEI Studio - Protected Main](https://github.com/helloinnovators1/odeistudio/rules/28698756), ruleset ID `28698756`, with enforcement `active` and target `refs/heads/main`. The companion JSON is the reproducible policy configuration; it is not itself evidence that GitHub has saved or activated a ruleset.
+## Configurable job-level CI policy
+
+The source of truth for required CI contexts is [`required-checks.json`](./required-checks.json). The importable GitHub ruleset JSON mirrors that manifest.
+
+The selected contexts are the actual job-level checks observed succeeding on `main`:
+
+- `web`
+- `mongodb-integration`
+- `test (ubuntu-latest, 3.10)`
+- `test (ubuntu-latest, 3.12)`
+- `test (windows-latest, 3.10)`
+- `test (windows-latest, 3.12)`
+- `production-smoke-script`
+- `desktop-security`
+- `Secret scanning`
+- `CodeQL Python and TypeScript analysis`
+- `Python dependency audit`
+- `Web dependency audit`
+- `Desktop dependency audit`
+- `build-and-smoke`
+
+This covers API tests on Linux and Windows, web tests/build/browser acceptance, real MongoDB integration, production smoke-script compatibility, desktop IPC security, secret scanning, CodeQL, dependency audits and the API container build/smoke.
+
+### Dynamic configuration behavior
+
+GitHub's native required-status-check rule accepts explicit context names; it does **not** support wildcard or automatic discovery of future job names. Therefore the policy is configurable and maintained dynamically as code:
+
+1. Discover the current job-level check names from successful `main` and pull-request runs.
+2. Update `required-checks.json` when CI jobs are added, renamed, split or retired.
+3. Regenerate/update the `required_status_checks` array in the importable ruleset JSON from that manifest.
+4. Apply the matching change to the live ruleset and verify its saved state.
+5. Keep CI workflows triggering all required jobs for every PR, including docs-only PRs; do not allow path filters to silently skip a required context.
+
+Do not substitute broad workflow-level summary names for the job-level checks above unless the CI architecture intentionally changes and the manifest is reviewed.
 
 ## Enforced controls
 
 - Pull requests required.
-- At least one approval; the last person to push cannot supply that approval.
+- At least one independent approval; last pusher cannot supply that approval.
 - Stale approvals dismissed after new commits.
 - Review conversations must be resolved.
-- Required checks: `API CI`, `Security Scanning`, and `API Container Build`.
-- Strict checks require the branch to be up to date.
+- Strict required checks require the branch to be up to date.
 - Deletion and force-pushes blocked.
 - No bypass actors; current-user bypass is `never`.
 
-**Required-check implementation:** the initial live ruleset contexts did not match the actual job-level check names on `main`. PR [#172](https://github.com/helloinnovators1/odeistudio/pull/172) adds exact-name aggregate PR checks, separates push-event names, and ensures API CI/container checks run for every PR, including docs-only changes. Do not treat the check gate as fully accepted until the latest exact-head runs pass and the independent review/merge gate is satisfied.
+## Current operational limitation
 
-## Important boundaries
+The live ruleset is active, but this GitHub connection does not have repository Administration write permission. It can inspect the live ruleset and update repository code/PRs, but cannot apply the changed required-check list through the GitHub ruleset API. The App publisher must request Administration read/write and the installation owner must approve it, or an authorized repository administrator must apply the manifest through GitHub Settings.
 
-Rulesets cannot autonomously fix code, independently review changes, or resolve conversations. Those require separate audited automation. Automation may prepare fixes and run checks, but must never approve its own changes; the independent approval remains human.
-
-The JSON does not grant the GitHub App Administration permissions. App permissions are configured separately. The effective permission summary must explicitly show **Administration: Read and write** for API-based ruleset management. The publisher must request that permission; a repository owner cannot add a permission that the App publisher has not requested. This permission is not needed for GitHub to enforce the already-active ruleset.
+**Do not weaken or disable the active ruleset to work around this permission gap.** No bypass is needed for normal code/PR work.
 
 ## Import / recovery
 
-Use this only if the live ruleset must be recreated or corrected:
+Only if recreating or correcting the live ruleset:
 
 1. Open https://github.com/helloinnovators1/odeistudio/settings/rules
-2. Choose **New ruleset** → **Import a ruleset**.
-3. Upload `odeistudio-main-protection-ruleset.json`.
-4. Confirm the target is only `main`.
-5. Verify the three required status-check context names against successful PR check runs.
-6. Save, then confirm the ruleset appears as active and applies to `main`.
+2. Edit the existing `ODEI Studio - Protected Main` ruleset (do not create a duplicate).
+3. Update its required status checks to match `required-checks.json`.
+4. Keep the target limited to `main`, enforcement active, strict checks enabled, PR approval and thread-resolution rules, deletion/force-push blocks, and no bypass actors.
+5. Save and independently verify the ruleset ID and exact contexts.
 
-Do not re-import over the active ruleset just because this documentation PR is open.
+## Safety boundaries
 
-## Autonomous audit before modification
-
-Before any repository change, inventory branches, PR associations, commit reachability, tags, unique commits/files, CI state, and stacked dependencies. Record evidence and identify preservation risks before proposing writes.
-
-## Autonomous safe cleanup
-
-Only propose deletion for branches proven merged or fully superseded. Preserve unique commits and stacked PR work. Require a recorded evidence trail and a second safety check before deletion. Never force-push, delete `main`, bypass review, or autonomously approve a PR.
-
-## Change management
-
-Keep the JSON and this policy together in version control. Update both when policy changes. Editing these files does not change the live GitHub ruleset; always verify the saved live state independently.
+Rulesets cannot autonomously fix code, independently review changes, or approve a PR. Automation may prepare fixes and run checks, but must never approve its own changes. Preserve unique commits, branches and stacked PR dependencies; never force-push, delete `main`, bypass review, or autonomously merge unreviewed work.
