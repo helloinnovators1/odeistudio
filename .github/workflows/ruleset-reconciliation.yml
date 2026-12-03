@@ -1,0 +1,104 @@
+name: Main ruleset check reconciliation
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      apply_live:
+        description: Apply the already-merged manifest to the live ruleset (requires ODEI_RULESET_ADMIN_TOKEN)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+concurrency:
+  group: main-ruleset-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Discover current main job checks and regenerate policy
+        env:
+          GH_TOKEN: ${ secrets.GITHUB_TOKEN }
+        run: python scripts/repository-rulesets/reconcile.py --repo "$GITHUB_REPOSITORY" --branch main
+
+      - name: Detect policy drift
+        id: diff
+        shell: bash
+        run: |
+          if git diff --quiet -- docs/repository-rulesets/required-checks.json docs/repository-rulesets/odeistudio-main-protection-ruleset.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check for automation PR credential
+        if: steps.diff.outputs.changed == 'true'
+        id: automation_token
+        env:
+          ODEI_AUTOMATION_TOKEN: ${ secrets.ODEI_AUTOMATION_TOKEN }
+        shell: bash
+        run: |
+          if [ -n "$ODEI_AUTOMATION_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Policy drift detected. Add ODEI_AUTOMATION_TOKEN (Contents and Pull requests write) to open a PR automatically. The generated files remain available as an artifact."
+          fi
+
+      - name: Open or update policy PR
+        if: steps.diff.outputs.changed == 'true' && steps.automation_token.outputs.available == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${ secrets.ODEI_AUTOMATION_TOKEN }
+          branch: automation/main-ruleset-check-sync
+          delete-branch: false
+          commit-message: "chore(rulesets): reconcile required checks from main"
+          title: "chore(rulesets): reconcile required checks from main"
+          body: |
+            Automated ruleset policy refresh.
+
+            The current successful GitHub Actions job-level checks on main changed. This PR regenerates the required-check manifest and importable ruleset JSON from the current main commit.
+
+            Review the generated context list and ensure CI coverage is intentional. This PR does not edit the live ruleset, approve itself, or merge automatically.
+
+      - name: Publish generated policy for manual review
+        if: steps.diff.outputs.changed == 'true' && steps.automation_token.outputs.available != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: odei-main-ruleset-policy-drift
+          path: |
+            docs/repository-rulesets/required-checks.json
+            docs/repository-rulesets/odeistudio-main-protection-ruleset.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Apply the already-merged manifest to the live ruleset
+        if: github.event_name == 'workflow_dispatch' && inputs.apply_live == true
+        env:
+          GH_TOKEN: ${ secrets.GITHUB_TOKEN }
+          ODEI_RULESET_ADMIN_TOKEN: ${ secrets.ODEI_RULESET_ADMIN_TOKEN }
+        run: |
+          if [ "${ steps.diff.outputs.changed }" = "true" ]; then
+            echo "::error::The generated policy differs from main. Review and merge the generated policy PR before applying it live."
+            exit 1
+          fi
+          python scripts/repository-rulesets/reconcile.py --repo "$GITHUB_REPOSITORY" --branch main --apply-live
