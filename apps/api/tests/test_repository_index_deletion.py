@@ -112,8 +112,12 @@ async def test_delete_project_index_removes_all_revisions_without_cross_tenant_d
     database = Database()
     store = MongoRepositoryIndexStore(database)
 
-    deleted = await store.delete_project_index(organization_id="org-a", project_id="project-a", **audit_kwargs())
+    audit = audit_kwargs()
+    deleted = await store.delete_project_index(
+        organization_id="org-a", project_id="project-a", **audit,
+    )
 
+    assert audit["audit_store"].events[0]["metadata"]["deleted_collections"] == deleted
     assert deleted == {
         "state": 2, "files": 2, "symbols": 2, "references": 2,
         "imports": 2, "chunks": 2,
@@ -147,7 +151,8 @@ async def test_delete_project_index_can_clean_deleting_project_when_explicitly_a
     store = MongoRepositoryIndexStore(database)
 
     deleted = await store.delete_project_index(
-        organization_id="org-a", project_id="project-a", allow_deleting=True,
+        organization_id="org-a", project_id="project-a",
+        allow_deleting=True, **audit_kwargs(),
     )
 
     assert sum(deleted.values()) == 12
