@@ -1,5 +1,8 @@
 # ODEI Studio Implementation Roadmap
 
+> **Current repository state (2026-12-03):** See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the latest mainline baseline, outstanding PR dependencies and next implementation order.
+
+
 This roadmap is dependency ordered. Status is based on merged source and test evidence; a design document, open PR or passing CI alone does not equal completion or production readiness.
 
 ## Authoritative status — 2026-11-29
