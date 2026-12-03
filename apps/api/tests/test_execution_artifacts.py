@@ -8,7 +8,7 @@ import pytest
 
 import odei_api.services.execution_artifacts as artifact_module
 from odei_api.services import execution_artifacts as artifacts_module
-from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
+from odei_api.services.execution_artifacts import ExecutionArtifactStoreError, MongoExecutionArtifactStore
 
 
 class _AsyncContext:
@@ -185,12 +185,16 @@ class FakeCollection:
     async def create_index(self, *_args, **_kwargs):
         return None
 
-    async def find_one(self, query):
+    async def find_one(self, query, **_kwargs):
         if self.row is None:
             return None
-        if all(self.row.get(key) == value for key, value in query.items()):
-            return dict(self.row)
-        return None
+        for key, value in query.items():
+            if isinstance(value, dict) and "$gt" in value:
+                if self.row.get(key) is None or self.row[key] <= value["$gt"]:
+                    return None
+            elif self.row.get(key) != value:
+                return None
+        return dict(self.row)
 
     async def insert_one(self, document, **_kwargs):
         self.row = dict(document)
@@ -251,6 +255,12 @@ class FakeBucket:
 async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_but_ack_was_lost(monkeypatch):
     client = FakeClient(fail_after_commit=True)
     database = FakeDatabase(client)
+    database["execution_runs"].row = {
+        "_id": "run", "organization_id": "org", "project_id": "project",
+        "task_id": "task", "worker_id": "worker-test", "lease_token": "a" * 32,
+        "status": "collecting",
+        "lease_expires_at": datetime.now(timezone.utc) + timedelta(minutes=1),
+    }
     buckets = {
         "execution_stdout": FakeBucket("stdout"),
         "execution_stderr": FakeBucket("stderr"),
@@ -264,6 +274,7 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
 
     result = await store.put(
         organization_id="org", project_id="project", task_id="task", run_id="run",
+        worker_id="worker-test", lease_token="a" * 32,
         exit_code=0, duration_ms=12, timed_out=False,
         stdout="hello", stderr="warning", stdout_truncated=False, stderr_truncated=False,
     )
@@ -281,6 +292,12 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
 async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkeypatch):
     client = FakeClient(fail_before_transaction=True)
     database = FakeDatabase(client)
+    database["execution_runs"].row = {
+        "_id": "run", "organization_id": "org", "project_id": "project",
+        "task_id": "task", "worker_id": "worker-test", "lease_token": "a" * 32,
+        "status": "collecting",
+        "lease_expires_at": datetime.now(timezone.utc) + timedelta(minutes=1),
+    }
     buckets = {
         "execution_stdout": FakeBucket("stdout"),
         "execution_stderr": FakeBucket("stderr"),
@@ -295,6 +312,42 @@ async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkey
     with pytest.raises(RuntimeError, match="transaction start failure"):
         await store.put(
             organization_id="org", project_id="project", task_id="task", run_id="run",
+            worker_id="worker-test", lease_token="a" * 32,
+            exit_code=1, duration_ms=12, timed_out=False,
+            stdout="hello", stderr="warning", stdout_truncated=False, stderr_truncated=False,
+        )
+
+    assert database["execution_artifacts"].row is None
+    assert buckets["execution_stdout"].blobs == {}
+    assert buckets["execution_stderr"].blobs == {}
+    assert buckets["execution_stdout"].deleted == ["stdout-1"]
+    assert buckets["execution_stderr"].deleted == ["stderr-1"]
+
+@pytest.mark.asyncio
+async def test_put_rejects_stale_collecting_worker_lease_and_cleans_blobs(monkeypatch):
+    client = FakeClient()
+    database = FakeDatabase(client)
+    database["execution_runs"].row = {
+        "_id": "run", "organization_id": "org", "project_id": "project",
+        "task_id": "task", "worker_id": "worker-test", "lease_token": "b" * 32,
+        "status": "collecting",
+        "lease_expires_at": datetime.now(timezone.utc) + timedelta(minutes=1),
+    }
+    buckets = {
+        "execution_stdout": FakeBucket("stdout"),
+        "execution_stderr": FakeBucket("stderr"),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+    await store.initialize()
+
+    with pytest.raises(ExecutionArtifactStoreError, match="current collecting worker lease"):
+        await store.put(
+            organization_id="org", project_id="project", task_id="task", run_id="run",
+            worker_id="worker-test", lease_token="a" * 32,
             exit_code=1, duration_ms=12, timed_out=False,
             stdout="hello", stderr="warning", stdout_truncated=False, stderr_truncated=False,
         )
