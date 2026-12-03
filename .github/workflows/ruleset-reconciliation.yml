@@ -37,7 +37,7 @@ jobs:
 
       - name: Discover current main job checks and regenerate policy
         env:
-          GH_TOKEN: ${ secrets.GITHUB_TOKEN }
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/repository-rulesets/reconcile.py --repo "$GITHUB_REPOSITORY" --branch main
 
       - name: Detect policy drift
@@ -54,7 +54,7 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         id: automation_token
         env:
-          ODEI_AUTOMATION_TOKEN: ${ secrets.ODEI_AUTOMATION_TOKEN }
+          ODEI_AUTOMATION_TOKEN: ${{ secrets.ODEI_AUTOMATION_TOKEN }}
         shell: bash
         run: |
           if [ -n "$ODEI_AUTOMATION_TOKEN" ]; then
@@ -68,7 +68,7 @@ jobs:
         if: steps.diff.outputs.changed == 'true' && steps.automation_token.outputs.available == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${ secrets.ODEI_AUTOMATION_TOKEN }
+          token: ${{ secrets.ODEI_AUTOMATION_TOKEN }}
           branch: automation/main-ruleset-check-sync
           delete-branch: false
           commit-message: "chore(rulesets): reconcile required checks from main"
@@ -94,10 +94,10 @@ jobs:
       - name: Apply the already-merged manifest to the live ruleset
         if: github.event_name == 'workflow_dispatch' && inputs.apply_live == true
         env:
-          GH_TOKEN: ${ secrets.GITHUB_TOKEN }
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ODEI_RULESET_ADMIN_TOKEN: ${ secrets.ODEI_RULESET_ADMIN_TOKEN }
         run: |
-          if [ "${ steps.diff.outputs.changed }" = "true" ]; then
+          if [ "${{ steps.diff.outputs.changed }}" = "true" ]; then
             echo "::error::The generated policy differs from main. Review and merge the generated policy PR before applying it live."
             exit 1
           fi
