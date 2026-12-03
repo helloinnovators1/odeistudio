@@ -46,13 +46,35 @@ No pull request was merged during this audit. No deployment was started.
 
 ## Branch inventory and preservation
 
-The two branch pages returned 156 branches and 153 unique tip commits. Three pairs share an identical tip:
+Both pages of GitHub's branch list and both pages of pull-request history were enumerated:
+
+- **157 branches**
+- **154 distinct tip commits**
+- **163 pull requests in history**
+- **9 open pull requests**
+- **9 branch names with no matching PR head in the complete PR history**
+
+Three pairs share identical tip commits:
 
 - `feat/companion-approved-patch-apply` and `feat/secure-patch-application` — `6f025d0be2ec9d34028389d339250eaebae30036`.
 - `feat/nexus-agent-runtime-audit-events` and `integration/nexus-hardening-stack` — `e0b0cbc89a4b8372e474167dd8570063d6f2e5bc`.
 - `production-deploy-scaffold/2026-11-23` and `production-deploy-scaffold-verified/2026-11-23` — `172d8fbe52e1dafaba4d5444abf180d46f248d75`.
 
-Only `main` is marked protected in the branch listing. Identical tips do not prove branches are disposable. **No branches were deleted, rewritten or force-pushed.** All unassociated and stacked branches remain preserved pending PR association, unique-commit/file reachability and dependency review.
+Unassociated branch heads:
+
+| Branch | Ahead / behind main | Reconciliation note |
+|---|---:|---|
+| `feat/companion-approved-patch-apply` | 30 / 536 | Duplicate tip with `feat/secure-patch-application`; old patch-approval implementation and tests; compare with merged approval/apply work. |
+| `feat/mad-operational-telemetry` | 3 / 393 | Small unique telemetry delta; compare with current MAD telemetry/incident implementation. |
+| `feat/nexus-chat-patch-generation-review-ui` | 5 / 537 | Old patch-generation UI/API tests; compare with current patch proposal flows. |
+| `feat/nexus-execution-panel` | 25 / 402 | Old web execution-panel and workspace-archive work; preserve for UI reconciliation. |
+| `feat/nexus-patch-drafts` | 5 / 539 | Old task/patch-draft client and tests; preserve pending reconciliation. |
+| `feat/nexus-patch-rollback-journal` | 0 / 521 | Branch commits are reachable from main; no unique commits remain, but no deletion authorized. |
+| `feat/project-deletion-execution-drain-rebased` | 35 / 121 | Diverged lifecycle/drain implementation; inspect unique behavior, never merge blindly. |
+| `fix/nexus-project-load-stale-response-guard` | 1 / 206 | One unique stale-response guard commit; compare with current project-load generation guards. |
+| `fix/worker-project-fencing-wiring` | 239 / 170 | Large divergent candidate spanning actual worker entrypoints, lifecycle fences, GridFS intents, transaction journal, companion and browser tests. Potentially valuable source, not merge-ready; reconcile file-by-file against #169, #173, #149 and #152. |
+
+Only `main` is marked protected in the branch listing; its active ruleset is described above. Identical tips or a branch tip already reachable from main do not alone authorize deletion. **No branches were deleted, rewritten or force-pushed.** All unassociated and stacked branches remain preserved pending commit/file reachability and dependency review.
 
 ## Open issues and release blockers
 
@@ -75,7 +97,7 @@ The root README also records a database credential previously exposed in project
 - Opened PR #172 to make the three required checks real, stable and available on every pull request.
 - Confirmed all three exact required contexts passed on #172's original head.
 - Updated Issues #63 and #170 to remove stale branch-protection claims and record live evidence.
-- Enumerated all 156 branches and recorded the three duplicate-tip pairs without deleting anything.
+- Enumerated all 157 branches and 163 PR records, classified nine unassociated branch heads, and recorded the three duplicate-tip pairs without deleting anything.
 - Opened PR #173, stacked on #169, to port unique pre-start NEXUS cancellation behavior and targeted tests from #147.
 - No merge, production deployment, data migration, secret rotation, project deletion or branch deletion was performed.
 
