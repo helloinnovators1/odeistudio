@@ -2,14 +2,35 @@
   "schema_version": 1,
   "repository": "helloinnovators1/odeistudio",
   "target": "refs/heads/main",
-  "source": "GitHub Actions job-level check names observed on main",
-  "refresh_policy": "Reconcile against the latest successful main and pull-request runs whenever workflow job names or CI coverage changes. Keep this manifest and the live ruleset synchronized.",
+  "source": "Successful GitHub Actions job-level check-runs observed on the current main commit",
+  "refresh_policy": "Automatically rediscover successful job-level check names from main; open a reviewable PR when names change; optionally apply the live ruleset only with an authorized Administration token after the manifest change is merged.",
   "required_status_checks": [
     {
-      "context": "web"
+      "context": "build-and-smoke"
+    },
+    {
+      "context": "CodeQL Python and TypeScript analysis"
+    },
+    {
+      "context": "Desktop dependency audit"
+    },
+    {
+      "context": "desktop-security"
     },
     {
       "context": "mongodb-integration"
+    },
+    {
+      "context": "production-smoke-script"
+    },
+    {
+      "context": "Public frontend and routing acceptance"
+    },
+    {
+      "context": "Python dependency audit"
+    },
+    {
+      "context": "Secret scanning"
     },
     {
       "context": "test (ubuntu-latest, 3.10)"
@@ -24,28 +45,10 @@
       "context": "test (windows-latest, 3.12)"
     },
     {
-      "context": "production-smoke-script"
-    },
-    {
-      "context": "desktop-security"
-    },
-    {
-      "context": "Secret scanning"
-    },
-    {
-      "context": "CodeQL Python and TypeScript analysis"
-    },
-    {
-      "context": "Python dependency audit"
+      "context": "web"
     },
     {
       "context": "Web dependency audit"
-    },
-    {
-      "context": "Desktop dependency audit"
-    },
-    {
-      "context": "build-and-smoke"
     }
   ]
 }
