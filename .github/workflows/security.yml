@@ -4,6 +4,7 @@ on:
   # Security checks must cover stacked fix/test/docs PRs as well as PRs
   # targeting main; otherwise dependent feature-branch reviews can bypass them.
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "23 4 * * 1"
