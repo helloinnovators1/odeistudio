@@ -6,60 +6,46 @@
   "refresh_policy": "Reconcile against the latest successful main and pull-request runs whenever workflow job names or CI coverage changes. Keep this manifest and the live ruleset synchronized.",
   "required_status_checks": [
     {
-      "context": "web",
-      "app_id": 15368
+      "context": "web"
     },
     {
-      "context": "mongodb-integration",
-      "app_id": 15368
+      "context": "mongodb-integration"
     },
     {
-      "context": "test (ubuntu-latest, 3.10)",
-      "app_id": 15368
+      "context": "test (ubuntu-latest, 3.10)"
     },
     {
-      "context": "test (ubuntu-latest, 3.12)",
-      "app_id": 15368
+      "context": "test (ubuntu-latest, 3.12)"
     },
     {
-      "context": "test (windows-latest, 3.10)",
-      "app_id": 15368
+      "context": "test (windows-latest, 3.10)"
     },
     {
-      "context": "test (windows-latest, 3.12)",
-      "app_id": 15368
+      "context": "test (windows-latest, 3.12)"
     },
     {
-      "context": "production-smoke-script",
-      "app_id": 15368
+      "context": "production-smoke-script"
     },
     {
-      "context": "desktop-security",
-      "app_id": 15368
+      "context": "desktop-security"
     },
     {
-      "context": "Secret scanning",
-      "app_id": 15368
+      "context": "Secret scanning"
     },
     {
-      "context": "CodeQL Python and TypeScript analysis",
-      "app_id": 15368
+      "context": "CodeQL Python and TypeScript analysis"
     },
     {
-      "context": "Python dependency audit",
-      "app_id": 15368
+      "context": "Python dependency audit"
     },
     {
-      "context": "Web dependency audit",
-      "app_id": 15368
+      "context": "Web dependency audit"
     },
     {
-      "context": "Desktop dependency audit",
-      "app_id": 15368
+      "context": "Desktop dependency audit"
     },
     {
-      "context": "build-and-smoke",
-      "app_id": 15368
+      "context": "build-and-smoke"
     }
   ]
 }
