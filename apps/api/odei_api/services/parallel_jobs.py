@@ -397,12 +397,28 @@ class MongoParallelJobStore:
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease changed before retry scheduling")
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": current["project_id"]},
+                session=session,
+            )
+            if project is None:
+                raise ParallelJobConflict("project no longer exists")
+            # A transient failure is not permission to requeue work after the
+            # project tombstone. Release the lease as terminal cancellation so
+            # deletion can drain without waiting for lease expiry or restarting
+            # this worker into an active-only fence failure.
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,
+                allow_deleting=True,
             )
-            cancelled = bool(current.get("cancel_requested"))
-            retryable = current["attempt"] < current["max_attempts"] and not cancelled
+            deleting = project.get("status") == "deleting"
+            cancelled = bool(current.get("cancel_requested")) or deleting
+            retryable = (
+                not deleting
+                and current["attempt"] < current["max_attempts"]
+                and not cancelled
+            )
             outcome = "cancelled" if cancelled else "queued" if retryable else "failed"
             updated = await self._jobs.find_one_and_update(
                 {"_id": current["_id"], "organization_id": organization_id,
@@ -490,15 +506,30 @@ class MongoParallelJobStore:
         if self._client is None or self._projects is None:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
         async with self._client.start_session() as session, await session.start_transaction():
+            # Cancellation is a drain operation, not new project work. It
+            # must remain available after the project tombstone.
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None:
+                raise ParallelJobConflict("project no longer exists")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
-                project_id=project_id, session=session,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            deleting = project.get("status") == "deleting"
+            queued_update = (
+                {"$set": {"status": "cancelled", "cancel_requested": True,
+                          "updated_at": now}, "$inc": {"version": 1}}
+                if deleting else
+                {"$set": {"status": "queued", "cancel_requested": True,
+                          "available_at": now, "updated_at": now}, "$inc": {"version": 1}}
             )
             queued = await self._jobs.update_many(
                 {"organization_id": organization_id, "project_id": project_id,
                  "group_id": group_id, "status": {"$in": ["queued", "blocked"]}},
-                {"$set": {"status": "queued", "cancel_requested": True,
-                          "available_at": now, "updated_at": now}, "$inc": {"version": 1}},
+                queued_update,
                 session=session,
             )
             leased = await self._jobs.update_many(
