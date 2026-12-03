@@ -12,7 +12,7 @@ from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.security.mac_rbac import require_mac_permission, resolve_mac_access
 from odei_api.services.demo_data_store import DemoDataError
-from odei_api.services.demo_fixtures import DEMO_MARKER
+from odei_api.services.demo_fixtures import DEMO_FIXTURES, DEMO_MARKER, validate_demo_fixtures
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/mac/demo-data", tags=["mac-demo-data"])
@@ -74,6 +74,29 @@ async def _audit(audit: Any, principal: Principal, action: str, outcome: str, me
 async def _transaction(client: Any, callback):
     async with client.start_session() as session:
         return await session.with_transaction(lambda active: callback(active))
+
+
+@router.get("/validate")
+async def demo_data_fixture_validation(request: Request, principal: Principal = principal_dependency):
+    """Audited read-only validation of the synthetic fixture dataset."""
+    store, audit, client = await _context(request, principal, "mac:read")
+    async def operation(session):
+        state = await store.get_state(session=session)
+        fixtures = await store.list_fixtures(session=session) if state["seeded"] else DEMO_FIXTURES
+        report = validate_demo_fixtures(fixtures)
+        report.update({
+            "source": "persisted" if state["seeded"] else "template",
+            "seeded": state["seeded"],
+            "enabled": state["enabled"],
+            "hidden": state["hidden"],
+            "configured_visible": bool(state["enabled"] and not state["hidden"]),
+        })
+        await _audit(
+            audit, principal, "mac.demo_data.validate", "success",
+            {"valid": report["valid"], "fixture_count": report["fixture_count"], "source": report["source"]}, session,
+        )
+        return report
+    return {"demo_data": await _transaction(client, operation)}
 
 
 @router.get("/fixtures")
