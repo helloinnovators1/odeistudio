@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -40,9 +41,16 @@ class MongoExecutionArtifactStore:
 
     async def put(
         self, *, organization_id: str, project_id: str, task_id: str,
-        run_id: str, exit_code: int, duration_ms: int, timed_out: bool,
+        run_id: str, worker_id: str, lease_token: str,
+        exit_code: int, duration_ms: int, timed_out: bool,
         stdout: str, stderr: str, stdout_truncated: bool, stderr_truncated: bool,
     ) -> dict[str, Any]:
+        if (
+            not isinstance(worker_id, str) or not worker_id.strip()
+            or not isinstance(lease_token, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", lease_token)
+        ):
+            raise ValueError("execution artifact worker lease is invalid")
         if not isinstance(stdout, str) or not isinstance(stderr, str):
             raise TypeError("execution output must be text")
         if len(stdout.encode("utf-8")) > 1_048_576 or len(stderr.encode("utf-8")) > 1_048_576:
@@ -85,6 +93,23 @@ class MongoExecutionArtifactStore:
                     self._projects, organization_id=organization_id,
                     project_id=project_id, session=session, allow_deleting=True,
                 )
+                # Artifact persistence is a drain-only exception to the
+                # project tombstone fence. Prove that this exact worker still
+                # owns a live lease for this exact run in the collecting phase.
+                active_run = await self._runs.find_one(
+                    {
+                        "_id": run_id, "organization_id": organization_id,
+                        "project_id": project_id, "task_id": task_id,
+                        "worker_id": worker_id, "lease_token": lease_token,
+                        "status": "collecting",
+                        "lease_expires_at": {"$gt": datetime.now(timezone.utc)},
+                    },
+                    session=session,
+                )
+                if active_run is None:
+                    raise ExecutionArtifactStoreError(
+                        "Execution artifacts require the current collecting worker lease"
+                    )
                 await self._metadata.insert_one(document, session=session)
             return self.public_metadata(document)
         except Exception as error:
