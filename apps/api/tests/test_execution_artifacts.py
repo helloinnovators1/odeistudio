@@ -8,7 +8,10 @@ import pytest
 
 import odei_api.services.execution_artifacts as artifact_module
 from odei_api.services import execution_artifacts as artifacts_module
-from odei_api.services.execution_artifacts import ExecutionArtifactStoreError, MongoExecutionArtifactStore
+from odei_api.services.execution_artifacts import (
+    ExecutionArtifactStoreError,
+    MongoExecutionArtifactStore,
+)
 
 
 class _AsyncContext:
