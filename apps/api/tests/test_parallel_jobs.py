@@ -876,6 +876,7 @@ async def test_worker_keeps_polling_cancellation_after_heartbeat_stops():
         def __init__(self):
             self.finish_args = None
             self.checkpoints = 0
+            self.heartbeat_failed = asyncio.Event()
 
         async def claim_next(self, **kwargs):
             return initial
@@ -884,6 +885,7 @@ async def test_worker_keeps_polling_cancellation_after_heartbeat_stops():
             return {"payload": {}, "checkpoint": None, "cancel_requested": False, "version": 1}
 
         async def heartbeat(self, **kwargs):
+            self.heartbeat_failed.set()
             raise ParallelJobConflict("cancellation stopped the lease heartbeat")
 
         async def cancellation_requested(self, **kwargs):
@@ -897,7 +899,10 @@ async def test_worker_keeps_polling_cancellation_after_heartbeat_stops():
             self.finish_args = kwargs
 
     async def handler(job, payload, checkpoint, save_checkpoint, is_cancelled):
-        await asyncio.sleep(1.1)
+        # The event is set immediately before heartbeat raises; the heartbeat
+        # task handles the conflict and sets the worker stop flag before this
+        # task resumes, avoiding a wall-clock race on Python 3.10.
+        await store.heartbeat_failed.wait()
         assert await is_cancelled() is True
         await save_checkpoint({"step": "cancelled"})
         return {"outcome": "cancelled"}
