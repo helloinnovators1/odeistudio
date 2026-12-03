@@ -82,6 +82,35 @@ class ParallelJobWorker:
             return "lease_lost"
         payload = claimed.get("payload", {})
         checkpoint = claimed.get("checkpoint")
+        if claimed.get("cancel_requested"):
+            # A tombstone can win after lease claim but before handler execution.
+            # Propagate cancellation to linked durable work without running user code.
+            cancel_before_start = getattr(self.handler, "cancel_before_start", None)
+            if callable(cancel_before_start) and isinstance(payload, dict):
+                try:
+                    await cancel_before_start(job, payload, checkpoint)
+                except ParallelJobConflict:
+                    return "lease_lost"
+                except (RetryableParallelJobError, PyMongoError) as exc:
+                    logger.warning(
+                        "Could not propagate pre-start cancellation (job_id=%s, error=%s)",
+                        job.id, type(exc).__name__,
+                    )
+                    return "cancel_pending"
+                except (ValueError, TypeError, KeyError) as exc:
+                    logger.warning(
+                        "Skipped linked cancellation for invalid payload (job_id=%s, error=%s)",
+                        job.id, type(exc).__name__,
+                    )
+            try:
+                await self.store.finish(
+                    organization_id=job.organization_id, job_id=job.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                    expected_version=int(claimed["version"]), outcome="cancelled",
+                )
+            except ParallelJobConflict:
+                return "lease_lost"
+            return "cancelled"
         if not isinstance(payload, dict):
             await self._finish(job, lease_token, job.version, "failed")
             return "failed"
@@ -97,6 +126,14 @@ class ParallelJobWorker:
         async def save_checkpoint(value: dict[str, Any]) -> None:
             nonlocal current_version
             if stopped.is_set():
+                # A cancellation signal stops heartbeats; allow the handler to
+                # observe it, but never persist another checkpoint.
+                cancelled = await self.store.cancellation_requested(
+                    organization_id=job.organization_id, job_id=job.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                )
+                if cancelled:
+                    return
                 raise ParallelJobConflict("worker lost its lease")
             saved = await self.store.checkpoint(
                 organization_id=job.organization_id, job_id=job.id,
@@ -106,12 +143,13 @@ class ParallelJobWorker:
             current_version = saved.version
 
         async def cancellation_requested() -> bool:
-            if stopped.is_set():
-                raise ParallelJobConflict("worker no longer owns its lease")
-            return await self.store.cancellation_requested(
+            cancelled = await self.store.cancellation_requested(
                 organization_id=job.organization_id, job_id=job.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            if stopped.is_set() and not cancelled:
+                raise ParallelJobConflict("worker no longer owns its lease")
+            return cancelled
 
         try:
             result = await self.handler(

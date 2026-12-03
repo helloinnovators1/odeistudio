@@ -706,3 +706,206 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
     assert row["status"] == "failed"
+
+@pytest.mark.asyncio
+async def test_nexus_parallel_handler_cancel_before_start_cancels_only_owned_run():
+    from odei_api.services.execution_runs import ExecutionRunStatus
+
+    class Runs:
+        def __init__(self):
+            self.status = ExecutionRunStatus.QUEUED
+            self.cancelled = False
+            self.request = None
+
+        async def get(self, *, organization_id, run_id):
+            return SimpleNamespace(
+                id=run_id, organization_id=organization_id, project_id="project",
+                task_id="task", requester_issuer="https://identity.example",
+                requester_subject="subject-1", status=self.status,
+                version=3, cancel_requested=self.cancelled,
+            )
+
+        async def request_cancel(self, **kwargs):
+            self.request = kwargs
+            self.cancelled = True
+            self.status = ExecutionRunStatus.CANCELLED
+
+    runs = Runs()
+    tasks, task_events = object(), object()
+    handler = NexusParallelExecutionHandler(
+        runs=runs, audit=object(), tasks=tasks, task_events=task_events,
+    )
+    job = ParallelJob(
+        id="cancel-before-start", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=2, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker", lease_token="lease",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+    await handler.cancel_before_start(job, {
+        "execution_run_id": "run-1",
+        "requested_by_issuer": "https://identity.example",
+        "requested_by_subject": "subject-1",
+    }, None)
+    assert runs.cancelled is True
+    assert runs.request["tasks"] is tasks
+    assert runs.request["task_events"] is task_events
+    assert runs.request["audit_event"]["action"] == "nexus.execution.cancel"
+    assert runs.request["task_audit_event"]["target_id"] == "task"
+
+
+@pytest.mark.asyncio
+async def test_nexus_parallel_handler_cancel_before_start_rejects_wrong_owner_or_checkpoint():
+    from odei_api.services.execution_runs import ExecutionRunStatus
+
+    class Runs:
+        async def get(self, *, organization_id, run_id):
+            return SimpleNamespace(
+                id=run_id, organization_id=organization_id, project_id="project",
+                task_id="task", requester_issuer="https://identity.example",
+                requester_subject="different-subject", status=ExecutionRunStatus.QUEUED,
+                version=1, cancel_requested=False,
+            )
+
+        async def request_cancel(self, **kwargs):
+            raise AssertionError("a mismatched requester must never be cancelled")
+
+    handler = NexusParallelExecutionHandler(
+        runs=Runs(), audit=object(), tasks=object(), task_events=object(),
+    )
+    job = ParallelJob(
+        id="cancel-owner-check", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=1, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker", lease_token="lease",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+    payload = {
+        "execution_run_id": "run-1",
+        "requested_by_issuer": "https://identity.example",
+        "requested_by_subject": "subject-1",
+    }
+    with pytest.raises(ValueError, match="another requester"):
+        await handler.cancel_before_start(job, payload, None)
+    with pytest.raises(ValueError, match="checkpoint"):
+        await handler.cancel_before_start(job, payload, {"execution_run_id": "other-run"})
+
+
+@pytest.mark.asyncio
+async def test_nexus_parallel_handler_cancel_before_start_retries_transient_store_failure():
+    from pymongo.errors import AutoReconnect
+
+    class Runs:
+        async def get(self, **kwargs):
+            raise AutoReconnect("temporary database outage")
+
+    handler = NexusParallelExecutionHandler(
+        runs=Runs(), audit=object(), tasks=object(), task_events=object(),
+    )
+    job = ParallelJob(
+        id="cancel-retry", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=1, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker", lease_token="lease",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+    with pytest.raises(RetryableParallelJobError):
+        await handler.cancel_before_start(job, {
+            "execution_run_id": "run-1",
+            "requested_by_issuer": "https://identity.example",
+            "requested_by_subject": "subject-1",
+        }, None)
+
+
+@pytest.mark.asyncio
+async def test_worker_finishes_prestart_cancellation_without_running_handler():
+    initial = ParallelJob(
+        id="prestart-cancel", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=2, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker-a", lease_token="lease-token",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+
+    class Store:
+        def __init__(self):
+            self.finish_args = None
+
+        async def claim_next(self, **kwargs):
+            return initial
+
+        async def get_claimed(self, **kwargs):
+            return {
+                "payload": {"execution_run_id": "run-1"},
+                "checkpoint": None, "cancel_requested": True, "version": 2,
+            }
+
+        async def finish(self, **kwargs):
+            self.finish_args = kwargs
+
+    class Handler:
+        async def cancel_before_start(self, job, payload, checkpoint):
+            assert job.id == "prestart-cancel"
+            assert payload["execution_run_id"] == "run-1"
+
+        async def __call__(self, *_args):
+            raise AssertionError("cancelled work must never invoke the normal handler")
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=Handler(),
+        lease_seconds=30, heartbeat_seconds=5,
+    )
+    assert await worker.run_once() == "cancelled"
+    assert store.finish_args["outcome"] == "cancelled"
+    assert store.finish_args["expected_version"] == 2
+
+
+@pytest.mark.asyncio
+async def test_worker_keeps_polling_cancellation_after_heartbeat_stops():
+    initial = ParallelJob(
+        id="active-cancel", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=1, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker-a", lease_token="lease-token",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+
+    class Store:
+        def __init__(self):
+            self.finish_args = None
+            self.checkpoints = 0
+
+        async def claim_next(self, **kwargs):
+            return initial
+
+        async def get_claimed(self, **kwargs):
+            return {"payload": {}, "checkpoint": None, "cancel_requested": False, "version": 1}
+
+        async def heartbeat(self, **kwargs):
+            raise ParallelJobConflict("cancellation stopped the lease heartbeat")
+
+        async def cancellation_requested(self, **kwargs):
+            return True
+
+        async def checkpoint(self, **kwargs):
+            self.checkpoints += 1
+            raise AssertionError("no checkpoint may be written after cancellation")
+
+        async def finish(self, **kwargs):
+            self.finish_args = kwargs
+
+    async def handler(job, payload, checkpoint, save_checkpoint, is_cancelled):
+        await asyncio.sleep(1.1)
+        assert await is_cancelled() is True
+        await save_checkpoint({"step": "cancelled"})
+        return {"outcome": "cancelled"}
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=handler,
+        lease_seconds=5, heartbeat_seconds=1,
+    )
+    assert await worker.run_once() == "cancelled"
+    assert store.finish_args["outcome"] == "cancelled"
+    assert store.checkpoints == 0
