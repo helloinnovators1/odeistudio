@@ -1,5 +1,8 @@
 # Implementation Status
 
+> **Current repository state (2026-12-03):** Mainline and open-PR/branch status have been reconciled. See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the exact main SHA, merged PRs, remaining blockers, branch inventory and dependency order.
+
+
 ## Current authoritative snapshot — 2026-11-29
 
 **Audit state: OPEN; implementation and source-by-source review continue.**  
