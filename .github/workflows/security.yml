@@ -101,7 +101,7 @@ jobs:
         run: npm audit --audit-level=high
 
   required-check:
-    name: Security Scanning
+    name: "${{ github.event_name == 'pull_request' && 'Security Scanning' || 'Security Scanning Push' }}"
     if: ${{ always() }}
     needs: [secrets, python-dependencies, web-dependencies, codeql, desktop-dependencies]
     runs-on: ubuntu-latest
