@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  getDemoDataState, getDemoDataFixtures, removeDemoData, seedDemoData, updateDemoDataSettings,
-  type MacDemoDataState, type MacDemoFixturePreview,
+  getDemoDataState, getDemoDataFixtures, validateDemoDataFixtures, removeDemoData, seedDemoData, updateDemoDataSettings,
+  type MacDemoDataState, type MacDemoFixturePreview, type MacDemoDataValidation,
 } from "./mac-demo-data";
 
 interface Props { apiBase: string; token: string; }
@@ -12,6 +12,8 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [preview, setPreview] = useState<MacDemoFixturePreview | null>(null);
+  const [validation, setValidation] = useState<MacDemoDataValidation | null>(null);
+  const [validationBusy, setValidationBusy] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true); setError(""); setNotice("");
@@ -21,12 +23,13 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
   }, [apiBase, token]);
   useEffect(() => { void refresh(); }, [refresh]);
   const action = async (work: () => Promise<MacDemoDataState>, message: string) => {
-    setBusy(true); setError(""); setNotice(""); setPreview(null);
+    setBusy(true); setError(""); setNotice(""); setPreview(null); setValidation(null);
     try { setState(await work()); setNotice(message); }
     catch (e) { setError(e instanceof Error ? e.message : "MAC operation failed."); }
     finally { setBusy(false); }
   };
   const previewFixtures = async () => { setPreviewBusy(true); setError(""); try { setPreview(await getDemoDataFixtures(apiBase, token)); } catch (e) { setError(e instanceof Error ? e.message : "Could not preview synthetic fixtures."); } finally { setPreviewBusy(false); } };
+  const runValidation = async () => { setValidationBusy(true); setError(""); try { setValidation(await validateDemoDataFixtures(apiBase, token)); } catch (e) { setError(e instanceof Error ? e.message : "Could not validate synthetic fixtures."); } finally { setValidationBusy(false); } };
   if (!apiBase) return <p className="settings-note">MAC demo-data controls are unavailable: configure VITE_ODEI_API_BASE_URL.</p>;
   return <section className="mac-demo-controls" aria-labelledby="mac-demo-title">
     <h2 id="mac-demo-title">Synthetic demo fixtures</h2>
@@ -48,8 +51,14 @@ export default function MacDemoDataControls({ apiBase, token }: Props) {
         <button type="button" disabled={busy || !state.fixture_count} onClick={() => { if (window.confirm("Remove all synthetic demo fixtures? This cannot be undone. It will also turn demo data OFF and hide it.")) void action(() => removeDemoData(apiBase, token), "Demo fixtures removed; data is disabled and hidden."); }}>Remove all</button>
         <button type="button" disabled={busy} onClick={() => void refresh()}>Refresh status</button>
         <button type="button" disabled={busy || previewBusy} onClick={() => void previewFixtures()}>{previewBusy ? "Loading preview…" : "Preview fixtures"}</button>
+        <button type="button" disabled={busy || validationBusy} onClick={() => void runValidation()}>{validationBusy ? "Validating…" : "Run integrity checks"}</button>
       </div>
     </>}
+    {validation && <section className="mac-demo-validation" aria-label="Synthetic demo fixture integrity report">
+      <h3>Fixture integrity · {validation.valid ? "PASS" : "FAIL"}</h3>
+      <p className="settings-note">Source: {validation.source}. Records: {validation.fixture_count}. Breakdown: {Object.entries(validation.module_counts).map(([kind, count]) => `${kind}: ${count}`).join(", ")}. This validates fixture structure and relationships only; it is not an end-to-end product module test.</p>
+      <ul>{validation.checks.map(check => <li key={check.id}><strong>{check.passed ? "PASS" : "FAIL"}</strong> · {check.label} — {check.details}</li>)}</ul>
+    </section>}
     {preview && <section className="mac-demo-preview" aria-label="Synthetic demo fixture preview">
       <h3>Fixture preview · {preview.fixtures.length} records</h3>
       <p className="settings-note">Configured demo mode: {preview.configured_visible ? "ON" : "OFF"}. Product modules are not yet universally wired to these flags; MAC preview is read-only and available when hidden.</p>
