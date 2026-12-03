@@ -154,8 +154,10 @@ class ExecutionWorker:
             )
             await self.artifacts.put(
                 organization_id=run.organization_id, project_id=run.project_id,
-                task_id=run.task_id, run_id=run.id, exit_code=result.exit_code,
-                duration_ms=result.duration_ms, timed_out=result.timed_out,
+                task_id=run.task_id, run_id=run.id,
+                worker_id=self.worker_id, lease_token=lease_token,
+                exit_code=result.exit_code, duration_ms=result.duration_ms,
+                timed_out=result.timed_out,
                 stdout=result.stdout, stderr=result.stderr,
                 stdout_truncated=result.stdout_truncated,
                 stderr_truncated=result.stderr_truncated,
