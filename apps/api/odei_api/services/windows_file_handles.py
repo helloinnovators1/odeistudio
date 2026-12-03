@@ -499,12 +499,23 @@ def _open_relative_parent(root_handle, parts: tuple[str, ...]):
     kernel32, ntdll = _apis()
     parent = root_handle
     directories = []
-    for component in parts[:-1]:
-        child = _open_child(
-            kernel32, ntdll, parent, component, directory=True, allow_write=True
-        )
-        directories.append(child)
-        parent = child
+    try:
+        for component in parts[:-1]:
+            child = _open_child(
+                kernel32, ntdll, parent, component, directory=True, allow_write=True
+            )
+            directories.append(child)
+            parent = child
+    except Exception:
+        # The caller cannot receive the partially built handle list when traversal
+        # fails. Close every acquired directory handle here to avoid leaking native
+        # handles on repeated invalid or concurrently removed path components.
+        for handle in reversed(directories):
+            try:
+                kernel32.CloseHandle(handle)
+            except OSError:
+                pass
+        raise
     return kernel32, ntdll, parent, directories
 
 
