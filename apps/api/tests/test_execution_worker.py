@@ -148,6 +148,8 @@ async def test_worker_verifies_snapshot_runs_sandbox_and_persists_result(tmp_pat
     assert runs.finished["outcome"] is ExecutionRunStatus.COMPLETED
     assert runs.finished["tasks"] is worker.tasks
     assert artifacts.values["stdout"] == "passed"
+    assert artifacts.values["worker_id"] == "worker-test"
+    assert artifacts.values["lease_token"] == "a" * 32
     assert heartbeats.values[0] == {"worker_id": "worker-test", "status": "busy", "active_run_id": "run-1"}
     assert heartbeats.values[-1] == {"worker_id": "worker-test", "status": "idle", "active_run_id": None}
     assert list(workspace_root.iterdir()) == []
