@@ -100,7 +100,7 @@ jobs:
       - name: Verify the packaged renderer is present
         shell: bash
         run: |
-          test -n "$(find apps/desktop/dist -path '*/resources/web/index.html' -print -quit)"
+          test -n "$(find apps/desktop/dist -type f -iname 'index.html' -print | grep -Ei '/resources/web/index[.]html' | head -n 1)"
 
       - name: Generate SHA-256 checksums
         shell: bash
