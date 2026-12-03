@@ -206,7 +206,7 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
     app.state.task_store = FakeRepairBudgetStore(audit)
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -275,7 +275,7 @@ def test_execution_repair_context_stops_after_three_audited_iterations(
     app.state.task_store = FakeRepairBudgetStore(audit)
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -316,4 +316,153 @@ def test_execution_repair_context_stops_after_three_audited_iterations(
         app.state.execution_artifact_store = previous_artifact_store
         app.state.task_store = previous_task_store
 
+def test_missing_conversation_does_not_consume_execution_repair_iteration(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    previous_task_store = getattr(app.state, "task_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="failed",
+    ))
+    app.state.execution_artifact_store = FakeExecutionArtifactStore()
+    budget = FakeRepairBudgetStore(audit)
+    app.state.task_store = budget
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+
+    async def missing_conversation(**_kwargs):
+        return None
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    monkeypatch.setattr(
+        app.state.conversation_store, "get_for_owner", missing_conversation,
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 404
+        assert response.json()["detail"]["code"] == "CONVERSATION_NOT_FOUND"
+        assert budget.iterations == 0
+        assert not any(
+            event["action"] == "nexus.execution.repair_context.read"
+            for event in audit.events
+        )
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+        app.state.task_store = previous_task_store
+
+def test_unconfigured_model_does_not_consume_execution_repair_iteration(
+    inspection_state, monkeypatch,
+):
+    from odei_api.model_client import ModelConfigurationError
+
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    previous_task_store = getattr(app.state, "task_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="failed",
+    ))
+    app.state.execution_artifact_store = FakeExecutionArtifactStore()
+    budget = FakeRepairBudgetStore(audit)
+    app.state.task_store = budget
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+
+    def unavailable_model():
+        raise ModelConfigurationError("model provider is not configured")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        unavailable_model,
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "MODEL_NOT_CONFIGURED"
+        assert budget.iterations == 0
+        assert not any(
+            event["action"] == "nexus.execution.repair_context.read"
+            for event in audit.events
+        )
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+        app.state.task_store = previous_task_store
+
+def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    previous_task_store = getattr(app.state, "task_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="failed",
+    ))
+    app.state.execution_artifact_store = FakeExecutionArtifactStore()
+    budget = FakeRepairBudgetStore(audit)
+    app.state.task_store = budget
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"},
+            SimpleNamespace(id="task-1", status="cancelled"),
+        )
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "TASK_NOT_REPAIRABLE"
+        assert budget.iterations == 0
+        assert not any(
+            event["action"] == "nexus.execution.repair_context.read"
+            for event in audit.events
+        )
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+        app.state.task_store = previous_task_store
 
