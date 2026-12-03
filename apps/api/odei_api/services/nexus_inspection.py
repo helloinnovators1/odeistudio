@@ -252,7 +252,7 @@ async def inspect_attached_project_excerpts(
         file_count=len(payload.workspace_files), mode=payload.mode,
     )
     try:
-        client, model = get_openai_client()
+        client, model = get_openai_client(payload.model_id)
         audit_store = getattr(request.app.state, "audit_event_store", None)
         if audit_store is None:
             raise HTTPException(status_code=503, detail={
