@@ -102,7 +102,27 @@ def discover_checks(repo: str, branch: str, token: str) -> tuple[str, list[str]]
     return sha, sorted(latest_by_name)
 
 
-def write_policy(repo: str, branch: str, sha: str, contexts: list[str]) -> None:
+def write_policy(repo: str, branch: str, sha: str, contexts: list[str]) -> bool:
+    previous = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
+    previous_contexts = sorted(
+        item.get("context", "") for item in previous.get("required_status_checks", [])
+    )
+    ruleset = json.loads(RULESET.read_text(encoding="utf-8"))
+    required_rule = next(
+        (rule for rule in ruleset.get("rules", []) if rule.get("type") == "required_status_checks"),
+        None,
+    )
+    if required_rule is None:
+        raise RuntimeError("Importable ruleset JSON has no required_status_checks rule.")
+    previous_import_contexts = sorted(
+        item.get("context", "")
+        for item in required_rule.get("parameters", {}).get("required_status_checks", [])
+    )
+    # Do not create a daily PR merely because main received an unrelated commit.
+    # Reconcile only when the actual discovered job-name set or generated JSON drifts.
+    if previous_contexts == contexts and previous_import_contexts == contexts:
+        return False
+
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     manifest = {
         "schema_version": 1,
@@ -118,18 +138,12 @@ def write_policy(repo: str, branch: str, sha: str, contexts: list[str]) -> None:
         ),
         "required_status_checks": [{"context": name} for name in contexts],
     }
-    ruleset = json.loads(RULESET.read_text(encoding="utf-8"))
-    required_rule = next(
-        (rule for rule in ruleset.get("rules", []) if rule.get("type") == "required_status_checks"),
-        None,
-    )
-    if required_rule is None:
-        raise RuntimeError("Importable ruleset JSON has no required_status_checks rule.")
     required_rule.setdefault("parameters", {})["required_status_checks"] = manifest[
         "required_status_checks"
     ]
     MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     RULESET.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+    return True
 
 
 def apply_live(repo: str, token: str, contexts: list[str]) -> dict:
