@@ -260,22 +260,37 @@ async def delete_repository_index(
             detail={"code": "PROJECT_OWNER_REQUIRED", "message": "Only the project owner may delete its repository index."},
         )
     store = getattr(request.app.state, "repository_index_store", None)
+    audit_store = getattr(request.app.state, "audit_event_store", None)
     if store is None:
         raise HTTPException(status_code=503, detail={"code": "REPOSITORY_STORE_UNAVAILABLE"})
-    try:
-        deleted = await store.delete_project_index(
-            organization_id=organization_id, project_id=project_id,
-        )
-    except PyMongoError as exc:
-        logger.error("Repository index deletion failed (%s)", type(exc).__name__)
+    if audit_store is None:
         raise HTTPException(
             status_code=503,
-            detail={"code": "REPOSITORY_INDEX_DELETE_INCOMPLETE", "message": "Index deletion is incomplete and can be safely retried."},
+            detail={"code": "AUDIT_STORE_UNAVAILABLE", "message": "Repository index deletion requires durable audit storage."},
+        )
+    try:
+        deleted = await store.delete_project_index(
+            organization_id=organization_id,
+            project_id=project_id,
+            audit_store=audit_store,
+            audit_event={
+                "organization_id": organization_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "action": "repository.index.delete",
+                "target_type": "project",
+                "target_id": project_id,
+                "outcome": "success",
+                "request_id": uuid4().hex,
+                "metadata": {"scope": "all_revisions"},
+            },
+        )
+    except PyMongoError as exc:
+        logger.error("Repository index deletion or audit failed (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "REPOSITORY_INDEX_DELETE_INCOMPLETE", "message": "Index deletion or its audit is incomplete and can be safely retried."},
         ) from exc
-    await _audit(
-        request, principal, organization_id, project_id,
-        "repository.index.delete", {"deleted": deleted},
-    )
     return {"deleted": True, "organization_id": organization_id, "project_id": project_id, "collections": deleted}
 
 
