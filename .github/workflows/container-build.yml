@@ -2,9 +2,6 @@ name: API Container Build
 
 on:
   pull_request:
-    paths:
-      - "apps/api/**"
-      - ".github/workflows/container-build.yml"
   push:
     branches: [main]
     paths:
@@ -21,6 +18,7 @@ concurrency:
 
 jobs:
   build-and-smoke:
+    name: API Container Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

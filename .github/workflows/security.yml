@@ -99,3 +99,15 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Audit desktop dependency tree
         run: npm audit --audit-level=high
+
+  required-check:
+    name: Security Scanning
+    if: ${{ always() }}
+    needs: [secrets, python-dependencies, web-dependencies, codeql, desktop-dependencies]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every security job succeeded
+        if: ${{ needs.secrets.result != 'success' || needs.python-dependencies.result != 'success' || needs.web-dependencies.result != 'success' || needs.codeql.result != 'success' || needs.desktop-dependencies.result != 'success' }}
+        run: exit 1
+      - name: Confirm security scanning acceptance
+        run: echo "All security scanning jobs succeeded."
