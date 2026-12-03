@@ -915,3 +915,33 @@ async def test_worker_keeps_polling_cancellation_after_heartbeat_stops():
     assert await worker.run_once() == "cancelled"
     assert store.finish_args["outcome"] == "cancelled"
     assert store.checkpoints == 0
+
+
+@pytest.mark.asyncio
+async def test_expired_prestart_cancellation_is_released_for_recovery_during_deletion():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="cancel-recovery",
+        jobs=[{"job_id": "linked-execution"}],
+    )
+    first = await store.claim_next(worker_id="worker-before-crash")
+    assert first is not None
+    row = next(row for row in jobs.rows.values() if row["job_id"] == "linked-execution")
+    row["cancel_requested"] = True
+    row["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    projects.status = "deleting"
+
+    replacement = await store.claim_next(worker_id="worker-after-restart")
+
+    assert replacement is not None
+    assert replacement.id == "linked-execution"
+    assert replacement.status == "leased"
+    claimed = await store.get_claimed(
+        organization_id="org", project_id="project", job_id="linked-execution",
+        worker_id="worker-after-restart", lease_token=replacement.lease_token,
+    )
+    assert claimed is not None
+    assert claimed["cancel_requested"] is True
+    assert any(event["event"] == "job.cancel_propagation_pending" for event in events.events)
