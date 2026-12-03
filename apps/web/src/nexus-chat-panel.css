@@ -129,3 +129,10 @@
 .nexus-search-result{padding:6px 0;border-top:1px solid #303b49}
 .nexus-search-result-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#c6d5e2;font-size:9px}
 .nexus-search-result pre{margin:5px 0 0;padding:6px;background:#0e141c;border-radius:4px;color:#aab9c9;font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:72px;overflow:auto}
+
+.nexus-repository-search{margin:0 10px 9px}
+.nexus-repository-search-results{max-height:220px;overflow:auto;margin:7px 0 0;padding:0 8px;border:1px solid #394656;border-radius:6px;background:#151c25}
+.nexus-repository-search-result{display:grid;gap:5px;padding:8px 0;border-top:1px solid #303b49;color:#c6d5e2;font-size:9px;overflow-wrap:anywhere}
+.nexus-repository-search-result:first-of-type{border-top:0}
+.nexus-repository-search-result pre{margin:0;padding:7px;border-radius:4px;background:#0e141c;color:#aab9c9;font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+.nexus-repository-search-result small{color:#8794a4;font-size:8px;line-height:1.5;overflow-wrap:anywhere}

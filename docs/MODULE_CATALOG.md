@@ -1,6 +1,6 @@
 # Canonical ODEI Studio Module Catalog
 
-**Snapshot date:** 2026-11-29  
+**Snapshot date:** 2026-11-30 (branch-local; unmerged changes are identified in the inventory)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -31,7 +31,7 @@ No “built foundation” label implies production-ready.
 | M10 | Task planning, approval and execution lifecycle | Partial | Plan/approval and task foundations; complete execution loop and failure handling |
 | M11 | Patch proposal creation and review | Partial | Persisted bounded proposals; complete multi-file transactional application |
 | M12 | Companion-approved local patch apply | Partial | Signed challenge-bound single-file apply; journaled multi-file transactions, rollback, crash recovery |
-| M13 | Repository indexing, intelligence and retrieval | Partial | PR #128 path/index hardening and PR #139 marker-safe deletion/lifecycle cleanup merged; complete provenance, safe retrieval and acceptance remain |
+| M13 | Repository indexing, intelligence and retrieval | Partial | PR #128 path/index hardening and PR #139 marker-safe deletion/lifecycle cleanup merged; this branch adds authenticated project-scoped exact search and source citations in the browser. Owner-approved retrieval-quality benchmark and semantic-provider acceptance remain |
 | M14 | Durable execution runs, events and history | Partial | Persisted runs, leases, cancellation/history foundations; failure/race/recovery acceptance |
 | M15 | Isolated OCI execution sandbox | Partial | OCI restrictions and bounded execution; dedicated hardened runtime and hostile-code acceptance |
 | M16 | Execution worker lifecycle and fleet operations | Partial | Worker/lease foundations; deployed fleet, monitoring, scale, crash/recovery drills |
@@ -45,7 +45,7 @@ No “built foundation” label implies production-ready.
 | M24 | Electron desktop host and privileged bridge | Partial | Desktop host/bridge exists; IPC security remediation PR, signing, installers and OS acceptance |
 | M25 | MAC synthetic demo-data controls | Partial / in implementation | PR #136 merged lifecycle API/console; PR #137 merged bounded read-only fixture preview. Product-wide demo filtering/labels and autonomous cross-module test journeys remain |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
-| M27 | Authenticated browser QA, accessibility and visual regression | Planned | Authenticated ODID journeys, keyboard/screen reader/axe checks and deterministic baselines |
+| M27 | Authenticated browser QA, accessibility and visual regression | Partial | Playwright shell coverage plus this branch's authenticated ODID project repository-search/citation journey; conversation/task/patch/companion/MAC/MAD journeys, keyboard/screen-reader/axe checks and deterministic visual baselines remain |
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
 | M29 | Agents Window, CLI, cloud/background agent experiences | Planned | Durable resumable sessions, user-facing UI/CLI and production runtime |
 | M30 | Provider/infrastructure operations and production release | Partial | Deployment matrix/docs; concrete adapters, staging, secrets, storage, monitoring, backup/restore and rollback acceptance |

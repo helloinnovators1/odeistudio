@@ -128,19 +128,17 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(page.getByText("Project: Authenticated E2E Project")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
-  // Reuse the bearer header observed on the authenticated project request to
-  // verify repository search and its source-location/hash citation contract.
+  // Search through the actual authenticated NEXUS UI and render the full
+  // source citation returned by the project-scoped API.
   expect(projectAuthorization).toBe("Bearer e2e-access-token");
-  const search = await page.evaluate(async ({ url, authorization }) => {
-    const response = await fetch(url, { headers: { Authorization: authorization } });
-    return { status: response.status, body: await response.json() };
-  }, {
-    url: `${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index/search?q=needle`,
-    authorization: projectAuthorization,
-  });
-  expect(search.status).toBe(200);
-  expect(search.body.results[0]).toMatchObject({
-    path: "src/auth.ts", line: 42, revision: 7, snapshot_id: "snapshot-e2e",
-  });
-  expect(search.body.results[0].sha256).toMatch(/^[a-f0-9]{64}$/);
+  const repositorySearch = page.getByRole("region", { name: "Project repository search" });
+  await expect(repositorySearch).toBeVisible();
+  await repositorySearch.getByRole("searchbox", { name: "SEARCH PROJECT REPOSITORY" }).fill("needle");
+  await repositorySearch.getByRole("button", { name: "Search index" }).click();
+  const citation = repositorySearch.locator(".nexus-repository-search-result");
+  await expect(citation).toContainText("src/auth.ts:42");
+  await expect(citation).toContainText("requireProjectAccess()");
+  await expect(citation).toContainText("SHA-256 " + "a".repeat(64));
+  await expect(citation).toContainText("Snapshot snapshot-e2e");
+  await expect(citation).toContainText("Revision 7");
 });
