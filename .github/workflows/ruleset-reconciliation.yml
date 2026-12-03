@@ -95,7 +95,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.apply_live == true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ODEI_RULESET_ADMIN_TOKEN: ${ secrets.ODEI_RULESET_ADMIN_TOKEN }
+          ODEI_RULESET_ADMIN_TOKEN: ${{ secrets.ODEI_RULESET_ADMIN_TOKEN }}
         run: |
           if [ "${{ steps.diff.outputs.changed }}" = "true" ]; then
             echo "::error::The generated policy differs from main. Review and merge the generated policy PR before applying it live."
