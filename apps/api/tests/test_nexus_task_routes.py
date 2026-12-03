@@ -209,6 +209,46 @@ def route_state():
             setattr(app.state, key, value)
 
 
+def test_project_model_catalog_is_authenticated_project_scoped_and_audited(route_state, monkeypatch):
+    _, audit, _, _ = route_state
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.list_available_models",
+        lambda: [{
+            "id": "fast", "label": "Fast model", "provider": "openai",
+            "model": "model-fast", "is_default": True,
+        }],
+    )
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/models",
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "models": [{
+            "id": "fast", "label": "Fast model", "provider": "openai",
+            "model": "model-fast", "is_default": True,
+        }],
+        "default_model_id": "fast",
+    }
+    assert audit.events[-1]["action"] == "nexus.model_catalog.read"
+    assert audit.events[-1]["outcome"] == "success"
+    assert audit.events[-1]["target_id"] == "project-1"
+
+
+def test_project_model_catalog_does_not_disclose_models_without_project_access(route_state, monkeypatch):
+    database, audit, _, _ = route_state
+    database.collections["projects"].document = None
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.list_available_models",
+        lambda: [{"id": "private", "label": "Private", "provider": "openai", "model": "private", "is_default": True}],
+    )
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/models",
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "PROJECT_NOT_FOUND"
+    assert audit.events[-1]["outcome"] == "denied"
+
+
 def test_project_task_requires_cloud_consent(route_state):
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks",
@@ -235,7 +275,7 @@ def test_project_task_requires_active_project_access(route_state, monkeypatch):
 
 def test_project_task_is_persisted_for_approval_and_audited(route_state, monkeypatch):
     _, audit, tasks, _ = route_state
-    monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", lambda: (object(), "model"))
+    monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", lambda model_id=None: (object(), "model"))
     monkeypatch.setattr(
         "odei_api.services.nexus_tasks.create_task_plan",
         lambda *_args, **_kwargs: SimpleNamespace(text="Inspect, implement, verify", model="model"),
@@ -405,7 +445,7 @@ def test_project_nexus_chat_is_authorized_read_only_and_audited(route_state, mon
 
     monkeypatch.setattr(
         "odei_api.services.nexus_tasks.get_openai_client",
-        lambda: (SimpleNamespace(responses=Responses()), "test-model"),
+        lambda model_id=None: (SimpleNamespace(responses=Responses()), "test-model"),
     )
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat",
@@ -504,7 +544,7 @@ def test_nexus_chat_persists_user_and_assistant_turns_in_conversation(route_stat
 
     monkeypatch.setattr(
         "odei_api.services.nexus_tasks.get_openai_client",
-        lambda: (SimpleNamespace(responses=Responses()), "test-model"),
+        lambda model_id=None: (SimpleNamespace(responses=Responses()), "test-model"),
     )
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat",
@@ -578,7 +618,7 @@ def test_nexus_stream_endpoint_persists_and_emits_redacted_sse_deltas(route_stat
 
     monkeypatch.setattr(
         "odei_api.services.nexus_tasks.get_openai_client",
-        lambda: (SimpleNamespace(responses=Responses()), "stream-model"),
+        lambda model_id=None: (SimpleNamespace(responses=Responses()), "stream-model"),
     )
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
@@ -655,7 +695,7 @@ def test_nexus_inspection_uses_only_attached_excerpt_tools_and_persists_result(r
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: (object(), "inspection-model"),
+        lambda model_id=None: (object(), "inspection-model"),
     )
     monkeypatch.setattr("odei_api.services.nexus_inspection.run_nexus_agent", fake_agent)
     response = client.post(
@@ -704,7 +744,7 @@ def test_nexus_inspection_persists_model_generated_patch_for_owner_review(route_
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: (object(), "proposal-model"),
+        lambda model_id=None: (object(), "proposal-model"),
     )
     monkeypatch.setattr("odei_api.services.nexus_inspection.run_nexus_agent", fake_agent)
     response = client.post(
@@ -761,7 +801,7 @@ def test_nexus_inspection_requires_patch_propose_capability_before_persisting_ch
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: (object(), "proposal-model"),
+        lambda model_id=None: (object(), "proposal-model"),
     )
     monkeypatch.setattr("odei_api.services.nexus_inspection.run_nexus_agent", fake_agent)
     response = client.post(
@@ -788,7 +828,7 @@ def test_nexus_inspection_rejects_unattached_or_unsafe_paths_before_model_call(r
     called = []
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: called.append(True),
+        lambda model_id=None: called.append(True),
     )
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",

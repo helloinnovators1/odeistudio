@@ -111,7 +111,7 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     fake_client = FakeClient()
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: (fake_client, "test-model"),
+        lambda model_id=None: (fake_client, "test-model"),
     )
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
@@ -141,7 +141,7 @@ def test_inspection_fails_closed_before_tool_dispatch_when_audit_is_unavailable(
     fake_client = FakeClient()
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: (fake_client, "test-model"),
+        lambda model_id=None: (fake_client, "test-model"),
     )
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
@@ -215,7 +215,7 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
     fake_client = FakeClient()
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: (fake_client, "test-model"),
+        lambda model_id=None: (fake_client, "test-model"),
     )
     payload = _payload()
     payload.update({
@@ -284,7 +284,7 @@ def test_execution_repair_context_stops_after_three_audited_iterations(
     fake_client = FakeClient()
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
-        lambda: (fake_client, "test-model"),
+        lambda model_id=None: (fake_client, "test-model"),
     )
     payload = _payload()
     payload.update({
@@ -385,7 +385,7 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     async def authorize_execution(*_args, **_kwargs):
         return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
 
-    def unavailable_model():
+    def unavailable_model(_model_id=None):
         raise ModelConfigurationError("model provider is not configured")
 
     monkeypatch.setattr(
