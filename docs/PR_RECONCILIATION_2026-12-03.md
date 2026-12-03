@@ -1,81 +1,91 @@
 # ODEI Studio Pull Request and Branch Reconciliation — 2026-12-03
 
-## Scope and baseline
+## Current verified baseline
 
-Repository: `helloinnovators1/odeistudio`  
-Audited branch: `main`  
-Main commit at reconciliation: `61c9f5f9728eea8fbe5dfde1a7c5056e89d77a58`  
-Branch inventory: 145 branches  
-Pull-request history inspected: 151 PRs  
-Open PRs at audit time: 10
+- Repository: `helloinnovators1/odeistudio`
+- Default branch: `main`
+- Main commit at this audit: `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`
+- Public repository; connected `helloinnovators1` account has Admin/Maintain/Write access.
+- Recursive main tree: 387 entries; tree response was not truncated.
+- Branches enumerated across both GitHub API pages: **156 branches / 153 distinct tip commits**.
+- Open pull requests: **9**.
+- Open engineering issues: **9**.
+- Production decision: **NO-GO**. This audit does not verify external production infrastructure or authorize a deployment.
 
-This is a repository-state reconciliation, not a production acceptance certificate. The previously user-confirmed Production deployment was at commit `c6073892b8ec1835e12769829cf37e984b963505`; the later mainline merges below have not been independently deployment-verified in this audit. The mainline `build-and-smoke` check was still in progress when checked.
+This document supersedes earlier 2026-12-03 reconciliation figures (145 branches and 10 open PRs), which described an earlier repository snapshot.
 
-## Completed mainline reconciliation
+## Main branch protection — live verification
 
-The following PRs were merged to `main` after exact-head checks were confirmed successful:
+GitHub reports `main` as protected and exposes active repository ruleset [ODEI Studio - Protected Main](https://github.com/helloinnovators1/odeistudio/rules/28698756), ID `28698756`.
 
-| PR | Change | Merge commit |
+- Enforcement: `active`; target: `refs/heads/main` only.
+- Pull requests required; one approving review; stale approvals dismissed; last-push approval required; review conversations must be resolved.
+- Branch deletion and non-fast-forward updates blocked.
+- No bypass actors; current user's bypass is `never`.
+- Required check contexts: `API CI`, `Security Scanning`, `API Container Build`.
+
+**Check-context defect and remediation:** the pre-fix main Actions check runs reported job-level contexts such as `web`, `mongodb-integration`, `Secret scanning`, and `build-and-smoke`, not the three contexts configured in the ruleset. PR [#172](https://github.com/helloinnovators1/odeistudio/pull/172) adds aggregate checks with the exact required names, names the container job correctly, and removes pull-request path filters from API CI/container build so required checks run for documentation-only and other PRs too. At its original exact head `ca07e557b86ce5417504c09f73fde35635b92355`, GitHub reported all three required contexts successful. Independent review remains outstanding; do not merge or self-approve it.
+
+The connected integration can read the ruleset but cannot write repository Administration settings. No ruleset bypass or weakening was performed.
+
+## Open pull requests and dependency decisions
+
+| PR | Head / relationship | Current audit decision |
 |---|---|---|
-| #156 | NEXUS oversized conversation turns return bounded validation errors in streaming and non-streaming endpoints | `4b04dba439ebfdbca60ced43731280c02da09949` |
-| #155 | Close partially opened Windows workspace handles when traversal fails | `c5f414bce0d90cb22366bb35550b84ac1258feb3` |
-| #146 | Assert Windows journal recovery uses the actual workspace-root identity | `a181029a9742ed9eaba9cdc122822eade82ae512` |
-| #151 | Run security scanning for every branch push and every pull request base | `abcec4a194dd86f5f9839eac1581bc9cc32e066c` |
-| #145 | Authenticated repository search and source citations for NEXUS | `b4b59015840eee4efcc410a06d8752791d98c14a` |
-| #143 | Preserve the NEXUS repair iteration budget until conversation and agent prerequisites are accepted | `61c9f5f9728eea8fbe5dfde1a7c5056e89d77a58` |
+| [#172](https://github.com/helloinnovators1/odeistudio/pull/172) | Workflow check-context correction, based directly on main | Exact-head `API CI`, `Security Scanning`, and `API Container Build` passed at the original head. New documentation reconciliation is being added to the PR and will receive a fresh check run. Independent review required. |
+| [#169](https://github.com/helloinnovators1/odeistudio/pull/169) | Current-main lifecycle/audit candidate; 34 commits ahead, 0 behind; 32 changed files | Exact-head API CI, Security Scanning and container checks were reported successful. No submitted independent review or inline review threads. Review audit atomicity, tenant isolation and write fencing before merge. |
+| [#173](https://github.com/helloinnovators1/odeistudio/pull/173) | Intentionally stacked on #169 at `c5eb3c4181a6611404f316ffce35f5e8587af862` | Ports the unique pre-start NEXUS cancellation propagation from legacy #147, with requester/project/checkpoint checks and worker tests. Exact-head checks pending. Do not merge independently onto main before #169 is accepted. |
+| [#147](https://github.com/helloinnovators1/odeistudio/pull/147) | Legacy stacked branch; compare to main: 87 ahead, 121 behind | Do not merge directly. Contains project-wide parallel-job drain and unique pre-start cancellation propagation. #173 ports only the latter behavior; the complete drain/recovery work remains to be reconciled and tested. Preserve branch. |
+| [#149](https://github.com/helloinnovators1/odeistudio/pull/149) | Legacy stacked branch; 96 ahead, 121 behind | Durable companion cross-process write barrier. Reconcile onto a current-main lifecycle line; target Windows 10 build 18362 acceptance remains. Preserve branch. |
+| [#150](https://github.com/helloinnovators1/odeistudio/pull/150) | Legacy stacked branch; 104 ahead, 121 behind | Snapshot archive checksum validation. Reconcile after companion barrier; preserve branch. |
+| [#152](https://github.com/helloinnovators1/odeistudio/pull/152) | Legacy stacked branch; 116 ahead, 121 behind | GridFS upload-intent recovery. Reconcile after checksum validation; complete crash/fault-injection matrix remains. Preserve branch. |
+| [#144](https://github.com/helloinnovators1/odeistudio/pull/144) | Older audit implementation; 36 ahead, 121 behind; 20 changed paths | Its changed-path set is contained in #169's 32-file changed-path set, and #169 describes itself as the current-main replacement. Keep #144 open until #169 is independently reviewed and safely merged or an explicit supersede decision is recorded. |
+| [#171](https://github.com/helloinnovators1/odeistudio/pull/171) | Ruleset documentation-only PR, based on main | Still open and unmerged. Its documentation describes the ruleset as proposed; reconcile that text with the now-active live ruleset before merging. Preserve branch. |
 
-PR #160 (standalone Vite base-path asset routing) was already merged before this reconciliation at `c6073892b8ec1835e12769829cf37e984b963505`.
+No pull request was merged during this audit. No deployment was started.
 
-### Superseded PR
+## Branch inventory and preservation
 
-- **#153 — index cleanup after project tombstone:** closed without merging. The safer explicit opt-in `allow_deleting` parameter and its regression tests are already present on current `main`. The old PR's unconditional deletion bypass was deliberately not merged. Its branch remains preserved.
+The two branch pages returned 156 branches and 153 unique tip commits. Three pairs share an identical tip:
 
-## Current open pull requests and blockers
+- `feat/companion-approved-patch-apply` and `feat/secure-patch-application` — `6f025d0be2ec9d34028389d339250eaebae30036`.
+- `feat/nexus-agent-runtime-audit-events` and `integration/nexus-hardening-stack` — `e0b0cbc89a4b8372e474167dd8570063d6f2e5bc`.
+- `production-deploy-scaffold/2026-11-23` and `production-deploy-scaffold-verified/2026-11-23` — `172d8fbe52e1dafaba4d5444abf180d46f248d75`.
 
-| PR | Work | Current state / dependency |
-|---|---|---|
-| #157 | Server-side NEXUS model catalog and routing | Blocked: stale/conflicting branch and Desktop dependency audit failure. Exact-head audit reports a high-severity `tar` dependency vulnerability. Do not merge until the dependency tree is remediated without breaking the native `node-pty` installation, and all checks pass. |
-| #154 | Preserve GridFS blobs after an ambiguous artifact metadata commit | Original stale branch retained temporarily; replacement work is in #161. Close #154 only after #161 is merged. |
-| #161 | Mainline-port of #154 artifact commit-ambiguity fix and regression tests | New PR against current `main`; mergeable, but all exact-head checks were queued at last inspection. Do not merge until they finish successfully. |
-| #142 | Drain parallel jobs safely during project deletion | Core lifecycle PR is not mergeable against current `main`; conflict/rebase resolution required. |
-| #147 | Drain execution runs during project deletion | Stacked on #142; do not merge independently. |
-| #149 | Durable cross-process companion workspace write barrier | Stacked on #147; required before project deletion can safely proceed. |
-| #150 | Verify immutable snapshot archive checksums before worker use | Stacked on #149. |
-| #152 | Recover GridFS snapshot uploads across process crashes | Stacked on #150. |
-| #144 | Make project-resource writes and deletions atomic with audit | Stale/conflicting branch; requires reconciliation against current transaction and lifecycle code. |
-| #141 | Audited synthetic fixture integrity validation for MAC | Stale/conflicting branch; requires reconciliation against current fixture lifecycle and console UI. |
+Only `main` is marked protected in the branch listing. Identical tips do not prove branches are disposable. **No branches were deleted, rewritten or force-pushed.** All unassociated and stacked branches remain preserved pending PR association, unique-commit/file reachability and dependency review.
 
-The stacked deletion sequence is intentionally preserved. Project deletion must remain disabled or fail closed until the project write barrier, active execution and parallel-job drain, snapshot/archive integrity, GridFS upload recovery, and resumable cleanup have all been integrated and verified together.
+## Open issues and release blockers
 
-## Branch inventory findings
+- [#63](https://github.com/helloinnovators1/odeistudio/issues/63): main protection is now active; exact required-check correction is in #172; independent review and enforcement acceptance remain.
+- [#64](https://github.com/helloinnovators1/odeistudio/issues/64): authenticated browser journeys, accessibility and deterministic visual regression remain incomplete.
+- [#84](https://github.com/helloinnovators1/odeistudio/issues/84): production API/ODID/MongoDB/secrets/workers remain unverified; keep production NO-GO.
+- [#86](https://github.com/helloinnovators1/odeistudio/issues/86): project-scoped indexing, deletion propagation and retrieval-quality evidence remain.
+- [#87](https://github.com/helloinnovators1/odeistudio/issues/87): multi-file transaction journal, rollback/crash recovery and Windows target-device acceptance remain.
+- [#88](https://github.com/helloinnovators1/odeistudio/issues/88): governed plan/approve/apply/test/diagnose/repair loop remains partial.
+- [#89](https://github.com/helloinnovators1/odeistudio/issues/89): parallel agents, worktrees, quotas, provenance and recovery remain partial.
+- [#90](https://github.com/helloinnovators1/odeistudio/issues/90): isolated browser/MCP/OAuth/event automation remains partial.
+- [#170](https://github.com/helloinnovators1/odeistudio/issues/170): lifecycle dependency and acceptance register; project deletion must remain disabled.
 
-- 145 branches were enumerated.
-- Nine non-main branches had no matching PR head in the inspected PR history:
-  - `feat/companion-approved-patch-apply`
-  - `feat/mad-operational-telemetry`
-  - `feat/nexus-chat-patch-generation-review-ui`
-  - `feat/nexus-execution-panel`
-  - `feat/nexus-patch-drafts`
-  - `feat/nexus-patch-rollback-journal`
-  - `feat/project-deletion-execution-drain-rebased`
-  - `fix/nexus-project-load-stale-response-guard`
-  - `fix/worker-project-fencing-wiring`
-- These branches were not deleted. Several contain potentially valuable unique work; they need a file/commit-level reconciliation against current `main` before being classified as obsolete or promoted.
-- In particular, `fix/worker-project-fencing-wiring` contains worker-construction/project-fence wiring and tests against actual execution and parallel worker entry points. It is a candidate source for the next lifecycle remediation, not a merge-ready branch: it is substantially diverged from current `main`.
+The root README also records a database credential previously exposed in project setup material. Rotation and revocation must be evidenced in the source environment; a clean scanner run is not proof that a credential has been rotated.
 
-## Next implementation order
+## Work performed in this audit
 
-1. Finish #161 exact-head CI, including MongoDB integration; merge only when every required check is green. Then close #154 as superseded.
-2. Resolve #142's project-deletion/parallel-job drain conflicts against current `main`; use the unassociated worker-fencing branch as evidence, not as a blind merge source.
-3. Integrate #147, #149, #150 and #152 in dependency order, preserving the write barrier and recovery invariants.
-4. Reconcile #144 audit transaction atomicity and #141 MAC fixture integrity against current mainline code.
-5. Remediate #157's Desktop `tar` audit finding, preserve native `node-pty` install/rebuild behavior, and rebase/port the model catalog feature before merge.
-6. Continue issue acceptance work: #63 branch protection; #64 authenticated browser/accessibility/visual regression; #84 production ODID/API infrastructure; #86 repository indexing/retrieval quality; #87 multi-file transaction journal; #88 governed tool loop; #89 parallel agents; #90 browser/MCP/event automation.
+- Independently verified the active main ruleset and its exact configured controls.
+- Identified the required-check context mismatch from actual main check-run names.
+- Opened PR #172 to make the three required checks real, stable and available on every pull request.
+- Confirmed all three exact required contexts passed on #172's original head.
+- Updated Issues #63 and #170 to remove stale branch-protection claims and record live evidence.
+- Enumerated all 156 branches and recorded the three duplicate-tip pairs without deleting anything.
+- Opened PR #173, stacked on #169, to port unique pre-start NEXUS cancellation behavior and targeted tests from #147.
+- No merge, production deployment, data migration, secret rotation, project deletion or branch deletion was performed.
 
-## Merge and cleanup policy
+## Required next sequence
 
-- Merge only current-head PRs whose required CI/security checks pass and whose dependency/base branch is integrated.
-- Do not force-merge conflicted PRs or bypass required checks.
-- Do not delete unassociated branches until unique commits and files are classified as merged, superseded, or intentionally retained.
-- A passing PR check is evidence for that commit only; it does not establish Windows-device, ODID, MongoDB production, deployment, or other external acceptance.
-- No production readiness or production deployment is claimed by this reconciliation.
+1. Obtain independent review of #172; after approval and fresh exact-head checks, merge it so every PR receives the stable required contexts.
+2. Obtain independent review of #169, including the audit transaction and lifecycle fencing changes. Do not merge without human approval.
+3. Complete #173 exact-head CI and review; keep it stacked on #169 until the base is accepted.
+4. Reconcile the remaining unique project-wide drain behavior from #147, then #149 companion lease, #150 snapshot integrity, and #152 GridFS upload recovery in dependency order.
+5. Run actual worker-entrypoint MongoDB integration, fault-injection, process-restart, tenant-isolation and cancellation-race tests. Record Windows 10 build 18362 device acceptance separately.
+6. Continue #86–#90, #64 and #84 only against the same preservation, approval and production-release gates.
+
+A passing CI run applies only to the exact commit tested. It does not replace independent review, external provider provisioning, target-device acceptance or production operational drills.
