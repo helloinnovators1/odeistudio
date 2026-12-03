@@ -35,10 +35,31 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
-            "context": "web"
+            "context": "build-and-smoke"
+          },
+          {
+            "context": "CodeQL Python and TypeScript analysis"
+          },
+          {
+            "context": "Desktop dependency audit"
+          },
+          {
+            "context": "desktop-security"
           },
           {
             "context": "mongodb-integration"
+          },
+          {
+            "context": "production-smoke-script"
+          },
+          {
+            "context": "Public frontend and routing acceptance"
+          },
+          {
+            "context": "Python dependency audit"
+          },
+          {
+            "context": "Secret scanning"
           },
           {
             "context": "test (ubuntu-latest, 3.10)"
@@ -53,28 +74,10 @@
             "context": "test (windows-latest, 3.12)"
           },
           {
-            "context": "production-smoke-script"
-          },
-          {
-            "context": "desktop-security"
-          },
-          {
-            "context": "Secret scanning"
-          },
-          {
-            "context": "CodeQL Python and TypeScript analysis"
-          },
-          {
-            "context": "Python dependency audit"
+            "context": "web"
           },
           {
             "context": "Web dependency audit"
-          },
-          {
-            "context": "Desktop dependency audit"
-          },
-          {
-            "context": "build-and-smoke"
           }
         ]
       }
