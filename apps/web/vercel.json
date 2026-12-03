@@ -6,6 +6,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/odeistudio/(.*)",
+      "destination": "/$1"
+    },
+    {
       "source": "/((?!assets/|api(?:/|$)).*)",
       "destination": "/index.html"
     }
