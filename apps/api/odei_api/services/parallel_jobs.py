@@ -104,7 +104,13 @@ class MongoParallelJobStore:
     async def create_group(
         self, *, organization_id: str, project_id: str, group_id: str,
         jobs: list[dict[str, Any]], max_attempts: int = 3,
+        audit_store: Any | None = None,
+        audit_event: dict[str, Any] | None = None,
     ) -> list[ParallelJob]:
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("parallel-job audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("parallel-job audit event must be an object")
         organization_id = _identifier(organization_id, "organization_id")
         project_id = _identifier(project_id, "project_id")
         group_id = _identifier(group_id, "group_id")
@@ -189,6 +195,12 @@ class MongoParallelJobStore:
                 {"_id": group["_id"], "organization_id": organization_id},
                 {"$set": {"status": "queued", "updated_at": now}}, session=session,
             )
+            if audit_store is not None:
+                event = dict(audit_event)
+                metadata = dict(event.get("metadata") or {})
+                metadata["job_count"] = len(documents)
+                event["metadata"] = metadata
+                await audit_store.append(**event, session=session)
         for row in documents:
             row["status"] = row["initial_status"]
             row.pop("initial_status", None)
@@ -501,7 +513,15 @@ class MongoParallelJobStore:
                     )
         return self._from_doc(row)
 
-    async def cancel_group(self, *, organization_id: str, project_id: str, group_id: str) -> int:
+    async def cancel_group(
+        self, *, organization_id: str, project_id: str, group_id: str,
+        audit_store: Any | None = None,
+        audit_event: dict[str, Any] | None = None,
+    ) -> int:
+        if (audit_store is None) != (audit_event is None):
+            raise ValueError("parallel-job audit store and event must be provided together")
+        if audit_event is not None and not isinstance(audit_event, dict):
+            raise ValueError("parallel-job audit event must be an object")
         now = datetime.now(timezone.utc)
         if self._client is None or self._projects is None:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
@@ -538,7 +558,14 @@ class MongoParallelJobStore:
                 {"$set": {"cancel_requested": True, "updated_at": now}},
                 session=session,
             )
-        return queued.modified_count + leased.modified_count
+            cancelled_count = queued.modified_count + leased.modified_count
+            if audit_store is not None:
+                event = dict(audit_event)
+                metadata = dict(event.get("metadata") or {})
+                metadata["cancelled_count"] = cancelled_count
+                event["metadata"] = metadata
+                await audit_store.append(**event, session=session)
+        return cancelled_count
 
     async def cancellation_requested(
         self, *, organization_id: str, job_id: str, worker_id: str, lease_token: str,
