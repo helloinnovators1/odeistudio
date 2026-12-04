@@ -22,7 +22,8 @@ permissions:
 
 concurrency:
   group: api-ci-${{ github.ref }}
-  cancel-in-progress: false
+  # New commits supersede older CI on the same branch or pull request.
+  cancel-in-progress: true
 
 jobs:
   test:
