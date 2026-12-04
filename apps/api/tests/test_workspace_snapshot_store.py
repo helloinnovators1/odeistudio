@@ -345,9 +345,12 @@ async def test_upload_intent_reconciles_completed_blob_after_interrupted_commit(
 
 
 @pytest.mark.asyncio
-async def test_partial_gridfs_chunks_are_swept_after_expired_upload_and_late_resume():
+async def test_partial_gridfs_chunks_are_swept_after_expired_upload_and_late_resume(monkeypatch):
     database = Database()
     bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket", lambda _database, bucket_name: bucket,
+    )
     store = MongoWorkspaceSnapshotStore(database)
     now = datetime.now(timezone.utc)
     intent = {
