@@ -615,6 +615,8 @@ def test_root_lease_database_refuses_symlinks(tmp_path):
         f"{database.stem}.leases.{root_key}.sqlite3"
     )
     root_lease.symlink_to(target)
-    with pytest.raises(WorkspaceJournalError, match="symbolic link"):
-        with journal.write_lease(root_key):
-            pytest.fail("a symbolic-link lock database must never be opened")
+    with (
+        pytest.raises(WorkspaceJournalError, match="symbolic link"),
+        journal.write_lease(root_key),
+    ):
+        pytest.fail("a symbolic-link lock database must never be opened")
