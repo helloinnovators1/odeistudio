@@ -16,6 +16,16 @@ class Cursor:
     def __init__(self, rows):
         self.rows = list(rows)
 
+    def sort(self, key, direction=1):
+        self.rows.sort(
+            key=lambda row: (
+                row.get(key) is not None,
+                row.get(key) or datetime.min.replace(tzinfo=timezone.utc),
+            ),
+            reverse=direction < 0,
+        )
+        return self
+
     def limit(self, count):
         self.rows = self.rows[:count]
         return self
