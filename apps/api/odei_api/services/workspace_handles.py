@@ -15,7 +15,7 @@ import stat
 import threading
 from collections import OrderedDict
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -138,7 +138,10 @@ class WorkspaceHandleRegistry:
                 from odei_api.services.workspace_patch_apply import (
                     recover_pending_patch_transactions,
                 )
-                recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                # Recovery mutates the selected workspace too; serialize it with
+                # normal writes and fail closed after the durable deletion barrier.
+                with self._journal.write_lease(grant.root_key):
+                    recover_pending_patch_transactions(grant, self._journal, grant.root_key)
         except Exception:
             if grant.platform == "nt":
                 from odei_api.services.windows_file_handles import close_directory_handle
@@ -350,7 +353,9 @@ class WorkspaceHandleRegistry:
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
-            return apply_single_file_patch(grant, file)
+            lease = self._journal.write_lease(grant.root_key) if self._journal else nullcontext()
+            with lease:
+                return apply_single_file_patch(grant, file)
 
     def apply_patch_batch(self, workspace_id: str, files: list[dict]) -> dict:
         """Apply a signed multi-file batch under one workspace lock.
@@ -363,9 +368,22 @@ class WorkspaceHandleRegistry:
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
-            return apply_file_patch_batch(
-                grant, files, journal=self._journal, root_key=grant.root_key
-            )
+            lease = self._journal.write_lease(grant.root_key) if self._journal else nullcontext()
+            with lease:
+                return apply_file_patch_batch(
+                    grant, files, journal=self._journal, root_key=grant.root_key
+                )
+
+    def begin_deletion(self, workspace_id: str) -> bool:
+        """Fence this selected root after its server-side owner tombstone commits.
+
+        This internal companion primitive is intentionally not exposed as a public
+        HTTP route until the owner-authorized deletion coordinator is complete.
+        """
+        if self._journal is None:
+            raise WorkspaceHandleError("Durable workspace lifecycle storage is required")
+        with self._borrow(workspace_id) as grant:
+            return self._journal.begin_deletion(grant.root_key)
 
     def revoke(self, workspace_id: str) -> bool:
         with self._lock:

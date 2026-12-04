@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -95,6 +97,8 @@ def test_journal_creates_private_state_directory_and_database(tmp_path):
     DurableWorkspaceJournal(database)
     assert (database.parent.stat().st_mode & 0o777) == 0o700
     assert (database.stat().st_mode & 0o777) == 0o600
+    lease_database = database.with_name(f"{database.stem}.leases.sqlite3")
+    assert (lease_database.stat().st_mode & 0o777) == 0o600
 
 
 def test_journal_refuses_symlink_database(tmp_path):
@@ -488,3 +492,83 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+
+def test_write_lease_serializes_with_deletion_barrier_across_connections(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    root_key = "a" * 64
+    writer_entered = threading.Event()
+    release_writer = threading.Event()
+
+    def writer():
+        with journal.write_lease(root_key):
+            writer_entered.set()
+            assert release_writer.wait(5)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        writer_future = executor.submit(writer)
+        assert writer_entered.wait(5)
+        deletion_future = executor.submit(journal.begin_deletion, root_key)
+        assert not deletion_future.done()
+        release_writer.set()
+        writer_future.result(timeout=5)
+        assert deletion_future.result(timeout=5) is True
+
+    assert journal.lifecycle_state(root_key) == "deleting"
+    with pytest.raises(WorkspaceJournalError, match="deletion barrier"), journal.write_lease(root_key):
+        pytest.fail("a fenced workspace must never admit another writer")
+
+
+def test_deletion_barrier_is_durable_idempotent_and_root_scoped(tmp_path):
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    first_root = "b" * 64
+    other_root = "c" * 64
+
+    assert journal.begin_deletion(first_root) is True
+    assert journal.begin_deletion(first_root) is False
+    del journal
+
+    reopened = DurableWorkspaceJournal(database)
+    assert reopened.lifecycle_state(first_root) == "deleting"
+    assert reopened.lifecycle_state(other_root) is None
+    with reopened.write_lease(other_root):
+        pass
+    with (
+        pytest.raises(WorkspaceJournalError, match="deletion barrier"),
+        reopened.write_lease(first_root),
+    ):
+        pytest.fail("the persisted deletion barrier must survive restart")
+
+
+def test_workspace_registry_applies_deletion_barrier_to_patch_batch(tmp_path):
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "main.py"
+    target.write_text("before", encoding="utf-8")
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    patch = _patch("main.py", "before", "after")
+
+    try:
+        assert registry.begin_deletion(workspace_id) is True
+        assert registry.begin_deletion(workspace_id) is False
+        with pytest.raises(WorkspaceJournalError, match="deletion barrier"):
+            registry.apply_patch_batch(workspace_id, [patch])
+        assert target.read_text(encoding="utf-8") == "before"
+    finally:
+        registry.close()
+
+
+def test_journal_refuses_symlink_lifecycle_database(tmp_path):
+    target = tmp_path / "target.sqlite3"
+    target.touch()
+    journal = tmp_path / "journal.sqlite3"
+    lease_database = journal.with_name(f"{journal.stem}.leases.sqlite3")
+    lease_database.symlink_to(target)
+    with pytest.raises(WorkspaceJournalError, match="symbolic link"):
+        DurableWorkspaceJournal(journal)
