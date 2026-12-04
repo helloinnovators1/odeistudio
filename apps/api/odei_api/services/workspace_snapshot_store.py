@@ -145,15 +145,36 @@ class MongoWorkspaceSnapshotStore:
 
     async def _renew_upload_lease(self, intent_id: str) -> None:
         now = datetime.now(timezone.utc)
-        renewed = await self._upload_intents.update_one(
-            {"_id": intent_id, "state": "pending", "lease_expires_at": {"$gt": now}},
-            {"$set": {
-                "updated_at": now,
-                "lease_expires_at": now + timedelta(seconds=UPLOAD_LEASE_SECONDS),
-            }},
-        )
-        if renewed.matched_count != 1:
+        intent = await self._upload_intents.find_one({
+            "_id": intent_id, "state": "pending", "lease_expires_at": {"$gt": now},
+        })
+        if intent is None:
             raise SnapshotStoreError("Snapshot upload lease was lost")
+        try:
+            async with self._client.start_session() as session, await session.start_transaction():
+                # Every lease renewal participates in the project lifecycle write
+                # barrier. A project deletion therefore fences a long-running upload
+                # instead of allowing its heartbeat to keep the lease alive forever.
+                await fence_project_write(
+                    self._projects, organization_id=intent["organization_id"],
+                    project_id=intent["project_id"], session=session,
+                )
+                renewed = await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "pending", "lease_expires_at": {"$gt": now}},
+                    {"$set": {
+                        "updated_at": now,
+                        "lease_expires_at": now + timedelta(seconds=UPLOAD_LEASE_SECONDS),
+                    }},
+                    session=session,
+                )
+                if renewed.matched_count != 1:
+                    raise SnapshotStoreError("Snapshot upload lease was lost")
+        except SnapshotStoreError:
+            raise
+        except Exception as exc:
+            raise SnapshotStoreError(
+                "Snapshot upload lease was lost because project writes are blocked"
+            ) from exc
 
     async def _heartbeat_upload_lease(self, intent_id: str) -> None:
         while True:
