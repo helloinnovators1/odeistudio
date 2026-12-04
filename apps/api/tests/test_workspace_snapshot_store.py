@@ -413,11 +413,13 @@ async def test_upload_lease_loss_cancels_stream_and_prevents_commit(monkeypatch)
         file_count=1, total_bytes=14,
     ))
     await upload_started.wait()
-    intent = database["workspace_snapshot_upload_intents"].rows[0]
-    intent["state"] = "deleting"
-    with pytest.raises(snapshot_module.SnapshotStoreError, match="lease was lost"):
+    database["projects"].rows[0]["status"] = "deleting"
+    with pytest.raises(
+        snapshot_module.SnapshotStoreError, match="project writes are blocked",
+    ):
         await task
     assert upload_cancelled.is_set()
+    assert database["workspace_snapshot_upload_intents"].rows[0]["state"] == "pending"
     assert database["workspace_snapshots"].rows == []
 
 
