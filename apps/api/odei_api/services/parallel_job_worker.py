@@ -86,6 +86,27 @@ class ParallelJobWorker:
             # A tombstone can win after lease claim but before handler execution.
             # Propagate cancellation to linked durable work without running user code.
             cancel_before_start = getattr(self.handler, "cancel_before_start", None)
+            if (
+                isinstance(payload, dict)
+                and payload.get("execution_run_id")
+                and not callable(cancel_before_start)
+            ):
+                # A linked durable execution must never be acknowledged as
+                # cancelled when this worker was constructed without its
+                # cancellation-propagation capability.
+                logger.error(
+                    "Linked pre-start cancellation handler is unavailable (job_id=%s)",
+                    job.id,
+                )
+                try:
+                    await self.store.finish(
+                        organization_id=job.organization_id, job_id=job.id,
+                        worker_id=self.worker_id, lease_token=lease_token,
+                        expected_version=int(claimed["version"]), outcome="failed",
+                    )
+                except ParallelJobConflict:
+                    return "lease_lost"
+                return "failed"
             if callable(cancel_before_start):
                 if not isinstance(payload, dict):
                     logger.error(
