@@ -1,4 +1,5 @@
 name: Web dependency lock refresh
+# Isolated security remediation: regenerate and validate the npm lockfile before PR creation.
 
 on:
   push:
