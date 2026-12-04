@@ -438,11 +438,13 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
     run_running, run_queued, run_stale, run_other = (uuid4().hex for _ in range(4))
     now = datetime.now(timezone.utc)
 
-    def task_document(task_id: str, target_project: str) -> dict:
+    def task_document(
+        task_id: str, target_project: str, status: str = "executing",
+    ) -> dict:
         return {
             "_id": task_id, "organization_id": organization_id,
             "project_id": target_project, "owner_id": "owner",
-            "goal": "test deletion drain", "status": "executing",
+            "goal": "test deletion drain", "status": status,
             "plan": "approved", "version": 1,
             "created_at": now, "updated_at": now,
         }
@@ -464,7 +466,7 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
         ])
         await database["tasks"].insert_many([
             task_document(task_running, project_id),
-            task_document(task_queued, project_id),
+            task_document(task_queued, project_id, status="approved"),
             task_document(task_stale, project_id),
             task_document(task_other, other_project_id),
         ])
@@ -524,6 +526,11 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
         assert stale["status"] == "cancelled" and stale["lease_token"] is None
         assert untouched["status"] == "queued" and untouched["cancel_requested"] is False
         assert (await database["tasks"].find_one({"_id": task_queued}))["status"] == "cancelled"
+        queued_task_event = await database["task_events"].find_one({
+            "task_id": task_queued, "type": "task.cancelled",
+        })
+        assert queued_task_event["from_status"] == "approved"
+        assert queued_task_event["to_status"] == "cancelled"
         assert (await database["tasks"].find_one({"_id": task_stale}))["status"] == "cancelled"
         assert (await database["tasks"].find_one({"_id": task_running}))["status"] == "executing"
         assert await database["audit_events"].count_documents({
