@@ -160,11 +160,23 @@ class DurableWorkspaceJournal:
         try:
             connection.execute("BEGIN IMMEDIATE")
             with closing(self._lease_connect()) as lifecycle:
+                # Preserve the existing active-state record, but commit this short
+                # admission check before the filesystem lease is held for its duration.
+                lifecycle.execute("BEGIN IMMEDIATE")
                 row = lifecycle.execute(
                     "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
                 ).fetchone()
-            if row is not None and row["state"] != "active":
-                raise WorkspaceJournalError("Workspace writes are fenced by the deletion barrier")
+                if row is None:
+                    lifecycle.execute(
+                        "INSERT INTO workspace_lifecycle(root_key, state, updated_at) "
+                        "VALUES (?, 'active', ?)", (root_key, time.time()),
+                    )
+                elif row["state"] != "active":
+                    lifecycle.rollback()
+                    raise WorkspaceJournalError(
+                        "Workspace writes are fenced by the deletion barrier"
+                    )
+                lifecycle.commit()
             yield
             connection.commit()
         except Exception:
