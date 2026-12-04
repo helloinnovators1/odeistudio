@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import os
 import threading
+from queue import Empty
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -22,6 +24,12 @@ def _patch(path: str, before: str, after: str) -> dict:
         "result_sha256": hashlib.sha256(after.encode()).hexdigest(),
         "content": after,
     }
+
+def _begin_deletion_in_process(database: str, root_key: str, started, results) -> None:
+    journal = DurableWorkspaceJournal(database)
+    started.set()
+    results.put(journal.begin_deletion(root_key))
+
 
 
 def test_pending_before_images_survive_journal_reopen(tmp_path):
@@ -620,3 +628,34 @@ def test_root_lease_database_refuses_symlinks(tmp_path):
         journal.write_lease(root_key),
     ):
         pytest.fail("a symbolic-link lock database must never be opened")
+
+
+def test_write_lease_drains_cross_process_deletion_before_tombstone(tmp_path):
+    database = tmp_path / "state" / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "9" * 64
+    context = multiprocessing.get_context("spawn")
+    started = context.Event()
+    results = context.Queue()
+    process = context.Process(
+        target=_begin_deletion_in_process,
+        args=(str(database), root_key, started, results),
+    )
+
+    with journal.write_lease(root_key):
+        process.start()
+        assert started.wait(10)
+        with pytest.raises(Empty):
+            results.get(timeout=0.25)
+        assert journal.lifecycle_state(root_key) is None
+
+    process.join(timeout=10)
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        pytest.fail("cross-process deletion did not drain after writer release")
+    assert process.exitcode == 0
+    assert results.get(timeout=2) is True
+    assert journal.lifecycle_state(root_key) == "deleting"
+    results.close()
+    results.join_thread()
