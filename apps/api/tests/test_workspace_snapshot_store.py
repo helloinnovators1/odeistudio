@@ -51,7 +51,10 @@ class Collection:
             actual = row
             for part in key.split("."):
                 actual = actual.get(part) if isinstance(actual, dict) else None
-            if isinstance(value, dict) and "$in" in value:
+            if isinstance(value, dict) and "$exists" in value:
+                if (actual is not None) != value["$exists"]:
+                    return False
+            elif isinstance(value, dict) and "$in" in value:
                 if actual not in value["$in"]:
                     return False
             elif isinstance(value, dict) and "$lte" in value:
@@ -77,6 +80,8 @@ class Collection:
         row.update(update.get("$set", {}))
         for key, amount in update.get("$inc", {}).items():
             row[key] = row.get(key, 0) + amount
+        for key in update.get("$unset", {}):
+            row.pop(key, None)
         return SimpleNamespace(matched_count=1, modified_count=1)
 
     async def insert_one(self, document, **_kwargs):
@@ -84,6 +89,11 @@ class Collection:
         return SimpleNamespace(inserted_id=document.get("_id"))
 
     async def delete_one(self, query, **_kwargs):
+        before = len(self.rows)
+        self.rows = [row for row in self.rows if not self._matches(row, query)]
+        return SimpleNamespace(deleted_count=before - len(self.rows))
+
+    async def delete_many(self, query, **_kwargs):
         before = len(self.rows)
         self.rows = [row for row in self.rows if not self._matches(row, query)]
         return SimpleNamespace(deleted_count=before - len(self.rows))
@@ -105,10 +115,9 @@ class Bucket:
         self.archives = {}
         self.uploaded = []
 
-    async def upload_from_stream(self, filename, stream, metadata):
+    async def upload_from_stream_with_id(self, blob_id, filename, stream, metadata):
         archive = stream.read()
-        self.uploaded.append((filename, archive, metadata))
-        blob_id = f"blob-{len(self.uploaded)}"
+        self.uploaded.append((filename, archive, metadata, blob_id))
         self.archives[blob_id] = archive
         if self.database is not None:
             self.database["workspace_snapshot_blobs.files"].rows.append({
@@ -137,6 +146,7 @@ class Database:
             "workspace_snapshots": Collection(),
             "workspace_snapshot_upload_intents": Collection(),
             "workspace_snapshot_blobs.files": Collection(),
+            "workspace_snapshot_blobs.chunks": Collection(),
             "execution_runs": Collection(),
             "audit_events": Collection(),
             "projects": Collection([
@@ -277,8 +287,8 @@ async def test_put_persists_intent_before_upload_and_commits_metadata(monkeypatc
 
     intent = database["workspace_snapshot_upload_intents"].rows[0]
     assert intent["state"] == "committed"
-    assert intent["blob_id"] == "blob-1"
-    assert database["workspace_snapshots"].rows[0]["blob_id"] == "blob-1"
+    assert intent["blob_id"] == bucket.uploaded[0][3]
+    assert database["workspace_snapshots"].rows[0]["blob_id"] == bucket.uploaded[0][3]
     assert bucket.uploaded[0][2]["intent_id"] == result["snapshot_id"]
 
 
@@ -313,13 +323,88 @@ async def test_upload_intent_reconciles_completed_blob_after_interrupted_commit(
     database.client.start_session = original_start_session
     intent = database["workspace_snapshot_upload_intents"].rows[0]
     intent["updated_at"] = datetime.now(timezone.utc) - timedelta(hours=1)
+    intent["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(hours=1)
 
     result = await store.reconcile_upload_intents(limit=10)
 
     assert result == {"recovered": 1, "discarded": 0, "quarantined": 0}
     assert database["workspace_snapshots"].rows[0]["_id"] == intent["_id"]
-    assert database["workspace_snapshots"].rows[0]["blob_id"] == "blob-1"
+    assert database["workspace_snapshots"].rows[0]["blob_id"] == intent["blob_id"]
     assert intent["state"] == "committed"
+
+
+@pytest.mark.asyncio
+async def test_partial_gridfs_chunks_are_swept_after_expired_upload_and_late_resume():
+    database = Database()
+    bucket = Bucket(database)
+    store = MongoWorkspaceSnapshotStore(database)
+    now = datetime.now(timezone.utc)
+    intent = {
+        "_id": "partial-snapshot", "organization_id": "org", "project_id": "project",
+        "task_id": "task", "blob_id": "reserved-blob", "state": "pending",
+        "updated_at": now - timedelta(hours=1),
+        "lease_expires_at": now - timedelta(hours=1),
+        "sha256": hashlib.sha256(b"partial").hexdigest(), "archive_bytes": 7,
+    }
+    database["workspace_snapshot_upload_intents"].rows.append(intent)
+    database["workspace_snapshot_blobs.chunks"].rows.append({
+        "_id": "chunk-before-recovery", "files_id": "reserved-blob", "n": 0,
+    })
+
+    first = await store.reconcile_upload_intents(limit=10)
+    assert first["discarded"] == 1
+    assert intent["state"] == "deleting"
+    assert database["workspace_snapshot_blobs.chunks"].rows == []
+    assert await database["workspace_snapshot_blobs.files"].find_one({
+        "_id": "reserved-blob",
+    }) is None
+
+    # A process paused past its lease may resume and write another chunk after
+    # the first sweep. The durable tombstone makes the next pass remove it.
+    database["workspace_snapshot_blobs.chunks"].rows.append({
+        "_id": "late-chunk", "files_id": "reserved-blob", "n": 1,
+    })
+    second = await store.reconcile_upload_intents(limit=10)
+    assert second["discarded"] == 1
+    assert database["workspace_snapshot_blobs.chunks"].rows == []
+    assert intent["state"] == "deleting"
+    assert intent["cleanup_passes"] == 2
+
+
+@pytest.mark.asyncio
+async def test_upload_lease_loss_cancels_stream_and_prevents_commit(monkeypatch):
+    database = Database()
+    bucket = Bucket(database)
+    monkeypatch.setattr(snapshot_module, "UPLOAD_HEARTBEAT_SECONDS", 0.001)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket", lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+    upload_started = asyncio.Event()
+    upload_cancelled = asyncio.Event()
+
+    async def stalled_upload(blob_id, filename, stream, metadata):
+        upload_started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            upload_cancelled.set()
+            raise
+
+    bucket.upload_from_stream_with_id = stalled_upload
+    task = asyncio.create_task(store.put(
+        organization_id="org", project_id="project", task_id="task",
+        owner_issuer="https://identity.example.test/", owner_subject="owner",
+        archive=b"leased archive", sha256=hashlib.sha256(b"leased archive").hexdigest(),
+        file_count=1, total_bytes=14,
+    ))
+    await upload_started.wait()
+    intent = database["workspace_snapshot_upload_intents"].rows[0]
+    intent["state"] = "deleting"
+    with pytest.raises(snapshot_module.SnapshotStoreError, match="lease was lost"):
+        await task
+    assert upload_cancelled.is_set()
+    assert database["workspace_snapshots"].rows == []
 
 
 @pytest.mark.asyncio
