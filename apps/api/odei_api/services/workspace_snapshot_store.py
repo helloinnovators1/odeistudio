@@ -196,38 +196,81 @@ class MongoWorkspaceSnapshotStore:
     async def reconcile_upload_intents(
         self, *, limit: int = 100, stale_after_seconds: int = 300,
     ) -> dict[str, int]:
-        """Recover completed GridFS uploads whose metadata transaction was interrupted.
+        """Recover completed uploads and repeatedly sweep expired partial uploads.
 
-        Only intents with a completed GridFS files record are claimed. An in-flight
-        upload has no files record until GridFS closes it, so this routine never
-        deletes or adopts a partially written upload. Pending intents without a
-        completed files record are retained for a later retry/operational review.
+        New intents have a preallocated GridFS file ID and renewable lease. Once
+        a lease expires, the intent is atomically tombstoned before any cleanup.
+        Tombstones remain durable so late chunks from a paused uploader are
+        removed by subsequent maintenance passes. Legacy intents without a
+        preallocated ID retain the previous completed-file-only recovery path.
         """
-        if not 1 <= limit <= 1000:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("upload-intent reconciliation batch limit is invalid")
-        if not 60 <= stale_after_seconds <= 86400:
+        if (isinstance(stale_after_seconds, bool)
+                or not isinstance(stale_after_seconds, int)
+                or not 60 <= stale_after_seconds <= 86400):
             raise ValueError("upload-intent stale interval is invalid")
-        cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)
-        cursor = self._upload_intents.find({
-            "state": {"$in": ["pending", "reconciling"]},
-            "updated_at": {"$lte": cutoff},
-        }).limit(limit)
+        now = datetime.now(timezone.utc)
+        cutoff = now - timedelta(seconds=stale_after_seconds)
+        cursor = self._upload_intents.find({"$or": [
+            {"state": "deleting"},
+            {"state": "pending", "lease_expires_at": {"$lte": now}},
+            {"state": "reconciling", "updated_at": {"$lte": cutoff}},
+            {"state": "pending", "lease_expires_at": {"$exists": False},
+             "updated_at": {"$lte": cutoff}},
+        ]}).limit(limit)
         intents = await cursor.to_list(length=limit)
         recovered = discarded = quarantined = 0
         for intent in intents:
             intent_id = intent["_id"]
-            file_record = await self._gridfs_files.find_one({"metadata.intent_id": intent_id})
-            if file_record is None:
-                # No completed GridFS file exists. In particular, do not delete
-                # chunks or the intent: an uploader may still be writing them.
+            if intent.get("state") == "deleting":
+                await self._sweep_upload_tombstone(intent)
+                discarded += 1
                 continue
-            claim = await self._upload_intents.update_one(
-                {"_id": intent_id, "state": intent["state"],
-                 "updated_at": {"$lte": cutoff}},
-                {"$set": {"state": "reconciling", "updated_at": datetime.now(timezone.utc)}},
-            )
+
+            state = intent.get("state")
+            if state == "pending" and intent.get("lease_expires_at") is not None:
+                claim_filter = {
+                    "_id": intent_id, "state": "pending",
+                    "lease_expires_at": {"$lte": now},
+                }
+            else:
+                claim_filter = {
+                    "_id": intent_id, "state": state,
+                    "updated_at": {"$lte": cutoff},
+                }
+            claim_update = {
+                "$set": {"state": "reconciling", "updated_at": now},
+            }
+            if state == "pending":
+                claim_update["$unset"] = {"lease_expires_at": ""}
+            claim = await self._upload_intents.update_one(claim_filter, claim_update)
             if claim.matched_count != 1:
                 continue
+
+            blob_id = intent.get("blob_id")
+            file_record = (
+                await self._gridfs_files.find_one({"_id": blob_id})
+                if blob_id is not None else
+                await self._gridfs_files.find_one({"metadata.intent_id": intent_id})
+            )
+            if file_record is None:
+                if blob_id is None:
+                    # Legacy records cannot identify orphan chunks safely.
+                    await self._upload_intents.update_one(
+                        {"_id": intent_id, "state": "reconciling"},
+                        {"$set": {"state": "pending", "updated_at": now}},
+                    )
+                    continue
+                tombstoned = await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {"state": "deleting", "deleting_at": now}},
+                )
+                if tombstoned.matched_count == 1:
+                    await self._sweep_upload_tombstone({**intent, "state": "deleting"})
+                    discarded += 1
+                continue
+
             metadata = file_record.get("metadata") or {}
             if any(metadata.get(key) != intent.get(source) for key, source in (
                 ("snapshot_id", "_id"), ("organization_id", "organization_id"),
@@ -244,10 +287,18 @@ class MongoWorkspaceSnapshotStore:
                 stream = await self._bucket.open_download_stream(file_record["_id"])
                 archive = await stream.read()
             except NoFile:
-                await self._upload_intents.update_one(
-                    {"_id": intent_id, "state": "reconciling"},
-                    {"$set": {"state": "pending", "updated_at": datetime.now(timezone.utc)}},
-                )
+                if blob_id is None:
+                    await self._upload_intents.update_one(
+                        {"_id": intent_id, "state": "reconciling"},
+                        {"$set": {"state": "pending", "updated_at": datetime.now(timezone.utc)}},
+                    )
+                else:
+                    await self._upload_intents.update_one(
+                        {"_id": intent_id, "state": "reconciling"},
+                        {"$set": {"state": "deleting", "deleting_at": datetime.now(timezone.utc)}},
+                    )
+                    await self._sweep_upload_tombstone({**intent, "state": "deleting"})
+                    discarded += 1
                 continue
             if (
                 len(archive) != intent["archive_bytes"]
@@ -271,13 +322,11 @@ class MongoWorkspaceSnapshotStore:
                 quarantined += 1
                 continue
             if project.get("status") == "deleting":
-                # This archive was never published as a snapshot, so no run can
-                # reference it. A committed project tombstone authorizes cleanup.
-                try:
-                    await self._bucket.delete(file_record["_id"])
-                except NoFile:
-                    pass
-                await self._upload_intents.delete_one({"_id": intent_id, "state": "reconciling"})
+                await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {"state": "deleting", "deleting_at": datetime.now(timezone.utc)}},
+                )
+                await self._sweep_upload_tombstone({**intent, "state": "deleting"})
                 discarded += 1
                 continue
             document = {
@@ -305,8 +354,6 @@ class MongoWorkspaceSnapshotStore:
                         raise SnapshotStoreError("Snapshot upload intent changed during recovery")
                 recovered += 1
             except Exception:
-                # A concurrent tombstone or transient database failure must not
-                # erase the completed blob. Leave a durable intent for retry.
                 await self._upload_intents.update_one(
                     {"_id": intent_id, "state": "reconciling"},
                     {"$set": {"state": "pending", "updated_at": datetime.now(timezone.utc)}},
