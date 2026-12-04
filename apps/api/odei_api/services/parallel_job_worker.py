@@ -98,10 +98,22 @@ class ParallelJobWorker:
                     )
                     return "cancel_pending"
                 except (ValueError, TypeError, KeyError) as exc:
-                    logger.warning(
-                        "Skipped linked cancellation for invalid payload (job_id=%s, error=%s)",
+                    # A rejected or malformed linked reference is not proof that
+                    # the durable NEXUS execution was cancelled. Never acknowledge
+                    # the parent job as cancelled when propagation did not succeed.
+                    logger.error(
+                        "Pre-start cancellation could not be confirmed (job_id=%s, error=%s)",
                         job.id, type(exc).__name__,
                     )
+                    try:
+                        await self.store.finish(
+                            organization_id=job.organization_id, job_id=job.id,
+                            worker_id=self.worker_id, lease_token=lease_token,
+                            expected_version=int(claimed["version"]), outcome="failed",
+                        )
+                    except ParallelJobConflict:
+                        return "lease_lost"
+                    return "failed"
             try:
                 await self.store.finish(
                     organization_id=job.organization_id, job_id=job.id,
