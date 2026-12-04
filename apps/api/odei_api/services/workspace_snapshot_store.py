@@ -1,6 +1,7 @@
 """Tenant-scoped GridFS storage for immutable workspace snapshot archives."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import io
@@ -19,6 +20,10 @@ class SnapshotStoreError(RuntimeError):
     """Snapshot object storage is unavailable or inconsistent."""
 
 
+UPLOAD_LEASE_SECONDS = 300
+UPLOAD_HEARTBEAT_SECONDS = 30
+
+
 class MongoWorkspaceSnapshotStore:
     """Store bounded ZIP archives in GridFS with tenant-scoped metadata."""
 
@@ -26,6 +31,7 @@ class MongoWorkspaceSnapshotStore:
         self._metadata = database["workspace_snapshots"]
         self._upload_intents = database["workspace_snapshot_upload_intents"]
         self._gridfs_files = database["workspace_snapshot_blobs.files"]
+        self._gridfs_chunks = database["workspace_snapshot_blobs.chunks"]
         self._projects = database["projects"]
         self._client = database.client
         self._runs = database["execution_runs"]
@@ -58,6 +64,7 @@ class MongoWorkspaceSnapshotStore:
         ):
             raise ValueError("snapshot SHA-256 must match the archive bytes")
         snapshot_id = uuid4().hex
+        blob_id = uuid4().hex
         now = datetime.now(timezone.utc)
         document = {
             "_id": snapshot_id,
@@ -66,7 +73,7 @@ class MongoWorkspaceSnapshotStore:
             "task_id": task_id,
             "owner_issuer": owner_issuer,
             "owner_subject": owner_subject,
-            "blob_id": None,
+            "blob_id": blob_id,
             "sha256": sha256,
             "file_count": file_count,
             "total_bytes": total_bytes,
@@ -78,12 +85,13 @@ class MongoWorkspaceSnapshotStore:
         intent = {
             **document,
             "state": "pending",
-            "blob_id": None,
+            "blob_id": blob_id,
             "updated_at": now,
+            "lease_expires_at": now + timedelta(seconds=UPLOAD_LEASE_SECONDS),
         }
-        # Commit a tenant/project-fenced intent before starting the non-transactional
-        # GridFS upload. GridFS files metadata carries the same intent ID, allowing
-        # recovery even if the process dies before upload_from_stream returns.
+        # Persist a caller-assigned GridFS ID and an expiring lease before any
+        # chunks are written. A stale intent can then be fenced and swept even
+        # when GridFS never publishes its .files document.
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=organization_id,
@@ -91,28 +99,33 @@ class MongoWorkspaceSnapshotStore:
             )
             await self._upload_intents.insert_one(intent, session=session)
 
-        blob_id = await self._bucket.upload_from_stream(
-            f"{snapshot_id}.zip", io.BytesIO(archive),
-            metadata={
-                "snapshot_id": snapshot_id,
-                "intent_id": snapshot_id,
-                "organization_id": organization_id,
-                "project_id": project_id,
-                "task_id": task_id,
-                "sha256": sha256,
-            },
-        )
-        document["blob_id"] = blob_id
+        async def upload_archive():
+            return await self._bucket.upload_from_stream_with_id(
+                blob_id, f"{snapshot_id}.zip", io.BytesIO(archive),
+                metadata={
+                    "snapshot_id": snapshot_id,
+                    "intent_id": snapshot_id,
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "task_id": task_id,
+                    "sha256": sha256,
+                },
+            )
+
+        await self._upload_with_lease(snapshot_id, upload_archive)
         try:
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
                     self._projects, organization_id=organization_id,
                     project_id=project_id, session=session,
                 )
+                committed_at = datetime.now(timezone.utc)
                 claimed = await self._upload_intents.update_one(
-                    {"_id": snapshot_id, "state": "pending"},
+                    {"_id": snapshot_id, "state": "pending",
+                     "lease_expires_at": {"$gt": committed_at}},
                     {"$set": {"state": "committed", "blob_id": blob_id,
-                              "updated_at": datetime.now(timezone.utc)}},
+                              "updated_at": committed_at},
+                     "$unset": {"lease_expires_at": ""}},
                     session=session,
                 )
                 if claimed.matched_count != 1:
@@ -127,6 +140,58 @@ class MongoWorkspaceSnapshotStore:
                 return self.public_metadata(recovered)
             raise
         return self.public_metadata(document)
+
+    async def _renew_upload_lease(self, intent_id: str) -> None:
+        now = datetime.now(timezone.utc)
+        renewed = await self._upload_intents.update_one(
+            {"_id": intent_id, "state": "pending", "lease_expires_at": {"$gt": now}},
+            {"$set": {
+                "updated_at": now,
+                "lease_expires_at": now + timedelta(seconds=UPLOAD_LEASE_SECONDS),
+            }},
+        )
+        if renewed.matched_count != 1:
+            raise SnapshotStoreError("Snapshot upload lease was lost")
+
+    async def _heartbeat_upload_lease(self, intent_id: str) -> None:
+        while True:
+            await asyncio.sleep(UPLOAD_HEARTBEAT_SECONDS)
+            await self._renew_upload_lease(intent_id)
+
+    async def _upload_with_lease(self, intent_id: str, upload):
+        await self._renew_upload_lease(intent_id)
+        upload_task = asyncio.create_task(upload())
+        heartbeat_task = asyncio.create_task(self._heartbeat_upload_lease(intent_id))
+        try:
+            done, _ = await asyncio.wait(
+                {upload_task, heartbeat_task}, return_when=asyncio.FIRST_COMPLETED,
+            )
+            if heartbeat_task in done:
+                error = heartbeat_task.exception()
+                if error is None:
+                    error = SnapshotStoreError("Snapshot upload heartbeat stopped")
+                upload_task.cancel()
+                await asyncio.gather(upload_task, return_exceptions=True)
+                raise error
+            return await upload_task
+        finally:
+            heartbeat_task.cancel()
+            await asyncio.gather(heartbeat_task, return_exceptions=True)
+
+    async def _sweep_upload_tombstone(self, intent: dict[str, Any]) -> None:
+        blob_id = intent.get("blob_id")
+        if blob_id is None:
+            return
+        # Delete chunks independently of the .files record: GridFS only creates
+        # that record when a stream closes successfully. Keep the tombstone so a
+        # paused process that resumes late is caught by a later maintenance pass.
+        await self._gridfs_chunks.delete_many({"files_id": blob_id})
+        await self._gridfs_files.delete_one({"_id": blob_id})
+        await self._upload_intents.update_one(
+            {"_id": intent["_id"], "state": "deleting"},
+            {"$set": {"last_cleanup_at": datetime.now(timezone.utc)},
+             "$inc": {"cleanup_passes": 1}},
+        )
 
     async def reconcile_upload_intents(
         self, *, limit: int = 100, stale_after_seconds: int = 300,
