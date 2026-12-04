@@ -112,6 +112,7 @@ class DurableWorkspaceJournal:
         return connection
 
     def _lease_connect(self) -> sqlite3.Connection:
+        """Connect to the durable lifecycle registry (not held during file writes)."""
         if self.lease_path.is_symlink():
             raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
         connection = sqlite3.connect(self.lease_path, timeout=30, isolation_level=None)
@@ -120,6 +121,20 @@ class DurableWorkspaceJournal:
         connection.execute("PRAGMA synchronous = FULL")
         if os.name != "nt":
             os.chmod(self.lease_path, 0o600)
+        return connection
+
+    def _root_lease_connect(self, root_key: str) -> sqlite3.Connection:
+        """Open the independent crash-released lock database for one hashed root."""
+        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+            raise ValueError("Workspace root key is invalid")
+        path = self.path.with_name(f"{self.path.stem}.leases.{root_key}.sqlite3")
+        if path.is_symlink():
+            raise WorkspaceJournalError("Workspace root lease database must not be a symbolic link")
+        connection = sqlite3.connect(path, timeout=30, isolation_level=None)
+        connection.execute("PRAGMA busy_timeout = 30000")
+        connection.execute("PRAGMA synchronous = FULL")
+        if os.name != "nt":
+            os.chmod(path, 0o600)
         return connection
 
     def _initialize(self) -> None:
@@ -135,26 +150,20 @@ class DurableWorkspaceJournal:
 
     @contextmanager
     def write_lease(self, root_key: str) -> Iterator[None]:
-        """Hold a cross-process, crash-released write lease for one selected root.
+        """Hold a cross-process, crash-released lease for exactly one workspace root.
 
-        The lease database is separate from the before-image journal so filesystem
-        writes can append journal records while this transaction remains held.
-        BEGIN IMMEDIATE serializes lease acquisition against the deletion barrier.
+        The per-root lock database is separate from both the before-image journal
+        and the shared lifecycle registry. Its SQLite write lock serializes writers
+        and deletion for this root only; other roots use independent lock files.
         """
-        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
-            raise ValueError("Workspace root key is invalid")
-        connection = self._lease_connect()
+        connection = self._root_lease_connect(root_key)
         try:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
-            ).fetchone()
-            if row is None:
-                connection.execute(
-                    "INSERT INTO workspace_lifecycle(root_key, state, updated_at) "
-                    "VALUES (?, 'active', ?)", (root_key, time.time()),
-                )
-            elif row["state"] != "active":
+            with closing(self._lease_connect()) as lifecycle:
+                row = lifecycle.execute(
+                    "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
+                ).fetchone()
+            if row is not None and row["state"] != "active":
                 raise WorkspaceJournalError("Workspace writes are fenced by the deletion barrier")
             yield
             connection.commit()
@@ -166,36 +175,40 @@ class DurableWorkspaceJournal:
             connection.close()
 
     def begin_deletion(self, root_key: str) -> bool:
-        """Fence new writers after all existing cross-process leases drain.
+        """Durably fence new writers after all existing per-root leases drain.
 
         This internal primitive must only be called after the owner-authorized
-        server-side project tombstone has committed. The SQLite write lock waits
-        for an in-flight lease; every later lease acquisition then fails closed.
+        server-side project tombstone has committed. Acquiring this root's lock
+        waits for its in-flight writer; unrelated workspace roots remain unlocked.
+        The lifecycle tombstone is committed before releasing the root lock, so a
+        subsequent writer must observe it and fail closed.
         """
-        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
-            raise ValueError("Workspace root key is invalid")
-        connection = self._lease_connect()
+        root_connection = self._root_lease_connect(root_key)
         try:
-            connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
-            ).fetchone()
-            if row is not None and row["state"] == "deleting":
-                connection.commit()
-                return False
-            connection.execute(
-                "INSERT INTO workspace_lifecycle(root_key, state, updated_at) VALUES (?, 'deleting', ?) "
-                "ON CONFLICT(root_key) DO UPDATE SET state='deleting', updated_at=excluded.updated_at",
-                (root_key, time.time()),
-            )
-            connection.commit()
+            root_connection.execute("BEGIN IMMEDIATE")
+            with closing(self._lease_connect()) as lifecycle:
+                lifecycle.execute("BEGIN IMMEDIATE")
+                row = lifecycle.execute(
+                    "SELECT state FROM workspace_lifecycle WHERE root_key=?", (root_key,)
+                ).fetchone()
+                if row is not None and row["state"] == "deleting":
+                    lifecycle.commit()
+                    root_connection.commit()
+                    return False
+                lifecycle.execute(
+                    "INSERT INTO workspace_lifecycle(root_key, state, updated_at) VALUES (?, 'deleting', ?) "
+                    "ON CONFLICT(root_key) DO UPDATE SET state='deleting', updated_at=excluded.updated_at",
+                    (root_key, time.time()),
+                )
+                lifecycle.commit()
+            root_connection.commit()
             return True
         except Exception:
-            if connection.in_transaction:
-                connection.rollback()
+            if root_connection.in_transaction:
+                root_connection.rollback()
             raise
         finally:
-            connection.close()
+            root_connection.close()
 
     def lifecycle_state(self, root_key: str) -> str | None:
         """Return lifecycle state for an exact workspace identity."""
