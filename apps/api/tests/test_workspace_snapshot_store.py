@@ -316,14 +316,16 @@ async def test_upload_intent_reconciles_completed_blob_after_interrupted_commit(
     original_start_session = database.client.start_session
     calls = 0
 
-    def fail_second_session():
+    def fail_metadata_session():
         nonlocal calls
         calls += 1
-        if calls == 2:
+        # Session 1 persists the upload intent; session 2 renews its lease.
+        # Fail session 3, which starts the metadata publication transaction.
+        if calls == 3:
             raise OSError("injected crash before metadata transaction")
         return original_start_session()
 
-    database.client.start_session = fail_second_session
+    database.client.start_session = fail_metadata_session
     with pytest.raises(OSError, match="injected crash"):
         await store.put(
             organization_id="org", project_id="project", task_id="task",
