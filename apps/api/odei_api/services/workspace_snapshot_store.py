@@ -47,6 +47,8 @@ class MongoWorkspaceSnapshotStore:
         )
         await self._metadata.create_index([("expires_at", 1)])
         await self._upload_intents.create_index([("state", 1), ("updated_at", 1)])
+        await self._upload_intents.create_index([("state", 1), ("lease_expires_at", 1)])
+        await self._upload_intents.create_index([("state", 1), ("last_cleanup_at", 1)])
         await self._gridfs_files.create_index([("metadata.intent_id", 1)], unique=True, sparse=True)
 
     async def put(
@@ -218,7 +220,7 @@ class MongoWorkspaceSnapshotStore:
             {"state": "reconciling", "updated_at": {"$lte": cutoff}},
             {"state": "pending", "lease_expires_at": {"$exists": False},
              "updated_at": {"$lte": cutoff}},
-        ]}).limit(limit)
+        ]}).sort("last_cleanup_at", 1).limit(limit)
         intents = await cursor.to_list(length=limit)
         recovered = discarded = quarantined = 0
         for intent in intents:
