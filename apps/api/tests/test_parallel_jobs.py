@@ -992,3 +992,45 @@ async def test_worker_does_not_acknowledge_prestart_cancel_when_linked_run_rejec
     assert await worker.run_once() == "failed"
     assert store.finish_args["outcome"] == "failed"
     assert store.finish_args["expected_version"] == 2
+
+@pytest.mark.asyncio
+async def test_worker_does_not_acknowledge_prestart_cancel_with_non_object_payload():
+    initial = ParallelJob(
+        id="prestart-cancel-invalid-payload", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=2, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker-a", lease_token="lease-token",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+
+    class Store:
+        def __init__(self):
+            self.finish_args = None
+
+        async def claim_next(self, **kwargs):
+            return initial
+
+        async def get_claimed(self, **kwargs):
+            return {
+                "payload": None, "checkpoint": None,
+                "cancel_requested": True, "version": 2,
+            }
+
+        async def finish(self, **kwargs):
+            self.finish_args = kwargs
+
+    class Handler:
+        async def cancel_before_start(self, *_args):
+            raise AssertionError("non-object payload must be rejected before dispatch")
+
+        async def __call__(self, *_args):
+            raise AssertionError("cancelled work must never start")
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=Handler(),
+        lease_seconds=30, heartbeat_seconds=5,
+    )
+
+    assert await worker.run_once() == "failed"
+    assert store.finish_args["outcome"] == "failed"
