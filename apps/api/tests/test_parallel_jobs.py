@@ -945,3 +945,50 @@ async def test_expired_prestart_cancellation_is_released_for_recovery_during_del
     assert claimed is not None
     assert claimed["cancel_requested"] is True
     assert any(event["event"] == "job.cancel_propagation_pending" for event in events.events)
+
+@pytest.mark.asyncio
+async def test_worker_does_not_acknowledge_prestart_cancel_when_linked_run_rejected():
+    initial = ParallelJob(
+        id="prestart-cancel-rejected", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=2, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker-a", lease_token="lease-token",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+
+    class Store:
+        def __init__(self):
+            self.finish_args = None
+
+        async def claim_next(self, **kwargs):
+            return initial
+
+        async def get_claimed(self, **kwargs):
+            return {
+                "payload": {
+                    "execution_run_id": "run-1",
+                    "requested_by_issuer": "https://identity.example",
+                    "requested_by_subject": "mismatched-subject",
+                },
+                "checkpoint": None, "cancel_requested": True, "version": 2,
+            }
+
+        async def finish(self, **kwargs):
+            self.finish_args = kwargs
+
+    class Handler:
+        async def cancel_before_start(self, job, payload, checkpoint):
+            raise ValueError("linked execution requester mismatch")
+
+        async def __call__(self, *_args):
+            raise AssertionError("a rejected cancellation must not start user code")
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=Handler(),
+        lease_seconds=30, heartbeat_seconds=5,
+    )
+
+    assert await worker.run_once() == "failed"
+    assert store.finish_args["outcome"] == "failed"
+    assert store.finish_args["expected_version"] == 2
