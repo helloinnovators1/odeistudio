@@ -1034,3 +1034,42 @@ async def test_worker_does_not_acknowledge_prestart_cancel_with_non_object_paylo
 
     assert await worker.run_once() == "failed"
     assert store.finish_args["outcome"] == "failed"
+
+@pytest.mark.asyncio
+async def test_worker_does_not_acknowledge_linked_cancel_without_propagation_handler():
+    initial = ParallelJob(
+        id="prestart-cancel-no-handler", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=3, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker-a", lease_token="lease-token",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+
+    class Store:
+        def __init__(self):
+            self.finish_args = None
+
+        async def claim_next(self, **kwargs):
+            return initial
+
+        async def get_claimed(self, **kwargs):
+            return {
+                "payload": {"execution_run_id": "durable-run-1"},
+                "checkpoint": None, "cancel_requested": True, "version": 3,
+            }
+
+        async def finish(self, **kwargs):
+            self.finish_args = kwargs
+
+    async def handler(*_args):
+        raise AssertionError("a linked cancellation must not start normal work")
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=handler,
+        lease_seconds=30, heartbeat_seconds=5,
+    )
+
+    assert await worker.run_once() == "failed"
+    assert store.finish_args["outcome"] == "failed"
+    assert store.finish_args["expected_version"] == 3
