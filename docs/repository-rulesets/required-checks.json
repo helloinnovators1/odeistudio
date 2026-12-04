@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "repository": "helloinnovators1/odeistudio",
+  "target": "refs/heads/main",
+  "source": "Successful GitHub Actions job-level check-runs observed on the current main commit",
+  "refresh_policy": "Automatically rediscover successful job-level check names from main; open a reviewable PR when names change; optionally apply the live ruleset only with an authorized Administration token after the manifest change is merged.",
+  "required_status_checks": [
+    {
+      "context": "build-and-smoke"
+    },
+    {
+      "context": "CodeQL Python and TypeScript analysis"
+    },
+    {
+      "context": "Desktop dependency audit"
+    },
+    {
+      "context": "desktop-security"
+    },
+    {
+      "context": "mongodb-integration"
+    },
+    {
+      "context": "production-smoke-script"
+    },
+    {
+      "context": "Public frontend and routing acceptance"
+    },
+    {
+      "context": "Python dependency audit"
+    },
+    {
+      "context": "Secret scanning"
+    },
+    {
+      "context": "test (ubuntu-latest, 3.10)"
+    },
+    {
+      "context": "test (ubuntu-latest, 3.12)"
+    },
+    {
+      "context": "test (windows-latest, 3.10)"
+    },
+    {
+      "context": "test (windows-latest, 3.12)"
+    },
+    {
+      "context": "web"
+    },
+    {
+      "context": "Web dependency audit"
+    }
+  ]
+}
