@@ -4,8 +4,8 @@ import hashlib
 import multiprocessing
 import os
 import threading
-from queue import Empty
 from concurrent.futures import ThreadPoolExecutor
+from queue import Empty
 
 import pytest
 
