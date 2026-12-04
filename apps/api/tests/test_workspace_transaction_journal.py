@@ -543,6 +543,7 @@ def test_deletion_barrier_is_durable_idempotent_and_root_scoped(tmp_path):
     assert reopened.lifecycle_state(other_root) is None
     with reopened.write_lease(other_root):
         pass
+    assert reopened.lifecycle_state(other_root) == "active"
     with (
         pytest.raises(WorkspaceJournalError, match="deletion barrier"),
         reopened.write_lease(first_root),
@@ -611,6 +612,8 @@ def test_write_leases_for_unrelated_roots_do_not_block_each_other(tmp_path):
         finally:
             release_first.set()
         first_future.result(timeout=5)
+    assert journal.lifecycle_state(first_root) == "active"
+    assert journal.lifecycle_state(second_root) == "active"
 
 
 def test_root_lease_database_refuses_symlinks(tmp_path):
@@ -647,7 +650,7 @@ def test_write_lease_drains_cross_process_deletion_before_tombstone(tmp_path):
         assert started.wait(10)
         with pytest.raises(Empty):
             results.get(timeout=0.25)
-        assert journal.lifecycle_state(root_key) is None
+        assert journal.lifecycle_state(root_key) == "active"
 
     process.join(timeout=10)
     if process.is_alive():
