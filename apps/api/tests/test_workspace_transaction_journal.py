@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from queue import Empty
 
 import pytest
 
@@ -22,6 +24,12 @@ def _patch(path: str, before: str, after: str) -> dict:
         "result_sha256": hashlib.sha256(after.encode()).hexdigest(),
         "content": after,
     }
+
+def _begin_deletion_in_process(database: str, root_key: str, started, results) -> None:
+    journal = DurableWorkspaceJournal(database)
+    started.set()
+    results.put(journal.begin_deletion(root_key))
+
 
 
 def test_pending_before_images_survive_journal_reopen(tmp_path):
@@ -535,6 +543,7 @@ def test_deletion_barrier_is_durable_idempotent_and_root_scoped(tmp_path):
     assert reopened.lifecycle_state(other_root) is None
     with reopened.write_lease(other_root):
         pass
+    assert reopened.lifecycle_state(other_root) == "active"
     with (
         pytest.raises(WorkspaceJournalError, match="deletion barrier"),
         reopened.write_lease(first_root),
@@ -572,3 +581,84 @@ def test_journal_refuses_symlink_lifecycle_database(tmp_path):
     lease_database.symlink_to(target)
     with pytest.raises(WorkspaceJournalError, match="symbolic link"):
         DurableWorkspaceJournal(journal)
+
+
+def test_write_leases_for_unrelated_roots_do_not_block_each_other(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    first_root = "1" * 64
+    second_root = "2" * 64
+    first_entered = threading.Event()
+    release_first = threading.Event()
+    second_entered = threading.Event()
+
+    def first_writer():
+        with journal.write_lease(first_root):
+            first_entered.set()
+            assert release_first.wait(5)
+
+    def second_writer():
+        with journal.write_lease(second_root):
+            second_entered.set()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first_future = executor.submit(first_writer)
+        assert first_entered.wait(5)
+        second_future = executor.submit(second_writer)
+        try:
+            assert second_entered.wait(2), (
+                "a held write lease for one root must not serialize another root"
+            )
+            second_future.result(timeout=5)
+        finally:
+            release_first.set()
+        first_future.result(timeout=5)
+    assert journal.lifecycle_state(first_root) == "active"
+    assert journal.lifecycle_state(second_root) == "active"
+
+
+def test_root_lease_database_refuses_symlinks(tmp_path):
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "d" * 64
+    target = tmp_path / "target.sqlite3"
+    target.touch()
+    root_lease = database.with_name(
+        f"{database.stem}.leases.{root_key}.sqlite3"
+    )
+    root_lease.symlink_to(target)
+    with (
+        pytest.raises(WorkspaceJournalError, match="symbolic link"),
+        journal.write_lease(root_key),
+    ):
+        pytest.fail("a symbolic-link lock database must never be opened")
+
+
+def test_write_lease_drains_cross_process_deletion_before_tombstone(tmp_path):
+    database = tmp_path / "state" / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "9" * 64
+    context = multiprocessing.get_context("spawn")
+    started = context.Event()
+    results = context.Queue()
+    process = context.Process(
+        target=_begin_deletion_in_process,
+        args=(str(database), root_key, started, results),
+    )
+
+    with journal.write_lease(root_key):
+        process.start()
+        assert started.wait(10)
+        with pytest.raises(Empty):
+            results.get(timeout=0.25)
+        assert journal.lifecycle_state(root_key) == "active"
+
+    process.join(timeout=10)
+    if process.is_alive():
+        process.terminate()
+        process.join(timeout=5)
+        pytest.fail("cross-process deletion did not drain after writer release")
+    assert process.exitcode == 0
+    assert results.get(timeout=2) is True
+    assert journal.lifecycle_state(root_key) == "deleting"
+    results.close()
+    results.join_thread()
