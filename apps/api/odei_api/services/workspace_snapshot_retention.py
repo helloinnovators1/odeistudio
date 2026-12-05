@@ -34,3 +34,26 @@ async def run_snapshot_retention(
                 type(exc).__name__,
             )
         await asyncio.sleep(interval_seconds)
+
+
+async def run_execution_artifact_retention(
+    artifact_store: Any, *, interval_seconds: float = 300.0, batch_size: int = 100,
+) -> None:
+    """Repeatedly remove expired execution artifacts in bounded, retryable batches."""
+    if interval_seconds <= 0 or not 1 <= batch_size <= 1000:
+        raise ValueError("execution artifact retention worker bounds are invalid")
+    while True:
+        try:
+            deleted = await artifact_store.delete_expired(
+                retention_days=30, limit=batch_size,
+            )
+            if deleted:
+                logger.info("Execution artifact retention removed %d artifact(s)", deleted)
+        except asyncio.CancelledError:
+            raise
+        except PyMongoError as exc:
+            logger.warning(
+                "Execution artifact cleanup failed (%s); it will be retried",
+                type(exc).__name__,
+            )
+        await asyncio.sleep(interval_seconds)
