@@ -119,7 +119,7 @@ jobs:
           NODE
           test -s SHA256SUMS.txt
       - name: Upload platform artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: odei-studio-${{ matrix.platform }}
           path: |
