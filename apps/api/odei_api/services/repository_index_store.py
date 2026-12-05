@@ -36,6 +36,9 @@ class MongoRepositoryIndexStore:
         self._chunks = database["repository_index_chunks"]
         self._state = database["repository_index_state"]
         self._projects = database["projects"]
+        self._runs = database["execution_runs"]
+        self._parallel_jobs = database["nexus_parallel_jobs"]
+        self._merge_approvals = database["nexus_repository_merge_approvals"]
         self._client = database.client
 
     async def initialize(self) -> None:
@@ -294,6 +297,102 @@ class MongoRepositoryIndexStore:
                 "Could not clean up unpublished repository index revision (%s)",
                 type(exc).__name__,
             )
+
+    async def delete_project_index_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        audit_store: MongoAuditEventStore, limit: int = 100,
+    ) -> dict[str, int]:
+        """Delete a bounded index batch only after runs, jobs and merges drain."""
+        if not organization_id or not project_id:
+            raise ValueError("organization_id and project_id are required")
+        if audit_store is None:
+            raise ValueError("project index deletion requires an audit store")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("project index deletion batch limit is invalid")
+        collections = (
+            ("state", self._state),
+            ("files", self._files),
+            ("symbols", self._symbols),
+            ("references", self._references),
+            ("imports", self._imports),
+            ("chunks", self._chunks),
+        )
+        deleted = {name: 0 for name, _collection in collections}
+        remaining = {name: 0 for name, _collection in collections}
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None or project.get("status") != "deleting":
+                raise RepositoryIndexConflict(
+                    "repository index purge requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            blockers = {
+                "active_runs_remaining": await self._runs.count_documents(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                    session=session,
+                ),
+                "active_jobs_remaining": await self._parallel_jobs.count_documents(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "status": {"$in": ["queued", "blocked", "leased"]}},
+                    session=session,
+                ),
+                "active_merges_remaining": await self._merge_approvals.count_documents(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "status": "consuming"},
+                    session=session,
+                ),
+            }
+            if any(blockers.values()):
+                for name, collection in collections:
+                    remaining[name] = await collection.count_documents(
+                        {"organization_id": organization_id, "project_id": project_id},
+                        session=session,
+                    )
+                return {
+                    **deleted, **blockers,
+                    **{f"{name}_remaining": count for name, count in remaining.items()},
+                }
+
+            for name, collection in collections:
+                rows = await collection.find(
+                    {"organization_id": organization_id, "project_id": project_id},
+                    session=session,
+                ).limit(limit).to_list(length=limit)
+                ids = [row["_id"] for row in rows if "_id" in row]
+                if ids:
+                    result = await collection.delete_many(
+                        {"organization_id": organization_id, "project_id": project_id,
+                         "_id": {"$in": ids}},
+                        session=session,
+                    )
+                    deleted[name] = result.deleted_count
+                remaining[name] = await collection.count_documents(
+                    {"organization_id": organization_id, "project_id": project_id},
+                    session=session,
+                )
+            if any(deleted.values()):
+                await audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.repository_index_purge_batch",
+                    target_type="project_repository_index", target_id=project_id,
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={"deleted": deleted, "remaining": remaining, "limit": limit},
+                    session=session,
+                )
+        return {
+            **deleted,
+            **blockers,
+            **{f"{name}_remaining": count for name, count in remaining.items()},
+        }
 
     async def delete_project_index(
         self, *, organization_id: str, project_id: str,

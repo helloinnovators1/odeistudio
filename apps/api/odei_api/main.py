@@ -185,6 +185,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 application.state.mongo_database["nexus_parallel_job_events"],
                 client,
                 application.state.mongo_database["projects"],
+                audit_store=audit_store,
             )
             await parallel_job_store.initialize()
             application.state.parallel_job_store = parallel_job_store

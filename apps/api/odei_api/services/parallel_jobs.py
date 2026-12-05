@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from pymongo import ReturnDocument
 
-from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.project_lifecycle import ProjectLifecycleWriteBlocked, fence_project_write
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _MAX_CHECKPOINT_BYTES = 256_000
@@ -88,9 +88,14 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
 class MongoParallelJobStore:
     """Mongo-backed job groups; workers coordinate only through atomic leases."""
 
-    def __init__(self, jobs: Any, groups: Any, events: Any, client: Any | None = None, projects: Any | None = None):
+    def __init__(
+        self, jobs: Any, groups: Any, events: Any,
+        client: Any | None = None, projects: Any | None = None,
+        audit_store: Any | None = None,
+    ):
         self._jobs, self._groups, self._events = jobs, groups, events
         self._client, self._projects = client, projects
+        self._audit_store = audit_store
 
     async def initialize(self) -> None:
         await self._groups.create_index(
@@ -214,34 +219,100 @@ class MongoParallelJobStore:
                 )
                 if project is None:
                     continue
-                retry = (
-                    project.get("status") == "active"
-                    and row["attempt"] < row["max_attempts"] and not cancelled
+                project_active = project.get("status") == "active"
+                retry = project_active and row["attempt"] < row["max_attempts"] and not cancelled
+                # For an active project, an expired pre-cancelled lease must be
+                # claimable again so the configured handler can propagate the
+                # cancellation to its linked durable execution record. During
+                # project deletion, the project-wide run drain handles that
+                # record independently and the parallel job can be terminalized.
+                resume_cancellation = project_active and cancelled
+                next_status = (
+                    "queued" if resume_cancellation or retry
+                    else "cancelled" if cancelled or not project_active
+                    else "failed"
                 )
-                next_status = "cancelled" if cancelled else "queued" if retry else "failed"
                 await fence_project_write(
                     self._projects, organization_id=row["organization_id"],
                     project_id=row["project_id"], session=session, allow_deleting=True,
                 )
+                update_doc = {
+                    "$set": {"status": next_status,
+                             "worker_id": None, "lease_token": None, "lease_expires_at": None,
+                             "available_at": now, "updated_at": now},
+                    "$inc": {"version": 1},
+                }
+                if resume_cancellation:
+                    update_doc["$set"]["cancel_requested"] = True
+                else:
+                    update_doc["$unset"] = {"cancel_requested": ""}
                 update = await self._jobs.update_one(
                     {"_id": row["_id"], "version": row["version"], "lease_expires_at": {"$lte": now}},
-                    {"$set": {"status": next_status,
-                              "worker_id": None, "lease_token": None, "lease_expires_at": None,
-                              "available_at": now, "updated_at": now},
-                     "$unset": {"cancel_requested": ""},
-                     "$inc": {"version": 1}}, session=session,
+                    update_doc, session=session,
                 )
                 if update.modified_count:
                     await self._events.insert_one({
                         "organization_id": row["organization_id"], "job_id": row["job_id"],
                         "version": row["version"] + 1,
-                        "event": "job.cancelled" if cancelled else "job.retry_scheduled" if retry else "job.failed",
+                        "event": (
+                            "job.cancel_requested" if resume_cancellation
+                            else "job.cancelled" if cancelled or not project_active
+                            else "job.retry_scheduled" if retry else "job.failed"
+                        ),
+                        "reason": "cancellation_retry" if resume_cancellation else None,
                         "occurred_at": now,
                     }, session=session)
         candidates = await self._jobs.find({
-            "status": "queued", "available_at": {"$lte": now},
+            "status": {"$in": ["queued", "blocked"]}, "available_at": {"$lte": now},
         }).sort("created_at", 1).limit(100).to_list(length=100)
         for candidate in candidates:
+            # A queued job may predate the project tombstone or may have been
+            # left behind by an interrupted deletion coordinator. Retire it
+            # here rather than attempting an active-only claim that raises out
+            # of the worker polling loop.
+            if self._client is None or self._projects is None:
+                raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
+            try:
+                async with self._client.start_session() as session, await session.start_transaction():
+                    project = await self._projects.find_one(
+                        {"organization_id": candidate["organization_id"],
+                         "project_id": candidate["project_id"]},
+                        session=session,
+                    )
+                    if project is None:
+                        continue
+                    if project.get("status") == "deleting":
+                        await fence_project_write(
+                            self._projects,
+                            organization_id=candidate["organization_id"],
+                            project_id=candidate["project_id"],
+                            session=session,
+                            allow_deleting=True,
+                        )
+                        cancelled = await self._jobs.find_one_and_update(
+                            {"_id": candidate["_id"], "version": candidate["version"],
+                             "status": {"$in": ["queued", "blocked"]}},
+                            {"$set": {"status": "cancelled", "cancel_requested": True,
+                                      "updated_at": now}, "$inc": {"version": 1}},
+                            return_document=ReturnDocument.AFTER,
+                            session=session,
+                        )
+                        if cancelled is not None:
+                            await self._events.insert_one({
+                                "organization_id": candidate["organization_id"],
+                                "job_id": candidate["job_id"],
+                                "version": cancelled["version"],
+                                "event": "job.cancelled",
+                                "reason": "project_deletion",
+                                "occurred_at": now,
+                            }, session=session)
+                        continue
+                    if project.get("status") != "active":
+                        continue
+            except ProjectLifecycleWriteBlocked:
+                # The tombstone won the race with this worker's preflight.
+                # The next poll will observe it and terminalize the queued row.
+                continue
             dependencies = candidate.get("depends_on", [])
             if dependencies and not candidate.get("cancel_requested", False):
                 rows = await self._jobs.find({
@@ -250,38 +321,44 @@ class MongoParallelJobStore:
                 }).to_list(length=len(dependencies))
                 if len(rows) != len(dependencies) or any(r["status"] != "completed" for r in rows):
                     if any(r["status"] in {"failed", "cancelled"} for r in rows):
-                        async with self._client.start_session() as session, await session.start_transaction():
-                            await fence_project_write(
-                                self._projects, organization_id=candidate["organization_id"],
-                                project_id=candidate["project_id"], session=session,
-                            )
-                            await self._jobs.update_one(
-                                {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
-                                {"$set": {"status": "cancelled", "updated_at": now}, "$inc": {"version": 1}},
-                                session=session,
-                            )
+                        try:
+                            async with self._client.start_session() as session, await session.start_transaction():
+                                await fence_project_write(
+                                    self._projects, organization_id=candidate["organization_id"],
+                                    project_id=candidate["project_id"], session=session,
+                                )
+                                await self._jobs.update_one(
+                                    {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
+                                    {"$set": {"status": "cancelled", "updated_at": now}, "$inc": {"version": 1}},
+                                    session=session,
+                                )
+                        except ProjectLifecycleWriteBlocked:
+                            continue
                     continue
             token = uuid4().hex
             if self._client is None or self._projects is None:
                 raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
-            async with self._client.start_session() as session, await session.start_transaction():
-                claimed = await self._jobs.find_one_and_update(
-                    {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
-                    {"$set": {"status": "leased", "worker_id": worker_id, "lease_token": token,
-                              "lease_expires_at": now + timedelta(seconds=lease_seconds), "updated_at": now},
-                     "$inc": {"attempt": 1, "version": 1}},
-                    return_document=ReturnDocument.AFTER, session=session,
-                )
-                if claimed is not None:
-                    await fence_project_write(
-                        self._projects, organization_id=claimed["organization_id"],
-                        project_id=claimed["project_id"], session=session,
+            try:
+                async with self._client.start_session() as session, await session.start_transaction():
+                    claimed = await self._jobs.find_one_and_update(
+                        {"_id": candidate["_id"], "version": candidate["version"], "status": "queued"},
+                        {"$set": {"status": "leased", "worker_id": worker_id, "lease_token": token,
+                                  "lease_expires_at": now + timedelta(seconds=lease_seconds), "updated_at": now},
+                         "$inc": {"attempt": 1, "version": 1}},
+                        return_document=ReturnDocument.AFTER, session=session,
                     )
-                    await self._events.insert_one({
-                        "organization_id": claimed["organization_id"], "job_id": claimed["job_id"],
-                        "version": claimed["version"], "event": "job.leased",
-                        "worker_id": worker_id, "occurred_at": now,
-                    }, session=session)
+                    if claimed is not None:
+                        await fence_project_write(
+                            self._projects, organization_id=claimed["organization_id"],
+                            project_id=claimed["project_id"], session=session,
+                        )
+                        await self._events.insert_one({
+                            "organization_id": claimed["organization_id"], "job_id": claimed["job_id"],
+                            "version": claimed["version"], "event": "job.leased",
+                            "worker_id": worker_id, "occurred_at": now,
+                        }, session=session)
+            except ProjectLifecycleWriteBlocked:
+                continue
             if claimed is not None:
                 return self._from_doc(claimed)
         return None
@@ -299,7 +376,8 @@ class MongoParallelJobStore:
             current = await self._jobs.find_one({
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "leased", "lease_expires_at": {"$gt": now},
+                "status": "leased", "cancel_requested": {"$ne": True},
+                "lease_expires_at": {"$gt": now},
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
@@ -310,7 +388,8 @@ class MongoParallelJobStore:
             result = await self._jobs.update_one(
                 {"organization_id": organization_id, "job_id": job_id,
                  "worker_id": worker_id, "lease_token": lease_token,
-                 "status": "leased", "lease_expires_at": {"$gt": now}},
+                 "status": "leased", "cancel_requested": {"$ne": True},
+                 "lease_expires_at": {"$gt": now}},
                 {"$set": {"lease_expires_at": now + timedelta(seconds=lease_seconds),
                           "updated_at": now}}, session=session,
             )
@@ -330,7 +409,7 @@ class MongoParallelJobStore:
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
                 "lease_expires_at": {"$gt": now}, "status": "leased",
-                "version": expected_version,
+                "cancel_requested": {"$ne": True}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("job lease expired or checkpoint version changed")
@@ -460,13 +539,29 @@ class MongoParallelJobStore:
                 "version": expected_version,
             }, session=session)
             if current is None:
-                raise ParallelJobConflict("job lease expired or job state changed")
+                # A cancellation signal increments the durable job version so
+                # it has its own event. Permit the still-owning worker to finish
+                # exactly that one-version-ahead cancellation, but never to
+                # checkpoint, heartbeat or complete the cancelled job.
+                current = await self._jobs.find_one({
+                    "organization_id": organization_id, "job_id": job_id,
+                    "worker_id": worker_id, "lease_token": lease_token,
+                    "lease_expires_at": {"$gt": now}, "status": "leased",
+                    "version": expected_version + 1, "cancel_requested": True,
+                }, session=session)
+                if current is None:
+                    raise ParallelJobConflict("job lease expired or job state changed")
+                expected_version = current["version"]
             project = await self._projects.find_one(
                 {"organization_id": organization_id, "project_id": current["project_id"]},
                 session=session,
             )
             if project is None:
                 raise ParallelJobConflict("project no longer exists")
+            # A durable cancellation signal wins over a handler's late success
+            # result; a cancelled job must never unblock dependent work.
+            if current.get("cancel_requested"):
+                outcome = "cancelled"
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session, allow_deleting=True,
@@ -519,33 +614,210 @@ class MongoParallelJobStore:
                 project_id=project_id, session=session, allow_deleting=True,
             )
             deleting = project.get("status") == "deleting"
-            queued_update = (
-                {"$set": {"status": "cancelled", "cancel_requested": True,
-                          "updated_at": now}, "$inc": {"version": 1}}
-                if deleting else
-                {"$set": {"status": "queued", "cancel_requested": True,
-                          "available_at": now, "updated_at": now}, "$inc": {"version": 1}}
-            )
-            queued = await self._jobs.update_many(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "group_id": group_id, "status": {"$in": ["queued", "blocked"]}},
-                queued_update,
+            queued_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "group_id": group_id, "status": {"$in": ["queued", "blocked"]},
+            }, session=session).limit(_MAX_JOBS_PER_GROUP).to_list(length=_MAX_JOBS_PER_GROUP)
+            changed = 0
+            for current in queued_rows:
+                next_status = "cancelled" if deleting else "queued"
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": current["status"]},
+                    {"$set": {
+                        "status": next_status, "cancel_requested": True,
+                        "cancel_requested_at": now, "available_at": now,
+                        "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"],
+                    "event": "job.cancelled" if deleting else "job.cancel_requested",
+                    "reason": "project_deletion" if deleting else "group_cancellation",
+                    "occurred_at": now,
+                }, session=session)
+                changed += 1
+
+            leased_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "group_id": group_id, "status": "leased",
+                "cancel_requested": {"$ne": True},
+            }, session=session).limit(_MAX_JOBS_PER_GROUP).to_list(length=_MAX_JOBS_PER_GROUP)
+            for current in leased_rows:
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": "leased", "cancel_requested": {"$ne": True}},
+                    {"$set": {
+                        "cancel_requested": True, "cancel_requested_at": now,
+                        "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"], "event": "job.cancel_requested",
+                    "reason": "project_deletion" if deleting else "group_cancellation",
+                    "occurred_at": now,
+                }, session=session)
+                changed += 1
+        return changed
+
+    async def cancel_project_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Boundedly cancel queued work and signal/revoke every project worker lease."""
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+            raise ValueError("project parallel-job drain limit is invalid")
+        if self._client is None or self._projects is None or self._audit_store is None:
+            raise RuntimeError("parallel-job deletion drain requires transaction, lifecycle and audit stores")
+        now = datetime.now(timezone.utc)
+        queued_cancelled = 0
+        active_signalled = 0
+        stale_leases_cancelled = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
                 session=session,
             )
-            leased = await self._jobs.update_many(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "group_id": group_id, "status": "leased"},
-                {"$set": {"cancel_requested": True, "updated_at": now}},
+            if project is None or project.get("status") != "deleting":
+                raise ParallelJobConflict("parallel-job deletion drain requires a committed project tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            queued_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": {"$in": ["queued", "blocked"]},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            for current in queued_rows:
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": current["status"]},
+                    {"$set": {
+                        "status": "cancelled", "cancel_requested": True,
+                        "cancel_requested_at": now, "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"], "event": "job.cancelled",
+                    "reason": "project_deletion", "occurred_at": now,
+                }, session=session)
+                await self._audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.parallel_job_drain",
+                    target_type="nexus_parallel_job", target_id=current["job_id"],
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={"project_id": project_id, "from_status": current["status"],
+                              "to_status": "cancelled", "lease_expired": False},
+                    session=session,
+                )
+                queued_cancelled += 1
+
+            live_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased", "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            stale_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased", "lease_expires_at": {"$lte": now},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            missing_lease_rows = await self._jobs.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased", "lease_expires_at": {"$in": [None]},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+
+            async def signal_or_revoke_lease(current: dict[str, Any], *, terminalize: bool) -> bool:
+                updated = await self._jobs.find_one_and_update(
+                    {"_id": current["_id"], "version": current["version"],
+                     "status": "leased"},
+                    {"$set": {
+                        "status": "cancelled" if terminalize else "leased",
+                        "cancel_requested": True, "cancel_requested_at": now,
+                        "updated_at": now,
+                        **({
+                            "worker_id": None, "lease_token": None,
+                            "lease_expires_at": None,
+                        } if terminalize else {}),
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if updated is None:
+                    return False
+                await self._events.insert_one({
+                    "organization_id": organization_id, "job_id": current["job_id"],
+                    "version": updated["version"],
+                    "event": "job.cancelled" if terminalize else "job.cancel_requested",
+                    "reason": "project_deletion", "occurred_at": now,
+                }, session=session)
+                await self._audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.parallel_job_drain",
+                    target_type="nexus_parallel_job", target_id=current["job_id"],
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={"project_id": project_id, "from_status": "leased",
+                              "to_status": "cancelled" if terminalize else "leased",
+                              "lease_expired": terminalize},
+                    session=session,
+                )
+                return True
+
+            for current in live_rows:
+                if await signal_or_revoke_lease(current, terminalize=False):
+                    active_signalled += 1
+            stale_ids = {row["_id"] for row in stale_rows}
+            for current in (*stale_rows, *(
+                row for row in missing_lease_rows if row["_id"] not in stale_ids
+            )):
+                if await signal_or_revoke_lease(current, terminalize=True):
+                    stale_leases_cancelled += 1
+
+            queued_remaining = await self._jobs.count_documents({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": {"$in": ["queued", "blocked"]},
+            }, session=session)
+            active_remaining = await self._jobs.count_documents({
+                "organization_id": organization_id, "project_id": project_id,
+                "status": "leased",
+            }, session=session)
+            await self._groups.update_many(
+                {"organization_id": organization_id, "project_id": project_id},
+                {"$set": {
+                    "status": "cancelled" if active_remaining == 0 and queued_remaining == 0 else "cancelling",
+                    "updated_at": now,
+                }},
                 session=session,
             )
-        return queued.modified_count + leased.modified_count
+        return {
+            "queued_cancelled": queued_cancelled,
+            "active_signalled": active_signalled,
+            "stale_leases_cancelled": stale_leases_cancelled,
+            "queued_remaining": queued_remaining,
+            "active_remaining": active_remaining,
+        }
 
     async def cancellation_requested(
         self, *, organization_id: str, job_id: str, worker_id: str, lease_token: str,
     ) -> bool:
+        now = datetime.now(timezone.utc)
         row = await self._jobs.find_one({
             "organization_id": organization_id, "job_id": job_id,
-            "worker_id": worker_id, "lease_token": lease_token, "status": "leased",
+            "worker_id": worker_id, "lease_token": lease_token,
+            "status": "leased", "lease_expires_at": {"$gt": now},
         })
         if row is None:
             raise ParallelJobConflict("worker no longer owns this job lease")

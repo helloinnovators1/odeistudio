@@ -92,7 +92,10 @@ class ExecutionWorker:
             profile = self.registry.get(run.profile_id)
             if not run.snapshot_id:
                 raise RuntimeError("Execution run has no immutable snapshot reference")
-            stored = await self.snapshots.get_archive_for_worker(snapshot_id=run.snapshot_id)
+            stored = await self.snapshots.get_archive_for_worker(
+                organization_id=run.organization_id, project_id=run.project_id,
+                snapshot_id=run.snapshot_id,
+            )
             if stored is None:
                 raise RuntimeError("Workspace snapshot is missing or expired")
             metadata, archive = stored
@@ -111,15 +114,43 @@ class ExecutionWorker:
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            # Deletion may signal this already-leased run between claim and
+            # sandbox launch. Re-read the durable cancellation flag before
+            # starting any user code so a tombstoned project is not needlessly
+            # executed during the drain window.
+            current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
+            if current is None:
+                raise RuntimeError("Execution run disappeared before sandbox launch")
+            if current.cancel_requested:
+                await self.runs.finish(
+                    organization_id=run.organization_id, run_id=run.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                    outcome=ExecutionRunStatus.CANCELLED,
+                    audit_event=self._audit(
+                        run, action="nexus.execution.cancelled", outcome="success",
+                        metadata={"phase": "pre_sandbox"},
+                    ),
+                    tasks=self.tasks, task_events=self.task_events,
+                )
+                return True
             sandbox_task = asyncio.create_task(self.sandbox.run(profile, workspace, arguments=()))
             while not sandbox_task.done():
                 done, _ = await asyncio.wait({sandbox_task}, timeout=5)
                 if done:
                     break
-                await self.runs.heartbeat(
-                    organization_id=run.organization_id, run_id=run.id,
-                    worker_id=self.worker_id, lease_token=lease_token, lease_seconds=45,
-                )
+                try:
+                    await self.runs.heartbeat(
+                        organization_id=run.organization_id, run_id=run.id,
+                        worker_id=self.worker_id, lease_token=lease_token, lease_seconds=45,
+                    )
+                except Exception:
+                    # A failed lease renewal means this worker can no longer prove
+                    # it owns the run. Stop user code before releasing its workspace;
+                    # the outer handler will persist cancellation when appropriate.
+                    if not sandbox_task.done():
+                        sandbox_task.cancel()
+                    await asyncio.gather(sandbox_task, return_exceptions=True)
+                    raise
                 await self._publish_heartbeat(status="busy", active_run_id=run.id)
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
                 if current is None:
