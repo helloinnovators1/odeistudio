@@ -44,8 +44,9 @@ async def run_execution_artifact_retention(
     if (
         isinstance(interval_seconds, bool)
         or not isinstance(interval_seconds, (int, float))
-        or not math.isfinite(interval_seconds)
         or interval_seconds <= 0
+        or interval_seconds > 86400
+        or not math.isfinite(interval_seconds)
         or isinstance(batch_size, bool)
         or not isinstance(batch_size, int)
         or not 1 <= batch_size <= 1000
