@@ -656,7 +656,7 @@ async def test_project_deletion_drain_does_not_starve_queued_runs_behind_signall
     if not uri:
         pytest.skip("MONGODB_TEST_URI is not configured")
     client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
-    database_name = f"odei_project_run_drain_fairness_{uuid4().hex}"
+    database_name = f"odei_run_drain_fair_{uuid4().hex}"
     database = client[database_name]
     audit = MongoAuditEventStore(database["audit_events"])
     runs = MongoExecutionRunStore(
