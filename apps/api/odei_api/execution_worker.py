@@ -24,7 +24,6 @@ from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_profiles import load_execution_profiles
 from odei_api.services.execution_runs import (
     ExecutionRun,
-    ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
@@ -144,17 +143,16 @@ class ExecutionWorker:
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token, lease_seconds=45,
                     )
-                except ExecutionRunConflict:
-                    # A deletion drain rejects heartbeat renewal after it signals
-                    # cancellation. Stop user code before releasing its workspace;
-                    # the outer handler will persist CANCELLED when this worker
-                    # still owns the signalled lease.
+                except Exception:
+                    # A failed lease renewal means this worker can no longer prove
+                    # it owns the run. Stop user code before releasing its workspace;
+                    # the outer handler will persist cancellation when appropriate.
                     if not sandbox_task.done():
                         sandbox_task.cancel()
-                        try:
-                            await sandbox_task
-                        except asyncio.CancelledError:
-                            pass
+                    try:
+                        await sandbox_task
+                    except (asyncio.CancelledError, Exception):
+                        pass
                     raise
                 await self._publish_heartbeat(status="busy", active_run_id=run.id)
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
