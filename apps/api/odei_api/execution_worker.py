@@ -24,6 +24,7 @@ from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_profiles import load_execution_profiles
 from odei_api.services.execution_runs import (
     ExecutionRun,
+    ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
@@ -138,10 +139,23 @@ class ExecutionWorker:
                 done, _ = await asyncio.wait({sandbox_task}, timeout=5)
                 if done:
                     break
-                await self.runs.heartbeat(
-                    organization_id=run.organization_id, run_id=run.id,
-                    worker_id=self.worker_id, lease_token=lease_token, lease_seconds=45,
-                )
+                try:
+                    await self.runs.heartbeat(
+                        organization_id=run.organization_id, run_id=run.id,
+                        worker_id=self.worker_id, lease_token=lease_token, lease_seconds=45,
+                    )
+                except ExecutionRunConflict:
+                    # A deletion drain rejects heartbeat renewal after it signals
+                    # cancellation. Stop user code before releasing its workspace;
+                    # the outer handler will persist CANCELLED when this worker
+                    # still owns the signalled lease.
+                    if not sandbox_task.done():
+                        sandbox_task.cancel()
+                        try:
+                            await sandbox_task
+                        except asyncio.CancelledError:
+                            pass
+                    raise
                 await self._publish_heartbeat(status="busy", active_run_id=run.id)
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
                 if current is None:
