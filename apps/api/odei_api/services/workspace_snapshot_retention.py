@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from typing import Any
 
 from pymongo.errors import PyMongoError
@@ -40,7 +41,15 @@ async def run_execution_artifact_retention(
     artifact_store: Any, *, interval_seconds: float = 300.0, batch_size: int = 100,
 ) -> None:
     """Repeatedly remove expired execution artifacts in bounded, retryable batches."""
-    if interval_seconds <= 0 or not 1 <= batch_size <= 1000:
+    if (
+        isinstance(interval_seconds, bool)
+        or not isinstance(interval_seconds, (int, float))
+        or not math.isfinite(interval_seconds)
+        or interval_seconds <= 0
+        or isinstance(batch_size, bool)
+        or not isinstance(batch_size, int)
+        or not 1 <= batch_size <= 1000
+    ):
         raise ValueError("execution artifact retention worker bounds are invalid")
     while True:
         try:
