@@ -73,6 +73,8 @@ async def test_execution_artifact_retention_rejects_invalid_schedule():
         ("5", 100),
         (5, True),
         (5, 1.5),
+        (86401, 100),
+        (10**10000, 100),
     ],
 )
 @pytest.mark.asyncio
