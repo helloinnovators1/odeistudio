@@ -648,3 +648,94 @@ async def test_project_deletion_drain_counts_expired_leases_across_bounded_batch
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_drain_does_not_starve_queued_runs_behind_signalled_live_lease():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_project_run_drain_fairness_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    organization_id = "org-project-drain-fairness"
+    project_id = "project-fairness"
+    live_task_id, queued_task_id = uuid4().hex, uuid4().hex
+    live_run_id, queued_run_id = uuid4().hex, uuid4().hex
+    now = datetime.now(timezone.utc)
+
+    def task_document(task_id: str) -> dict:
+        return {
+            "_id": task_id, "organization_id": organization_id,
+            "project_id": project_id, "owner_id": "owner",
+            "goal": "verify bounded deletion drain fairness", "status": "executing",
+            "plan": "approved", "version": 1, "created_at": now, "updated_at": now,
+        }
+
+    def run_document(run_id: str, task_id: str) -> ExecutionRun:
+        return ExecutionRun(
+            id=run_id, organization_id=organization_id, project_id=project_id,
+            task_id=task_id, requester_issuer="https://identity.example.test/",
+            requester_subject="owner", profile_id="python-tests",
+            snapshot_sha256="a" * 64, arguments=(),
+        )
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "status": "active",
+        })
+        await database["tasks"].insert_many([
+            task_document(live_task_id), task_document(queued_task_id),
+        ])
+        await database["task_events"].create_index(
+            [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True
+        )
+        await audit.initialize()
+        await runs.initialize()
+        await runs.create(run_document(live_run_id, live_task_id))
+        await runs.create(run_document(queued_run_id, queued_task_id))
+        await database["execution_runs"].update_one(
+            {"_id": live_run_id},
+            {"$set": {
+                "status": "running", "worker_id": "live-worker",
+                "lease_token": "l" * 32,
+                "lease_expires_at": now + timedelta(minutes=5),
+                "created_at": now - timedelta(seconds=10),
+            }, "$inc": {"version": 1}},
+        )
+        async with client.start_session() as session, await session.start_transaction():
+            await begin_project_deletion(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+
+        first = await runs.cancel_project_for_deletion(
+            organization_id=organization_id, project_id=project_id,
+            tasks=database["tasks"], task_events=database["task_events"], limit=1,
+        )
+        assert first["active_signalled"] == 1
+        assert first["active_remaining"] == 1
+        assert first["queued_remaining"] == 1
+
+        second = await runs.cancel_project_for_deletion(
+            organization_id=organization_id, project_id=project_id,
+            tasks=database["tasks"], task_events=database["task_events"], limit=1,
+        )
+        assert second["queued_cancelled"] == 1
+        assert second["active_remaining"] == 1
+        assert second["queued_remaining"] == 0
+        live = await database["execution_runs"].find_one({"_id": live_run_id})
+        queued = await database["execution_runs"].find_one({"_id": queued_run_id})
+        assert live["status"] == "running" and live["cancel_requested"] is True
+        assert queued["status"] == "cancelled"
+    finally:
+        await client.drop_database(database_name)
+        await client.close()

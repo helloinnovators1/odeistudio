@@ -691,6 +691,11 @@ class MongoExecutionRunStore:
                         ExecutionRunStatus.RUNNING.value,
                         ExecutionRunStatus.COLLECTING.value,
                     ]},
+                    "$or": [
+                        {"cancel_requested": {"$ne": True}},
+                        {"lease_expires_at": {"$lte": now}},
+                        {"lease_expires_at": None},
+                    ],
                 },
                 session=session,
             ).sort("created_at", 1).limit(limit)
