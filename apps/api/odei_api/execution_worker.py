@@ -149,10 +149,7 @@ class ExecutionWorker:
                     # the outer handler will persist cancellation when appropriate.
                     if not sandbox_task.done():
                         sandbox_task.cancel()
-                    try:
-                        await sandbox_task
-                    except (asyncio.CancelledError, Exception):
-                        pass
+                    await asyncio.gather(sandbox_task, return_exceptions=True)
                     raise
                 await self._publish_heartbeat(status="busy", active_run_id=run.id)
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
