@@ -279,21 +279,35 @@ class ParallelJobWorker:
     async def _heartbeat(
         self, job: ParallelJob, lease_token: str, stopped: asyncio.Event,
     ) -> None:
-        while not stopped.is_set():
-            try:
-                await asyncio.wait_for(stopped.wait(), timeout=self.heartbeat_seconds)
-                return
-            except TimeoutError:
-                pass
-            try:
-                await self.store.heartbeat(
-                    organization_id=job.organization_id, job_id=job.id,
-                    worker_id=self.worker_id, lease_token=lease_token,
-                    lease_seconds=self.lease_seconds,
+        # Keep one waiter alive for the whole heartbeat loop. Recreating an
+        # Event.wait() coroutine under wait_for() for every interval can race
+        # with task cancellation on Python 3.10 when shutdown sets ``stopped``
+        # at the same time as the timeout expires. asyncio.wait() leaves this
+        # waiter untouched on timeout and lets the finally block own cleanup.
+        stop_waiter = asyncio.create_task(stopped.wait())
+        try:
+            while not stopped.is_set():
+                done, _ = await asyncio.wait(
+                    {stop_waiter}, timeout=self.heartbeat_seconds,
                 )
-            except (ParallelJobConflict, PyMongoError):
-                stopped.set()
-                return
+                if stop_waiter in done or stopped.is_set():
+                    return
+                try:
+                    await self.store.heartbeat(
+                        organization_id=job.organization_id, job_id=job.id,
+                        worker_id=self.worker_id, lease_token=lease_token,
+                        lease_seconds=self.lease_seconds,
+                    )
+                except (ParallelJobConflict, PyMongoError):
+                    stopped.set()
+                    return
+        finally:
+            if not stop_waiter.done():
+                stop_waiter.cancel()
+                try:
+                    await stop_waiter
+                except asyncio.CancelledError:
+                    pass
 
     async def serve(self, *, idle_seconds: float = 1.0) -> None:
         if not 0.1 <= idle_seconds <= 30:

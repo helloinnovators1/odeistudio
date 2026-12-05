@@ -1073,3 +1073,63 @@ async def test_worker_does_not_acknowledge_linked_cancel_without_propagation_han
     assert await worker.run_once() == "failed"
     assert store.finish_args["outcome"] == "failed"
     assert store.finish_args["expected_version"] == 3
+
+
+@pytest.mark.asyncio
+async def test_heartbeat_stop_event_interrupts_wait_without_extra_renewal():
+    class Store:
+        def __init__(self):
+            self.renewals = 0
+
+        async def heartbeat(self, **kwargs):
+            self.renewals += 1
+
+    async def unused_handler(*_args):
+        raise AssertionError("heartbeat test must not invoke the job handler")
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=unused_handler,
+        lease_seconds=60, heartbeat_seconds=30,
+    )
+    stopped = asyncio.Event()
+    job = SimpleNamespace(id="job-1", organization_id="org-1")
+    heartbeat_task = asyncio.create_task(worker._heartbeat(job, "lease-1", stopped))
+
+    await asyncio.sleep(0)
+    stopped.set()
+    await asyncio.wait_for(heartbeat_task, timeout=1)
+
+    assert store.renewals == 0
+
+
+@pytest.mark.asyncio
+async def test_heartbeat_external_cancellation_propagates_and_cleans_waiter():
+    class Store:
+        async def heartbeat(self, **kwargs):
+            raise AssertionError("heartbeat interval has not elapsed")
+
+    async def unused_handler(*_args):
+        raise AssertionError("heartbeat test must not invoke the job handler")
+
+    worker = ParallelJobWorker(
+        Store(), worker_id="worker-a", handler=unused_handler,
+        lease_seconds=60, heartbeat_seconds=30,
+    )
+    stopped = asyncio.Event()
+    job = SimpleNamespace(id="job-1", organization_id="org-1")
+    heartbeat_task = asyncio.create_task(worker._heartbeat(job, "lease-1", stopped))
+
+    await asyncio.sleep(0)
+    heartbeat_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await heartbeat_task
+
+    # The stop waiter is an implementation-owned child task and must not
+    # survive cancellation of its parent heartbeat task.
+    await asyncio.sleep(0)
+    pending = [
+        task for task in asyncio.all_tasks()
+        if task is not asyncio.current_task() and not task.done()
+    ]
+    assert pending == []
