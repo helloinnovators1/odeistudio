@@ -230,24 +230,32 @@ class MongoParallelJobStore:
                     project.get("status") == "active"
                     and row["attempt"] < row["max_attempts"] and not cancelled
                 )
-                next_status = "cancelled" if cancelled else "queued" if retry else "failed"
+                # A cancellation request is durable work in its own right:
+                # after lease loss, re-lease it so a replacement worker can
+                # propagate cancellation to the linked execution before the
+                # parallel job becomes terminal. Keep the cancellation marker.
+                next_status = "queued" if cancelled or retry else "failed"
                 await fence_project_write(
                     self._projects, organization_id=row["organization_id"],
                     project_id=row["project_id"], session=session, allow_deleting=True,
                 )
+                update_document = {
+                    "$set": {"status": next_status,
+                             "worker_id": None, "lease_token": None, "lease_expires_at": None,
+                             "available_at": now, "updated_at": now},
+                    "$inc": {"version": 1},
+                }
+                if not cancelled:
+                    update_document["$unset"] = {"cancel_requested": ""}
                 update = await self._jobs.update_one(
                     {"_id": row["_id"], "version": row["version"], "lease_expires_at": {"$lte": now}},
-                    {"$set": {"status": next_status,
-                              "worker_id": None, "lease_token": None, "lease_expires_at": None,
-                              "available_at": now, "updated_at": now},
-                     "$unset": {"cancel_requested": ""},
-                     "$inc": {"version": 1}}, session=session,
+                    update_document, session=session,
                 )
                 if update.modified_count:
                     await self._events.insert_one({
                         "organization_id": row["organization_id"], "job_id": row["job_id"],
                         "version": row["version"] + 1,
-                        "event": "job.cancelled" if cancelled else "job.retry_scheduled" if retry else "job.failed",
+                        "event": "job.cancel_propagation_pending" if cancelled else "job.retry_scheduled" if retry else "job.failed",
                         "occurred_at": now,
                     }, session=session)
         candidates = await self._jobs.find({
@@ -288,6 +296,7 @@ class MongoParallelJobStore:
                     await fence_project_write(
                         self._projects, organization_id=claimed["organization_id"],
                         project_id=claimed["project_id"], session=session,
+                        allow_deleting=bool(claimed.get("cancel_requested")),
                     )
                     await self._events.insert_one({
                         "organization_id": claimed["organization_id"], "job_id": claimed["job_id"],
