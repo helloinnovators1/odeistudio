@@ -57,7 +57,10 @@ from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 from odei_api.services.repository_intelligence import router as repository_intelligence_router
 from odei_api.services.repository_merge_approvals import MongoRepositoryMergeApprovalStore
 from odei_api.services.task_store import MongoTaskStore
-from odei_api.services.workspace_snapshot_retention import run_snapshot_retention
+from odei_api.services.workspace_snapshot_retention import (
+    run_execution_artifact_retention,
+    run_snapshot_retention,
+)
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 
 logger = logging.getLogger(__name__)
@@ -79,6 +82,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     client = None
     database_name = None
     snapshot_retention_task = None
+    artifact_retention_task = None
     http_client = httpx.AsyncClient(timeout=5.0)
     application.state.http_client = http_client
     mcp_gateway = McpGateway(load_mcp_servers(settings.nexus_mcp_servers_json))
@@ -204,6 +208,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             artifact_store = MongoExecutionArtifactStore(application.state.mongo_database)
             await artifact_store.initialize()
             application.state.execution_artifact_store = artifact_store
+            artifact_retention_task = asyncio.create_task(
+                run_execution_artifact_retention(artifact_store),
+                name="odei-execution-artifact-retention",
+            )
         else:
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
@@ -218,6 +226,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.execution_artifact_store = None
         yield
     finally:
+        if artifact_retention_task is not None:
+            artifact_retention_task.cancel()
+            try:
+                await artifact_retention_task
+            except asyncio.CancelledError:
+                pass
         if snapshot_retention_task is not None:
             snapshot_retention_task.cancel()
             try:

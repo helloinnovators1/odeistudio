@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from typing import Any
 
 from pymongo.errors import PyMongoError
@@ -31,6 +32,43 @@ async def run_snapshot_retention(
         except PyMongoError as exc:
             logger.warning(
                 "Expired workspace snapshot cleanup failed (%s); it will be retried",
+                type(exc).__name__,
+            )
+        await asyncio.sleep(interval_seconds)
+
+
+async def run_execution_artifact_retention(
+    artifact_store: Any, *, interval_seconds: float = 300.0, batch_size: int = 100,
+) -> None:
+    """Repeatedly remove expired execution artifacts in bounded, retryable batches."""
+    if (
+        isinstance(interval_seconds, bool)
+        or not isinstance(interval_seconds, (int, float))
+        or interval_seconds <= 0
+        or interval_seconds > 86400
+        or not math.isfinite(interval_seconds)
+        or isinstance(batch_size, bool)
+        or not isinstance(batch_size, int)
+        or not 1 <= batch_size <= 1000
+    ):
+        raise ValueError("execution artifact retention worker bounds are invalid")
+    while True:
+        try:
+            deleted = await artifact_store.delete_expired(
+                retention_days=30, limit=batch_size,
+            )
+            if deleted:
+                logger.info("Execution artifact retention removed %d artifact(s)", deleted)
+        except asyncio.CancelledError:
+            raise
+        except PyMongoError as exc:
+            logger.warning(
+                "Execution artifact cleanup failed (%s); it will be retried",
+                type(exc).__name__,
+            )
+        except Exception as exc:
+            logger.exception(
+                "Unexpected execution artifact cleanup failure (%s); it will be retried",
                 type(exc).__name__,
             )
         await asyncio.sleep(interval_seconds)
