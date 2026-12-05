@@ -66,7 +66,7 @@ async def run_execution_artifact_retention(
                 "Execution artifact cleanup failed (%s); it will be retried",
                 type(exc).__name__,
             )
-        except Exception as exc:  # noqa: BLE001 - keep the maintenance supervisor alive
+        except Exception as exc:
             logger.exception(
                 "Unexpected execution artifact cleanup failure (%s); it will be retried",
                 type(exc).__name__,
