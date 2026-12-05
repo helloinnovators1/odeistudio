@@ -567,3 +567,84 @@ async def test_project_deletion_cancels_queued_runs_and_signals_live_workers():
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_drain_counts_expired_leases_across_bounded_batches():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_project_run_drain_batches_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    organization_id = "org-project-drain-batches"
+    project_id = "project-with-expired-runs"
+    now = datetime.now(timezone.utc)
+    task_ids = [uuid4().hex for _ in range(2)]
+    run_ids = [uuid4().hex for _ in range(2)]
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+        })
+        await database["tasks"].insert_many([
+            {
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "owner_id": "owner",
+                "goal": "bounded project deletion drain", "status": "executing",
+                "plan": "approved", "version": 1,
+                "created_at": now, "updated_at": now,
+            }
+            for task_id in task_ids
+        ])
+        await database["task_events"].create_index(
+            [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True
+        )
+        await audit.initialize()
+        await runs.initialize()
+        for run_id, task_id in zip(run_ids, task_ids):
+            await runs.create(ExecutionRun(
+                id=run_id, organization_id=organization_id, project_id=project_id,
+                task_id=task_id, requester_issuer="https://identity.example.test/",
+                requester_subject="owner", profile_id="python-tests",
+                snapshot_sha256="a" * 64, arguments=(),
+            ))
+            await database["execution_runs"].update_one(
+                {"_id": run_id},
+                {"$set": {
+                    "status": "running", "worker_id": "expired-worker",
+                    "lease_token": "e" * 32,
+                    "lease_expires_at": now - timedelta(seconds=1),
+                }, "$inc": {"version": 1}},
+            )
+        async with client.start_session() as session, await session.start_transaction():
+            await begin_project_deletion(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+
+        first = await runs.cancel_project_for_deletion(
+            organization_id=organization_id, project_id=project_id,
+            tasks=database["tasks"], task_events=database["task_events"], limit=1,
+        )
+        assert first["stale_leases_cancelled"] == 1
+        assert first["active_remaining"] == 1
+
+        second = await runs.cancel_project_for_deletion(
+            organization_id=organization_id, project_id=project_id,
+            tasks=database["tasks"], task_events=database["task_events"], limit=1,
+        )
+        assert second["stale_leases_cancelled"] == 1
+        assert second["active_remaining"] == 0
+    finally:
+        await client.drop_database(database_name)
+        await client.close()

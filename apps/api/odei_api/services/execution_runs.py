@@ -832,7 +832,6 @@ class MongoExecutionRunStore:
                         ExecutionRunStatus.RUNNING.value,
                         ExecutionRunStatus.COLLECTING.value,
                     ]},
-                    "lease_expires_at": {"$gt": now},
                 },
                 session=session,
             )
