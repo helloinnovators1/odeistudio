@@ -62,3 +62,28 @@ async def test_execution_artifact_retention_rejects_invalid_schedule():
         await run_execution_artifact_retention(Store(), interval_seconds=0)
     with pytest.raises(ValueError):
         await run_execution_artifact_retention(Store(), batch_size=1001)
+
+
+@pytest.mark.parametrize(
+    "interval_seconds,batch_size",
+    [
+        (True, 100),
+        (float("nan"), 100),
+        (float("inf"), 100),
+        ("5", 100),
+        (5, True),
+        (5, 1.5),
+    ],
+)
+@pytest.mark.asyncio
+async def test_execution_artifact_retention_rejects_non_finite_or_non_integer_bounds(
+    interval_seconds, batch_size,
+):
+    class Store:
+        async def delete_expired(self, *, retention_days, limit):
+            return 0
+
+    with pytest.raises(ValueError):
+        await run_execution_artifact_retention(
+            Store(), interval_seconds=interval_seconds, batch_size=batch_size,
+        )
