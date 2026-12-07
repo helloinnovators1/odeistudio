@@ -310,17 +310,22 @@ class MongoWorkspaceSnapshotStore:
                 stream = await self._bucket.open_download_stream(file_record["_id"])
                 archive = await stream.read()
             except NoFile:
-                if blob_id is None:
-                    await self._upload_intents.update_one(
-                        {"_id": intent_id, "state": "reconciling"},
-                        {"$set": {"state": "pending", "updated_at": datetime.now(timezone.utc)}},
-                    )
-                else:
-                    await self._upload_intents.update_one(
-                        {"_id": intent_id, "state": "reconciling"},
-                        {"$set": {"state": "deleting", "deleting_at": datetime.now(timezone.utc)}},
-                    )
-                    await self._sweep_upload_tombstone({**intent, "state": "deleting"})
+                # The files record was observed but the GridFS download stream
+                # disappeared before it could be read. Its ID is still known,
+                # including for legacy intents, so retain it in a cleanup tombstone
+                # rather than retrying forever without a way to sweep orphan chunks.
+                tombstoned = await self._upload_intents.update_one(
+                    {"_id": intent_id, "state": "reconciling"},
+                    {"$set": {
+                        "state": "deleting",
+                        "blob_id": file_record["_id"],
+                        "deleting_at": datetime.now(timezone.utc),
+                    }},
+                )
+                if tombstoned.matched_count == 1:
+                    await self._sweep_upload_tombstone({
+                        **intent, "state": "deleting", "blob_id": file_record["_id"],
+                    })
                     discarded += 1
                 continue
             if (
