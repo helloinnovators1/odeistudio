@@ -229,12 +229,11 @@ class ParallelJobWorker:
             )
             outcome = "failed"
         finally:
+            # Signal the heartbeat loop and let its owned stop waiter finish
+            # naturally. Cancelling the parent task here races child-waiter
+            # cleanup on Windows/Python 3.10 and can strand worker shutdown.
             stopped.set()
-            heartbeat_task.cancel()
-            try:
-                await heartbeat_task
-            except asyncio.CancelledError:
-                pass
+            await heartbeat_task
             await self._publish_heartbeat("idle")
 
         try:
