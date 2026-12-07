@@ -345,12 +345,22 @@ class MongoWorkspaceSnapshotStore:
                 quarantined += 1
                 continue
             if project.get("status") == "deleting":
-                await self._upload_intents.update_one(
+                tombstoned = await self._upload_intents.update_one(
                     {"_id": intent_id, "state": "reconciling"},
-                    {"$set": {"state": "deleting", "deleting_at": datetime.now(timezone.utc)}},
+                    {"$set": {
+                        "state": "deleting",
+                        "blob_id": file_record["_id"],
+                        "deleting_at": datetime.now(timezone.utc),
+                    }},
                 )
-                await self._sweep_upload_tombstone({**intent, "state": "deleting"})
-                discarded += 1
+                if tombstoned.matched_count == 1:
+                    # Legacy intents did not preallocate blob_id. Once a matching
+                    # GridFS files record is found, its _id is authoritative and
+                    # must be copied into the durable tombstone before sweeping.
+                    await self._sweep_upload_tombstone({
+                        **intent, "state": "deleting", "blob_id": file_record["_id"],
+                    })
+                    discarded += 1
                 continue
             document = {
                 key: intent[key] for key in (
