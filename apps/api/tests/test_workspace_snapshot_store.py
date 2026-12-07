@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -47,6 +48,9 @@ def _matches(row, query):
         elif isinstance(value, dict) and "$lte" in value:
             if row.get(key) is None or row[key] > value["$lte"]:
                 return False
+        elif isinstance(value, dict) and "$gt" in value:
+            if row.get(key) is None or row[key] <= value["$gt"]:
+                return False
         elif isinstance(value, dict) and "$in" in value:
             if row.get(key) not in value["$in"]:
                 return False
@@ -79,10 +83,32 @@ class Collection:
         self.rows = [row for row in self.rows if not _matches(row, query)]
         return SimpleNamespace(deleted_count=before - len(self.rows))
 
+class DownloadStream:
+    def __init__(self, archive):
+        self.archive = archive
+
+    async def read(self):
+        return self.archive
+
+
 class Bucket:
     def __init__(self):
         self.deleted = []
         self.fail_next = False
+        self.archives = {}
+        self.uploaded = []
+
+    async def upload_from_stream(self, filename, stream, metadata):
+        archive = stream.read()
+        self.uploaded.append((filename, archive, metadata))
+        blob_id = f"blob-upload-{len(self.uploaded)}"
+        self.archives[blob_id] = archive
+        return blob_id
+
+    async def open_download_stream(self, blob_id):
+        if blob_id not in self.archives:
+            raise NoFile("missing blob")
+        return DownloadStream(self.archives[blob_id])
 
     async def delete(self, blob_id):
         if self.fail_next:
@@ -206,3 +232,49 @@ async def test_snapshot_cleanup_resumes_deleting_row_before_expiry(monkeypatch):
     assert await store.delete_expired(limit=10) == 1
     assert bucket.deleted == ["blob-interrupted"]
     assert database["workspace_snapshots"].rows == []
+
+
+
+@pytest.mark.asyncio
+async def test_worker_archive_read_rejects_same_size_corrupted_blob(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    expected = b"immutable snapshot archive"
+    corrupted = b"IMmutable snapshot archive"
+    assert len(corrupted) == len(expected)
+    bucket.archives["blob-corrupt"] = corrupted
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    database["workspace_snapshots"].rows.append({
+        "_id": "snapshot-corrupt", "blob_id": "blob-corrupt",
+        "organization_id": "org", "project_id": "project", "state": "available",
+        "expires_at": datetime.now(timezone.utc) + timedelta(days=1),
+        "archive_bytes": len(expected), "sha256": hashlib.sha256(expected).hexdigest(),
+    })
+
+    store = MongoWorkspaceSnapshotStore(database)
+    with pytest.raises(snapshot_module.SnapshotStoreError, match="checksum"):
+        await store.get_archive_for_worker(snapshot_id="snapshot-corrupt")
+
+
+@pytest.mark.asyncio
+async def test_put_rejects_mismatched_digest_before_gridfs_upload(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        await store.put(
+            organization_id="org", project_id="project", task_id="task",
+            owner_issuer="https://identity.example.test/", owner_subject="owner",
+            archive=b"archive", sha256="a" * 64, file_count=1,
+            total_bytes=7,
+        )
+
+    assert bucket.uploaded == []
