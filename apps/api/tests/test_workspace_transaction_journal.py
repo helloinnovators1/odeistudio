@@ -31,6 +31,14 @@ def _begin_deletion_in_process(database: str, root_key: str, started, results) -
     results.put(journal.begin_deletion(root_key))
 
 
+def _crash_while_holding_write_lease(database: str, root_key: str, entered) -> None:
+    """Exit without Python cleanup to prove the OS releases the SQLite lease."""
+    journal = DurableWorkspaceJournal(database)
+    with journal.write_lease(root_key):
+        entered.set()
+        os._exit(0)
+
+
 
 def test_pending_before_images_survive_journal_reopen(tmp_path):
     database = tmp_path / "private" / "journal.sqlite3"
@@ -662,3 +670,31 @@ def test_write_lease_drains_cross_process_deletion_before_tombstone(tmp_path):
     assert journal.lifecycle_state(root_key) == "deleting"
     results.close()
     results.join_thread()
+
+
+def test_root_write_lease_is_released_after_process_crash(tmp_path):
+    database = tmp_path / "state" / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "e" * 64
+    context = multiprocessing.get_context("spawn")
+    entered = context.Event()
+    process = context.Process(
+        target=_crash_while_holding_write_lease,
+        args=(str(database), root_key, entered),
+    )
+
+    process.start()
+    try:
+        assert entered.wait(10), "child process did not acquire the workspace write lease"
+        process.join(timeout=10)
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=5)
+            pytest.fail("crashed writer process did not exit")
+        assert process.exitcode == 0
+        assert journal.begin_deletion(root_key) is True
+        assert journal.lifecycle_state(root_key) == "deleting"
+    finally:
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=5)
