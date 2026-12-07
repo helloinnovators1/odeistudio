@@ -557,3 +557,62 @@ async def test_legacy_completed_upload_is_swept_when_project_is_deleting(monkeyp
     assert database["workspace_snapshot_blobs.chunks"].rows == []
     assert database["workspace_snapshot_blobs.files"].rows == []
     assert database["workspace_snapshots"].rows == []
+
+
+@pytest.mark.asyncio
+async def test_legacy_upload_with_missing_gridfs_stream_is_swept_by_known_file_id(monkeypatch):
+    database = Database()
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    archive = b"legacy upload whose stream vanished"
+    now = datetime.now(timezone.utc)
+    digest = hashlib.sha256(archive).hexdigest()
+    intent = {
+        "_id": "legacy-missing-stream",
+        "organization_id": "org",
+        "project_id": "project",
+        "task_id": "task",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "owner",
+        "sha256": digest,
+        "file_count": 1,
+        "total_bytes": len(archive),
+        "archive_bytes": len(archive),
+        "created_at": now - timedelta(hours=2),
+        "expires_at": now + timedelta(days=5),
+        "state": "pending",
+        "updated_at": now - timedelta(hours=1),
+    }
+    database["workspace_snapshot_upload_intents"].rows.append(intent)
+    database["workspace_snapshot_blobs.files"].rows.append({
+        "_id": "legacy-stream-lost-file",
+        "length": len(archive),
+        "metadata": {
+            "snapshot_id": "legacy-missing-stream",
+            "intent_id": "legacy-missing-stream",
+            "organization_id": "org",
+            "project_id": "project",
+            "task_id": "task",
+            "sha256": digest,
+        },
+    })
+    database["workspace_snapshot_blobs.chunks"].rows.append({
+        "_id": "legacy-stream-lost-chunk",
+        "files_id": "legacy-stream-lost-file",
+        "n": 0,
+    })
+    # The .files record was observed, but the download stream is now missing.
+    # Bucket.open_download_stream raises NoFile because no readable archive exists.
+
+    store = MongoWorkspaceSnapshotStore(database)
+    result = await store.reconcile_upload_intents(limit=10)
+
+    assert result == {"recovered": 0, "discarded": 1, "quarantined": 0}
+    assert intent["state"] == "deleting"
+    assert intent["blob_id"] == "legacy-stream-lost-file"
+    assert intent["cleanup_passes"] == 1
+    assert database["workspace_snapshot_blobs.chunks"].rows == []
+    assert database["workspace_snapshot_blobs.files"].rows == []
