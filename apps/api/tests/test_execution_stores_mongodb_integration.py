@@ -1,6 +1,7 @@
 """Real MongoDB replica-set tests for execution runs and GridFS snapshots."""
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import zipfile
@@ -47,7 +48,7 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
     task_id, run_id = uuid4().hex, uuid4().hex
     now = datetime.now(timezone.utc)
     archive = zip_bytes()
-    digest = "a" * 64
+    digest = hashlib.sha256(archive).hexdigest()
     task = {
         "_id": task_id, "organization_id": "org-integration",
         "project_id": "project-integration", "owner_id": "owner",
