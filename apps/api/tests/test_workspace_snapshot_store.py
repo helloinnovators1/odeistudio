@@ -496,3 +496,64 @@ async def test_put_rejects_mismatched_digest_before_gridfs_upload(monkeypatch):
         )
 
     assert bucket.uploaded == []
+
+
+@pytest.mark.asyncio
+async def test_legacy_completed_upload_is_swept_when_project_is_deleting(monkeypatch):
+    database = Database()
+    database["projects"].rows[0]["status"] = "deleting"
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    archive = b"legacy completed upload"
+    now = datetime.now(timezone.utc)
+    digest = hashlib.sha256(archive).hexdigest()
+    intent = {
+        "_id": "legacy-snapshot",
+        "organization_id": "org",
+        "project_id": "project",
+        "task_id": "task",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "owner",
+        "sha256": digest,
+        "file_count": 1,
+        "total_bytes": len(archive),
+        "archive_bytes": len(archive),
+        "created_at": now - timedelta(hours=2),
+        "expires_at": now + timedelta(days=5),
+        "state": "pending",
+        "updated_at": now - timedelta(hours=1),
+        # Legacy intent intentionally has no preallocated blob_id or lease.
+    }
+    database["workspace_snapshot_upload_intents"].rows.append(intent)
+    database["workspace_snapshot_blobs.files"].rows.append({
+        "_id": "legacy-gridfs-file",
+        "length": len(archive),
+        "metadata": {
+            "snapshot_id": "legacy-snapshot",
+            "intent_id": "legacy-snapshot",
+            "organization_id": "org",
+            "project_id": "project",
+            "task_id": "task",
+            "sha256": digest,
+        },
+    })
+    database["workspace_snapshot_blobs.chunks"].rows.append({
+        "_id": "legacy-chunk",
+        "files_id": "legacy-gridfs-file",
+        "n": 0,
+    })
+    bucket.archives["legacy-gridfs-file"] = archive
+
+    store = MongoWorkspaceSnapshotStore(database)
+    result = await store.reconcile_upload_intents(limit=10)
+
+    assert result == {"recovered": 0, "discarded": 1, "quarantined": 0}
+    assert intent["state"] == "deleting"
+    assert intent["blob_id"] == "legacy-gridfs-file"
+    assert intent["cleanup_passes"] == 1
+    assert database["workspace_snapshot_blobs.chunks"].rows == []
+    assert database["workspace_snapshot_blobs.files"].rows == []
+    assert database["workspace_snapshots"].rows == []
