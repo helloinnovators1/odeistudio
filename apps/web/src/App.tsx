@@ -30,6 +30,7 @@ import "./styles.css";
 interface OpenTab {
   path: string;
   content: string;
+  originalContent: string;
 }
 
 function collectFolderPaths(nodes: WorkspaceTreeNode[]): string[] {
@@ -345,10 +346,12 @@ export default function App() {
       const content = window.odeiDesktop
         ? await window.odeiDesktop.workspace.readFile(file.path)
         : token && workspace ? await readWorkspaceFile(token, workspace, file.path) : "";
-      setTabs((current) => [...current, { path: file.path, content }]);
+      setTabs((current) => [...current, { path: file.path, content, originalContent: content }]);
       setActivePath(file.path);
       setActiveEditorView("editor");
-      setMessage(`Opened ${file.path} in read-only mode.`);
+      setMessage(token && workspace
+        ? `Opened ${file.path} in guarded draft-editing mode. Changes remain in memory until a separately approved write workflow is available.`
+        : `Opened ${file.path} in read-only mode.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "File read failed.");
     } finally {
@@ -373,7 +376,7 @@ export default function App() {
         token,
         workspace,
         { [activeTab.path]: patchDraft },
-        { [activeTab.path]: activeTab.content },
+        { [activeTab.path]: activeTab.originalContent },
       );
       setPatchDiff(preview.files[0]?.unified_diff ?? "");
       setMessage("Patch diff preview generated. No local files were changed.");
@@ -775,7 +778,14 @@ export default function App() {
 
         <section className="editor-column">
           <div className="editor-actionbar">
-            {token && activeTab && <button className="patch-preview-trigger" onClick={openPatchPreview}>Preview patch</button>}
+            {token && activeTab && <>
+              <button className="patch-preview-trigger" onClick={openPatchPreview}>Preview patch</button>
+              {activeTab.content !== activeTab.originalContent && <button className="toolbar-button" onClick={() => {
+                setTabs((current) => current.map((tab) => tab.path === activeTab.path
+                  ? { ...tab, content: tab.originalContent } : tab));
+                setMessage(`Discarded the in-memory draft for ${activeTab.path}. No workspace files were changed.`);
+              }}>Discard draft</button>}
+            </>}
           </div>
           <div className="editor-tabs" role="tablist" aria-label="Open files">
             {tabs.map((tab) => <div key={tab.path} className={activePath === tab.path ? "editor-tab active" : "editor-tab"}>
@@ -813,7 +823,7 @@ export default function App() {
               value={activeTab.content}
               theme="vs-dark"
               options={{
-                readOnly: true,
+                readOnly: !token || !workspace,
                 minimap: { enabled: false },
                 fontSize: 13,
                 lineHeight: 21,
@@ -822,7 +832,12 @@ export default function App() {
                 automaticLayout: true,
                 renderLineHighlight: "line",
                 contextmenu: false,
-                domReadOnly: true,
+                domReadOnly: !token || !workspace,
+              }}
+              onChange={(value) => {
+                if (typeof value !== "string" || !token || !workspace) return;
+                setTabs((current) => current.map((tab) => tab.path === activeTab.path
+                  ? { ...tab, content: value } : tab));
               }}
             /> : <div className="editor-welcome"><div className="editor-logo">O</div><h2>OIPTECH Core</h2><p>Select a file from Explorer or open the Browser Tab.</p><div className="shortcut-hint"><kbd>⌘ / Ctrl + I</kbd> Open NEXUS chat</div></div>}
           </div>
@@ -843,7 +858,7 @@ export default function App() {
               </div> : <div className="ide-terminal-guidance"><span>Interactive local shell requires the native ODEI desktop host. Browser-only sessions cannot safely access your computer's shell.</span><button type="button" onClick={() => setMessage("Launch apps/desktop to enable the native interactive terminal. Public web sessions never receive local shell access.")}>Desktop terminal requirements</button><button type="button" onClick={() => setChatOpen(true)}>Open NEXUS execution console</button></div>)}
             </div>
           </section>
-          <footer className="statusbar"><span>{token ? "Companion connected" : "No local workspace"}</span><span>{activeTab ? languageForPath(activeTab.path) : "Plain Text"}</span><span>UTF-8</span><span>READ ONLY</span></footer>
+          <footer className="statusbar"><span>{token ? "Companion connected" : "No local workspace"}</span><span>{activeTab ? languageForPath(activeTab.path) : "Plain Text"}</span><span>UTF-8</span><span>{activeTab && token && workspace ? (activeTab.content !== activeTab.originalContent ? "UNSAVED DRAFT · MEMORY ONLY" : "GUARDED EDITING") : "READ ONLY"}</span></footer>
         </section>
 
         {chatPanel}
