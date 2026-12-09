@@ -126,10 +126,10 @@ async def create_parallel_job_group(
                     "code": "NEXUS_EXECUTION_NOT_FOUND",
                     "message": "An approved execution run was not found in this project for this requester.",
                 })
-            if execution_run.status.value not in {"queued", "leased", "running", "collecting"}:
+            if execution_run.status.value != "queued":
                 raise HTTPException(status_code=409, detail={
-                    "code": "NEXUS_EXECUTION_NOT_ACTIVE",
-                    "message": "Only active approved execution runs can be scheduled.",
+                    "code": "NEXUS_EXECUTION_NOT_QUEUED",
+                    "message": "Only approved execution runs that have not been claimed by a worker can enter a dependency-gated group.",
                 })
             job_payload["requested_by_issuer"] = principal.issuer
             job_payload["requested_by_subject"] = principal.subject
@@ -145,6 +145,10 @@ async def create_parallel_job_group(
         created = await store.create_group(
             organization_id=organization_id, project_id=project_id,
             group_id=group_id, jobs=jobs, max_attempts=payload.max_attempts,
+            execution_runs=run_store._runs,
+            execution_run_events=run_store._events,
+            requester_issuer=principal.issuer,
+            requester_subject=principal.subject,
         )
     except (ValueError, DuplicateKeyError, ParallelJobConflict) as exc:
         await _audit(audit, principal, organization_id, project_id,
