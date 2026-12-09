@@ -12,11 +12,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from types import SimpleNamespace, TracebackType
 from typing import Any
-
-from typing_extensions import Self
 from urllib.parse import urlsplit
 
 from openai import OpenAI
+from typing_extensions import Self
 
 from odei_api.config import get_settings
 
