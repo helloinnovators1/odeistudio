@@ -4,8 +4,8 @@ import pytest
 
 from odei_api.services.workspace_symbols import (
     MAX_SOURCE_BYTES,
-    extract_python_symbols,
     WorkspaceSymbolError,
+    extract_python_symbols,
 )
 
 
