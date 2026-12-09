@@ -547,6 +547,31 @@ def create_companion_app(
             raise HTTPException(status_code=404, detail="Workspace transaction receipt was not found")
         return {"workspace_id": workspace_id, **receipt}
 
+    @app.get("/v1/workspaces/{workspace_id}/rollback-metrics")
+    async def get_workspace_rollback_metrics(
+        workspace_id: str,
+        request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        """Return factual rollback telemetry from the durable journal; never synthetic samples."""
+        require_bearer(request)
+        require_selected_workspace(workspace_id)
+        try:
+            metrics = await run_in_threadpool(
+                registry.rollback_metrics, workspace_id, limit=limit
+            )
+        except WorkspaceNotFound as exc:
+            raise HTTPException(status_code=404, detail="The selected workspace is unavailable") from exc
+        except (ValueError, WorkspaceJournalError) as exc:
+            raise HTTPException(status_code=503, detail="Rollback telemetry is unavailable") from exc
+        if metrics is None:
+            return {
+                "workspace_id": workspace_id,
+                "available": False,
+                "reason": "The companion was started without a durable transaction journal.",
+            }
+        return {"workspace_id": workspace_id, "available": True, **metrics}
+
     @app.get("/v1/workspaces/{workspace_id}/files")
     async def list_workspace_files(workspace_id: str, request: Request):
         require_bearer(request)
