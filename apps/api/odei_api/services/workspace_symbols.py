@@ -10,7 +10,10 @@ from typing import Any
 
 MAX_SOURCE_BYTES = 128 * 1024
 MAX_SYMBOLS = 1_000
-MAX_NESTING_DEPTH = 32
+# CPython's tokenizer has a finite indentation-stack limit. Keep our advertised
+# scope bound below that parser limit so valid deeply nested input is testable
+# consistently on supported Python versions and platforms.
+MAX_NESTING_DEPTH = 22
 INDEX_VERSION = "python-ast-v1"
 
 
@@ -77,7 +80,7 @@ class _SymbolVisitor(ast.NodeVisitor):
                 "kind": "import",
                 "name": alias.asname or alias.name,
                 "module": alias.name,
-                "parent": self.scopes[-1].name if self.scopes else None,
+                "parent": self.scopes[-1] if self.scopes else None,
                 "line": node.lineno,
                 "end_line": node.end_lineno,
             }):
@@ -90,7 +93,7 @@ class _SymbolVisitor(ast.NodeVisitor):
                 "kind": "import_from",
                 "name": alias.asname or alias.name,
                 "module": module,
-                "parent": self.scopes[-1].name if self.scopes else None,
+                "parent": self.scopes[-1] if self.scopes else None,
                 "line": node.lineno,
                 "end_line": node.end_lineno,
             }):
