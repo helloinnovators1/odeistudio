@@ -115,3 +115,21 @@ A simple request may use only a single ReAct loop. A multi-file coding task may 
 - No fabricated success metrics or evaluator scores.
 - No automatic production deployment, payment, destructive deletion, email/message sending, or protected-branch merge without explicit approval.
 - No duplicate orchestration API or parallel desktop runtime.
+
+
+## Source-audit finding: wrapper DAGs do not yet gate execution dispatch
+
+A source-level review of the current `main` branch identified an important boundary that must be resolved before NEXUS claims dependency-correct plan-and-execute or orchestrator-worker behavior.
+
+- `services/parallel_jobs_api.py` accepts references to execution runs that are already queued, leased, running, or collecting, then creates a dependency-aware parallel-job group.
+- `services/parallel_jobs.py` enforces dependencies for the parallel-job wrapper records.
+- `services/nexus_parallel_execution.py` waits for the referenced execution run to finish and checkpoints observed run state.
+- `services/execution_runs.py::claim_next` independently leases queued execution runs and does not consult the parallel-job dependency graph.
+
+Consequently, the wrapper jobs may respect a dependency edge while the isolated execution worker independently claims a downstream execution run before its predecessor completes. The current dependency graph therefore does not prove that the underlying execution side effects are ordered.
+
+**Status correction:** Durable parallel-job leases, checkpoints, retries and wrapper dependency scheduling are implemented foundations. Dependency-aware execution-run dispatch is not yet established. Do not describe the current combination as a fully correct workflow DAG.
+
+Tracked as [Issue #195](https://github.com/helloinnovators1/odeistudio/issues/195). The required correction is an atomic, tenant/project/requester-bound execution dispatch gate that is persisted with the workflow group; prevents premature worker claims; propagates predecessor failure/cancellation; survives restart and lease expiry; and is covered by replica-set concurrency/fault-injection tests.
+
+Until that correction and its acceptance tests pass, use the existing parallel-job dependency feature only for workflows whose underlying run ordering is independently guaranteed. Do not rely on wrapper dependencies alone for safety-critical sequencing.
