@@ -7,6 +7,7 @@ invent a room endpoint or protocol that the current companion does not expose.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 import time
@@ -15,7 +16,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 from locust import User, between, task
 from locust.exception import StopUser
-from websocket import WebSocketConnectionClosedException, create_connection
+from websocket import WebSocketException, create_connection
+
+logger = logging.getLogger(__name__)
 
 
 def _required(name: str) -> str:
@@ -31,7 +34,7 @@ def _load_frame(name: str) -> dict:
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"{name} must contain one valid JSON object") from exc
     if not isinstance(value, dict):
-        raise RuntimeError(f"{name} must contain one JSON object")
+        raise TypeError(f"{name} must contain one JSON object")
     return value
 
 
@@ -85,7 +88,7 @@ class CollaborativeWorkspaceWorker(User):
                 response_length=0,
                 exception=None,
             )
-        except Exception as exc:
+        except (OSError, WebSocketException, ValueError) as exc:
             self.environment.events.request.fire(
                 request_type="WS_CONNECT",
                 name="/collaboration/[room]",
@@ -100,8 +103,8 @@ class CollaborativeWorkspaceWorker(User):
         if self.ws is not None:
             try:
                 self.ws.close()
-            except Exception:
-                pass
+            except (OSError, WebSocketException) as exc:
+                logger.debug("WebSocket close during load-user shutdown: %s", type(exc).__name__)
             self.ws = None
 
     def _send_frame(self, label: str, template: dict):
@@ -132,7 +135,7 @@ class CollaborativeWorkspaceWorker(User):
                 response_length=len(raw.encode("utf-8")),
                 exception=None,
             )
-        except (WebSocketConnectionClosedException, OSError) as exc:
+        except (WebSocketException, OSError) as exc:
             self.environment.events.request.fire(
                 request_type="WS_SEND",
                 name=f"/collaboration/{label}",
