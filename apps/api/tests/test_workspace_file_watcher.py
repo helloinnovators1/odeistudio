@@ -4,6 +4,7 @@ import asyncio
 import os
 
 import pytest
+
 from odei_api.services.workspace_file_watcher import (
     SecureWorkspaceWatcherHandler,
     WorkspaceEventHub,
