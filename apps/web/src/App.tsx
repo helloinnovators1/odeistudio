@@ -10,6 +10,7 @@ import {
   disconnectFromCompanion,
   listWorkspaces,
   listWorkspaceFiles,
+  openWorkspaceEventStream,
   pairWithCompanion,
   previewWorkspacePatch,
   readWorkspaceFile,
@@ -540,6 +541,60 @@ export default function App() {
   useEffect(() => {
     if (isIDEWindow && window.odeiDesktop) void selectNativeWorkspace();
   }, []);
+
+  useEffect(() => {
+    if (!token || !workspace || workspace === "native-desktop") return;
+    let disposed = false;
+    let stream: EventSource | null = null;
+    let refreshInFlight = false;
+    let refreshQueued = false;
+
+    const refreshTree = async () => {
+      if (refreshInFlight) {
+        refreshQueued = true;
+        return;
+      }
+      refreshInFlight = true;
+      try {
+        const nextFiles = await listWorkspaceFiles(token, workspace);
+        if (!disposed) setFiles(nextFiles);
+      } catch (cause) {
+        if (!disposed) setError(cause instanceof Error ? cause.message : "Workspace tree refresh failed.");
+      } finally {
+        refreshInFlight = false;
+        if (refreshQueued && !disposed) {
+          refreshQueued = false;
+          void refreshTree();
+        }
+      }
+    };
+
+    void openWorkspaceEventStream(token, workspace).then((source) => {
+      if (disposed) {
+        source.close();
+        return;
+      }
+      stream = source;
+      source.onmessage = (messageEvent) => {
+        try {
+          const event = JSON.parse(messageEvent.data) as { label?: unknown };
+          if (event?.label === "FILE_TREE_REFRESH") void refreshTree();
+        } catch {
+          // Ignore malformed frames; the server emits only bounded JSON metadata.
+        }
+      };
+      source.onerror = () => {
+        if (!disposed) setMessage("Workspace event stream reconnecting; Explorer remains available.");
+      };
+    }).catch((cause) => {
+      if (!disposed) setError(cause instanceof Error ? cause.message : "Workspace event stream could not be opened.");
+    });
+
+    return () => {
+      disposed = true;
+      stream?.close();
+    };
+  }, [token, workspace]);
 
 
   async function updateNativeGitPath(path: string, action: "stage" | "unstage") {
