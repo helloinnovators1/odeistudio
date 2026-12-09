@@ -8,9 +8,12 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
-from types import SimpleNamespace
-from typing import Any, Iterator
+from types import SimpleNamespace, TracebackType
+from typing import Any
+
+from typing_extensions import Self
 from urllib.parse import urlsplit
 
 from openai import OpenAI
@@ -194,11 +197,16 @@ class _AnthropicStream:
         self._manager = client.messages.stream(**kwargs)
         self._stream: Any = None
 
-    def __enter__(self) -> "_AnthropicStream":
+    def __enter__(self) -> Self:
         self._stream = self._manager.__enter__()
         return self
 
-    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> Any:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool | None:
         return self._manager.__exit__(exc_type, exc, traceback)
 
     def __iter__(self) -> Iterator[Any]:
