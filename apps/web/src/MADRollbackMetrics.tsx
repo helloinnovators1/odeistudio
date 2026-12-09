@@ -64,7 +64,7 @@ export default function MADRollbackMetrics({ token, workspaceId }: Props) {
           <article><span>Unresolved conflicts</span><strong>{metrics.conflicted_transactions ?? 0}</strong><small>Journal state: conflict</small></article>
         </div>
         <div className="mad-rollback-breakdown">
-          <div><h3>Recovery profile</h3>
+          <div><h3>Recovery profile</h3><p className="settings-note">The current journal does not persist agent identity, so this view reports transaction outcomes and does not attribute failures to individual agents.</p>
             {failureProfiles.length ? <ul>{failureProfiles.map(([label, count]) => <li key={label}><span>{label}</span><strong>{count}</strong></li>)}</ul> : <p>No rollback or recovery events recorded.</p>}
             <p className="settings-note">Transactions: {metrics.transactions ?? 0} · Committed: {metrics.committed_transactions ?? 0} · Pending: {metrics.pending_transactions ?? 0}</p>
           </div>
