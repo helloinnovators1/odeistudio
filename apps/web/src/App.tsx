@@ -4,6 +4,7 @@ import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
+import MADRollbackMetrics from "./MADRollbackMetrics";
 import {
   connectToCompanion,
   disconnectFromCompanion,
@@ -902,6 +903,7 @@ export default function App() {
       {macConsoleOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMacConsoleOpen(false); }}>
         <section className="settings-dialog mac-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mac-console-title">
           <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
+          {token && workspace && <MADRollbackMetrics token={token} workspaceId={workspace} />}
           <p className="settings-note">Platform administration · Access is verified by the MAC API for every operation. Only synthetic demo fixtures are managed here.</p>
           {token ? <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} /> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
