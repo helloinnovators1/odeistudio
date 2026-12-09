@@ -440,6 +440,14 @@ class MongoExecutionRunStore:
                             "from_status": "executing", "to_status": "repairing",
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
+                await self._propagate_dispatch_gate(
+                    completed_run=updated,
+                    succeeded=False,
+                    actor_id=actor_id,
+                    session=session,
+                    task_collection=tasks,
+                    task_events=task_events,
+                )
                 await self._audit_in_transaction({
                     "organization_id": run.organization_id,
                     "actor_issuer": "https://odei-studio.internal",
@@ -877,6 +885,15 @@ class MongoExecutionRunStore:
                         "version": task_updated["version"], "occurred_at": now,
                     }, session=session)
                     await self._audit_in_transaction(task_audit_event, session)
+            if target is ExecutionRunStatus.CANCELLED:
+                await self._propagate_dispatch_gate(
+                    completed_run=updated,
+                    succeeded=False,
+                    actor_id=actor_id,
+                    session=session,
+                    task_collection=tasks,
+                    task_events=task_events,
+                )
             await self._audit_in_transaction(audit_event, session)
         return self._from_document(updated)
 
