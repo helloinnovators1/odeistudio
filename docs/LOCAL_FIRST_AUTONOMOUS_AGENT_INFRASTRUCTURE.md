@@ -14,6 +14,61 @@ This document defines the implementation workstream for seven capabilities propo
 
 This is a target architecture and acceptance plan. It does not claim these integrations are already implemented or production-ready. Work must extend the existing NEXUS API, provider catalog, task/event stores, repository index, audit service, governed patch pipeline and Electron + FastAPI companion. Do not create a second orchestration service or desktop runtime.
 
+
+## The seven agent patterns are first-class runtime requirements
+
+The following patterns are mandatory workflow capabilities, not optional prompt-writing advice. A single NEXUS task may compose several patterns. The task/run state machine remains authoritative for persistence, cancellation, authorization and recovery.
+
+| Pattern | NEXUS runtime contract | Reference repository | Adoption decision |
+|---|---|---|---|
+| Prompt chaining | Typed, versioned steps with validated input/output schemas, persisted step results, retries and branch conditions | Mastra workflows | Implement as a typed NEXUS workflow definition. Evaluate Mastra's workflow semantics and TypeScript ergonomics; do not add a second TypeScript workflow server to the Python API. |
+| Orchestrator-workers | Supervisor creates a task DAG, selects specialist profiles dynamically, dispatches bounded parallel workers and reconciles evidence | OpenAI Agents SDK | Use agent/handoff and specialist-profile concepts behind NEXUS dispatch. Evaluate the SDK as an adapter; NEXUS owns tenant identity, durable task state, quotas, approvals and audit. |
+| Evaluator-optimizer | Independent evaluator runs deterministic validators plus a separately configured evaluator; bounded repair loop with explicit stop reasons | DSPy | Evaluate DSPy for offline prompt/program optimization against versioned datasets and metrics. Runtime acceptance must still rely on tests and policy gates, not only an LLM score. |
+| ReAct | Explicit observe -> decide -> authorized tool call -> observe loop with budgets, provenance, cancellation and policy checks per action | OpenHands | Use OpenHands as a sandboxed coding-worker candidate, not as the system-level orchestrator or an unrestricted host agent. |
+| Plan-and-execute | Persist a versioned plan, dependencies, acceptance criteria and checkpoints before execution; resume after interruption | Deep Agents | Evaluate planning, context-management and subagent patterns. Reuse NEXUS's task graph and selected workspace tools rather than granting a second filesystem authority. |
+| Reflection | Capture failure evidence, generate a structured critique, create a bounded repair hypothesis and verify it against the original acceptance criteria | Reflexion | Treat the repository as research/reference material, not a production dependency. Persist reflection artifacts as task evidence; never accept self-critique as proof of correctness. |
+| Human-in-the-loop | Suspend a run at a durable approval node; bind approval to exact action, arguments, target, expiry and policy revision; resume or reject idempotently | LangGraph | Adopt durable interrupt/resume semantics as a design reference. Existing NEXUS approval service and transaction journal remain authoritative; evaluate LangGraph only if it can integrate without a competing checkpoint store. |
+
+### Pattern composition
+
+The default coding workflow should be:
+
+1. Plan-and-execute creates and persists the task plan and acceptance criteria.
+2. Prompt chaining runs deterministic discovery, context preparation and implementation stages.
+3. Orchestrator-workers delegates independent analysis, implementation and test tasks where dependencies permit.
+4. Each worker uses a bounded ReAct loop for authorized tools.
+5. Reflection captures failure evidence and proposes a correction after a failed attempt.
+6. Evaluator-optimizer runs tests, static analysis, security checks and independent review; bounded repair repeats only when allowed.
+7. Human-in-the-loop suspends before privileged, destructive, external or production-impacting actions.
+8. NEXUS records final evidence and only marks the run complete when the required gates pass.
+
+Routing and parallelization are cross-cutting capabilities: route each step to an eligible model/specialist under privacy, capability and budget policy; parallelize only independent DAG nodes and reconcile conflicts before mutation.
+
+### Framework selection: avoid a seven-framework runtime
+
+These repositories overlap. Installing all of them as live orchestration frameworks would create multiple task stores, tool registries, approval semantics, execution loops and failure modes. ODEI will instead use a single NEXUS control plane and evaluate each project for a narrow adapter or reference role.
+
+- **Mastra:** reference for typed sequential workflows and step schemas; TypeScript runtime is not the default backend because NEXUS orchestration is already in the Python API.
+- **OpenAI Agents SDK:** candidate for agent definitions, handoffs, guardrails and tracing behind NEXUS's policy boundary; do not delegate ODEI authorization or durable task ownership to SDK-local sessions.
+- **DSPy:** candidate for offline, dataset-driven prompt/program optimization; optimizer runs must be versioned, reproducible and separately approved before promoted configurations become active.
+- **OpenHands:** candidate for isolated coding-worker execution using the existing sandbox and governed patch-review path; no direct host shell or autonomous merge/deploy.
+- **Deep Agents:** reference/evaluation candidate for long-horizon planning, context offload and subagent ergonomics; avoid overlapping its filesystem authority with the selected-workspace companion.
+- **Reflexion:** research reference for evidence-grounded reflection; do not add the research repository as a production dependency without maintenance, security and compatibility review.
+- **LangGraph:** candidate for graph/interrupt semantics only if it can use NEXUS persistence and approval services without introducing a second source of truth. Otherwise implement the required graph semantics in the existing NEXUS state machine.
+
+### Required pattern-level acceptance tests
+
+- Prompt chaining: schema mismatch, step timeout, retry, branch, replay and partial-resume tests.
+- Orchestrator-workers: dynamic worker count, parallel dependency scheduling, quota exhaustion, worker crash, cancellation, conflicting results and idempotent redispatch.
+- Evaluator-optimizer: deterministic test failure cannot be overridden by model score; evaluator disagreement, repair-loop limit and unsupported claim tests.
+- ReAct: tool permission rechecked on every call; malformed tool result, tool timeout, prompt injection, budget exhaustion and cancellation tests.
+- Plan-and-execute: plan persisted before dispatch; checkpoint resume, changed workspace base hash, dependency failure and plan revision tests.
+- Reflection: critique must cite concrete failure evidence; no recursive unbounded retry; reflection cannot authorize an action or mark work successful.
+- Human-in-the-loop: approval is bound to exact action and arguments; expired/replayed/wrong-user approval is rejected; resume is durable and exactly-once at the action boundary.
+- Cross-pattern: task-level trace links plan, steps, workers, model routes, tools, evaluator results, approvals and final artifacts without storing secrets or raw private content unnecessarily.
+
+The star counts and social-post popularity are not acceptance criteria. Selection is based on current maintenance, license, compatibility, security posture, integration cost, isolation guarantees and measured task quality.
+
 ## Architectural decisions
 
 ### Existing systems remain authoritative
