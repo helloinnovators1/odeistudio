@@ -82,7 +82,7 @@ class WorkspaceEventTicketManager:
         digest = hashlib.sha256(ticket.encode("utf-8")).hexdigest()
         with self._lock:
             item = self._tickets.pop(digest, None)
-        if item is None or item[0] <= time.monotonic() or item[1] != workspace_id:
+        if item is None or self._clock() >= item[0] or item[1] != workspace_id:
             return None
         return item[2]
 
