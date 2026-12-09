@@ -1,6 +1,7 @@
 """Replica-set integration tests for NEXUS parallel job orchestration."""
 from __future__ import annotations
 
+import asyncio
 import os
 from uuid import uuid4
 
@@ -244,9 +245,14 @@ async def test_execution_dispatch_gate_blocks_dependents_until_predecessor_compl
             requester_issuer=issuer, requester_subject=subject,
         )
 
-        first = await runs.claim_next(worker_id="worker-one")
+        first_claim, competing_claim = await asyncio.gather(
+            runs.claim_next(worker_id="worker-one"),
+            runs.claim_next(worker_id="worker-two"),
+        )
+        first = first_claim or competing_claim
         assert first is not None and first.id == run_ids[0]
-        assert await runs.claim_next(worker_id="worker-two") is None
+        assert (first_claim is None) != (competing_claim is None)
+        assert await runs.claim_next(worker_id="worker-three") is None
         await runs.mark_running(
             organization_id=organization_id, run_id=run_ids[0],
             worker_id="worker-one", lease_token=first.lease_token,
@@ -443,6 +449,83 @@ async def test_cancelling_a_queued_predecessor_cancels_its_blocked_descendants()
         assert root_task is not None and root_task["status"] == "cancelled"
         assert child_task is not None and child_task["status"] == "repairing"
         assert await runs.claim_next(worker_id="worker-after-cancel") is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_dispatch_gate_and_group_creation_roll_back_together_on_event_failure():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_atomicity_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    organization_id, project_id = "org-gate-atomic", "project-gate-atomic"
+    issuer, subject = "https://identity.example.test/", "owner"
+    run_id, task_id = uuid4().hex, uuid4().hex
+
+    class FailingRunEvents:
+        def __init__(self, collection):
+            self.collection = collection
+
+        async def insert_one(self, *_args, **_kwargs):
+            raise RuntimeError("injected dispatch-gate event write failure")
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        await runs.create(
+            ExecutionRun(
+                id=run_id, organization_id=organization_id, project_id=project_id,
+                task_id=task_id, requester_issuer=issuer, requester_subject=subject,
+                profile_id="python-tests", snapshot_sha256="9" * 64, arguments=(),
+            ),
+            audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
+        )
+        with pytest.raises(RuntimeError, match="injected dispatch-gate"):
+            await jobs.create_group(
+                organization_id=organization_id, project_id=project_id,
+                group_id="must-rollback",
+                jobs=[{"job_id": "atomic-step", "payload": {
+                    "execution_run_id": run_id,
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }}],
+                execution_runs=database["execution_runs"],
+                execution_run_events=FailingRunEvents(database["execution_run_events"]),
+                requester_issuer=issuer, requester_subject=subject,
+            )
+        stored_run = await database["execution_runs"].find_one({
+            "_id": run_id, "organization_id": organization_id,
+        })
+        group_count = await database["nexus_parallel_job_groups"].count_documents({
+            "organization_id": organization_id, "project_id": project_id,
+            "group_id": "must-rollback",
+        })
+        job_count = await database["nexus_parallel_jobs"].count_documents({
+            "organization_id": organization_id, "group_id": "must-rollback",
+        })
+        assert stored_run is not None
+        assert "dispatch_gate" not in stored_run
+        assert stored_run["version"] == 0
+        assert group_count == 0
+        assert job_count == 0
     finally:
         await client.drop_database(database_name)
         await client.close()
