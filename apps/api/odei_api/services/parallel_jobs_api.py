@@ -155,7 +155,7 @@ async def create_parallel_job_group(
         await _audit(audit, principal, organization_id, project_id,
                      "nexus.parallel_jobs.create", "denied",
                      {"group_id": group_id, "error_type": type(exc).__name__})
-        raise HTTPException(status_code=409 if isinstance(exc, DuplicateKeyError) else 422,
+        raise HTTPException(status_code=409 if isinstance(exc, (DuplicateKeyError, ParallelJobConflict)) else 422,
                             detail={"code": "PARALLEL_JOB_GROUP_INVALID",
                                     "message": "The job group could not be created safely."}) from exc
     except PyMongoError as exc:
