@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from odei_api.services.workspace_symbols import (
+    MAX_NESTING_DEPTH,
     MAX_SOURCE_BYTES,
     WorkspaceSymbolError,
     extract_python_symbols,
@@ -54,4 +55,16 @@ def test_symbol_output_is_bounded_and_reports_truncation():
     source = "\n".join(f"def function_{index}(): pass" for index in range(1_050))
     result = extract_python_symbols(source)
     assert result["symbol_count"] == 1_000
+    assert result["truncated"] is True
+
+
+
+def test_nested_scope_depth_is_bounded():
+    source = "".join(
+        ("    " * depth) + f"class Level{depth}:\\n"
+        for depth in range(MAX_NESTING_DEPTH + 3)
+    )
+    source += ("    " * (MAX_NESTING_DEPTH + 2)) + "pass\\n"
+    result = extract_python_symbols(source)
+    assert result["symbol_count"] == MAX_NESTING_DEPTH
     assert result["truncated"] is True
