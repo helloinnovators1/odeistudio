@@ -15,6 +15,7 @@ import secrets
 import sqlite3
 import stat
 import time
+from datetime import datetime, timezone
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
@@ -342,6 +343,89 @@ class DurableWorkspaceJournal:
             return None
         receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
         return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
+
+    def rollback_metrics(self, root_key: str, *, limit: int = 100) -> dict[str, Any]:
+        """Return bounded, factual rollback telemetry for one selected workspace."""
+        if not isinstance(root_key, str) or not re.fullmatch(r"[a-f0-9]{64}", root_key):
+            raise ValueError("Workspace root key is invalid")
+        if not 1 <= limit <= 500:
+            raise ValueError("Rollback metrics limit is invalid")
+        try:
+            with closing(self._connect()) as connection:
+                rows = connection.execute(
+                    "SELECT transaction_id, state, created_at, updated_at, receipt_json "
+                    "FROM patch_transactions WHERE root_key=? "
+                    "ORDER BY updated_at DESC LIMIT ?",
+                    (root_key, limit),
+                ).fetchall()
+                totals = connection.execute(
+                    "SELECT state, COUNT(*) AS count FROM patch_transactions "
+                    "WHERE root_key=? GROUP BY state",
+                    (root_key,),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            raise WorkspaceJournalError("Could not read rollback telemetry") from exc
+
+        counts = {row["state"]: int(row["count"]) for row in totals}
+        events: list[dict[str, Any]] = []
+        recovery_durations: list[float] = []
+        reverted_files = 0
+        for row in rows:
+            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else {}
+            if not isinstance(receipt, dict):
+                receipt = {}
+            restored = receipt.get("rolled_back_paths", receipt.get("restored_paths", []))
+            failed = receipt.get("rollback_failures", receipt.get("recovery_conflicts", []))
+            if not isinstance(restored, list):
+                restored = []
+            if not isinstance(failed, list):
+                failed = []
+            restored = [path for path in restored if isinstance(path, str) and len(path) <= 1024]
+            failed = [path for path in failed if isinstance(path, str) and len(path) <= 1024]
+            is_recovery_event = row["state"] in {"recovered", "conflict"} and bool(restored or failed)
+            if not is_recovery_event:
+                continue
+            reverted_files += len(restored)
+            elapsed = max(0.0, float(row["updated_at"]) - float(row["created_at"]))
+            if row["state"] == "recovered" and restored:
+                recovery_durations.append(elapsed)
+            impact = "CRITICAL" if row["state"] == "conflict" or failed else (
+                "MEDIUM" if restored else "LOW"
+            )
+            events.append({
+                "id": row["transaction_id"],
+                "timestamp": datetime.fromtimestamp(
+                    float(row["updated_at"]), timezone.utc
+                ).isoformat().replace("+00:00", "Z"),
+                "files": restored[:20],
+                "failed_files": failed[:20],
+                "state": row["state"],
+                "trigger_reason": (
+                    "Automatic recovery encountered a file conflict"
+                    if row["state"] == "conflict" else
+                    "Patch batch compensation restored prior file contents"
+                ),
+                "impact_score": impact,
+                "duration_seconds": round(elapsed, 4),
+            })
+
+        return {
+            "source": "durable_workspace_transaction_journal",
+            "complete": len(rows) < limit,
+            "sample_limit": limit,
+            "transactions": sum(counts.values()),
+            "committed_transactions": counts.get("committed", 0),
+            "recovered_transactions": counts.get("recovered", 0),
+            "conflicted_transactions": counts.get("conflict", 0),
+            "pending_transactions": counts.get("pending", 0),
+            "rollback_events": len(events),
+            "reverted_file_count": reverted_files,
+            "mean_recovery_seconds": (
+                round(sum(recovery_durations) / len(recovery_durations), 4)
+                if recovery_durations else None
+            ),
+            "events": events,
+        }
 
     def close(self) -> None:
         """Connections are short-lived; provided for lifecycle symmetry."""
