@@ -546,6 +546,7 @@ export default function App() {
     if (!token || !workspace || workspace === "native-desktop") return;
     let disposed = false;
     let stream: EventSource | null = null;
+    let reconnectTimer: number | undefined;
     let refreshInFlight = false;
     let refreshQueued = false;
 
@@ -569,29 +570,40 @@ export default function App() {
       }
     };
 
-    void openWorkspaceEventStream(token, workspace).then((source) => {
-      if (disposed) {
-        source.close();
-        return;
-      }
-      stream = source;
-      source.onmessage = (messageEvent) => {
-        try {
-          const event = JSON.parse(messageEvent.data) as { label?: unknown };
-          if (event?.label === "FILE_TREE_REFRESH") void refreshTree();
-        } catch {
-          // Ignore malformed frames; the server emits only bounded JSON metadata.
+    const connectStream = async () => {
+      try {
+        const source = await openWorkspaceEventStream(token, workspace);
+        if (disposed) {
+          source.close();
+          return;
         }
-      };
-      source.onerror = () => {
-        if (!disposed) setMessage("Workspace event stream reconnecting; Explorer remains available.");
-      };
-    }).catch((cause) => {
-      if (!disposed) setError(cause instanceof Error ? cause.message : "Workspace event stream could not be opened.");
-    });
+        stream = source;
+        source.onmessage = (messageEvent) => {
+          try {
+            const event = JSON.parse(messageEvent.data) as { label?: unknown };
+            if (event?.label === "FILE_TREE_REFRESH") void refreshTree();
+          } catch {
+            // Ignore malformed frames; the server emits only bounded JSON metadata.
+          }
+        };
+        source.onerror = () => {
+          source.close();
+          if (disposed) return;
+          setMessage("Workspace event stream reconnecting; Explorer remains available.");
+          reconnectTimer = window.setTimeout(() => void connectStream(), 1500);
+        };
+      } catch (cause) {
+        if (!disposed) {
+          setError(cause instanceof Error ? cause.message : "Workspace event stream could not be opened.");
+          reconnectTimer = window.setTimeout(() => void connectStream(), 3000);
+        }
+      }
+    };
 
+    void connectStream();
     return () => {
       disposed = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
       stream?.close();
     };
   }, [token, workspace]);
