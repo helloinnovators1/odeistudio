@@ -232,8 +232,11 @@ The following implementation references were established in prior repository aud
   Bounded Python AST workspace symbol inspection and tests. A desktop packaging compatibility correction was added to recognize the upstream node-gyp 13.2 tar v8 iterator path; exact-head CI is pending.
 - PR #193 — https://github.com/helloinnovators1/odeistudio/pull/193  
   NEXUS orchestration patterns and source-audit contract. A critical execution-dispatch dependency-gating gap is documented; this PR is documentation, not runtime implementation.
+- PR #194 — https://github.com/helloinnovators1/odeistudio/pull/194  
+  Capability ledger reconciliation and status evidence. Draft documentation branch; not a merged source-of-truth update.
+- PR #196 — https://github.com/helloinnovators1/odeistudio/pull/196  
+  First implementation slice for dependency-correct NEXUS execution dispatch: transactional run-to-workflow gates, blocked-run claim exclusion, successful dependency release, failure/cancellation descendant propagation and replica-set integration tests. Draft and unmerged; exact-head CI and transaction fault-injection/concurrency acceptance remain outstanding.
 
-  Bounded Python AST workspace symbol inspection and tests. This is a focused symbol-inspection slice, not a complete language server or repository intelligence system.
 - PR #176 — https://github.com/helloinnovators1/odeistudio/pull/176  
   Inherited Monaco/DOMPurify dependency remediation tracked separately.
 - PR #187 — https://github.com/helloinnovators1/odeistudio/pull/187  
