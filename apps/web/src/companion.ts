@@ -332,3 +332,62 @@ export async function applyApprovedWorkspacePatch(
   }
   return result;
 }
+
+
+export interface WorkspaceRollbackEvent {
+  id: string;
+  timestamp: string;
+  files: string[];
+  failed_files: string[];
+  state: "recovered" | "conflict";
+  trigger_reason: string;
+  impact_score: "LOW" | "MEDIUM" | "CRITICAL";
+  duration_seconds: number;
+}
+export interface WorkspaceRollbackMetrics {
+  workspace_id: string;
+  available: boolean;
+  source?: string;
+  complete?: boolean;
+  sample_limit?: number;
+  transactions?: number;
+  committed_transactions?: number;
+  recovered_transactions?: number;
+  conflicted_transactions?: number;
+  pending_transactions?: number;
+  rollback_events?: number;
+  reverted_file_count?: number;
+  mean_recovery_seconds?: number | null;
+  events?: WorkspaceRollbackEvent[];
+  reason?: string;
+}
+export async function getWorkspaceRollbackMetrics(
+  token: string,
+  workspaceId: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceRollbackMetrics> {
+  const result = await call<WorkspaceRollbackMetrics>(
+    "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/rollback-metrics?limit=100",
+    { token, signal },
+  );
+  if (!result || result.workspace_id !== workspaceId || typeof result.available !== "boolean") {
+    throw new Error("Companion returned an invalid rollback telemetry response.");
+  }
+  if (!result.available) return result;
+  if (
+    result.source !== "durable_workspace_transaction_journal" ||
+    !Number.isInteger(result.transactions) || (result.transactions ?? -1) < 0 ||
+    !Number.isInteger(result.rollback_events) || (result.rollback_events ?? -1) < 0 ||
+    !Number.isInteger(result.reverted_file_count) || (result.reverted_file_count ?? -1) < 0 ||
+    !Array.isArray(result.events) || result.events.length > 100 ||
+    !result.events.every((event) =>
+      event && typeof event.id === "string" &&
+      typeof event.timestamp === "string" &&
+      Array.isArray(event.files) && event.files.every((path) => typeof path === "string") &&
+      Array.isArray(event.failed_files) && event.failed_files.every((path) => typeof path === "string") &&
+      ["recovered", "conflict"].includes(event.state) &&
+      ["LOW", "MEDIUM", "CRITICAL"].includes(event.impact_score)
+    )
+  ) throw new Error("Companion returned malformed rollback telemetry.");
+  return result;
+}
