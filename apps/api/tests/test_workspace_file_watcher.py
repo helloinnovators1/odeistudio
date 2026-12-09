@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import asyncio
+import os
+
+import pytest
+from watchdog.events import FileCreatedEvent
+
+from odei_api.services.workspace_file_watcher import (
+    SecureWorkspaceWatcherHandler,
+    WorkspaceEventHub,
+)
+
+
+def test_watcher_only_emits_relative_paths_and_ignores_internal_directories(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    loop = asyncio.new_event_loop()
+    hub = WorkspaceEventHub()
+    queue = hub.subscribe("workspace-id")
+    handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
+    try:
+        handler._dispatch("CREATED", str(root / "src" / "main.py"))
+        event = loop.run_until_complete(queue.get())
+        assert event == {
+            "label": "FILE_TREE_REFRESH",
+            "event_type": "CREATED",
+            "target": "src/main.py",
+        }
+        handler._dispatch("MODIFIED", str(root / ".git" / "index"))
+        handler._dispatch("MODIFIED", str(root / ".odei_snapshots" / "backup"))
+        assert queue.empty()
+    finally:
+        hub.unsubscribe("workspace-id", queue)
+        loop.close()
+
+
+def test_watcher_rejects_paths_outside_selected_root(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("not part of workspace", encoding="utf-8")
+    loop = asyncio.new_event_loop()
+    hub = WorkspaceEventHub()
+    queue = hub.subscribe("workspace-id")
+    handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
+    try:
+        handler._dispatch("MODIFIED", str(outside))
+        assert queue.empty()
+    finally:
+        hub.unsubscribe("workspace-id", queue)
+        loop.close()
+
+
+def test_watcher_rejects_symlinked_file(tmp_path):
+    if not hasattr(os, "symlink"):
+        pytest.skip("Symlinks are unavailable")
+    root = tmp_path / "workspace"
+    root.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+    link = root / "external-link"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("Symlink creation is not permitted")
+    loop = asyncio.new_event_loop()
+    hub = WorkspaceEventHub()
+    queue = hub.subscribe("workspace-id")
+    handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
+    try:
+        handler._dispatch("MODIFIED", str(link))
+        assert queue.empty()
+    finally:
+        hub.unsubscribe("workspace-id", queue)
+        loop.close()
+
+
+def test_event_hub_bounds_slow_subscribers_and_requests_full_resync():
+    loop = asyncio.new_event_loop()
+    hub = WorkspaceEventHub()
+    queue = hub.subscribe("workspace-id")
+    try:
+        for index in range(200):
+            hub.publish("workspace-id", {
+                "label": "FILE_TREE_REFRESH",
+                "event_type": "MODIFIED",
+                "target": f"src/file-{index}.py",
+            })
+        items = []
+        while not queue.empty():
+            items.append(queue.get_nowait())
+        assert len(items) == 1
+        assert items[0]["event_type"] == "RESYNC_REQUIRED"
+        assert items[0]["target"] == ""
+    finally:
+        hub.unsubscribe("workspace-id", queue)
+        loop.close()
