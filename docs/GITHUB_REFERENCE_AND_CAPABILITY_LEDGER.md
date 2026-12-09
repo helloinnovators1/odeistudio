@@ -222,11 +222,17 @@ This is the combined capability set that should guide ODEI Studio / NEXUS implem
 
 The following implementation references were established in prior repository audits. They are not all user-pasted links; they are included so future work can distinguish extracted target capabilities from existing implementation.
 
+- PR #185 — https://github.com/helloinnovators1/odeistudio/pull/185  
+  Durable GridFS snapshot upload-intent recovery, lease renewal, checksum verification and tombstone cleanup. Its latest integration-test correction must retain all cancellation, repair, retry-exhaustion, retention and heartbeat scenarios; exact-head CI remains required.
 - PR #189 — https://github.com/helloinnovators1/odeistudio/pull/189  
   Architecture reconciliation and the seven-pattern runtime mapping were documented on branch `docs/desktop-agent-architecture-reconciliation`. This is documentation/architecture work, not proof that the orchestration runtime exists.
 - PR #191 — https://github.com/helloinnovators1/odeistudio/pull/191  
   MAD rollback telemetry, workspace watcher, SSE ticket handling and a gated load harness. The collaboration WebSocket protocol was not yet implemented; do not claim 200-user acceptance.
 - PR #192 — https://github.com/helloinnovators1/odeistudio/pull/192  
+  Bounded Python AST workspace symbol inspection and tests. A desktop packaging compatibility correction was added to recognize the upstream node-gyp 13.2 tar v8 iterator path; exact-head CI is pending.
+- PR #193 — https://github.com/helloinnovators1/odeistudio/pull/193  
+  NEXUS orchestration patterns and source-audit contract. A critical execution-dispatch dependency-gating gap is documented; this PR is documentation, not runtime implementation.
+
   Bounded Python AST workspace symbol inspection and tests. This is a focused symbol-inspection slice, not a complete language server or repository intelligence system.
 - PR #176 — https://github.com/helloinnovators1/odeistudio/pull/176  
   Inherited Monaco/DOMPurify dependency remediation tracked separately.
@@ -247,6 +253,7 @@ The following implementation references were established in prior repository aud
 - Branch protection enforcement (#63).
 - Real API/ODID/worker/production configuration (#84).
 - NEXUS orchestration state machine, specialist agents, multi-agent coordination, durable checkpoints and production retrieval evaluation.
+- Dependency-correct plan-and-execute dispatch: [Issue #195](https://github.com/helloinnovators1/odeistudio/issues/195) records that parallel-job wrapper dependencies do not yet prevent the independent execution worker from claiming downstream queued runs.
 - Hardened sandbox deployment and hostile-code acceptance.
 - Playwright/browser automation and OS accessibility automation.
 - Production subscription/metering/budget controls.
