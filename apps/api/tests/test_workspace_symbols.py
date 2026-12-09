@@ -37,7 +37,7 @@ class Worker:
 
 
 def test_syntax_errors_return_location_without_echoing_source():
-    source = 'SECRET_VALUE = "not-for-response"\ndef broken(:\n'
+    source = 'SECRET_VALUE = "not-for-response"\\ndef broken(:\\n'
     result = extract_python_symbols(source)
     assert result["symbols"] == []
     assert result["parse_error"]["line"] == 2
@@ -48,23 +48,23 @@ def test_rejects_oversized_and_nul_source():
     with pytest.raises(WorkspaceSymbolError, match="128 KB"):
         extract_python_symbols("x" * (MAX_SOURCE_BYTES + 1))
     with pytest.raises(WorkspaceSymbolError, match="non-NUL"):
-        extract_python_symbols("x\x00y")
+        extract_python_symbols("x\\x00y")
 
 
 def test_symbol_output_is_bounded_and_reports_truncation():
-    source = "\n".join(f"def function_{index}(): pass" for index in range(1_050))
+    source = "\\n".join(f"def function_{index}(): pass" for index in range(1_050))
     result = extract_python_symbols(source)
     assert result["symbol_count"] == 1_000
     assert result["truncated"] is True
 
 
-def test_nested_scope_depth_is_bounded():
+def test_nested_scope_depth_is_bounded_within_python_parser_limits():
     source = "".join(
-        ("    " * depth) + f"class Level{depth}:\n"
-        for depth in range(MAX_NESTING_DEPTH + 3)
+        ("    " * depth) + f"class Level{depth}:\\n"
+        for depth in range(MAX_NESTING_DEPTH + 2)
     )
-    # The final class needs one additional indentation level for its body.
-    source += ("    " * (MAX_NESTING_DEPTH + 3)) + "pass\n"
+    # Keep the deepest suite inside CPython's indentation-stack limit.
+    source += ("    " * (MAX_NESTING_DEPTH + 2)) + "pass\\n"
     result = extract_python_symbols(source)
     assert result["parse_error"] is None
     assert result["symbol_count"] == MAX_NESTING_DEPTH
