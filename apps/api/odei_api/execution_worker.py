@@ -97,6 +97,21 @@ class ExecutionWorker:
         sandbox_task: asyncio.Task | None = None
         await self._publish_heartbeat(status="busy", active_run_id=run.id)
         try:
+            if run.cancel_requested:
+                # A reclaimed lease may belong to a run cancelled while its prior
+                # worker was unavailable. Finalize it before opening a workspace
+                # or starting any sandbox side effects.
+                await self.runs.finish(
+                    organization_id=run.organization_id, run_id=run.id,
+                    worker_id=self.worker_id, lease_token=lease_token,
+                    outcome=ExecutionRunStatus.CANCELLED,
+                    audit_event=self._audit(
+                        run, action="nexus.execution.cancelled",
+                        outcome="success", metadata={"phase": "pre_sandbox_reclaim"},
+                    ),
+                    tasks=self.tasks, task_events=self.task_events,
+                )
+                return True
             profile = self.registry.get(run.profile_id)
             if not run.snapshot_id:
                 raise RuntimeError("Execution run has no immutable snapshot reference")
