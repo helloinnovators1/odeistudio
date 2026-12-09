@@ -59,8 +59,9 @@ logger = logging.getLogger(__name__)
 class WorkspaceEventTicketManager:
     """One-time, short-lived SSE tickets bound to a workspace and paired session."""
 
-    def __init__(self, *, ttl_seconds: int = 30):
+    def __init__(self, *, ttl_seconds: int = 30, clock: Callable[[], float] = time.monotonic):
         self.ttl_seconds = ttl_seconds
+        self._clock = clock
         self._lock = threading.Lock()
         self._tickets: dict[str, tuple[float, str, str]] = {}
 
@@ -68,7 +69,7 @@ class WorkspaceEventTicketManager:
         ticket = secrets.token_urlsafe(32)
         digest = hashlib.sha256(ticket.encode("utf-8")).hexdigest()
         with self._lock:
-            now = time.monotonic()
+            now = self._clock()
             self._tickets = {key: value for key, value in self._tickets.items() if value[0] > now}
             if len(self._tickets) >= 512:
                 self._tickets.pop(next(iter(self._tickets)), None)
