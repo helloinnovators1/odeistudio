@@ -235,7 +235,7 @@ The following implementation references were established in prior repository aud
 - PR #194 — https://github.com/helloinnovators1/odeistudio/pull/194  
   Capability ledger reconciliation and status evidence. Draft documentation branch; not a merged source-of-truth update.
 - PR #196 — https://github.com/helloinnovators1/odeistudio/pull/196  
-  First implementation slice for dependency-correct NEXUS execution dispatch: transactional run-to-workflow gates, blocked-run claim exclusion, successful dependency release, failure/cancellation descendant propagation and replica-set integration tests. Draft and unmerged; exact-head CI and transaction fault-injection/concurrency acceptance remain outstanding.
+  First implementation slice for dependency-correct NEXUS execution dispatch: transactional run-to-workflow gates, blocked-run claim exclusion, successful dependency release, failure/cancellation/lease-exhaustion descendant propagation, pre-sandbox cancellation finalization, indexed gate lookups and replica-set integration tests for ordering, competing claims, rollback and cancellation. Draft and unmerged; exact-head CI, concurrent group-creation races and project-deletion acceptance remain outstanding.
 
 - PR #176 — https://github.com/helloinnovators1/odeistudio/pull/176  
   Inherited Monaco/DOMPurify dependency remediation tracked separately.
