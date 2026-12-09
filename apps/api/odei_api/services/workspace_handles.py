@@ -357,6 +357,13 @@ class WorkspaceHandleRegistry:
                 return None
             return self._journal.receipt(grant.root_key, transaction_id)
 
+    def rollback_metrics(self, workspace_id: str, *, limit: int = 100) -> dict[str, Any] | None:
+        """Read rollback telemetry scoped to the selected native workspace identity."""
+        with self._borrow(workspace_id) as grant:
+            if self._journal is None:
+                return None
+            return self._journal.rollback_metrics(grant.root_key, limit=limit)
+
     def apply_patch(self, workspace_id: str, file: dict) -> dict[str, str | bool]:
         """Apply one signed, pre-authorized file operation beneath its held root."""
         from odei_api.services.workspace_patch_apply import apply_single_file_patch
