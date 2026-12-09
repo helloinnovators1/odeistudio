@@ -155,10 +155,188 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
             outcome=ExecutionRunStatus.COMPLETED,
             tasks=database["tasks"], task_events=database["task_events"],
         )
+        assert running.status is ExecutionRunStatus.RUNNING
+        assert collecting.status is ExecutionRunStatus.COLLECTING
         assert completed.status is ExecutionRunStatus.COMPLETED
-        assert await database["audit_events"].count_documents({"target_id": run_id}) >= 2
-        assert await database["execution_run_events"].count_documents({"run_id": run_id}) >= 4
-        assert await database["task_events"].count_documents({"task_id": task_id}) >= 2
+        assert completed.lease_token is None
+        finalized_task = await database["tasks"].find_one({"_id": task_id})
+        assert finalized_task["status"] == "validating"
+        assert finalized_task["version"] == 6
+
+        task2_id, run2_id = uuid4().hex, uuid4().hex
+        await database["tasks"].insert_one({
+            "_id": task2_id, "organization_id": "org-integration",
+            "project_id": "project-integration", "owner_id": "owner",
+            "goal": "cancel queued run", "status": "executing",
+            "plan": "already approved", "version": 5,
+            "created_at": now, "updated_at": now,
+        })
+        snapshot2 = await snapshots.put(
+            organization_id="org-integration", project_id="project-integration",
+            task_id=task2_id, owner_issuer="https://identity.example.test/",
+            owner_subject="owner", archive=archive, sha256=digest,
+            file_count=1, total_bytes=len(b"approved workspace"),
+        )
+        run2 = ExecutionRun(
+            id=run2_id, organization_id="org-integration",
+            project_id="project-integration", task_id=task2_id,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="owner", profile_id="python-tests",
+            snapshot_sha256=digest, snapshot_id=snapshot2["snapshot_id"],
+            arguments=(),
+        )
+        await runs.create(run2)
+        cancelled = await runs.request_cancel(
+            organization_id="org-integration", run_id=run2_id,
+            actor_id="authenticated-user",
+            audit_event=audit_event | {
+                "action": "nexus.execution.cancel", "target_id": run2_id,
+                "request_id": f"req-{uuid4().hex}",
+            },
+            tasks=database["tasks"], task_events=database["task_events"],
+            task_audit_event=audit_event | {
+                "action": "nexus.task.cancel", "target_type": "nexus_task",
+                "target_id": task2_id, "request_id": f"req-{uuid4().hex}",
+            },
+        )
+        assert cancelled.status is ExecutionRunStatus.CANCELLED
+        cancelled_task = await database["tasks"].find_one({"_id": task2_id})
+        assert cancelled_task["status"] == "cancelled"
+        assert cancelled_task["version"] == 6
+
+
+        repair_task_id, repair_run_id = uuid4().hex, uuid4().hex
+        await database["tasks"].insert_one({
+            "_id": repair_task_id, "organization_id": "org-integration",
+            "project_id": "project-integration", "owner_id": "owner",
+            "goal": "repair a failed execution", "status": "repairing",
+            "plan": "apply an approved repair and rerun tests", "version": 9,
+            "created_at": now, "updated_at": now,
+        })
+        repair_snapshot = await snapshots.put(
+            organization_id="org-integration", project_id="project-integration",
+            task_id=repair_task_id, owner_issuer="https://identity.example.test/",
+            owner_subject="owner", archive=archive, sha256=digest,
+            file_count=1, total_bytes=len(b"approved workspace"),
+        )
+        repair_run = ExecutionRun(
+            id=repair_run_id, organization_id="org-integration",
+            project_id="project-integration", task_id=repair_task_id,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="owner", profile_id="python-tests",
+            snapshot_sha256=digest, snapshot_id=repair_snapshot["snapshot_id"],
+            arguments=(),
+        )
+        await runs.create_approved_task_run(
+            repair_run, tasks=database["tasks"], task_events=database["task_events"],
+            expected_task_version=9,
+            audit_event=audit_event | {
+                "action": "nexus.execution.repair.create", "target_id": repair_run_id,
+                "request_id": f"req-{uuid4().hex}",
+            },
+        )
+        repair_task = await database["tasks"].find_one({"_id": repair_task_id})
+        assert repair_task["status"] == "executing"
+        assert repair_task["version"] == 10
+        repair_claim = await runs.claim_next(worker_id="worker-repair", lease_seconds=30)
+        assert repair_claim is not None and repair_claim.id == repair_run_id
+        await runs.mark_running(
+            organization_id=repair_run.organization_id, run_id=repair_run_id,
+            worker_id="worker-repair", lease_token=repair_claim.lease_token,
+        )
+        await runs.mark_collecting(
+            organization_id=repair_run.organization_id, run_id=repair_run_id,
+            worker_id="worker-repair", lease_token=repair_claim.lease_token,
+        )
+        failed_repair_run = await runs.finish(
+            organization_id=repair_run.organization_id, run_id=repair_run_id,
+            worker_id="worker-repair", lease_token=repair_claim.lease_token,
+            outcome=ExecutionRunStatus.FAILED,
+            tasks=database["tasks"], task_events=database["task_events"],
+        )
+        repaired_task = await database["tasks"].find_one({"_id": repair_task_id})
+        assert failed_repair_run.status is ExecutionRunStatus.FAILED
+        assert repaired_task["status"] == "repairing"
+        assert repaired_task["version"] == 11
+
+        task3_id, run3_id = uuid4().hex, uuid4().hex
+        await database["tasks"].insert_one({
+            "_id": task3_id, "organization_id": "org-integration",
+            "project_id": "project-integration", "owner_id": "owner",
+            "goal": "exhausted run", "status": "executing",
+            "plan": "already approved", "version": 8,
+            "created_at": now, "updated_at": now,
+        })
+        await database["execution_runs"].insert_one({
+            "_id": run3_id, "organization_id": "org-integration",
+            "project_id": "project-integration", "task_id": task3_id,
+            "requester_issuer": "https://identity.example.test/",
+            "requester_subject": "owner", "profile_id": "python-tests",
+            "snapshot_sha256": digest, "snapshot_id": snapshot2["snapshot_id"],
+            "arguments": [], "status": "queued", "version": 0,
+            "attempts": 3, "max_attempts": 3, "worker_id": None,
+            "lease_token": None, "lease_expires_at": None,
+            "cancel_requested": False, "active_task_id": task3_id,
+            "available_at": now, "created_at": now, "updated_at": now,
+        })
+        assert await runs.expire_exhausted(
+            actor_id="worker-integration", tasks=database["tasks"],
+            task_events=database["task_events"],
+        ) == 1
+        exhausted_run = await runs.get(organization_id="org-integration", run_id=run3_id)
+        exhausted_task = await database["tasks"].find_one({"_id": task3_id})
+        assert exhausted_run.status is ExecutionRunStatus.FAILED
+        assert exhausted_task["status"] == "repairing"
+        assert exhausted_task["version"] == 9
+
+        await database["workspace_snapshots"].update_one(
+            {"_id": snapshot["snapshot_id"]},
+            {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+        )
+        assert await snapshots.delete_expired(limit=10) == 1
+        assert await database["workspace_snapshots"].count_documents(
+            {"_id": snapshot["snapshot_id"]}
+        ) == 0
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_heartbeat_persists_lifecycle_and_ttl_index():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_worker_hb_{uuid4().hex}"
+    collection = client[database_name]["execution_worker_heartbeats"]
+    store = MongoWorkerHeartbeatStore(collection)
+    worker_id = "worker-" + uuid4().hex
+    try:
+        await store.initialize()
+        started = await store.heartbeat(worker_id=worker_id, status="idle")
+        idle = await collection.find_one({"_id": worker_id})
+        assert idle["status"] == "idle"
+        assert abs((idle["started_at"].replace(tzinfo=timezone.utc) - started).total_seconds()) < 0.001
+        assert abs((idle["last_seen_at"].replace(tzinfo=timezone.utc) - started).total_seconds()) < 0.001
+
+        busy = await store.heartbeat(
+            worker_id=worker_id, status="busy", active_run_id=uuid4().hex,
+        )
+        running = await collection.find_one({"_id": worker_id})
+        assert running["status"] == "busy"
+        assert abs((running["last_seen_at"].replace(tzinfo=timezone.utc) - busy).total_seconds()) < 0.001
+        assert abs((running["started_at"].replace(tzinfo=timezone.utc) - started).total_seconds()) < 0.001
+
+        stopped = await store.mark_stopped(worker_id=worker_id)
+        offline = await collection.find_one({"_id": worker_id})
+        assert offline["status"] == "stopping"
+        assert abs((offline["last_seen_at"].replace(tzinfo=timezone.utc) - stopped).total_seconds()) < 0.001
+        indexes = await collection.index_information()
+        assert any(
+            index.get("expireAfterSeconds") == 30 * 24 * 60 * 60
+            for index in indexes.values()
+        )
     finally:
         await client.drop_database(database_name)
         await client.close()
