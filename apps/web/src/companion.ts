@@ -132,7 +132,7 @@ export async function inspectWorkspacePythonSymbols(
   path: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceSymbolsResponse> {
-  if (!/\\.pyi?$/.test(path)) {
+  if (!/\.pyi?$/.test(path)) {
     throw new Error("Python symbol inspection supports .py and .pyi files only.");
   }
   const params = new URLSearchParams({ path });
