@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
 from odei_api.services.parallel_jobs import ParallelJobConflict
+from odei_api.services.execution_runs import ExecutionRunConflict, ExecutionRunStatus
 from odei_api.services.project_access import require_project_access
 
 logger = logging.getLogger(__name__)
@@ -211,7 +212,46 @@ async def cancel_parallel_job_group(
     store, audit, _project = await _authorize(request, organization_id, project_id, principal)
     await _audit(audit, principal, organization_id, project_id,
                  "nexus.parallel_jobs.cancel", "started", {"group_id": group_id})
+    run_store = getattr(request.app.state, "execution_run_store", None)
+    database = getattr(request.app.state, "mongo_database", None)
+    if run_store is None or database is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_EXECUTION_UNAVAILABLE",
+            "message": "Execution-run cancellation storage is not configured.",
+        })
     try:
+        # Cancel the underlying runs first. If wrapper cancellation later fails,
+        # retrying is safe because run cancellation is idempotent.
+        gated_runs = await run_store._runs.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "dispatch_gate.group_id": group_id,
+        }).limit(32).to_list(length=32)
+        for row in gated_runs:
+            if row.get("status") in {status.value for status in (
+                ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
+                ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
+            )}:
+                continue
+            try:
+                await run_store.request_cancel(
+                    organization_id=organization_id, run_id=row["_id"],
+                    actor_id=principal.subject,
+                    audit_event={
+                        "organization_id": organization_id,
+                        "actor_issuer": principal.issuer,
+                        "actor_subject": principal.subject,
+                        "action": "nexus.execution.cancel",
+                        "target_type": "nexus_execution_run",
+                        "target_id": row["_id"],
+                        "outcome": "success",
+                        "request_id": uuid4().hex,
+                        "metadata": {"source": "parallel_job_group_cancel", "group_id": group_id},
+                    },
+                    tasks=database["tasks"], task_events=database["task_events"],
+                )
+            except ExecutionRunConflict:
+                # A concurrent terminal transition is authoritative; keep draining the group.
+                continue
         cancelled = await store.cancel_group(
             organization_id=organization_id, project_id=project_id, group_id=group_id,
         )
