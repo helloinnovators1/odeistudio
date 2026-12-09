@@ -1,4 +1,4 @@
-"""Server-side NEXUS model catalog and OpenAI-compatible provider routing.
+"""Server-side NEXUS model catalog and provider routing.
 
 Only public model metadata is returned to browsers. Provider credentials are
 resolved from server environment variables and are never serialized.
@@ -9,6 +9,8 @@ import json
 import os
 import re
 from dataclasses import dataclass
+from types import SimpleNamespace
+from typing import Any, Iterator
 from urllib.parse import urlsplit
 
 from openai import OpenAI
@@ -103,19 +105,20 @@ def _configured_routes() -> list[ModelRoute]:
             or model_id in seen
             or not isinstance(label, str) or not label.strip() or len(label) > 80
             or not isinstance(provider, str)
-            or provider not in {"openai", "openai-responses-compatible"}
+            or provider not in {"openai", "openai-responses-compatible", "anthropic"}
             or not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 128
         ):
             raise ModelConfigurationError("A NEXUS model catalog entry is invalid")
         seen.add(model_id)
-        key_env = item.get("api_key_env", "OPENAI_API_KEY")
+        default_key = "ANTHROPIC_API_KEY" if provider == "anthropic" else "OPENAI_API_KEY"
+        key_env = item.get("api_key_env", default_key)
         if not isinstance(key_env, str) or not _ENV_NAME.fullmatch(key_env):
             raise ModelConfigurationError("A NEXUS model api_key_env is invalid")
         base_url = item.get("base_url")
         if provider == "openai-responses-compatible":
             base_url = _validate_base_url(base_url)
         elif base_url is not None:
-            raise ModelConfigurationError("The openai provider does not accept a custom base_url")
+            raise ModelConfigurationError("Only compatible providers may specify a custom base_url")
         is_default = item.get("default", False)
         if not isinstance(is_default, bool):
             raise ModelConfigurationError("A NEXUS model default flag must be boolean")
@@ -146,8 +149,127 @@ def list_available_models() -> list[dict[str, str | bool]]:
     } for item in routes]
 
 
-def get_openai_client(model_id: str | None = None) -> tuple[OpenAI, str]:
-    """Resolve a configured model route without accepting provider URLs or keys from clients."""
+def _create_anthropic_client(api_key: str) -> Any:
+    """Import the optional SDK only when an Anthropic route is actually selected."""
+    try:
+        from anthropic import Anthropic
+    except ImportError as exc:
+        raise ModelConfigurationError(
+            "The Anthropic SDK is not installed in this API environment"
+        ) from exc
+    return Anthropic(api_key=api_key)
+
+
+def _anthropic_messages(
+    instructions: str,
+    input_value: str | list[dict[str, Any]],
+) -> tuple[str, list[dict[str, str]]]:
+    system_parts = [instructions] if instructions else []
+    messages: list[dict[str, str]] = []
+    if isinstance(input_value, str):
+        messages.append({"role": "user", "content": input_value})
+    elif isinstance(input_value, list):
+        for item in input_value:
+            if not isinstance(item, dict):
+                raise ModelConfigurationError("The model input contains an invalid message")
+            role, content = item.get("role"), item.get("content")
+            if role == "system":
+                if isinstance(content, str) and content:
+                    system_parts.append(content)
+                continue
+            if role not in {"user", "assistant"} or not isinstance(content, str):
+                raise ModelConfigurationError("The model input contains an unsupported message")
+            messages.append({"role": role, "content": content})
+    else:
+        raise ModelConfigurationError("The model input has an unsupported format")
+    if not messages:
+        raise ModelConfigurationError("The model input contains no user or assistant messages")
+    return "\n\n".join(system_parts), messages
+
+
+class _AnthropicStream:
+    """Translate Anthropic streaming events into the Responses event contract."""
+
+    def __init__(self, client: Any, **kwargs: Any):
+        self._manager = client.messages.stream(**kwargs)
+        self._stream: Any = None
+
+    def __enter__(self) -> "_AnthropicStream":
+        self._stream = self._manager.__enter__()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> Any:
+        return self._manager.__exit__(exc_type, exc, traceback)
+
+    def __iter__(self) -> Iterator[Any]:
+        for event in self._stream:
+            event_type = getattr(event, "type", None)
+            if event_type == "content_block_delta":
+                delta = getattr(event, "delta", None)
+                if getattr(delta, "type", None) == "text_delta":
+                    yield SimpleNamespace(
+                        type="response.output_text.delta",
+                        delta=getattr(delta, "text", ""),
+                    )
+            elif event_type == "message_stop":
+                yield SimpleNamespace(type="response.completed")
+
+
+class _AnthropicResponses:
+    """Small Responses-API compatibility layer for the NEXUS planning/chat contracts."""
+
+    def __init__(self, client: Any):
+        self._client = client
+
+    @staticmethod
+    def _request(
+        *,
+        model: str,
+        instructions: str = "",
+        input: str | list[dict[str, Any]],
+        max_output_tokens: int = 4_096,
+        store: bool = False,
+    ) -> dict[str, Any]:
+        if store is not False:
+            raise ModelConfigurationError("NEXUS provider requests must not be stored")
+        if not isinstance(max_output_tokens, int) or not 1 <= max_output_tokens <= 32_000:
+            raise ModelConfigurationError("The model output token limit is invalid")
+        system, messages = _anthropic_messages(instructions, input)
+        request: dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_output_tokens,
+            "messages": messages,
+        }
+        if system:
+            request["system"] = system
+        return request
+
+    def create(self, **kwargs: Any) -> Any:
+        response = self._client.messages.create(**self._request(**kwargs))
+        text = "\n".join(
+            block.text for block in getattr(response, "content", [])
+            if getattr(block, "type", None) == "text" and isinstance(getattr(block, "text", None), str)
+        )
+        return SimpleNamespace(output_text=text)
+
+    def stream(self, **kwargs: Any) -> _AnthropicStream:
+        return _AnthropicStream(
+            self._client,
+            **self._request(**kwargs),
+        )
+
+
+class _AnthropicResponsesClient:
+    def __init__(self, client: Any):
+        self.responses = _AnthropicResponses(client)
+
+
+def get_openai_client(model_id: str | None = None) -> tuple[Any, str]:
+    """Resolve a server-configured provider without accepting client-supplied URLs or keys.
+
+    The historical function name remains for existing callers. Its return contract
+    now supports the Responses-compatible adapter used by all NEXUS model routes.
+    """
     routes = _configured_routes()
     if not routes:
         raise ModelConfigurationError("No NEXUS model provider is configured")
@@ -163,6 +285,8 @@ def get_openai_client(model_id: str | None = None) -> tuple[OpenAI, str]:
             selected = routes[0]
         if selected is None:
             raise ModelConfigurationError("Select a NEXUS model before sending a request")
+    if selected.provider == "anthropic":
+        return _AnthropicResponsesClient(_create_anthropic_client(selected.api_key)), selected.model
     client = OpenAI(
         api_key=selected.api_key,
         **({"base_url": selected.base_url} if selected.base_url else {}),
