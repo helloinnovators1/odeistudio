@@ -1430,15 +1430,15 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
 def test_rollback_metrics_endpoint_is_session_gated_and_never_fabricates_data(tmp_path):
     client, registry, _pairing, code = _build_client(tmp_path)
     try:
+        workspace_id = next(iter(registry._grants))
         denied = client.get(
-            "/v1/workspaces/" + registry.list_workspaces()[0]["workspace_id"] + "/rollback-metrics",
+            f"/v1/workspaces/{workspace_id}/rollback-metrics",
             headers={"Origin": ORIGIN},
         )
         assert denied.status_code == 401
 
         paired = client.post("/v1/pair", headers={"Origin": ORIGIN}, json={"code": code})
         token = paired.json()["access_token"]
-        workspace_id = registry.list_workspaces()[0]["workspace_id"]
         response = client.get(
             f"/v1/workspaces/{workspace_id}/rollback-metrics",
             headers={"Origin": ORIGIN, "Authorization": f"Bearer {token}"},
