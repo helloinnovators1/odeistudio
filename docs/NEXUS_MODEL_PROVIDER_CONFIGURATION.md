@@ -5,26 +5,26 @@ model IDs and display metadata; it must never send API keys or provider URLs.
 
 ## Supported routes
 
-- \`openai\`: the official OpenAI SDK and Responses API.
-- \`openai-responses-compatible\`: an HTTPS endpoint that implements the OpenAI
+- `openai`: the official OpenAI SDK and Responses API.
+- `openai-responses-compatible`: an HTTPS endpoint that implements the OpenAI
   Responses API contract. HTTP is accepted only for loopback development.
-- \`anthropic\`: the native Anthropic Messages API, adapted to the small Responses
+- `anthropic`: the native Anthropic Messages API, adapted to the small Responses
   contract used by NEXUS planning, chat and streamed text output.
 
 The native Anthropic adapter translates NEXUS system instructions and user /
 assistant messages to Anthropic Messages requests. Streaming text deltas are
 translated back into the event contract consumed by the existing NEXUS SSE route.
-Provider-side prompt storage is not requested: NEXUS requires \`store=false\` and
+Provider-side prompt storage is not requested: NEXUS requires `store=false` and
 rejects attempts to enable storage through this adapter.
 
 ## API server configuration
 
-Install dependencies from \`apps/api/pyproject.toml\`, then provision credentials
+Install dependencies from `apps/api/pyproject.toml`, then provision credentials
 in the API process environment or secret manager. Do not commit real values.
 
-Example \`NEXUS_MODELS_JSON\`:
+Example `NEXUS_MODELS_JSON`:
 
-\`\`\`json
+```json
 [
   {
     "id": "openai-main",
@@ -50,17 +50,17 @@ Example \`NEXUS_MODELS_JSON\`:
     "base_url": "https://gateway.example/v1"
   }
 ]
-\`\`\`
+```
 
-For an Anthropic route, \`api_key_env\` defaults to \`ANTHROPIC_API_KEY\` when
-omitted. For OpenAI routes it defaults to \`OPENAI_API_KEY\`. Only routes with
+For an Anthropic route, `api_key_env` defaults to `ANTHROPIC_API_KEY` when
+omitted. For OpenAI routes it defaults to `OPENAI_API_KEY`. Only routes with
 non-empty server-side credentials are returned by the authenticated model
 catalog. Catalog validation rejects unknown fields, duplicate IDs, multiple
 defaults, invalid environment variable names and custom base URLs on native
 providers.
 
-When \`NEXUS_MODELS_JSON\` is empty, the legacy \`OPENAI_API_KEY\` +
-\`ODEI_MODEL\` configuration remains available as the default OpenAI route.
+When `NEXUS_MODELS_JSON` is empty, the legacy `OPENAI_API_KEY` +
+`ODEI_MODEL` configuration remains available as the default OpenAI route.
 
 ## Operational boundaries
 
