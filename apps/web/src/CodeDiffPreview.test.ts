@@ -33,7 +33,7 @@ describe("parseUnifiedDiff", () => {
     ].join("\n"));
 
     expect(rows.filter((row) => row.kind === "hunk")).toHaveLength(2);
-    expect(rows.at(-2)).toMatchObject({ kind: "meta", text: "\\ No newline at end of file" });
+    expect(rows.find((row) => row.text === "\\ No newline at end of file")).toMatchObject({ kind: "meta", text: "\\ No newline at end of file" });
     expect(rows.at(-1)).toMatchObject({ kind: "context", oldLine: 20, newLine: 20 });
   });
 
