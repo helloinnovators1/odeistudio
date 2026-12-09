@@ -391,3 +391,30 @@ export async function getWorkspaceRollbackMetrics(
   ) throw new Error("Companion returned malformed rollback telemetry.");
   return result;
 }
+
+
+export interface WorkspaceTreeRefreshEvent {
+  label: "FILE_TREE_REFRESH";
+  event_type: "CREATED" | "DELETED" | "MODIFIED" | "MOVED" | "RESYNC_REQUIRED";
+  target: string;
+}
+
+export async function openWorkspaceEventStream(
+  token: string,
+  workspaceId: string,
+): Promise<EventSource> {
+  const ticket = await call<{ ticket: string; expires_in: number }>(
+    "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/events-ticket",
+    { method: "POST", token },
+  );
+  if (!ticket || typeof ticket.ticket !== "string" ||
+      ticket.ticket.length < 32 || ticket.expires_in !== 30) {
+    throw new Error("Companion returned an invalid workspace event ticket.");
+  }
+  const url = new URL(
+    "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/events",
+    BASE,
+  );
+  url.searchParams.set("ticket", ticket.ticket);
+  return new EventSource(url.toString());
+}
