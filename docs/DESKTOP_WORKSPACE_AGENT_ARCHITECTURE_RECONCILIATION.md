@@ -147,3 +147,33 @@ A capability is not complete merely because its UI renders or its endpoint retur
 - No enabling unrestricted autonomous filesystem writes, global shell execution, or personal-browser access.
 - No claim that Playwright computer-use, Anthropic computer-use, cross-platform accessibility automation, billing/metering, or automatic updates are complete.
 - No copying of sample secrets, mock credentials, wildcard CORS, placeholder URLs, or unsafe filesystem code into the repository.
+
+
+## Review of the supplied implementation samples
+
+The 3,677-line blueprint was reviewed as a proposal, not treated as a drop-in patch. The following implementation choices preserve the repository's existing security and persistence model.
+
+| Supplied sample | Repository-aligned decision |
+|---|---|
+| Standalone FastAPI main.py with direct Claude tool calls and Docker commands | Keep NEXUS orchestration and provider routing in the existing API. A future execution worker must use the governed task lifecycle, allowlisted tools, resource quotas and isolated sandbox; a model-generated shell string is not an authorization grant. |
+| Tauri shell and PyInstaller sidecar | Retain Electron + FastAPI companion. Do not add a parallel desktop runtime or fixed-port sidecar. |
+| startswith path checks and direct file writes | Reject. Use selected-root OS handles, relative path validation, signed patch capabilities, base hashes, durable before-images and the workspace lease. |
+| Direct GitHub tarball fetch/unpack and caller-supplied token | Reject. Use the existing GitHub App integration and snapshot/index pipeline. Validate repository installation scope and archive paths before extraction. |
+| MongoDB transaction around the complete agent callback | Reject. Keep database transactions short and deterministic; run LLM, browser and worker operations outside transactions, then persist idempotent state transitions and receipts. |
+| Static MAC provider state and console-only secret save handler | Reject as demo-only. Continue the revisioned MAC store, server-side secret resolution, redacted status and authorization controls. |
+| Hard-coded MAD task and usage metrics | Reject. Display only persisted or measured telemetry, with unavailable states where the source of truth is absent. |
+| Global SSE queue and wildcard CORS / query-string JWT | Reject. The companion stream uses exact configured origins and one-time workspace/session-bound tickets. The current watcher stream is process-local fan-out for file-tree refresh, not a durable enterprise event log. |
+| Naive rollback copy directories | Reject as the write-recovery mechanism. Use the durable SQLite transaction journal, before-images, hash-guarded compensation and cross-process workspace lease. |
+| In-memory hash-chain audit logger | Do not duplicate the existing audit service. A chain written without atomic sequence allocation and enforced write concern can fork under concurrent writers and is not inherently immutable. |
+| Static MAC directory policy map with string-prefix checks | Reject. Policy must be persisted, authorized and enforced at the backend/OS-handle boundary; a frontend toggle or prefix comparison is not a security control. |
+| In-memory WebSocket room manager | Not production-ready. It has no authenticated organization/project membership, durable room lifecycle, quota enforcement, replay/reconnect protocol or cross-process coordination. The repository does not yet claim a collaboration WebSocket endpoint. |
+| Naive line-index diff and mock agent injection | Use the existing governed patch-proposal/diff path (draft PR #190); visual review remains preview-only until the signed approval and journal path authorizes application. |
+| Locust example with assumed WebSocket route and frames | Keep the configurable load harness gated (draft PR #191). It requires the actual approved endpoint, bearer tokens and frame schema; no capacity claim is made before a real collaboration service exists. |
+
+### Incremental implementation links
+
+- Draft PR #190 adds a readable unified-diff renderer to the existing preview-only governed patch workflow.
+- Draft PR #191 adds rollback/recovery telemetry derived from the durable workspace journal, an authenticated workspace file-watcher SSE stream, Explorer refresh wiring, and a protocol-gated collaboration load-test harness. Exact-head API CI and desktop packaging passed after an SSE ticket-clock test fix; the inherited Monaco/DOMPurify web dependency audit remains blocked by the separate remediation tracked in PR #176.
+- Draft PR #192 adds bounded, read-only Python AST symbol inspection through the selected-workspace companion. It does not claim multi-language Tree-sitter support or durable semantic indexing.
+
+All three remain unmerged and undeployed. These increments do not close the project-index lifecycle, collaboration gateway, durable MAD event replay, authenticated browser-worker, or target-device acceptance gates.
