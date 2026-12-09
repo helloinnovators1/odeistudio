@@ -250,21 +250,22 @@ async def test_execution_dispatch_gate_blocks_dependents_until_predecessor_compl
             runs.claim_next(worker_id="worker-two"),
         )
         first = first_claim or competing_claim
+        first_worker = "worker-one" if first_claim is not None else "worker-two"
         assert first is not None and first.id == run_ids[0]
         assert (first_claim is None) != (competing_claim is None)
         assert await runs.claim_next(worker_id="worker-three") is None
         await runs.mark_running(
             organization_id=organization_id, run_id=run_ids[0],
-            worker_id="worker-one", lease_token=first.lease_token,
+            worker_id=first_worker, lease_token=first.lease_token,
         )
         assert await runs.claim_next(worker_id="worker-two") is None
         await runs.mark_collecting(
             organization_id=organization_id, run_id=run_ids[0],
-            worker_id="worker-one", lease_token=first.lease_token,
+            worker_id=first_worker, lease_token=first.lease_token,
         )
         await runs.finish(
             organization_id=organization_id, run_id=run_ids[0],
-            worker_id="worker-one", lease_token=first.lease_token,
+            worker_id=first_worker, lease_token=first.lease_token,
             outcome=ExecutionRunStatus.COMPLETED,
             audit_event=_audit_event(organization_id, run_ids[0], "nexus.execution.complete"),
             tasks=tasks, task_events=task_events,
