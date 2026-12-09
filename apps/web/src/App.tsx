@@ -313,8 +313,13 @@ export default function App() {
     }
   }
 
+  function confirmDiscardDrafts(action: string): boolean {
+    if (!tabs.some((tab) => tab.content !== tab.originalContent)) return true;
+    return window.confirm(`You have unsaved in-memory drafts. ${action} will discard them. Continue?`);
+  }
+
   async function chooseWorkspace(id: string) {
-    if (!token) return;
+    if (!token || !confirmDiscardDrafts("Switching workspaces")) return;
     setWorkspace(id);
     setTabs([]);
     setActivePath("");
@@ -388,12 +393,16 @@ export default function App() {
   }
 
   function closeTab(path: string) {
+    const closing = tabs.find((tab) => tab.path === path);
+    if (closing && closing.content !== closing.originalContent
+      && !window.confirm(`Discard the unsaved in-memory draft for ${path}?`)) return;
     const next = tabs.filter((tab) => tab.path !== path);
     setTabs(next);
     if (activePath === path) setActivePath(next.at(-1)?.path ?? "");
   }
 
   async function disconnect() {
+    if (!confirmDiscardDrafts("Disconnecting")) return;
     if (token) {
       try {
         await disconnectFromCompanion(token);
