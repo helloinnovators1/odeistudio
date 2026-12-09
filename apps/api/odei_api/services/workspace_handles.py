@@ -56,6 +56,7 @@ class _WorkspaceGrant:
     search_cache: OrderedDict[str, tuple[str, tuple[str, ...], int]] = field(default_factory=OrderedDict)
     search_cache_bytes: int = 0
     root_key: str = ""
+    watch_path: str = ""
 
 
 class WorkspaceHandleRegistry:
@@ -125,6 +126,7 @@ class WorkspaceHandleRegistry:
             raise WorkspaceHandleError("This platform has no supported workspace handle")
 
         try:
+            grant.watch_path = os.path.realpath(os.path.abspath(os.fspath(selected_path)))
             if grant.platform == "posix":
                 root_stat = os.fstat(int(grant.handle))
                 identity = f"posix:{root_stat.st_dev}:{root_stat.st_ino}"
@@ -363,6 +365,11 @@ class WorkspaceHandleRegistry:
             if self._journal is None:
                 return None
             return self._journal.rollback_metrics(grant.root_key, limit=limit)
+
+    def watch_path(self, workspace_id: str) -> str:
+        """Return the canonical path retained from the explicit native folder selection."""
+        with self._borrow(workspace_id) as grant:
+            return grant.watch_path
 
     def apply_patch(self, workspace_id: str, file: dict) -> dict[str, str | bool]:
         """Apply one signed, pre-authorized file operation beneath its held root."""
