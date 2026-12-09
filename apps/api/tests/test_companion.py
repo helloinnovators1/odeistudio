@@ -1425,18 +1425,19 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
     finally:
         registry.close()
 
+
 def test_python_symbol_endpoint_is_paired_bounded_and_returns_metadata_only(tmp_path):
     client, registry, _pairing, code = _build_client(tmp_path)
     project_file = tmp_path / "project" / "main.py"
     project_file.write_text(
-        'import pathlib\\n\\nclass Worker:\\n    def run(self, value):\\n        return "PRIVATE_LITERAL_VALUE"\\n',
+        'import pathlib\n\nclass Worker:\n    def run(self, value):\n        return "PRIVATE_LITERAL_VALUE"\n',
         encoding="utf-8",
     )
     try:
-        workspace_id = client.get(
-            "/v1/workspaces", headers=_paired_headers(client, code)
-        ).json()["workspaces"][0]["workspace_id"]
         headers = _paired_headers(client, code)
+        workspace_id = client.get(
+            "/v1/workspaces", headers=headers
+        ).json()["workspaces"][0]["workspace_id"]
         denied = client.get(
             f"/v1/workspaces/{workspace_id}/symbols",
             params={"path": "main.py"},
