@@ -11,7 +11,7 @@ type DiffRow = {
   text: string;
 };
 
-function parseUnifiedDiff(source: string): DiffRow[] {
+export function parseUnifiedDiff(source: string): DiffRow[] {
   const rows: DiffRow[] = [];
   let oldLine: number | null = null;
   let newLine: number | null = null;
