@@ -579,6 +579,38 @@ def create_companion_app(
                 status_code=400, detail="Workspace search request is invalid"
             ) from exc
 
+    @app.get("/v1/workspaces/{workspace_id}/symbols")
+    async def inspect_workspace_python_symbols(
+        workspace_id: str,
+        request: Request,
+        path: str = Query(min_length=1, max_length=1024),
+    ):
+        """Return bounded Python AST metadata for one paired, selected-workspace file."""
+        require_bearer(request)
+        require_selected_workspace(workspace_id)
+        if not path.casefold().endswith((".py", ".pyi")):
+            raise HTTPException(status_code=415, detail="Symbol inspection currently supports Python files only")
+        from odei_api.services.workspace_symbols import (
+            MAX_SOURCE_BYTES,
+            WorkspaceSymbolError,
+            extract_python_symbols,
+        )
+        try:
+            source = await run_in_threadpool(
+                registry.read_text, workspace_id, path, max_bytes=MAX_SOURCE_BYTES
+            )
+            symbols = extract_python_symbols(source)
+        except WorkspaceSymbolError as exc:
+            raise HTTPException(status_code=413, detail="Python source exceeds safe symbol-index limits") from exc
+        except (ValueError, OSError, UnicodeError) as exc:
+            raise HTTPException(status_code=400, detail="Python source is unavailable for safe inspection") from exc
+        return {
+            "workspace_id": workspace_id,
+            "path": path,
+            "source_sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            **symbols,
+        }
+
     @app.get("/v1/workspaces/{workspace_id}/file")
     async def read_workspace_file(
         workspace_id: str,
