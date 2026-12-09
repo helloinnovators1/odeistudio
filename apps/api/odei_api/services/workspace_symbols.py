@@ -6,7 +6,6 @@ secret values are never included in symbol records.
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
 from typing import Any
 
 MAX_SOURCE_BYTES = 128 * 1024
@@ -19,16 +18,10 @@ class WorkspaceSymbolError(ValueError):
     """The requested source cannot be safely parsed within configured bounds."""
 
 
-@dataclass(frozen=True)
-class _Scope:
-    name: str
-    depth: int
-
-
 class _SymbolVisitor(ast.NodeVisitor):
     def __init__(self) -> None:
         self.symbols: list[dict[str, Any]] = []
-        self.scopes: list[_Scope] = []
+        self.scopes: list[str] = []
         self.truncated = False
 
     def _append(self, item: dict[str, Any]) -> bool:
@@ -39,7 +32,7 @@ class _SymbolVisitor(ast.NodeVisitor):
         return True
 
     def _visit_scope(self, node: ast.AST, *, kind: str, name: str) -> None:
-        parent = self.scopes[-1].name if self.scopes else None
+        parent = self.scopes[-1] if self.scopes else None
         depth = len(self.scopes)
         item: dict[str, Any] = {
             "kind": kind,
@@ -61,10 +54,10 @@ class _SymbolVisitor(ast.NodeVisitor):
             ]
         if not self._append(item):
             return
-        if depth >= MAX_NESTING_DEPTH:
+        if depth + 1 >= MAX_NESTING_DEPTH:
             self.truncated = True
             return
-        self.scopes.append(_Scope(name=name, depth=depth + 1))
+        self.scopes.append(name)
         for child in node.body:
             self.visit(child)
         self.scopes.pop()
