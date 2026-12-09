@@ -24,11 +24,11 @@
 
 The user pasted or explicitly referred to these GitHub locations:
 
-- https://github.com/helloinnovators1/odeistudio/pull/26
-- https://github.com/helloinnovators1/odeistudio/pull/27
-- https://github.com/helloinnovators1/odeistudio/pull/28
-- https://github.com/helloinnovators1/odeistudio/pull/29
-- https://github.com/helloinnovators1/odeistudio/pull/30
+- https://github.com/helloinnovators1/odeistudio/pull/26?utm_source=chatgpt.com
+- https://github.com/helloinnovators1/odeistudio/pull/27?utm_source=chatgpt.com
+- https://github.com/helloinnovators1/odeistudio/pull/28?utm_source=chatgpt.com
+- https://github.com/helloinnovators1/odeistudio/pull/29?utm_source=chatgpt.com
+- https://github.com/helloinnovators1/odeistudio/pull/30?utm_source=chatgpt.com
 - https://github.com/helloinnovators1/odeistudio/pull/31?utm_source=chatgpt.com
 - https://github.com/helloinnovators1/odeistudio/pull/32?utm_source=chatgpt.com
 - https://github.com/helloinnovators1/odeistudio/pull/33?utm_source=chatgpt.com
@@ -78,7 +78,7 @@ The user explicitly supplied this framework-to-pattern mapping on 2026-12-08. Th
 | Prompt chaining | Mastra — `mastra-ai/mastra` | https://github.com/mastra-ai/mastra | Compose typed, ordered workflow steps; pass validated outputs between stages; support branching, parallel steps, loops and suspension/resume. |
 | Orchestrator-workers | OpenAI Agents SDK — `openai/openai-agents-python` | https://github.com/openai/openai-agents-python | Delegate bounded specialist work; use explicit handoffs, guardrails, sessions and tracing; retain one authoritative NEXUS policy and run state. |
 | Evaluator-optimizer | DSPy — `stanfordnlp/dspy` | https://github.com/stanfordnlp/dspy | Optimize prompts/programs against explicit metrics and curated examples; use offline evaluation and regression gates, not unmeasured self-editing in production. |
-| ReAct | OpenHands — `OpenHands/OpenHands` | https://github.com/All-Hands-AI/OpenHands | Combine tool observations and iterative actions in a sandboxed coding worker; constrain filesystem, network, credentials, commands, budgets and approvals. |
+| ReAct | OpenHands — `OpenHands/OpenHands` | https://github.com/OpenHands/OpenHands (repository later appears under the All-Hands-AI organization) | Combine tool observations and iterative actions in a sandboxed coding worker; constrain filesystem, network, credentials, commands, budgets and approvals. |
 | Plan-and-execute | Deep Agents — `langchain-ai/deepagents` | https://github.com/langchain-ai/deepagents | Decompose long-horizon work into plans, tasks and subagents; maintain context/filesystem state and checkpoints; validate each execution step. |
 | Reflection | Reflexion — `noahshinn/reflexion` | https://github.com/noahshinn/reflexion | Turn observed failures and test feedback into bounded repair hypotheses; retain evidence and prevent repeated unproductive retries. |
 | Human-in-the-loop | LangGraph — `langchain-ai/langgraph` | https://github.com/langchain-ai/langgraph | Persist graph state and interrupt/resume at approval boundaries; make human decisions durable, attributable and auditable. |
