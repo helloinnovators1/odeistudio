@@ -10,6 +10,7 @@ declare global {
       localModel: {
         listModels(baseUrl: string): Promise<Array<{ name: string; modified_at?: string; size?: number }>>;
         chat(baseUrl: string, payload: Record<string, unknown>, requestId: string): Promise<{ status: number; contentType: string; body: string }>;
+        chatStream(baseUrl: string, payload: Record<string, unknown>, requestId: string, onChunk: (chunk: Uint8Array) => void): Promise<{ status: number; contentType: string; done: Promise<void> }>;
         cancel(requestId: string): Promise<boolean>;
       };
       window: { minimize(): Promise<boolean>; toggleMaximize(): Promise<boolean>; close(): Promise<boolean>; state(): Promise<{ minimized: boolean; maximized: boolean; focused: boolean }> };
