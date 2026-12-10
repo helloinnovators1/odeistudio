@@ -67,18 +67,22 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
           start(controller) { streamController = controller; },
           cancel() { streamClosed = true; void bridge.cancel(requestId); },
         });
-        const result = await bridge.chatStream(base, payload as Record<string, unknown>, requestId, (chunk) => {
-          if (!streamClosed) streamController?.enqueue(new Uint8Array(chunk));
-        });
-        keepAbortListener = true;
-        void result.done.then(() => {
-          if (!streamClosed) { streamClosed = true; streamController?.close(); }
-        }).catch((error: unknown) => {
-          if (!streamClosed) {
+        const result = await bridge.chatStream(
+          base,
+          payload as Record<string, unknown>,
+          requestId,
+          (chunk) => {
+            if (!streamClosed) streamController?.enqueue(new Uint8Array(chunk));
+          },
+          (error) => {
+            if (streamClosed) return;
             streamClosed = true;
-            streamController?.error(error);
-          }
-        }).finally(() => init?.signal?.removeEventListener("abort", cancel));
+            if (error) streamController?.error(new Error(error));
+            else streamController?.close();
+            init?.signal?.removeEventListener("abort", cancel);
+          },
+        );
+        keepAbortListener = true;
         if (init?.signal?.aborted) {
           void bridge.cancel(requestId);
           throw new DOMException("Local model request was cancelled.", "AbortError");
