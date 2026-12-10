@@ -454,7 +454,8 @@ test("local NEXUS conversation survives a full IDE reload in device-local Indexe
   await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Read the greeting export and explain it.");
   await panel.getByRole("button", { name: "Send", exact: true }).click();
   await expect(panel.getByText("Persisted answer from local Ollama.")).toBeVisible();
-  await expect(panel).toContainText("conversation saved on this device");
+  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
+  await expect(panel).toContainText("Saved conversations stay on this browser/device.");
 
   await page.reload();
   const restoredPanel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
