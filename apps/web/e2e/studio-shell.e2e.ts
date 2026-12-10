@@ -385,7 +385,7 @@ test("desktop with ODID disabled opens local NEXUS and inspects an explicitly se
   await panel.getByRole("button", { name: "Send", exact: true }).click();
 
   await expect(panel.getByText("Found greeting from the attached workspace file.")).toBeVisible();
-  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
+  await expect(panel).toContainText("Local Agent completed 2 read-only tool call");
   const calls = await page.evaluate(() => ({
     reads: (window as any).odeiDesktop.__reads,
     chats: (window as any).odeiDesktop.__chats,
@@ -546,19 +546,31 @@ test("local NEXUS Agent can inspect safe files in the selected workspace without
         listModels: async () => [{ name: "qwen2.5-coder:7b" }],
         chat: async (_baseUrl: string, payload: any) => {
           chats.push(payload);
-          const usedTool = payload.messages.some((message: any) => message.role === "tool");
-          const result = usedTool
-            ? { message: { content: "The selected workspace boot module exports boot=true." }, done: true }
-            : {
+          const toolMessages = payload.messages.filter((message: any) => message.role === "tool");
+          const lastTool = toolMessages.at(-1);
+          const result = toolMessages.length === 0
+            ? {
                 message: {
                   content: "",
                   tool_calls: [{
-                    id: "workspace-read-1",
-                    function: { name: "read_workspace_file", arguments: { path: "src/main.ts" } },
+                    id: "workspace-list-1",
+                    function: { name: "list_workspace_files", arguments: { offset: 0, limit: 25 } },
                   }],
                 },
                 done: true,
-              };
+              }
+            : lastTool.tool_name === "list_workspace_files"
+              ? {
+                  message: {
+                    content: "",
+                    tool_calls: [{
+                      id: "workspace-read-1",
+                      function: { name: "read_workspace_file", arguments: { path: "src/main.ts" } },
+                    }],
+                  },
+                  done: true,
+                }
+              : { message: { content: "The selected workspace boot module exports boot=true." }, done: true };
           return { status: 200, contentType: "application/json", body: JSON.stringify(result) };
         },
         cancel: async () => true,
@@ -586,7 +598,11 @@ test("local NEXUS Agent can inspect safe files in the selected workspace without
     chats: (window as any).odeiDesktop.__chats,
   }));
   expect(state.reads).toEqual(["src/main.ts"]);
-  expect(state.chats).toHaveLength(2);
+  expect(state.chats).toHaveLength(3);
+  expect(state.chats[0].tools.map((item: any) => item.function.name)).toContain("list_workspace_files");
   expect(state.chats[0].tools.map((item: any) => item.function.name)).toContain("read_workspace_file");
+  const listingReply = state.chats[1].messages.find((item: any) => item.role === "tool");
+  expect(listingReply.content).toContain("src/main.ts");
+  expect(listingReply.content).not.toContain(".env.production");
   expect(JSON.stringify(state.chats)).not.toContain("private-workspace-secret");
 });
