@@ -209,3 +209,54 @@ def test_privacy_store_rejects_invalid_expected_version():
             return
         raise AssertionError("stale version should conflict")
     asyncio.run(scenario())
+
+
+def test_organization_membership_is_required_for_privacy_preferences():
+    import asyncio
+    from fastapi import HTTPException
+    from odei_api.services.nexus_privacy_preferences import _authorize_organization
+
+    principal = Principal(subject="user-1", issuer="https://identity.example.test/")
+
+    class MembershipCollection:
+        def __init__(self, membership):
+            self.membership = membership
+            self.query = None
+
+        async def find_one(self, query):
+            self.query = query
+            return self.membership
+
+    class Database:
+        def __init__(self, collection):
+            self.collection = collection
+
+        def __getitem__(self, _key):
+            return self.collection
+
+    async def scenario():
+        collection = MembershipCollection({
+            "organization_id": "org-1",
+            "identity_issuer": principal.issuer,
+            "identity_subject": principal.subject,
+            "status": "active",
+        })
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+            mongo_database=Database(collection),
+        )))
+        await _authorize_organization(request, "org-1", principal)
+        assert collection.query == {
+            "organization_id": "org-1",
+            "identity_issuer": principal.issuer,
+            "identity_subject": principal.subject,
+            "status": "active",
+        }
+        request.app.state.mongo_database = Database(MembershipCollection(None))
+        try:
+            await _authorize_organization(request, "org-1", principal)
+        except HTTPException as exc:
+            assert exc.status_code == 403
+        else:
+            raise AssertionError("inactive or absent organization membership must be denied")
+
+    asyncio.run(scenario())

@@ -177,7 +177,7 @@ async def _audit(
             actor_subject=principal.subject,
             action="nexus.privacy_preferences.update" if outcome != "read" else "nexus.privacy_preferences.read",
             target_type="nexus_privacy_preferences",
-            target_id=principal.subject,
+            target_id="account",
             outcome="success" if outcome in {"success", "read"} else outcome,
             request_id=uuid4().hex,
             metadata=metadata or {},

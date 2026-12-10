@@ -420,6 +420,10 @@ export default function NexusChatPanel({
     }
     let active = true;
     const controller = new AbortController();
+    setPrivacyPreferences({ share_chats: false, share_coding_sessions: false, share_code_snippets: false });
+    setPrivacyVersion(0);
+    setPrivacySaved(false);
+    setPrivacyLoaded(false);
     setPrivacyLoading(true);
     setPrivacyError("");
     const url = config.apiBaseUrl.replace(/\/+$/, "") + "/api/v1/organizations/"
@@ -2066,7 +2070,7 @@ export default function NexusChatPanel({
             <strong>Contribution preferences</strong>
             <button type="button" className="nexus-link-button" onClick={() => setPrivacyOpen(false)}>Close</button>
           </div>
-          <p>These settings are saved to your account within the selected organization. Each category is independent and defaults to OFF.</p>
+          <p>These settings are saved to your account within the selected organization. Each category is independent and defaults to OFF. They do not change the retention, review, or training practices of the configured model provider.</p>
           <p className="nexus-privacy-status" role="status">
             <strong>No ODEI contribution collection is active.</strong> Saving an ON preference records your choice for future features only. It does not send chats, code, or coding sessions to an ODEI training pipeline.
           </p>
