@@ -10,19 +10,25 @@ describe("local NEXUS model runtime", () => {
   it("uses the constrained desktop IPC bridge when running inside ODEI desktop", async () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, "window");
     const listModels = vi.fn().mockResolvedValue([{ name: "qwen2.5-coder:7b", size: 1234 }]);
-    const chat = vi.fn().mockResolvedValue({
-      status: 200,
-      contentType: "application/x-ndjson",
-      body: [
+    const chat = vi.fn();
+    const chatStream = vi.fn(async (
+      _baseUrl: string,
+      _payload: Record<string, unknown>,
+      _requestId: string,
+      onChunk: (chunk: Uint8Array) => void,
+    ) => {
+      const encoder = new TextEncoder();
+      for (const line of [
         JSON.stringify({ message: { content: "Desktop " }, done: false }),
         JSON.stringify({ message: { content: "Ollama." }, done: false }),
         JSON.stringify({ message: { content: "" }, done: true }),
-      ].join("\n") + "\n",
+      ]) onChunk(encoder.encode(line + "\n"));
+      return { status: 200, contentType: "application/x-ndjson", done: Promise.resolve() };
     });
     const cancel = vi.fn().mockResolvedValue(true);
     Object.defineProperty(globalThis, "window", {
       configurable: true,
-      value: { odeiDesktop: { localModel: { listModels, chat, cancel } } },
+      value: { odeiDesktop: { localModel: { listModels, chat, chatStream, cancel } } },
     });
     try {
       const models = await listLocalNexusModels("http://127.0.0.1:11434");
@@ -36,11 +42,13 @@ describe("local NEXUS model runtime", () => {
       });
       expect(answer).toBe("Desktop Ollama.");
       expect(listModels).toHaveBeenCalledWith("http://127.0.0.1:11434");
-      expect(chat).toHaveBeenCalledWith(
+      expect(chatStream).toHaveBeenCalledWith(
         "http://127.0.0.1:11434",
         expect.objectContaining({ model: "qwen2.5-coder:7b", stream: true }),
         expect.any(String),
+        expect.any(Function),
       );
+      expect(chat).not.toHaveBeenCalled();
     } finally {
       if (original) Object.defineProperty(globalThis, "window", original);
       else Reflect.deleteProperty(globalThis, "window");
