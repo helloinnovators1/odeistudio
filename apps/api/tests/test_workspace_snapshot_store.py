@@ -260,6 +260,44 @@ async def test_project_blob_cleanup_is_tenant_scoped_and_preserves_upload_tombst
 
 
 @pytest.mark.asyncio
+async def test_project_blob_cleanup_preserves_quarantined_upload_evidence(monkeypatch):
+    database = Database()
+    database["projects"].rows[0]["status"] = "deleting"
+    database["workspace_snapshot_upload_intents"].rows.append({
+        "_id": "quarantined-upload", "organization_id": "org", "project_id": "project",
+        "state": "quarantined", "updated_at": datetime.now(timezone.utc),
+    })
+    database["workspace_snapshot_blobs.files"].rows.append({
+        "_id": "quarantined-blob",
+        "metadata": {"organization_id": "org", "project_id": "project"},
+    })
+    database["workspace_snapshot_blobs.chunks"].rows.append({
+        "_id": "quarantined-chunk", "files_id": "quarantined-blob",
+    })
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result == {
+        "active_runs_remaining": 0,
+        "active_uploads_remaining": 0,
+        "quarantined_uploads_remaining": 1,
+        "blobs_deleted": 0,
+        "blobs_remaining": 1,
+    }
+    assert bucket.deleted == []
+    assert database["workspace_snapshot_blobs.files"].rows[0]["_id"] == "quarantined-blob"
+    assert database["workspace_snapshot_blobs.chunks"].rows[0]["files_id"] == "quarantined-blob"
+
+
+@pytest.mark.asyncio
 async def test_project_blob_cleanup_requires_a_committed_tombstone_and_strict_scope(monkeypatch):
     database = Database()
     bucket = Bucket(database)
