@@ -25,7 +25,7 @@ Task cancellation propagates to any active execution run. A queued run and its t
 
 ## Current limitations
 
-The panel currently supports bounded one-shot execution, status polling, cancellation and completed output retrieval. It does not provide an interactive shell, live stdout streaming, arbitrary user commands, browser-selected runtime images, multi-run task history or automatic repair loops. It depends on a separately deployed worker, a configured digest-pinned profile registry, MongoDB GridFS and a hardened OCI runtime. Production enablement requires real ODID staging configuration, worker host validation, secret-scanning policy, malware/content scanning, MAD telemetry and acceptance testing.
+The panel currently supports bounded one-shot execution, durable run-event history (retrieved by polling), status polling, cancellation, completed output retrieval, paginated project execution history and manually initiated bounded repair proposals. It does not provide an interactive shell integrated into NEXUS, live stdout/stderr streaming, arbitrary user commands, browser-selected runtime images or an automatic test-and-repair loop. It depends on a separately deployed worker, a configured digest-pinned profile registry, MongoDB GridFS and a hardened OCI runtime. Production enablement requires real ODID staging configuration, worker host validation, secret-scanning policy, malware/content scanning, MAD telemetry and acceptance testing.
 
 ## Desktop workspace path
 
