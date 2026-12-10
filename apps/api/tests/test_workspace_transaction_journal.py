@@ -539,7 +539,8 @@ def test_workspace_lease_barrier_isolated_per_root(tmp_path):
         first_future = pool.submit(hold_first)
         assert entered.wait(5)
         with leases.acquire(second):
-            assert leases.lifecycle_state(second) == "active"
+            pass
+        assert leases.lifecycle_state(second) == "active"
         assert leases.begin_deletion(second) is True
         release.set()
         first_future.result(timeout=5)
