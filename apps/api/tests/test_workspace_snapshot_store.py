@@ -214,3 +214,31 @@ async def test_snapshot_cleanup_resumes_deleting_row_before_expiry(monkeypatch):
     assert await store.delete_expired(limit=10) == 1
     assert bucket.deleted == ["blob-interrupted"]
     assert database["workspace_snapshots"].rows == []
+
+
+@pytest.mark.asyncio
+async def test_snapshot_cleanup_resumes_manual_delete_tombstone_before_expiry(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    bucket.fail_next = True
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    row = {
+        "_id": "snapshot-manual-delete", "blob_id": "blob-manual-delete",
+        "organization_id": "org", "project_id": "project", "state": "available",
+        "expires_at": datetime.now(timezone.utc) + timedelta(days=5),
+    }
+    database["workspace_snapshots"].rows.append(row)
+    store = MongoWorkspaceSnapshotStore(database)
+
+    with pytest.raises(OSError, match="injected GridFS"):
+        await store.delete_for_tenant(
+            organization_id="org", project_id="project",
+            snapshot_id="snapshot-manual-delete",
+        )
+    assert row["state"] == "deleting"
+    assert await store.delete_expired(limit=10) == 1
+    assert database["workspace_snapshots"].rows == []
+    assert bucket.deleted == ["blob-manual-delete"]
