@@ -170,6 +170,14 @@ class WorkspaceObserverDaemon:
     ) -> None:
         if self._started:
             return
+        # Revalidate the selected root at start time: the directory may have
+        # been replaced or redirected after daemon construction.
+        if (
+            os.path.islink(self.target_path)
+            or not os.path.isdir(self.target_path)
+            or os.path.realpath(self.target_path) != self.target_path
+        ):
+            raise ValueError("Workspace watcher root changed after selection")
         handler = SecureWorkspaceWatcherHandler(
             self.target_path, workspace_id, loop, hub
         )
