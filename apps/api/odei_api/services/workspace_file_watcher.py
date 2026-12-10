@@ -98,14 +98,18 @@ class SecureWorkspaceWatcherHandler(FileSystemEventHandler):
             candidate = os.path.abspath(raw_path)
             if os.path.commonpath((self.workspace_path, candidate)) != self.workspace_path:
                 return None
-            # A symlink target must never be followed outside the selected root.
+            # Resolve every ancestor, not just the final file: a regular file
+            # beneath a symlinked directory may otherwise escape the workspace.
+            resolved = os.path.realpath(candidate)
+            if os.path.commonpath((self.workspace_path, resolved)) != self.workspace_path:
+                return None
             if os.path.lexists(candidate) and os.path.islink(candidate):
                 return None
             relative = os.path.relpath(candidate, self.workspace_path)
             if relative in {"", "."}:
                 return None
             parts = Path(relative).parts
-            if any(part in _IGNORED_PARTS for part in parts):
+            if any(part.casefold() in _IGNORED_PARTS for part in parts):
                 return None
             if any(part in {"..", ""} for part in parts):
                 return None
