@@ -131,6 +131,7 @@ describe("local NEXUS Agent tools", () => {
   });
 });
 
+describe("local repository path boundary", () => {
   it("rejects sensitive or traversal paths before a local model request", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(streamLocalNexusChat({
@@ -142,3 +143,5 @@ describe("local NEXUS Agent tools", () => {
     }, fetcher)).rejects.toThrow("safe, workspace-relative");
     expect(fetcher).not.toHaveBeenCalled();
   });
+
+});
