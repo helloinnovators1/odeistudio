@@ -27,7 +27,7 @@ The long-lived snapshot-retention worker runs bounded upload-intent reconciliati
 - If the lease expires before a completed `files` record exists, the reconciler atomically changes the intent to a durable `deleting` tombstone and deletes chunks directly by the preallocated `files_id`.
 - Deleting tombstones are retained and revisited in bounded, oldest-cleanup-first batches. This catches chunks written late if a process was paused after lease expiry and resumed after an earlier cleanup pass.
 - For a project with a committed deletion tombstone, unpublished blobs are moved to the same repeatable cleanup path.
-- Mismatched or corrupt completed records are quarantined and are not silently published or deleted.
+- Mismatched or corrupt completed records are quarantined and are not silently published or deleted. Project-level GridFS cleanup is blocked while any quarantined upload remains, preserving its blob and chunks for operator investigation.
 - Claiming and state transitions are conditional so an uploader, reconciler and project deleter cannot all publish or renew the same intent concurrently.
 
 **Legacy boundary:** intents created before preallocated blob IDs and renewable leases can still recover completed `files` records, but an incomplete legacy upload without a `files` record cannot be safely mapped to its chunks. Those records are retained for operational review. Do not run an unscoped age-based GridFS chunk purge.
