@@ -19,11 +19,11 @@
   "devDependencies": {
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2",
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.2"
   },
   "packageManager": "npm@10.9.4",
   "engines": {
