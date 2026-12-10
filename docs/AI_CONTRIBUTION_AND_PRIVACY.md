@@ -1,6 +1,6 @@
 # AI Contribution and Privacy Center
 
-**Status:** The authenticated, organization-scoped per-account preference API and versioned MongoDB store are implemented in the NEXUS branch. The privacy settings UI, contribution ingestion/export pipeline, and collection-boundary enforcement are not implemented or production-verified. Preferences are saved for future feature availability only; no ODEI model-improvement collection is active. Do not represent this as an active collection system.
+**Status:** The authenticated, organization-scoped per-account preference API, versioned MongoDB store, and NEXUS privacy settings panel are implemented in the development branch. The global Studio Settings → Privacy surface, contribution ingestion/export pipeline, and collection-boundary enforcement are not implemented or production-verified. Preferences are saved for future feature availability only; no ODEI model-improvement collection is active. Do not represent this as an active collection system.
 
 ## Current NEXUS data-flow disclosure
 
@@ -30,7 +30,7 @@ The OFF default disables contribution. If a user later opts in, code snippets st
 
 ## User experience
 
-Provide the controls in Studio Settings → Privacy and in the NEXUS account privacy view. Show the current state, a concise scope description, the applicable ODEI privacy notice version, and the last-change time. Users can change any setting at any time.
+The NEXUS account privacy view now exposes the three independent controls, persisted state, preference version, and notice version. The global Studio Settings → Privacy surface remains outstanding. Show the current state, a concise scope description, the applicable ODEI privacy notice version, and the last-change time. Users can change any setting at any time.
 
 Before the first contribution is sent, show a clear notice explaining that these controls are OFF by default, what information each category covers, the purpose of model improvement, and how to turn the controls off. Do not hide this disclosure in a lengthy policy or use a misleading confirmation.
 
@@ -77,4 +77,4 @@ Be explicit that withdrawal cannot necessarily reverse model training already co
 - Provider-specific data-use posture is visible and cannot be changed by ODEI's contribution controls.
 - Privacy/security review approves the exact data inventory, lawful basis/consent model, retention schedule, notice wording, and launch jurisdictions.
 
-**Delivery note:** The authenticated preference API/store and its audit/version controls are implemented in the current NEXUS development branch. The account settings UI, contribution ingestion/export pipeline, collection-boundary enforcement, organization administrator overrides, and provider controls remain outstanding. Saving an ON preference does not start any collection or submit data anywhere.
+**Delivery note:** The authenticated preference API/store and its audit/version controls are implemented in the current NEXUS development branch. The global Studio Settings → Privacy surface, contribution ingestion/export pipeline, collection-boundary enforcement, organization administrator overrides, and provider controls remain outstanding. Saving an ON preference does not start any collection or submit data anywhere.
