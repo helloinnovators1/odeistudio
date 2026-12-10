@@ -191,7 +191,7 @@ describe("local repository path boundary", () => {
     const fetcher = vi.fn<typeof fetch>();
     for (const path of [
       "../.env", ".env.production.local", "config/credentials.json",
-      "secrets/service-account.json", "keys/id_rsa", "server.key",
+      "secrets/service-account.json", "keys/id_rsa", "keys/access_key_id", "config/password.txt", "config/database_url.txt", "server.key",
       "private/client_secret.json", ".ssh/known_hosts",
     ]) {
       await expect(streamLocalNexusChat({
