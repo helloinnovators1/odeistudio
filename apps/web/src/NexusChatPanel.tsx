@@ -786,15 +786,37 @@ export default function NexusChatPanel({
       setTaskError("Task descriptions are limited to 8,000 characters.");
       return;
     }
-    const projectContext = attachActiveFile && activeFile
-      ? "Selected file: " + activeFile.path + "\n" + activeFile.content.slice(0, 8_000)
-      : "";
+    const requestedPaths = [...new Set([
+      ...(attachActiveFile && activeFile ? [activeFile.path] : []),
+      ...selectedContextPaths,
+    ])];
     const controller = new AbortController();
     taskAbortRef.current = controller;
     setTaskBusy(true);
     setTaskError("");
     setChatError("");
     try {
+      // Plan context must match the files the user explicitly selected in the
+      // composer. Do not silently enumerate or upload the workspace.
+      const excerpts = requestedPaths.length > 0
+        ? await loadNexusWorkspaceExcerpts(
+          requestedPaths,
+          async (path, signal) => {
+            if (!workspaceContext) {
+              throw new Error("Pair the local companion before attaching additional workspace files.");
+            }
+            return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+          },
+          activeFile,
+          controller.signal,
+        )
+        : [];
+      const projectContext = excerpts
+        .map((file) => "Selected file: " + file.path + "\n" + file.content)
+        .join("\n\n");
+      if (projectContext.length > 24_000) {
+        throw new Error("Selected plan context exceeds the 24,000-character task limit. Remove files or shorten the selection.");
+      }
       const task = await createNexusTask(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
