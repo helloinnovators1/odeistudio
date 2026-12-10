@@ -682,7 +682,9 @@ class MongoWorkspaceSnapshotStore:
                  "state": "quarantined"},
                 session=session,
             )
-        if active_runs or active_uploads:
+        # Quarantined uploads are deliberately retained for operator review;
+        # project deletion must not silently erase their forensic evidence.
+        if active_runs or active_uploads or quarantined_uploads:
             return {
                 "active_runs_remaining": active_runs,
                 "active_uploads_remaining": active_uploads,
