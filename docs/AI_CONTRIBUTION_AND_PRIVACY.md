@@ -1,6 +1,6 @@
 # AI Contribution and Privacy Center
 
-**Status:** Policy specification. The ODEI contribution preference store, contribution ingestion/export pipeline, and account settings UI are not implemented or production-verified. Do not represent this specification as an active collection system.
+**Status:** The authenticated, organization-scoped per-account preference API and versioned MongoDB store are implemented in the NEXUS branch. The privacy settings UI, contribution ingestion/export pipeline, and collection-boundary enforcement are not implemented or production-verified. Preferences are saved for future feature availability only; no ODEI model-improvement collection is active. Do not represent this as an active collection system.
 
 ## Current NEXUS data-flow disclosure
 
@@ -22,7 +22,7 @@ ODEI Studio will expose three independent contribution controls. The requested p
 | Share coding sessions | OFF | Selected coding interactions and development feedback |
 | Share code snippets | OFF | Code examples the user explicitly selects for contribution; never an entire repository by default |
 
-These are separate controls. Turning one off must not silently change the other two. The settings screen must state the active defaults plainly and make each control easy to change.
+These are separate controls. Turning one off must not silently change the other two. The API persists each category independently with OFF defaults, account/organization identity scoping, optimistic version checks, and audit events. The settings screen must state that preferences are saved for future feature availability only and that no ODEI model-improvement collection is active.
 
 ### Important distinction for code snippets
 
@@ -77,4 +77,4 @@ Be explicit that withdrawal cannot necessarily reverse model training already co
 - Provider-specific data-use posture is visible and cannot be changed by ODEI's contribution controls.
 - Privacy/security review approves the exact data inventory, lawful basis/consent model, retention schedule, notice wording, and launch jurisdictions.
 
-**Delivery note:** This document records the product decision and required behavior. It does not mean the UI, preference store, ingestion enforcement, training pipeline, or provider controls have already been implemented.
+**Delivery note:** The authenticated preference API/store and its audit/version controls are implemented in the current NEXUS development branch. The account settings UI, contribution ingestion/export pipeline, collection-boundary enforcement, organization administrator overrides, and provider controls remain outstanding. Saving an ON preference does not start any collection or submit data anywhere.
