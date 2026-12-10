@@ -6,7 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test:security": "node --test tests/security.test.cjs",
+    "test:security": "node --test tests/*.test.cjs",
     "rebuild": "electron-rebuild -f -w node-pty",
     "dist:dir": "electron-builder --dir",
     "dist": "electron-builder",
