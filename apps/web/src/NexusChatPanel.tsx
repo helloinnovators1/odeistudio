@@ -192,6 +192,16 @@ export default function NexusChatPanel({
   const [organizationId, setOrganizationId] = useState("");
   const [organizationBusy, setOrganizationBusy] = useState(false);
   const [organizationError, setOrganizationError] = useState("");
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [privacyPreferences, setPrivacyPreferences] = useState({
+    share_chats: false, share_coding_sessions: false, share_code_snippets: false,
+  });
+  const [privacyVersion, setPrivacyVersion] = useState(0);
+  const [privacyNoticeVersion, setPrivacyNoticeVersion] = useState("2026-12-10");
+  const [privacySaved, setPrivacySaved] = useState(false);
+  const [privacyLoading, setPrivacyLoading] = useState(false);
+  const [privacySaving, setPrivacySaving] = useState(false);
+  const [privacyError, setPrivacyError] = useState("");
   const [projects, setProjects] = useState<NexusProject[]>([]);
   const projectLoadGenerationRef = useRef(new RequestGeneration());
   const macRequestGenerationRef = useRef(new RequestGeneration());
@@ -394,6 +404,120 @@ export default function NexusChatPanel({
         setAuthBusy(false);
       });
   }, [config.auth, authAvailable, desktopSettingsLoaded, desktopAuthEnabled, isDesktopHost]);
+
+  useEffect(() => {
+    if (!access || !config.apiBaseUrl || !organizationId || demoMode) {
+      setPrivacyPreferences({ share_chats: false, share_coding_sessions: false, share_code_snippets: false });
+      setPrivacyVersion(0);
+      setPrivacySaved(false);
+      setPrivacyError("");
+      setPrivacyLoading(false);
+      if (!access) setPrivacyOpen(false);
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    setPrivacyLoading(true);
+    setPrivacyError("");
+    const url = config.apiBaseUrl.replace(/\\/+$/, "") + "/api/v1/organizations/"
+      + encodeURIComponent(organizationId) + "/nexus/privacy-preferences";
+    void fetch(url, {
+      method: "GET",
+      headers: { Authorization: "Bearer " + access.accessToken, Accept: "application/json" },
+      cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
+    }).then(async (response) => {
+      const raw = await response.text();
+      if (raw.length > 16_000) throw new Error("NEXUS returned oversized privacy preference data.");
+      let body: Record<string, unknown>;
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : {};
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+        body = parsed as Record<string, unknown>;
+      } catch { throw new Error("NEXUS returned invalid privacy preference data."); }
+      if (!response.ok) {
+        const detail = body.detail && typeof body.detail === "object" ? body.detail as Record<string, unknown> : body;
+        throw new Error(typeof detail.message === "string" ? detail.message : "Privacy preferences could not be loaded.");
+      }
+      const preferences = body.preferences;
+      if (!preferences || typeof preferences !== "object" || Array.isArray(preferences)) {
+        throw new Error("NEXUS returned an invalid privacy preference contract.");
+      }
+      const values = preferences as Record<string, unknown>;
+      if (["share_chats", "share_coding_sessions", "share_code_snippets"].some((key) => typeof values[key] !== "boolean")
+        || !Number.isSafeInteger(body.version) || (body.version as number) < 0
+        || body.collection_active !== false || typeof body.collection_status !== "string") {
+        throw new Error("NEXUS returned an unsupported privacy preference contract.");
+      }
+      if (!active) return;
+      setPrivacyPreferences({
+        share_chats: values.share_chats as boolean,
+        share_coding_sessions: values.share_coding_sessions as boolean,
+        share_code_snippets: values.share_code_snippets as boolean,
+      });
+      setPrivacyVersion(body.version as number);
+      setPrivacyNoticeVersion(typeof body.notice_version === "string" ? body.notice_version : "unknown");
+      setPrivacySaved(body.saved === true);
+    }).catch((cause: unknown) => {
+      if (active && !controller.signal.aborted) setPrivacyError(errorMessage(cause));
+    }).finally(() => {
+      if (active) setPrivacyLoading(false);
+    });
+    return () => { active = false; controller.abort(); };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, demoMode]);
+
+  async function savePrivacyPreferences() {
+    if (!access || !config.apiBaseUrl || !organizationId || privacyLoading || privacySaving) return;
+    setPrivacySaving(true);
+    setPrivacyError("");
+    const url = config.apiBaseUrl.replace(/\\/+$/, "") + "/api/v1/organizations/"
+      + encodeURIComponent(organizationId) + "/nexus/privacy-preferences";
+    try {
+      const response = await fetch(url, {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer " + access.accessToken,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ expected_version: privacyVersion, ...privacyPreferences }),
+        cache: "no-store", credentials: "omit", redirect: "error",
+      });
+      const raw = await response.text();
+      if (raw.length > 16_000) throw new Error("NEXUS returned oversized privacy preference data.");
+      let body: Record<string, unknown>;
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : {};
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+        body = parsed as Record<string, unknown>;
+      } catch { throw new Error("NEXUS returned invalid privacy preference data."); }
+      if (!response.ok) {
+        const detail = body.detail && typeof body.detail === "object" ? body.detail as Record<string, unknown> : body;
+        throw new Error(typeof detail.message === "string" ? detail.message : "Privacy preferences could not be saved.");
+      }
+      const values = body.preferences;
+      if (!values || typeof values !== "object" || Array.isArray(values)
+        || !Number.isSafeInteger(body.version) || body.collection_active !== false) {
+        throw new Error("NEXUS returned an invalid saved privacy preference contract.");
+      }
+      const saved = values as Record<string, unknown>;
+      if (["share_chats", "share_coding_sessions", "share_code_snippets"].some((key) => typeof saved[key] !== "boolean")) {
+        throw new Error("NEXUS returned invalid saved privacy preferences.");
+      }
+      setPrivacyPreferences({
+        share_chats: saved.share_chats as boolean,
+        share_coding_sessions: saved.share_coding_sessions as boolean,
+        share_code_snippets: saved.share_code_snippets as boolean,
+      });
+      setPrivacyVersion(body.version as number);
+      setPrivacyNoticeVersion(typeof body.notice_version === "string" ? body.notice_version : privacyNoticeVersion);
+      setPrivacySaved(true);
+      setNotice("Privacy preferences saved for future ODEI contribution features only. No contribution collection is active.");
+    } catch (cause) {
+      setPrivacyError(errorMessage(cause));
+    } finally {
+      setPrivacySaving(false);
+    }
+  }
 
   useEffect(() => {
     if (!access || !config.apiBaseUrl) return;
@@ -1926,10 +2050,51 @@ export default function NexusChatPanel({
         <div className="nexus-header-actions">
           {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
           {demoMode && <><button className="nexus-link-button" type="button" disabled={sending} onClick={startLocalConversation}>＋ New chat</button><button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button></>}
+          {access && organizationId && <button className="nexus-link-button" type="button" aria-expanded={privacyOpen} onClick={() => setPrivacyOpen((open) => !open)}>Privacy</button>}
           {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button><button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
           <button className="icon-button" aria-label="Close NEXUS chat" onClick={onClose}>×</button>
         </div>
       </div>
+
+      {privacyOpen && access && organizationId && !demoMode && (
+        <section className="nexus-privacy-settings" aria-label="NEXUS contribution privacy preferences">
+          <div className="nexus-privacy-settings-heading">
+            <strong>Contribution preferences</strong>
+            <button type="button" className="nexus-link-button" onClick={() => setPrivacyOpen(false)}>Close</button>
+          </div>
+          <p>These settings are saved to your account within the selected organization. Each category is independent and defaults to OFF.</p>
+          <p className="nexus-privacy-status" role="status">
+            <strong>No ODEI contribution collection is active.</strong> Saving an ON preference records your choice for future features only. It does not send chats, code, or coding sessions to an ODEI training pipeline.
+          </p>
+          {privacyLoading ? <p className="nexus-muted">Loading saved privacy preferences…</p> : (
+            <>
+              <label className="nexus-privacy-choice">
+                <input type="checkbox" checked={privacyPreferences.share_chats}
+                  onChange={(event) => setPrivacyPreferences((current) => ({ ...current, share_chats: event.target.checked }))} />
+                <span><strong>Share chats for model improvement</strong><small>Conversation content and feedback. OFF prevents future ODEI contribution eligibility.</small></span>
+              </label>
+              <label className="nexus-privacy-choice">
+                <input type="checkbox" checked={privacyPreferences.share_coding_sessions}
+                  onChange={(event) => setPrivacyPreferences((current) => ({ ...current, share_coding_sessions: event.target.checked }))} />
+                <span><strong>Share coding sessions</strong><small>Selected coding interactions and development feedback.</small></span>
+              </label>
+              <label className="nexus-privacy-choice">
+                <input type="checkbox" checked={privacyPreferences.share_code_snippets}
+                  onChange={(event) => setPrivacyPreferences((current) => ({ ...current, share_code_snippets: event.target.checked }))} />
+                <span><strong>Share code snippets</strong><small>Even if enabled, a snippet would still require explicit selection and confirmation. No repository-wide sharing.</small></span>
+              </label>
+              <div className="nexus-privacy-settings-actions">
+                <span>Preference version {privacyVersion} · Notice {privacyNoticeVersion}</span>
+                <button type="button" className="nexus-secondary-button" disabled={privacyLoading || privacySaving}
+                  onClick={() => setPrivacyVersion((version) => version)}>Reload via close and reopen</button>
+                <button type="button" disabled={privacySaving || privacyLoading}
+                  onClick={() => void savePrivacyPreferences()}>{privacySaving ? "Saving…" : "Save preferences"}</button>
+              </div>
+            </>
+          )}
+          {privacyError && <p className="nexus-error" role="alert">{privacyError}</p>}
+        </section>
+      )}
 
       {!access && !demoMode && (
         <section className="nexus-connection">
