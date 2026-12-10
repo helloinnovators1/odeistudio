@@ -7,6 +7,11 @@ declare global {
   interface Window {
     odeiDesktop?: {
       settings: { get(): Promise<{ odidSignInEnabled: boolean }>; setODIDSignIn(enabled: boolean): Promise<{ odidSignInEnabled: boolean }> };
+      localModel: {
+        listModels(baseUrl: string): Promise<Array<{ name: string; modified_at?: string; size?: number }>>;
+        chat(baseUrl: string, payload: Record<string, unknown>, requestId: string): Promise<{ status: number; contentType: string; body: string }>;
+        cancel(requestId: string): Promise<boolean>;
+      };
       window: { minimize(): Promise<boolean>; toggleMaximize(): Promise<boolean>; close(): Promise<boolean>; state(): Promise<{ minimized: boolean; maximized: boolean; focused: boolean }> };
       workspace: { select(): Promise<{ name: string } | null>; current(): Promise<{ name: string } | null>; files(): Promise<Array<{ path: string; size: number }>>; readFile(path: string): Promise<string> };
       git: { status(): Promise<ODEIGitStatus>; diff(path?: string): Promise<{ unstaged: string; staged: string }>; stage(paths: string[]): Promise<{ staged: string[] }>; unstage(paths: string[]): Promise<{ unstaged: string[] }>; commit(message: string): Promise<{ commit: string; summary: string }> };
