@@ -51,6 +51,20 @@ function patchNodeGypInstallFile(filePath) {
     throw new Error(`node-gyp install.js was not found: ${filePath}`);
   }
   let source = fs.readFileSync(filePath, "utf8");
+  const packageRoot = path.dirname(path.dirname(filePath));
+  const nodeGypPackagePath = path.join(packageRoot, "package.json");
+  if (fs.existsSync(nodeGypPackagePath)) {
+    const nodeGypPackage = JSON.parse(fs.readFileSync(nodeGypPackagePath, "utf8"));
+    const [nodeGypMajor, nodeGypMinor] = String(nodeGypPackage.version || "").split(".").map(Number);
+    const tarPackagePath = require.resolve("tar/package.json", { paths: [packageRoot] });
+    const tarPackage = JSON.parse(fs.readFileSync(tarPackagePath, "utf8"));
+    const tarMajor = Number(String(tarPackage.version || "").split(".")[0]);
+    // node-gyp 13.2+ implements the tar v8 async-iterator API natively.
+    // Do not rewrite an unknown upstream layout when the installed pair is compatible.
+    if (Number.isFinite(nodeGypMajor) && Number.isFinite(nodeGypMinor)
+        && (nodeGypMajor > 13 || (nodeGypMajor === 13 && nodeGypMinor >= 2))
+        && tarMajor >= 8) return false;
+  }
   if (
     source.includes("tar v8 consumes input streams via its options object") ||
     source.includes(NATIVE_TAR8_MARKER)
