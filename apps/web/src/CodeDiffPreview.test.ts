@@ -23,7 +23,7 @@ describe("parseUnifiedDiff", () => {
   });
 
   it("recognizes multiple hunks and no-newline metadata", () => {
-    const rows = parseUnifiedDiff([
+    const { rows } = parseUnifiedDiff([
       "@@ -4 +4 @@",
       "-old",
       "+new",
