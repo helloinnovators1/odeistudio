@@ -69,6 +69,7 @@ async def test_artifact_retention_fences_project_and_resumes_blob_cleanup(monkey
         "execution_artifacts": metadata,
         "execution_runs": runs,
         "projects": projects,
+        "audit_events": Mock(),
     }.__getitem__
     monkeypatch.setattr(
         artifact_module, "AsyncGridFSBucket",
