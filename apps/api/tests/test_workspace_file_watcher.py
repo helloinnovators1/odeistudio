@@ -75,6 +75,47 @@ def test_watcher_rejects_symlinked_file(tmp_path):
         loop.close()
 
 
+def test_watcher_rejects_files_reached_through_symlinked_directories(tmp_path):
+    if not hasattr(os, "symlink"):
+        pytest.skip("Symlinks are unavailable")
+    root = tmp_path / "workspace"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "secret.txt"
+    secret.write_text("not part of workspace", encoding="utf-8")
+    link = root / "external"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("Symlink creation is not permitted")
+    loop = asyncio.new_event_loop()
+    hub = WorkspaceEventHub()
+    queue = hub.subscribe("workspace-id")
+    handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
+    try:
+        handler._dispatch("MODIFIED", str(link / "secret.txt"))
+        assert queue.empty()
+    finally:
+        hub.unsubscribe("workspace-id", queue)
+        loop.close()
+
+
+def test_watcher_ignores_internal_directories_case_insensitively(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    loop = asyncio.new_event_loop()
+    hub = WorkspaceEventHub()
+    queue = hub.subscribe("workspace-id")
+    handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
+    try:
+        handler._dispatch("MODIFIED", str(root / ".GIT" / "config"))
+        assert queue.empty()
+    finally:
+        hub.unsubscribe("workspace-id", queue)
+        loop.close()
+
+
 def test_event_hub_bounds_slow_subscribers_and_requests_full_resync():
     loop = asyncio.new_event_loop()
     hub = WorkspaceEventHub()
