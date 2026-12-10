@@ -439,7 +439,6 @@ export default function NexusChatPanel({
       cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
     }).then(async (response) => {
       const raw = await response.text();
-      if (privacyScopeRef.current !== requestScope) return;
       if (raw.length > 16_000) throw new Error("NEXUS returned oversized privacy preference data.");
       let body: Record<string, unknown>;
       try {
@@ -499,6 +498,7 @@ export default function NexusChatPanel({
         cache: "no-store", credentials: "omit", redirect: "error",
       });
       const raw = await response.text();
+      if (privacyScopeRef.current !== requestScope) return;
       if (raw.length > 16_000) throw new Error("NEXUS returned oversized privacy preference data.");
       let body: Record<string, unknown>;
       try {
