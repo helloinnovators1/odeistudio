@@ -178,6 +178,8 @@ class MongoParallelJobStore:
         if execution_runs is not None:
             if execution_run_events is None or not requester_issuer or not requester_subject:
                 raise ValueError("execution dispatch gates require run events and requester identity")
+            if audit_store is None or audit_event is None:
+                raise ValueError("execution dispatch gates require an atomic audit event")
             for row in documents:
                 payload = row["payload"]
                 if set(payload) != {"execution_run_id", "requested_by_issuer", "requested_by_subject"}:
