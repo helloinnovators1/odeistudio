@@ -106,6 +106,10 @@ class MongoParallelJobStore:
         jobs: list[dict[str, Any]], max_attempts: int = 3,
         audit_store: Any | None = None,
         audit_event: dict[str, Any] | None = None,
+        execution_runs: Any | None = None,
+        execution_run_events: Any | None = None,
+        requester_issuer: str | None = None,
+        requester_subject: str | None = None,
     ) -> list[ParallelJob]:
         if (audit_store is None) != (audit_event is None):
             raise ValueError("parallel-job audit store and event must be provided together")
@@ -170,11 +174,67 @@ class MongoParallelJobStore:
             visit(node)
         if self._client is None or self._projects is None:
             raise RuntimeError("parallel-job writes require transactional project lifecycle fencing")
+        run_by_job: dict[str, dict[str, Any]] = {}
+        if execution_runs is not None:
+            if execution_run_events is None or not requester_issuer or not requester_subject:
+                raise ValueError("execution dispatch gates require run events and requester identity")
+            for row in documents:
+                payload = row["payload"]
+                if set(payload) != {"execution_run_id", "requested_by_issuer", "requested_by_subject"}:
+                    raise ValueError("gated jobs must contain exactly one authorized execution-run reference")
+                if payload["requested_by_issuer"] != requester_issuer or payload["requested_by_subject"] != requester_subject:
+                    raise ValueError("execution run requester does not match the authorized group creator")
+                run_id = _identifier(payload["execution_run_id"], "execution_run_id")
+                if run_id in {item["_id"] for item in run_by_job.values()}:
+                    raise ValueError("an execution run may appear only once in a gated group")
+                run = await execution_runs.find_one({
+                    "_id": run_id, "organization_id": organization_id,
+                    "project_id": project_id, "requester_issuer": requester_issuer,
+                    "requester_subject": requester_subject, "status": "queued",
+                    "dispatch_gate": {"$exists": False},
+                })
+                if run is None:
+                    raise ParallelJobConflict("every gated execution run must be queued, unclaimed and owned by the requester")
+                run_by_job[row["job_id"]] = run
+            if len(run_by_job) != len(documents):
+                raise ValueError("every job must bind exactly one execution run")
+        elif execution_run_events is not None or requester_issuer is not None or requester_subject is not None:
+            raise ValueError("execution dispatch gate dependencies must be supplied together")
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session,
             )
+            if execution_runs is not None:
+                for row in documents:
+                    run = run_by_job[row["job_id"]]
+                    dependency_run_ids = [
+                        run_by_job[dependency]["_id"] for dependency in row["depends_on"]
+                    ]
+                    gate = {
+                        "group_id": group_id, "job_id": row["job_id"],
+                        "depends_on_run_ids": dependency_run_ids,
+                        "state": "ready" if not dependency_run_ids else "blocked",
+                        "created_at": now,
+                    }
+                    bound = await execution_runs.update_one({
+                        "_id": run["_id"], "organization_id": organization_id,
+                        "project_id": project_id, "requester_issuer": requester_issuer,
+                        "requester_subject": requester_subject, "status": "queued",
+                        "version": run["version"], "dispatch_gate": {"$exists": False},
+                    }, {"$set": {"dispatch_gate": gate, "updated_at": now},
+                        "$inc": {"version": 1}}, session=session)
+                    if bound.modified_count != 1:
+                        raise ParallelJobConflict("execution run changed while dispatch gates were being created")
+                    await execution_run_events.insert_one({
+                        "event_id": uuid4().hex, "organization_id": organization_id,
+                        "project_id": project_id, "task_id": run["task_id"],
+                        "run_id": run["_id"], "actor_id": requester_subject,
+                        "type": "execution.dispatch_gate.created",
+                        "version": run["version"] + 1, "group_id": group_id,
+                        "job_id": row["job_id"], "dependency_run_ids": dependency_run_ids,
+                        "occurred_at": now,
+                    }, session=session)
             await self._groups.insert_one(group, session=session)
             await self._jobs.insert_many(documents, ordered=True, session=session)
             for row in documents:
