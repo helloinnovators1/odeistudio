@@ -140,7 +140,9 @@ def test_registry_recovers_interrupted_batch_after_process_restart(tmp_path, mon
     (project / "main.py").write_text("before", encoding="utf-8")
     (project / "deleted.txt").write_text("preserve me", encoding="utf-8")
     journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
-    first_registry = WorkspaceHandleRegistry(journal=journal)
+    first_registry = WorkspaceHandleRegistry(
+        journal=journal, lease=DurableWorkspaceLease(tmp_path / "leases")
+    )
     workspace_id = first_registry.register_selected_root(project, allow_patch_apply=True)
     real_apply = workspace_patch_apply.apply_single_file_patch
     calls = {"count": 0}
