@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from odei_api.main import app
@@ -9,6 +11,7 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_privacy_preferences import (
     MongoNexusPrivacyPreferenceStore,
     NexusPrivacyPreferenceConflict,
+    _authorize_organization,
 )
 
 
@@ -212,10 +215,6 @@ def test_privacy_store_rejects_invalid_expected_version():
 
 
 def test_organization_membership_is_required_for_privacy_preferences():
-    import asyncio
-    from fastapi import HTTPException
-    from odei_api.services.nexus_privacy_preferences import _authorize_organization
-
     principal = Principal(subject="user-1", issuer="https://identity.example.test/")
 
     class MembershipCollection:
