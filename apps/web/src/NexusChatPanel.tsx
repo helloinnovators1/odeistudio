@@ -2637,11 +2637,15 @@ export default function NexusChatPanel({
                 <span>{demoMode ? "Local Ollama · device-only history" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
                   ? <button type="button" onClick={() => abortRef.current?.abort()}>{inspectionRunning ? "Cancel inspection" : "Stop"}</button>
-                  : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy || (demoMode && !localHistoryReady)}>Send</button>}
-                <button type="button" className="nexus-secondary-button" onClick={() => void planTask()}
-                  disabled={demoMode || !draft.trim() || !consent || conversationBusy || sending || taskBusy} title={demoMode ? "Task planning requires authenticated API access" : "Plan task"}>
-                  {taskBusy ? "Working…" : "Plan task"}
-                </button>
+                  : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy || (demoMode && !localHistoryReady)}>
+                    {demoMode || mode !== "plan" ? "Send" : "Create plan"}
+                  </button>}
+                {!demoMode && mode !== "plan" && (
+                  <button type="button" className="nexus-secondary-button" onClick={() => void planTask()}
+                    disabled={!draft.trim() || !consent || conversationBusy || sending || taskBusy} title="Create an approval-ready task plan">
+                    {taskBusy ? "Working…" : "Plan task"}
+                  </button>
+                )}
               </div>
             </form>
           </>
