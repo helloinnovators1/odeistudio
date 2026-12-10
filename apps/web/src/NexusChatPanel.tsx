@@ -45,7 +45,7 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
-import { loadLocalNexusConversation, listLocalNexusModels, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
+import { loadLocalNexusConversation, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
@@ -1427,6 +1427,22 @@ export default function NexusChatPanel({
         setDraft("");
         setConsent(false);
         await saveLocalNexusConversation(next.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)));
+        if (mode === "agent") {
+          if (excerpt.length === 0) throw new Error("Local Agent mode requires at least one explicitly selected workspace file.");
+          const agent = await runLocalNexusAgent({
+            baseUrl: localModelBaseUrl, model: localModelId,
+            messages: next.map(({ role, content: text }) => ({ role, content: text })),
+            workspaceFiles: excerpt, signal: controller.signal,
+          });
+          const completed = [...next, {
+            id: "local-agent-" + newMessageId(), role: "assistant" as const,
+            content: agent.answer, mode,
+          }].slice(-20);
+          setMessages(completed);
+          await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)));
+          setNotice("Local Agent completed " + agent.tool_calls + " read-only tool call(s): " + (agent.tool_names.join(", ") || "no tools requested") + ". No files were changed.");
+          return;
+        }
         const assistantId = "local-" + newMessageId();
         let assistantStarted = false;
         let assistantContent = "";
@@ -2383,7 +2399,7 @@ export default function NexusChatPanel({
                 onChange={(event) => { const next = event.target.value as "ask" | "plan" | "agent" | "debug"; setMode(next); setUseAttachedTools(next === "agent"); }}>
                 <option value="ask">Ask · read only</option>
                 <option value="plan">{demoMode ? "Plan · local response only" : "Plan · approval required"}</option>
-                <option value="agent">{demoMode ? "Agent · attached context only (no tools)" : "Agent · inspect and propose"}</option>
+                <option value="agent">{demoMode ? "Agent · local read-only tools" : "Agent · inspect and propose"}</option>
                 <option value="debug">{demoMode ? "Debug · local response only" : "Debug · diagnostics only"}</option>
               </select>
             </label>
