@@ -235,7 +235,7 @@ The following implementation references were established in prior repository aud
 - PR #194 — https://github.com/helloinnovators1/odeistudio/pull/194  
   Capability ledger reconciliation and status evidence. Draft documentation branch; not a merged source-of-truth update.
 - PR #196 — https://github.com/helloinnovators1/odeistudio/pull/196  
-  Dependency-aware execution dispatch implementation. Its run-to-workflow gate changes and tests have now been ported into consolidated PR #200; PR #196 remains open only until the consolidated exact-head checks pass, after which it will be closed as superseded (not merged).
+  Closed as superseded after its dependency-aware execution dispatch implementation and tests were ported into consolidated PR #200. The source PR was not merged; PR #200 is the active acceptance branch.
 
 - PR #176 — https://github.com/helloinnovators1/odeistudio/pull/176  
   Inherited Monaco/DOMPurify dependency remediation tracked separately.
@@ -317,7 +317,7 @@ This continuation supersedes older statements in this ledger where they conflict
 
 - PRs #171 and #172 were closed as superseded by #201, not merged.
 - PR #203 was closed as superseded by #200, not merged. Its node-gyp 13.2+/tar v8 version detection and regression test were ported into #200; the web dependency/lockfile changes are superseded by the newer package set in #200.
-- PR #196's dependency-gated run dispatch implementation is now ported into #200. It is not yet closed until the consolidated branch's new exact-head tests complete.
+- PR #196's dependency-gated run dispatch implementation and tests are ported into #200; PR #196 is now closed as superseded, not merged.
 - Historical PRs #147, #149, #150, #152, #169, #173, #174, #177, #184, #185, #197 and #199 remain closed, unmerged source branches; relevant code is consolidated in #200 but not yet accepted on main.
 
 ### Current capability classifications
@@ -336,3 +336,11 @@ This continuation supersedes older statements in this ledger where they conflict
 ### Authorization and release posture
 
 The user has granted standing authority for routine code edits, tests, PR creation/update/reconciliation, merges and deployments. This does not override GitHub's live branch protection: the connected author cannot approve their own PR, and no bypass is available. Production deployment remains NO-GO until the applicable exact-head checks, independent review, authenticated browser/API/ODID configuration, tenant lifecycle recovery and target-device acceptance are complete. Production secrets must not be read, copied or exposed.
+
+## Autonomous implementation status — 2026-12-10
+
+- **PR #200 — lifecycle and execution integration:** exact head `ebf8a8988c17c4dc4cf5be69cb9da85747b5fd12`; API CI passed all jobs including MongoDB integration, API Container Build passed, Security Scanning passed. Linux and Windows desktop packaging passed; macOS packaging was queued at the last observation. The branch contains dependency-aware execution-run dispatch bound transactionally to parallel-job groups, terminal outcome propagation to descendants, cancellation finalization before sandbox startup, and replica-set integration coverage. It remains draft because project-deletion coordination and cross-resource recovery are not fully accepted.
+- **PR #202 — real local NEXUS demo:** exact head `19be8c11ceb456736e11b82d9cda7e133998c8e0`; API CI and Security Scanning passed. Desktop Linux and Windows packaging passed; macOS was queued. Local Ollama streaming, model discovery, IndexedDB conversation persistence, bounded explicit-file context, and read-only local Agent tools are implemented. It is a local demo, not yet a full autonomous coding agent: no write/apply/shell/deploy tools are exposed; live Ollama and target-device acceptance remain outstanding.
+- **PR #201 — ruleset and required-check reconciliation:** open, non-draft; squash auto-merge configured. Exact-head CI/security/container checks passed in the prior verification. GitHub still requires an independent approving review; do not bypass it.
+- **PR #194 — this capability ledger:** exact head `b712e2b49c7319f953d3ff7d3de78d16440de832`; API CI and Security Scanning passed; desktop macOS packaging was queued. This update records the actual current status rather than implying PR #196 remains active.
+- **Acceptance boundaries:** no PR has been merged or deployed by this update. Passing CI proves the covered test jobs, not live local Ollama connectivity, Windows 10 build 18362 desktop acceptance, full project-deletion orchestration, or production NEXUS write/repair autonomy.
