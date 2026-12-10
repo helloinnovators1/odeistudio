@@ -620,7 +620,13 @@ class MongoWorkspaceSnapshotStore:
         Upload-intent tombstones are intentionally retained so the periodic
         reconciler can remove late chunks from a paused uploader after restart.
         """
-        if not organization_id or not project_id or not 1 <= limit <= 1000:
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or organization_id != organization_id.strip() or len(organization_id) > 128
+            or not isinstance(project_id, str) or not project_id
+            or project_id != project_id.strip() or len(project_id) > 128
+            or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000
+        ):
             raise ValueError("project snapshot blob cleanup arguments are invalid")
         now = datetime.now(timezone.utc)
         stale_cutoff = now - timedelta(seconds=300)
