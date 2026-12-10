@@ -221,6 +221,9 @@ class DurableWorkspaceLease:
             if connection is not None:
                 connection.close()
 
+class DurableWorkspaceJournal:
+    """Crash-recoverable write-ahead journal for atomic workspace patch batches."""
+
     def __init__(self, path: str | os.PathLike[str]):
         self.path = Path(path).expanduser()
         self._prepare_parent()
