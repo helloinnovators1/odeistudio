@@ -87,7 +87,15 @@ const LOCAL_MODEL_TOOLS = [
     function: {
       name: "list_workspace_files",
       description: "List bounded file metadata from the explicitly selected local workspace; no file contents are returned.",
-      parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
+      parameters: {
+        type: "object",
+        properties: {
+          offset: { type: "integer", minimum: 0, maximum: 5000 },
+          limit: { type: "integer", minimum: 1, maximum: 100 },
+        },
+        required: [],
+        additionalProperties: false,
+      },
     },
   },
   {
