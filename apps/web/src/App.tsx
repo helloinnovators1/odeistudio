@@ -318,6 +318,16 @@ export default function App() {
     return window.confirm(`You have unsaved in-memory drafts. ${action} will discard them. Continue?`);
   }
 
+  useEffect(() => {
+    const warnBeforeDiscard = (event: BeforeUnloadEvent) => {
+      if (!tabs.some((tab) => tab.content !== tab.originalContent)) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeDiscard);
+    return () => window.removeEventListener("beforeunload", warnBeforeDiscard);
+  }, [tabs]);
+
   async function chooseWorkspace(id: string) {
     if (!token || !confirmDiscardDrafts("Switching workspaces")) return;
     setWorkspace(id);
