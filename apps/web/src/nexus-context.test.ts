@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadNexusWorkspaceExcerpts } from "./nexus-context";
+import { formatNexusTaskContext, loadNexusWorkspaceExcerpts } from "./nexus-context";
 
 describe("loadNexusWorkspaceExcerpts", () => {
   it("reads only explicitly selected files and preserves their order", async () => {
@@ -82,4 +82,20 @@ describe("loadNexusWorkspaceExcerpts", () => {
       async () => "x".repeat(8_000),
     )).rejects.toThrow("40,000-character");
   });
+
+
+describe("formatNexusTaskContext", () => {
+  it("includes only explicitly selected file paths and contents in selection order", () => {
+    expect(formatNexusTaskContext([
+      { path: "src/main.ts", content: "unsaved editor buffer" },
+      { path: "tests/main.test.ts", content: "selected test source" },
+    ])).toBe("Selected file: src/main.ts\\nunsaved editor buffer\\n\\nSelected file: tests/main.test.ts\\nselected test source");
+  });
+
+  it("rejects task context beyond the API's 24,000-character limit", () => {
+    expect(() => formatNexusTaskContext([
+      { path: "src/main.ts", content: "x".repeat(24_000) },
+    ])).toThrow("24,000-character task limit");
+  });
 });
+\n
