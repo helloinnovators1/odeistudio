@@ -107,6 +107,58 @@ export async function searchWorkspaceFiles(
   return response;
 }
 
+export interface WorkspaceSymbol {
+  kind: "class" | "function" | "async_function" | "import" | "import_from";
+  name: string;
+  parent: string | null;
+  line: number;
+  end_line: number;
+  arguments?: string[];
+  module?: string;
+}
+export interface WorkspaceSymbolsResponse {
+  workspace_id: string;
+  path: string;
+  source_sha256: string;
+  index_version: "python-ast-v1";
+  symbols: WorkspaceSymbol[];
+  symbol_count: number;
+  truncated: boolean;
+  parse_error: { line: number | null; offset: number | null } | null;
+}
+export async function inspectWorkspacePythonSymbols(
+  token: string,
+  workspaceId: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceSymbolsResponse> {
+  if (!/\.pyi?$/.test(path)) {
+    throw new Error("Python symbol inspection supports .py and .pyi files only.");
+  }
+  const params = new URLSearchParams({ path });
+  const result = await call<WorkspaceSymbolsResponse>(
+    "/v1/workspaces/" + encodeURIComponent(workspaceId) + "/symbols?" + params.toString(),
+    { token, signal },
+  );
+  const kinds = ["class", "function", "async_function", "import", "import_from"];
+  if (
+    !result || result.workspace_id !== workspaceId || result.path !== path ||
+    !/^[a-f0-9]{64}$/.test(result.source_sha256) ||
+    result.index_version !== "python-ast-v1" ||
+    !Array.isArray(result.symbols) || result.symbols.length > 1000 ||
+    result.symbol_count !== result.symbols.length ||
+    typeof result.truncated !== "boolean" ||
+    !result.symbols.every((symbol) =>
+      symbol && kinds.includes(symbol.kind) &&
+      typeof symbol.name === "string" && symbol.name.length <= 512 &&
+      (symbol.parent === null || typeof symbol.parent === "string") &&
+      Number.isInteger(symbol.line) && symbol.line >= 1 &&
+      Number.isInteger(symbol.end_line) && symbol.end_line >= symbol.line
+    )
+  ) throw new Error("Companion returned invalid Python symbol metadata.");
+  return result;
+}
+
 export async function disconnectFromCompanion(token:string):Promise<void>{await call<void>("/v1/session/revoke",{method:"POST",token})}
 
 export interface PatchPreviewFile {
