@@ -58,6 +58,44 @@ describe("local NEXUS model runtime", () => {
     }
   });
 
+  it("preserves delayed desktop IPC chunks before a later disconnect event", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const partial = "Partial local answer recovered after reconnect. ".repeat(16);
+    const chatStream = vi.fn(async (
+      _baseUrl: string,
+      _payload: Record<string, unknown>,
+      _requestId: string,
+      onChunk: (chunk: Uint8Array) => void,
+      onDone: (error?: string) => void,
+    ) => {
+      setTimeout(() => {
+        onChunk(new TextEncoder().encode(JSON.stringify({
+          message: { content: partial }, done: false,
+        }) + "\\n"));
+      }, 0);
+      setTimeout(() => onDone("simulated local model disconnect"), 25);
+      return { status: 200, contentType: "application/x-ndjson" };
+    });
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { odeiDesktop: { localModel: { listModels: vi.fn(), chat: vi.fn(), chatStream, cancel: vi.fn() } } },
+    });
+    try {
+      let answer = "";
+      await expect(streamLocalNexusChat({
+        baseUrl: "http://127.0.0.1:11434",
+        model: "qwen2.5-coder:7b",
+        messages: [{ role: "user", content: "Recover a partial answer." }],
+        onDelta: (delta) => { answer += delta; },
+      })).rejects.toThrow("local model reported an error");
+      expect(answer).toBe(partial);
+      expect(chatStream).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "window", original);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   it("accepts only loopback Ollama URLs before making a request", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(listLocalNexusModels("https://remote.example", fetcher)).rejects.toThrow("loopback");
