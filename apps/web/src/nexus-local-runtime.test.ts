@@ -4,6 +4,7 @@ import {
   runLocalNexusAgent,
   streamLocalNexusChat,
   type NexusLocalMessage,
+  type NexusLocalAgentActivity,
 } from "./nexus-local-runtime";
 
 describe("local NEXUS model runtime", () => {
@@ -208,12 +209,18 @@ describe("local NEXUS Agent tools", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({
         message: { role: "assistant", content: "I found greet() in src/app.ts.", tool_calls: [] },
       }), { status: 200 }));
+    const activities: NexusLocalAgentActivity[] = [];
     const result = await runLocalNexusAgent({
       baseUrl: "http://127.0.0.1:11434",
       model: "qwen2.5-coder:7b",
       messages: [{ role: "user", content: "Find the greet function." }],
       workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}" }],
+      onToolActivity: (activity) => activities.push(activity),
     }, fetcher);
+    expect(activities).toEqual([
+      { call_number: 1, tool_name: "search_attached_files", status: "started" },
+      { call_number: 1, tool_name: "search_attached_files", status: "completed" },
+    ]);
     expect(result).toMatchObject({
       answer: "I found greet() in src/app.ts.",
       tool_calls: 1,
