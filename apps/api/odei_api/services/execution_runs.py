@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from pymongo import ReturnDocument
 
-from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.project_lifecycle import ProjectLifecycleWriteBlocked, fence_project_write
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -348,7 +348,7 @@ class MongoExecutionRunStore:
         return self._from_document(row) if row else None
 
     async def claim_next(self, *, worker_id: str, lease_seconds: int = 30) -> ExecutionRun | None:
-        """Atomically lease the oldest eligible run with retryable transaction semantics."""
+        """Lease the oldest eligible run without letting deleting projects starve workers."""
         _identifier(worker_id, "worker_id")
         if not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
@@ -356,41 +356,124 @@ class MongoExecutionRunStore:
         async with self._client.start_session() as session:
             async def claim_transaction(active_session):
                 now, token = datetime.now(timezone.utc), uuid4().hex
-                row = await self._runs.find_one_and_update(
-                    {"$or": [
-                        {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
-                         "$expr": {"$lt": ["$attempts", "$max_attempts"]},
-                         "$or": [
-                             {"dispatch_gate": {"$exists": False}},
-                             {"dispatch_gate.state": "ready"},
-                         ]},
-                        {"status": {"$in": [ExecutionRunStatus.LEASED.value, ExecutionRunStatus.RUNNING.value, ExecutionRunStatus.COLLECTING.value]},
-                         "lease_expires_at": {"$lte": now},
-                         "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
+                eligible = {"$or": [
+                    {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
+                     "$expr": {"$lt": ["$attempts", "$max_attempts"]},
+                     "$or": [
+                         {"dispatch_gate": {"$exists": False}},
+                         {"dispatch_gate.state": "ready"},
+                     ]},
+                    {"status": {"$in": [
+                        ExecutionRunStatus.LEASED.value,
+                        ExecutionRunStatus.RUNNING.value,
+                        ExecutionRunStatus.COLLECTING.value,
                     ]},
-                    {"$set": {"status": ExecutionRunStatus.LEASED.value, "worker_id": worker_id,
-                              "lease_token": token, "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                              "updated_at": now}, "$inc": {"version": 1, "attempts": 1}},
-                    sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
-                    session=active_session,
-                )
-                if row is None:
-                    return None
-                if self._projects is not None:
-                    await fence_project_write(
-                        self._projects, organization_id=row["organization_id"],
-                        project_id=row["project_id"], session=active_session,
-                    )
-                claimed = self._from_document(row)
-                await self._events.insert_one(
-                    _event(claimed, event_type="execution.leased",
-                           version=claimed.version, actor_id=worker_id,
-                           attempt=claimed.attempts),
-                    session=active_session,
-                )
-                return claimed
+                     "lease_expires_at": {"$lte": now},
+                     "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
+                ]}
+                candidates = await self._runs.find(
+                    eligible, session=active_session,
+                ).sort("created_at", 1).limit(100).to_list(length=100)
+                for candidate in candidates:
+                    if self._projects is not None:
+                        project = await self._projects.find_one({
+                            "organization_id": candidate["organization_id"],
+                            "project_id": candidate["project_id"],
+                        }, session=active_session)
+                        if project is None or project.get("status") != "active":
+                            # A committed tombstone must not crash the worker or
+                            # leave a deleting project's queued runs at the head
+                            # of the global claim queue. Live leases are not in
+                            # eligible; the deletion drain signals those workers.
+                            cancelled = await self._runs.find_one_and_update({
+                                "_id": candidate["_id"],
+                                "organization_id": candidate["organization_id"],
+                                "project_id": candidate["project_id"],
+                                "version": candidate["version"],
+                                "status": candidate["status"],
+                            }, {
+                                "$set": {
+                                    "status": ExecutionRunStatus.CANCELLED.value,
+                                    "cancel_requested": True,
+                                    "cancel_requested_at": now,
+                                    "updated_at": now,
+                                    "worker_id": None,
+                                    "lease_token": None,
+                                    "lease_expires_at": None,
+                                },
+                                "$inc": {"version": 1},
+                                "$unset": {"active_task_id": ""},
+                            }, return_document=ReturnDocument.AFTER, session=active_session)
+                            if cancelled is not None:
+                                cancelled_run = self._from_document(cancelled)
+                                await self._events.insert_one(
+                                    _event(
+                                        cancelled_run,
+                                        event_type="execution.cancelled",
+                                        version=cancelled_run.version,
+                                        actor_id=worker_id,
+                                        reason="project_deletion_or_missing_project",
+                                    ),
+                                    session=active_session,
+                                )
+                                if self._audit is not None:
+                                    await self._audit_in_transaction({
+                                        "organization_id": candidate["organization_id"],
+                                        "actor_issuer": "https://odei-studio.internal",
+                                        "actor_subject": worker_id,
+                                        "action": "nexus.execution.cancelled",
+                                        "target_type": "nexus_execution_run",
+                                        "target_id": candidate["_id"],
+                                        "outcome": "success",
+                                        "request_id": uuid4().hex,
+                                        "metadata": {
+                                            "reason": "project_deletion_or_missing_project",
+                                            "project_id": candidate["project_id"],
+                                        },
+                                    }, active_session)
+                            continue
 
-            return await session.with_transaction(claim_transaction)
+                    row = await self._runs.find_one_and_update(
+                        {
+                            "_id": candidate["_id"],
+                            "organization_id": candidate["organization_id"],
+                            "project_id": candidate["project_id"],
+                            "version": candidate["version"],
+                            "$and": [eligible],
+                        },
+                        {"$set": {
+                            "status": ExecutionRunStatus.LEASED.value,
+                            "worker_id": worker_id,
+                            "lease_token": token,
+                            "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                            "updated_at": now,
+                        }, "$inc": {"version": 1, "attempts": 1}},
+                        return_document=ReturnDocument.AFTER,
+                        session=active_session,
+                    )
+                    if row is None:
+                        continue
+                    if self._projects is not None:
+                        await fence_project_write(
+                            self._projects, organization_id=row["organization_id"],
+                            project_id=row["project_id"], session=active_session,
+                        )
+                    claimed = self._from_document(row)
+                    await self._events.insert_one(
+                        _event(claimed, event_type="execution.leased",
+                               version=claimed.version, actor_id=worker_id,
+                               attempt=claimed.attempts),
+                        session=active_session,
+                    )
+                    return claimed
+                return None
+
+            try:
+                return await session.with_transaction(claim_transaction)
+            except ProjectLifecycleWriteBlocked:
+                # A tombstone won the race after the project status pre-read.
+                # Abort this transaction; the next poll will observe and drain it.
+                return None
 
     async def expire_exhausted(self, *, actor_id: str, limit: int = 50,
                                tasks: Any | None = None, task_events: Any | None = None) -> int:
