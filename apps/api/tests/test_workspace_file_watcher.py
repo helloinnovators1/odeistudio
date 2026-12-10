@@ -8,6 +8,7 @@ import pytest
 from odei_api.services.workspace_file_watcher import (
     SecureWorkspaceWatcherHandler,
     WorkspaceEventHub,
+    WorkspaceObserverDaemon,
 )
 
 
@@ -32,6 +33,20 @@ def test_watcher_only_emits_relative_paths_and_ignores_internal_directories(tmp_
     finally:
         hub.unsubscribe("workspace-id", queue)
         loop.close()
+
+
+def test_watcher_rejects_a_symbolic_link_as_the_selected_root(tmp_path):
+    if not hasattr(os, "symlink"):
+        pytest.skip("Symlinks are unavailable")
+    actual = tmp_path / "actual"
+    actual.mkdir()
+    alias = tmp_path / "workspace-link"
+    try:
+        alias.symlink_to(actual, target_is_directory=True)
+    except OSError:
+        pytest.skip("Symlink creation is not permitted")
+    with pytest.raises(ValueError, match="must not be a symbolic link"):
+        WorkspaceObserverDaemon(str(alias))
 
 
 def test_watcher_rejects_paths_outside_selected_root(tmp_path):
