@@ -472,7 +472,7 @@ function localToolSchemas(): Array<Record<string, unknown>> {
     { type: "function", function: { name: "list_attached_files", description: "List only the files explicitly attached by the user to this request.", parameters: { type: "object", properties: {}, required: [], additionalProperties: false } } },
     { type: "function", function: { name: "read_attached_file", description: "Read a bounded excerpt from one explicitly attached file. No other paths are accessible.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } } },
     { type: "function", function: { name: "search_attached_files", description: "Search literal text only inside explicitly attached file excerpts.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false } } },
-    { type: "function", function: { name: "list_workspace_files", description: "List bounded metadata for files in the explicitly selected local workspace. Use offset and limit to page through the list.", parameters: { type: "object", properties: { offset: { type: "integer", minimum: 0, maximum: 5000 }, limit: { type: "integer", minimum: 1, maximum: 100 } }, required: [], additionalProperties: false } } },
+    { type: "function", function: { name: "list_workspace_files", description: "List bounded metadata for files in the explicitly selected local workspace. Use offset and limit to page through the list.", parameters: { type: "object", properties: { offset: { type: "integer", minimum: 0, maximum: 5000 }, limit: { type: "integer", minimum: 1, maximum: 25 } }, required: [], additionalProperties: false } } },
     { type: "function", function: { name: "read_workspace_file", description: "Read one bounded, non-sensitive file from the explicitly selected local workspace.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } } },
     { type: "function", function: { name: "search_workspace_files", description: "Search a bounded sample of safe files in the explicitly selected local workspace.", parameters: { type: "object", properties: { query: { type: "string" }, offset: { type: "integer", minimum: 0, maximum: 5000 } }, required: ["query"], additionalProperties: false } } },
   ];
@@ -528,9 +528,9 @@ async function executeLocalWorkspaceTool(
       throw new Error("list_workspace_files accepts only offset and limit.");
     }
     const offset = input.offset === undefined ? 0 : input.offset;
-    const limit = input.limit === undefined ? 100 : input.limit;
+    const limit = input.limit === undefined ? 25 : input.limit;
     if (!Number.isInteger(offset) || (offset as number) < 0 || (offset as number) > 5000 ||
-        !Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 100) {
+        !Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 25) {
       throw new Error("Workspace file pagination is invalid.");
     }
     const page = workspaceFiles.slice(offset as number, (offset as number) + (limit as number));
