@@ -487,6 +487,8 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
           onChunk: (chunk: Uint8Array) => void,
           onDone: (error?: string) => void,
         ) => {
+          // Electron delivers stream chunks over IPC after invoke yields.
+          await new Promise((resolve) => setTimeout(resolve, 0));
           onChunk(new TextEncoder().encode(JSON.stringify({
             message: { content: partial }, done: false,
           }) + "\n"));
