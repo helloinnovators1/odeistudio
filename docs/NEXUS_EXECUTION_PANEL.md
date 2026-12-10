@@ -19,10 +19,16 @@ Files skipped because they are unreadable, binary, oversized, unsafe or beyond t
 
 ## Identity and cancellation
 
-ODID access tokens and companion tokens remain in browser memory and are not written to localStorage or sessionStorage. The execution API client refuses non-HTTPS API origins except loopback development origins and sends credentials with `credentials: omit`. If identity, organization, project or selected workspace changes while an upload is being prepared, the UI avoids sending a stale snapshot; if a run is created after the context changed, it immediately requests cancellation.
+ODID access tokens and companion tokens remain in browser memory and are not written to localStorage or sessionStorage. Desktop file listing/reads use the fixed Electron preload IPC bridge and do not require a companion token; browser file listing/reads use the paired companion. In both cases, file content is read for cloud snapshot upload only after the separate workspace-upload and code-execution consent checks and the operator's confirmation. The execution API client refuses non-HTTPS API origins except loopback development origins and sends credentials with `credentials: omit`. If identity, organization, project or selected workspace changes while an upload is being prepared, the UI avoids sending a stale snapshot; if a run is created after the context changed, it immediately requests cancellation.
 
 Task cancellation propagates to any active execution run. A queued run and its task are cancelled transactionally; an active worker receives durable cancellation intent and must terminate the sandbox and confirm cleanup before the run becomes cancelled.
 
 ## Current limitations
 
 The panel currently supports bounded one-shot execution, status polling, cancellation and completed output retrieval. It does not provide an interactive shell, live stdout streaming, arbitrary user commands, browser-selected runtime images, multi-run task history or automatic repair loops. It depends on a separately deployed worker, a configured digest-pinned profile registry, MongoDB GridFS and a hardened OCI runtime. Production enablement requires real ODID staging configuration, worker host validation, secret-scanning policy, malware/content scanning, MAD telemetry and acceptance testing.
+
+## Desktop workspace path
+
+In authenticated ODEI desktop mode, the panel can use the workspace already opened in the desktop Explorer; a separately paired browser companion is not required for that desktop-local path. NEXUS first loads bounded file metadata through the desktop bridge. Explicit context attachments read only the selected eligible files. Creating an execution snapshot reads the filtered workspace only after both independent consent checks and confirmation. The renderer cannot choose arbitrary absolute paths: the main process validates relative paths, rejects traversal and symbolic links, and reads only regular files within the selected workspace. Browser mode continues to require the paired companion.
+
+The local demo remains a separate device-local workflow. It does not authenticate to or upload to the cloud execution API.
