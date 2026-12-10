@@ -8,6 +8,32 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
   localModel: Object.freeze({
     listModels: (baseUrl) => ipcRenderer.invoke("odei:local-model:list", baseUrl),
     chat: (baseUrl, payload, requestId) => ipcRenderer.invoke("odei:local-model:chat", baseUrl, payload, requestId),
+    chatStream: async (baseUrl, payload, requestId, onChunk) => {
+      if (typeof onChunk !== "function") throw new TypeError("A local model chunk listener is required");
+      let resolveDone;
+      let rejectDone;
+      const done = new Promise((resolve, reject) => { resolveDone = resolve; rejectDone = reject; });
+      const handler = (_event, message) => {
+        if (!message || message.requestId !== requestId) return;
+        if (message.chunk instanceof Uint8Array) onChunk(message.chunk);
+        if (message.done === true) {
+          ipcRenderer.removeListener("odei:local-model:chunk", handler);
+          resolveDone();
+        } else if (typeof message.error === "string") {
+          ipcRenderer.removeListener("odei:local-model:chunk", handler);
+          rejectDone(new Error(message.error));
+        }
+      };
+      ipcRenderer.on("odei:local-model:chunk", handler);
+      try {
+        const response = await ipcRenderer.invoke("odei:local-model:chat-stream", baseUrl, payload, requestId);
+        return { ...response, done };
+      } catch (error) {
+        ipcRenderer.removeListener("odei:local-model:chunk", handler);
+        rejectDone(error);
+        throw error;
+      }
+    },
     cancel: (requestId) => ipcRenderer.invoke("odei:local-model:cancel", requestId),
   }),
   window: Object.freeze({
