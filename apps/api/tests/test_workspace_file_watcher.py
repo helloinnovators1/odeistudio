@@ -29,6 +29,7 @@ def test_watcher_only_emits_relative_paths_and_ignores_internal_directories(tmp_
         }
         handler._dispatch("MODIFIED", str(root / ".git" / "index"))
         handler._dispatch("MODIFIED", str(root / ".odei_snapshots" / "backup"))
+        loop.run_until_complete(asyncio.sleep(0))
         assert queue.empty()
     finally:
         hub.unsubscribe("workspace-id", queue)
@@ -60,6 +61,7 @@ def test_watcher_rejects_paths_outside_selected_root(tmp_path):
     handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
     try:
         handler._dispatch("MODIFIED", str(outside))
+        loop.run_until_complete(asyncio.sleep(0))
         assert queue.empty()
     finally:
         hub.unsubscribe("workspace-id", queue)
@@ -84,6 +86,7 @@ def test_watcher_rejects_symlinked_file(tmp_path):
     handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
     try:
         handler._dispatch("MODIFIED", str(link))
+        loop.run_until_complete(asyncio.sleep(0))
         assert queue.empty()
     finally:
         hub.unsubscribe("workspace-id", queue)
@@ -110,6 +113,7 @@ def test_watcher_rejects_files_reached_through_symlinked_directories(tmp_path):
     handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
     try:
         handler._dispatch("MODIFIED", str(link / "secret.txt"))
+        loop.run_until_complete(asyncio.sleep(0))
         assert queue.empty()
     finally:
         hub.unsubscribe("workspace-id", queue)
@@ -125,6 +129,7 @@ def test_watcher_ignores_internal_directories_case_insensitively(tmp_path):
     handler = SecureWorkspaceWatcherHandler(str(root), "workspace-id", loop, hub)
     try:
         handler._dispatch("MODIFIED", str(root / ".GIT" / "config"))
+        loop.run_until_complete(asyncio.sleep(0))
         assert queue.empty()
     finally:
         hub.unsubscribe("workspace-id", queue)
