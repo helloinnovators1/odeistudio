@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   listLocalNexusModels,
+  runLocalNexusAgent,
   streamLocalNexusChat,
   type NexusLocalMessage,
 } from "./nexus-local-runtime";
@@ -76,5 +77,56 @@ describe("local NEXUS model runtime", () => {
       onDelta: () => {},
     }, fetcher)).rejects.toThrow("1 to 8,000");
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("local NEXUS Agent tools", () => {
+  it("executes only bounded read-only tools over the explicitly attached files", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{
+            function: { name: "search_attached_files", arguments: { query: "greet" } },
+          }],
+        },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "I found greet() in src/app.ts.", tool_calls: [] },
+      }), { status: 200 }));
+    const result = await runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "qwen2.5-coder:7b",
+      messages: [{ role: "user", content: "Find the greet function." }],
+      workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}" }],
+    }, fetcher);
+    expect(result).toMatchObject({
+      answer: "I found greet() in src/app.ts.",
+      tool_calls: 1,
+      tool_names: ["search_attached_files"],
+    });
+    const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    expect(secondRequest.messages.some((item: { role: string; content?: string }) =>
+      item.role === "tool" && item.content?.includes("src/app.ts"))).toBe(true);
+    expect(secondRequest.tools).toHaveLength(3);
+    expect(JSON.stringify(secondRequest.tools)).not.toMatch(/shell|terminal|execute_command/i);
+  });
+
+  it("rejects unregistered tool calls instead of executing arbitrary actions", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      message: {
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: { name: "run_shell_command", arguments: { command: "whoami" } } }],
+      },
+    }), { status: 200 }));
+    await expect(runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Run a command." }],
+      workspaceFiles: [{ path: "README.md", content: "project" }],
+    }, fetcher)).rejects.toThrow("unregistered tool");
   });
 });
