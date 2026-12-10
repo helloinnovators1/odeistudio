@@ -52,7 +52,7 @@ describe("loadNexusWorkspaceExcerpts", () => {
       ".aws/credentials", ".docker/config.json", ".kube/config", ".terraform/terraform.tfstate",
       ".config/gcloud/application_default_credentials.json", ".git/config",
       "secrets.json", "secret.json", "config/service.pem", "private/client.key",
-      "config/api_key.json", "config/client_secret.json", "keys/id_ecdsa",
+      "config/api_key.json", "config/client_secret.json", "keys/access_key_id", "config/password.txt", "config/connection_string.txt", "keys/id_ecdsa",
       "certs/server.p12", ".netrc", ".git-credentials", "config/token.txt", "src/app.ts:secret",
     ]) {
       await expect(loadNexusWorkspaceExcerpts([path], readFile))
