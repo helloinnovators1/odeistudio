@@ -604,7 +604,7 @@ export default function NexusChatPanel({
     executionRestoreGenerationRef.current += 1;
     setExecutionRestoreBusy(false);
     setExecutionRestoreError("");
-  }, [organizationId, projectId]);
+  }, [access?.accessToken, organizationId, projectId]);
 
   useEffect(() => {
     const accessToken = access?.accessToken ?? "";
@@ -924,7 +924,8 @@ export default function NexusChatPanel({
         ),
       ]);
       if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
-      if (task.task_id !== run.task_id || run.run_id !== runSummary.run_id
+      if (task.task_id !== run.task_id || task.organization_id !== organizationId
+        || task.project_id !== projectId || run.run_id !== runSummary.run_id
         || run.organization_id !== organizationId || run.project_id !== projectId) {
         throw new Error("The selected execution does not belong to the active project.");
       }
