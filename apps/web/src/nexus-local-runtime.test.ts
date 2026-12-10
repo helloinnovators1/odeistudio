@@ -228,6 +228,42 @@ describe("local NEXUS Agent tools", () => {
     expect(JSON.stringify(secondRequest.tools)).not.toMatch(/shell|terminal|execute_command|write_file/i);
   });
 
+  it("pages workspace search through only the requested safe-file window", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: {
+          role: "assistant", content: "",
+          tool_calls: [{
+            function: { name: "search_workspace_files", arguments: { query: "needle", offset: 1 } },
+          }],
+        },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "Found the requested symbol in src/b.ts." },
+      }), { status: 200 }));
+    const readWorkspaceFile = vi.fn(async (path: string) =>
+      path === "src/b.ts" ? "export const needle = true;" : "not read",
+    );
+    await runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Search for needle." }],
+      workspaceFiles: [],
+      availableWorkspaceFiles: [
+        { path: "src/a.ts", size: 20 },
+        { path: "src/b.ts", size: 30 },
+      ],
+      readWorkspaceFile,
+    }, fetcher);
+    expect(readWorkspaceFile).toHaveBeenCalledOnce();
+    expect(readWorkspaceFile).toHaveBeenCalledWith("src/b.ts", undefined);
+    const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    const toolReply = secondRequest.messages.find((item: { role: string }) => item.role === "tool");
+    expect(toolReply.content).toContain("src/b.ts");
+    expect(toolReply.content).toContain("needle");
+    expect(toolReply.content).toContain('"next_offset":null');
+  });
+
   it("rejects workspace reads outside the selected safe-file index", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({
