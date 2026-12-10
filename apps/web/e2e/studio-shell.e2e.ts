@@ -22,7 +22,7 @@ test("ODEI Studio is the first screen and opens the workspace", async ({ page })
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "NEXUS message" })).toBeVisible();
-  await expect(panel).toContainText("Local UI test · no API calls");
+  await expect(panel).toContainText("LOCAL AI DEMO");
 });
 
 test("NEXUS keyboard shortcut opens the chat panel", async ({ page }) => {
@@ -41,34 +41,23 @@ test("the workspace shell has no horizontal overflow at 320px", async ({ page })
   expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
 });
 
-test("NEXUS opens a local-only chat harness without calling authenticated services", async ({ page }) => {
+test("NEXUS local AI demo remains isolated until a loopback model is connected", async ({ page }) => {
   const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.includes("/api/") && !["127.0.0.1", "localhost"].includes(url.hostname)) {
+      apiRequests.push(request.url());
+    }
+  });
   await page.goto("/");
   await page.locator(".studio-quick-actions button").nth(1).click();
-  // The Multitask quick action already opens NEXUS; do not toggle it closed again.
-
   const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
-  await expect(panel).toContainText("Local UI test · no API calls");
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.includes("/api/")) apiRequests.push(request.url());
-  });
-
-  const consent = panel.getByRole("checkbox", { name: /local UI test/i });
-  await consent.check();
-  await expect(consent).toBeChecked();
-  // The Multitask launcher opens NEXUS in Plan mode; select Ask so this test
-  // verifies the local chat fixture rather than the intentionally disabled planner.
-  await panel.getByRole("combobox", { name: "NEXUS mode" }).selectOption("ask");
-  const composer = panel.getByRole("textbox", { name: "NEXUS message" });
-  await expect(composer).toBeEnabled();
-  await composer.fill("Test the local NEXUS chat");
-  const send = panel.getByRole("button", { name: "Send" });
-  await expect(send).toBeEnabled();
-  await send.click();
-  await expect(panel).toContainText("Test the local NEXUS chat");
-  await expect(panel).toContainText("Local chat interface test completed.");
+  await expect(panel).toContainText("LOCAL AI DEMO");
+  await expect(panel).toContainText("Connect to Ollama running on this computer.");
+  await expect(panel.getByRole("button", { name: "Connect / refresh" })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "NEXUS message" })).toBeDisabled();
   expect(apiRequests).toEqual([]);
 });
 
