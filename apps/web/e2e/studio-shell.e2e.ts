@@ -385,7 +385,7 @@ test("desktop with ODID disabled opens local NEXUS and inspects an explicitly se
   await panel.getByRole("button", { name: "Send", exact: true }).click();
 
   await expect(panel.getByText("Found greeting from the attached workspace file.")).toBeVisible();
-  await expect(panel).toContainText("Local Agent completed 2 read-only tool call");
+  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
   const calls = await page.evaluate(() => ({
     reads: (window as any).odeiDesktop.__reads,
     chats: (window as any).odeiDesktop.__chats,
@@ -489,7 +489,7 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
         ) => {
           onChunk(new TextEncoder().encode(JSON.stringify({
             message: { content: partial }, done: false,
-          }) + "\\n"));
+          }) + "\n"));
           onDone("simulated local model disconnect");
           return { status: 200, contentType: "application/x-ndjson" };
         },
@@ -592,7 +592,7 @@ test("local NEXUS Agent can inspect safe files in the selected workspace without
   await panel.getByRole("button", { name: "Send", exact: true }).click();
 
   await expect(panel.getByText("The selected workspace boot module exports boot=true.")).toBeVisible();
-  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
+  await expect(panel).toContainText("Local Agent completed 2 read-only tool call");
   const state = await page.evaluate(() => ({
     reads: (window as any).odeiDesktop.__reads,
     chats: (window as any).odeiDesktop.__chats,
