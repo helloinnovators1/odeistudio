@@ -38,19 +38,29 @@ function localEndpoint(value: string): string {
 function validateLocalWorkspacePath(path: string): string {
   const parts = path.split("/");
   const lowered = parts.map((part) => part.toLowerCase());
-  const basename = lowered[lowered.length - 1] ?? "";
   const blocked = new Set([
     ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "__pycache__",
     ".next", "dist", "build", "coverage", ".ssh", ".aws", ".azure", ".gnupg",
-    ".env", ".env.local", ".env.development", ".env.production", ".npmrc",
-    ".pypirc", ".envrc", "credentials", "credentials.json", "secrets.json",
+    ".docker", ".kube", ".terraform", ".config", ".secrets", ".credentials",
+    ".env", ".npmrc", ".pypirc", ".netrc", ".envrc", ".git-credentials",
+    "credentials", "secrets", "private_keys", "private-keys", "service_accounts",
+    "service-accounts", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+    "known_hosts", "credentials.json", "secrets.json", "secret.json",
+    "service-account.json", "service_account.json",
+    "application_default_credentials.json", "terraform.tfstate",
+    "terraform.tfstate.backup",
   ]);
+  const sensitiveName = /(?:^|[._-])(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|secrets|credential|credentials|private[_-]?key|token)(?:[._-]|$)/i;
+  const sensitiveSuffixes = [
+    ".pem", ".key", ".p12", ".pfx", ".crt", ".cer", ".der", ".ppk",
+    ".jks", ".keystore", ".kdbx", ".mobileprovision", ".gpg", ".pgp",
+    ".asc", ".p8", ".p7b", ".p7c", ".p7m", ".p7s",
+  ];
   if (!path.trim() || path.length > 1_024 || path.startsWith("/") ||
     path.includes("\\") || path.includes("\0") || /^[a-z]:/i.test(path) ||
     parts.some((part) => !part || part === "." || part === ".." || part.includes(":")) ||
-    lowered.some((part) => blocked.has(part) || part.startsWith(".env.") ||
-      [".pem", ".key", ".p12", ".pfx"].some((suffix) => part.endsWith(suffix))) ||
-    basename === "secrets.json") {
+    lowered.some((part) => blocked.has(part) || part.startsWith(".env") ||
+      sensitiveName.test(part) || sensitiveSuffixes.some((suffix) => part.endsWith(suffix))) {
     throw new TypeError("Selected repository paths must be safe, workspace-relative source paths.");
   }
   return path;
@@ -368,8 +378,10 @@ export interface NexusLocalAgentResult {
 
 function redactLocalText(value: string): string {
   return value
-    .replace(/(?:[A-Z0-9_]*_)?(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|private[_-]?key)\b(\s*[:=]\s*)([^\s,;]+)/gi, "$1$2[REDACTED]")
-    .replace(/\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})\b/g, "[REDACTED]");
+    .replace(/-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
+    .replace(/(\b[A-Z0-9_]*(?:API[_-]?KEY|SECRET(?:[_-]?ACCESS[_-]?KEY)?|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|TOKEN|CLIENT[_-]?SECRET|PASSWORD|PRIVATE[_-]?KEY|AUTHORIZATION|BEARER[_-]?TOKEN|DATABASE[_-]?URL|CONNECTION[_-]?STRING)\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)/gi, "$1[REDACTED]")
+    .replace(/(authorization\s*:\s*(?:bearer|basic)\s+)[^\s,;]+/gi, "$1[REDACTED]")
+    .replace(/\b(sk-(?:live_|test_)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|ya29\.[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g, "[REDACTED]");
 }
 
 function localToolSchemas(): Array<Record<string, unknown>> {
@@ -509,7 +521,7 @@ export async function runLocalNexusAgent(
       catch (cause) { result = JSON.stringify({ error: cause instanceof Error ? cause.message : "Tool execution failed." }); }
       toolOutputCharacters += result.length;
       if (toolOutputCharacters > 32_000) throw new Error("The local Agent exceeded its tool-output budget.");
-      history.push({ role: "tool", content: result });
+      history.push({ role: "tool", tool_name: name, content: result });
       totalCalls += 1;
       invoked.add(name);
     }
