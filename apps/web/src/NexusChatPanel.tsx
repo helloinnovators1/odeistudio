@@ -1492,6 +1492,8 @@ export default function NexusChatPanel({
       let assistantContent = "";
       let persistenceQueue: Promise<void> = Promise.resolve();
       let persistPartialAssistant: (() => void) | null = null;
+      let localTranscript: TranscriptMessage[] | null = null;
+      const assistantId = "local-" + newMessageId();
       try {
         let excerpt: Array<{ path: string; content: string }> = [];
         if (requestedPaths.length) {
@@ -1512,6 +1514,7 @@ export default function NexusChatPanel({
         }
         const userMessage: TranscriptMessage = { id: newMessageId(), role: "user", content, mode };
         const next = [...messages, userMessage].slice(-20);
+        localTranscript = next;
         setMessages(next);
         setDraft("");
         setConsent(false);
@@ -1542,7 +1545,6 @@ export default function NexusChatPanel({
           setNotice("Local Agent completed " + agent.tool_calls + " read-only tool call(s): " + (agent.tool_names.join(", ") || "no tools requested") + ". No files were changed.");
           return;
         }
-        const assistantId = "local-" + newMessageId();
         let assistantStarted = false;
         let persistedAssistantLength = 0;
         persistPartialAssistant = () => {
@@ -1587,9 +1589,11 @@ export default function NexusChatPanel({
           // Commit the accumulated transcript explicitly in the rejection path:
           // this makes the partial answer visible even if React has not yet
           // flushed the per-delta functional state update.
-          setMessages([...next, {
-            id: assistantId, role: "assistant" as const, content: assistantContent, mode,
-          }].slice(-20));
+          if (localTranscript) {
+            setMessages([...localTranscript, {
+              id: assistantId, role: "assistant" as const, content: assistantContent, mode,
+            }].slice(-20));
+          }
           try {
             persistPartialAssistant?.();
             await persistenceQueue;
