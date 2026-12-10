@@ -583,7 +583,7 @@ async function executeLocalWorkspaceTool(
       scanned += 1;
       scannedCharacters += content.length;
       if (scannedCharacters > 80_000) break;
-      content.split(/\\r?\\n/).forEach((line, index) => {
+      content.split(/\r?\n/).forEach((line, index) => {
         if (line.toLocaleLowerCase("en-US").includes(query) && matches.length < 10) {
           matches.push({ path: file.path, line: index + 1, text: redactLocalText(line.slice(0, 400)) });
         }
