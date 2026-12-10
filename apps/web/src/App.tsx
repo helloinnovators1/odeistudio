@@ -4,6 +4,7 @@ import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
+import CodeDiffPreview from "./CodeDiffPreview";
 import {
   connectToCompanion,
   disconnectFromCompanion,
@@ -875,7 +876,7 @@ export default function App() {
           {patchPreviewError && <p className="inline-error patch-preview-error" role="alert">{patchPreviewError}</p>}
           {patchDiff !== null && <div className="patch-diff-wrap">
             <strong>UNIFIED DIFF · PREVIEW ONLY</strong>
-            <pre className="patch-diff">{patchDiff || "No textual differences."}</pre>
+            <CodeDiffPreview filename={activeTab.path} diff={patchDiff} />
           </div>}
           <p className="settings-note">Preview only. No files are written, deleted or approved. Applying changes is not enabled.</p>
         </section>
