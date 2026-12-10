@@ -72,3 +72,15 @@ jobs:
       - name: Stop API container
         if: always()
         run: docker rm --force odei-api-ci || true
+
+  required-check:
+    name: "API Container Build"
+    if: ${{ always() }}
+    needs: [build-and-smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless the container build and smoke test succeeded
+        if: ${{ needs.build-and-smoke.result != 'success' }}
+        run: exit 1
+      - name: Confirm API container acceptance
+        run: echo "The API container build and smoke test succeeded."
