@@ -99,6 +99,7 @@ class Database:
         self.collections = {
             "workspace_snapshots": Collection(),
             "execution_runs": Collection(),
+            "audit_events": Collection(),
             "projects": Collection([
                 {"organization_id": "org", "project_id": "project", "status": "active"},
             ]),
