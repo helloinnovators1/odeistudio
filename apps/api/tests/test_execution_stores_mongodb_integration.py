@@ -80,7 +80,7 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
             file_count=1, total_bytes=len(b"approved workspace"),
         )
         assert snapshot["snapshot_id"]
-        stored = await snapshots.get_archive_for_worker(snapshot_id=snapshot["snapshot_id"])
+        stored = await snapshots.get_archive_for_worker(organization_id="org-integration", project_id="project-integration", snapshot_id=snapshot["snapshot_id"])
         assert stored is not None
         assert stored[1] == archive
 
