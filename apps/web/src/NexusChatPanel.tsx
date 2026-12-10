@@ -120,6 +120,11 @@ export default function NexusChatPanel({
   const [localConversationId, setLocalConversationId] = useState("local-demo");
 
   useEffect(() => {
+    // When ODID is disabled in the desktop MAC, keep the isolated local model
+    // demo available for testing rather than locking NEXUS behind sign-in.
+    if (desktopSettingsLoaded && !authAvailable) setDemoMode(true);
+  }, [desktopSettingsLoaded, authAvailable]);
+  useEffect(() => {
     if (!demoMode) return;
     let active = true;
     void listLocalNexusConversations()
@@ -1445,6 +1450,7 @@ export default function NexusChatPanel({
           excerpt = await loadNexusWorkspaceExcerpts(
             requestedPaths,
             async (path, signal) => {
+              if (window.odeiDesktop) return window.odeiDesktop.workspace.readFile(path);
               if (!workspaceContext) throw new Error("Pair the desktop companion before attaching repository files.");
               return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
             }, activeFile, controller.signal,
