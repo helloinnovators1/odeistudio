@@ -1531,13 +1531,16 @@ export default function NexusChatPanel({
         let persistedAssistantLength = 0;
         let persistenceQueue: Promise<void> = Promise.resolve();
         const persistPartialAssistant = () => {
-          if (!assistantContent || assistantContent.length === persistedAssistantLength) return;
-          persistedAssistantLength = assistantContent.length;
+          const targetLength = assistantContent.length;
+          if (!targetLength || targetLength <= persistedAssistantLength) return;
           const snapshot = [...next, {
             id: assistantId, role: "assistant" as const, content: assistantContent, mode,
           }].slice(-20).map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage));
-          persistenceQueue = persistenceQueue.then(() =>
-            saveLocalNexusConversation(snapshot, localConversationId));
+          persistenceQueue = persistenceQueue.catch(() => {}).then(async () => {
+            if (targetLength <= persistedAssistantLength) return;
+            await saveLocalNexusConversation(snapshot, localConversationId);
+            persistedAssistantLength = targetLength;
+          });
         };
         await streamLocalNexusChat({
           baseUrl: localModelBaseUrl, model: localModelId,
