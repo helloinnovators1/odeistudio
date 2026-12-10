@@ -91,7 +91,7 @@ const LOCAL_MODEL_TOOLS = [
         type: "object",
         properties: {
           offset: { type: "integer", minimum: 0, maximum: 5000 },
-          limit: { type: "integer", minimum: 1, maximum: 100 },
+          limit: { type: "integer", minimum: 1, maximum: 25 },
         },
         required: [],
         additionalProperties: false,
