@@ -322,16 +322,26 @@ This continuation supersedes older statements in this ledger where they conflict
 
 ### Current capability classifications
 
-| Capability | Classification | Evidence / remaining gate |
+| Capability | Classification | Evidence / remaining acceptance |
 |---|---|---|
-| Local NEXUS Ollama chat in browser/desktop demo | Partially operational | API/security/E2E and Linux/Windows package checks passed; macOS, live Ollama and target-device acceptance remain. |
-| Dependency-aware execution dispatch | Partially operational | Ported into #200 with transactional gates, blocked-claim exclusion, terminal propagation, retryable claims and replica-set tests; latest consolidated exact-head API CI still running. |
-| Project execution/parallel-job deletion drain | Partially operational | Bounded cancellation and live/stale lease handling exist; no owner-authorized coordinator or complete cross-resource sequencing. |
-| Snapshot GridFS upload recovery and checksum verification | Partially operational | Upload-intent recovery and tenant-scoped cleanup exist; quarantine now blocks deletion; fault-injected full project deletion recovery remains. |
-| Durable companion write barrier | Partially operational | Per-root barrier and restart-persisted tombstone are in consolidated #200; Windows target-device and end-to-end coordinator acceptance remain. |
-| Protected-main required checks | Partially operational | Live ruleset was verified to require API CI, Security Scanning and API Container Build; #201 aligns workflows and has auto-merge waiting for independent review. |
-| Anthropic native provider adapter | Partially operational | Server-side adapter and unit tests exist in PR #187; live provider staging and credential-backed acceptance remain. |
-| Browser/MCP, production ODID/API, mobile, billing and enterprise operations | Partial or planned | Do not infer production readiness from architecture docs or isolated foundations. |
+| Real AI chat | Partially operational | Local Ollama HTTP/NDJSON streaming is implemented in browser and desktop bridge; local model discovery is implemented. Live Ollama model/version tests, provider health, cloud adapter credentials and staging tests remain. |
+| Streaming | Partially operational | Chunk parsing, output limits, abort and desktop IPC streaming exist. Partial streamed answers now checkpoint to IndexedDB every 512 characters and are persisted on disconnect/cancel; fresh E2E recovery test is queued. Reconnect/resume is not supported by Ollama's generation stream and needs an explicit retry/new-run UX. |
+| Model selection | Partially operational | Local Ollama models are discovered dynamically; authenticated API model catalog and provider resolver exist. Cloud provider credentials, model availability and routing/fallback acceptance remain. |
+| Workspace context | Partially operational | Desktop-selected files and bounded excerpts are supported with sensitive-path filtering and secret redaction. Full repository inspection, ignored-file policy validation and tenant-scoped index retrieval acceptance remain. |
+| Conversation history | Partially operational | Local IndexedDB history supports listing, selection, reload restoration and bounded messages. Latest E2E also tests partial-stream recovery after a disconnect; storage quota/corruption and multi-tab conflict acceptance remain. |
+| Plan | Partially operational | Authenticated durable task planning and dependency-aware execution are implemented; dispatch-gate changes and replica-set tests are consolidated into #200. End-to-end plan creation, restart recovery, approval and completion evidence remain. |
+| Agent | Partially operational | Local Agent can invoke only three bounded read-only tools over explicitly attached files. Governed backend tools, sandboxed write/apply, budgets, provenance and bounded repair acceptance remain. |
+| Debug | Partially operational | Local and authenticated inspection paths exist; no verified end-to-end diagnosis → fix → test → evidence loop across supported languages yet. |
+| Patch review | Partially operational | Guarded Monaco drafts and readable unified diff review are in #188/#190. Multi-file apply, stale-base rejection, approval binding and rollback across crash/restart need full acceptance. |
+| Execution workers | Partially operational | Transactional claims, leases, retry handling, cancellation and dependency propagation are consolidated in #200; exact-head API CI including MongoDB replica-set tests passed. Live worker process restart, contention/load and deletion-drain fault injection remain. |
+| Repository intelligence | Partially operational | Tenant-scoped indexing/retrieval and AST symbol inspection foundations exist. Full indexing lifecycle, tenant-safe deletion, retrieval-quality evidence and repository-scale acceptance remain. |
+| MAC | Partially operational | Environment draft/review/promote/rollback and ODID enable/disable foundations exist. Complete provider catalog/secret metadata, provider validation, credential rotation and real deployment integrations remain. |
+| MAD | Partially operational | Execution telemetry, incidents, rollback and workspace watcher foundations exist in #191. Operational dashboards, alerting, event replay, SLOs and incident drill acceptance remain. |
+| Desktop companion | Partially operational | Electron workspace bridge, local model IPC streaming, terminal/browser surfaces and packaging checks exist. Windows 10 build 18362 target-device, crash recovery, signing/update and hostile-path tests remain. |
+| MCP/browser | Partially operational | Browser shell and integration foundations exist. Secure OAuth, domain policy, replay protection, quotas, durable sessions and end-to-end automation acceptance remain. |
+| Provider integrations | Partially operational | OpenAI-compatible provider and Anthropic adapter/unit tests exist. Live staging acceptance, provider failover, rate limits, metering and credential rotation remain. |
+| Tenant/project lifecycle | Partially operational | Project write fencing, tombstones, companion lease/snapshot safeguards and artifact cleanup primitives exist in #200. Owner-authorized deletion coordinator, all-resource drain, restart/fault recovery and deletion completion evidence remain. |
+| Production deployment | Not accepted | No production release until independent review, branch-protection checks, authenticated browser/API/ODID config, live provider tests and target-device acceptance pass. |
 
 ### Authorization and release posture
 
@@ -339,11 +349,16 @@ The user has granted standing authority for routine code edits, tests, PR creati
 
 ## Autonomous implementation status — 2026-12-10
 
-- **PR #200 — lifecycle and execution integration:** exact head `ebf8a8988c17c4dc4cf5be69cb9da85747b5fd12`; API CI passed all jobs including MongoDB integration, API Container Build passed, Security Scanning passed. Linux and Windows desktop packaging passed; macOS packaging was queued at the last observation. The branch contains dependency-aware execution-run dispatch bound transactionally to parallel-job groups, terminal outcome propagation to descendants, cancellation finalization before sandbox startup, and replica-set integration coverage. It remains draft because project-deletion coordination and cross-resource recovery are not fully accepted.
-- **PR #202 — real local NEXUS demo:** exact head `19be8c11ceb456736e11b82d9cda7e133998c8e0`; API CI and Security Scanning passed. Desktop Linux and Windows packaging passed; macOS was queued. Local Ollama streaming, model discovery, IndexedDB conversation persistence, bounded explicit-file context, and read-only local Agent tools are implemented. It is a local demo, not yet a full autonomous coding agent: no write/apply/shell/deploy tools are exposed; live Ollama and target-device acceptance remain outstanding.
-- **PR #201 — ruleset and required-check reconciliation:** open, non-draft; squash auto-merge configured. Exact-head CI/security/container checks passed in the prior verification. GitHub still requires an independent approving review; do not bypass it.
-- **PR #194 — this capability ledger:** exact head `b712e2b49c7319f953d3ff7d3de78d16440de832`; API CI and Security Scanning passed; desktop macOS packaging was queued. This update records the actual current status rather than implying PR #196 remains active.
-- **Acceptance boundaries:** no PR has been merged or deployed by this update. Passing CI proves the covered test jobs, not live local Ollama connectivity, Windows 10 build 18362 desktop acceptance, full project-deletion orchestration, or production NEXUS write/repair autonomy.
+- **PR #200 — lifecycle and execution integration:** exact head `630ab69a65cf02c0dcd9f38888c654d1c160293f`; API CI, API Container Build and Security Scanning passed on this exact head. Desktop Release was queued. The branch includes dependency-aware execution-run dispatch bound transactionally to parallel-job groups, terminal outcome propagation, cancellation finalization before sandbox startup, replica-set tests, tenant-scoped artifact cleanup validation and blocker reporting. It remains draft because owner-authorized project deletion coordination and cross-resource crash recovery are not fully accepted.
+- **PR #202 — real local NEXUS demo:** exact head `cd604683289329b74805b6be24a0e0019414c56c`; fresh API CI and Security Scanning were pending at the latest check. It contains local Ollama discovery/streaming, constrained desktop IPC, IndexedDB history, bounded explicit-file context, read-only local Agent tools, caller-state immutability, and a new E2E test for partial streamed-answer recovery after disconnect/reload. Previous exact-head API/security and Linux/Windows packaging passed; live Ollama and target-device acceptance remain.
+- **PR #201 — ruleset and required-check reconciliation:** exact head `46d7be2150877dd7ef00dfe7ef976de614558e3a`; API CI, container build and security passed; desktop release queued. Squash auto-merge is configured, but GitHub still requires an independent approving review. No bypass or self-approval was attempted.
+- **PR #194 — capability ledger:** exact head `e1aed9b067acade41394cd2b936cc9c7a67264c0`; API CI and Security Scanning passed; Desktop Release queued. This commit updates classifications and records latest evidence; its own new checks must pass before merge.
+- **PR #187 — Anthropic adapter:** exact head `2a6ec04c008e5246c1759bcd179b6f6fca74f583`; API CI, container build and security passed; desktop queued. Live provider staging remains.
+- **PR #188 — guarded Monaco editing:** exact head `7f006fdcb0f269f42f16cfd6b3f21cf03f23f99d`; API CI and security passed; desktop queued.
+- **PR #190 — unified diff review:** exact head `df5d539dbd1de0c4da13f0e5fa94eb13469a553e`; API CI/security/desktop checks were queued or pending at last observation.
+- **PR #191 — MAD telemetry/workspace watcher:** exact head `e9e7c105763b91c2949f18eeb6f9da726f282d20`; API CI, container and security were pending; desktop queued.
+- **PR #192 — Python AST symbols:** exact head `727712a1328e316fe40dd87ce10d71b97c25e534`; API CI, container and security passed; desktop queued.
+- **Acceptance boundaries:** no PR has been merged or deployed by this update. CI evidence is tied to exact commits and does not prove live Ollama/cloud credentials, Windows 10 build 18362 target-device acceptance, complete project deletion, or production NEXUS write/repair autonomy.
 
 ### Open pull-request inventory — 2026-12-10
 
