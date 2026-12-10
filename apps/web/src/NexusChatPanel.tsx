@@ -1716,7 +1716,9 @@ export default function NexusChatPanel({
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
     ...selectedContextPaths,
   ]).size;
-  const availableContextFiles = (workspaceContext?.files ?? [])
+  const sourceContextFiles = workspaceContext?.files ??
+    (demoMode && isDesktopHost ? desktopContextFiles : []);
+  const availableContextFiles = sourceContextFiles
     .filter((file) => isNexusContextPathAllowed(file.path))
     .slice(0, 100);
   const normalizedContextSearch = contextSearch.trim().replace(/^@/, "").toLocaleLowerCase("en-US");
@@ -2081,7 +2083,7 @@ export default function NexusChatPanel({
           <div className="nexus-empty-state">
             <div className="nexus-mark">N</div>
             <h2>{demoMode ? "Your local AI workspace" : "Your coding agent"}</h2>
-            <p>{demoMode ? "Connect Ollama above, pair the desktop companion, then explicitly select files to include repository context. Local conversation history is retained on this device." : selectedProject ? "Ask NEXUS to explain your project, inspect explicitly selected files, prepare review-only proposals, plan tasks or run separately approved executions." : notice}</p>
+            <p>{demoMode ? (isDesktopHost ? "Connect Ollama above, open a local workspace, then explicitly select files to include repository context. Local conversation history is retained on this device." : "Connect Ollama above, pair the desktop companion, then explicitly select files to include repository context. Local conversation history is retained on this device.") : selectedProject ? "Ask NEXUS to explain your project, inspect explicitly selected files, prepare review-only proposals, plan tasks or run separately approved executions." : notice}</p>
           </div>
         )}
         {messages.map((message) => (
@@ -2356,6 +2358,17 @@ export default function NexusChatPanel({
                 Attach active file excerpt: {activeFile.path}{!isNexusContextPathAllowed(activeFile.path) ? " · excluded from AI context for security" : ""}
               </label>
             )}
+            {demoMode && isDesktopHost && (
+              <div className="nexus-workspace-search">
+                <div className="nexus-workspace-search-row">
+                  <span className="nexus-muted">{desktopWorkspaceName ? "Local workspace: " + desktopWorkspaceName : "Open a local workspace in the desktop Explorer to attach files."}</span>
+                  <button type="button" onClick={() => void refreshDesktopWorkspaceFiles()} disabled={desktopWorkspaceFilesLoading || sending}>
+                    {desktopWorkspaceFilesLoading ? "Refreshing…" : "Refresh files"}
+                  </button>
+                </div>
+                {desktopWorkspaceError && <p className="nexus-error" role="alert">{desktopWorkspaceError}</p>}
+              </div>
+            )}
             {workspaceContext && (
               <form className="nexus-workspace-search" onSubmit={(event) => void submitWorkspaceSearch(event)}>
                 <label htmlFor="nexus-workspace-search">Search local workspace</label>
@@ -2405,7 +2418,7 @@ export default function NexusChatPanel({
                 )}
               </form>
             )}
-            {workspaceContext && availableContextFiles.length > 0 && (
+            {(workspaceContext || (demoMode && isDesktopHost)) && availableContextFiles.length > 0 && (
               <details className="nexus-context-picker">
                 <summary>Select workspace files to attach ({selectedContextCount}/5)</summary>
                 <p className="nexus-muted">Only checked files are read and sent. Hidden files and the rest of the workspace are not included automatically.</p>
@@ -2473,7 +2486,7 @@ export default function NexusChatPanel({
                     {file.path} <span className="nexus-muted">({file.size.toLocaleString()} bytes)</span>
                   </label>
                 ))}
-                {workspaceContext.files.filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
+                {sourceContextFiles.filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
               </details>
             )}
             <label className="nexus-attach-toggle nexus-tools-toggle">
