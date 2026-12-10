@@ -188,6 +188,74 @@ describe("local NEXUS Agent tools", () => {
     expect(JSON.stringify(secondRequest.tools)).not.toMatch(/shell|terminal|execute_command/i);
   });
 
+  it("lets local Agent read only files in the explicitly selected workspace index", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: {
+          role: "assistant", content: "",
+          tool_calls: [{
+            function: { name: "read_workspace_file", arguments: { path: "src/main.ts" } },
+          }],
+        },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "I inspected src/main.ts safely." },
+      }), { status: 200 }));
+    const readWorkspaceFile = vi.fn().mockResolvedValue(
+      "export const ready = true;\\nOPENAI_API_KEY=private-workspace-secret",
+    );
+    const result = await runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "qwen2.5-coder:7b",
+      messages: [{ role: "user", content: "Inspect the main module." }],
+      workspaceFiles: [],
+      availableWorkspaceFiles: [
+        { path: "src/main.ts", size: 64 },
+        { path: ".env.production", size: 32 },
+      ],
+      readWorkspaceFile,
+    }, fetcher);
+
+    expect(result.answer).toBe("I inspected src/main.ts safely.");
+    expect(result.tool_names).toContain("read_workspace_file");
+    expect(readWorkspaceFile).toHaveBeenCalledOnce();
+    expect(readWorkspaceFile).toHaveBeenCalledWith("src/main.ts", undefined);
+    const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    const toolReply = secondRequest.messages.find((item: { role: string }) => item.role === "tool");
+    expect(toolReply.content).toContain("src/main.ts");
+    expect(toolReply.content).toContain("[REDACTED]");
+    expect(toolReply.content).not.toContain("private-workspace-secret");
+    expect(JSON.stringify(secondRequest.tools)).not.toMatch(/shell|terminal|execute_command|write_file/i);
+  });
+
+  it("rejects workspace reads outside the selected safe-file index", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: {
+          role: "assistant", content: "",
+          tool_calls: [{
+            function: { name: "read_workspace_file", arguments: { path: "src/other.ts" } },
+          }],
+        },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "The requested file was not in the selected workspace." },
+      }), { status: 200 }));
+    const readWorkspaceFile = vi.fn();
+    await runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Read another file." }],
+      workspaceFiles: [],
+      availableWorkspaceFiles: [{ path: "src/main.ts", size: 64 }],
+      readWorkspaceFile,
+    }, fetcher);
+    expect(readWorkspaceFile).not.toHaveBeenCalled();
+    const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    expect(secondRequest.messages.some((item: { role: string; content?: string }) =>
+      item.role === "tool" && item.content?.includes("not in the explicitly selected workspace"))).toBe(true);
+  });
+
   it("rejects unregistered tool calls instead of executing arbitrary actions", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       message: {
