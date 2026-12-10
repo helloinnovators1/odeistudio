@@ -458,6 +458,12 @@ export interface NexusLocalAgentResult {
   tool_names: string[];
 }
 
+export interface NexusLocalAgentActivity {
+  call_number: number;
+  tool_name: string;
+  status: "started" | "completed" | "failed";
+}
+
 function redactLocalText(value: string): string {
   return value
     .replace(/-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
@@ -612,6 +618,7 @@ export async function runLocalNexusAgent(
     workspaceFiles: Array<{ path: string; content: string }>;
     availableWorkspaceFiles?: Array<{ path: string; size: number }>;
     readWorkspaceFile?: (path: string, signal?: AbortSignal) => Promise<string>;
+    onToolActivity?: (activity: NexusLocalAgentActivity) => void;
     signal?: AbortSignal;
   },
   fetcher: typeof fetch = localModelFetch,
@@ -722,7 +729,10 @@ export async function runLocalNexusAgent(
         try { args = JSON.parse(args); } catch { throw new Error("The local model returned malformed tool arguments."); }
       }
       if (JSON.stringify(args).length > 4_096) throw new Error("The local model returned oversized tool arguments.");
+      const callNumber = totalCalls + 1;
+      request.onToolActivity?.({ call_number: callNumber, tool_name: name, status: "started" });
       let result: string;
+      let toolFailed = false;
       try {
         result = name.endsWith("_workspace_files") || name === "read_workspace_file"
           ? await executeLocalWorkspaceTool(
@@ -731,8 +741,12 @@ export async function runLocalNexusAgent(
             )
           : executeLocalReadTool(name, args, safeFiles);
       } catch (cause) {
+        toolFailed = true;
         result = JSON.stringify({ error: cause instanceof Error ? cause.message : "Tool execution failed." });
       }
+      request.onToolActivity?.({
+        call_number: callNumber, tool_name: name, status: toolFailed ? "failed" : "completed",
+      });
       toolOutputCharacters += result.length;
       if (toolOutputCharacters > 32_000) throw new Error("The local Agent exceeded its tool-output budget.");
       history.push({ role: "tool", tool_name: name, content: result });
