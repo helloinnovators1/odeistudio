@@ -198,6 +198,7 @@ export default function NexusChatPanel({
   });
   const [privacyVersion, setPrivacyVersion] = useState(0);
   const [privacyNoticeVersion, setPrivacyNoticeVersion] = useState("2026-12-10");
+  const [privacyUpdatedAt, setPrivacyUpdatedAt] = useState<string | null>(null);
   const [privacySaved, setPrivacySaved] = useState(false);
   const [privacyLoaded, setPrivacyLoaded] = useState(false);
   const [privacyReloadNonce, setPrivacyReloadNonce] = useState(0);
@@ -411,6 +412,7 @@ export default function NexusChatPanel({
     if (!access || !config.apiBaseUrl || !organizationId || demoMode) {
       setPrivacyPreferences({ share_chats: false, share_coding_sessions: false, share_code_snippets: false });
       setPrivacyVersion(0);
+      setPrivacyUpdatedAt(null);
       setPrivacySaved(false);
       setPrivacyLoaded(false);
       setPrivacyError("");
@@ -422,6 +424,7 @@ export default function NexusChatPanel({
     const controller = new AbortController();
     setPrivacyPreferences({ share_chats: false, share_coding_sessions: false, share_code_snippets: false });
     setPrivacyVersion(0);
+    setPrivacyUpdatedAt(null);
     setPrivacySaved(false);
     setPrivacyLoaded(false);
     setPrivacyLoading(true);
@@ -463,6 +466,7 @@ export default function NexusChatPanel({
       });
       setPrivacyVersion(body.version as number);
       setPrivacyNoticeVersion(typeof body.notice_version === "string" ? body.notice_version : "unknown");
+      setPrivacyUpdatedAt(typeof body.updated_at === "string" ? body.updated_at : null);
       setPrivacySaved(body.saved === true);
       setPrivacyLoaded(true);
     }).catch((cause: unknown) => {
@@ -518,6 +522,7 @@ export default function NexusChatPanel({
       });
       setPrivacyVersion(body.version as number);
       setPrivacyNoticeVersion(typeof body.notice_version === "string" ? body.notice_version : privacyNoticeVersion);
+      setPrivacyUpdatedAt(typeof body.updated_at === "string" ? body.updated_at : null);
       setPrivacySaved(true);
       setNotice("Privacy preferences saved for future ODEI contribution features only. No contribution collection is active.");
     } catch (cause) {
@@ -2092,7 +2097,7 @@ export default function NexusChatPanel({
                 <span><strong>Share code snippets</strong><small>Even if enabled, a snippet would still require explicit selection and confirmation. No repository-wide sharing.</small></span>
               </label>
               <div className="nexus-privacy-settings-actions">
-                <span>{privacySaved ? "Saved" : "Defaults not yet saved"} · Version {privacyVersion} · Notice {privacyNoticeVersion}</span>
+                <span>{privacySaved ? "Saved" : "Defaults not yet saved"} · Version {privacyVersion} · Notice {privacyNoticeVersion} · Last changed {privacyUpdatedAt ? new Date(privacyUpdatedAt).toLocaleString() : "never"}</span>
                 <button type="button" className="nexus-secondary-button" disabled={privacyLoading || privacySaving}
                   onClick={() => setPrivacyReloadNonce((version) => version + 1)}>Reload</button>
                 <button type="button" disabled={privacySaving || privacyLoading || !privacyLoaded}
