@@ -52,7 +52,7 @@ function validateRelativePath(path: string): string {
   if (
     !clean || clean.length > 1_024 || clean.startsWith("/") ||
     clean.includes("\\") || clean.includes("\0") ||
-    parts.some((part) => !part || part === "." || part === "..") ||
+    parts.some((part) => !part || part === "." || part === ".." || part.includes(":")) ||
     /^[a-z]:/i.test(clean) || sensitive || basename === "secrets.json"
   ) {
     throw new TypeError("Selected context paths must be safe workspace-relative paths.");
