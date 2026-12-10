@@ -221,6 +221,11 @@ class DurableWorkspaceLease:
             if connection is not None:
                 connection.close()
 
+def default_lease_directory() -> Path:
+    """Return the private per-user directory for cross-process workspace locks."""
+    return default_journal_path().parent / "workspace-leases"
+
+
 class DurableWorkspaceJournal:
     """Crash-recoverable write-ahead journal for atomic workspace patch batches."""
 
