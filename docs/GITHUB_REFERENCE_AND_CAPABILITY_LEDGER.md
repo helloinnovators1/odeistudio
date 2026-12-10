@@ -366,3 +366,19 @@ The GitHub open-PR query returned exactly 11 open pull requests. This is the com
 The older source PRs #196, #203, #171 and #172 are closed as superseded, not merged. Their relevant code or workflow changes were ported to #200/#201. The older #144/#147/#149/#150/#152/#169/#173/#174/#177/#184/#185/#176/#178–#183/#197–#199 set is also closed as superseded after consolidation; preserve their branch history for audit, but do not count them as open work.
 
 **Review and merge constraints:** all exact-head green checks remain subject to the live required-check set, independent review, and feature acceptance. Draft status is intentional for #187–#193, #200 and #202 until their remaining gates are satisfied. No review requirement or branch protection is bypassed.
+
+### Exact-head status refresh — 2026-12-10 10:52 UTC
+
+| PR | Current head | Freshest evidence |
+|---:|---|---|
+| #187 | `2a6ec04c008e5246c1759bcd179b6f6fca74f583` | API CI, API Container Build and Security Scanning passed; Desktop Release queued. Includes strict Anthropic output-token validation and regression cases. |
+| #188 | `7f006fdcb0f269f42f16cfd6b3f21cf03f23f99d` | API CI and Security Scanning passed; Desktop Release queued. Includes the before-unload warning for unsaved in-memory drafts. |
+| #190 | `df5d539dbd1de0c4da13f0e5fa94eb13469a553e` | Fresh API CI and Security Scanning pending; Desktop Release queued. Diff renderer now caps output at 10,000 rows / 1 MB and reports truncation; regression tests added. |
+| #191 | `e9e7c105763b91c2949f18eeb6f9da726f282d20` | Fresh API CI, API Container Build and Security Scanning pending; Desktop Release queued. Watcher root is revalidated at startup after selection. |
+| #192 | `727712a1328e316fe40dd87ce10d71b97c25e534` | API CI, API Container Build and Security Scanning passed; Desktop Release queued. AST parser recursion exhaustion is contained with a structured error. |
+| #194 | `84dbd4ac2e32184fe2c50978e42cf6a52a559385` | API CI and Security Scanning passed; Desktop Release queued. |
+| #200 | `630ab69a65cf02c0dcd9f38888c654d1c160293f` | API CI passed, including **25/25** MongoDB replica-set integration tests; API Container Build and Security Scanning passed. Linux and Windows desktop packaging passed; macOS queued. |
+| #201 | `46d7be2150877dd7ef00dfe7ef976de614558e3a` | API CI, API Container Build and Security Scanning passed; Desktop Release queued. Independent approving review remains required. |
+| #202 | `b5c8ac70c1405de352b697941954ee2e1599e49e` | API CI passed: 147 web unit tests, 29 Playwright E2E tests including IndexedDB reload persistence, Python matrix, MongoDB integration and production smoke. Security Scanning passed. Desktop Release queued; live Ollama and target-device acceptance remain outstanding. |
+
+The inventory above supersedes the earlier table's head SHAs/statuses. The open PR count remains 11. Green API/security checks do not waive the remaining desktop platform matrix, independent reviews, live provider staging, project deletion coordination, or target-device acceptance.
