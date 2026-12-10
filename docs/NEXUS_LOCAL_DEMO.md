@@ -28,7 +28,7 @@ The local demo now connects to an Ollama instance on the same computer. It does 
 
 - Model discovery and chat requests are restricted to HTTP loopback URLs (`localhost`, `127.0.0.1`, or `::1`). HTTPS or remote hosts are rejected by the local-demo transport.
 - Chat is streamed from Ollama's local `/api/chat` endpoint. The model and conversation text are not sent to ODEI's cloud API.
-- Local demo transcript history is stored in IndexedDB on this browser/device. It is not synchronized to the cloud project conversation store.
+- Local demo conversation history is stored in IndexedDB on this browser/device. You can start a new local chat and reopen saved local conversations; they are not synchronized to the cloud project conversation store.
 - Repository context is opt-in and limited to five explicitly selected, eligible files, with per-file and combined character limits. Sensitive directories, environment files, credentials files and private-key files are excluded.
 - Local Agent mode can call three bounded tools: list the attached files, read an attached file, and search attached excerpts. Tool execution is limited to the current explicit attachment set; arbitrary paths, shell/terminal commands, network calls and file writes are not registered. The selected local model must support Ollama tool calling.
 - Local Plan and Debug modes provide model responses only; they do not create server task plans or run diagnostics. Local Agent mode executes only the three read-only excerpt tools. Shell commands, file writes, patch application and deployment remain behind the authenticated, governed NEXUS execution and patch-approval flows.
