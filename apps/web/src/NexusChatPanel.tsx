@@ -45,7 +45,7 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
-import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
+import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalAgentActivity, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
 import { formatNexusTaskContext, isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
@@ -203,6 +203,7 @@ export default function NexusChatPanel({
   const [projectBusy, setProjectBusy] = useState(false);
   const [projectError, setProjectError] = useState("");
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
+  const [localAgentActivity, setLocalAgentActivity] = useState<NexusLocalAgentActivity[]>([]);
   const [conversations, setConversations] = useState<NexusConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
@@ -1462,6 +1463,7 @@ export default function NexusChatPanel({
       const history = await loadLocalNexusConversation(id);
       setLocalConversationId(id);
       setMessages(history.map((item) => ({ ...item })));
+      setLocalAgentActivity([]);
       setChatError("");
       setNotice("Loaded saved local conversation.");
     } catch (cause) {
@@ -1473,6 +1475,7 @@ export default function NexusChatPanel({
     if (sending) return;
     setLocalConversationId("local-" + newMessageId());
     setMessages([]);
+    setLocalAgentActivity([]);
     setDraft("");
     setChatError("");
     setNotice("New local conversation ready.");
@@ -1501,6 +1504,7 @@ export default function NexusChatPanel({
       const controller = new AbortController();
       abortRef.current = controller;
       setSending(true);
+      setLocalAgentActivity([]);
       setChatError("");
       const requestedPaths = [...new Set([
         ...(attachActiveFile && activeFile ? [activeFile.path] : []),
@@ -1550,6 +1554,7 @@ export default function NexusChatPanel({
                 workspaceContext.accessToken, workspaceContext.workspaceId, path, signal,
               );
             },
+            onToolActivity: (activity) => setLocalAgentActivity((current) => [...current, activity]),
             signal: controller.signal,
           });
           const completed = [...next, {
@@ -2161,6 +2166,19 @@ export default function NexusChatPanel({
             <p>{message.content}</p>
           </article>
         ))}
+        {localAgentActivity.length > 0 && (
+          <section className="nexus-local-agent-timeline" aria-label="Local Agent tool activity" aria-live="polite">
+            <strong>LOCAL AGENT TOOL ACTIVITY</strong>
+            <ol>
+              {localAgentActivity.map((activity) => (
+                <li key={activity.call_number + "-" + activity.status}>
+                  <span>#{activity.call_number} · {activity.tool_name.replaceAll("_", " ")}</span>
+                  <small>{activity.status === "started" ? "Running" : activity.status === "completed" ? "Completed" : "Failed"} · read-only local tool</small>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         {selectedPatch && (
           <section className="nexus-patch-review" aria-label="NEXUS patch proposal review">
             <div className="nexus-task-heading">
