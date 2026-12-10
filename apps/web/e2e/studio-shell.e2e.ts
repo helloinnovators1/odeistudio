@@ -493,8 +493,10 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
             onChunk(new TextEncoder().encode(JSON.stringify({
               message: { content: partial }, done: false,
             }) + "\n"));
-            onDone("simulated local model disconnect");
           }, 0);
+          // Deliver the disconnect as a later IPC event so the consumer has
+          // a chance to process and checkpoint the already-received chunk.
+          setTimeout(() => onDone("simulated local model disconnect"), 25);
           return { status: 200, contentType: "application/x-ndjson" };
         },
         cancel: async () => true,
