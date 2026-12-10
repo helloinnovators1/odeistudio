@@ -474,7 +474,7 @@ function localToolSchemas(): Array<Record<string, unknown>> {
     { type: "function", function: { name: "search_attached_files", description: "Search literal text only inside explicitly attached file excerpts.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false } } },
     { type: "function", function: { name: "list_workspace_files", description: "List bounded metadata for files in the explicitly selected local workspace. Use offset and limit to page through the list.", parameters: { type: "object", properties: { offset: { type: "integer", minimum: 0, maximum: 5000 }, limit: { type: "integer", minimum: 1, maximum: 100 } }, required: [], additionalProperties: false } } },
     { type: "function", function: { name: "read_workspace_file", description: "Read one bounded, non-sensitive file from the explicitly selected local workspace.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } } },
-    { type: "function", function: { name: "search_workspace_files", description: "Search a bounded sample of safe files in the explicitly selected local workspace.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false } } },
+    { type: "function", function: { name: "search_workspace_files", description: "Search a bounded sample of safe files in the explicitly selected local workspace.", parameters: { type: "object", properties: { query: { type: "string" }, offset: { type: "integer", minimum: 0, maximum: 5000 } }, required: ["query"], additionalProperties: false } } },
   ];
 }
 
@@ -563,15 +563,19 @@ async function executeLocalWorkspaceTool(
     return JSON.stringify({ path, content: redactLocalText(content) });
   }
   if (name === "search_workspace_files") {
-    if (Object.keys(input).length !== 1 || typeof input.query !== "string" ||
-        !input.query.trim() || input.query.length > 200) {
-      throw new Error("search_workspace_files requires a 1 to 200 character query.");
+    if (Object.keys(input).some((key) => !["query", "offset"].includes(key)) ||
+        typeof input.query !== "string" || !input.query.trim() || input.query.length > 200) {
+      throw new Error("search_workspace_files requires a 1 to 200 character query and optional offset.");
+    }
+    const offset = input.offset === undefined ? 0 : input.offset;
+    if (!Number.isInteger(offset) || (offset as number) < 0 || (offset as number) > 5000) {
+      throw new Error("Workspace search offset is invalid.");
     }
     const query = input.query.trim().toLocaleLowerCase("en-US");
     const matches: Array<{ path: string; line: number; text: string }> = [];
     let scanned = 0;
     let scannedCharacters = 0;
-    for (const file of workspaceFiles.slice(0, 20)) {
+    for (const file of workspaceFiles.slice(offset as number, (offset as number) + 20)) {
       if (signal?.aborted) throw new DOMException("Workspace search was cancelled.", "AbortError");
       const attached = attachedFiles.find((item) => item.path === file.path);
       let content = attached?.content;
@@ -591,8 +595,10 @@ async function executeLocalWorkspaceTool(
       if (matches.length >= 10) break;
     }
     return JSON.stringify({
-      matches, files_scanned: scanned, scan_limit: 20,
-      truncated: workspaceFiles.length > scanned || matches.length === 10,
+      matches, files_scanned: scanned, scan_limit: 20, offset,
+      next_offset: (offset as number) + scanned < workspaceFiles.length
+        ? (offset as number) + 20 : null,
+      truncated: (offset as number) + scanned < workspaceFiles.length || matches.length === 10,
     });
   }
   throw new Error("The requested workspace tool is not registered.");
