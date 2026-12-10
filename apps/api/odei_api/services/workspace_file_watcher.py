@@ -152,8 +152,11 @@ class WorkspaceObserverDaemon:
     """Own one recursive native observer and stop it deterministically."""
 
     def __init__(self, target_path: str) -> None:
-        self.target_path = os.path.realpath(os.path.abspath(target_path))
-        if not os.path.isdir(self.target_path) or os.path.islink(self.target_path):
+        requested_path = os.path.abspath(target_path)
+        if os.path.islink(requested_path):
+            raise ValueError("Workspace watcher root must not be a symbolic link")
+        self.target_path = os.path.realpath(requested_path)
+        if not os.path.isdir(self.target_path):
             raise ValueError("Workspace watcher root must be an existing real directory")
         self.observer = Observer()
         self._started = False
