@@ -60,7 +60,7 @@ PR #201 now defines aggregate jobs for all three exact contexts. In particular, 
 
 ### Merge and deployment posture
 
-No PR is to be merged solely because its branch is mergeable or because an earlier commit passed. Re-check the exact current head, all three live required contexts, desktop platform packaging where applicable, and review-thread state immediately before enabling auto-merge or merging. The active ruleset requires an independent approving review; no bypass actor exists. Production remains **NO-GO** until API/ODID configuration, tenant lifecycle, Windows target-device acceptance, and authenticated browser journeys are evidenced. No production secrets are to be read or copied into repository files.
+No PR is to be merged solely because its branch is mergeable or because an earlier commit passed. Re-check the exact current head, all three live required contexts, desktop platform packaging where applicable, and review-thread state immediately before merge. PR #201 already has squash auto-merge enabled and will merge only after GitHub's required independent approving review and checks are satisfied. The active ruleset has no bypass actor. Production remains **NO-GO** until API/ODID configuration, tenant lifecycle, Windows target-device acceptance, and authenticated browser journeys are evidenced. No production secrets are to be read or copied into repository files.
 
 ## Main branch protection — live verification
 
@@ -72,7 +72,7 @@ GitHub reports `main` as protected and exposes active repository ruleset [ODEI S
 - No bypass actors; current user's bypass is `never`.
 - Required check contexts: `API CI`, `Security Scanning`, `API Container Build`.
 
-**Check-context defect and remediation:** the pre-fix main Actions check runs reported job-level contexts such as `web`, `mongodb-integration`, `Secret scanning`, and `build-and-smoke`, not the three contexts configured in the ruleset. PR [#172](https://github.com/helloinnovators1/odeistudio/pull/172) adds aggregate checks with the exact required names, names the container job correctly, and removes pull-request path filters from API CI/container build so required checks run for documentation-only and other PRs too. At its original exact head `ca07e557b86ce5417504c09f73fde35635b92355`, GitHub reported all three required contexts successful. Independent review remains outstanding; do not merge or self-approve it.
+**Check-context defect and remediation:** the pre-fix main Actions check runs reported job-level contexts such as `web`, `mongodb-integration`, `Secret scanning`, and `build-and-smoke`, not the three contexts configured in the ruleset. PR [#201](https://github.com/helloinnovators1/odeistudio/pull/201) consolidates the aggregate checks with the exact required names, names the container job correctly, and removes pull-request path filters from API CI/container build so required checks run for documentation-only and other PRs too. PRs #171 and #172 are closed as superseded, not merged. PR #201 had all three required contexts successful on its prior exact head; its latest documentation-only head is awaiting a fresh check cycle. Squash auto-merge is enabled and GitHub is waiting for an independent approving review; no self-approval or bypass is available.
 
 The connected integration can read the ruleset but cannot write repository Administration settings. No ruleset bypass or weakening was performed.
 
