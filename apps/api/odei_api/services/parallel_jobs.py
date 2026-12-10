@@ -262,6 +262,37 @@ class MongoParallelJobStore:
             "status": "queued", "available_at": {"$lte": now},
         }).sort("created_at", 1).limit(100).to_list(length=100)
         for candidate in candidates:
+            project_state = await self._projects.find_one({
+                "organization_id": candidate["organization_id"],
+                "project_id": candidate["project_id"],
+            })
+            if project_state is None or project_state.get("status") != "active":
+                # Tombstoning turns every queued/blocked job into terminal
+                # cancellation. Do not lease work and then fail its lifecycle
+                # fence; that would leave dependent jobs permanently queued.
+                async with self._client.start_session() as session, await session.start_transaction():
+                    pending = await self._jobs.find({
+                        "organization_id": candidate["organization_id"],
+                        "project_id": candidate["project_id"],
+                        "status": {"$in": ["queued", "blocked"]},
+                    }, session=session).to_list(length=100)
+                    for pending_job in pending:
+                        changed = await self._jobs.find_one_and_update(
+                            {"_id": pending_job["_id"], "version": pending_job["version"],
+                             "status": pending_job["status"]},
+                            {"$set": {"status": "cancelled", "cancel_requested": True,
+                                      "updated_at": now},
+                             "$inc": {"version": 1}},
+                            return_document=ReturnDocument.AFTER, session=session,
+                        )
+                        if changed is not None:
+                            await self._events.insert_one({
+                                "organization_id": changed["organization_id"],
+                                "job_id": changed["job_id"], "version": changed["version"],
+                                "event": "job.cancelled", "reason": "project_deletion",
+                                "occurred_at": now,
+                            }, session=session)
+                continue
             dependencies = candidate.get("depends_on", [])
             if dependencies and not candidate.get("cancel_requested", False):
                 rows = await self._jobs.find({
