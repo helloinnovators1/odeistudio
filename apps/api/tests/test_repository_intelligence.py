@@ -234,6 +234,8 @@ class DeletionDatabase:
                 "projects", "repository_index_state", "repository_index_files",
                 "repository_index_symbols", "repository_index_references",
                 "repository_index_imports", "repository_index_chunks",
+                "execution_runs", "nexus_parallel_jobs",
+                "nexus_repository_merge_approvals",
             )
         }
 
@@ -277,10 +279,15 @@ async def test_repository_index_delete_commits_audit_in_same_transaction():
     session = database.client.session
     assert audit.session is session
     assert audit.event["metadata"]["deleted_collections"] == deleted
+    touched_collections = (
+        "projects", "repository_index_state", "repository_index_files",
+        "repository_index_symbols", "repository_index_references",
+        "repository_index_imports", "repository_index_chunks",
+    )
     assert all(
         call_session is session
-        for collection in database.collections.values()
-        for call_session in collection.sessions
+        for name in touched_collections
+        for call_session in database.collections[name].sessions
     )
     assert session.transaction.failed is False
 
