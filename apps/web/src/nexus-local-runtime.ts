@@ -597,7 +597,7 @@ async function executeLocalWorkspaceTool(
     return JSON.stringify({
       matches, files_scanned: scanned, scan_limit: 20, offset,
       next_offset: (offset as number) + scanned < workspaceFiles.length
-        ? (offset as number) + 20 : null,
+        ? (offset as number) + scanned : null,
       truncated: (offset as number) + scanned < workspaceFiles.length || matches.length === 10,
     });
   }
