@@ -147,7 +147,7 @@ export default function NexusChatPanel({
   }, [demoMode]);
 
   useEffect(() => {
-    if (!demoMode || !isDesktopHost) return;
+    if (!isDesktopHost) return;
     let active = true;
     setDesktopWorkspaceFilesLoading(true);
     void window.odeiDesktop!.workspace.current()
@@ -166,7 +166,7 @@ export default function NexusChatPanel({
       })
       .finally(() => { if (active) setDesktopWorkspaceFilesLoading(false); });
     return () => { active = false; };
-  }, [demoMode, isDesktopHost]);
+  }, [isDesktopHost]);
 
   const refreshDesktopWorkspaceFiles = async () => {
     if (!window.odeiDesktop) return;
@@ -803,10 +803,12 @@ export default function NexusChatPanel({
         ? await loadNexusWorkspaceExcerpts(
           requestedPaths,
           async (path, signal) => {
-            if (!workspaceContext) {
-              throw new Error("Pair the local companion before attaching additional workspace files.");
+            if (workspaceContext?.files.some((file) => file.path === path)) {
+              return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
             }
-            return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            if (isDesktopHost) return window.odeiDesktop!.workspace.readFile(path);
+            if (workspaceContext) return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            throw new Error("Pair the local companion before attaching additional workspace files.");
           },
           activeFile,
           controller.signal,
@@ -884,7 +886,7 @@ export default function NexusChatPanel({
 
   async function startExecution() {
     if (
-      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || !workspaceContext
+      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || executionWorkspaceFiles.length === 0
       || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent
       || executionBusy || !config.apiBaseUrl
     ) return;
@@ -896,10 +898,14 @@ export default function NexusChatPanel({
     setExecutionArtifacts(null); setExecutionDiagnostics(null);
     try {
       const snapshot = await buildWorkspaceArchive(
-        workspaceContext.files,
-        (path) => readWorkspaceFile(
-          workspaceContext.accessToken, workspaceContext.workspaceId, path,
-        ),
+        executionWorkspaceFiles,
+        (path) => {
+          if (workspaceContext?.files.length) {
+            return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path);
+          }
+          if (isDesktopHost) return window.odeiDesktop!.workspace.readFile(path);
+          throw new Error("Connect the local companion before reading the selected workspace.");
+        },
       );
       if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
       if (snapshot.skippedCount > 0) {
@@ -1790,8 +1796,12 @@ export default function NexusChatPanel({
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
     ...selectedContextPaths,
   ]).size;
-  const sourceContextFiles = workspaceContext?.files ??
-    (demoMode && isDesktopHost ? desktopContextFiles : []);
+  const sourceContextFiles = workspaceContext?.files.length
+    ? workspaceContext.files
+    : isDesktopHost ? desktopContextFiles : [];
+  const executionWorkspaceFiles = workspaceContext?.files.length
+    ? workspaceContext.files
+    : isDesktopHost ? desktopContextFiles : [];
   const availableContextFiles = sourceContextFiles
     .filter((file) => isNexusContextPathAllowed(file.path))
     .slice(0, 100);
@@ -2254,12 +2264,12 @@ export default function NexusChatPanel({
               && (!executionRun || executionRun.status === "failed") && (
               <div className="nexus-execution-controls">
                 <strong>{taskPlan.status === "repairing" ? "REPAIR VERIFICATION" : "ISOLATED EXECUTION"}</strong>
-                {!workspaceContext ? (
-                  <p className="nexus-muted">Connect the local companion and select a workspace before creating an execution snapshot.</p>
+                {executionWorkspaceFiles.length === 0 ? (
+                  <p className="nexus-muted">{isDesktopHost ? "Open a local workspace in the desktop Explorer before creating an execution snapshot." : "Connect the local companion and select a workspace before creating an execution snapshot."}</p>
                 ) : (
                   <>
-                    <p>{workspaceContext.files.length} local files are visible to the companion. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
-                    {workspaceContext.files.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
+                    <p>{executionWorkspaceFiles.length} local files are visible{workspaceContext?.files.length ? " to the paired companion" : " through the desktop workspace bridge"}. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
+                    {executionWorkspaceFiles.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
                     <label className="nexus-execution-label" htmlFor="nexus-execution-profile">Server-approved execution profile</label>
                     <select id="nexus-execution-profile" value={executionProfileId}
                       onChange={(event) => setExecutionProfileId(event.target.value)}
@@ -2290,7 +2300,7 @@ export default function NexusChatPanel({
                     <p className="nexus-task-safety">The snapshot excludes known credential paths, dependency/build folders and files larger than 2 MiB. Unreadable files are skipped. No local files are modified.</p>
                     <button type="button" className="nexus-secondary-button"
                       onClick={() => void startExecution()}
-                      disabled={executionBusy || workspaceContext.files.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
+                      disabled={executionBusy || executionWorkspaceFiles.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
                       {executionBusy ? "Preparing snapshot and queueing…"
                         : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
                     </button>
@@ -2445,7 +2455,7 @@ export default function NexusChatPanel({
                 Attach active file excerpt: {activeFile.path}{!isNexusContextPathAllowed(activeFile.path) ? " · excluded from AI context for security" : ""}
               </label>
             )}
-            {demoMode && isDesktopHost && (
+            {isDesktopHost && (
               <div className="nexus-workspace-search">
                 <div className="nexus-workspace-search-row">
                   <span className="nexus-muted">{desktopWorkspaceName ? "Local workspace: " + desktopWorkspaceName : "Open a local workspace in the desktop Explorer to attach files."}</span>
@@ -2505,7 +2515,7 @@ export default function NexusChatPanel({
                 )}
               </form>
             )}
-            {(workspaceContext || (demoMode && isDesktopHost)) && availableContextFiles.length > 0 && (
+            {(workspaceContext || isDesktopHost) && availableContextFiles.length > 0 && (
               <details className="nexus-context-picker">
                 <summary>Select workspace files to attach ({selectedContextCount}/5)</summary>
                 <p className="nexus-muted">Only checked files are read and sent. Hidden files and the rest of the workspace are not included automatically.</p>
