@@ -501,7 +501,7 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
           setTimeout(() => {
             (window as any).__nexusStreamEvents.push("done:error");
             onDone("simulated local model disconnect");
-          }, 25);
+          }, 250);
           return { status: 200, contentType: "application/x-ndjson" };
         },
         cancel: async () => true,
