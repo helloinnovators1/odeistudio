@@ -507,13 +507,19 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
   await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
   await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Explain how the local stream handles disconnects.");
   await panel.getByRole("button", { name: "Send", exact: true }).click();
-  const partial = "Partial local answer recovered after reconnect. ".repeat(16);
-  await expect(panel.getByText(partial, { exact: true })).toBeVisible();
+  const partialPhrase = "Partial local answer recovered after reconnect.";
+  const partialCount = async (container: typeof panel) =>
+    Number(await container.locator(".nexus-message-assistant").last().evaluate(
+      (node) => (node.textContent ?? "").split(partialPhrase).length - 1,
+    ));
+  await expect(panel.locator(".nexus-message-assistant").last()).toBeVisible();
+  await expect.poll(() => partialCount(panel)).toBe(16);
   await expect(panel.getByRole("alert")).toContainText("local model reported an error");
 
   await page.reload();
   const restored = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
-  await expect(restored.getByText(partial, { exact: true })).toBeVisible();
+  await expect(restored.locator(".nexus-message-assistant").last()).toBeVisible();
+  await expect.poll(() => partialCount(restored)).toBe(16);
   await expect(restored).toContainText("Restored your most recent local NEXUS conversation.");
 });
 
