@@ -48,6 +48,14 @@ class FakeClient:
         return FakeSession()
 
 
+class FakeAuditStore:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
+
+
 class FakeProjects:
     def __init__(self, status="active"):
         self.status = status
