@@ -20,7 +20,6 @@ const PIPELINE_OLD = `            await pipeline(
                 onwarn
               })
             )`;
-const UPSTREAM_TAR_V8_COMPAT = "input: source.iterator({ destroyOnReturn: false })";
 const PIPELINE_NEW = `            // tar v8 consumes input streams via its options object rather than
             // exposing the legacy Node.js writable extraction stream.
             const tarballStream = new PassThrough()
@@ -45,14 +44,16 @@ const PIPELINE_NEW = `            // tar v8 consumes input streams via its optio
               )
             ])`;
 
+const NATIVE_TAR8_MARKER = "input: source.iterator({ destroyOnReturn: false })";
+
 function patchNodeGypInstallFile(filePath) {
   if (!fs.existsSync(filePath)) {
     throw new Error(`node-gyp install.js was not found: ${filePath}`);
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (
-    source.includes("tar v8 consumes input streams via its options object")
-    || (source.includes(UPSTREAM_TAR_V8_COMPAT) && source.includes("await finished(source.resume())"))
+    source.includes("tar v8 consumes input streams via its options object") ||
+    source.includes(NATIVE_TAR8_MARKER)
   ) return false;
   if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
     throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
