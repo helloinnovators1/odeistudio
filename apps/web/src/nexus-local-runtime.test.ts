@@ -7,6 +7,46 @@ import {
 } from "./nexus-local-runtime";
 
 describe("local NEXUS model runtime", () => {
+  it("uses the constrained desktop IPC bridge when running inside ODEI desktop", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const listModels = vi.fn().mockResolvedValue([{ name: "qwen2.5-coder:7b", size: 1234 }]);
+    const chat = vi.fn().mockResolvedValue({
+      status: 200,
+      contentType: "application/x-ndjson",
+      body: [
+        JSON.stringify({ message: { content: "Desktop " }, done: false }),
+        JSON.stringify({ message: { content: "Ollama." }, done: false }),
+        JSON.stringify({ message: { content: "" }, done: true }),
+      ].join("\\n") + "\\n",
+    });
+    const cancel = vi.fn().mockResolvedValue(true);
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { odeiDesktop: { localModel: { listModels, chat, cancel } } },
+    });
+    try {
+      const models = await listLocalNexusModels("http://127.0.0.1:11434");
+      expect(models).toEqual([{ name: "qwen2.5-coder:7b", size: 1234 }]);
+      let answer = "";
+      await streamLocalNexusChat({
+        baseUrl: "http://127.0.0.1:11434",
+        model: "qwen2.5-coder:7b",
+        messages: [{ role: "user", content: "Say hello." }],
+        onDelta: (delta) => { answer += delta; },
+      });
+      expect(answer).toBe("Desktop Ollama.");
+      expect(listModels).toHaveBeenCalledWith("http://127.0.0.1:11434");
+      expect(chat).toHaveBeenCalledWith(
+        "http://127.0.0.1:11434",
+        expect.objectContaining({ model: "qwen2.5-coder:7b", stream: true }),
+        expect.any(String),
+      );
+    } finally {
+      if (original) Object.defineProperty(globalThis, "window", original);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   it("accepts only loopback Ollama URLs before making a request", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(listLocalNexusModels("https://remote.example", fetcher)).rejects.toThrow("loopback");
