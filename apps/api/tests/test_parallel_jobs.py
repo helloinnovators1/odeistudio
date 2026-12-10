@@ -88,12 +88,16 @@ class Collection:
                 rows = [r for r in rows if r.get(key) in value["$in"]]
             elif isinstance(value, dict) and "$gt" in value:
                 rows = [r for r in rows if r.get(key) and r[key] > value["$gt"]]
+            elif isinstance(value, dict) and "$ne" in value:
+                rows = [r for r in rows if r.get(key) != value["$ne"]]
             elif value is not None and not isinstance(value, dict):
                 rows = [r for r in rows if (value in r.get(key, []) if isinstance(r.get(key), list) else r.get(key) == value)]
         return Cursor(rows)
     async def find_one(self, query, **_kwargs):
         rows = await self.find(query).to_list(100)
         return rows[0] if rows else None
+    async def count_documents(self, query, **_kwargs):
+        return len(await self.find(query).to_list(10000))
     async def find_one_and_update(self, query, update, return_document=None, **_kwargs):
         row = await self.find_one(query)
         if row is None:
