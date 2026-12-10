@@ -67,7 +67,7 @@ The branch-level implementation now includes:
 
 **Not accepted / not enabled:** this is not a complete deletion coordinator. The owner-authorized project tombstone workflow, orchestration across every resource store, active-run/merge drain completion, full GridFS reconciliation, restart fault injection, Windows 10 build 18362.1256 device acceptance and independent security review remain gates. No public deletion endpoint has been enabled.
 
-Related current-main acceptance branches: #185 (snapshot checksum/GridFS upload-intent recovery), #198 (dependency/security consolidation), and #201 (protected-main ruleset/required-check reconciliation). These remain unmerged and must not be counted as production-complete.
+The consolidated draft PR #200 now includes snapshot checksum/GridFS upload-intent recovery, project deletion drains, durable companion barriers and the dependency/security remediation. Protected-main ruleset/required-check reconciliation remains in draft PR #201. These changes remain unmerged and must not be counted as production-complete.
 
 ## Definition of done (applies to every module)
 
