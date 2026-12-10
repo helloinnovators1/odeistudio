@@ -15,6 +15,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 ## Start here
 - [Ecosystem handbook](ECOSYSTEM.md) — product vision, ecosystem map, principles and end-to-end workflows.
 - [Architecture foundation](ARCHITECTURE.md) — system planes, boundaries and core architecture.
+- [Complete project architecture](COMPLETE_PROJECT_ARCHITECTURE.md) — consolidated full ecosystem diagram, workspace/NEXUS flows, backend/data planes, local companion trust boundary, MAC/MAD, integrations, 30-module status, roadmap gates and dated implementation blockers.
 - [Implementation status](IMPLEMENTATION_STATUS.md) — current 2026-11-29 status, module counts, release gates and open work.
 - [Canonical module catalog](MODULE_CATALOG.md) — numbered 30-module inventory with status and acceptance gates.
 - [Ongoing audit report — updated 2026-11-29](ONGOING_AUDIT_2026-11-28.md) — current audit scope, findings, merged work, PRs and production blockers.
