@@ -152,7 +152,7 @@ describe("local NEXUS Agent tools", () => {
       tool_names: ["search_attached_files"],
     });
     const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
-    expect(secondRequest.messages.some((item: { role: string; content?: string }) =>
+    expect(secondRequest.messages.some((item: { role: string; content?: string; tool_name?: string }) =>
       item.role === "tool" && item.tool_name === "search_attached_files" && item.content?.includes("src/app.ts"))).toBe(true);
     expect(secondRequest.tools).toHaveLength(3);
     expect(JSON.stringify(secondRequest.tools)).not.toMatch(/shell|terminal|execute_command/i);
