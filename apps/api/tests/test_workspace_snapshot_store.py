@@ -78,8 +78,11 @@ class Collection:
                 return False
         return True
 
-    def find(self, query):
+    def find(self, query, *_args, **_kwargs):
         return Cursor([row for row in self.rows if self._matches(row, query)])
+
+    async def count_documents(self, query, **_kwargs):
+        return sum(1 for row in self.rows if self._matches(row, query))
 
     async def find_one(self, query, **_kwargs):
         return next((row for row in self.rows if self._matches(row, query)), None)
@@ -148,6 +151,9 @@ class Bucket:
         if blob_id in self.deleted:
             raise NoFile("already deleted")
         self.deleted.append(blob_id)
+        if self.database is not None:
+            await self.database["workspace_snapshot_blobs.files"].delete_one({"_id": blob_id})
+            await self.database["workspace_snapshot_blobs.chunks"].delete_many({"files_id": blob_id})
 
 
 class Database:
@@ -167,6 +173,114 @@ class Database:
 
     def __getitem__(self, name):
         return self.collections[name]
+
+
+@pytest.mark.asyncio
+async def test_project_blob_cleanup_waits_for_active_runs_and_upload_leases(monkeypatch):
+    database = Database()
+    database["projects"].rows[0]["status"] = "deleting"
+    now = datetime.now(timezone.utc)
+    database["execution_runs"].rows.append({
+        "_id": "run-active", "organization_id": "org", "project_id": "project",
+        "status": "running",
+    })
+    database["workspace_snapshot_upload_intents"].rows.append({
+        "_id": "upload-active", "organization_id": "org", "project_id": "project",
+        "state": "pending", "lease_expires_at": now + timedelta(minutes=1),
+        "updated_at": now,
+    })
+    database["workspace_snapshot_blobs.files"].rows.append({
+        "_id": "blob-active", "metadata": {"organization_id": "org", "project_id": "project"},
+    })
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result == {
+        "active_runs_remaining": 1,
+        "active_uploads_remaining": 1,
+        "quarantined_uploads_remaining": 0,
+        "blobs_deleted": 0,
+        "blobs_remaining": 1,
+    }
+    assert bucket.deleted == []
+
+
+@pytest.mark.asyncio
+async def test_project_blob_cleanup_is_tenant_scoped_and_preserves_upload_tombstones(monkeypatch):
+    database = Database()
+    database["projects"].rows[0]["status"] = "deleting"
+    database["workspace_snapshot_upload_intents"].rows.extend([
+        {"_id": "late-upload", "organization_id": "org", "project_id": "project",
+         "state": "deleting", "updated_at": datetime.now(timezone.utc)},
+        {"_id": "other-tenant-upload", "organization_id": "other-org", "project_id": "project",
+         "state": "deleting", "updated_at": datetime.now(timezone.utc)},
+    ])
+    database["workspace_snapshot_blobs.files"].rows.extend([
+        {"_id": "blob-owned", "metadata": {"organization_id": "org", "project_id": "project"}},
+        {"_id": "blob-other-tenant", "metadata": {"organization_id": "other-org", "project_id": "project"}},
+    ])
+    database["workspace_snapshot_blobs.chunks"].rows.extend([
+        {"_id": "owned-chunk", "files_id": "blob-owned"},
+        {"_id": "other-chunk", "files_id": "blob-other-tenant"},
+    ])
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result == {
+        "active_runs_remaining": 0,
+        "active_uploads_remaining": 0,
+        "quarantined_uploads_remaining": 0,
+        "blobs_deleted": 1,
+        "blobs_remaining": 0,
+    }
+    assert bucket.deleted == ["blob-owned"]
+    assert database["workspace_snapshot_upload_intents"].rows[0]["state"] == "deleting"
+    assert database["workspace_snapshot_blobs.files"].rows == [
+        {"_id": "blob-other-tenant", "metadata": {"organization_id": "other-org", "project_id": "project"}},
+    ]
+    assert database["workspace_snapshot_blobs.chunks"].rows == [
+        {"_id": "other-chunk", "files_id": "blob-other-tenant"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_project_blob_cleanup_requires_a_committed_tombstone_and_strict_scope(monkeypatch):
+    database = Database()
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+
+    with pytest.raises(snapshot_module.SnapshotStoreError, match="committed project tombstone"):
+        await store.delete_project_blobs_for_deletion(
+            organization_id="org", project_id="project", limit=10,
+        )
+    for kwargs in [
+        {"organization_id": "org ", "project_id": "project", "limit": 10},
+        {"organization_id": "org", "project_id": "project", "limit": True},
+        {"organization_id": "org", "project_id": "project", "limit": 1001},
+    ]:
+        with pytest.raises(ValueError, match="arguments are invalid"):
+            await store.delete_project_blobs_for_deletion(**kwargs)
+    assert bucket.deleted == []
 
 
 @pytest.mark.asyncio
