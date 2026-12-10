@@ -58,17 +58,19 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
       `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const cancel = () => { void bridge.cancel(requestId); };
     init?.signal?.addEventListener("abort", cancel, { once: true });
+    let keepAbortListener = false;
     try {
       if ((payload as { stream?: unknown })?.stream === true && bridge.chatStream) {
         let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
         let streamClosed = false;
         const body = new ReadableStream<Uint8Array>({
           start(controller) { streamController = controller; },
-          cancel() { void bridge.cancel(requestId); },
+          cancel() { streamClosed = true; void bridge.cancel(requestId); },
         });
         const result = await bridge.chatStream(base, payload as Record<string, unknown>, requestId, (chunk) => {
           if (!streamClosed) streamController?.enqueue(new Uint8Array(chunk));
         });
+        keepAbortListener = true;
         void result.done.then(() => {
           if (!streamClosed) { streamClosed = true; streamController?.close(); }
         }).catch((error: unknown) => {
@@ -76,7 +78,7 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
             streamClosed = true;
             streamController?.error(error);
           }
-        });
+        }).finally(() => init?.signal?.removeEventListener("abort", cancel));
         if (init?.signal?.aborted) {
           void bridge.cancel(requestId);
           throw new DOMException("Local model request was cancelled.", "AbortError");
@@ -92,7 +94,7 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
         headers: { "Content-Type": result.contentType || "application/json" },
       });
     } finally {
-      init?.signal?.removeEventListener("abort", cancel);
+      if (!keepAbortListener) init?.signal?.removeEventListener("abort", cancel);
     }
   }
   throw new TypeError("The desktop local model bridge supports only Ollama model discovery and chat.");
