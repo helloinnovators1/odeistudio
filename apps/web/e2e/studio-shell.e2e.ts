@@ -509,7 +509,7 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
   await panel.getByRole("button", { name: "Send", exact: true }).click();
   const partial = "Partial local answer recovered after reconnect. ".repeat(16);
   await expect(panel.getByText(partial, { exact: true })).toBeVisible();
-  await expect(panel.getByRole("alert")).toContainText("simulated local model disconnect");
+  await expect(panel.getByRole("alert")).toContainText("local model reported an error");
 
   await page.reload();
   const restored = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
