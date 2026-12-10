@@ -10,7 +10,7 @@ import {
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
-import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
+import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
@@ -278,7 +278,11 @@ export default function NexusChatPanel({
   const [executionHistoryHasMore, setExecutionHistoryHasMore] = useState(false);
   const [executionHistoryBusy, setExecutionHistoryBusy] = useState(false);
   const [executionHistoryError, setExecutionHistoryError] = useState("");
+  const [executionRestoreBusy, setExecutionRestoreBusy] = useState(false);
+  const [executionRestoreError, setExecutionRestoreError] = useState("");
   const executionHistoryGenerationRef = useRef(0);
+  const executionRestoreGenerationRef = useRef(0);
+  const executionRestoreAbortRef = useRef<AbortController | null>(null);
   const [snapshotSummary, setSnapshotSummary] = useState("");
   const executionAbortRef = useRef<AbortController | null>(null);
   const executionGenerationRef = useRef(0);
@@ -881,6 +885,90 @@ export default function NexusChatPanel({
       }
     } finally {
       if (generation === executionHistoryGenerationRef.current) setExecutionHistoryBusy(false);
+    }
+  }
+
+  async function restoreExecutionHistory(runSummary: NexusExecutionRun) {
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId || executionRestoreBusy) return;
+    executionRestoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    executionRestoreAbortRef.current = controller;
+    const generation = ++executionRestoreGenerationRef.current;
+    setExecutionRestoreBusy(true);
+    setExecutionRestoreError("");
+    setExecutionError("");
+    setExecutionArtifacts(null);
+    setExecutionDiagnostics(null);
+    setExecutionEvents([]);
+    executionEventVersionRef.current = -1;
+    setMergeApproval(null);
+    setMergeResult(null);
+    setMergeError("");
+    try {
+      const [task, run] = await Promise.all([
+        getNexusTask(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          runSummary.task_id, fetch,
+        ),
+        getNexusExecution(
+          config.apiBaseUrl, organizationId, projectId, runSummary.task_id,
+          runSummary.run_id, access.accessToken, fetch, controller.signal,
+        ),
+      ]);
+      if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
+      if (task.task_id !== run.task_id || run.run_id !== runSummary.run_id
+        || run.organization_id !== organizationId || run.project_id !== projectId) {
+        throw new Error("The selected execution does not belong to the active project.");
+      }
+      const restoredEvents: NexusExecutionEvent[] = [];
+      let afterVersion = -1;
+      let hasMore = true;
+      // Restore a bounded recent event window after reload; live polling continues
+      // from the last fetched version for active runs.
+      for (let pageNumber = 0; pageNumber < 5 && hasMore; pageNumber += 1) {
+        const page = await listNexusExecutionEvents(
+          config.apiBaseUrl, organizationId, projectId, run.task_id, run.run_id,
+          access.accessToken, afterVersion, fetch, controller.signal,
+        );
+        if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
+        restoredEvents.push(...page.events);
+        afterVersion = Math.max(afterVersion, page.next_after_version);
+        hasMore = page.has_more && page.events.length > 0 && page.next_after_version > afterVersion - 1;
+      }
+      const uniqueEvents = [...new Map(restoredEvents.map((event) => [event.event_id, event])).values()]
+        .sort((left, right) => left.version - right.version).slice(-100);
+      let artifacts: NexusExecutionArtifacts | null = null;
+      let diagnostics: NexusExecutionDiagnostics | null = null;
+      if (["completed", "failed", "cancelled", "expired"].includes(run.status)) {
+        try {
+          artifacts = await getNexusExecutionArtifacts(
+            config.apiBaseUrl, organizationId, projectId, run.task_id, run.run_id,
+            access.accessToken, fetch, controller.signal,
+          );
+        } catch { artifacts = null; }
+        try {
+          diagnostics = await getNexusExecutionDiagnostics(
+            config.apiBaseUrl, organizationId, projectId, run.task_id, run.run_id,
+            access.accessToken, fetch, controller.signal,
+          );
+        } catch { diagnostics = null; }
+      }
+      if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
+      setTaskPlan(task);
+      setExecutionRun(run);
+      setExecutionEvents(uniqueEvents);
+      executionEventVersionRef.current = afterVersion;
+      setExecutionArtifacts(artifacts);
+      setExecutionDiagnostics(diagnostics);
+      setSnapshotSummary("Restored from project execution history · " + run.snapshot_sha256.slice(0, 12));
+      setNotice("Restored task and execution run from durable project history. Active runs will continue updating.");
+    } catch (cause) {
+      if (!controller.signal.aborted && generation === executionRestoreGenerationRef.current) {
+        setExecutionRestoreError(errorMessage(cause));
+      }
+    } finally {
+      if (executionRestoreAbortRef.current === controller) executionRestoreAbortRef.current = null;
+      if (generation === executionRestoreGenerationRef.current) setExecutionRestoreBusy(false);
     }
   }
 
@@ -2425,6 +2513,8 @@ export default function NexusChatPanel({
               </button>
             </div>
             {executionHistoryError && <p className="nexus-error" role="alert">{executionHistoryError}</p>}
+            {executionRestoreError && <p className="nexus-error" role="alert">{executionRestoreError}</p>}
+            {executionRestoreBusy && <p className="nexus-muted" role="status">Restoring task, execution events and results…</p>}
             {executionHistory.length === 0 && !executionHistoryBusy
               ? <p className="nexus-muted">No execution runs are visible in this project yet.</p>
               : <ol>
@@ -2436,6 +2526,11 @@ export default function NexusChatPanel({
                     </div>
                     <small>Task {run.task_id} · {run.created_at ? new Date(run.created_at).toLocaleString() : "Creation time unavailable"}</small>
                     <small>Run {run.run_id} · Attempt {run.attempts}/{run.max_attempts}</small>
+                    <button type="button" className="nexus-link-button"
+                      onClick={() => void restoreExecutionHistory(run)}
+                      disabled={executionRestoreBusy || (executionRun?.run_id === run.run_id)}>
+                      {executionRun?.run_id === run.run_id ? "Currently selected" : "Restore task and run"}
+                    </button>
                   </li>
                 ))}
               </ol>}
