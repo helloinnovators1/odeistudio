@@ -1,6 +1,7 @@
 """Durable, tenant-scoped NEXUS execution-run lifecycle and worker leasing."""
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import re
 from collections.abc import Mapping
@@ -348,39 +349,49 @@ class MongoExecutionRunStore:
         return self._from_document(row) if row else None
 
     async def claim_next(self, *, worker_id: str, lease_seconds: int = 30) -> ExecutionRun | None:
-        """Atomically lease the oldest queued run or reclaim an expired worker lease."""
+        """Atomically lease the oldest eligible run with retryable transaction semantics."""
         _identifier(worker_id, "worker_id")
         if not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
-        now, token = datetime.now(timezone.utc), uuid4().hex
-        async with self._client.start_session() as session, await session.start_transaction():
-            row = await self._runs.find_one_and_update(
-                {"$or": [
-                    {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
-                     "$expr": {"$lt": ["$attempts", "$max_attempts"]},
-                     "$or": [
-                         {"dispatch_gate": {"$exists": False}},
-                         {"dispatch_gate.state": "ready"},
-                     ]},
-                    {"status": {"$in": [ExecutionRunStatus.LEASED.value, ExecutionRunStatus.RUNNING.value, ExecutionRunStatus.COLLECTING.value]},
-                     "lease_expires_at": {"$lte": now},
-                     "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
-                ]},
-                {"$set": {"status": ExecutionRunStatus.LEASED.value, "worker_id": worker_id,
-                          "lease_token": token, "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                          "updated_at": now}, "$inc": {"version": 1, "attempts": 1}},
-                sort=[("created_at", 1)], return_document=ReturnDocument.AFTER, session=session)
-            if row is None:
-                return None
-            if self._projects is not None:
-                await fence_project_write(
-                    self._projects, organization_id=row["organization_id"],
-                    project_id=row["project_id"], session=session,
+
+        async with self._client.start_session() as session:
+            async def claim_transaction(active_session):
+                now, token = datetime.now(timezone.utc), uuid4().hex
+                row = await self._runs.find_one_and_update(
+                    {"$or": [
+                        {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
+                         "$expr": {"$lt": ["$attempts", "$max_attempts"]},
+                         "$or": [
+                             {"dispatch_gate": {"$exists": False}},
+                             {"dispatch_gate.state": "ready"},
+                         ]},
+                        {"status": {"$in": [ExecutionRunStatus.LEASED.value, ExecutionRunStatus.RUNNING.value, ExecutionRunStatus.COLLECTING.value]},
+                         "lease_expires_at": {"$lte": now},
+                         "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
+                    ]},
+                    {"$set": {"status": ExecutionRunStatus.LEASED.value, "worker_id": worker_id,
+                              "lease_token": token, "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                              "updated_at": now}, "$inc": {"version": 1, "attempts": 1}},
+                    sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
+                    session=active_session,
                 )
-            claimed = self._from_document(row)
-            await self._events.insert_one(_event(claimed, event_type="execution.leased",
-                version=claimed.version, actor_id=worker_id, attempt=claimed.attempts), session=session)
-        return claimed
+                if row is None:
+                    return None
+                if self._projects is not None:
+                    await fence_project_write(
+                        self._projects, organization_id=row["organization_id"],
+                        project_id=row["project_id"], session=active_session,
+                    )
+                claimed = self._from_document(row)
+                await self._events.insert_one(
+                    _event(claimed, event_type="execution.leased",
+                           version=claimed.version, actor_id=worker_id,
+                           attempt=claimed.attempts),
+                    session=active_session,
+                )
+                return claimed
+
+            return await session.with_transaction(claim_transaction)
 
     async def expire_exhausted(self, *, actor_id: str, limit: int = 50,
                                tasks: Any | None = None, task_events: Any | None = None) -> int:
