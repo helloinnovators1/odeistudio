@@ -79,7 +79,7 @@ class Collection:
             self.rows[row["_id"]] = dict(row)
     async def delete_one(self, query, **_kwargs):
         self.rows.pop(query["_id"], None)
-    def find(self, query):
+    def find(self, query, **_kwargs):
         rows = list(self.rows.values())
         for key, value in query.items():
             if isinstance(value, dict) and "$lte" in value:
