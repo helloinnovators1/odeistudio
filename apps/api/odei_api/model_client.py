@@ -239,7 +239,11 @@ class _AnthropicResponses:
     ) -> dict[str, Any]:
         if store is not False:
             raise ModelConfigurationError("NEXUS provider requests must not be stored")
-        if not isinstance(max_output_tokens, int) or not 1 <= max_output_tokens <= 32_000:
+        if (
+            isinstance(max_output_tokens, bool)
+            or not isinstance(max_output_tokens, int)
+            or not 1 <= max_output_tokens <= 32_000
+        ):
             raise ModelConfigurationError("The model output token limit is invalid")
         system, messages = _anthropic_messages(instructions, input)
         request: dict[str, Any] = {
