@@ -21,12 +21,23 @@ export const MAX_NEXUS_CONTEXT_TOTAL_CHARS = 40_000;
 const EXCLUDED_DIRECTORIES = new Set([
   ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "__pycache__",
   ".next", "dist", "build", "coverage", ".ssh", ".aws", ".azure", ".gnupg",
+  ".docker", ".kube", ".terraform", ".config", ".secrets", ".credentials",
 ]);
 const EXCLUDED_NAMES = new Set([
-  ".env", ".env.local", ".env.development", ".env.production", "id_rsa",
-  "id_ed25519", "credentials", "credentials.json", ".npmrc", ".pypirc", ".envrc",
+  ".env", ".npmrc", ".pypirc", ".netrc", ".envrc", ".git-credentials",
+  "credentials", "secrets", "private_keys", "private-keys",
+  "service_accounts", "service-accounts", "id_rsa", "id_ed25519",
+  "id_ecdsa", "id_dsa", "known_hosts", "credentials.json",
+  "secrets.json", "secret.json", "service-account.json",
+  "service_account.json", "application_default_credentials.json",
+  "terraform.tfstate", "terraform.tfstate.backup",
 ]);
-const SENSITIVE_SUFFIXES = [".pem", ".key", ".p12", ".pfx"];
+const SENSITIVE_NAME = /(?:^|[._-])(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|secrets|credential|credentials|private[_-]?key|token)(?:[._-]|$)/i;
+const SENSITIVE_SUFFIXES = [
+  ".pem", ".key", ".p12", ".pfx", ".crt", ".cer", ".der", ".ppk",
+  ".jks", ".keystore", ".kdbx", ".mobileprovision", ".gpg", ".pgp",
+  ".asc", ".p8", ".p7b", ".p7c", ".p7m", ".p7s",
+];
 
 function validateRelativePath(path: string): string {
   const clean = path.trim();
@@ -35,7 +46,8 @@ function validateRelativePath(path: string): string {
   const basename = lowered[lowered.length - 1] ?? "";
   const sensitive = lowered.some((part) =>
     EXCLUDED_DIRECTORIES.has(part) || EXCLUDED_NAMES.has(part) ||
-    part.startsWith(".env.") || SENSITIVE_SUFFIXES.some((suffix) => part.endsWith(suffix))
+    part.startsWith(".env") || SENSITIVE_NAME.test(part) ||
+    SENSITIVE_SUFFIXES.some((suffix) => part.endsWith(suffix))
   );
   if (
     !clean || clean.length > 1_024 || clean.startsWith("/") ||
