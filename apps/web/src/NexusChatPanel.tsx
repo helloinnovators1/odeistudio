@@ -118,6 +118,10 @@ export default function NexusChatPanel({
   const [localHistoryReady, setLocalHistoryReady] = useState(false);
   const [localConversations, setLocalConversations] = useState<NexusLocalConversationSummary[]>([]);
   const [localConversationId, setLocalConversationId] = useState("local-demo");
+  const [desktopWorkspaceName, setDesktopWorkspaceName] = useState<string | null>(null);
+  const [desktopContextFiles, setDesktopContextFiles] = useState<CompanionFile[]>([]);
+  const [desktopWorkspaceFilesLoading, setDesktopWorkspaceFilesLoading] = useState(false);
+  const [desktopWorkspaceError, setDesktopWorkspaceError] = useState("");
 
   useEffect(() => {
     // When ODID is disabled in the desktop MAC, keep the isolated local model
@@ -141,6 +145,47 @@ export default function NexusChatPanel({
       .finally(() => { if (active) setLocalHistoryReady(true); });
     return () => { active = false; };
   }, [demoMode]);
+
+  useEffect(() => {
+    if (!demoMode || !isDesktopHost) return;
+    let active = true;
+    setDesktopWorkspaceFilesLoading(true);
+    void window.odeiDesktop!.workspace.current()
+      .then(async (current) => {
+        const files = current ? await window.odeiDesktop!.workspace.files() : [];
+        if (!active) return;
+        setDesktopWorkspaceName(current?.name ?? null);
+        setDesktopContextFiles(files.map((file) => ({ path: file.path, size: file.size })));
+        setDesktopWorkspaceError("");
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setDesktopWorkspaceName(null);
+        setDesktopContextFiles([]);
+        setDesktopWorkspaceError(errorMessage(cause));
+      })
+      .finally(() => { if (active) setDesktopWorkspaceFilesLoading(false); });
+    return () => { active = false; };
+  }, [demoMode, isDesktopHost]);
+
+  const refreshDesktopWorkspaceFiles = async () => {
+    if (!window.odeiDesktop) return;
+    setDesktopWorkspaceFilesLoading(true);
+    setDesktopWorkspaceError("");
+    try {
+      const current = await window.odeiDesktop.workspace.current();
+      const files = current ? await window.odeiDesktop.workspace.files() : [];
+      setDesktopWorkspaceName(current?.name ?? null);
+      setDesktopContextFiles(files.map((file) => ({ path: file.path, size: file.size })));
+    } catch (cause) {
+      setDesktopWorkspaceError(errorMessage(cause));
+      setDesktopWorkspaceName(null);
+      setDesktopContextFiles([]);
+    } finally {
+      setDesktopWorkspaceFilesLoading(false);
+    }
+  };
+
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [organizations, setOrganizations] = useState<NexusOrganization[]>([]);
