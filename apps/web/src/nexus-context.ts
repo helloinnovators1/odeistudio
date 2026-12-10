@@ -32,7 +32,7 @@ const EXCLUDED_NAMES = new Set([
   "service_account.json", "application_default_credentials.json",
   "terraform.tfstate", "terraform.tfstate.backup",
 ]);
-const SENSITIVE_NAME = /(?:^|[._-])(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|secrets|credential|credentials|private[_-]?key|token)(?:[._-]|$)/i;
+const SENSITIVE_NAME = /(?:^|[._-])(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|secrets|credential|credentials|private[_-]?key|database[_-]?url|mongo(?:db)?[_-]?uri|redis[_-]?url|connection[_-]?string|token)(?:[._-]|$)/i;
 const SENSITIVE_SUFFIXES = [
   ".pem", ".key", ".p12", ".pfx", ".crt", ".cer", ".der", ".ppk",
   ".jks", ".keystore", ".kdbx", ".mobileprovision", ".gpg", ".pgp",
