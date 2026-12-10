@@ -41,7 +41,7 @@ describe("local NEXUS model runtime", () => {
       baseUrl: "http://localhost:11434",
       model: "qwen2.5-coder:7b",
       messages: [{ role: "user", content: "Explain this file." }],
-      workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}" }],
+      workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}\\nOPENAI_API_KEY=supersecretlocalvalue" }],
       onDelta: (delta) => { answer += delta; },
     }, fetcher);
     expect(answer).toBe("Found the function.");
@@ -50,6 +50,7 @@ describe("local NEXUS model runtime", () => {
     expect(body.messages[0].role).toBe("system");
     expect(body.messages[1].content).toContain("src/app.ts");
     expect(body.messages[1].content).toContain("export function greet()");
+    expect(body.messages[1].content).not.toContain("supersecretlocalvalue");
   });
 
   it("rejects an incomplete model stream", async () => {
