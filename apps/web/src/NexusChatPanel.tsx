@@ -1489,6 +1489,9 @@ export default function NexusChatPanel({
         ...(attachActiveFile && activeFile ? [activeFile.path] : []),
         ...selectedContextPaths,
       ])];
+      let assistantContent = "";
+      let persistenceQueue: Promise<void> = Promise.resolve();
+      let persistPartialAssistant: (() => void) | null = null;
       try {
         let excerpt: Array<{ path: string; content: string }> = [];
         if (requestedPaths.length) {
@@ -1527,10 +1530,8 @@ export default function NexusChatPanel({
         }
         const assistantId = "local-" + newMessageId();
         let assistantStarted = false;
-        let assistantContent = "";
         let persistedAssistantLength = 0;
-        let persistenceQueue: Promise<void> = Promise.resolve();
-        const persistPartialAssistant = () => {
+        persistPartialAssistant = () => {
           const targetLength = assistantContent.length;
           if (!targetLength || targetLength <= persistedAssistantLength) return;
           const snapshot = [...next, {
@@ -1548,7 +1549,7 @@ export default function NexusChatPanel({
           workspaceFiles: excerpt, signal: controller.signal,
           onDelta: (delta) => {
             assistantContent += delta;
-            if (assistantContent.length - persistedAssistantLength >= 512) persistPartialAssistant();
+            if (assistantContent.length - persistedAssistantLength >= 512) persistPartialAssistant?.();
             setMessages((current) => {
               if (!assistantStarted) {
                 assistantStarted = true;
@@ -1561,7 +1562,7 @@ export default function NexusChatPanel({
         const completed = assistantContent
           ? [...next, { id: assistantId, role: "assistant" as const, content: assistantContent, mode }].slice(-20)
           : next;
-        persistPartialAssistant();
+        persistPartialAssistant?.();
         await persistenceQueue;
         await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)), localConversationId);
         setLocalConversations(await listLocalNexusConversations());
@@ -1569,7 +1570,7 @@ export default function NexusChatPanel({
       } catch (cause) {
         if (assistantContent) {
           try {
-            persistPartialAssistant();
+            persistPartialAssistant?.();
             await persistenceQueue;
             setLocalConversations(await listLocalNexusConversations());
           } catch (persistenceError) {
