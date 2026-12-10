@@ -115,10 +115,13 @@ const LOCAL_MODEL_TOOLS = [
     type: "function",
     function: {
       name: "search_workspace_files",
-      description: "Search a bounded sample of safe files in the explicitly selected local workspace.",
+      description: "Search a bounded page of safe files in the explicitly selected local workspace.",
       parameters: {
         type: "object",
-        properties: { query: { type: "string" } },
+        properties: {
+          query: { type: "string" },
+          offset: { type: "integer", minimum: 0, maximum: 5000 },
+        },
         required: ["query"],
         additionalProperties: false,
       },
