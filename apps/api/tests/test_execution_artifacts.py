@@ -222,6 +222,7 @@ class FakeDatabase:
             "execution_artifacts": FakeCollection(client=client),
             "execution_runs": FakeCollection(client=client),
             "projects": FakeProjects(),
+            "audit_events": FakeCollection(client=client),
         }
 
     def __getitem__(self, name):
