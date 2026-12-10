@@ -461,8 +461,13 @@ async def test_upload_intent_reconciles_completed_blob_after_interrupted_commit(
 
 
 @pytest.mark.asyncio
-async def test_upload_intent_reconciliation_filter_is_scoped_to_one_tenant_project():
+async def test_upload_intent_reconciliation_filter_is_scoped_to_one_tenant_project(monkeypatch):
     database = Database()
+    bucket = Bucket(database)
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
     database["workspace_snapshot_upload_intents"].rows.extend([
         {"_id": "owned-intent", "organization_id": "org", "project_id": "project",
          "state": "deleting", "blob_id": "owned-blob", "updated_at": datetime.now(timezone.utc)},
