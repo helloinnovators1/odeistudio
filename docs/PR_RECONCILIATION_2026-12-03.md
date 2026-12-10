@@ -14,6 +14,49 @@
 
 This document supersedes earlier 2026-12-03 reconciliation figures (145 branches and 10 open PRs), which described an earlier repository snapshot.
 
+> **Continuation note (2026-12-10):** The original inventory and deployment observations below are a dated 2026-12-03 snapshot. The latest open-PR inventory and exact-head CI state are recorded in the continuation section below; those counts supersede the historical figures where they differ.
+
+## Continuation snapshot — 2026-12-10
+
+The latest GitHub open-PR listing contains **15 open pull requests**. The following is the complete current inventory returned by the connected repository account; older stacked branches and unassociated branches remain preserved and are not to be force-pushed or deleted as part of routine reconciliation.
+
+| PR | Purpose / relationship | Latest exact-head CI state | Current handling |
+|---|---|---|---|
+| [#203](https://github.com/helloinnovators1/odeistudio/pull/203) | Desktop node-gyp/tar v8 packaging compatibility | API CI and Security Scanning passed; Desktop Release queued | Keep as dedicated packaging candidate; reconcile duplicate portions against #202, #200, #196 and #192 before merge. |
+| [#202](https://github.com/helloinnovators1/odeistudio/pull/202) | Real local NEXUS AI demo, Ollama integration, local persistence, read-only local tools, desktop IPC streaming | Latest exact head is awaiting API CI and Security Scanning; Desktop Release queued | Primary local NEXUS demo line. Exact-head tests must pass, including desktop IPC and web build. |
+| [#201](https://github.com/helloinnovators1/odeistudio/pull/201) | Protected-main required-check reconciliation and stable aggregate workflow gates | Earlier head passed all four workflows; latest aggregate-check correction is awaiting fresh CI | Current replacement for #171/#172. Do not merge until exact-head checks prove all three live ruleset contexts ('API CI', 'Security Scanning', 'API Container Build') are emitted and successful. |
+| [#200](https://github.com/helloinnovators1/odeistudio/pull/200) | Current-main project deletion lifecycle reconciliation | API CI, API Container Build and Security Scanning passed; Desktop Release queued | Latest API matrix passed on the exact head, including Windows 3.10/3.12 and MongoDB integration. Desktop package acceptance remains. |
+| [#196](https://github.com/helloinnovators1/odeistudio/pull/196) | NEXUS execution dispatch dependency gates and transaction retry behavior | API CI, API Container Build and Security Scanning passed; Desktop Release queued | Keep open pending desktop packaging check and independent review. |
+| [#194](https://github.com/helloinnovators1/odeistudio/pull/194) | GitHub reference and capability ledger | Fresh exact-head workflows queued | Update the evidence ledger only from completed acceptance results; no claims of full module acceptance. |
+| [#193](https://github.com/helloinnovators1/odeistudio/pull/193) | NEXUS orchestration architecture patterns | Fresh exact-head workflows queued | Documentation candidate; review against actual runtime and governed tool boundaries. |
+| [#192](https://github.com/helloinnovators1/odeistudio/pull/192) | Bounded Python AST workspace-symbol inspection | API CI, API Container Build and Security Scanning passed; Desktop Release queued | Keep open pending desktop packaging check and independent review. |
+| [#191](https://github.com/helloinnovators1/odeistudio/pull/191) | MAD rollback telemetry and secure workspace watcher | Fresh exact-head API CI, Security Scanning and container checks queued/pending; Desktop Release queued | Symlink-ancestor and symbolic-link-root watcher hardening has been added; exact-head acceptance remains pending. |
+| [#190](https://github.com/helloinnovators1/odeistudio/pull/190) | Governed code-diff review screen | Fresh exact-head workflows queued | Keep separate from file-apply authority; UI renders diffs only and does not grant automatic writes. |
+| [#189](https://github.com/helloinnovators1/odeistudio/pull/189) | Desktop agent architecture and safety documentation | API CI and Security Scanning passed; Desktop Release queued | Documentation candidate; preserve the local-first and governed-execution separation. |
+| [#188](https://github.com/helloinnovators1/odeistudio/pull/188) | Guarded in-memory Monaco editing | API CI and Security Scanning passed; Desktop Release queued | Keep as draft-editing layer only; persistent writes remain governed by patch approval. |
+| [#187](https://github.com/helloinnovators1/odeistudio/pull/187) | Native Anthropic provider adapter | API CI, API Container Build and Security Scanning passed; Desktop Release queued | Server-side API-key resolution and native messages/stream adapter are covered by tests; live provider staging remains outstanding. |
+| [#172](https://github.com/helloinnovators1/odeistudio/pull/172) | Earlier stable required-check correction | Historical exact-head checks passed | Superseded by #201. Preserve until #201 is accepted; do not merge both independently. |
+| [#171](https://github.com/helloinnovators1/odeistudio/pull/171) | Earlier ruleset documentation/reconciliation | Historical exact-head checks passed | Superseded by #201. Preserve until #201 is accepted; do not merge both independently. |
+
+### Current protected-main gate
+
+The live ruleset was read directly from GitHub and remains active on refs/heads/main. It requires one approving review, resolved review threads, last-push approval, and the three exact check contexts: 'API CI', 'Security Scanning', and 'API Container Build'. The connected account cannot bypass this ruleset (current_user_can_bypass: never). No self-approval or ruleset weakening has been attempted.
+
+PR #201 now defines aggregate jobs for all three exact contexts. In particular, its container workflow includes an 'API Container Build' aggregate that fails unless 'build-and-smoke' succeeds; the latest exact-head CI must confirm the check appears under that exact name. The 15 job-level contexts in the importable manifest are a stricter candidate policy, not the currently active live configuration.
+
+### Latest implementation evidence and remaining acceptance
+
+- **Local NEXUS demo:** desktop IPC already restricts model URLs to loopback Ollama and fixes the read-only tool registry. Incremental desktop NDJSON delivery now uses a bounded IPC chunk channel with request IDs, cancellation propagation and a 1 MiB response ceiling. The latest exact-head CI has not yet completed.
+- **Project deletion:** the latest API matrix passed all 717 tests on the prior exact head; a cancellation/deletion race was then corrected so a worker that finishes before cancellation is signalled can persist its terminal completion while blocked dependents remain cancelled. The resulting exact-head CI passed API CI, container build and security; Desktop Release remains queued.
+- **Workspace watcher:** watcher path validation now resolves symlink ancestors and rejects symbolic-link roots; fresh cross-platform API checks remain pending.
+- **Execution dispatch:** claim_next uses the async driver's retryable transaction callback; API CI, container and security passed on its exact head. Desktop Release remains queued.
+- **Provider adapters:** Anthropic uses server-side credential resolution, rejects custom base URLs and persisted requests, and maps native message-stream deltas to the NEXUS Responses event contract. API tests passed; live provider staging is not evidenced.
+- **No module is certified fully operational from PR CI alone.** Windows 10 build 18362 device acceptance, live provider credentials, real production ODID/API configuration, external deployment and full tenant deletion/recovery drills remain separate release gates.
+
+### Merge and deployment posture
+
+No PR is to be merged solely because its branch is mergeable or because an earlier commit passed. Re-check the exact current head, all three live required contexts, desktop platform packaging where applicable, and review-thread state immediately before enabling auto-merge or merging. The active ruleset requires an independent approving review; no bypass actor exists. Production remains **NO-GO** until API/ODID configuration, tenant lifecycle, Windows target-device acceptance, and authenticated browser journeys are evidenced. No production secrets are to be read or copied into repository files.
+
 ## Main branch protection — live verification
 
 GitHub reports `main` as protected and exposes active repository ruleset [ODEI Studio - Protected Main](https://github.com/helloinnovators1/odeistudio/rules/28698756), ID `28698756`.
