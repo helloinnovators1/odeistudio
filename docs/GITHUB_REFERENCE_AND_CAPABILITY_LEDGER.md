@@ -1,6 +1,6 @@
 # GitHub Reference Register and Extracted Capability Ledger
 
-**Status:** Living reference; compiled 2026-12-08 from available conversation history and prior repository work.  
+**Status:** Living reference; compiled 2026-12-08 and reconciled 2026-12-10 against current GitHub PR heads and CI evidence.  
 **Purpose:** Preserve user-supplied source repositories, PRs, technical references, and the capabilities/engineering lessons extracted from them for future ODEI Studio / NEXUS work.
 
 > **Completeness and provenance note:** This register consolidates all exact GitHub URLs and repository identifiers recoverable from the conversation history currently available. It distinguishes URLs explicitly pasted by the user from repository names whose canonical GitHub URL has been normalized, and from assistant-created work references. Some historical messages are not fully recoverable; the unresolved literal `https://github.com/...` is preserved rather than guessed. “No omission” is treated as the target for this register, but it is not honest to claim that inaccessible or truncated historical messages have been exhaustively searched.
@@ -235,7 +235,7 @@ The following implementation references were established in prior repository aud
 - PR #194 — https://github.com/helloinnovators1/odeistudio/pull/194  
   Capability ledger reconciliation and status evidence. Draft documentation branch; not a merged source-of-truth update.
 - PR #196 — https://github.com/helloinnovators1/odeistudio/pull/196  
-  First implementation slice for dependency-correct NEXUS execution dispatch: transactional run-to-workflow gates, blocked-run claim exclusion, successful dependency release, failure/cancellation/lease-exhaustion descendant propagation, pre-sandbox cancellation finalization, indexed gate lookups and replica-set integration tests for ordering, competing claims, rollback and cancellation. Draft and unmerged; exact-head CI, concurrent group-creation races and project-deletion acceptance remain outstanding.
+  Dependency-aware execution dispatch implementation. Its run-to-workflow gate changes and tests have now been ported into consolidated PR #200; PR #196 remains open only until the consolidated exact-head checks pass, after which it will be closed as superseded (not merged).
 
 - PR #176 — https://github.com/helloinnovators1/odeistudio/pull/176  
   Inherited Monaco/DOMPurify dependency remediation tracked separately.
@@ -271,7 +271,7 @@ The following implementation references were established in prior repository aud
 6. **Approval binds to exact proposed effects.** Revalidate stale context before applying.
 7. **Durability before autonomy.** Persist plans and transitions before dispatch; support idempotency, cancellation, retry and crash recovery.
 8. **Tenant isolation everywhere.** Include indexes, vectors, snapshots, artifacts, caches, worker context and deletion.
-9. **Build/test before merge/deploy.** Keep PRs draft/open until their acceptance evidence is complete; do not merge or deploy without explicit authorization.
+9. **Build/test before merge/deploy.** The user's standing authorization permits routine implementation, PR reconciliation, merge and deployment once exact-head checks, independent review and applicable release gates are satisfied. Never bypass branch protection or deploy unverified changes.
 10. **Measure acceptance by demonstrated behavior and evidence, not framework popularity or GitHub star counts.**
 
 ## 6. Future update protocol
@@ -295,3 +295,44 @@ The legacy stacked PR inventory has been reconciled into two current-main accept
 Closed as superseded by these current-main replacements: #144, #147, #149, #150, #152, #169, #173, #174, #176, #177, #178–#183, #184, #185, #197, #198 and #199. These PRs were not merged; their relevant changes were ported into #200/#201. #203 remains an open draft source PR until #200's combined desktop packaging checks pass.
 
 No main-branch merge, live ruleset mutation, production environment change, release publication or deployment was performed. A passing check on a source PR is not a substitute for the combined exact-head checks on #200/#201.
+
+
+## Current implementation and acceptance reconciliation — 2026-12-10
+
+This continuation supersedes older statements in this ledger where they conflict with the exact-head evidence below. It does not rewrite historical source provenance.
+
+### Current consolidated PRs
+
+- **PR #200 — current-main lifecycle and execution-dispatch acceptance:** https://github.com/helloinnovators1/odeistudio/pull/200  
+  Current head at the time of this update: `ebf8a8988c17c4dc4cf5be69cb9da85747b5fd12`. It now consolidates the #169 → #173 → #174 lifecycle chain, bounded project deletion drains from #147, durable companion deletion barriers, snapshot checksum/GridFS upload-intent recovery from #185, dependency-aware execution dispatch from #196, DOMPurify 3.5.1 and the newer web/desktop dependency set. It also preserves quarantined snapshot GridFS blobs/chunks and blocks project cleanup while quarantine remains. On this head, API Container Build passed; Security Scanning was in progress at the time of observation; API CI's MongoDB integration job passed while the Python matrix/web jobs were still running; Desktop Release had Linux passed, Windows in progress and macOS queued. These are in-progress checks, not a complete acceptance claim.
+  - Still missing: owner-authorized project deletion coordinator and cross-resource sequencing; wiring and acceptance of all project artifact/snapshot/index cleanup stages; companion acknowledgement; fault-injected end-to-end restart recovery; Windows 10 build 18362.1256 device acceptance; independent review.
+  - Public project deletion remains disabled. Do not mark lifecycle deletion as fully operational.
+- **PR #201 — protected-main required-check reconciliation:** https://github.com/helloinnovators1/odeistudio/pull/201  
+  Ready for review with squash auto-merge enabled. The exact-head API CI, Security Scanning and API Container Build contexts passed on its prior head; the PR was subsequently updated with the latest reconciliation note and its new exact-head checks were queued/in progress. GitHub reports auto-merge blocked pending an independent approving review under the live main ruleset. The author account cannot self-approve; no bypass was attempted.
+- **PR #202 — real local NEXUS AI demo:** https://github.com/helloinnovators1/odeistudio/pull/202  
+  Exact head `19be8c11ceb456736e11b82d9cda7e133998c8e0`: API CI and Security Scanning passed, including 147 web unit tests, TypeScript/build, browser E2E, Python matrix, MongoDB integration and production smoke. Desktop Linux and Windows packaging passed; macOS remained queued. Local Ollama live-model execution and target-device acceptance remain outstanding. Desktop IPC now streams bounded NDJSON chunks with request IDs, cancellation and a 1 MiB response ceiling. Local Agent remains restricted to explicitly attached excerpts and read-only tools.
+- **PR #194 — this reference/capability ledger:** keep historical URLs and provenance intact, but use this continuation as the current implementation evidence. It is documentation plus a dependency set also consolidated into #200/#201; exact-head CI and independent review are still required.
+
+### Superseded PR reconciliation
+
+- PRs #171 and #172 were closed as superseded by #201, not merged.
+- PR #203 was closed as superseded by #200, not merged. Its node-gyp 13.2+/tar v8 version detection and regression test were ported into #200; the web dependency/lockfile changes are superseded by the newer package set in #200.
+- PR #196's dependency-gated run dispatch implementation is now ported into #200. It is not yet closed until the consolidated branch's new exact-head tests complete.
+- Historical PRs #147, #149, #150, #152, #169, #173, #174, #177, #184, #185, #197 and #199 remain closed, unmerged source branches; relevant code is consolidated in #200 but not yet accepted on main.
+
+### Current capability classifications
+
+| Capability | Classification | Evidence / remaining gate |
+|---|---|---|
+| Local NEXUS Ollama chat in browser/desktop demo | Partially operational | API/security/E2E and Linux/Windows package checks passed; macOS, live Ollama and target-device acceptance remain. |
+| Dependency-aware execution dispatch | Partially operational | Ported into #200 with transactional gates, blocked-claim exclusion, terminal propagation, retryable claims and replica-set tests; latest consolidated exact-head API CI still running. |
+| Project execution/parallel-job deletion drain | Partially operational | Bounded cancellation and live/stale lease handling exist; no owner-authorized coordinator or complete cross-resource sequencing. |
+| Snapshot GridFS upload recovery and checksum verification | Partially operational | Upload-intent recovery and tenant-scoped cleanup exist; quarantine now blocks deletion; fault-injected full project deletion recovery remains. |
+| Durable companion write barrier | Partially operational | Per-root barrier and restart-persisted tombstone are in consolidated #200; Windows target-device and end-to-end coordinator acceptance remain. |
+| Protected-main required checks | Partially operational | Live ruleset was verified to require API CI, Security Scanning and API Container Build; #201 aligns workflows and has auto-merge waiting for independent review. |
+| Anthropic native provider adapter | Partially operational | Server-side adapter and unit tests exist in PR #187; live provider staging and credential-backed acceptance remain. |
+| Browser/MCP, production ODID/API, mobile, billing and enterprise operations | Partial or planned | Do not infer production readiness from architecture docs or isolated foundations. |
+
+### Authorization and release posture
+
+The user has granted standing authority for routine code edits, tests, PR creation/update/reconciliation, merges and deployments. This does not override GitHub's live branch protection: the connected author cannot approve their own PR, and no bypass is available. Production deployment remains NO-GO until the applicable exact-head checks, independent review, authenticated browser/API/ODID configuration, tenant lifecycle recovery and target-device acceptance are complete. Production secrets must not be read, copied or exposed.
