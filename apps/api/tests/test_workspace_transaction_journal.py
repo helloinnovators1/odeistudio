@@ -486,3 +486,49 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+def test_rollback_metrics_are_derived_from_durable_receipts_and_workspace_scope(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    other_root = "f" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("src/main.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        transaction_id,
+        state="recovered",
+        receipt={
+            "applied_paths": ["src/main.py"],
+            "rolled_back_paths": ["src/main.py"],
+            "rollback_failures": [],
+        },
+    )
+    conflict_id = journal.prepare(
+        root_key, [_patch("src/worker.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        conflict_id,
+        state="conflict",
+        receipt={
+            "recovery_conflicts": ["src/worker.py"],
+            "restored_paths": [],
+        },
+    )
+
+    metrics = journal.rollback_metrics(root_key)
+    assert metrics["source"] == "durable_workspace_transaction_journal"
+    assert metrics["transactions"] == 2
+    assert metrics["rollback_events"] == 2
+    assert metrics["reverted_file_count"] == 1
+    assert metrics["recovered_transactions"] == 1
+    assert metrics["conflicted_transactions"] == 1
+    assert metrics["mean_recovery_seconds"] is not None
+    assert {event["impact_score"] for event in metrics["events"]} == {"MEDIUM", "CRITICAL"}
+    assert journal.rollback_metrics(other_root)["transactions"] == 0
+
+
+def test_rollback_metrics_limit_is_bounded(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="limit"):
+        journal.rollback_metrics("a" * 64, limit=501)
