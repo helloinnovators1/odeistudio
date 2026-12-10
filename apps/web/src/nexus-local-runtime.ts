@@ -35,6 +35,42 @@ function localEndpoint(value: string): string {
 }
 
 
+async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const bridge = typeof window !== "undefined" ? window.odeiDesktop?.localModel : undefined;
+  if (!bridge) return fetch(input, init);
+  const requestUrl = new URL(input instanceof Request ? input.url : String(input));
+  const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  const base = localEndpoint(requestUrl.origin);
+  if (requestUrl.search || requestUrl.hash) throw new TypeError("Local model requests cannot include query strings or fragments.");
+  if (requestUrl.pathname === "/api/tags" && method === "GET") {
+    const models = await bridge.listModels(base);
+    return new Response(JSON.stringify({ models }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  if (requestUrl.pathname === "/api/chat" && method === "POST") {
+    if (init?.signal?.aborted) throw new DOMException("Local model request was cancelled.", "AbortError");
+    let payload: unknown;
+    try { payload = JSON.parse(String(init?.body ?? "")); }
+    catch { throw new TypeError("Local model request body is invalid."); }
+    const requestId = globalThis.crypto?.randomUUID?.() ??
+      `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const cancel = () => { void bridge.cancel(requestId); };
+    init?.signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      const result = await bridge.chat(base, payload as Record<string, unknown>, requestId);
+      return new Response(result.body, {
+        status: result.status,
+        headers: { "Content-Type": result.contentType || "application/json" },
+      });
+    } finally {
+      init?.signal?.removeEventListener("abort", cancel);
+    }
+  }
+  throw new TypeError("The desktop local model bridge supports only Ollama model discovery and chat.");
+}
+
 function validateLocalWorkspacePath(path: string): string {
   const parts = path.split("/");
   const lowered = parts.map((part) => part.toLowerCase());
@@ -77,7 +113,7 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 
 export async function listLocalNexusModels(
   baseUrl: string,
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = localModelFetch,
   signal?: AbortSignal,
 ): Promise<NexusLocalModel[]> {
   const base = localEndpoint(baseUrl);
@@ -113,7 +149,7 @@ export async function streamLocalNexusChat(
     onDelta: (delta: string) => void;
     signal?: AbortSignal;
   },
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = localModelFetch,
 ): Promise<void> {
   const base = localEndpoint(request.baseUrl);
   if (!request.model.trim() || request.model.length > 200) throw new TypeError("Select a valid local model.");
@@ -436,7 +472,7 @@ export async function runLocalNexusAgent(
     workspaceFiles: Array<{ path: string; content: string }>;
     signal?: AbortSignal;
   },
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = localModelFetch,
 ): Promise<NexusLocalAgentResult> {
   const base = localEndpoint(request.baseUrl);
   if (!request.model.trim() || request.model.length > 200) throw new TypeError("Select a valid local model.");
