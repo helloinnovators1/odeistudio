@@ -379,7 +379,7 @@ export interface NexusLocalAgentResult {
 function redactLocalText(value: string): string {
   return value
     .replace(/-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
-    .replace(/(\b[A-Z0-9_]*(?:API[_-]?KEY|SECRET(?:[_-]?ACCESS[_-]?KEY)?|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|TOKEN|CLIENT[_-]?SECRET|PASSWORD|PRIVATE[_-]?KEY|AUTHORIZATION|BEARER[_-]?TOKEN|DATABASE[_-]?URL|CONNECTION[_-]?STRING)\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)/gi, "$1[REDACTED]")
+    .replace(/(\b[A-Z0-9_]*(?:API[_-]?KEY|SECRET(?:[_-]?ACCESS[_-]?KEY)?|ACCESS[_-]?KEY(?:[_-]?ID)?|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|TOKEN|CLIENT[_-]?SECRET|PASSWORD|PRIVATE[_-]?KEY|AUTHORIZATION|BEARER[_-]?TOKEN|DATABASE[_-]?URL|CONNECTION[_-]?STRING)\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)/gi, "$1[REDACTED]")
     .replace(/(authorization\s*:\s*(?:bearer|basic)\s+)[^\s,;]+/gi, "$1[REDACTED]")
     .replace(/\b(sk-(?:live_|test_)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|ya29\.[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b/g, "[REDACTED]");
 }
