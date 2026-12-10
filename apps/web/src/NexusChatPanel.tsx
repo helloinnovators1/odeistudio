@@ -803,7 +803,7 @@ export default function NexusChatPanel({
         ? await loadNexusWorkspaceExcerpts(
           requestedPaths,
           async (path, signal) => {
-            if (workspaceContext?.files.some((file) => file.path === path)) {
+            if (workspaceContext && workspaceContext.files.some((file) => file.path === path)) {
               return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
             }
             if (isDesktopHost) return window.odeiDesktop!.workspace.readFile(path);
@@ -900,7 +900,7 @@ export default function NexusChatPanel({
       const snapshot = await buildWorkspaceArchive(
         executionWorkspaceFiles,
         (path) => {
-          if (workspaceContext?.files.length) {
+          if (workspaceContext && workspaceContext.files.length > 0) {
             return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path);
           }
           if (isDesktopHost) return window.odeiDesktop!.workspace.readFile(path);
