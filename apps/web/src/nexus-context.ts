@@ -18,6 +18,19 @@ export const MAX_NEXUS_CONTEXT_FILES = 5;
 export const MAX_NEXUS_CONTEXT_FILE_CHARS = 8_000;
 export const MAX_NEXUS_CONTEXT_TOTAL_CHARS = 40_000;
 
+export const MAX_NEXUS_TASK_CONTEXT_CHARS = 24_000;
+
+/** Format only caller-selected excerpts for an approval-ready task plan. */
+export function formatNexusTaskContext(excerpts: NexusContextFile[]): string {
+  const context = excerpts
+    .map((file) => "Selected file: " + file.path + "\n" + file.content)
+    .join("\n\n");
+  if (context.length > MAX_NEXUS_TASK_CONTEXT_CHARS) {
+    throw new TypeError("Selected plan context exceeds the 24,000-character task limit. Remove files or shorten the selection.");
+  }
+  return context;
+}
+
 const EXCLUDED_DIRECTORIES = new Set([
   ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "__pycache__",
   ".next", "dist", "build", "coverage", ".ssh", ".aws", ".azure", ".gnupg",
