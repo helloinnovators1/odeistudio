@@ -381,6 +381,7 @@ export async function runLocalNexusAgent(
   ];
   const toolNames = new Set(["list_attached_files", "read_attached_file", "search_attached_files"]);
   let totalCalls = 0;
+  const invoked = new Set<string>();
   for (let round = 0; round < 4; round += 1) {
     const response = await fetcher(base + "/api/chat", {
       method: "POST",
