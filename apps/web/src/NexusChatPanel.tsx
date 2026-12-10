@@ -45,7 +45,7 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
-import { buildNexusLocalDemoReply } from "./nexus-demo";
+import { loadLocalNexusConversation, listLocalNexusModels, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
@@ -110,6 +110,12 @@ export default function NexusChatPanel({
   // When ODID is not configured, expose a clearly isolated local-only chat harness.
   // It never fabricates an identity or calls the authenticated API.
   const [demoMode, setDemoMode] = useState(!config.auth && !isDesktopHost);
+  const [localModelBaseUrl, setLocalModelBaseUrl] = useState("http://127.0.0.1:11434");
+  const [localModels, setLocalModels] = useState<NexusLocalModel[]>([]);
+  const [localModelId, setLocalModelId] = useState("");
+  const [localModelBusy, setLocalModelBusy] = useState(false);
+  const [localModelError, setLocalModelError] = useState("");
+  const [localHistoryReady, setLocalHistoryReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [organizations, setOrganizations] = useState<NexusOrganization[]>([]);
@@ -1332,7 +1338,7 @@ export default function NexusChatPanel({
 
   async function submitWorkspaceSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!workspaceContext || demoMode) return;
+    if (!workspaceContext) return;
     const query = workspaceSearchQuery.trim();
     if (!query) {
       setWorkspaceSearchError("Enter a search term.");
@@ -1362,18 +1368,79 @@ export default function NexusChatPanel({
     }
   }
 
+  async function connectLocalModel() {
+    setLocalModelBusy(true);
+    setLocalModelError("");
+    try {
+      const models = await listLocalNexusModels(localModelBaseUrl);
+      setLocalModels(models);
+      setLocalModelId((current) => models.some((item) => item.name === current) ? current : models[0]?.name ?? "");
+      if (models.length === 0) setLocalModelError("Ollama is reachable, but no models are installed. Pull a model locally, then refresh.");
+    } catch (cause) {
+      setLocalModels([]);
+      setLocalModelId("");
+      setLocalModelError(errorMessage(cause));
+    } finally { setLocalModelBusy(false); }
+  }
+
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
     if (demoMode) {
-      if (!content || !consent || sending || content.length > 8_000) return;
-      const userMessage: TranscriptMessage = { id: newMessageId(), role: "user", content, mode };
-      const demoReply = buildNexusLocalDemoReply(mode);
-      setMessages((current) => [...current, userMessage, { id: newMessageId(), role: "assistant" as const, content: demoReply, mode }].slice(-20));
-      setDraft("");
-      setConsent(false);
+      if (!content || !consent || sending || !localModelId || !localHistoryReady || content.length > 8_000) return;
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setSending(true);
       setChatError("");
-      setNotice("Local demo only · messages are not sent to an AI model or saved.");
+      const requestedPaths = [...new Set([
+        ...(attachActiveFile && activeFile ? [activeFile.path] : []),
+        ...selectedContextPaths,
+      ])];
+      try {
+        let excerpt: Array<{ path: string; content: string }> = [];
+        if (requestedPaths.length) {
+          excerpt = await loadNexusWorkspaceExcerpts(
+            requestedPaths,
+            async (path, signal) => {
+              if (!workspaceContext) throw new Error("Pair the desktop companion before attaching repository files.");
+              return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            }, activeFile, controller.signal,
+          );
+        }
+        const userMessage: TranscriptMessage = { id: newMessageId(), role: "user", content, mode };
+        const next = [...messages, userMessage].slice(-20);
+        setMessages(next);
+        setDraft("");
+        setConsent(false);
+        await saveLocalNexusConversation(next.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)));
+        const assistantId = "local-" + newMessageId();
+        let assistantStarted = false;
+        await streamLocalNexusChat({
+          baseUrl: localModelBaseUrl, model: localModelId,
+          messages: next.map(({ role, content: text }) => ({ role, content: text })),
+          workspaceFiles: excerpt, signal: controller.signal,
+          onDelta: (delta) => {
+            setMessages((current) => {
+              if (!assistantStarted) {
+                assistantStarted = true;
+                return [...current, { id: assistantId, role: "assistant" as const, content: delta, mode }].slice(-20);
+              }
+              return current.map((item) => item.id === assistantId ? { ...item, content: item.content + delta } : item);
+            });
+          },
+        });
+        const completed = await new Promise<TranscriptMessage[]>((resolve) => {
+          setMessages((current) => { resolve(current); return current; });
+        });
+        await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)));
+        setNotice("Local AI response generated by " + localModelId + " · conversation saved on this device.");
+      } catch (cause) {
+        if (!controller.signal.aborted) setChatError(errorMessage(cause));
+        setNotice(controller.signal.aborted ? "Local model request cancelled." : "Local model request did not complete.");
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        setSending(false);
+      }
       return;
     }
     if (mode === "plan") { void planTask(); return; }
@@ -1783,7 +1850,7 @@ export default function NexusChatPanel({
       )}
 
       <div className="nexus-transcript" role="log" aria-label="Conversation" aria-live="polite">
-      {demoMode && <div className="nexus-demo-banner" role="status"><strong>LOCAL DEMO MODE</strong><span>Chat UI testing only. No sign-in, backend, AI model, repository, tools, or external network requests.</span><small>To enable real NEXUS access, configure: {config.missing.join(", ") || "the ODID/API deployment settings"}.</small></div>}
+      {demoMode && <section className="nexus-demo-banner" aria-label="Local AI demo connection"><strong>LOCAL AI DEMO</strong><span>Connect to Ollama running on this computer. Model requests stay on loopback; selected repository excerpts are sent only to that local model.</span><div className="nexus-local-model-row"><input aria-label="Local Ollama URL" value={localModelBaseUrl} disabled={localModelBusy || sending} onChange={(event) => setLocalModelBaseUrl(event.target.value)} /><button type="button" onClick={() => void connectLocalModel()} disabled={localModelBusy || sending}>{localModelBusy ? "Connecting…" : "Connect / refresh"}</button></div>{localModels.length > 0 && <label>LOCAL MODEL<select aria-label="Local model" value={localModelId} disabled={sending} onChange={(event) => setLocalModelId(event.target.value)}>{localModels.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}<small>{localHistoryReady ? "Conversation history is stored in this browser on this device." : "Loading local conversation history…"}</small>{localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}</section>}
       {access && macOpen && (
         <section className="mac-environment-panel" aria-label="MAC environment governance">
           <div className="nexus-task-heading">
@@ -1898,8 +1965,8 @@ export default function NexusChatPanel({
         {messages.length === 0 && (
           <div className="nexus-empty-state">
             <div className="nexus-mark">N</div>
-            <h2>Your coding agent</h2>
-            <p>{demoMode ? "Send a test message to exercise the NEXUS composer and transcript. Responses are local UI fixtures, not generated by an AI model." : selectedProject ? "Ask NEXUS to explain your project, inspect explicitly selected files, prepare review-only proposals, plan tasks or run separately approved executions." : notice}</p>
+            <h2>{demoMode ? "Your local AI workspace" : "Your coding agent"}</h2>
+            <p>{demoMode ? "Connect Ollama above, pair the desktop companion, then explicitly select files to include repository context. Local conversation history is retained on this device." : selectedProject ? "Ask NEXUS to explain your project, inspect explicitly selected files, prepare review-only proposals, plan tasks or run separately approved executions." : notice}</p>
           </div>
         )}
         {messages.map((message) => (
@@ -2168,13 +2235,13 @@ export default function NexusChatPanel({
       <div className="nexus-composer-wrap">
         {(access && projectId) || demoMode ? (
           <>
-            {!demoMode && activeFile && (
+            {activeFile && (
               <label className="nexus-attach-toggle">
                 <input type="checkbox" checked={attachActiveFile} disabled={!isNexusContextPathAllowed(activeFile.path) || (!attachActiveFile && selectedContextCount >= 5 && !selectedContextPaths.includes(activeFile.path))} onChange={(event) => { setAttachActiveFile(event.target.checked); if (!event.target.checked) setUseAttachedTools(false); }} />
                 Attach active file excerpt: {activeFile.path}{!isNexusContextPathAllowed(activeFile.path) ? " · excluded from AI context for security" : ""}
               </label>
             )}
-            {!demoMode && workspaceContext && (
+            {workspaceContext && (
               <form className="nexus-workspace-search" onSubmit={(event) => void submitWorkspaceSearch(event)}>
                 <label htmlFor="nexus-workspace-search">Search local workspace</label>
                 <div className="nexus-workspace-search-row">
@@ -2223,7 +2290,7 @@ export default function NexusChatPanel({
                 )}
               </form>
             )}
-            {!demoMode && workspaceContext && availableContextFiles.length > 0 && (
+            {workspaceContext && availableContextFiles.length > 0 && (
               <details className="nexus-context-picker">
                 <summary>Select workspace files to attach ({selectedContextCount}/5)</summary>
                 <p className="nexus-muted">Only checked files are read and sent. Hidden files and the rest of the workspace are not included automatically.</p>
@@ -2333,12 +2400,12 @@ export default function NexusChatPanel({
             )}
             <label className="nexus-consent">
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-              {demoMode ? "I understand this is a local UI test; my message will not be sent to an AI model or external service." : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
+              {demoMode ? `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} selected file excerpt(s)` : ""} to the local Ollama model on this device only.` : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
             </label>
             <form className="chat-composer" onSubmit={(event) => void submitMessage(event)}>
               <textarea
                 aria-label="NEXUS message"
-                placeholder={demoMode ? "Type a message to test the NEXUS chat…" : "Ask NEXUS about this project…"}
+                placeholder={demoMode ? "Ask your local model about this repository…" : "Ask NEXUS about this project…"}
                 rows={3}
                 maxLength={8_000}
                 value={draft}
@@ -2352,7 +2419,7 @@ export default function NexusChatPanel({
                 }}
               />
               <div>
-                <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
+                <span>{demoMode ? "Local Ollama · device-only history" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
                   ? <button type="button" onClick={() => abortRef.current?.abort()}>{inspectionRunning ? "Cancel inspection" : "Stop"}</button>
                   : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy}>Send</button>}
