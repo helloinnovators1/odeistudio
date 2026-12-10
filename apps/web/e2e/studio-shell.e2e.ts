@@ -444,6 +444,7 @@ test("local NEXUS conversation survives a full IDE reload in device-local Indexe
   await page.goto("/?window=ide");
   const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
   await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
+  await expect(panel).toContainText("Saved conversations stay on this browser/device.");
   await panel.getByRole("button", { name: "Connect / refresh" }).click();
   await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
   await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
