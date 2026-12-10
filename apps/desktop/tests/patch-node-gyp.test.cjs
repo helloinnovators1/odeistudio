@@ -74,7 +74,8 @@ test("fails clearly when node-gyp install.js is missing", () => {
   const missing = path.join(os.tmpdir(), "odei-node-gyp-install-missing.js");
   assert.throws(() => patchNodeGypInstallFile(missing), /was not found/);
 });
-\ntest("skips patching when node-gyp 13.2+ is paired with tar v8", () => {
+
+test("skips patching when node-gyp 13.2+ is paired with tar v8", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
   const packageRoot = path.join(directory, "node_modules", "node-gyp");
   const lib = path.join(packageRoot, "lib");
