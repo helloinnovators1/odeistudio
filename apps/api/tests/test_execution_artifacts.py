@@ -70,6 +70,10 @@ async def test_artifact_retention_fences_project_and_resumes_blob_cleanup(monkey
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
+        "execution_stdout.files": Mock(),
+        "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": Mock(),
+        "execution_stderr.chunks": Mock(),
     }.__getitem__
     monkeypatch.setattr(
         artifact_module, "AsyncGridFSBucket",
@@ -127,6 +131,10 @@ async def test_artifact_retention_does_not_delete_blobs_for_active_run(monkeypat
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
+        "execution_stdout.files": Mock(),
+        "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": Mock(),
+        "execution_stderr.chunks": Mock(),
     }.__getitem__
     monkeypatch.setattr(
         artifact_module, "AsyncGridFSBucket",
@@ -225,6 +233,10 @@ class FakeDatabase:
             "execution_runs": FakeCollection(client=client),
             "projects": FakeProjects(),
             "audit_events": FakeCollection(client=client),
+            "execution_stdout.files": FakeCollection(client=client),
+            "execution_stdout.chunks": FakeCollection(client=client),
+            "execution_stderr.files": FakeCollection(client=client),
+            "execution_stderr.chunks": FakeCollection(client=client),
         }
 
     def __getitem__(self, name):
