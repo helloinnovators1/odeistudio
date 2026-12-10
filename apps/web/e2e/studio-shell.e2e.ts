@@ -506,7 +506,9 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
   await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
   await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
   await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Explain how the local stream handles disconnects.");
-  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  const sendButton = panel.getByRole("button", { name: "Send", exact: true });
+  await expect(sendButton).toBeEnabled();
+  await sendButton.click();
   const partialPhrase = "Partial local answer recovered after reconnect.";
   const partialCount = async (container: typeof panel) =>
     Number(await container.locator(".nexus-message-assistant").last().evaluate(
