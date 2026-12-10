@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from odei_api.services import workspace_symbols
 from odei_api.services.workspace_symbols import (
     MAX_NESTING_DEPTH,
     MAX_SOURCE_BYTES,
@@ -69,3 +70,17 @@ def test_nested_scope_depth_is_bounded_within_python_parser_limits():
     assert result["parse_error"] is None
     assert result["symbol_count"] == MAX_NESTING_DEPTH
     assert result["truncated"] is True
+
+def test_parser_recursion_exhaustion_returns_a_bounded_parse_error(monkeypatch):
+    def exhausted(_source: str):
+        raise RecursionError("parser recursion limit")
+
+    monkeypatch.setattr(workspace_symbols.ast, "parse", exhausted)
+    result = extract_python_symbols("x = 1")
+
+    assert result["symbols"] == []
+    assert result["symbol_count"] == 0
+    assert result["truncated"] is False
+    assert result["parse_error"] == {
+        "line": None, "offset": None, "kind": "parser_recursion_limit",
+    }
