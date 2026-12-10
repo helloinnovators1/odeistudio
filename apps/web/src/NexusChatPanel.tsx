@@ -1504,7 +1504,12 @@ export default function NexusChatPanel({
             }, activeFile, controller.signal,
           );
         }
-        if (mode === "agent" && excerpt.length === 0) throw new Error("Local Agent mode requires at least one explicitly selected workspace file.");
+        const availableWorkspaceFiles = isDesktopHost
+          ? desktopContextFiles
+          : workspaceContext?.files ?? [];
+        if (mode === "agent" && excerpt.length === 0 && availableWorkspaceFiles.length === 0) {
+          throw new Error("Local Agent mode requires a selected workspace or at least one explicitly attached file.");
+        }
         const userMessage: TranscriptMessage = { id: newMessageId(), role: "user", content, mode };
         const next = [...messages, userMessage].slice(-20);
         setMessages(next);
@@ -1516,7 +1521,16 @@ export default function NexusChatPanel({
           const agent = await runLocalNexusAgent({
             baseUrl: localModelBaseUrl, model: localModelId,
             messages: next.map(({ role, content: text }) => ({ role, content: text })),
-            workspaceFiles: excerpt, signal: controller.signal,
+            workspaceFiles: excerpt,
+            availableWorkspaceFiles,
+            readWorkspaceFile: async (path, signal) => {
+              if (window.odeiDesktop) return window.odeiDesktop.workspace.readFile(path);
+              if (!workspaceContext) throw new Error("Pair the desktop companion before reading workspace files.");
+              return readWorkspaceFile(
+                workspaceContext.accessToken, workspaceContext.workspaceId, path, signal,
+              );
+            },
+            signal: controller.signal,
           });
           const completed = [...next, {
             id: "local-agent-" + newMessageId(), role: "assistant" as const,
