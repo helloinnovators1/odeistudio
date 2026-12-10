@@ -126,6 +126,7 @@ async def test_artifact_retention_does_not_delete_blobs_for_active_run(monkeypat
         "execution_artifacts": metadata,
         "execution_runs": runs,
         "projects": projects,
+        "audit_events": Mock(),
     }.__getitem__
     monkeypatch.setattr(
         artifact_module, "AsyncGridFSBucket",
