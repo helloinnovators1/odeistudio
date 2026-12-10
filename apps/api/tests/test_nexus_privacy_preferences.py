@@ -260,3 +260,31 @@ def test_organization_membership_is_required_for_privacy_preferences():
             raise AssertionError("inactive or absent organization membership must be denied")
 
     asyncio.run(scenario())
+
+
+def test_corrupt_persisted_preference_values_fail_closed():
+    import asyncio
+    from datetime import datetime, timezone
+    from odei_api.services.nexus_privacy_preferences import NexusPrivacyPreferenceCorrupt
+
+    collection = FakeCollection()
+    collection.documents.append({
+        "organization_id": "org-1",
+        "identity_issuer": "https://identity.example.test/",
+        "identity_subject": "user-1",
+        "share_chats": "false",
+        "share_coding_sessions": False,
+        "share_code_snippets": False,
+        "version": 1,
+        "notice_version": "2026-12-10",
+        "updated_at": datetime.now(timezone.utc),
+    })
+    store = MongoNexusPrivacyPreferenceStore(collection)
+    principal = Principal(subject="user-1", issuer="https://identity.example.test/")
+    async def scenario():
+        try:
+            await store.get_for_identity(organization_id="org-1", principal=principal)
+        except NexusPrivacyPreferenceCorrupt:
+            return
+        raise AssertionError("corrupt preference data must fail closed, not coerce to a boolean")
+    asyncio.run(scenario())

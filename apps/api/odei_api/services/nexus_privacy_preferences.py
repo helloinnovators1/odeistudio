@@ -28,6 +28,10 @@ class NexusPrivacyPreferenceConflict(RuntimeError):
     """Raised when a preference update is based on a stale version."""
 
 
+class NexusPrivacyPreferenceCorrupt(RuntimeError):
+    """Raised when persisted preference data violates the strict storage contract."""
+
+
 class NexusPrivacyPreferenceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_version: int = Field(ge=0)
@@ -73,12 +77,26 @@ class MongoNexusPrivacyPreferenceStore:
                 "collection_active": False,
                 "collection_status": "not_implemented",
             }
+        preferences = {field: document.get(field, False) for field in PREFERENCE_FIELDS}
+        if any(type(value) is not bool for value in preferences.values()):
+            raise NexusPrivacyPreferenceCorrupt("Stored preference values are not booleans.")
+        version = document.get("version")
+        if type(version) is not int or version < 1:
+            raise NexusPrivacyPreferenceCorrupt("Stored preference version is invalid.")
+        notice_version = document.get("notice_version")
+        if not isinstance(notice_version, str) or not notice_version.strip():
+            raise NexusPrivacyPreferenceCorrupt("Stored privacy notice version is invalid.")
+        updated_at = document.get("updated_at")
+        if not isinstance(updated_at, datetime):
+            raise NexusPrivacyPreferenceCorrupt("Stored preference timestamp is invalid.")
+        if updated_at.tzinfo is None or updated_at.utcoffset() is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
         return {
             "organization_id": organization_id,
-            "preferences": {field: bool(document.get(field, False)) for field in PREFERENCE_FIELDS},
-            "version": int(document["version"]),
-            "notice_version": document.get("notice_version", NOTICE_VERSION),
-            "updated_at": document["updated_at"].isoformat(),
+            "preferences": preferences,
+            "version": version,
+            "notice_version": notice_version,
+            "updated_at": updated_at.isoformat(),
             "saved": True,
             "collection_active": False,
             "collection_status": "not_implemented",
@@ -214,7 +232,8 @@ async def get_nexus_privacy_preferences(
         result = await _store(request).get_for_identity(
             organization_id=organization_id, principal=principal,
         )
-    except PyMongoError as exc:
+    except (PyMongoError, NexusPrivacyPreferenceCorrupt) as exc:
+        logger.error("NEXUS privacy preference record could not be read safely: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail={
             "code": "PRIVACY_PREFERENCE_READ_FAILED",
             "message": "Privacy preferences are temporarily unavailable.",
