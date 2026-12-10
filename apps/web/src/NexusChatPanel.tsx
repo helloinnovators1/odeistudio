@@ -2382,9 +2382,9 @@ export default function NexusChatPanel({
               <select aria-label="NEXUS mode" value={mode} disabled={sending || taskBusy}
                 onChange={(event) => { const next = event.target.value as "ask" | "plan" | "agent" | "debug"; setMode(next); setUseAttachedTools(next === "agent"); }}>
                 <option value="ask">Ask · read only</option>
-                <option value="plan">Plan · approval required</option>
-                <option value="agent">Agent · inspect and propose</option>
-                <option value="debug">Debug · diagnostics only</option>
+                <option value="plan">{demoMode ? "Plan · local response only" : "Plan · approval required"}</option>
+                <option value="agent">{demoMode ? "Agent · attached context only (no tools)" : "Agent · inspect and propose"}</option>
+                <option value="debug">{demoMode ? "Debug · local response only" : "Debug · diagnostics only"}</option>
               </select>
             </label>
             {!demoMode && (
