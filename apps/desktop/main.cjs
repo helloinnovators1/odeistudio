@@ -346,7 +346,7 @@ function safeWorkspaceFile(relativePath) {
     throw new Error("Invalid workspace-relative file path");
   }
   const parts = relativePath.split(String.fromCharCode(92)).join("/").split("/");
-  if (parts.some((part) => !part || part === "." || part === "..")) throw new Error("Path traversal is not allowed");
+  if (parts.some((part) => !part || part === "." || part === ".." || part.includes(":"))) throw new Error("Path traversal or alternate data streams are not allowed");
   let current = root;
   for (const part of parts) {
     current = path.join(current, part);
