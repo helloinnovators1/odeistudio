@@ -43,6 +43,9 @@ const LOCAL_MODEL_TOOL_NAMES = new Set([
   "list_attached_files",
   "read_attached_file",
   "search_attached_files",
+  "list_workspace_files",
+  "read_workspace_file",
+  "search_workspace_files",
 ]);
 const LOCAL_MODEL_TOOLS = [
   {
@@ -71,6 +74,40 @@ const LOCAL_MODEL_TOOLS = [
     function: {
       name: "search_attached_files",
       description: "Search literal text only inside explicitly attached file excerpts.",
+      parameters: {
+        type: "object",
+        properties: { query: { type: "string" } },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_workspace_files",
+      description: "List bounded file metadata from the explicitly selected local workspace; no file contents are returned.",
+      parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_workspace_file",
+      description: "Read one bounded, non-sensitive file from the explicitly selected local workspace.",
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string" } },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "search_workspace_files",
+      description: "Search a bounded sample of safe files in the explicitly selected local workspace.",
       parameters: {
         type: "object",
         properties: { query: { type: "string" } },
