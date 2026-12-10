@@ -136,3 +136,5 @@
 .nexus-repository-search-result:first-of-type{border-top:0}
 .nexus-repository-search-result pre{margin:0;padding:7px;border-radius:4px;background:#0e141c;color:#aab9c9;font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere}
 .nexus-repository-search-result small{color:#8794a4;font-size:8px;line-height:1.5;overflow-wrap:anywhere}
+
+.nexus-local-model-row{display:flex;gap:7px;align-items:center;min-width:0}.nexus-local-model-row input{flex:1;min-width:0}.nexus-local-model-row button{flex:none}.nexus-demo-banner label{display:grid;gap:4px;color:#e7d7b4}.nexus-demo-banner select{width:100%;min-width:0}
