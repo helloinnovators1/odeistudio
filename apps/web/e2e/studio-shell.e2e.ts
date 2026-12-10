@@ -523,7 +523,8 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
   const partialPhrase = "Partial local answer recovered after reconnect.";
   const partialCount = async (container: typeof panel) =>
     Number(await container.locator(".nexus-message-assistant").last().evaluate(
-      (node) => (node.textContent ?? "").split(partialPhrase).length - 1,
+      (node, phrase) => (node.textContent ?? "").split(phrase).length - 1,
+      partialPhrase,
     ));
   // Assert the stream's terminal failure first so a missing partial assistant
   // message reports the actual bridge/parser error rather than masking it.
