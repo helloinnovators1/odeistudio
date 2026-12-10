@@ -653,6 +653,12 @@ export async function runLocalNexusAgent(
   if (!safeFiles.length && !safeWorkspaceFiles.length) {
     throw new TypeError("Select a workspace or attach at least one safe file before running local Agent tools.");
   }
+  if (
+    !request.readWorkspaceFile &&
+    safeWorkspaceFiles.some((item) => !safeFiles.some((attached) => attached.path === item.path))
+  ) {
+    throw new TypeError("A bounded workspace file reader is required to inspect files beyond the attached excerpts.");
+  }
   const userMessages = request.messages.map((message) => {
     if (!message || !["user", "assistant"].includes(message.role) ||
       typeof message.content !== "string" || !message.content.trim() || message.content.length > MAX_MESSAGE_CHARS) {
