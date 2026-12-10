@@ -147,3 +147,21 @@ def test_anthropic_rejects_custom_base_url_and_persisted_requests(monkeypatch):
         client.responses.create(
             model=model, input="Do not persist this", max_output_tokens=64, store=True,
         )
+
+@pytest.mark.parametrize("token_limit", [True, False, 0, -1, 32_001, 1.5, "128"])
+def test_anthropic_rejects_non_integer_or_out_of_range_output_limits(monkeypatch, token_limit):
+    fake = FakeAnthropic(api_key="server-secret")
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(anthropic_catalog()))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "server-secret")
+    monkeypatch.setattr(model_client, "_create_anthropic_client", lambda api_key: fake)
+    client, model = model_client.get_openai_client("claude")
+
+    with pytest.raises(model_client.ModelConfigurationError, match="output token limit"):
+        client.responses.create(
+            model=model,
+            input="A bounded request.",
+            max_output_tokens=token_limit,
+            store=False,
+        )
+
+    assert fake.messages.create_kwargs is None
