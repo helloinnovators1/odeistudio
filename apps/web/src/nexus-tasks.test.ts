@@ -83,4 +83,15 @@ describe("NEXUS task transport", () => {
       "task-one", 1, forbidden,
     )).rejects.toThrow("Only the project owner can approve this plan.");
   });
+
+  it("passes an abort signal to task history restoration requests", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify(task()), { status: 200 }));
+    const controller = new AbortController();
+    await getNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", fetcher, controller.signal,
+    );
+    expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+  });
 });
