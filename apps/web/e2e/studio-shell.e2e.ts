@@ -616,6 +616,10 @@ test("local NEXUS Agent can inspect safe files in the selected workspace without
 
   await expect(panel.getByText("The selected workspace boot module exports boot=true.")).toBeVisible();
   await expect(panel).toContainText("Local Agent completed 2 read-only tool call");
+  const activity = panel.getByRole("region", { name: "Local Agent tool activity" });
+  await expect(activity).toContainText("list workspace files");
+  await expect(activity).toContainText("read workspace file");
+  await expect(activity).toContainText("Completed · read-only local tool");
   const state = await page.evaluate(() => ({
     reads: (window as any).odeiDesktop.__reads,
     chats: (window as any).odeiDesktop.__chats,
