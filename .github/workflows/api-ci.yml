@@ -2,6 +2,7 @@ name: API CI
 
 on:
   push:
+    branches: [main]
     paths:
       - "apps/api/**"
       - "apps/web/**"
@@ -9,12 +10,6 @@ on:
       - "scripts/**"
       - ".github/workflows/api-ci.yml"
   pull_request:
-    paths:
-      - "apps/api/**"
-      - "apps/web/**"
-      - "apps/desktop/**"
-      - "scripts/**"
-      - ".github/workflows/api-ci.yml"
   workflow_dispatch:
 
 permissions:
@@ -157,3 +152,15 @@ jobs:
           node-version: "22"
       - name: Run desktop IPC security regression tests
         run: npm run test:security
+
+  required-check:
+    name: "${{ github.event_name == 'pull_request' && 'API CI' || 'API CI Push' }}"
+    if: ${{ always() }}
+    needs: [test, mongodb-integration, web, production-smoke-script, desktop-security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every API CI job succeeded
+        if: ${{ needs.test.result != 'success' || needs.mongodb-integration.result != 'success' || needs.web.result != 'success' || needs.production-smoke-script.result != 'success' || needs.desktop-security.result != 'success' }}
+        run: exit 1
+      - name: Confirm API CI acceptance
+        run: echo "All API CI jobs succeeded."
