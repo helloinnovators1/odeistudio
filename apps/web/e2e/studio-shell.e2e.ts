@@ -463,3 +463,56 @@ test("local NEXUS conversation survives a full IDE reload in device-local Indexe
   await expect(restoredPanel.getByText("Persisted answer from local Ollama.")).toBeVisible();
   await expect(restoredPanel).toContainText("Restored your most recent local NEXUS conversation.");
 });
+
+test("local NEXUS checkpoints a partial streamed answer so a disconnect can be recovered after reload", async ({ page }) => {
+  await page.addInitScript(() => {
+    const partial = "Partial local answer recovered after reconnect. ".repeat(16);
+    (window as any).odeiDesktop = {
+      settings: {
+        get: async () => ({ odidSignInEnabled: false }),
+        setODIDSignIn: async (enabled: boolean) => ({ odidSignInEnabled: enabled }),
+      },
+      window: {
+        minimize: async () => true, toggleMaximize: async () => true,
+        close: async () => true, state: async () => ({ minimized: false, maximized: false, focused: true }),
+      },
+      workspace: { current: async () => null, files: async () => [], readFile: async () => "" },
+      localModel: {
+        listModels: async () => [{ name: "qwen2.5-coder:7b" }],
+        chat: async () => ({ status: 500, contentType: "application/json", body: "{}" }),
+        chatStream: async (
+          _baseUrl: string,
+          _payload: Record<string, unknown>,
+          _requestId: string,
+          onChunk: (chunk: Uint8Array) => void,
+          onDone: (error?: string) => void,
+        ) => {
+          onChunk(new TextEncoder().encode(JSON.stringify({
+            message: { content: partial }, done: false,
+          }) + "\\n"));
+          onDone("simulated local model disconnect");
+          return { status: 200, contentType: "application/x-ndjson" };
+        },
+        cancel: async () => true,
+      },
+      openExternal: async () => true,
+    };
+  });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Explain how the local stream handles disconnects.");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  const partial = "Partial local answer recovered after reconnect. ".repeat(16);
+  await expect(panel.getByText(partial, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText("simulated local model disconnect");
+
+  await page.reload();
+  const restored = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(restored.getByText(partial, { exact: true })).toBeVisible();
+  await expect(restored).toContainText("Restored your most recent local NEXUS conversation.");
+});
