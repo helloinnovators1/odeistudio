@@ -60,7 +60,7 @@ function validateLocalWorkspacePath(path: string): string {
     path.includes("\\") || path.includes("\0") || /^[a-z]:/i.test(path) ||
     parts.some((part) => !part || part === "." || part === ".." || part.includes(":")) ||
     lowered.some((part) => blocked.has(part) || part.startsWith(".env") ||
-      sensitiveName.test(part) || sensitiveSuffixes.some((suffix) => part.endsWith(suffix))) {
+      sensitiveName.test(part) || sensitiveSuffixes.some((suffix) => part.endsWith(suffix)))) {
     throw new TypeError("Selected repository paths must be safe, workspace-relative source paths.");
   }
   return path;
