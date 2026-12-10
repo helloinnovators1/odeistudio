@@ -45,7 +45,7 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
-import { loadLocalNexusConversation, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
+import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
@@ -116,15 +116,21 @@ export default function NexusChatPanel({
   const [localModelBusy, setLocalModelBusy] = useState(false);
   const [localModelError, setLocalModelError] = useState("");
   const [localHistoryReady, setLocalHistoryReady] = useState(false);
+  const [localConversations, setLocalConversations] = useState<NexusLocalConversationSummary[]>([]);
+  const [localConversationId, setLocalConversationId] = useState("local-demo");
 
   useEffect(() => {
     if (!demoMode) return;
     let active = true;
-    void loadLocalNexusConversation()
-      .then((history) => {
+    void listLocalNexusConversations()
+      .then(async (items) => {
+        const selectedId = items[0]?.id ?? "local-demo";
+        const history = await loadLocalNexusConversation(selectedId);
         if (!active) return;
+        setLocalConversations(items);
+        setLocalConversationId(selectedId);
         setMessages(history.map((item) => ({ ...item })));
-        setNotice(history.length ? "Restored your local NEXUS conversation from this device." : "Connect a local model to begin.");
+        setNotice(history.length ? "Restored your most recent local NEXUS conversation." : "Connect a local model to begin.");
       })
       .catch((cause: unknown) => { if (active) setLocalModelError(errorMessage(cause)); })
       .finally(() => { if (active) setLocalHistoryReady(true); });
@@ -1382,6 +1388,29 @@ export default function NexusChatPanel({
     }
   }
 
+  async function selectLocalConversation(id: string) {
+    if (sending || id === localConversationId) return;
+    setLocalHistoryReady(false);
+    try {
+      const history = await loadLocalNexusConversation(id);
+      setLocalConversationId(id);
+      setMessages(history.map((item) => ({ ...item })));
+      setChatError("");
+      setNotice("Loaded saved local conversation.");
+    } catch (cause) {
+      setLocalModelError(errorMessage(cause));
+    } finally { setLocalHistoryReady(true); }
+  }
+
+  function startLocalConversation() {
+    if (sending) return;
+    setLocalConversationId("local-" + newMessageId());
+    setMessages([]);
+    setDraft("");
+    setChatError("");
+    setNotice("New local conversation ready.");
+  }
+
   async function connectLocalModel() {
     setLocalModelBusy(true);
     setLocalModelError("");
@@ -1427,7 +1456,8 @@ export default function NexusChatPanel({
         setMessages(next);
         setDraft("");
         setConsent(false);
-        await saveLocalNexusConversation(next.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)));
+        await saveLocalNexusConversation(next.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)), localConversationId);
+        setLocalConversations(await listLocalNexusConversations());
         if (mode === "agent") {
           const agent = await runLocalNexusAgent({
             baseUrl: localModelBaseUrl, model: localModelId,
@@ -1439,7 +1469,8 @@ export default function NexusChatPanel({
             content: agent.answer, mode,
           }].slice(-20);
           setMessages(completed);
-          await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)));
+          await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)), localConversationId);
+          setLocalConversations(await listLocalNexusConversations());
           setNotice("Local Agent completed " + agent.tool_calls + " read-only tool call(s): " + (agent.tool_names.join(", ") || "no tools requested") + ". No files were changed.");
           return;
         }
@@ -1654,7 +1685,7 @@ export default function NexusChatPanel({
         <div><span className="pane-kicker">Tab · ODEI NEXUS</span><strong>{selectedProject?.name ?? "AI Chat"}</strong></div>
         <div className="nexus-header-actions">
           {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
-          {demoMode && <button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button>}
+          {demoMode && <><button className="nexus-link-button" type="button" disabled={sending} onClick={startLocalConversation}>＋ New chat</button><button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button></>}
           {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button><button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
           <button className="icon-button" aria-label="Close NEXUS chat" onClick={onClose}>×</button>
         </div>
@@ -1882,7 +1913,7 @@ export default function NexusChatPanel({
       )}
 
       <div className="nexus-transcript" role="log" aria-label="Conversation" aria-live="polite">
-      {demoMode && <section className="nexus-demo-banner" aria-label="Local AI demo connection"><strong>LOCAL AI DEMO</strong><span>Connect to Ollama running on this computer. Model requests stay on loopback; selected repository excerpts are sent only to that local model.</span><div className="nexus-local-model-row"><input aria-label="Local Ollama URL" value={localModelBaseUrl} disabled={localModelBusy || sending} onChange={(event) => setLocalModelBaseUrl(event.target.value)} /><button type="button" onClick={() => void connectLocalModel()} disabled={localModelBusy || sending}>{localModelBusy ? "Connecting…" : "Connect / refresh"}</button></div>{localModels.length > 0 && <label>LOCAL MODEL<select aria-label="Local model" value={localModelId} disabled={sending} onChange={(event) => setLocalModelId(event.target.value)}>{localModels.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}<small>{localHistoryReady ? "Conversation history is stored in this browser on this device." : "Loading local conversation history…"}</small>{localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}</section>}
+      {demoMode && <section className="nexus-demo-banner" aria-label="Local AI demo connection"><strong>LOCAL AI DEMO</strong><span>Connect to Ollama running on this computer. Model requests stay on loopback; selected repository excerpts are sent only to that local model.</span><div className="nexus-local-model-row"><input aria-label="Local Ollama URL" value={localModelBaseUrl} disabled={localModelBusy || sending} onChange={(event) => setLocalModelBaseUrl(event.target.value)} /><button type="button" onClick={() => void connectLocalModel()} disabled={localModelBusy || sending}>{localModelBusy ? "Connecting…" : "Connect / refresh"}</button></div>{localModels.length > 0 && <label>LOCAL MODEL<select aria-label="Local model" value={localModelId} disabled={sending} onChange={(event) => setLocalModelId(event.target.value)}>{localModels.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}{localConversations.length > 0 && <label>SAVED CONVERSATIONS<select aria-label="Saved local conversations" value={localConversationId} disabled={sending || !localHistoryReady} onChange={(event) => void selectLocalConversation(event.target.value)}>{localConversations.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.message_count} messages</option>)}</select></label>}<small>{localHistoryReady ? "Saved conversations stay on this browser/device." : "Loading local conversation history…"}</small>{localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}</section>}
       {access && macOpen && (
         <section className="mac-environment-panel" aria-label="MAC environment governance">
           <div className="nexus-task-heading">
