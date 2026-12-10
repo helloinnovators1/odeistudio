@@ -19,14 +19,14 @@ ODEI Studio will expose three independent contribution controls. The requested p
 | Setting | Default | What it covers |
 |---|---:|---|
 | Share chats for model improvement | OFF | Conversation prompts, responses and feedback |
-| Share coding sessions | ON | Selected coding interactions and development feedback |
-| Share code snippets | ON | Code examples the user explicitly selects for contribution; never an entire repository by default |
+| Share coding sessions | OFF | Selected coding interactions and development feedback |
+| Share code snippets | OFF | Code examples the user explicitly selects for contribution; never an entire repository by default |
 
 These are separate controls. Turning one off must not silently change the other two. The settings screen must state the active defaults plainly and make each control easy to change.
 
 ### Important distinction for code snippets
 
-The ON default enables the contribution feature, not automatic repository-wide collection. A code snippet is eligible only after a user explicitly selects that snippet and confirms the contribution action. Do not infer permission to share a full file, folder, workspace, repository, terminal history, or unselected code from this setting.
+The OFF default disables contribution. If a user later opts in, code snippets still require explicit selection and confirmation; no repository-wide collection is enabled. A code snippet is eligible only after a user explicitly selects that snippet and confirms the contribution action. Do not infer permission to share a full file, folder, workspace, repository, terminal history, or unselected code from this setting.
 
 ## User experience
 
@@ -68,7 +68,7 @@ Be explicit that withdrawal cannot necessarily reverse model training already co
 
 ## Acceptance gates before production enablement
 
-- Three independent settings render with the specified ON defaults and persist across sessions/devices.
+- Three independent settings render OFF by default and persist across sessions/devices.
 - First-use disclosure clearly communicates the OFF defaults and the separate code-snippet selection requirement.
 - Per-chat and per-project exclusions override the account-level defaults.
 - Organization-level restrictions override personal preferences.
