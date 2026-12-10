@@ -82,6 +82,7 @@ test("skips patching when node-gyp 13.2+ is paired with tar v8", () => {
   const tarRoot = path.join(directory, "node_modules", "tar");
   fs.mkdirSync(lib, { recursive: true });
   fs.mkdirSync(tarRoot, { recursive: true });
+  fs.writeFileSync(path.join(tarRoot, "index.js"), "module.exports = {};\\n", "utf8");
   const installFile = path.join(lib, "install.js");
   const original = "const upstreamInstall = true;\\n";
   fs.writeFileSync(installFile, original, "utf8");
