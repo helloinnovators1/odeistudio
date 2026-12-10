@@ -156,3 +156,30 @@ def test_event_hub_bounds_slow_subscribers_and_requests_full_resync():
     finally:
         hub.unsubscribe("workspace-id", queue)
         loop.close()
+
+def test_watcher_revalidates_root_if_it_changes_after_selection(tmp_path):
+    if not hasattr(os, "symlink"):
+        pytest.skip("Symlinks are unavailable")
+    root = tmp_path / "workspace"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    alias = tmp_path / "workspace-link"
+    try:
+        alias.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("Symlink creation is not permitted")
+
+    daemon = WorkspaceObserverDaemon(str(root))
+    daemon.target_path = str(alias)
+    loop = asyncio.new_event_loop()
+    try:
+        with pytest.raises(ValueError, match="changed after selection"):
+            daemon.start_watching(
+                workspace_id="workspace-id",
+                loop=loop,
+                hub=WorkspaceEventHub(),
+            )
+        assert daemon._started is False
+    finally:
+        loop.close()
