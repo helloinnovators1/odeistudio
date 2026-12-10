@@ -487,12 +487,14 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
           onChunk: (chunk: Uint8Array) => void,
           onDone: (error?: string) => void,
         ) => {
-          // Electron delivers stream chunks over IPC after invoke yields.
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          onChunk(new TextEncoder().encode(JSON.stringify({
-            message: { content: partial }, done: false,
-          }) + "\n"));
-          onDone("simulated local model disconnect");
+          // Electron's invoke resolves with response metadata first; stream
+          // chunks arrive later through the independent IPC event channel.
+          setTimeout(() => {
+            onChunk(new TextEncoder().encode(JSON.stringify({
+              message: { content: partial }, done: false,
+            }) + "\n"));
+            onDone("simulated local model disconnect");
+          }, 0);
           return { status: 200, contentType: "application/x-ndjson" };
         },
         cancel: async () => true,
