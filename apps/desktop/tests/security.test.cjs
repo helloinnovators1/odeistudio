@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
-const { isTrustedAppFrame, literalGitPath } = require("../security.cjs");
+const { isTrustedAppFrame, literalGitPath, validateLocalOllamaBaseUrl, validateLocalOllamaChatPayload } = require("../security.cjs");
 
 const APP = "https://zurios.vercel.app/odeistudio?window=ide";
 
@@ -82,4 +82,71 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test("desktop local AI accepts only loopback Ollama origins", () => {
+  assert.equal(validateLocalOllamaBaseUrl("http://127.0.0.1:11434"), "http://127.0.0.1:11434");
+  assert.equal(validateLocalOllamaBaseUrl("http://localhost:11434/"), "http://localhost:11434");
+  assert.equal(validateLocalOllamaBaseUrl("http://[::1]:11434"), "http://[::1]:11434");
+  for (const value of [
+    "https://127.0.0.1:11434",
+    "http://192.168.1.10:11434",
+    "http://127.0.0.1.evil.example:11434",
+    "http://user:pass@127.0.0.1:11434",
+    "http://127.0.0.1:11434/api",
+    "http://127.0.0.1:11434/?redirect=1",
+  ]) {
+    assert.throws(() => validateLocalOllamaBaseUrl(value), /loopback/);
+  }
+});
+
+test("desktop local AI reconstructs only the bounded read-only Ollama tool registry", () => {
+  const payload = {
+    model: "qwen2.5-coder:7b",
+    stream: false,
+    messages: [
+      { role: "system", content: "Local agent." },
+      { role: "user", content: "Find a function." },
+      {
+        role: "assistant",
+        content: "",
+        tool_calls: [{
+          id: "call-1",
+          function: { name: "search_attached_files", arguments: { query: "greet" } },
+        }],
+      },
+      { role: "tool", tool_name: "search_attached_files", content: "{\"matches\":[]}" },
+    ],
+    tools: [
+      { type: "function", function: { name: "list_attached_files" } },
+      { type: "function", function: { name: "read_attached_file" } },
+      { type: "function", function: { name: "search_attached_files" } },
+    ],
+    options: { num_predict: 999999, temperature: 2 },
+  };
+  const safe = validateLocalOllamaChatPayload(payload);
+  assert.equal(safe.options.num_predict, 2048);
+  assert.deepEqual(safe.tools.map((tool) => tool.function.name).sort(), [
+    "list_attached_files", "read_attached_file", "search_attached_files",
+  ]);
+  assert.equal(safe.messages[3].tool_name, "search_attached_files");
+  assert.throws(() => validateLocalOllamaChatPayload({
+    ...payload,
+    tools: [{ type: "function", function: { name: "run_shell_command" } }],
+  }), /fixed read-only tool registry/);
+  assert.throws(() => validateLocalOllamaChatPayload({
+    ...payload,
+    messages: [{ role: "assistant", content: "", tool_calls: [{
+      function: { name: "run_shell_command", arguments: { command: "whoami" } },
+    }] }],
+  }), /unregistered tool/);
+  assert.throws(() => validateLocalOllamaChatPayload({
+    ...payload,
+    messages: [{ role: "tool", tool_name: "run_shell_command", content: "done" }],
+  }), /unregistered/);
+  assert.throws(() => validateLocalOllamaChatPayload({
+    ...payload,
+    shell: "whoami",
+  }), /unsupported fields/);
 });
