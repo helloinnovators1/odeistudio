@@ -191,27 +191,35 @@ class DurableWorkspaceLease:
                 connection.close()
 
     def lifecycle_state(self, root_key: str) -> str | None:
-        """Return the durable state for exactly one workspace root."""
+        """Read one root's durable state without taking a schema/write lock."""
+        if not isinstance(root_key, str) or not re.fullmatch(r"[a-f0-9]{64}", root_key):
+            raise ValueError("Workspace lease root identity is invalid")
+        path = self.directory / f"{root_key}.sqlite3"
+        if not path.exists():
+            return None
+        if path.is_symlink():
+            raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
         connection = None
         try:
-            connection = self._connect(root_key)
+            connection = sqlite3.connect(
+                f"file:{path.as_posix()}?mode=ro", uri=True,
+                timeout=self.timeout_seconds, isolation_level=None,
+            )
+            connection.row_factory = sqlite3.Row
+            connection.execute(f"PRAGMA busy_timeout = {int(self.timeout_seconds * 1000)}")
             row = connection.execute(
                 "SELECT state FROM workspace_lifecycle WHERE id = 1"
             ).fetchone()
             return row["state"] if row else None
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc).casefold():
+                return None
+            raise WorkspaceJournalError("Could not read workspace lifecycle state") from exc
         except sqlite3.Error as exc:
             raise WorkspaceJournalError("Could not read workspace lifecycle state") from exc
         finally:
             if connection is not None:
                 connection.close()
-
-def default_lease_directory() -> Path:
-    """Return the private per-user directory for cross-process workspace locks."""
-    return default_journal_path().parent / "workspace-leases"
-
-
-class DurableWorkspaceJournal:
-    """SQLite-backed write-ahead journal with FULL synchronous durability."""
 
     def __init__(self, path: str | os.PathLike[str]):
         self.path = Path(path).expanduser()
