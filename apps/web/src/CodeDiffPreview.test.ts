@@ -43,7 +43,7 @@ describe("parseUnifiedDiff", () => {
 
   it("caps rendered rows and source characters while reporting truncation", () => {
     const { rows, truncated } = parseUnifiedDiff(
-      Array.from({ length: 10_050 }, (_, index) => `+line_${index}`).join("\\n"),
+      Array.from({ length: 10_050 }, (_, index) => `+line_${index}`).join("\n"),
     );
     expect(rows).toHaveLength(10_000);
     expect(truncated).toBe(true);
@@ -52,5 +52,4 @@ describe("parseUnifiedDiff", () => {
     expect(oversized.rows.length).toBeLessThanOrEqual(10_000);
     expect(oversized.truncated).toBe(true);
   });
-
 });
