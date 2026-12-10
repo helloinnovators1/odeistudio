@@ -230,3 +230,64 @@ async def test_unpublished_index_cleanup_does_not_write_after_project_is_closed(
         "repository_index_chunks",
     ):
         assert database.collections[name].queries == []
+
+
+@pytest.mark.asyncio
+async def test_delete_project_index_for_deletion_requires_tombstone_and_execution_drain():
+    database = Database()
+    database.collections["projects"].rows[0]["status"] = "deleting"
+    database.collections["execution_runs"].rows.append({
+        "organization_id": "org-a", "project_id": "project-a", "status": "running",
+    })
+    audit = FakeAuditStore()
+    store = MongoRepositoryIndexStore(database)
+
+    blocked = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit,
+    )
+    assert blocked["active_runs_remaining"] == 1
+    assert blocked["files_remaining"] == 2
+    assert database.collections["repository_index_state"].rows
+
+    database.collections["execution_runs"].rows.clear()
+    database.collections["nexus_parallel_jobs"].rows.append({
+        "organization_id": "org-a", "project_id": "project-a", "status": "leased",
+    })
+    blocked_jobs = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit,
+    )
+    assert blocked_jobs["active_jobs_remaining"] == 1
+    assert blocked_jobs["files_remaining"] == 2
+    database.collections["nexus_parallel_jobs"].rows.clear()
+    database.collections["nexus_repository_merge_approvals"].rows.append({
+        "organization_id": "org-a", "project_id": "project-a", "status": "consuming",
+    })
+    blocked_merge = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit,
+    )
+    assert blocked_merge["active_merges_remaining"] == 1
+    assert blocked_merge["files_remaining"] == 2
+    database.collections["nexus_repository_merge_approvals"].rows.clear()
+
+    first_batch = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit, limit=1,
+    )
+    assert first_batch["files"] == 1
+    assert first_batch["files_remaining"] == 1
+    second_batch = await store.delete_project_index_for_deletion(
+        organization_id="org-a", project_id="project-a", audit_store=audit, limit=1,
+    )
+    assert second_batch["files"] == 1
+    assert second_batch["files_remaining"] == 0
+    assert second_batch["active_runs_remaining"] == 0
+    assert len(audit.events) == 2
+    assert all(event["action"] == "project.deletion.repository_index_purge_batch" for event in audit.events)
+    for name in (
+        "repository_index_state", "repository_index_files",
+        "repository_index_symbols", "repository_index_references",
+        "repository_index_imports", "repository_index_chunks",
+    ):
+        collection = database.collections[name]
+        assert len(collection.rows) == 2
+        assert all(row["organization_id"] == "org-b" or row["project_id"] == "project-b"
+                   for row in collection.rows)
