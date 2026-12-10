@@ -266,10 +266,18 @@ class MongoParallelJobStore:
                 "organization_id": candidate["organization_id"],
                 "project_id": candidate["project_id"],
             })
-            if project_state is None or project_state.get("status") != "active":
-                # Tombstoning turns every queued/blocked job into terminal
-                # cancellation. Do not lease work and then fail its lifecycle
-                # fence; that would leave dependent jobs permanently queued.
+            cancellation_handoff = (
+                project_state is not None
+                and project_state.get("status") == "deleting"
+                and bool(candidate.get("cancel_requested"))
+            )
+            if project_state is None or (
+                project_state.get("status") != "active" and not cancellation_handoff
+            ):
+                # Tombstoning cancels ordinary queued work. The sole exception
+                # is a previously signalled cancellation handoff: a replacement
+                # worker may lease it only to cancel the linked execution before
+                # acknowledging the job. Its worker path must not run user code.
                 async with self._client.start_session() as session, await session.start_transaction():
                     pending = await self._jobs.find({
                         "organization_id": candidate["organization_id"],
@@ -512,9 +520,15 @@ class MongoParallelJobStore:
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
                 "lease_expires_at": {"$gt": now}, "status": "leased",
-                "version": expected_version,
             }, session=session)
             if current is None:
+                raise ParallelJobConflict("job lease expired or job state changed")
+            current_version = current.get("version")
+            cancellation_advanced = (
+                current_version == expected_version + 1
+                and bool(current.get("cancel_requested"))
+            )
+            if current_version != expected_version and not cancellation_advanced:
                 raise ParallelJobConflict("job lease expired or job state changed")
             project = await self._projects.find_one(
                 {"organization_id": organization_id, "project_id": current["project_id"]},
@@ -526,9 +540,15 @@ class MongoParallelJobStore:
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session, allow_deleting=True,
             )
+            final_outcome = (
+                "cancelled"
+                if current.get("cancel_requested") or project.get("status") == "deleting"
+                else outcome
+            )
             row = await self._jobs.find_one_and_update(
-                {"_id": current["_id"], "version": expected_version, "status": "leased"},
-                {"$set": {"status": outcome, "worker_id": None, "lease_token": None,
+                {"_id": current["_id"], "version": current_version,
+                 "worker_id": worker_id, "lease_token": lease_token, "status": "leased"},
+                {"$set": {"status": final_outcome, "worker_id": None, "lease_token": None,
                           "lease_expires_at": None, "updated_at": now},
                  "$inc": {"version": 1}},
                 return_document=ReturnDocument.AFTER, session=session,
@@ -537,9 +557,9 @@ class MongoParallelJobStore:
                 raise ParallelJobConflict("job lease expired or job state changed")
             await self._events.insert_one({
                 "organization_id": organization_id, "job_id": job_id, "version": row["version"],
-                "event": f"job.{outcome}", "occurred_at": now,
+                "event": f"job.{final_outcome}", "occurred_at": now,
             }, session=session)
-            if outcome == "completed":
+            if final_outcome == "completed":
                 if project.get("status") == "active":
                     await self._jobs.update_many(
                         {"organization_id": organization_id, "project_id": row["project_id"],
