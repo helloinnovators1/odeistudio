@@ -53,7 +53,7 @@ describe("loadNexusWorkspaceExcerpts", () => {
       ".config/gcloud/application_default_credentials.json", ".git/config",
       "secrets.json", "secret.json", "config/service.pem", "private/client.key",
       "config/api_key.json", "config/client_secret.json", "keys/id_ecdsa",
-      "certs/server.p12", ".netrc", ".git-credentials", "config/token.txt",
+      "certs/server.p12", ".netrc", ".git-credentials", "config/token.txt", "src/app.ts:secret",
     ]) {
       await expect(loadNexusWorkspaceExcerpts([path], readFile))
         .rejects.toThrow("workspace-relative");
