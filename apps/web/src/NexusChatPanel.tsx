@@ -2732,6 +2732,9 @@ export default function NexusChatPanel({
                 Allow NEXUS inspection and review-only change proposals for the selected excerpts
               </label>
             )}
+            {!demoMode && <p className="nexus-privacy-notice" role="note">
+              Privacy notice: Your prompt and explicitly selected excerpts are sent to the configured cloud model provider, and authenticated conversations are saved in your ODEI project conversation history. This build does not provide an ODEI model-improvement contribution pipeline. Provider retention, review, and training practices are separate and depend on the provider and account configuration; verify those terms before sending confidential information.
+            </p>}
             <label className="nexus-consent">
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
               {demoMode ? `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} selected file excerpt(s)` : ""} to the local Ollama model on this device only.` : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
