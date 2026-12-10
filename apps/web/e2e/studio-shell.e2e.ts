@@ -516,3 +516,77 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
   await expect(restored.getByText(partial, { exact: true })).toBeVisible();
   await expect(restored).toContainText("Restored your most recent local NEXUS conversation.");
 });
+
+test("local NEXUS Agent can inspect safe files in the selected workspace without manual file attachments", async ({ page }) => {
+  await page.addInitScript(() => {
+    const reads: string[] = [];
+    const chats: Array<Record<string, any>> = [];
+    (window as any).odeiDesktop = {
+      settings: {
+        get: async () => ({ odidSignInEnabled: false }),
+        setODIDSignIn: async (enabled: boolean) => ({ odidSignInEnabled: enabled }),
+      },
+      window: {
+        minimize: async () => true, toggleMaximize: async () => true,
+        close: async () => true, state: async () => ({ minimized: false, maximized: false, focused: true }),
+      },
+      workspace: {
+        current: async () => ({ name: "whole-workspace" }),
+        files: async () => [
+          { path: "README.md", size: 80 },
+          { path: "src/main.ts", size: 120 },
+          { path: ".env.production", size: 30 },
+        ],
+        readFile: async (path: string) => {
+          reads.push(path);
+          return "export const boot = true;\\nOPENAI_API_KEY=private-workspace-secret";
+        },
+      },
+      localModel: {
+        listModels: async () => [{ name: "qwen2.5-coder:7b" }],
+        chat: async (_baseUrl: string, payload: any) => {
+          chats.push(payload);
+          const usedTool = payload.messages.some((message: any) => message.role === "tool");
+          const result = usedTool
+            ? { message: { content: "The selected workspace boot module exports boot=true." }, done: true }
+            : {
+                message: {
+                  content: "",
+                  tool_calls: [{
+                    id: "workspace-read-1",
+                    function: { name: "read_workspace_file", arguments: { path: "src/main.ts" } },
+                  }],
+                },
+                done: true,
+              };
+          return { status: 200, contentType: "application/json", body: JSON.stringify(result) };
+        },
+        cancel: async () => true,
+      },
+      openExternal: async () => true,
+      __reads: reads,
+      __chats: chats,
+    };
+  });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel).toContainText("Local workspace: whole-workspace");
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+  await panel.getByLabel("NEXUS mode").selectOption("agent");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Inspect the main module in this workspace.");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+
+  await expect(panel.getByText("The selected workspace boot module exports boot=true.")).toBeVisible();
+  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
+  const state = await page.evaluate(() => ({
+    reads: (window as any).odeiDesktop.__reads,
+    chats: (window as any).odeiDesktop.__chats,
+  }));
+  expect(state.reads).toEqual(["src/main.ts"]);
+  expect(state.chats).toHaveLength(2);
+  expect(state.chats[0].tools.map((item: any) => item.function.name)).toContain("read_workspace_file");
+  expect(JSON.stringify(state.chats)).not.toContain("private-workspace-secret");
+});
