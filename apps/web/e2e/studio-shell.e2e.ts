@@ -378,7 +378,7 @@ test("desktop with ODID disabled opens local NEXUS and inspects an explicitly se
   const picker = panel.locator("summary", { hasText: "Select workspace files to attach" });
   await expect(picker).toBeVisible();
   await picker.click();
-  await panel.getByRole("checkbox", { name: /src\\/app\\.ts/ }).check();
+  await panel.getByRole("checkbox", { name: "src/app.ts" }).check();
   await panel.getByLabel("NEXUS mode").selectOption("agent");
   await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
   await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Read the greeting export in the selected file.");
