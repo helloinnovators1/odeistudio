@@ -283,3 +283,15 @@ When new GitHub URLs, repositories, PRs or technical references are supplied:
 - Separate user-provided sources from assistant-discovered sources and ODEI implementation PRs.
 - Record the extracted capability, security boundary, architectural implication and testable acceptance criterion.
 - Update this file on a dedicated documentation branch and keep the change reviewable; do not merge or deploy without explicit authorization.
+
+
+## Branch reconciliation update — 2026-12-09
+
+The legacy stacked PR inventory has been reconciled into two current-main acceptance branches:
+
+- **PR #200** — consolidated lifecycle, deletion drain, companion barrier, snapshot checksum/GridFS upload-intent recovery, dependency/security updates and desktop node-gyp 13.2.0 compatibility. It carries the unique behavior from #147, #149, #177, #185, #197, #198 and #203, together with the #169 → #173 → #174 chain. It remains draft pending exact-head API matrix, replica-set integration, container, security and Linux/Windows/macOS desktop checks.
+- **PR #201** — consolidated protected-main ruleset and required-check reconciliation from #171/#172. It inherits the dependency/desktop compatibility set. It remains draft pending exact-head CI. Applying the live ruleset still requires a repository Administration token and an explicit authorized workflow dispatch.
+
+Closed as superseded by these current-main replacements: #144, #147, #149, #150, #152, #169, #173, #174, #176, #177, #178–#183, #184, #185, #197, #198 and #199. These PRs were not merged; their relevant changes were ported into #200/#201. #203 remains an open draft source PR until #200's combined desktop packaging checks pass.
+
+No main-branch merge, live ruleset mutation, production environment change, release publication or deployment was performed. A passing check on a source PR is not a substitute for the combined exact-head checks on #200/#201.
