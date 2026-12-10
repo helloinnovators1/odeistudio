@@ -66,13 +66,7 @@ def workspace_root_key(selected_path: str | os.PathLike[str], identity: str) -> 
 
 
 class DurableWorkspaceLease:
-    """Cross-process, crash-released exclusive lease for one selected workspace.
-
-    Each root has a separate SQLite lock database. BEGIN IMMEDIATE is held for
-    the complete filesystem transaction; the OS releases the lock if the
-    companion process exits or crashes. The database file remains as a stable
-    lock identity, while no stale owner/expiry record can strand the workspace.
-    """
+    """Cross-process, crash-released exclusive lease and deletion barrier per workspace."""
 
     def __init__(self, directory: str | os.PathLike[str], *, timeout_seconds: float = 30):
         if not 0.1 <= timeout_seconds <= 300:
@@ -86,35 +80,57 @@ class DurableWorkspaceLease:
                 raise WorkspaceJournalError("Workspace lease directory is not safe")
             os.chmod(self.directory, 0o700)
 
-    @contextmanager
-    def acquire(self, root_key: str):
+    def _connect(self, root_key: str) -> sqlite3.Connection:
         if not isinstance(root_key, str) or not re.fullmatch(r"[a-f0-9]{64}", root_key):
             raise ValueError("Workspace lease root identity is invalid")
         path = self.directory / f"{root_key}.sqlite3"
         if path.is_symlink():
             raise WorkspaceJournalError("Workspace lease database must not be a symbolic link")
+        connection = sqlite3.connect(path, timeout=self.timeout_seconds, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.execute(f"PRAGMA busy_timeout = {int(self.timeout_seconds * 1000)}")
+        connection.execute("PRAGMA synchronous = FULL")
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS workspace_lease "
+            "(id INTEGER PRIMARY KEY CHECK (id = 1), generation INTEGER NOT NULL)"
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO workspace_lease (id, generation) VALUES (1, 0)"
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS workspace_lifecycle "
+            "(id INTEGER PRIMARY KEY CHECK (id = 1), "
+            "state TEXT NOT NULL CHECK (state IN ('active', 'deleting')), "
+            "updated_at REAL NOT NULL)"
+        )
+        if os.name != "nt":
+            os.chmod(path, 0o600)
+        return connection
+
+    @contextmanager
+    def acquire(self, root_key: str):
+        """Hold this root's lease; reject new work after deletion is committed."""
         connection = None
         try:
-            connection = sqlite3.connect(
-                path, timeout=self.timeout_seconds, isolation_level=None
-            )
-            connection.execute(
-                f"PRAGMA busy_timeout = {int(self.timeout_seconds * 1000)}"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS workspace_lease "
-                "(id INTEGER PRIMARY KEY CHECK (id = 1), generation INTEGER NOT NULL)"
-            )
-            connection.execute(
-                "INSERT OR IGNORE INTO workspace_lease (id, generation) VALUES (1, 0)"
-            )
+            connection = self._connect(root_key)
             connection.commit()
             connection.execute("BEGIN IMMEDIATE")
+            lifecycle = connection.execute(
+                "SELECT state FROM workspace_lifecycle WHERE id = 1"
+            ).fetchone()
+            if lifecycle is not None and lifecycle["state"] != "active":
+                connection.rollback()
+                raise WorkspaceJournalError(
+                    "Workspace writes are fenced by the deletion barrier"
+                )
+            connection.execute(
+                "INSERT OR IGNORE INTO workspace_lifecycle (id, state, updated_at) "
+                "VALUES (1, 'active', ?)",
+                (time.time(),),
+            )
             connection.execute(
                 "UPDATE workspace_lease SET generation = generation + 1 WHERE id = 1"
             )
-            if os.name != "nt":
-                os.chmod(path, 0o600)
             yield
             connection.commit()
         except sqlite3.OperationalError as exc:
@@ -133,6 +149,61 @@ class DurableWorkspaceLease:
             if connection is not None:
                 connection.close()
 
+    def begin_deletion(self, root_key: str) -> bool:
+        """Drain the active root writer, then durably reject all future writers.
+
+        The caller must first commit the owner-authorized server-side project
+        tombstone. This is an internal companion barrier, not a public API route.
+        """
+        connection = None
+        try:
+            connection = self._connect(root_key)
+            connection.commit()
+            connection.execute("BEGIN IMMEDIATE")
+            lifecycle = connection.execute(
+                "SELECT state FROM workspace_lifecycle WHERE id = 1"
+            ).fetchone()
+            if lifecycle is not None and lifecycle["state"] == "deleting":
+                connection.commit()
+                return False
+            connection.execute(
+                "INSERT INTO workspace_lifecycle (id, state, updated_at) "
+                "VALUES (1, 'deleting', ?) "
+                "ON CONFLICT(id) DO UPDATE SET state='deleting', updated_at=excluded.updated_at",
+                (time.time(),),
+            )
+            connection.commit()
+            return True
+        except sqlite3.OperationalError as exc:
+            if connection is not None:
+                connection.rollback()
+            if "locked" in str(exc).casefold() or "busy" in str(exc).casefold():
+                raise WorkspaceJournalError(
+                    "The selected workspace is busy in another companion process"
+                ) from exc
+            raise WorkspaceJournalError("Could not commit the workspace deletion barrier") from exc
+        except Exception:
+            if connection is not None:
+                connection.rollback()
+            raise
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def lifecycle_state(self, root_key: str) -> str | None:
+        """Return the durable state for exactly one workspace root."""
+        connection = None
+        try:
+            connection = self._connect(root_key)
+            row = connection.execute(
+                "SELECT state FROM workspace_lifecycle WHERE id = 1"
+            ).fetchone()
+            return row["state"] if row else None
+        except sqlite3.Error as exc:
+            raise WorkspaceJournalError("Could not read workspace lifecycle state") from exc
+        finally:
+            if connection is not None:
+                connection.close()
 
 def default_lease_directory() -> Path:
     """Return the private per-user directory for cross-process workspace locks."""
