@@ -301,3 +301,98 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     }
   }
 });
+
+
+test("desktop with ODID disabled opens local NEXUS and inspects an explicitly selected workspace file", async ({ page }) => {
+  await page.addInitScript(() => {
+    const reads: string[] = [];
+    const chats: Array<Record<string, any>> = [];
+    (window as any).odeiDesktop = {
+      settings: {
+        get: async () => ({ odidSignInEnabled: false }),
+        setODIDSignIn: async (enabled: boolean) => ({ odidSignInEnabled: enabled }),
+      },
+      window: {
+        minimize: async () => true, toggleMaximize: async () => true,
+        close: async () => true, state: async () => ({ minimized: false, maximized: false, focused: true }),
+      },
+      workspace: {
+        select: async () => ({ name: "demo-workspace" }),
+        current: async () => ({ name: "demo-workspace" }),
+        files: async () => [{ path: "src/app.ts", size: 36 }],
+        readFile: async (path: string) => { reads.push(path); return 'export const greeting = "hello";'; },
+      },
+      git: {
+        status: async () => ({ branch: "main", clean: true, files: [] }),
+        diff: async () => ({ unstaged: "", staged: "" }),
+        stage: async (paths: string[]) => ({ staged: paths }),
+        unstage: async (paths: string[]) => ({ unstaged: paths }),
+        commit: async () => ({ commit: "abc123", summary: "test" }),
+      },
+      terminal: {
+        open: async () => ({ id: "terminal-1", cwd: "C:/demo-workspace", shell: "powershell" }),
+        write: async () => true, resize: async () => true, close: async () => true,
+        onData: () => () => {},
+      },
+      browser: {
+        create: async () => ({ url: "about:blank", canGoBack: false, canGoForward: false, loading: false }),
+        navigate: async (url: string) => ({ url, canGoBack: false, canGoForward: false, loading: false }),
+        back: async () => true, forward: async () => true, reload: async () => true,
+        setBounds: async () => true, close: async () => true, onState: () => () => {},
+      },
+      localModel: {
+        listModels: async () => [{ name: "qwen2.5-coder:7b", size: 1234 }],
+        chat: async (_baseUrl: string, payload: any) => {
+          chats.push(payload);
+          const usedTool = payload.messages.some((message: any) => message.role === "tool");
+          const result = usedTool
+            ? { message: { content: "Found greeting from the attached workspace file." }, done: true }
+            : {
+                message: {
+                  content: "",
+                  tool_calls: [{
+                    id: "local-call-1",
+                    function: { name: "read_attached_file", arguments: { path: "src/app.ts" } },
+                  }],
+                },
+                done: true,
+              };
+          return { status: 200, contentType: "application/json", body: JSON.stringify(result) };
+        },
+        cancel: async () => true,
+      },
+      openExternal: async () => true,
+      __reads: reads,
+      __chats: chats,
+    };
+  });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
+  await expect(panel).toContainText("LOCAL AI DEMO");
+  await expect(panel).toContainText("Local workspace: demo-workspace");
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+
+  const picker = panel.locator("summary", { hasText: "Select workspace files to attach" });
+  await expect(picker).toBeVisible();
+  await picker.click();
+  await panel.getByRole("checkbox", { name: /src\\/app\\.ts/ }).check();
+  await panel.getByLabel("NEXUS mode").selectOption("agent");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Read the greeting export in the selected file.");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+
+  await expect(panel.getByText("Found greeting from the attached workspace file.")).toBeVisible();
+  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
+  const calls = await page.evaluate(() => ({
+    reads: (window as any).odeiDesktop.__reads,
+    chats: (window as any).odeiDesktop.__chats,
+  }));
+  expect(calls.reads).toContain("src/app.ts");
+  expect(calls.chats).toHaveLength(2);
+  expect(calls.chats[1].messages.some((message: any) =>
+    message.role === "tool" && message.tool_name === "read_attached_file"
+  )).toBe(true);
+});
