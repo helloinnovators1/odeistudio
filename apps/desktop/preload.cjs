@@ -5,6 +5,11 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     get: () => ipcRenderer.invoke("odei:settings:get"),
     setODIDSignIn: (enabled) => ipcRenderer.invoke("odei:settings:set-odid-sign-in", enabled),
   }),
+  localModel: Object.freeze({
+    listModels: (baseUrl) => ipcRenderer.invoke("odei:local-model:list", baseUrl),
+    chat: (baseUrl, payload, requestId) => ipcRenderer.invoke("odei:local-model:chat", baseUrl, payload, requestId),
+    cancel: (requestId) => ipcRenderer.invoke("odei:local-model:cancel", requestId),
+  }),
   window: Object.freeze({
     minimize: () => ipcRenderer.invoke("odei:window:minimize"),
     toggleMaximize: () => ipcRenderer.invoke("odei:window:toggle-maximize"),
