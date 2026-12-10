@@ -1421,6 +1421,7 @@ export default function NexusChatPanel({
             }, activeFile, controller.signal,
           );
         }
+        if (mode === "agent" && excerpt.length === 0) throw new Error("Local Agent mode requires at least one explicitly selected workspace file.");
         const userMessage: TranscriptMessage = { id: newMessageId(), role: "user", content, mode };
         const next = [...messages, userMessage].slice(-20);
         setMessages(next);
@@ -1428,7 +1429,6 @@ export default function NexusChatPanel({
         setConsent(false);
         await saveLocalNexusConversation(next.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)));
         if (mode === "agent") {
-          if (excerpt.length === 0) throw new Error("Local Agent mode requires at least one explicitly selected workspace file.");
           const agent = await runLocalNexusAgent({
             baseUrl: localModelBaseUrl, model: localModelId,
             messages: next.map(({ role, content: text }) => ({ role, content: text })),
