@@ -65,7 +65,11 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
         let streamClosed = false;
         const body = new ReadableStream<Uint8Array>({
           start(controller) { streamController = controller; },
-          cancel() { streamClosed = true; void bridge.cancel(requestId); },
+          cancel() {
+            streamClosed = true;
+            init?.signal?.removeEventListener("abort", cancel);
+            void bridge.cancel(requestId);
+          },
         });
         const result = await bridge.chatStream(
           base,
@@ -75,7 +79,10 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
             if (!streamClosed) streamController?.enqueue(new Uint8Array(chunk));
           },
           (error) => {
-            if (streamClosed) return;
+            if (streamClosed) {
+              init?.signal?.removeEventListener("abort", cancel);
+              return;
+            }
             streamClosed = true;
             if (error) streamController?.error(new Error(error));
             else streamController?.close();
