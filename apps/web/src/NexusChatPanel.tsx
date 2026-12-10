@@ -422,7 +422,7 @@ export default function NexusChatPanel({
     const controller = new AbortController();
     setPrivacyLoading(true);
     setPrivacyError("");
-    const url = config.apiBaseUrl.replace(/\\/+$/, "") + "/api/v1/organizations/"
+    const url = config.apiBaseUrl.replace(/\/+$/, "") + "/api/v1/organizations/"
       + encodeURIComponent(organizationId) + "/nexus/privacy-preferences";
     void fetch(url, {
       method: "GET",
@@ -473,7 +473,7 @@ export default function NexusChatPanel({
     if (!access || !config.apiBaseUrl || !organizationId || !privacyLoaded || privacyLoading || privacySaving) return;
     setPrivacySaving(true);
     setPrivacyError("");
-    const url = config.apiBaseUrl.replace(/\\/+$/, "") + "/api/v1/organizations/"
+    const url = config.apiBaseUrl.replace(/\/+$/, "") + "/api/v1/organizations/"
       + encodeURIComponent(organizationId) + "/nexus/privacy-preferences";
     try {
       const response = await fetch(url, {
