@@ -103,6 +103,11 @@ class DurableWorkspaceLease:
             "state TEXT NOT NULL CHECK (state IN ('active', 'deleting')), "
             "updated_at REAL NOT NULL)"
         )
+        connection.execute(
+            "INSERT OR IGNORE INTO workspace_lifecycle (id, state, updated_at) "
+            "VALUES (1, 'active', ?)",
+            (time.time(),),
+        )
         if os.name != "nt":
             os.chmod(path, 0o600)
         return connection
