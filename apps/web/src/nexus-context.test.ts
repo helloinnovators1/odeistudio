@@ -48,8 +48,12 @@ describe("loadNexusWorkspaceExcerpts", () => {
   it("excludes credential files, sensitive directories and private-key formats", async () => {
     const readFile = vi.fn(async () => "must not read");
     for (const path of [
-      ".env", ".env.staging", ".ssh/id_ed25519", ".aws/credentials",
-      ".git/config", "secrets.json", "config/service.pem", "private/client.key",
+      ".env", ".env.staging", ".env.production.local", ".ssh/id_ed25519",
+      ".aws/credentials", ".docker/config.json", ".kube/config", ".terraform/terraform.tfstate",
+      ".config/gcloud/application_default_credentials.json", ".git/config",
+      "secrets.json", "secret.json", "config/service.pem", "private/client.key",
+      "config/api_key.json", "config/client_secret.json", "keys/id_ecdsa",
+      "certs/server.p12", ".netrc", ".git-credentials", "config/token.txt",
     ]) {
       await expect(loadNexusWorkspaceExcerpts([path], readFile))
         .rejects.toThrow("workspace-relative");
