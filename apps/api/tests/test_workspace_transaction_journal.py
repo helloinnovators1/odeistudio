@@ -515,9 +515,8 @@ def test_workspace_lease_deletion_barrier_drains_writer_and_persists(tmp_path):
     reopened = DurableWorkspaceLease(tmp_path / "leases")
     assert reopened.lifecycle_state(root_key) == "deleting"
     assert reopened.begin_deletion(root_key) is False
-    with pytest.raises(WorkspaceJournalError, match="deletion barrier"):
-        with reopened.acquire(root_key):
-            pytest.fail("a deleted workspace must reject all future writes")
+    with pytest.raises(WorkspaceJournalError, match="deletion barrier"), reopened.acquire(root_key):
+        pytest.fail("a deleted workspace must reject all future writes")
 
 
 def test_workspace_lease_barrier_isolated_per_root(tmp_path):
