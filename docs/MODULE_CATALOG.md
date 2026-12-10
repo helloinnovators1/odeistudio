@@ -3,8 +3,8 @@
 > **Current repository state (2026-12-03):** Module status must be read alongside the latest [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md); open PRs and passing checks are not counted as merged or production accepted.
 
 
-**Snapshot date:** 2026-11-30 (branch-local; unmerged changes are identified in the inventory)  
-**Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
+**Snapshot date:** 2026-12-09 (branch-local; unmerged changes are identified in the inventory)  
+**Audit-start baseline:** repository `main` at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; this branch-level status includes unmerged lifecycle, companion and governance acceptance PRs and does not count them as merged.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
 ## Executive counts
@@ -52,6 +52,22 @@ No “built foundation” label implies production-ready.
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
 | M29 | Agents Window, CLI, cloud/background agent experiences | Planned | Durable resumable sessions, user-facing UI/CLI and production runtime |
 | M30 | Provider/infrastructure operations and production release | Partial | Deployment matrix/docs; concrete adapters, staging, secrets, storage, monitoring, backup/restore and rollback acceptance |
+
+## Current branch-level reconciliation (2026-12-09)
+
+The current-main implementation line is being consolidated in draft PR #200 (targeting `main`). It carries the project-resource audit/lifecycle work from #169, cancellation-before-start from #173, artifact retention from #174, and the unique project-deletion drain behavior preserved from legacy #147. The same branch now includes the durable per-workspace companion deletion barrier and regression coverage previously isolated in #197.
+
+The branch-level implementation now includes:
+- Owner-tombstone-gated execution-run draining: queued runs are terminalized, live worker leases receive cancellation signals without unsafe revocation, and expired/missing leases are terminalized with task/event/audit updates.
+- Parallel-job draining: queued/blocked jobs are cancelled, live leases are signalled, stale leases are revoked, and group state is reconciled.
+- Artifact and snapshot deletion markers with active-run reference checks and resumable cleanup.
+- Repository-index purge blocked while active execution runs, parallel jobs or consuming merge approvals remain.
+- A per-root durable companion lease barrier that waits for the active filesystem writer, persists the deletion fence and rejects later writes/recovery for that workspace.
+- Regression tests for drain batches, cancellation, tenant scoping, index blockers, tombstone cleanup and lease restart persistence.
+
+**Not accepted / not enabled:** this is not a complete deletion coordinator. The owner-authorized project tombstone workflow, orchestration across every resource store, active-run/merge drain completion, full GridFS reconciliation, restart fault injection, Windows 10 build 18362.1256 device acceptance and independent security review remain gates. No public deletion endpoint has been enabled.
+
+Related current-main acceptance branches: #185 (snapshot checksum/GridFS upload-intent recovery), #198 (dependency/security consolidation), and #201 (protected-main ruleset/required-check reconciliation). These remain unmerged and must not be counted as production-complete.
 
 ## Definition of done (applies to every module)
 
