@@ -16,6 +16,7 @@ describe("local NEXUS model runtime", () => {
       _payload: Record<string, unknown>,
       _requestId: string,
       onChunk: (chunk: Uint8Array) => void,
+      onDone: (error?: string) => void,
     ) => {
       const encoder = new TextEncoder();
       for (const line of [
@@ -23,7 +24,8 @@ describe("local NEXUS model runtime", () => {
         JSON.stringify({ message: { content: "Ollama." }, done: false }),
         JSON.stringify({ message: { content: "" }, done: true }),
       ]) onChunk(encoder.encode(line + "\n"));
-      return { status: 200, contentType: "application/x-ndjson", done: Promise.resolve() };
+      onDone();
+      return { status: 200, contentType: "application/x-ndjson" };
     });
     const cancel = vi.fn().mockResolvedValue(true);
     Object.defineProperty(globalThis, "window", {
@@ -46,6 +48,7 @@ describe("local NEXUS model runtime", () => {
         "http://127.0.0.1:11434",
         expect.objectContaining({ model: "qwen2.5-coder:7b", stream: true }),
         expect.any(String),
+        expect.any(Function),
         expect.any(Function),
       );
       expect(chat).not.toHaveBeenCalled();
