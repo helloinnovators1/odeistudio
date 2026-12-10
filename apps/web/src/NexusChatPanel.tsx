@@ -695,8 +695,12 @@ export default function NexusChatPanel({
               if (active) setExecutionDiagnostics(null);
             }
           } catch {
-            if (active) setExecutionArtifacts(null); setExecutionDiagnostics(null);
+            if (active) {
+              setExecutionArtifacts(null);
+              setExecutionDiagnostics(null);
+            }
           }
+          if (!active) return;
           const taskStatus = updated.status === "completed" ? "validating"
             : updated.status === "cancelled" ? "cancelled" : "repairing";
           setTaskPlan((current) => current && current.task_id === taskId && current.status !== taskStatus
