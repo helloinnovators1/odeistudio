@@ -7,6 +7,7 @@ import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -484,5 +485,90 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert not target.exists()
         else:
             assert target.read_text(encoding="utf-8") == before
+    finally:
+        registry.close()
+
+
+def test_workspace_lease_deletion_barrier_drains_writer_and_persists(tmp_path):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    leases = DurableWorkspaceLease(tmp_path / "leases")
+    root_key = "a" * 64
+    entered = threading.Event()
+    release = threading.Event()
+
+    def writer():
+        with leases.acquire(root_key):
+            entered.set()
+            assert release.wait(5)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writer_future = pool.submit(writer)
+        assert entered.wait(5)
+        deletion_future = pool.submit(leases.begin_deletion, root_key)
+        assert not deletion_future.done()
+        release.set()
+        writer_future.result(timeout=5)
+        assert deletion_future.result(timeout=5) is True
+
+    reopened = DurableWorkspaceLease(tmp_path / "leases")
+    assert reopened.lifecycle_state(root_key) == "deleting"
+    assert reopened.begin_deletion(root_key) is False
+    with pytest.raises(WorkspaceJournalError, match="deletion barrier"):
+        with reopened.acquire(root_key):
+            pytest.fail("a deleted workspace must reject all future writes")
+
+
+def test_workspace_lease_barrier_isolated_per_root(tmp_path):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    leases = DurableWorkspaceLease(tmp_path / "leases")
+    first, second = "b" * 64, "c" * 64
+    entered = threading.Event()
+    release = threading.Event()
+
+    def hold_first():
+        with leases.acquire(first):
+            entered.set()
+            assert release.wait(5)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first_future = pool.submit(hold_first)
+        assert entered.wait(5)
+        with leases.acquire(second):
+            assert leases.lifecycle_state(second) == "active"
+        assert leases.begin_deletion(second) is True
+        release.set()
+        first_future.result(timeout=5)
+
+    assert leases.lifecycle_state(first) == "active"
+    assert leases.lifecycle_state(second) == "deleting"
+
+
+def test_workspace_registry_deletion_barrier_blocks_patch_batch(tmp_path):
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "main.py"
+    target.write_text("before", encoding="utf-8")
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    patch = {
+        "path": "main.py",
+        "operation": "update",
+        "base_sha256": hashlib.sha256(b"before").hexdigest(),
+        "result_sha256": hashlib.sha256(b"after").hexdigest(),
+        "content": "after",
+    }
+    try:
+        assert registry.begin_deletion(workspace_id) is True
+        assert registry.begin_deletion(workspace_id) is False
+        with pytest.raises(WorkspaceJournalError, match="deletion barrier"):
+            registry.apply_patch_batch(workspace_id, [patch])
+        assert target.read_text(encoding="utf-8") == "before"
     finally:
         registry.close()
