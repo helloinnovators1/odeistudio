@@ -189,6 +189,13 @@ class MongoExecutionRunStore:
         await self._runs.create_index([("status", 1), ("lease_expires_at", 1)])
         await self._runs.create_index([("organization_id", 1), ("project_id", 1), ("created_at", -1)])
         await self._runs.create_index([("organization_id", 1), ("project_id", 1), ("status", 1)])
+        await self._runs.create_index([
+            ("organization_id", 1), ("project_id", 1), ("dispatch_gate.group_id", 1),
+        ])
+        await self._runs.create_index([
+            ("organization_id", 1), ("project_id", 1), ("status", 1),
+            ("dispatch_gate.state", 1), ("dispatch_gate.depends_on_run_ids", 1),
+        ])
         await self._runs.create_index(
             [("organization_id", 1), ("active_task_id", 1)], unique=True,
             partialFilterExpression={"active_task_id": {"$exists": True}},
@@ -341,35 +348,49 @@ class MongoExecutionRunStore:
         return self._from_document(row) if row else None
 
     async def claim_next(self, *, worker_id: str, lease_seconds: int = 30) -> ExecutionRun | None:
-        """Atomically lease the oldest queued run or reclaim an expired worker lease."""
+        """Atomically lease the oldest eligible run with retryable transaction semantics."""
         _identifier(worker_id, "worker_id")
         if not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
-        now, token = datetime.now(timezone.utc), uuid4().hex
-        async with self._client.start_session() as session, await session.start_transaction():
-            row = await self._runs.find_one_and_update(
-                {"$or": [
-                    {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
-                     "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
-                    {"status": {"$in": [ExecutionRunStatus.LEASED.value, ExecutionRunStatus.RUNNING.value, ExecutionRunStatus.COLLECTING.value]},
-                     "lease_expires_at": {"$lte": now},
-                     "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
-                ]},
-                {"$set": {"status": ExecutionRunStatus.LEASED.value, "worker_id": worker_id,
-                          "lease_token": token, "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                          "updated_at": now}, "$inc": {"version": 1, "attempts": 1}},
-                sort=[("created_at", 1)], return_document=ReturnDocument.AFTER, session=session)
-            if row is None:
-                return None
-            if self._projects is not None:
-                await fence_project_write(
-                    self._projects, organization_id=row["organization_id"],
-                    project_id=row["project_id"], session=session,
+
+        async with self._client.start_session() as session:
+            async def claim_transaction(active_session):
+                now, token = datetime.now(timezone.utc), uuid4().hex
+                row = await self._runs.find_one_and_update(
+                    {"$or": [
+                        {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
+                         "$expr": {"$lt": ["$attempts", "$max_attempts"]},
+                         "$or": [
+                             {"dispatch_gate": {"$exists": False}},
+                             {"dispatch_gate.state": "ready"},
+                         ]},
+                        {"status": {"$in": [ExecutionRunStatus.LEASED.value, ExecutionRunStatus.RUNNING.value, ExecutionRunStatus.COLLECTING.value]},
+                         "lease_expires_at": {"$lte": now},
+                         "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
+                    ]},
+                    {"$set": {"status": ExecutionRunStatus.LEASED.value, "worker_id": worker_id,
+                              "lease_token": token, "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                              "updated_at": now}, "$inc": {"version": 1, "attempts": 1}},
+                    sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
+                    session=active_session,
                 )
-            claimed = self._from_document(row)
-            await self._events.insert_one(_event(claimed, event_type="execution.leased",
-                version=claimed.version, actor_id=worker_id, attempt=claimed.attempts), session=session)
-        return claimed
+                if row is None:
+                    return None
+                if self._projects is not None:
+                    await fence_project_write(
+                        self._projects, organization_id=row["organization_id"],
+                        project_id=row["project_id"], session=active_session,
+                    )
+                claimed = self._from_document(row)
+                await self._events.insert_one(
+                    _event(claimed, event_type="execution.leased",
+                           version=claimed.version, actor_id=worker_id,
+                           attempt=claimed.attempts),
+                    session=active_session,
+                )
+                return claimed
+
+            return await session.with_transaction(claim_transaction)
 
     async def expire_exhausted(self, *, actor_id: str, limit: int = 50,
                                tasks: Any | None = None, task_events: Any | None = None) -> int:
@@ -436,6 +457,14 @@ class MongoExecutionRunStore:
                             "from_status": "executing", "to_status": "repairing",
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
+                await self._propagate_dispatch_gate(
+                    completed_run=updated,
+                    succeeded=False,
+                    actor_id=actor_id,
+                    session=session,
+                    task_collection=tasks,
+                    task_events=task_events,
+                )
                 await self._audit_in_transaction({
                     "organization_id": run.organization_id,
                     "actor_issuer": "https://odei-studio.internal",
@@ -649,6 +678,15 @@ class MongoExecutionRunStore:
                         "from_status": "executing", "to_status": target_task_status,
                         "version": task_updated["version"], "occurred_at": now,
                     }, session=session)
+            if next_status in _TERMINAL:
+                await self._propagate_dispatch_gate(
+                    completed_run=updated,
+                    succeeded=next_status is ExecutionRunStatus.COMPLETED,
+                    actor_id=worker_id,
+                    session=session,
+                    task_collection=task_collection,
+                    task_events=task_events,
+                )
             await self._audit_in_transaction(audit_event, session)
         return self._from_document(updated)
 
@@ -861,6 +899,160 @@ class MongoExecutionRunStore:
             "queued_remaining": queued_remaining,
         }
 
+    async def _propagate_dispatch_gate(
+        self, *, completed_run: Mapping[str, Any], succeeded: bool,
+        actor_id: str, session: Any, task_collection: Any | None,
+        task_events: Any | None,
+    ) -> None:
+        """Release dependent queued runs or fail their descendants atomically."""
+        pending: list[tuple[str, bool]] = [(completed_run["_id"], succeeded)]
+        visited: set[str] = set()
+        now = datetime.now(timezone.utc)
+        while pending:
+            predecessor_id, predecessor_succeeded = pending.pop(0)
+            if predecessor_id in visited:
+                continue
+            visited.add(predecessor_id)
+            dependents = await self._runs.find({
+                "organization_id": completed_run["organization_id"],
+                "project_id": completed_run["project_id"],
+                "status": ExecutionRunStatus.QUEUED.value,
+                "dispatch_gate.state": "blocked",
+                "dispatch_gate.depends_on_run_ids": predecessor_id,
+            }, session=session).limit(100).to_list(length=100)
+            for dependent in dependents:
+                gate = dependent.get("dispatch_gate") or {}
+                predecessor_ids = gate.get("depends_on_run_ids", [])
+                if not predecessor_succeeded:
+                    failed = True
+                else:
+                    predecessor_rows = await self._runs.find({
+                        "organization_id": dependent["organization_id"],
+                        "project_id": dependent["project_id"],
+                        "_id": {"$in": predecessor_ids},
+                    }, session=session).to_list(length=len(predecessor_ids))
+                    by_id = {row["_id"]: row for row in predecessor_rows}
+                    failed = (
+                        len(by_id) != len(predecessor_ids)
+                        or any(
+                            row.get("status") in {
+                                ExecutionRunStatus.FAILED.value,
+                                ExecutionRunStatus.CANCELLED.value,
+                                ExecutionRunStatus.EXPIRED.value,
+                            }
+                            for row in predecessor_rows
+                        )
+                    )
+                    ready = (
+                        len(by_id) == len(predecessor_ids)
+                        and all(row.get("status") == ExecutionRunStatus.COMPLETED.value
+                                for row in predecessor_rows)
+                    )
+                    if not failed and not ready:
+                        continue
+                if failed:
+                    cancelled = await self._runs.find_one_and_update({
+                        "_id": dependent["_id"],
+                        "organization_id": dependent["organization_id"],
+                        "version": dependent["version"],
+                        "status": ExecutionRunStatus.QUEUED.value,
+                        "dispatch_gate.state": "blocked",
+                    }, {
+                        "$set": {
+                            "status": ExecutionRunStatus.CANCELLED.value,
+                            "cancel_requested": True,
+                            "dispatch_gate.state": "failed",
+                            "updated_at": now,
+                        },
+                        "$unset": {"active_task_id": ""},
+                        "$inc": {"version": 1},
+                    }, return_document=ReturnDocument.AFTER, session=session)
+                    if cancelled is None:
+                        continue
+                    await self._events.insert_one(_event(
+                        self._from_document(cancelled),
+                        event_type="execution.dependency_blocked",
+                        version=cancelled["version"], actor_id=actor_id,
+                        predecessor_run_id=predecessor_id,
+                        reason="dependency_did_not_complete",
+                    ), session=session)
+                    if task_collection is not None and task_events is not None:
+                        task = await task_collection.find_one({
+                            "_id": dependent["task_id"],
+                            "organization_id": dependent["organization_id"],
+                            "project_id": dependent["project_id"],
+                            "status": "executing",
+                        }, session=session)
+                        if task is not None:
+                            task_updated = await task_collection.find_one_and_update({
+                                "_id": task["_id"],
+                                "organization_id": dependent["organization_id"],
+                                "version": task["version"],
+                                "status": "executing",
+                            }, {
+                                "$set": {"status": "repairing", "updated_at": now},
+                                "$inc": {"version": 1},
+                            }, return_document=ReturnDocument.AFTER, session=session)
+                            if task_updated is None:
+                                raise ExecutionRunConflict(
+                                    "dependent task changed while its execution was blocked"
+                                )
+                            await task_events.insert_one({
+                                "event_id": str(uuid4()),
+                                "organization_id": dependent["organization_id"],
+                                "project_id": dependent["project_id"],
+                                "task_id": dependent["task_id"],
+                                "actor_id": actor_id,
+                                "type": "task.execution.dependency_blocked",
+                                "from_status": "executing", "to_status": "repairing",
+                                "version": task_updated["version"], "occurred_at": now,
+                            }, session=session)
+                    await self._audit_in_transaction({
+                        "organization_id": dependent["organization_id"],
+                        "actor_issuer": "https://odei-studio.internal",
+                        "actor_subject": actor_id,
+                        "action": "nexus.execution.dependency_blocked",
+                        "target_type": "nexus_execution_run",
+                        "target_id": dependent["_id"],
+                        "outcome": "failure",
+                        "request_id": uuid4().hex,
+                        "metadata": {"group_id": gate.get("group_id"),
+                                     "predecessor_run_id": predecessor_id},
+                    }, session)
+                    pending.append((dependent["_id"], False))
+                else:
+                    released = await self._runs.find_one_and_update({
+                        "_id": dependent["_id"],
+                        "organization_id": dependent["organization_id"],
+                        "version": dependent["version"],
+                        "status": ExecutionRunStatus.QUEUED.value,
+                        "dispatch_gate.state": "blocked",
+                    }, {
+                        "$set": {"dispatch_gate.state": "ready", "updated_at": now},
+                        "$inc": {"version": 1},
+                    }, return_document=ReturnDocument.AFTER, session=session)
+                    if released is None:
+                        continue
+                    await self._events.insert_one(_event(
+                        self._from_document(released),
+                        event_type="execution.dispatch_gate.released",
+                        version=released["version"], actor_id=actor_id,
+                        group_id=gate.get("group_id"),
+                        dependency_run_ids=predecessor_ids,
+                    ), session=session)
+                    await self._audit_in_transaction({
+                        "organization_id": dependent["organization_id"],
+                        "actor_issuer": "https://odei-studio.internal",
+                        "actor_subject": actor_id,
+                        "action": "nexus.execution.dispatch_gate.release",
+                        "target_type": "nexus_execution_run",
+                        "target_id": dependent["_id"],
+                        "outcome": "success",
+                        "request_id": uuid4().hex,
+                        "metadata": {"group_id": gate.get("group_id"),
+                                     "dependency_run_ids": predecessor_ids},
+                    }, session)
+
     async def request_cancel(self, *, organization_id: str, run_id: str, actor_id: str,
                              audit_event: Mapping[str, Any] | None = None,
                              tasks: Any | None = None, task_events: Any | None = None,
@@ -921,6 +1113,15 @@ class MongoExecutionRunStore:
                         "version": task_updated["version"], "occurred_at": now,
                     }, session=session)
                     await self._audit_in_transaction(task_audit_event, session)
+            if target is ExecutionRunStatus.CANCELLED:
+                await self._propagate_dispatch_gate(
+                    completed_run=updated,
+                    succeeded=False,
+                    actor_id=actor_id,
+                    session=session,
+                    task_collection=tasks,
+                    task_events=task_events,
+                )
             await self._audit_in_transaction(audit_event, session)
         return self._from_document(updated)
 
