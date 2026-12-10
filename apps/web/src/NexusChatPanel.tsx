@@ -599,6 +599,14 @@ export default function NexusChatPanel({
   }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId]);
 
   useEffect(() => {
+    executionRestoreAbortRef.current?.abort();
+    executionRestoreAbortRef.current = null;
+    executionRestoreGenerationRef.current += 1;
+    setExecutionRestoreBusy(false);
+    setExecutionRestoreError("");
+  }, [organizationId, projectId]);
+
+  useEffect(() => {
     const accessToken = access?.accessToken ?? "";
     const apiBaseUrl = config.apiBaseUrl ?? "";
     const selectedOrganizationId = organizationId ?? "";
@@ -908,7 +916,7 @@ export default function NexusChatPanel({
       const [task, run] = await Promise.all([
         getNexusTask(
           config.apiBaseUrl, organizationId, projectId, access.accessToken,
-          runSummary.task_id, fetch,
+          runSummary.task_id, fetch, controller.signal,
         ),
         getNexusExecution(
           config.apiBaseUrl, organizationId, projectId, runSummary.task_id,
@@ -932,8 +940,9 @@ export default function NexusChatPanel({
         );
         if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
         restoredEvents.push(...page.events);
+        const previousAfterVersion = afterVersion;
         afterVersion = Math.max(afterVersion, page.next_after_version);
-        hasMore = page.has_more && page.events.length > 0 && page.next_after_version > afterVersion - 1;
+        hasMore = page.has_more && page.events.length > 0 && afterVersion > previousAfterVersion;
       }
       const uniqueEvents = [...new Map(restoredEvents.map((event) => [event.event_id, event])).values()]
         .sort((left, right) => left.version - right.version).slice(-100);
