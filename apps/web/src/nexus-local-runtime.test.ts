@@ -17,7 +17,7 @@ describe("local NEXUS model runtime", () => {
         JSON.stringify({ message: { content: "Desktop " }, done: false }),
         JSON.stringify({ message: { content: "Ollama." }, done: false }),
         JSON.stringify({ message: { content: "" }, done: true }),
-      ].join("\\n") + "\\n",
+      ].join("\n") + "\n",
     });
     const cancel = vi.fn().mockResolvedValue(true);
     Object.defineProperty(globalThis, "window", {
