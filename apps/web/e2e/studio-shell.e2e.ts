@@ -518,9 +518,11 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
     Number(await container.locator(".nexus-message-assistant").last().evaluate(
       (node) => (node.textContent ?? "").split(partialPhrase).length - 1,
     ));
+  // Assert the stream's terminal failure first so a missing partial assistant
+  // message reports the actual bridge/parser error rather than masking it.
+  await expect(panel.getByRole("alert")).toContainText("local model reported an error");
   await expect(panel.locator(".nexus-message-assistant").last()).toBeVisible();
   await expect.poll(() => partialCount(panel)).toBe(16);
-  await expect(panel.getByRole("alert")).toContainText("local model reported an error");
 
   await page.reload();
   const restored = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
