@@ -1,6 +1,7 @@
 """Replica-set integration tests for NEXUS parallel job orchestration."""
 from __future__ import annotations
 
+import asyncio
 import os
 from uuid import uuid4
 
@@ -246,6 +247,357 @@ async def test_parallel_worker_orchestrates_real_execution_run_and_cancellation(
         assert cancelled_job is not None and cancelled_job.status == "cancelled"
         assert cancelled_state is not None
         assert cancelled_state.status is ExecutionRunStatus.CANCELLED
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_execution_dispatch_gate_blocks_dependents_until_predecessor_completes():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_integration_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    tasks, task_events = database["tasks"], database["task_events"]
+    organization_id, project_id = "org-gate", "project-gate"
+    issuer, subject = "https://identity.example.test/", "owner"
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        await task_events.create_index(
+            [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True,
+        )
+        run_ids, task_ids = [uuid4().hex, uuid4().hex], [uuid4().hex, uuid4().hex]
+        for index, (run_id, task_id) in enumerate(zip(run_ids, task_ids)):
+            await tasks.insert_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": "executing", "version": 1,
+            })
+            await runs.create(
+                ExecutionRun(
+                    id=run_id, organization_id=organization_id, project_id=project_id,
+                    task_id=task_id, requester_issuer=issuer, requester_subject=subject,
+                    profile_id="python-tests", snapshot_sha256=("c" if index == 0 else "d") * 64,
+                    arguments=(),
+                ),
+                audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
+            )
+        await jobs.create_group(
+            organization_id=organization_id, project_id=project_id, group_id="ordered-workflow",
+            jobs=[
+                {"job_id": "step-one", "payload": {
+                    "execution_run_id": run_ids[0],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+                {"job_id": "step-two", "depends_on": ["step-one"], "payload": {
+                    "execution_run_id": run_ids[1],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+            ],
+            execution_runs=database["execution_runs"],
+            execution_run_events=database["execution_run_events"],
+            requester_issuer=issuer, requester_subject=subject,
+        )
+
+        first_claim, competing_claim = await asyncio.gather(
+            runs.claim_next(worker_id="worker-one"),
+            runs.claim_next(worker_id="worker-two"),
+        )
+        first = first_claim or competing_claim
+        first_worker = "worker-one" if first_claim is not None else "worker-two"
+        assert first is not None and first.id == run_ids[0]
+        assert (first_claim is None) != (competing_claim is None)
+        assert await runs.claim_next(worker_id="worker-three") is None
+        await runs.mark_running(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id=first_worker, lease_token=first.lease_token,
+        )
+        assert await runs.claim_next(worker_id="worker-two") is None
+        await runs.mark_collecting(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id=first_worker, lease_token=first.lease_token,
+        )
+        await runs.finish(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id=first_worker, lease_token=first.lease_token,
+            outcome=ExecutionRunStatus.COMPLETED,
+            audit_event=_audit_event(organization_id, run_ids[0], "nexus.execution.complete"),
+            tasks=tasks, task_events=task_events,
+        )
+        second = await runs.claim_next(worker_id="worker-two")
+        assert second is not None and second.id == run_ids[1]
+        assert await runs.claim_next(worker_id="worker-three") is None
+        events, _ = await runs.list_events(
+            organization_id=organization_id, run_id=run_ids[1], limit=100,
+        )
+        assert any(event["type"] == "execution.dispatch_gate.created" for event in events)
+        assert any(event["type"] == "execution.dispatch_gate.released" for event in events)
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_failed_predecessor_cancels_blocked_run_and_repairs_its_task():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_failure_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    tasks, task_events = database["tasks"], database["task_events"]
+    organization_id, project_id = "org-gate-fail", "project-gate-fail"
+    issuer, subject = "https://identity.example.test/", "owner"
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        await task_events.create_index(
+            [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True,
+        )
+        run_ids, task_ids = [uuid4().hex, uuid4().hex], [uuid4().hex, uuid4().hex]
+        for index, (run_id, task_id) in enumerate(zip(run_ids, task_ids)):
+            await tasks.insert_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": "executing", "version": 1,
+            })
+            await runs.create(
+                ExecutionRun(
+                    id=run_id, organization_id=organization_id, project_id=project_id,
+                    task_id=task_id, requester_issuer=issuer, requester_subject=subject,
+                    profile_id="python-tests", snapshot_sha256=("e" if index == 0 else "f") * 64,
+                    arguments=(),
+                ),
+                audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
+            )
+        await jobs.create_group(
+            organization_id=organization_id, project_id=project_id, group_id="failed-workflow",
+            jobs=[
+                {"job_id": "failed-step", "payload": {
+                    "execution_run_id": run_ids[0],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+                {"job_id": "blocked-step", "depends_on": ["failed-step"], "payload": {
+                    "execution_run_id": run_ids[1],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+            ],
+            execution_runs=database["execution_runs"],
+            execution_run_events=database["execution_run_events"],
+            requester_issuer=issuer, requester_subject=subject,
+        )
+        first = await runs.claim_next(worker_id="worker-fail")
+        assert first is not None and first.id == run_ids[0]
+        await runs.mark_running(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id="worker-fail", lease_token=first.lease_token,
+        )
+        await runs.mark_collecting(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id="worker-fail", lease_token=first.lease_token,
+        )
+        await runs.finish(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id="worker-fail", lease_token=first.lease_token,
+            outcome=ExecutionRunStatus.FAILED,
+            audit_event=_audit_event(organization_id, run_ids[0], "nexus.execution.failed"),
+            tasks=tasks, task_events=task_events,
+        )
+        blocked = await runs.get(organization_id=organization_id, run_id=run_ids[1])
+        task = await tasks.find_one({"_id": task_ids[1], "organization_id": organization_id})
+        assert blocked is not None and blocked.status is ExecutionRunStatus.CANCELLED
+        assert task is not None and task["status"] == "repairing"
+        assert await runs.claim_next(worker_id="worker-after-failure") is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_cancelling_a_queued_predecessor_cancels_its_blocked_descendants():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_cancel_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    tasks, task_events = database["tasks"], database["task_events"]
+    organization_id, project_id = "org-gate-cancel", "project-gate-cancel"
+    issuer, subject = "https://identity.example.test/", "owner"
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        await task_events.create_index(
+            [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True,
+        )
+        run_ids, task_ids = [uuid4().hex, uuid4().hex], [uuid4().hex, uuid4().hex]
+        for index, (run_id, task_id) in enumerate(zip(run_ids, task_ids)):
+            await tasks.insert_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": "executing", "version": 1,
+            })
+            await runs.create(
+                ExecutionRun(
+                    id=run_id, organization_id=organization_id, project_id=project_id,
+                    task_id=task_id, requester_issuer=issuer, requester_subject=subject,
+                    profile_id="python-tests", snapshot_sha256=("1" if index == 0 else "2") * 64,
+                    arguments=(),
+                ),
+                audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
+            )
+        await jobs.create_group(
+            organization_id=organization_id, project_id=project_id, group_id="cancelled-workflow",
+            jobs=[
+                {"job_id": "cancel-root", "payload": {
+                    "execution_run_id": run_ids[0],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+                {"job_id": "cancel-child", "depends_on": ["cancel-root"], "payload": {
+                    "execution_run_id": run_ids[1],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+            ],
+            execution_runs=database["execution_runs"],
+            execution_run_events=database["execution_run_events"],
+            requester_issuer=issuer, requester_subject=subject,
+        )
+        await runs.request_cancel(
+            organization_id=organization_id, run_id=run_ids[0], actor_id=subject,
+            audit_event=_audit_event(organization_id, run_ids[0], "nexus.execution.cancel"),
+            tasks=tasks, task_events=task_events,
+        )
+        root = await runs.get(organization_id=organization_id, run_id=run_ids[0])
+        child = await runs.get(organization_id=organization_id, run_id=run_ids[1])
+        root_task = await tasks.find_one({"_id": task_ids[0], "organization_id": organization_id})
+        child_task = await tasks.find_one({"_id": task_ids[1], "organization_id": organization_id})
+        assert root is not None and root.status is ExecutionRunStatus.CANCELLED
+        assert child is not None and child.status is ExecutionRunStatus.CANCELLED
+        assert root_task is not None and root_task["status"] == "cancelled"
+        assert child_task is not None and child_task["status"] == "repairing"
+        assert await runs.claim_next(worker_id="worker-after-cancel") is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_dispatch_gate_and_group_creation_roll_back_together_on_event_failure():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_atomicity_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    organization_id, project_id = "org-gate-atomic", "project-gate-atomic"
+    issuer, subject = "https://identity.example.test/", "owner"
+    run_id, task_id = uuid4().hex, uuid4().hex
+
+    class FailingRunEvents:
+        def __init__(self, collection):
+            self.collection = collection
+
+        async def insert_one(self, *_args, **_kwargs):
+            raise RuntimeError("injected dispatch-gate event write failure")
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        await runs.create(
+            ExecutionRun(
+                id=run_id, organization_id=organization_id, project_id=project_id,
+                task_id=task_id, requester_issuer=issuer, requester_subject=subject,
+                profile_id="python-tests", snapshot_sha256="9" * 64, arguments=(),
+            ),
+            audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
+        )
+        with pytest.raises(RuntimeError, match="injected dispatch-gate"):
+            await jobs.create_group(
+                organization_id=organization_id, project_id=project_id,
+                group_id="must-rollback",
+                jobs=[{"job_id": "atomic-step", "payload": {
+                    "execution_run_id": run_id,
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }}],
+                execution_runs=database["execution_runs"],
+                execution_run_events=FailingRunEvents(database["execution_run_events"]),
+                requester_issuer=issuer, requester_subject=subject,
+            )
+        stored_run = await database["execution_runs"].find_one({
+            "_id": run_id, "organization_id": organization_id,
+        })
+        group_count = await database["nexus_parallel_job_groups"].count_documents({
+            "organization_id": organization_id, "project_id": project_id,
+            "group_id": "must-rollback",
+        })
+        job_count = await database["nexus_parallel_jobs"].count_documents({
+            "organization_id": organization_id, "group_id": "must-rollback",
+        })
+        assert stored_run is not None
+        assert "dispatch_gate" not in stored_run
+        assert stored_run["version"] == 0
+        assert group_count == 0
+        assert job_count == 0
     finally:
         await client.drop_database(database_name)
         await client.close()
