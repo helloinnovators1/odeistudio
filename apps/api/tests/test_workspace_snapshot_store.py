@@ -461,6 +461,64 @@ async def test_upload_intent_reconciles_completed_blob_after_interrupted_commit(
 
 
 @pytest.mark.asyncio
+async def test_upload_intent_reconciliation_filter_is_scoped_to_one_tenant_project():
+    database = Database()
+    database["workspace_snapshot_upload_intents"].rows.extend([
+        {"_id": "owned-intent", "organization_id": "org", "project_id": "project",
+         "state": "deleting", "blob_id": "owned-blob", "updated_at": datetime.now(timezone.utc)},
+        {"_id": "other-intent", "organization_id": "other-org", "project_id": "project",
+         "state": "deleting", "blob_id": "other-blob", "updated_at": datetime.now(timezone.utc)},
+    ])
+    database["workspace_snapshot_blobs.files"].rows.extend([
+        {"_id": "owned-blob"},
+        {"_id": "other-blob"},
+    ])
+    database["workspace_snapshot_blobs.chunks"].rows.extend([
+        {"_id": "owned-chunk", "files_id": "owned-blob"},
+        {"_id": "other-chunk", "files_id": "other-blob"},
+    ])
+    store = MongoWorkspaceSnapshotStore(database)
+
+    result = await store.reconcile_upload_intents(
+        limit=10, organization_id="org", project_id="project",
+    )
+
+    assert result == {"recovered": 0, "discarded": 1, "quarantined": 0}
+    assert database["workspace_snapshot_upload_intents"].rows[0]["state"] == "deleting"
+    assert database["workspace_snapshot_upload_intents"].rows[1]["state"] == "deleting"
+    assert [row["_id"] for row in database["workspace_snapshot_blobs.files"].rows] == ["other-blob"]
+    assert [row["_id"] for row in database["workspace_snapshot_blobs.chunks"].rows] == ["other-chunk"]
+
+
+@pytest.mark.asyncio
+async def test_expired_snapshot_cleanup_filter_does_not_delete_other_tenant_blobs(monkeypatch):
+    database = Database()
+    now = datetime.now(timezone.utc)
+    database["workspace_snapshots"].rows.extend([
+        {"_id": "owned-expired", "blob_id": "owned-blob",
+         "organization_id": "org", "project_id": "project", "state": "available",
+         "expires_at": now - timedelta(seconds=1)},
+        {"_id": "other-expired", "blob_id": "other-blob",
+         "organization_id": "other-org", "project_id": "project", "state": "available",
+         "expires_at": now - timedelta(seconds=1)},
+    ])
+    bucket = Bucket()
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    store = MongoWorkspaceSnapshotStore(database)
+
+    deleted = await store.delete_expired(
+        limit=10, organization_id="org", project_id="project",
+    )
+
+    assert deleted == 1
+    assert bucket.deleted == ["owned-blob"]
+    assert [row["_id"] for row in database["workspace_snapshots"].rows] == ["other-expired"]
+
+
+@pytest.mark.asyncio
 async def test_partial_gridfs_chunks_are_swept_after_expired_upload_and_late_resume(monkeypatch):
     database = Database()
     bucket = Bucket(database)
