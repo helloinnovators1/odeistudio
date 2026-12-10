@@ -77,6 +77,7 @@ class Database:
             "repository_index_state", "repository_index_files",
             "repository_index_symbols", "repository_index_references",
             "repository_index_imports", "repository_index_chunks",
+            "execution_runs", "nexus_parallel_jobs", "nexus_repository_merge_approvals",
         ):
             self.collections[name] = Collection([
                 {"organization_id": "org-a", "project_id": "project-a", "revision_id": "old"},
