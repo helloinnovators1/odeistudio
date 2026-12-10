@@ -18,7 +18,7 @@ The response contains:
 - argument names for functions;
 - a truncation indicator and syntax-error line/offset, where applicable.
 
-It does not return source text, comments, literal values, decorator expressions, or environment variables. The parser is limited to 128 KiB per file, 1,000 symbols, and 32 nested scopes.
+It does not return source text, comments, literal values, decorator expressions, or environment variables. The parser is limited to 128 KiB per file, 1,000 symbols, and 22 nested scopes.
 
 ## Deliberate limits
 
