@@ -696,3 +696,74 @@ async def test_project_deletion_drain_does_not_starve_queued_runs_behind_signall
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+@pytest.mark.asyncio
+async def test_worker_claim_skips_and_cancels_queued_runs_for_tombstoned_projects():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_execution_tombstone_claim_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    deleting_project_id, active_project_id = "project-deleting", "project-active"
+    deleting_run_id, active_run_id = uuid4().hex, uuid4().hex
+    organization_id = "org-worker-drain"
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await audit.initialize()
+        await runs.initialize()
+        await database["projects"].insert_many([
+            {"organization_id": organization_id, "project_id": deleting_project_id, "status": "active"},
+            {"organization_id": organization_id, "project_id": active_project_id, "status": "active"},
+        ])
+        for project_id, run_id in [
+            (deleting_project_id, deleting_run_id),
+            (active_project_id, active_run_id),
+        ]:
+            await runs.create(
+                ExecutionRun(
+                    id=run_id, organization_id=organization_id, project_id=project_id,
+                    task_id="task-" + run_id,
+                    requester_issuer="https://identity.example.test/",
+                    requester_subject="owner", profile_id="python-tests",
+                    snapshot_sha256=hashlib.sha256(run_id.encode()).hexdigest(),
+                    arguments=(),
+                ),
+                audit_event={
+                    "organization_id": organization_id,
+                    "actor_issuer": "https://identity.example.test/",
+                    "actor_subject": "owner", "action": "nexus.execution.create",
+                    "target_type": "nexus_execution_run", "target_id": run_id,
+                    "outcome": "success", "request_id": uuid4().hex,
+                    "metadata": {"project_id": project_id},
+                },
+            )
+        async with client.start_session() as session, await session.start_transaction():
+            await begin_project_deletion(
+                database["projects"], organization_id=organization_id,
+                project_id=deleting_project_id, session=session,
+            )
+
+        claimed = await runs.claim_next(worker_id="worker-after-tombstone", lease_seconds=30)
+
+        assert claimed is not None
+        assert claimed.id == active_run_id
+        cancelled = await database["execution_runs"].find_one({"_id": deleting_run_id})
+        assert cancelled["status"] == ExecutionRunStatus.CANCELLED.value
+        assert cancelled["cancel_requested"] is True
+        assert cancelled["worker_id"] is None
+        assert cancelled["lease_token"] is None
+        event = await database["execution_run_events"].find_one({
+            "run_id": deleting_run_id, "type": "execution.cancelled",
+        })
+        assert event is not None
+        assert event["reason"] == "project_deletion_or_missing_project"
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
