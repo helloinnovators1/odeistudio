@@ -632,14 +632,14 @@ export async function runLocalNexusAgent(
     seenPaths.add(folded);
     return { path, content: file.content };
   });
-  const available = request.availableWorkspaceFiles ?? safeFiles.map((file) => ({
-    path: file.path, size: file.content.length,
-  }));
+  const available = request.availableWorkspaceFiles ?? [];
   if (!Array.isArray(available) || available.length > 5_000) {
     throw new TypeError("The selected workspace file list exceeds its 5,000-file limit.");
   }
   const availableSeen = new Set<string>();
-  const safeWorkspaceFiles = available.flatMap((file) => {
+  const safeWorkspaceFiles = [...available, ...safeFiles.map((file) => ({
+    path: file.path, size: file.content.length,
+  }))].flatMap((file) => {
     if (!file || typeof file.path !== "string" || !Number.isInteger(file.size) ||
         file.size < 0 || file.size > 2 * 1024 * 1024) return [];
     try {
