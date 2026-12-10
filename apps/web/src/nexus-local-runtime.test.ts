@@ -41,7 +41,7 @@ describe("local NEXUS model runtime", () => {
       baseUrl: "http://localhost:11434",
       model: "qwen2.5-coder:7b",
       messages: [{ role: "user", content: "Explain this file." }],
-      workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}\\nOPENAI_API_KEY=supersecretlocalvalue\\nAWS_SECRET_ACCESS_KEY=superawssecret\\nGITHUB_TOKEN=ghp_123456789012345678901234567890" }],
+      workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}\\nOPENAI_API_KEY=supersecretlocalvalue\\nAWS_SECRET_ACCESS_KEY=superawssecret\\nGITHUB_TOKEN=ghp_123456789012345678901234567890\\nMONGODB_URI=mongodb+srv://user:superdbsecret@cluster.example/db" }],
       onDelta: (delta) => { answer += delta; },
     }, fetcher);
     expect(answer).toBe("Found the function.");
@@ -53,6 +53,7 @@ describe("local NEXUS model runtime", () => {
     expect(body.messages[1].content).not.toContain("supersecretlocalvalue");
     expect(body.messages[1].content).not.toContain("superawssecret");
     expect(body.messages[1].content).not.toContain("ghp_123456789012345678901234567890");
+    expect(body.messages[1].content).not.toContain("superdbsecret");
   });
 
   it("rejects an incomplete model stream", async () => {
