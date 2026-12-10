@@ -411,35 +411,57 @@ test("local NEXUS conversation survives a full IDE reload in device-local Indexe
       workspace: {
         select: async () => ({ name: "persistence-workspace" }),
         current: async () => ({ name: "persistence-workspace" }),
-        files: async () => [],
-        readFile: async () => { throw new Error("No workspace file was selected."); },
+        files: async () => [{ path: "src/app.ts", size: 36 }],
+        readFile: async () => 'export const greeting = "hello";',
       },
       localModel: {
         listModels: async () => [{ name: "qwen2.5-coder:7b", size: 1234 }],
-        chat: async () => ({
-          status: 200, contentType: "application/json",
-          body: JSON.stringify({ message: { content: "Unexpected non-stream response." }, done: true }),
-        }),
-        chatStream: async (
-          _baseUrl: string,
-          _payload: Record<string, unknown>,
-          _requestId: string,
-          onChunk: (chunk: Uint8Array) => void,
-          onDone: (error?: string) => void,
-        ) => {
-          const encoder = new TextEncoder();
-          onChunk(encoder.encode(JSON.stringify({
-            message: { content: "Persisted answer from local Ollama." }, done: false,
-          }) + "\\n"));
-          onChunk(encoder.encode(JSON.stringify({ message: { content: "" }, done: true }) + "\\n"));
-          onDone();
-          return { status: 200, contentType: "application/x-ndjson" };
+        chat: async (_baseUrl: string, payload: any) => {
+          const usedTool = payload.messages.some((message: any) => message.role === "tool");
+          const result = usedTool
+            ? { message: { content: "Persisted answer from local Ollama." }, done: true }
+            : {
+                message: {
+                  content: "",
+                  tool_calls: [{
+                    id: "persistence-read-1",
+                    function: { name: "read_attached_file", arguments: { path: "src/app.ts" } },
+                  }],
+                },
+                done: true,
+              };
+          return {
+            status: 200, contentType: "application/json",
+            body: JSON.stringify(result),
+          };
         },
         cancel: async () => true,
       },
       openExternal: async () => true,
     };
   });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
+  await expect(panel).toContainText("Saved conversations stay on this browser/device.");
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+  await panel.locator("summary", { hasText: "Select workspace files to attach" }).click();
+  await panel.getByRole("checkbox", { name: "src/app.ts" }).check();
+  await panel.getByLabel("NEXUS mode").selectOption("agent");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Read the greeting export and explain it.");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(panel.getByText("Persisted answer from local Ollama.")).toBeVisible();
+  await expect(panel).toContainText("conversation saved on this device");
+
+  await page.reload();
+  const restoredPanel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(restoredPanel).toContainText("Read the greeting export and explain it.");
+  await expect(restoredPanel.getByText("Persisted answer from local Ollama.")).toBeVisible();
+  await expect(restoredPanel).toContainText("Restored your most recent local NEXUS conversation.");
+});
 
   await page.goto("/?window=ide");
   const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
