@@ -3,6 +3,9 @@ interface CodeDiffPreviewProps {
   diff: string;
 }
 
+const MAX_DIFF_PREVIEW_ROWS = 10_000;
+const MAX_DIFF_PREVIEW_CHARACTERS = 1_000_000;
+
 type DiffRow = {
   kind: "addition" | "deletion" | "context" | "hunk" | "meta";
   oldLine: number | null;
@@ -11,12 +14,15 @@ type DiffRow = {
   text: string;
 };
 
-export function parseUnifiedDiff(source: string): DiffRow[] {
+export function parseUnifiedDiff(source: string): { rows: DiffRow[]; truncated: boolean } {
+  const boundedSource = source.slice(0, MAX_DIFF_PREVIEW_CHARACTERS);
+  const lines = boundedSource.split(/\r?\n/);
+  const truncated = source.length > MAX_DIFF_PREVIEW_CHARACTERS || lines.length > MAX_DIFF_PREVIEW_ROWS;
   const rows: DiffRow[] = [];
   let oldLine: number | null = null;
   let newLine: number | null = null;
 
-  for (const line of source.split(/\r?\n/)) {
+  for (const line of lines.slice(0, MAX_DIFF_PREVIEW_ROWS)) {
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
     if (hunk) {
       oldLine = Number(hunk[1]);
@@ -50,11 +56,11 @@ export function parseUnifiedDiff(source: string): DiffRow[] {
     }
     if (line.length > 0) rows.push({ kind: "meta", oldLine: null, newLine: null, prefix: " ", text: line });
   }
-  return rows;
+  return { rows, truncated };
 }
 
 export default function CodeDiffPreview({ filename, diff }: CodeDiffPreviewProps) {
-  const rows = parseUnifiedDiff(diff);
+  const { rows, truncated } = parseUnifiedDiff(diff);
   const additions = rows.filter((row) => row.kind === "addition").length;
   const deletions = rows.filter((row) => row.kind === "deletion").length;
 
@@ -67,6 +73,7 @@ export default function CodeDiffPreview({ filename, diff }: CodeDiffPreviewProps
           <span className="code-diff-count-delete">−{deletions}</span>
         </span>
       </header>
+      {truncated && <p className="code-diff-truncated" role="status">Preview truncated for performance. Review the full proposal metadata before approving any changes.</p>}
       {rows.length === 0 ? <p className="code-diff-empty">No textual differences.</p> : (
         <div className="code-diff-scroll" role="region" aria-label="Scrollable unified diff" tabIndex={0}>
           {rows.map((row, index) => (
