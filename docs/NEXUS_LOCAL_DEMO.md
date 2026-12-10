@@ -20,6 +20,8 @@ The local demo now connects to an Ollama instance on the same computer. It does 
 
    If the server is already running as a Windows service, configure the environment variable for that service and restart it. Do not use a wildcard origin. This CORS step is needed for browser mode only.
 
+   For the deployed browser app at `https://zurios.vercel.app/odeistudio`, the origin value is `https://zurios.vercel.app` (origins do not include URL paths). Some browsers may additionally enforce Private Network Access; use the Electron desktop IPC path when browser-to-loopback access is blocked.
+
 4. In ODEI Studio desktop, keep ODID sign-in disabled in MAC for local testing. NEXUS then opens its isolated local demo automatically. The Electron main process connects to Ollama through a constrained IPC bridge, so desktop mode does not require an `OLLAMA_ORIGINS` change.
 5. In browser mode, open NEXUS in local demo mode, keep the default URL `http://127.0.0.1:11434`, select **Connect / refresh**, and choose an installed model.
 6. Open a local workspace in ODEI Studio desktop, or pair the desktop companion when using browser mode. Explicitly select the files to attach; NEXUS reads only those selected files and enforces the existing context limits.
