@@ -32,6 +32,8 @@ class MongoExecutionArtifactStore:
         self._client = database.client
         self._stdout = AsyncGridFSBucket(database, bucket_name="execution_stdout")
         self._stderr = AsyncGridFSBucket(database, bucket_name="execution_stderr")
+        self._stdout_files = database["execution_stdout.files"]
+        self._stderr_files = database["execution_stderr.files"]
         self._audit = MongoAuditEventStore(database["audit_events"])
 
     async def initialize(self) -> None:
@@ -235,7 +237,10 @@ class MongoExecutionArtifactStore:
             "remaining": remaining,
         }
 
-    async def delete_expired(self, *, retention_days: int = 30, limit: int = 100) -> int:
+    async def delete_expired(
+        self, *, retention_days: int = 30, limit: int = 100,
+        organization_id: str | None = None, project_id: str | None = None,
+    ) -> int:
         """Mark expired artifacts before deleting blobs so interrupted cleanup is resumable.
 
         The project fence serializes retention with project tombstoning and every
@@ -244,11 +249,14 @@ class MongoExecutionArtifactStore:
         """
         if not 1 <= retention_days <= 365 or not 1 <= limit <= 1000:
             raise ValueError("artifact retention policy is invalid")
+        if (organization_id is None) != (project_id is None):
+            raise ValueError("organization and project filters must be supplied together")
         cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
         now = datetime.now(timezone.utc)
-        cursor = self._metadata.find({
-            "$or": [{"created_at": {"$lte": cutoff}}, {"state": "deleting"}]
-        }).sort("created_at", 1).limit(limit)
+        query = {"$or": [{"created_at": {"$lte": cutoff}}, {"state": "deleting"}]}
+        if organization_id is not None and project_id is not None:
+            query.update({"organization_id": organization_id, "project_id": project_id})
+        cursor = self._metadata.find(query).sort("created_at", 1).limit(limit)
         rows = await cursor.to_list(length=limit)
         deleted = 0
         for row in rows:
@@ -303,6 +311,50 @@ class MongoExecutionArtifactStore:
             })
             deleted += removed.deleted_count
         return deleted
+
+    async def delete_project_blobs_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Sweep orphaned execution GridFS files after the project run drain."""
+        if not organization_id or not project_id or not 1 <= limit <= 1000:
+            raise ValueError("project artifact blob cleanup arguments are invalid")
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None or project.get("status") != "deleting":
+                raise ExecutionArtifactStoreError("artifact blob cleanup requires a committed project tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            active_runs = await self._runs.count_documents(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                session=session,
+            )
+            if active_runs:
+                return {"active_runs_remaining": active_runs, "stdout_deleted": 0,
+                        "stderr_deleted": 0, "stdout_remaining": 0, "stderr_remaining": 0}
+        deleted = {"stdout_deleted": 0, "stderr_deleted": 0}
+        remaining = {}
+        for name, bucket, files in (
+            ("stdout", self._stdout, self._stdout_files),
+            ("stderr", self._stderr, self._stderr_files),
+        ):
+            query = {"metadata.organization_id": organization_id,
+                     "metadata.project_id": project_id}
+            rows = await files.find(query, {"_id": 1}).limit(limit).to_list(length=limit)
+            for row in rows:
+                try:
+                    await bucket.delete(row["_id"])
+                except NoFile:
+                    pass
+                else:
+                    deleted[f"{name}_deleted"] += 1
+            remaining[f"{name}_remaining"] = await files.count_documents(query)
+        return {**deleted, **remaining, "active_runs_remaining": 0}
 
     @staticmethod
     def public_metadata(document: dict[str, Any]) -> dict[str, Any]:
