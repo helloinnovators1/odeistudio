@@ -120,10 +120,11 @@ export function createNexusTask(
 export function getNexusTask(
   apiBaseUrl: string, organizationId: string, projectId: string,
   accessToken: string, taskId: string, fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<NexusTask> {
   return taskRequest(
     apiBaseUrl, organizationId, projectId, accessToken,
-    "/" + encodeURIComponent(taskId), "GET", undefined, undefined, fetcher,
+    "/" + encodeURIComponent(taskId), "GET", undefined, signal, fetcher,
   );
 }
 
