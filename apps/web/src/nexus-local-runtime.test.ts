@@ -41,7 +41,7 @@ describe("local NEXUS model runtime", () => {
       baseUrl: "http://localhost:11434",
       model: "qwen2.5-coder:7b",
       messages: [{ role: "user", content: "Explain this file." }],
-      workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}\\nOPENAI_API_KEY=supersecretlocalvalue" }],
+      workspaceFiles: [{ path: "src/app.ts", content: "export function greet() {}\\nOPENAI_API_KEY=supersecretlocalvalue\\nAWS_SECRET_ACCESS_KEY=superawssecret\\nGITHUB_TOKEN=ghp_123456789012345678901234567890" }],
       onDelta: (delta) => { answer += delta; },
     }, fetcher);
     expect(answer).toBe("Found the function.");
@@ -51,6 +51,8 @@ describe("local NEXUS model runtime", () => {
     expect(body.messages[1].content).toContain("src/app.ts");
     expect(body.messages[1].content).toContain("export function greet()");
     expect(body.messages[1].content).not.toContain("supersecretlocalvalue");
+    expect(body.messages[1].content).not.toContain("superawssecret");
+    expect(body.messages[1].content).not.toContain("ghp_123456789012345678901234567890");
   });
 
   it("rejects an incomplete model stream", async () => {
@@ -110,7 +112,7 @@ describe("local NEXUS Agent tools", () => {
     });
     const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
     expect(secondRequest.messages.some((item: { role: string; content?: string }) =>
-      item.role === "tool" && item.content?.includes("src/app.ts"))).toBe(true);
+      item.role === "tool" && item.tool_name === "search_attached_files" && item.content?.includes("src/app.ts"))).toBe(true);
     expect(secondRequest.tools).toHaveLength(3);
     expect(JSON.stringify(secondRequest.tools)).not.toMatch(/shell|terminal|execute_command/i);
   });
@@ -135,13 +137,19 @@ describe("local NEXUS Agent tools", () => {
 describe("local repository path boundary", () => {
   it("rejects sensitive or traversal paths before a local model request", async () => {
     const fetcher = vi.fn<typeof fetch>();
-    await expect(streamLocalNexusChat({
-      baseUrl: "http://127.0.0.1:11434",
-      model: "model",
-      messages: [{ role: "user", content: "Read this." }],
-      workspaceFiles: [{ path: "../.env", content: "secret" }],
-      onDelta: () => {},
-    }, fetcher)).rejects.toThrow("safe, workspace-relative");
+    for (const path of [
+      "../.env", ".env.production.local", "config/credentials.json",
+      "secrets/service-account.json", "keys/id_rsa", "server.key",
+      "private/client_secret.json", ".ssh/known_hosts",
+    ]) {
+      await expect(streamLocalNexusChat({
+        baseUrl: "http://127.0.0.1:11434",
+        model: "model",
+        messages: [{ role: "user", content: "Read this." }],
+        workspaceFiles: [{ path, content: "secret" }],
+        onDelta: () => {},
+      }, fetcher)).rejects.toThrow("safe, workspace-relative");
+    }
     expect(fetcher).not.toHaveBeenCalled();
   });
 
