@@ -3,7 +3,7 @@ import { parseUnifiedDiff } from "./CodeDiffPreview";
 
 describe("parseUnifiedDiff", () => {
   it("tracks old and new line numbers across context, additions and deletions", () => {
-    const rows = parseUnifiedDiff([
+    const { rows } = parseUnifiedDiff([
       "--- a/src/main.ts",
       "+++ b/src/main.ts",
       "@@ -1,2 +1,3 @@",
@@ -38,6 +38,19 @@ describe("parseUnifiedDiff", () => {
   });
 
   it("returns no rows for an empty diff", () => {
-    expect(parseUnifiedDiff("")).toEqual([]);
+    expect(parseUnifiedDiff("")).toEqual({ rows: [], truncated: false });
   });
+
+  it("caps rendered rows and source characters while reporting truncation", () => {
+    const { rows, truncated } = parseUnifiedDiff(
+      Array.from({ length: 10_050 }, (_, index) => `+line_${index}`).join("\\n"),
+    );
+    expect(rows).toHaveLength(10_000);
+    expect(truncated).toBe(true);
+
+    const oversized = parseUnifiedDiff("x".repeat(1_000_001));
+    expect(oversized.rows.length).toBeLessThanOrEqual(10_000);
+    expect(oversized.truncated).toBe(true);
+  });
+
 });
