@@ -208,6 +208,7 @@ handle("odei:local-model:chat", async (baseUrl, payload, requestId) => {
     throw new Error("Local model request ID is invalid");
   }
   if (localModelRequests.has(requestId)) throw new Error("Local model request ID is already active");
+  if (localModelRequests.size >= 2) throw new Error("Too many local model requests are already active");
   const safePayload = validateLocalOllamaChatPayload(payload);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5 * 60 * 1000);
