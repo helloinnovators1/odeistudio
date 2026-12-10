@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from fastapi import HTTPException
@@ -11,6 +12,7 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_privacy_preferences import (
     MongoNexusPrivacyPreferenceStore,
     NexusPrivacyPreferenceConflict,
+    NexusPrivacyPreferenceCorrupt,
     _authorize_organization,
 )
 
@@ -263,10 +265,6 @@ def test_organization_membership_is_required_for_privacy_preferences():
 
 
 def test_corrupt_persisted_preference_values_fail_closed():
-    import asyncio
-    from datetime import datetime, timezone
-    from odei_api.services.nexus_privacy_preferences import NexusPrivacyPreferenceCorrupt
-
     collection = FakeCollection()
     collection.documents.append({
         "organization_id": "org-1",
