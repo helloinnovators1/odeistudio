@@ -130,3 +130,15 @@ describe("local NEXUS Agent tools", () => {
     }, fetcher)).rejects.toThrow("unregistered tool");
   });
 });
+
+  it("rejects sensitive or traversal paths before a local model request", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(streamLocalNexusChat({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Read this." }],
+      workspaceFiles: [{ path: "../.env", content: "secret" }],
+      onDelta: () => {},
+    }, fetcher)).rejects.toThrow("safe, workspace-relative");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
