@@ -2,6 +2,12 @@
 
 **Live status:** active on `refs/heads/main`; see [ODEI Studio - Protected Main](https://github.com/helloinnovators1/odeistudio/rules/28698756), ruleset ID `28698756`.
 
+## Live protected-main check contexts
+
+The active main ruleset currently requires three stable aggregate contexts: `API CI`, `Security Scanning`, and `API Container Build`. Each aggregate job runs with `always()` and fails unless every underlying job in its workflow succeeds. The third aggregate is defined in `container-build.yml`; it prevents the live ruleset from waiting on a workflow-suite label that is not emitted as a check run.
+
+The 15-entry manifest below records the underlying job-level checks observed on the audited main commit. It is a stricter importable policy candidate, not a claim that those 15 contexts are already active in the live ruleset. Applying that expanded manifest remains an explicit administrator action.
+
 ## Configurable job-level CI policy
 
 The source of truth for required CI contexts is [`required-checks.json`](./required-checks.json). The importable GitHub ruleset JSON mirrors that manifest. A scheduled GitHub Actions reconciler discovers successful job-level checks on the current `main` commit and opens a PR when names change; it never silently edits `main` or bypasses review.
