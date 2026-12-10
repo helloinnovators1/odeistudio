@@ -131,8 +131,8 @@ test("desktop local AI reconstructs only the bounded read-only Ollama tool regis
   const safe = validateLocalOllamaChatPayload(payload);
   assert.equal(safe.options.num_predict, 2048);
   assert.deepEqual(safe.tools.map((tool) => tool.function.name).sort(), [
-    "list_attached_files", "read_attached_file", "search_attached_files",
-    "list_workspace_files", "read_workspace_file", "search_workspace_files",
+    "list_attached_files", "list_workspace_files", "read_attached_file",
+    "read_workspace_file", "search_attached_files", "search_workspace_files",
   ]);
   assert.equal(safe.messages[3].tool_name, "search_attached_files");
   assert.throws(() => validateLocalOllamaChatPayload({
