@@ -311,6 +311,10 @@ async def test_execution_dispatch_gate_blocks_dependents_until_predecessor_compl
                     "requested_by_issuer": issuer, "requested_by_subject": subject,
                 }},
             ],
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "ordered-workflow", "nexus.parallel_jobs.create",
+            ),
             execution_runs=database["execution_runs"],
             execution_run_events=database["execution_run_events"],
             requester_issuer=issuer, requester_subject=subject,
@@ -413,6 +417,10 @@ async def test_failed_predecessor_cancels_blocked_run_and_repairs_its_task():
                     "requested_by_issuer": issuer, "requested_by_subject": subject,
                 }},
             ],
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "failed-workflow", "nexus.parallel_jobs.create",
+            ),
             execution_runs=database["execution_runs"],
             execution_run_events=database["execution_run_events"],
             requester_issuer=issuer, requester_subject=subject,
@@ -503,6 +511,10 @@ async def test_cancelling_a_queued_predecessor_cancels_its_blocked_descendants()
                     "requested_by_issuer": issuer, "requested_by_subject": subject,
                 }},
             ],
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "cancelled-workflow", "nexus.parallel_jobs.create",
+            ),
             execution_runs=database["execution_runs"],
             execution_run_events=database["execution_run_events"],
             requester_issuer=issuer, requester_subject=subject,
@@ -579,7 +591,11 @@ async def test_dispatch_gate_and_group_creation_roll_back_together_on_event_fail
                     "execution_run_id": run_id,
                     "requested_by_issuer": issuer, "requested_by_subject": subject,
                 }}],
-                execution_runs=database["execution_runs"],
+                audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "must-rollback", "nexus.parallel_jobs.create",
+            ),
+            execution_runs=database["execution_runs"],
                 execution_run_events=FailingRunEvents(database["execution_run_events"]),
                 requester_issuer=issuer, requester_subject=subject,
             )
