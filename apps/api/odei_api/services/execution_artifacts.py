@@ -175,8 +175,14 @@ class MongoExecutionArtifactStore:
         self, *, organization_id: str, project_id: str, limit: int = 100,
     ) -> dict[str, int]:
         """Mark a bounded batch of inactive-run artifacts for project tombstone cleanup."""
-        if not 1 <= limit <= 1000:
-            raise ValueError("artifact deletion batch limit is invalid")
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or organization_id != organization_id.strip() or len(organization_id) > 128
+            or not isinstance(project_id, str) or not project_id
+            or project_id != project_id.strip() or len(project_id) > 128
+            or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000
+        ):
+            raise ValueError("artifact deletion arguments are invalid")
         now = datetime.now(timezone.utc)
         marked_count = 0
         active_references = 0
@@ -316,8 +322,18 @@ class MongoExecutionArtifactStore:
         self, *, organization_id: str, project_id: str, limit: int = 100,
     ) -> dict[str, int]:
         """Sweep orphaned execution GridFS files after the project run drain."""
-        if not organization_id or not project_id or not 1 <= limit <= 1000:
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or organization_id != organization_id.strip() or len(organization_id) > 128
+            or not isinstance(project_id, str) or not project_id
+            or project_id != project_id.strip() or len(project_id) > 128
+            or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000
+        ):
             raise ValueError("project artifact blob cleanup arguments are invalid")
+        queries = {
+            "stdout": {"metadata.organization_id": organization_id, "metadata.project_id": project_id},
+            "stderr": {"metadata.organization_id": organization_id, "metadata.project_id": project_id},
+        }
         async with self._client.start_session() as session, await session.start_transaction():
             project = await self._projects.find_one(
                 {"organization_id": organization_id, "project_id": project_id},
@@ -335,16 +351,21 @@ class MongoExecutionArtifactStore:
                 session=session,
             )
             if active_runs:
-                return {"active_runs_remaining": active_runs, "stdout_deleted": 0,
-                        "stderr_deleted": 0, "stdout_remaining": 0, "stderr_remaining": 0}
+                stdout_remaining = await self._stdout_files.count_documents(queries["stdout"])
+                stderr_remaining = await self._stderr_files.count_documents(queries["stderr"])
+                return {
+                    "active_runs_remaining": active_runs,
+                    "stdout_deleted": 0, "stderr_deleted": 0,
+                    "stdout_remaining": stdout_remaining,
+                    "stderr_remaining": stderr_remaining,
+                }
         deleted = {"stdout_deleted": 0, "stderr_deleted": 0}
         remaining = {}
         for name, bucket, files in (
             ("stdout", self._stdout, self._stdout_files),
             ("stderr", self._stderr, self._stderr_files),
         ):
-            query = {"metadata.organization_id": organization_id,
-                     "metadata.project_id": project_id}
+            query = queries[name]
             rows = await files.find(query, {"_id": 1}).limit(limit).to_list(length=limit)
             for row in rows:
                 try:
