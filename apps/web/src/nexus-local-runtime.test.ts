@@ -264,6 +264,18 @@ describe("local NEXUS Agent tools", () => {
     expect(toolReply.content).toContain('"next_offset":null');
   });
 
+  it("requires a bounded workspace reader before exposing un-attached file metadata", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Inspect this workspace." }],
+      workspaceFiles: [],
+      availableWorkspaceFiles: [{ path: "src/main.ts", size: 100 }],
+    }, fetcher)).rejects.toThrow("workspace file reader is required");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("rejects workspace reads outside the selected safe-file index", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({
