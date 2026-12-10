@@ -89,7 +89,7 @@ describe("formatNexusTaskContext", () => {
     expect(formatNexusTaskContext([
       { path: "src/main.ts", content: "unsaved editor buffer" },
       { path: "tests/main.test.ts", content: "selected test source" },
-    ])).toBe("Selected file: src/main.ts\\nunsaved editor buffer\\n\\nSelected file: tests/main.test.ts\\nselected test source");
+    ])).toBe("Selected file: src/main.ts\nunsaved editor buffer\n\nSelected file: tests/main.test.ts\nselected test source");
   });
 
   it("rejects task context beyond the API's 24,000-character limit", () => {
@@ -98,4 +98,4 @@ describe("formatNexusTaskContext", () => {
     ])).toThrow("24,000-character task limit");
   });
 });
-\n
+
