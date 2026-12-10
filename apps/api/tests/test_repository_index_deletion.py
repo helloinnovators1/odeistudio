@@ -45,21 +45,46 @@ class FakeClient:
         return FakeSession()
 
 
+class Cursor:
+    def __init__(self, rows):
+        self.rows = list(rows)
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
 class Collection:
     def __init__(self, rows=None):
         self.rows = list(rows or [])
         self.queries = []
 
+    @staticmethod
+    def _matches(row, query):
+        for key, value in query.items():
+            if isinstance(value, dict) and "$in" in value:
+                if row.get(key) not in value["$in"]:
+                    return False
+            elif row.get(key) != value:
+                return False
+        return True
+
     async def find_one(self, query, **_kwargs):
-        return next(
-            (row for row in self.rows if all(row.get(k) == v for k, v in query.items())),
-            None,
-        )
+        return next((row for row in self.rows if self._matches(row, query)), None)
+
+    def find(self, query, **_kwargs):
+        return Cursor([row for row in self.rows if self._matches(row, query)])
+
+    async def count_documents(self, query, **_kwargs):
+        return sum(1 for row in self.rows if self._matches(row, query))
 
     async def delete_one(self, query, **_kwargs):
         self.queries.append(query)
         before = len(self.rows)
-        self.rows = [row for row in self.rows if not all(row.get(k) == v for k, v in query.items())]
+        self.rows = [row for row in self.rows if not self._matches(row, query)]
         return SimpleNamespace(deleted_count=before-len(self.rows))
 
     async def delete_many(self, query, **_kwargs):
@@ -236,7 +261,14 @@ async def test_unpublished_index_cleanup_does_not_write_after_project_is_closed(
 @pytest.mark.asyncio
 async def test_delete_project_index_for_deletion_requires_tombstone_and_execution_drain():
     database = Database()
+    for collection_name, collection in database.collections.items():
+        if collection_name != "projects":
+            for index, row in enumerate(collection.rows):
+                row["_id"] = f"{collection_name}-{index}"
     database.collections["projects"].rows[0]["status"] = "deleting"
+    database.collections["execution_runs"].rows.clear()
+    database.collections["nexus_parallel_jobs"].rows.clear()
+    database.collections["nexus_repository_merge_approvals"].rows.clear()
     database.collections["execution_runs"].rows.append({
         "organization_id": "org-a", "project_id": "project-a", "status": "running",
     })
