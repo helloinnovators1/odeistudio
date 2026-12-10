@@ -321,6 +321,7 @@ class MongoParallelJobStore:
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
                 "status": "leased", "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True},
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("worker lease is missing, expired or no longer owned")
@@ -331,7 +332,8 @@ class MongoParallelJobStore:
             result = await self._jobs.update_one(
                 {"organization_id": organization_id, "job_id": job_id,
                  "worker_id": worker_id, "lease_token": lease_token,
-                 "status": "leased", "lease_expires_at": {"$gt": now}},
+                 "status": "leased", "lease_expires_at": {"$gt": now},
+                 "cancel_requested": {"$ne": True}},
                 {"$set": {"lease_expires_at": now + timedelta(seconds=lease_seconds),
                           "updated_at": now}}, session=session,
             )
@@ -351,7 +353,7 @@ class MongoParallelJobStore:
                 "organization_id": organization_id, "job_id": job_id,
                 "worker_id": worker_id, "lease_token": lease_token,
                 "lease_expires_at": {"$gt": now}, "status": "leased",
-                "version": expected_version,
+                "version": expected_version, "cancel_requested": {"$ne": True},
             }, session=session)
             if current is None:
                 raise ParallelJobConflict("job lease expired or checkpoint version changed")
@@ -360,7 +362,8 @@ class MongoParallelJobStore:
                 project_id=current["project_id"], session=session, allow_deleting=True,
             )
             row = await self._jobs.find_one_and_update(
-                {"_id": current["_id"], "version": expected_version, "status": "leased"},
+                {"_id": current["_id"], "version": expected_version, "status": "leased",
+                 "cancel_requested": {"$ne": True}},
                 {"$set": {"checkpoint": safe, "checkpoint_sha256": digest, "updated_at": now},
                  "$inc": {"version": 1}},
                 return_document=ReturnDocument.AFTER, session=session,
