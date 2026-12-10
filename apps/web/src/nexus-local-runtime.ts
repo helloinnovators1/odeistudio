@@ -84,8 +84,15 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
               return;
             }
             streamClosed = true;
-            if (error) streamController?.error(new Error(error));
-            else streamController?.close();
+            if (error) {
+              // Preserve chunks already queued in ReadableStream. Calling
+              // controller.error() here discards them when IPC completes before
+              // the consumer starts reading; emit a terminal NDJSON error instead.
+              streamController?.enqueue(new TextEncoder().encode(
+                JSON.stringify({ error: "Local model streaming failed" }) + "\\n",
+              ));
+            }
+            streamController?.close();
             init?.signal?.removeEventListener("abort", cancel);
           },
         );
