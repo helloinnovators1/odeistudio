@@ -218,6 +218,7 @@ class MongoWorkspaceSnapshotStore:
 
     async def reconcile_upload_intents(
         self, *, limit: int = 100, stale_after_seconds: int = 300,
+        organization_id: str | None = None, project_id: str | None = None,
     ) -> dict[str, int]:
         """Recover completed uploads and repeatedly sweep expired partial uploads.
 
@@ -233,15 +234,20 @@ class MongoWorkspaceSnapshotStore:
                 or not isinstance(stale_after_seconds, int)
                 or not 60 <= stale_after_seconds <= 86400):
             raise ValueError("upload-intent stale interval is invalid")
+        if (organization_id is None) != (project_id is None):
+            raise ValueError("organization and project filters must be supplied together")
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(seconds=stale_after_seconds)
-        cursor = self._upload_intents.find({"$or": [
+        query = {"$or": [
             {"state": "deleting"},
             {"state": "pending", "lease_expires_at": {"$lte": now}},
             {"state": "reconciling", "updated_at": {"$lte": cutoff}},
             {"state": "pending", "lease_expires_at": {"$exists": False},
              "updated_at": {"$lte": cutoff}},
-        ]}).sort("last_cleanup_at", 1).limit(limit)
+        ]}
+        if organization_id is not None and project_id is not None:
+            query.update({"organization_id": organization_id, "project_id": project_id})
+        cursor = self._upload_intents.find(query).sort("last_cleanup_at", 1).limit(limit)
         intents = await cursor.to_list(length=limit)
         recovered = discarded = quarantined = 0
         for intent in intents:
@@ -549,16 +555,22 @@ class MongoWorkspaceSnapshotStore:
             "remaining": remaining,
         }
 
-    async def delete_expired(self, *, limit: int = 100) -> int:
+    async def delete_expired(
+        self, *, limit: int = 100,
+        organization_id: str | None = None, project_id: str | None = None,
+    ) -> int:
         if not 1 <= limit <= 1000:
             raise ValueError("deletion batch limit is invalid")
+        if (organization_id is None) != (project_id is None):
+            raise ValueError("organization and project filters must be supplied together")
         now = datetime.now(timezone.utc)
-        cursor = self._metadata.find({
-            "$or": [
-                {"state": "deleting"},
-                {"state": "available", "expires_at": {"$lte": now}},
-            ],
-        }).limit(limit)
+        query = {"$or": [
+            {"state": "deleting"},
+            {"state": "available", "expires_at": {"$lte": now}},
+        ]}
+        if organization_id is not None and project_id is not None:
+            query.update({"organization_id": organization_id, "project_id": project_id})
+        cursor = self._metadata.find(query).limit(limit)
         rows = await cursor.to_list(length=limit)
         deleted = 0
         for row in rows:
@@ -599,6 +611,80 @@ class MongoWorkspaceSnapshotStore:
             })
             deleted += removed.deleted_count
         return deleted
+
+    async def delete_project_blobs_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Sweep tenant-scoped snapshot GridFS files after uploads and runs drain.
+
+        Upload-intent tombstones are intentionally retained so the periodic
+        reconciler can remove late chunks from a paused uploader after restart.
+        """
+        if not organization_id or not project_id or not 1 <= limit <= 1000:
+            raise ValueError("project snapshot blob cleanup arguments are invalid")
+        now = datetime.now(timezone.utc)
+        stale_cutoff = now - timedelta(seconds=300)
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None or project.get("status") != "deleting":
+                raise SnapshotStoreError("snapshot blob cleanup requires a committed project tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            active_runs = await self._runs.count_documents(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                session=session,
+            )
+            active_uploads = await self._upload_intents.count_documents({
+                "organization_id": organization_id, "project_id": project_id,
+                "$or": [
+                    {"state": "pending", "lease_expires_at": {"$gt": now}},
+                    {"state": "reconciling", "updated_at": {"$gt": stale_cutoff}},
+                    {"state": "pending", "lease_expires_at": {"$exists": False},
+                     "updated_at": {"$gt": stale_cutoff}},
+                ],
+            }, session=session)
+            quarantined_uploads = await self._upload_intents.count_documents(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "state": "quarantined"},
+                session=session,
+            )
+        if active_runs or active_uploads:
+            return {
+                "active_runs_remaining": active_runs,
+                "active_uploads_remaining": active_uploads,
+                "quarantined_uploads_remaining": quarantined_uploads,
+                "blobs_deleted": 0,
+                "blobs_remaining": await self._gridfs_files.count_documents({
+                    "metadata.organization_id": organization_id,
+                    "metadata.project_id": project_id,
+                }),
+            }
+        query = {
+            "metadata.organization_id": organization_id,
+            "metadata.project_id": project_id,
+        }
+        rows = await self._gridfs_files.find(query, {"_id": 1}).limit(limit).to_list(length=limit)
+        deleted = 0
+        for row in rows:
+            try:
+                await self._bucket.delete(row["_id"])
+            except NoFile:
+                pass
+            else:
+                deleted += 1
+        return {
+            "active_runs_remaining": 0,
+            "active_uploads_remaining": 0,
+            "quarantined_uploads_remaining": quarantined_uploads,
+            "blobs_deleted": deleted,
+            "blobs_remaining": await self._gridfs_files.count_documents(query),
+        }
 
     @staticmethod
     def public_metadata(document: dict[str, Any]) -> dict[str, Any]:
