@@ -71,7 +71,7 @@ describe("local NEXUS model runtime", () => {
       setTimeout(() => {
         onChunk(new TextEncoder().encode(JSON.stringify({
           message: { content: partial }, done: false,
-        }) + "\\n"));
+        }) + "\n"));
       }, 0);
       setTimeout(() => onDone("simulated local model disconnect"), 25);
       return { status: 200, contentType: "application/x-ndjson" };
