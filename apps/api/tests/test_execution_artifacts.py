@@ -270,6 +270,88 @@ class FakeBucket:
 
 
 @pytest.mark.asyncio
+async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_runs_are_active(monkeypatch):
+    client = Mock()
+    client.start_session = Mock(return_value=_Session())
+    projects = Mock()
+    projects.find_one = AsyncMock(return_value={
+        "organization_id": "org", "project_id": "project", "status": "deleting",
+    })
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
+    runs = Mock()
+    runs.count_documents = AsyncMock(return_value=2)
+    stdout_files = Mock()
+    stdout_files.count_documents = AsyncMock(return_value=3)
+    stderr_files = Mock()
+    stderr_files.count_documents = AsyncMock(return_value=4)
+    database = MagicMock()
+    database.client = client
+    database.__getitem__.side_effect = {
+        "execution_artifacts": Mock(),
+        "execution_runs": runs,
+        "projects": projects,
+        "audit_events": Mock(),
+        "execution_stdout.files": stdout_files,
+        "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": stderr_files,
+        "execution_stderr.chunks": Mock(),
+    }.__getitem__
+    buckets = {
+        "execution_stdout": SimpleNamespace(delete=AsyncMock()),
+        "execution_stderr": SimpleNamespace(delete=AsyncMock()),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result == {
+        "active_runs_remaining": 2,
+        "stdout_deleted": 0,
+        "stderr_deleted": 0,
+        "stdout_remaining": 3,
+        "stderr_remaining": 4,
+    }
+    buckets["execution_stdout"].delete.assert_not_awaited()
+    buckets["execution_stderr"].delete.assert_not_awaited()
+    stdout_files.count_documents.assert_awaited_once_with({
+        "metadata.organization_id": "org", "metadata.project_id": "project",
+    })
+    stderr_files.count_documents.assert_awaited_once_with({
+        "metadata.organization_id": "org", "metadata.project_id": "project",
+    })
+
+
+@pytest.mark.asyncio
+async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bool_limit(monkeypatch):
+    client = Mock()
+    database = MagicMock()
+    database.client = client
+    database.__getitem__.side_effect = {
+        "execution_artifacts": Mock(), "execution_runs": Mock(),
+        "projects": Mock(), "audit_events": Mock(),
+        "execution_stdout.files": Mock(), "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": Mock(), "execution_stderr.chunks": Mock(),
+    }.__getitem__
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda *_args, **_kwargs: SimpleNamespace(delete=AsyncMock()),
+    )
+    store = MongoExecutionArtifactStore(database)
+    for kwargs in [
+        {"organization_id": "org ", "project_id": "project", "limit": 10},
+        {"organization_id": "org", "project_id": "project", "limit": True},
+    ]:
+        with pytest.raises(ValueError, match="arguments are invalid"):
+            await store.delete_project_blobs_for_deletion(**kwargs)
+
+
+@pytest.mark.asyncio
 async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_but_ack_was_lost(monkeypatch):
     client = FakeClient(fail_after_commit=True)
     database = FakeDatabase(client)
