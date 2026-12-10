@@ -290,3 +290,4 @@ body{min-height:0}
 .code-diff-empty{padding:18px;color:#9ca7b5;text-align:center}
 .code-diff-safety-note{margin:0;color:#9ca7b5;font-size:11px;line-height:1.5}
 @media(max-width:700px){.code-diff-row{grid-template-columns:32px 32px 16px minmax(0,1fr);padding:0 6px}.code-diff-toolbar{align-items:flex-start;flex-direction:column}}
+.code-diff-truncated{margin:0;padding:7px 10px;border-bottom:1px solid #303b49;color:#e3b341;font-size:11px;line-height:1.5}
