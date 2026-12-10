@@ -11,6 +11,7 @@ from uuid import uuid4
 from gridfs.asynchronous import AsyncGridFSBucket
 from gridfs.errors import NoFile
 
+from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
 
@@ -31,6 +32,7 @@ class MongoExecutionArtifactStore:
         self._client = database.client
         self._stdout = AsyncGridFSBucket(database, bucket_name="execution_stdout")
         self._stderr = AsyncGridFSBucket(database, bucket_name="execution_stderr")
+        self._audit = MongoAuditEventStore(database["audit_events"])
 
     async def initialize(self) -> None:
         await self._metadata.create_index(
@@ -165,6 +167,72 @@ class MongoExecutionArtifactStore:
             **self.public_metadata(document),
             "stdout": stdout.decode("utf-8", errors="replace"),
             "stderr": stderr.decode("utf-8", errors="replace"),
+        }
+
+    async def mark_project_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Mark a bounded batch of inactive-run artifacts for project tombstone cleanup."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("artifact deletion batch limit is invalid")
+        now = datetime.now(timezone.utc)
+        marked_count = 0
+        active_references = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "status": "deleting"},
+                session=session,
+            )
+            if project is None:
+                raise ExecutionArtifactStoreError(
+                    "artifact deletion requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            rows = await self._metadata.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "state": {"$ne": "deleting"},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            for row in rows:
+                active_run = await self._runs.find_one(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "_id": row["run_id"],
+                     "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                    session=session,
+                )
+                if active_run is not None:
+                    active_references += 1
+                    continue
+                result = await self._metadata.update_one(
+                    {"_id": row["_id"], "organization_id": organization_id,
+                     "project_id": project_id, "state": {"$ne": "deleting"}},
+                    {"$set": {"state": "deleting", "deleting_at": now}},
+                    session=session,
+                )
+                marked_count += result.modified_count
+            remaining = await self._metadata.count_documents({
+                "organization_id": organization_id, "project_id": project_id,
+                "state": {"$ne": "deleting"},
+            }, session=session)
+            await self._audit.append(
+                organization_id=organization_id,
+                actor_issuer="https://odei-studio.internal",
+                actor_subject="project-deletion-worker",
+                action="project.deletion.execution_artifact_mark",
+                target_type="execution_artifact_set", target_id=project_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={
+                    "marked": marked_count, "active_references": active_references,
+                    "remaining": remaining,
+                }, session=session,
+            )
+        return {
+            "marked": marked_count,
+            "active_references": active_references,
+            "remaining": remaining,
         }
 
     async def delete_expired(self, *, retention_days: int = 30, limit: int = 100) -> int:
