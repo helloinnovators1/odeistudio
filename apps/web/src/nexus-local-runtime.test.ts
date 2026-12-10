@@ -107,6 +107,25 @@ describe("local NEXUS model runtime", () => {
     expect(body.messages[1].content).not.toContain("superdbsecret");
   });
 
+  it("does not mutate the persisted conversation while attaching workspace context", async () => {
+    const messages = [{ role: "user" as const, content: "Explain this file." }];
+    const original = structuredClone(messages);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
+      JSON.stringify({ message: { content: "Answer." }, done: true }) + "\n",
+      { status: 200 },
+    ));
+    await streamLocalNexusChat({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages,
+      workspaceFiles: [{ path: "src/app.ts", content: "export const answer = 42;" }],
+      onDelta: () => {},
+    }, fetcher);
+    expect(messages).toEqual(original);
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.messages.at(-1).content).toContain("src/app.ts");
+  });
+
   it("rejects an incomplete model stream", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
       JSON.stringify({ message: { content: "partial" }, done: false }) + "\n",
