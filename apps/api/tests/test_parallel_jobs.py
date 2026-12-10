@@ -1133,3 +1133,177 @@ async def test_heartbeat_external_cancellation_propagates_and_cleans_waiter():
         if task is not asyncio.current_task() and not task.done()
     ]
     assert pending == []
+
+
+@pytest.mark.asyncio
+async def test_worker_finishes_tombstoned_claim_without_running_job_handler():
+    initial = ParallelJob(
+        id="cancel-before-start", group_id="group", organization_id="org",
+        project_id="project", status="leased", version=2, attempt=1,
+        max_attempts=3, checkpoint=None, checkpoint_sha256=None,
+        worker_id="worker-a", lease_token="lease-token",
+        lease_expires_at=datetime.now(timezone.utc),
+    )
+
+    class Store:
+        def __init__(self):
+            self.finish_args = None
+
+        async def claim_next(self, **kwargs):
+            return initial
+
+        async def get_claimed(self, **kwargs):
+            return {
+                "payload": {"should_not_execute": True},
+                "checkpoint": None, "cancel_requested": True, "version": 2,
+            }
+
+        async def finish(self, **kwargs):
+            self.finish_args = kwargs
+
+    async def handler(*_args):
+        raise AssertionError("a tombstoned job payload must not execute")
+
+    store = Store()
+    worker = ParallelJobWorker(
+        store, worker_id="worker-a", handler=handler,
+        lease_seconds=30, heartbeat_seconds=5,
+    )
+    assert await worker.run_once() == "cancelled"
+    assert store.finish_args["outcome"] == "cancelled"
+    assert store.finish_args["expected_version"] == 2
+
+@pytest.mark.asyncio
+async def test_claim_loop_cancels_queued_parallel_jobs_after_project_tombstone():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), projects)
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="queued-delete",
+        jobs=[{"job_id": "queued-job"},
+              {"job_id": "blocked-child", "depends_on": ["queued-job"]}],
+    )
+    projects.status = "deleting"
+
+    assert await store.claim_next(worker_id="replacement-worker") is None
+    queued = next(row for row in jobs.rows.values() if row["job_id"] == "queued-job")
+    blocked = next(row for row in jobs.rows.values() if row["job_id"] == "blocked-child")
+    assert queued["status"] == "cancelled" and queued["cancel_requested"] is True
+    assert blocked["status"] == "cancelled" and blocked["cancel_requested"] is True
+    assert queued["worker_id"] is None
+    assert sum(
+        event.get("event") == "job.cancelled"
+        and event.get("reason") == "project_deletion"
+        for event in events.rows.values()
+    ) == 2
+
+@pytest.mark.asyncio
+async def test_project_wide_parallel_drain_cancels_queue_signals_workers_and_reaps_expired_leases():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    projects = FakeProjects()
+    audit = FakeAuditStore()
+    store = MongoParallelJobStore(
+        jobs, groups, events, FakeClient(), projects, audit_store=audit,
+    )
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="project-drain",
+        jobs=[
+            {"job_id": "live-job"},
+            {"job_id": "queued-job"},
+            {"job_id": "blocked-child", "depends_on": ["live-job"]},
+            {"job_id": "stale-job"},
+            {"job_id": "missing-lease-job"},
+        ],
+    )
+    claimed = await store.claim_next(worker_id="worker")
+    assert claimed is not None and claimed.id == "live-job"
+    stale = next(row for row in jobs.rows.values() if row["job_id"] == "stale-job")
+    stale.update({
+        "status": "leased", "worker_id": "dead-worker",
+        "lease_token": "d" * 32,
+        "lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1),
+    })
+    missing = next(row for row in jobs.rows.values() if row["job_id"] == "missing-lease-job")
+    missing.update({
+        "status": "leased", "worker_id": "orphaned-worker",
+        "lease_token": "m" * 32, "lease_expires_at": None,
+    })
+    projects.status = "deleting"
+
+    drained = await store.cancel_project_for_deletion(
+        organization_id="org", project_id="project", limit=20,
+    )
+    assert drained == {
+        "queued_cancelled": 2, "active_signalled": 1,
+        "stale_leases_cancelled": 2,
+        "queued_remaining": 0, "active_remaining": 1,
+    }
+    live = next(row for row in jobs.rows.values() if row["job_id"] == "live-job")
+    queued = next(row for row in jobs.rows.values() if row["job_id"] == "queued-job")
+    blocked = next(row for row in jobs.rows.values() if row["job_id"] == "blocked-child")
+    stale = next(row for row in jobs.rows.values() if row["job_id"] == "stale-job")
+    missing = next(row for row in jobs.rows.values() if row["job_id"] == "missing-lease-job")
+    assert live["status"] == "leased" and live["cancel_requested"] is True
+    assert live["version"] == claimed.version + 1
+    assert queued["status"] == "cancelled" and blocked["status"] == "cancelled"
+    assert stale["status"] == "cancelled" and stale["lease_token"] is None
+    assert missing["status"] == "cancelled" and missing["lease_token"] is None
+    assert sum(
+        event.get("event") in {"job.cancelled", "job.cancel_requested"}
+        and event.get("reason") == "project_deletion"
+        for event in events.rows.values()
+    ) == 5
+    assert len(audit.events) == 5
+    assert all(event["action"] == "project.deletion.parallel_job_drain" for event in audit.events)
+
+    # A live worker holding the pre-cancellation version can still finalize
+    # exactly the cancellation version, but cannot complete the deleted work.
+    finished = await store.finish(
+        organization_id="org", job_id="live-job", worker_id="worker",
+        lease_token=claimed.lease_token, expected_version=claimed.version,
+        outcome="completed",
+    )
+    assert finished.status == "cancelled"
+    repeated = await store.cancel_project_for_deletion(
+        organization_id="org", project_id="project", limit=20,
+    )
+    assert repeated == {
+        "queued_cancelled": 0, "active_signalled": 0,
+        "stale_leases_cancelled": 0,
+        "queued_remaining": 0, "active_remaining": 0,
+    }
+    group = next(row for row in groups.rows.values() if row["group_id"] == "project-drain")
+    assert group["status"] == "cancelled"
+
+@pytest.mark.asyncio
+async def test_parallel_worker_cannot_renew_or_checkpoint_after_cancellation():
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="cancel-lease",
+        jobs=[{"job_id": "leased-job"}],
+    )
+    claimed = await store.claim_next(worker_id="worker")
+    assert claimed is not None
+    await store.cancel_group(
+        organization_id="org", project_id="project", group_id="cancel-lease",
+    )
+
+    with pytest.raises(ParallelJobConflict, match="worker lease is missing"):
+        await store.heartbeat(
+            organization_id="org", job_id=claimed.id, worker_id="worker",
+            lease_token=claimed.lease_token,
+        )
+    with pytest.raises(ParallelJobConflict, match="checkpoint version changed"):
+        await store.checkpoint(
+            organization_id="org", job_id=claimed.id, worker_id="worker",
+            lease_token=claimed.lease_token, expected_version=claimed.version,
+            checkpoint={"step": "late"},
+        )
+
+    finished = await store.finish(
+        organization_id="org", job_id=claimed.id, worker_id="worker",
+        lease_token=claimed.lease_token, expected_version=claimed.version,
+        outcome="completed",
+    )
+    assert finished.status == "cancelled"
