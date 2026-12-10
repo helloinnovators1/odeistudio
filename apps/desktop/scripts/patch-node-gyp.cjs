@@ -56,8 +56,23 @@ function patchNodeGypInstallFile(filePath) {
   if (fs.existsSync(nodeGypPackagePath)) {
     const nodeGypPackage = JSON.parse(fs.readFileSync(nodeGypPackagePath, "utf8"));
     const [nodeGypMajor, nodeGypMinor] = String(nodeGypPackage.version || "").split(".").map(Number);
-    const tarPackagePath = require.resolve("tar/package.json", { paths: [packageRoot] });
-    const tarPackage = JSON.parse(fs.readFileSync(tarPackagePath, "utf8"));
+    const tarEntry = require.resolve("tar", { paths: [packageRoot] });
+    let tarDirectory = path.dirname(tarEntry);
+    let tarPackage = null;
+    for (let depth = 0; depth < 5; depth += 1) {
+      const candidate = path.join(tarDirectory, "package.json");
+      if (fs.existsSync(candidate)) {
+        const metadata = JSON.parse(fs.readFileSync(candidate, "utf8"));
+        if (metadata.name === "tar") {
+          tarPackage = metadata;
+          break;
+        }
+      }
+      const parent = path.dirname(tarDirectory);
+      if (parent === tarDirectory) break;
+      tarDirectory = parent;
+    }
+    if (!tarPackage) throw new Error("Could not identify the installed tar package version");
     const tarMajor = Number(String(tarPackage.version || "").split(".")[0]);
     // node-gyp 13.2+ implements the tar v8 async-iterator API natively.
     // Do not rewrite an unknown upstream layout when the installed pair is compatible.
