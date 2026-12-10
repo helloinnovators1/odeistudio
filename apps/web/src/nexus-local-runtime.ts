@@ -239,24 +239,71 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadLocalNexusConversation(): Promise<NexusLocalMessage[]> {
+export interface NexusLocalConversationSummary {
+  id: string;
+  title: string;
+  updated_at: string;
+  message_count: number;
+}
+
+function validateConversationId(id: string): string {
+  if (typeof id !== "string" || !id.trim() || id.length > 128) throw new TypeError("Local conversation ID is invalid.");
+  return id;
+}
+
+function validLocalMessages(value: unknown): NexusLocalMessage[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is NexusLocalMessage =>
+    Boolean(item) && typeof item === "object" &&
+    ["user", "assistant"].includes((item as NexusLocalMessage).role) &&
+    typeof (item as NexusLocalMessage).id === "string" &&
+    typeof (item as NexusLocalMessage).content === "string" &&
+    (item as NexusLocalMessage).content.length <= MAX_OUTPUT_CHARS &&
+    ["ask", "plan", "agent", "debug"].includes((item as NexusLocalMessage).mode),
+  ).slice(-MAX_MESSAGES);
+}
+
+export async function listLocalNexusConversations(): Promise<NexusLocalConversationSummary[]> {
   const database = await openDatabase();
   try {
     return await new Promise((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, "readonly");
-      const request = transaction.objectStore(STORE_NAME).get(CONVERSATION_KEY);
+      const request = transaction.objectStore(STORE_NAME).getAll();
+      request.onsuccess = () => {
+        const rows = Array.isArray(request.result) ? request.result : [];
+        const summaries = rows.flatMap((value) => {
+          if (!value || typeof value !== "object") return [];
+          const record = value as Record<string, unknown>;
+          const messages = validLocalMessages(record.messages);
+          if (typeof record.id !== "string" || !messages.length) return [];
+          const title = messages.find((item) => item.role === "user")?.content.slice(0, 80) ?? "Local conversation";
+          return [{
+            id: record.id,
+            title,
+            updated_at: typeof record.updated_at === "string" ? record.updated_at : "",
+            message_count: messages.length,
+          }];
+        });
+        resolve(summaries.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 50));
+      };
+      request.onerror = () => reject(new Error("Could not list local NEXUS conversations."));
+      transaction.onabort = () => reject(new Error("Local NEXUS history listing was interrupted."));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+export async function loadLocalNexusConversation(id = CONVERSATION_KEY): Promise<NexusLocalMessage[]> {
+  const key = validateConversationId(id);
+  const database = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readonly");
+      const request = transaction.objectStore(STORE_NAME).get(key);
       request.onsuccess = () => {
         const record = request.result as { messages?: unknown } | undefined;
-        if (!record || !Array.isArray(record.messages)) return resolve([]);
-        const messages = record.messages.filter((item): item is NexusLocalMessage =>
-          Boolean(item) && typeof item === "object" &&
-          ["user", "assistant"].includes((item as NexusLocalMessage).role) &&
-          typeof (item as NexusLocalMessage).id === "string" &&
-          typeof (item as NexusLocalMessage).content === "string" &&
-          (item as NexusLocalMessage).content.length <= MAX_OUTPUT_CHARS &&
-          ["ask", "plan", "agent", "debug"].includes((item as NexusLocalMessage).mode),
-        );
-        resolve(messages.slice(-MAX_MESSAGES));
+        resolve(record ? validLocalMessages(record.messages) : []);
       };
       request.onerror = () => reject(new Error("Could not load local NEXUS conversation history."));
       transaction.onabort = () => reject(new Error("Local NEXUS history read was interrupted."));
@@ -266,7 +313,11 @@ export async function loadLocalNexusConversation(): Promise<NexusLocalMessage[]>
   }
 }
 
-export async function saveLocalNexusConversation(messages: NexusLocalMessage[]): Promise<void> {
+export async function saveLocalNexusConversation(
+  messages: NexusLocalMessage[],
+  id = CONVERSATION_KEY,
+): Promise<void> {
+  const key = validateConversationId(id);
   if (!Array.isArray(messages) || messages.length > MAX_MESSAGES ||
     messages.some((item) => !item || typeof item.id !== "string" ||
       !["user", "assistant"].includes(item.role) || typeof item.content !== "string" ||
@@ -278,7 +329,8 @@ export async function saveLocalNexusConversation(messages: NexusLocalMessage[]):
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, "readwrite");
       transaction.objectStore(STORE_NAME).put({
-        id: CONVERSATION_KEY,
+        id: key,
+        title: messages.find((item) => item.role === "user")?.content.slice(0, 80) ?? "Local conversation",
         messages: messages.slice(-MAX_MESSAGES),
         updated_at: new Date().toISOString(),
       });
@@ -291,12 +343,13 @@ export async function saveLocalNexusConversation(messages: NexusLocalMessage[]):
   }
 }
 
-export async function clearLocalNexusConversation(): Promise<void> {
+export async function clearLocalNexusConversation(id = CONVERSATION_KEY): Promise<void> {
+  const key = validateConversationId(id);
   const database = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, "readwrite");
-      transaction.objectStore(STORE_NAME).delete(CONVERSATION_KEY);
+      transaction.objectStore(STORE_NAME).delete(key);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(new Error("Could not clear local NEXUS conversation history."));
       transaction.onabort = () => reject(new Error("Local NEXUS history deletion was interrupted."));
