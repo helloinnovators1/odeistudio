@@ -234,8 +234,19 @@ class MongoWorkspaceSnapshotStore:
                 or not isinstance(stale_after_seconds, int)
                 or not 60 <= stale_after_seconds <= 86400):
             raise ValueError("upload-intent stale interval is invalid")
-        if (organization_id is None) != (project_id is None):
-            raise ValueError("organization and project filters must be supplied together")
+        if (
+            (organization_id is None) != (project_id is None)
+            or (
+                organization_id is not None
+                and (
+                    not isinstance(organization_id, str) or not organization_id
+                    or organization_id != organization_id.strip() or len(organization_id) > 128
+                    or not isinstance(project_id, str) or not project_id
+                    or project_id != project_id.strip() or len(project_id) > 128
+                )
+            )
+        ):
+            raise ValueError("organization and project filters must be supplied together and be valid")
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(seconds=stale_after_seconds)
         query = {"$or": [
@@ -559,10 +570,21 @@ class MongoWorkspaceSnapshotStore:
         self, *, limit: int = 100,
         organization_id: str | None = None, project_id: str | None = None,
     ) -> int:
-        if not 1 <= limit <= 1000:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("deletion batch limit is invalid")
-        if (organization_id is None) != (project_id is None):
-            raise ValueError("organization and project filters must be supplied together")
+        if (
+            (organization_id is None) != (project_id is None)
+            or (
+                organization_id is not None
+                and (
+                    not isinstance(organization_id, str) or not organization_id
+                    or organization_id != organization_id.strip() or len(organization_id) > 128
+                    or not isinstance(project_id, str) or not project_id
+                    or project_id != project_id.strip() or len(project_id) > 128
+                )
+            )
+        ):
+            raise ValueError("organization and project filters must be supplied together and be valid")
         now = datetime.now(timezone.utc)
         query = {"$or": [
             {"state": "deleting"},
