@@ -344,3 +344,25 @@ The user has granted standing authority for routine code edits, tests, PR creati
 - **PR #201 — ruleset and required-check reconciliation:** open, non-draft; squash auto-merge configured. Exact-head CI/security/container checks passed in the prior verification. GitHub still requires an independent approving review; do not bypass it.
 - **PR #194 — this capability ledger:** exact head `b712e2b49c7319f953d3ff7d3de78d16440de832`; API CI and Security Scanning passed; desktop macOS packaging was queued. This update records the actual current status rather than implying PR #196 remains active.
 - **Acceptance boundaries:** no PR has been merged or deployed by this update. Passing CI proves the covered test jobs, not live local Ollama connectivity, Windows 10 build 18362 desktop acceptance, full project-deletion orchestration, or production NEXUS write/repair autonomy.
+
+### Open pull-request inventory — 2026-12-10
+
+The GitHub open-PR query returned exactly 11 open pull requests. This is the complete open set observed in this reconciliation snapshot; check state is exact-head evidence, not a mergeability or production-acceptance claim.
+
+| PR | Feature / purpose | Latest observed head | Exact-head status at snapshot |
+|---:|---|---|---|
+| #187 | Anthropic provider adapter | `4313d3887b5220c429936cebd89fd0293f10e7c3` | API CI, container build and security passed; desktop queued; live provider staging test remains. |
+| #188 | Guarded in-memory Monaco editing | `e32ed9720da76104de92c1fd599edca361ae0e66` | API CI and security passed; desktop queued. |
+| #189 | Desktop workspace-agent architecture documentation | `a75d05e16caa0980e79fe5c9a33337a13b0d6600` | API CI and security passed; desktop queued. |
+| #190 | Governed code diff review screen | `f83e8c84fd63cf863bfdd5ad9b7da13ce2ba530b` | API CI and security passed; desktop queued. |
+| #191 | MAD rollback telemetry and secure workspace watcher | `b190a94c84aac52a229a3a8b298d263d485b9c54` | API CI, container build and security passed; desktop queued. |
+| #192 | Bounded Python AST workspace symbol inspection | `0c645ff277d5a72b2c1cf558612041fc9ff5f49f` | API CI, container build and security passed; desktop queued. |
+| #193 | Governed NEXUS orchestration-pattern documentation | `69d3aa4ec58677f78c4395e992184e1454d2ff15` | API CI and security passed; desktop queued. |
+| #194 | GitHub reference and capability ledger | `518198cfc24c0be2643dfb386bca8a1721671184` | API CI and security passed; desktop queued. |
+| #200 | Project lifecycle, deletion-drain and dependency dispatch | `630ab69a65cf02c0dcd9f38888c654d1c160293f` | API CI, container build and security passed; Linux desktop passed, Windows in progress and macOS queued. |
+| #201 | Protected-main ruleset and required-check reconciliation | `46d7be2150877dd7ef00dfe7ef976de614558e3a` | API CI, container build and security passed; desktop queued; independent approving review still required. |
+| #202 | Real AI chat in local NEXUS demo | `8207ed1a4667a4ad41b13b1c90ab6bc8ee1bf26a` | New IndexedDB reload-persistence E2E test added; fresh API CI, security and desktop checks queued. Previous head passed API/security and Linux/Windows packaging; macOS was queued. |
+
+The older source PRs #196, #203, #171 and #172 are closed as superseded, not merged. Their relevant code or workflow changes were ported to #200/#201. The older #144/#147/#149/#150/#152/#169/#173/#174/#177/#184/#185/#176/#178–#183/#197–#199 set is also closed as superseded after consolidation; preserve their branch history for audit, but do not count them as open work.
+
+**Review and merge constraints:** all exact-head green checks remain subject to the live required-check set, independent review, and feature acceptance. Draft status is intentional for #187–#193, #200 and #202 until their remaining gates are satisfied. No review requirement or branch protection is bypassed.
