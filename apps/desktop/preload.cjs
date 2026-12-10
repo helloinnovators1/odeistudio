@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
         return { ...response, done };
       } catch (error) {
         ipcRenderer.removeListener("odei:local-model:chunk", handler);
-        rejectDone(error);
+        resolveDone();
         throw error;
       }
     },
