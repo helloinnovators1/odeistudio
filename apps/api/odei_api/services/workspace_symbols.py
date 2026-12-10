@@ -121,6 +121,19 @@ def extract_python_symbols(source: str) -> dict[str, Any]:
             "truncated": False,
             "parse_error": {"line": exc.lineno, "offset": exc.offset},
         }
+    except RecursionError:
+        # Parsing precedes AST traversal. Bound parser-stack exhaustion too,
+        # rather than allowing deeply nested hostile input to escape the
+        # companion's structured inspection response.
+        return {
+            "index_version": INDEX_VERSION,
+            "symbols": [],
+            "symbol_count": 0,
+            "truncated": False,
+            "parse_error": {
+                "line": None, "offset": None, "kind": "parser_recursion_limit",
+            },
+        }
 
     visitor = _SymbolVisitor()
     visitor.visit(tree)
