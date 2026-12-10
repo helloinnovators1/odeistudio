@@ -467,6 +467,7 @@ test("local NEXUS conversation survives a full IDE reload in device-local Indexe
 test("local NEXUS checkpoints a partial streamed answer so a disconnect can be recovered after reload", async ({ page }) => {
   await page.addInitScript(() => {
     const partial = "Partial local answer recovered after reconnect. ".repeat(16);
+    (window as any).__nexusStreamEvents = [];
     (window as any).odeiDesktop = {
       settings: {
         get: async () => ({ odidSignInEnabled: false }),
@@ -490,13 +491,17 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
           // Electron's invoke resolves with response metadata first; stream
           // chunks arrive later through the independent IPC event channel.
           setTimeout(() => {
+            (window as any).__nexusStreamEvents.push("chunk");
             onChunk(new TextEncoder().encode(JSON.stringify({
               message: { content: partial }, done: false,
             }) + "\n"));
           }, 0);
           // Deliver the disconnect as a later IPC event so the consumer has
           // a chance to process and checkpoint the already-received chunk.
-          setTimeout(() => onDone("simulated local model disconnect"), 25);
+          setTimeout(() => {
+            (window as any).__nexusStreamEvents.push("done:error");
+            onDone("simulated local model disconnect");
+          }, 25);
           return { status: 200, contentType: "application/x-ndjson" };
         },
         cancel: async () => true,
@@ -523,6 +528,7 @@ test("local NEXUS checkpoints a partial streamed answer so a disconnect can be r
   // Assert the stream's terminal failure first so a missing partial assistant
   // message reports the actual bridge/parser error rather than masking it.
   await expect(panel.getByRole("alert")).toContainText("local model reported an error");
+  await expect.poll(() => page.evaluate(() => (window as any).__nexusStreamEvents)).toEqual(["chunk", "done:error"]);
   await expect(panel.locator(".nexus-message-assistant").last()).toBeVisible();
   await expect.poll(() => partialCount(panel)).toBe(16);
 
