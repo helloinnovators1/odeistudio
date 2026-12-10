@@ -287,7 +287,7 @@ export interface NexusLocalAgentResult {
 
 function redactLocalText(value: string): string {
   return value
-    .replace(/\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|private[_-]?key)\b(\s*[:=]\s*)([^\s,;]+)/gi, "$1$2[REDACTED]")
+    .replace(/(?:[A-Z0-9_]*_)?(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|private[_-]?key)\b(\s*[:=]\s*)([^\s,;]+)/gi, "$1$2[REDACTED]")
     .replace(/\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})\b/g, "[REDACTED]");
 }
 
@@ -381,6 +381,7 @@ export async function runLocalNexusAgent(
   ];
   const toolNames = new Set(["list_attached_files", "read_attached_file", "search_attached_files"]);
   let totalCalls = 0;
+  let toolOutputCharacters = 0;
   const invoked = new Set<string>();
   for (let round = 0; round < 4; round += 1) {
     const response = await fetcher(base + "/api/chat", {
@@ -412,12 +413,16 @@ export async function runLocalNexusAgent(
       if (typeof name !== "string" || !toolNames.has(name)) throw new Error("The local model requested an unregistered tool.");
       let args = functionCall.arguments;
       if (typeof args === "string") {
+        if (args.length > 4_096) throw new Error("The local model returned oversized tool arguments.");
         try { args = JSON.parse(args); } catch { throw new Error("The local model returned malformed tool arguments."); }
       }
+      if (JSON.stringify(args).length > 4_096) throw new Error("The local model returned oversized tool arguments.");
       let result: string;
       try { result = executeLocalReadTool(name, args, safeFiles); }
       catch (cause) { result = JSON.stringify({ error: cause instanceof Error ? cause.message : "Tool execution failed." }); }
-      history.push({ role: "tool", tool_name: name, content: result });
+      toolOutputCharacters += result.length;
+      if (toolOutputCharacters > 32_000) throw new Error("The local Agent exceeded its tool-output budget.");
+      history.push({ role: "tool", content: result });
       totalCalls += 1;
       invoked.add(name);
     }
