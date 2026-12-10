@@ -138,6 +138,7 @@ def test_privacy_preferences_are_versioned_identity_scoped_and_audited(monkeypat
         assert "identity_subject" not in saved.json()
         assert audit.events[-1]["action"] == "nexus.privacy_preferences.update"
         assert audit.events[-1]["metadata"]["share_chats"] is True
+        assert audit.events[-1]["metadata"]["notice_version"] == "2026-12-10"
 
         stale = client.put(
             "/api/v1/organizations/org-1/nexus/privacy-preferences",

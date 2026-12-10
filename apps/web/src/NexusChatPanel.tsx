@@ -205,6 +205,8 @@ export default function NexusChatPanel({
   const [privacyLoading, setPrivacyLoading] = useState(false);
   const [privacySaving, setPrivacySaving] = useState(false);
   const [privacyError, setPrivacyError] = useState("");
+  const privacyScopeRef = useRef("");
+  privacyScopeRef.current = organizationId + "\u0000" + (access?.accessToken ?? "");
   const [projects, setProjects] = useState<NexusProject[]>([]);
   const projectLoadGenerationRef = useRef(new RequestGeneration());
   const macRequestGenerationRef = useRef(new RequestGeneration());
@@ -437,6 +439,7 @@ export default function NexusChatPanel({
       cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
     }).then(async (response) => {
       const raw = await response.text();
+      if (privacyScopeRef.current !== requestScope) return;
       if (raw.length > 16_000) throw new Error("NEXUS returned oversized privacy preference data.");
       let body: Record<string, unknown>;
       try {
@@ -479,6 +482,7 @@ export default function NexusChatPanel({
 
   async function savePrivacyPreferences() {
     if (!access || !config.apiBaseUrl || !organizationId || !privacyLoaded || privacyLoading || privacySaving) return;
+    const requestScope = privacyScopeRef.current;
     setPrivacySaving(true);
     setPrivacyError("");
     const url = config.apiBaseUrl.replace(/\/+$/, "") + "/api/v1/organizations/"
@@ -526,7 +530,7 @@ export default function NexusChatPanel({
       setPrivacySaved(true);
       setNotice("Privacy preferences saved for future ODEI contribution features only. No contribution collection is active.");
     } catch (cause) {
-      setPrivacyError(errorMessage(cause));
+      if (privacyScopeRef.current === requestScope) setPrivacyError(errorMessage(cause));
     } finally {
       setPrivacySaving(false);
     }

@@ -237,7 +237,7 @@ async def update_nexus_privacy_preferences(
     preferences = {field: getattr(payload, field) for field in PREFERENCE_FIELDS}
     await _audit(
         request, principal, organization_id, "started",
-        {"expected_version": payload.expected_version},
+        {"expected_version": payload.expected_version, "notice_version": NOTICE_VERSION},
     )
     try:
         result = await _store(request).save_for_identity(
@@ -262,6 +262,6 @@ async def update_nexus_privacy_preferences(
         }) from exc
     await _audit(
         request, principal, organization_id, "success",
-        {"version": result["version"], **preferences},
+        {"version": result["version"], "notice_version": NOTICE_VERSION, **preferences},
     )
     return result
