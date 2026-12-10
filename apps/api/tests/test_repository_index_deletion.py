@@ -90,7 +90,7 @@ class Collection:
     async def delete_many(self, query, **_kwargs):
         self.queries.append(query)
         before = len(self.rows)
-        self.rows = [row for row in self.rows if not all(row.get(k) == v for k, v in query.items())]
+        self.rows = [row for row in self.rows if not self._matches(row, query)]
         return SimpleNamespace(deleted_count=before-len(self.rows))
 
 
