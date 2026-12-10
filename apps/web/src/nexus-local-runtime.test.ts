@@ -335,6 +335,7 @@ describe("local NEXUS Agent tools", () => {
         message: { role: "assistant", content: "The requested file was not in the selected workspace." },
       }), { status: 200 }));
     const readWorkspaceFile = vi.fn();
+    const activities: NexusLocalAgentActivity[] = [];
     await runLocalNexusAgent({
       baseUrl: "http://127.0.0.1:11434",
       model: "model",
@@ -342,7 +343,12 @@ describe("local NEXUS Agent tools", () => {
       workspaceFiles: [],
       availableWorkspaceFiles: [{ path: "src/main.ts", size: 64 }],
       readWorkspaceFile,
+      onToolActivity: (activity) => activities.push(activity),
     }, fetcher);
+    expect(activities).toEqual([
+      { call_number: 1, tool_name: "read_workspace_file", status: "started" },
+      { call_number: 1, tool_name: "read_workspace_file", status: "failed" },
+    ]);
     expect(readWorkspaceFile).not.toHaveBeenCalled();
     const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
     expect(secondRequest.messages.some((item: { role: string; content?: string }) =>
