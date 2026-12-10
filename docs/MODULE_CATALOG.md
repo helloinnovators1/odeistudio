@@ -65,7 +65,7 @@ The branch-level implementation now includes:
 - A per-root durable companion lease barrier that waits for the active filesystem writer, persists the deletion fence and rejects later writes/recovery for that workspace.
 - Regression tests for drain batches, cancellation, tenant scoping, index blockers, tombstone cleanup and lease restart persistence.
 
-**Not accepted / not enabled:** this is not a complete deletion coordinator. The owner-authorized project tombstone workflow, orchestration across every resource store, active-run/merge drain completion, full GridFS reconciliation, restart fault injection, Windows 10 build 18362.1256 device acceptance and independent security review remain gates. No public deletion endpoint has been enabled.
+**Not accepted / not enabled:** this is not a complete deletion coordinator. The owner-authorized project tombstone API/workflow and cross-resource coordinator, active-run/merge drain completion and retry sequencing, end-to-end restart fault injection, Windows 10 build 18362.1256 device acceptance and independent security review remain gates. Snapshot upload-intent/GridFS reconciliation is implemented in this branch but still requires end-to-end deletion fault-injection acceptance. No public deletion endpoint has been enabled.
 
 The consolidated draft PR #200 now includes snapshot checksum/GridFS upload-intent recovery, project deletion drains, durable companion barriers and the dependency/security remediation. Protected-main ruleset/required-check reconciliation remains in draft PR #201. These changes remain unmerged and must not be counted as production-complete.
 
