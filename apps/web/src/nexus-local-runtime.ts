@@ -120,12 +120,16 @@ export async function streamLocalNexusChat(
   }
   const files = request.workspaceFiles ?? [];
   if (!Array.isArray(files) || files.length > MAX_CONTEXT_FILES) throw new TypeError("Attach at most five workspace files.");
+  const seenContextPaths = new Set<string>();
   if (files.length) {
     const context = files.map((file) => {
       if (!file || typeof file.path !== "string" || typeof file.content !== "string" || file.content.length > 8_000) {
         throw new TypeError("A selected workspace excerpt is invalid.");
       }
       const path = validateLocalWorkspacePath(file.path);
+      const folded = path.toLocaleLowerCase("en-US");
+      if (seenContextPaths.has(folded)) throw new TypeError("A repository file may only be attached once.");
+      seenContextPaths.add(folded);
       total += path.length + file.content.length;
       return { path, content: file.content };
     });
