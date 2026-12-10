@@ -199,6 +199,8 @@ export default function NexusChatPanel({
   const [privacyVersion, setPrivacyVersion] = useState(0);
   const [privacyNoticeVersion, setPrivacyNoticeVersion] = useState("2026-12-10");
   const [privacySaved, setPrivacySaved] = useState(false);
+  const [privacyLoaded, setPrivacyLoaded] = useState(false);
+  const [privacyReloadNonce, setPrivacyReloadNonce] = useState(0);
   const [privacyLoading, setPrivacyLoading] = useState(false);
   const [privacySaving, setPrivacySaving] = useState(false);
   const [privacyError, setPrivacyError] = useState("");
@@ -410,6 +412,7 @@ export default function NexusChatPanel({
       setPrivacyPreferences({ share_chats: false, share_coding_sessions: false, share_code_snippets: false });
       setPrivacyVersion(0);
       setPrivacySaved(false);
+      setPrivacyLoaded(false);
       setPrivacyError("");
       setPrivacyLoading(false);
       if (!access) setPrivacyOpen(false);
@@ -457,16 +460,17 @@ export default function NexusChatPanel({
       setPrivacyVersion(body.version as number);
       setPrivacyNoticeVersion(typeof body.notice_version === "string" ? body.notice_version : "unknown");
       setPrivacySaved(body.saved === true);
+      setPrivacyLoaded(true);
     }).catch((cause: unknown) => {
-      if (active && !controller.signal.aborted) setPrivacyError(errorMessage(cause));
+      if (active && !controller.signal.aborted) { setPrivacyLoaded(false); setPrivacyError(errorMessage(cause)); }
     }).finally(() => {
       if (active) setPrivacyLoading(false);
     });
     return () => { active = false; controller.abort(); };
-  }, [access?.accessToken, config.apiBaseUrl, organizationId, demoMode]);
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, demoMode, privacyReloadNonce]);
 
   async function savePrivacyPreferences() {
-    if (!access || !config.apiBaseUrl || !organizationId || privacyLoading || privacySaving) return;
+    if (!access || !config.apiBaseUrl || !organizationId || !privacyLoaded || privacyLoading || privacySaving) return;
     setPrivacySaving(true);
     setPrivacyError("");
     const url = config.apiBaseUrl.replace(/\\/+$/, "") + "/api/v1/organizations/"
@@ -2084,10 +2088,10 @@ export default function NexusChatPanel({
                 <span><strong>Share code snippets</strong><small>Even if enabled, a snippet would still require explicit selection and confirmation. No repository-wide sharing.</small></span>
               </label>
               <div className="nexus-privacy-settings-actions">
-                <span>Preference version {privacyVersion} · Notice {privacyNoticeVersion}</span>
+                <span>{privacySaved ? "Saved" : "Defaults not yet saved"} · Version {privacyVersion} · Notice {privacyNoticeVersion}</span>
                 <button type="button" className="nexus-secondary-button" disabled={privacyLoading || privacySaving}
-                  onClick={() => setPrivacyVersion((version) => version)}>Reload via close and reopen</button>
-                <button type="button" disabled={privacySaving || privacyLoading}
+                  onClick={() => setPrivacyReloadNonce((version) => version + 1)}>Reload</button>
+                <button type="button" disabled={privacySaving || privacyLoading || !privacyLoaded}
                   onClick={() => void savePrivacyPreferences()}>{privacySaving ? "Saving…" : "Save preferences"}</button>
               </div>
             </>
