@@ -540,11 +540,11 @@ class MongoParallelJobStore:
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session, allow_deleting=True,
             )
-            final_outcome = (
-                "cancelled"
-                if current.get("cancel_requested") or project.get("status") == "deleting"
-                else outcome
-            )
+            # A worker that has already completed before the deletion drain
+            # signals cancellation may persist its terminal result. The tombstone
+            # still prevents new claims and the blocked dependents are cancelled
+            # below; an explicit cancellation request always wins.
+            final_outcome = "cancelled" if current.get("cancel_requested") else outcome
             row = await self._jobs.find_one_and_update(
                 {"_id": current["_id"], "version": current_version,
                  "worker_id": worker_id, "lease_token": lease_token, "status": "leased"},
