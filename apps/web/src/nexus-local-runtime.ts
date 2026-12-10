@@ -89,7 +89,7 @@ async function localModelFetch(input: RequestInfo | URL, init?: RequestInit): Pr
               // controller.error() here discards them when IPC completes before
               // the consumer starts reading; emit a terminal NDJSON error instead.
               streamController?.enqueue(new TextEncoder().encode(
-                JSON.stringify({ error: "Local model streaming failed" }) + "\\n",
+                JSON.stringify({ error: "Local model streaming failed" }) + "\n",
               ));
             }
             streamController?.close();
