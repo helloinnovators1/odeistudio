@@ -46,7 +46,7 @@ import {
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
 import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
-import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
+import { formatNexusTaskContext, isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
 
@@ -811,12 +811,7 @@ export default function NexusChatPanel({
           controller.signal,
         )
         : [];
-      const projectContext = excerpts
-        .map((file) => "Selected file: " + file.path + "\n" + file.content)
-        .join("\n\n");
-      if (projectContext.length > 24_000) {
-        throw new Error("Selected plan context exceeds the 24,000-character task limit. Remove files or shorten the selection.");
-      }
+      const projectContext = formatNexusTaskContext(excerpts);
       const task = await createNexusTask(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
