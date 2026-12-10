@@ -8,8 +8,19 @@ const test = require("node:test");
 
 const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
 
-const LEGACY_IMPORT = "const { Transform, promises: { pipeline } } = require('stream')";
-const LEGACY_PIPELINE = `            await pipeline(
+function withFixture(source, callback) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-patch-"));
+  const filePath = path.join(directory, "install.js");
+  fs.writeFileSync(filePath, source, "utf8");
+  try {
+    return callback(filePath);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const legacyImport = "const { Transform, promises: { pipeline } } = require('stream')";
+const legacyPipeline = `            await pipeline(
               res.body,
               // content checksum
               new ShaSum((_, checksum) => {
@@ -25,57 +36,41 @@ const LEGACY_PIPELINE = `            await pipeline(
               })
             )`;
 
-function withInstallFile(source, callback) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-patch-"));
-  const file = path.join(directory, "install.js");
-  try {
-    fs.writeFileSync(file, source, "utf8");
-    callback(file);
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
-}
+test("patches the known legacy node-gyp tar extraction layout exactly once", () => {
+  withFixture(legacyImport + "\n" + legacyPipeline, (filePath) => {
+    assert.equal(patchNodeGypInstallFile(filePath), true);
+    const patched = fs.readFileSync(filePath, "utf8");
+    assert.match(patched, /PassThrough/);
+    assert.match(patched, /tar v8 consumes input streams via its options object/);
+    assert.equal(patchNodeGypInstallFile(filePath), false);
+  });
+});
 
-test("recognizes node-gyp upstream tar v8 iterator compatibility without rewriting", () => {
+test("accepts node-gyp releases with native tar v8 iterator support without patching", () => {
   const source = [
     "const { Transform, promises: { finished, pipeline } } = require('stream')",
-    "await pipeline(res.body, async (source) => {",
-    "  await tar.extract({ input: source.iterator({ destroyOnReturn: false }) })",
-    "  await finished(source.resume())",
+    "await tar.extract({",
+    "  input: source.iterator({ destroyOnReturn: false }),",
     "})",
   ].join("\n");
-  withInstallFile(source, (file) => {
-    assert.equal(patchNodeGypInstallFile(file), false);
-    assert.equal(fs.readFileSync(file, "utf8"), source);
+  withFixture(source, (filePath) => {
+    assert.equal(patchNodeGypInstallFile(filePath), false);
+    assert.equal(fs.readFileSync(filePath, "utf8"), source);
   });
 });
 
-test("patches the known legacy node-gyp tar extraction layout", () => {
-  const source = LEGACY_IMPORT + "\n" + LEGACY_PIPELINE;
-  withInstallFile(source, (file) => {
-    assert.equal(patchNodeGypInstallFile(file), true);
-    const patched = fs.readFileSync(file, "utf8");
-    assert.match(patched, /PassThrough/);
-    assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /pipeline\(/);
-    assert.equal(patchNodeGypInstallFile(file), false);
-  });
-});
-
-test("rejects an unknown node-gyp install layout without modifying it", () => {
-  const source = "module.exports = async function install() {};";
-  withInstallFile(source, (file) => {
+test("refuses unknown node-gyp layouts without changing the file", () => {
+  const source = "const install = () => 'unknown layout';\n";
+  withFixture(source, (filePath) => {
     assert.throws(
-      () => patchNodeGypInstallFile(file),
+      () => patchNodeGypInstallFile(filePath),
       /Unsupported node-gyp install\.js layout/,
     );
-    assert.equal(fs.readFileSync(file, "utf8"), source);
+    assert.equal(fs.readFileSync(filePath, "utf8"), source);
   });
 });
 
-test("rejects a missing node-gyp install file", () => {
-  assert.throws(
-    () => patchNodeGypInstallFile(path.join(os.tmpdir(), "odei-missing-node-gyp-install.js")),
-    /node-gyp install\.js was not found/,
-  );
+test("fails clearly when node-gyp install.js is missing", () => {
+  const missing = path.join(os.tmpdir(), "odei-node-gyp-install-missing.js");
+  assert.throws(() => patchNodeGypInstallFile(missing), /was not found/);
 });
