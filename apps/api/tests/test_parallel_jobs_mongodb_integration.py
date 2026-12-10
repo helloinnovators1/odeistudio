@@ -617,3 +617,85 @@ async def test_dispatch_gate_and_group_creation_roll_back_together_on_event_fail
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+@pytest.mark.asyncio
+async def test_one_execution_run_cannot_be_bound_to_two_parallel_groups_concurrently():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_group_race_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    organization_id, project_id = "org-gate-race", "project-gate-race"
+    issuer, subject = "https://identity.example.test/", "owner"
+    run_id, task_id = uuid4().hex, uuid4().hex
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        await runs.create(
+            ExecutionRun(
+                id=run_id, organization_id=organization_id, project_id=project_id,
+                task_id=task_id, requester_issuer=issuer, requester_subject=subject,
+                profile_id="python-tests", snapshot_sha256="a" * 64, arguments=(),
+            ),
+            audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
+        )
+
+        async def create_group(group_id: str):
+            return await jobs.create_group(
+                organization_id=organization_id, project_id=project_id,
+                group_id=group_id,
+                jobs=[{"job_id": f"{group_id}-job", "payload": {
+                    "execution_run_id": run_id,
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }}],
+                audit_store=audit,
+                audit_event=_parallel_audit_event(
+                    organization_id, group_id, "nexus.parallel_jobs.create",
+                ),
+                execution_runs=database["execution_runs"],
+                execution_run_events=database["execution_run_events"],
+                requester_issuer=issuer, requester_subject=subject,
+            )
+
+        results = await asyncio.gather(
+            create_group("race-group-a"),
+            create_group("race-group-b"),
+            return_exceptions=True,
+        )
+        successes = [result for result in results if not isinstance(result, BaseException)]
+        failures = [result for result in results if isinstance(result, BaseException)]
+        assert len(successes) == 1
+        assert len(failures) == 1
+        stored_run = await database["execution_runs"].find_one({
+            "_id": run_id, "organization_id": organization_id,
+            "project_id": project_id,
+        })
+        assert stored_run is not None
+        gate = stored_run.get("dispatch_gate")
+        assert gate is not None
+        assert gate["group_id"] in {"race-group-a", "race-group-b"}
+        assert await database["nexus_parallel_job_groups"].count_documents({
+            "organization_id": organization_id, "project_id": project_id,
+        }) == 1
+        assert await database["nexus_parallel_jobs"].count_documents({
+            "organization_id": organization_id, "project_id": project_id,
+        }) == 1
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
