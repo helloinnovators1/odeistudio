@@ -144,7 +144,7 @@ test("desktop local AI reconstructs only the bounded read-only Ollama tool regis
   assert.throws(() => validateLocalOllamaChatPayload({
     ...payload,
     messages: [{ role: "tool", tool_name: "run_shell_command", content: "done" }],
-  }), /unregistered/);
+  }), /not registered/);
   assert.throws(() => validateLocalOllamaChatPayload({
     ...payload,
     shell: "whoami",
