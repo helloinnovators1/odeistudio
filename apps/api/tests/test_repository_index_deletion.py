@@ -240,7 +240,7 @@ async def test_delete_project_index_for_deletion_requires_tombstone_and_executio
     database.collections["execution_runs"].rows.append({
         "organization_id": "org-a", "project_id": "project-a", "status": "running",
     })
-    audit = FakeAuditStore()
+    audit = Audit()
     store = MongoRepositoryIndexStore(database)
 
     blocked = await store.delete_project_index_for_deletion(
