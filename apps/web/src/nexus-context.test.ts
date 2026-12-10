@@ -82,7 +82,7 @@ describe("loadNexusWorkspaceExcerpts", () => {
       async () => "x".repeat(8_000),
     )).rejects.toThrow("40,000-character");
   });
-
+});
 
 describe("formatNexusTaskContext", () => {
   it("includes only explicitly selected file paths and contents in selection order", () => {
