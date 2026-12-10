@@ -150,3 +150,32 @@ test("desktop local AI reconstructs only the bounded read-only Ollama tool regis
     shell: "whoami",
   }), /unsupported fields/);
 });
+
+test("local model registry accepts bounded workspace reads but never arbitrary execution tools", () => {
+  const names = [
+    "list_attached_files", "read_attached_file", "search_attached_files",
+    "list_workspace_files", "read_workspace_file", "search_workspace_files",
+  ];
+  const payload = {
+    model: "qwen2.5-coder:7b",
+    stream: false,
+    messages: [{ role: "user", content: "Inspect the selected workspace." }],
+    tools: names.map((name) => ({
+      type: "function",
+      function: { name, parameters: { type: "object" } },
+    })),
+  };
+  const safe = validateLocalOllamaChatPayload(payload);
+  assert.equal(safe.tools.length, 6);
+  assert.deepEqual(
+    safe.tools.map((tool) => tool.function.name).sort(),
+    [...names].sort(),
+  );
+  assert.throws(() => validateLocalOllamaChatPayload({
+    ...payload,
+    tools: [...payload.tools.slice(0, 5), {
+      type: "function",
+      function: { name: "run_shell_command", parameters: { type: "object" } },
+    }],
+  }), /unregistered tool/);
+});
