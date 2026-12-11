@@ -93,9 +93,13 @@ class FakeCollection:
         return FakeCursor(rows)
 
     async def find_one(self, query, session=None):
-        document = self.documents.get(query["_id"])
-        if document and all(document.get(key) == value for key, value in query.items()):
-            return deepcopy(document)
+        if "_id" in query:
+            candidates = [self.documents.get(query["_id"])]
+        else:
+            candidates = list(self.documents.values())
+        for document in candidates:
+            if document and all(document.get(key) == value for key, value in query.items()):
+                return deepcopy(document)
         return None
 
     async def find_one_and_update(self, query, update, return_document=None, session=None):
