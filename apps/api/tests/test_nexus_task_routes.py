@@ -285,6 +285,31 @@ def test_project_model_catalog_does_not_disclose_models_without_project_access(r
     assert audit.events[-1]["outcome"] == "denied"
 
 
+def test_task_continuation_consent_is_project_owner_controlled_and_revocable(route_state):
+    _, audit, tasks, _ = route_state
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id=identity_owner_key("https://identity.example/", "user-1"),
+        goal="Run a verified plan", status=TaskStatus.APPROVED, plan="Run checks", version=4,
+        plan_steps=(TaskStep(
+            "verify", "Verify", "Run tests", (), ("Tests pass",), TaskStepStatus.READY,
+        ),),
+    )
+    tasks.tasks[task.id] = task
+    client = TestClient(app)
+    url = "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/autonomous-continuation"
+    enabled = client.post(url, json={"expected_task_version": 4, "enabled": True})
+    assert enabled.status_code == 200
+    assert enabled.json()["autonomous_continuation"]["enabled"] is True
+    assert enabled.json()["autonomous_continuation"]["granted_at"] is not None
+    assert audit.events[-1]["action"] == "nexus.task.autonomous_continuation.enable"
+    revoked = client.post(url, json={"expected_task_version": 5, "enabled": False})
+    assert revoked.status_code == 200
+    assert revoked.json()["autonomous_continuation"]["enabled"] is False
+    assert revoked.json()["autonomous_continuation"]["revoked_at"] is not None
+    assert audit.events[-1]["action"] == "nexus.task.autonomous_continuation.revoke"
+
+
 def test_task_response_exposes_durable_final_report_and_run_correlation():
     step = TaskStep(
         id="verify", title="Run tests", description="Run approved tests",
