@@ -159,7 +159,7 @@ class ExecutionWorker:
             try:
                 workspace_changes = capture_workspace_changes(archive, workspace)
                 workspace_changes["snapshot_sha256"] = run.snapshot_sha256
-            except WorkspaceChangeError:
+            except (WorkspaceChangeError, OSError):
                 # Preserve an explicit non-reviewable result rather than silently
                 # dropping worker changes or storing unsafe source content.
                 workspace_changes = {
