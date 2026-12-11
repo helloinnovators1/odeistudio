@@ -77,6 +77,7 @@ class TaskStep:
     output_summary: str | None = None
     updated_at: datetime | None = None
     verified_criteria: tuple[str, ...] = ()
+    evidence_refs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
@@ -99,8 +100,16 @@ class TaskStep:
             raise ValueError("step status or attempt count is invalid")
         if not isinstance(self.verified_criteria, tuple) or any(item not in self.acceptance_criteria for item in self.verified_criteria):
             raise ValueError("verified criteria must be selected from the acceptance criteria")
+        if not isinstance(self.evidence_refs, tuple) or len(self.evidence_refs) > 16:
+            raise ValueError("step evidence references must be a tuple of at most 16 items")
+        if any(not isinstance(item, str) or not item.strip() or len(item) > 512 for item in self.evidence_refs):
+            raise ValueError("step evidence references must be bounded non-empty strings")
+        if len(set(self.evidence_refs)) != len(self.evidence_refs):
+            raise ValueError("step evidence references must be unique")
         if self.status is TaskStepStatus.SUCCEEDED and set(self.verified_criteria) != set(self.acceptance_criteria):
             raise ValueError("a succeeded step must verify every acceptance criterion")
+        if self.status is TaskStepStatus.SUCCEEDED and not self.evidence_refs:
+            raise ValueError("a succeeded step must persist verification evidence")
         if self.output_summary is not None and (not isinstance(self.output_summary, str) or len(self.output_summary) > 4_000):
             raise ValueError("step output summary exceeds 4,000 characters")
 
@@ -184,7 +193,8 @@ def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_versi
 
 def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepStatus, *,
                          expected_version: int, output_summary: str | None = None,
-                         verified_criteria: tuple[str, ...] | None = None) -> TaskRecord:
+                         verified_criteria: tuple[str, ...] | None = None,
+                         evidence_refs: tuple[str, ...] | None = None) -> TaskRecord:
     """Apply one versioned step transition and release newly-unblocked successors."""
     if task.version != expected_version:
         raise InvalidTaskTransition("Task version conflict; reload before retrying")
@@ -207,6 +217,11 @@ def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepSt
             (verified_criteria is None or set(verified_criteria) != set(current.acceptance_criteria)
              or len(verified_criteria) != len(current.acceptance_criteria))):
         raise InvalidTaskTransition("Every acceptance criterion must have explicit verification before a step succeeds")
+    if next_status is TaskStepStatus.SUCCEEDED and (not evidence_refs or not isinstance(evidence_refs, tuple)):
+        raise InvalidTaskTransition("Verification evidence references are required before a step succeeds")
+    if evidence_refs is not None and (not isinstance(evidence_refs, tuple) or len(evidence_refs) > 16
+            or any(not isinstance(item, str) or not item.strip() or len(item) > 512 for item in evidence_refs)):
+        raise InvalidTaskTransition("Verification evidence references are invalid")
     now = datetime.now(timezone.utc)
     changed = replace(current, status=next_status,
                       attempts=current.attempts + (1 if next_status is TaskStepStatus.RUNNING else 0),
