@@ -500,12 +500,16 @@ async def inspect_attached_project_excerpts(
             request, principal, organization_id, proposal_id,
             "nexus.patch_proposal.create", "started",
             project_id=project_id, file_count=len(proposal_files), mode=payload.mode,
+            source_run_id=payload.execution_repair_run_id if repair_requested else None,
         )
         try:
             created_proposal = await proposal_store.create(
                 organization_id=organization_id, project_id=project_id,
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 title=title, files=proposal_files, proposal_id=proposal_id,
+                source_run_id=payload.execution_repair_run_id if repair_requested else None,
+                source_artifact_id=artifact["artifact_id"] if repair_requested else None,
+                source_snapshot_sha256=run.snapshot_sha256 if repair_requested else None,
             )
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "NEXUS could not persist the generated patch proposal."}) from exc
@@ -513,6 +517,7 @@ async def inspect_attached_project_excerpts(
             request, principal, organization_id, proposal_id,
             "nexus.patch_proposal.create", "success",
             project_id=project_id, file_count=len(proposal_files), version=0, mode=payload.mode,
+            source_run_id=payload.execution_repair_run_id if repair_requested else None,
         )
         patch_proposal = {
             "proposal_id": created_proposal["proposal_id"],
@@ -527,6 +532,8 @@ async def inspect_attached_project_excerpts(
                 and project.get("owner_subject") == principal.subject
             ),
             "application_enabled": False,
+            "source_run_id": created_proposal.get("source_run_id"),
+            "source_snapshot_sha256": created_proposal.get("source_snapshot_sha256"),
         }
 
     try:
