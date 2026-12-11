@@ -387,7 +387,7 @@ class MongoTaskStore:
                 raise InvalidTaskTransition("Task version conflict; reload before retrying")
             current = self._to_record(current_doc)
             if enabled and (
-                current.status not in {TaskStatus.APPROVED, TaskStatus.EXECUTING}
+                current.status not in {TaskStatus.APPROVED, TaskStatus.EXECUTING, TaskStatus.REPAIRING}
                 or not current.plan_steps
             ):
                 raise InvalidTaskTransition("Continuation consent requires an approved task with a structured plan")
