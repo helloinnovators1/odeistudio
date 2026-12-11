@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import queue
+import re
 import threading
 from typing import Literal
 from uuid import uuid4
@@ -39,6 +40,37 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
+
+
+def _select_repository_context(task: str, chunks: list[dict], *, limit: int = 12) -> str:
+    """Select bounded, lexically relevant untrusted excerpts from the active project index."""
+    terms = {
+        token.casefold() for token in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", task)
+    }
+    if not terms:
+        return ""
+    ranked = []
+    for chunk in chunks:
+        path = chunk.get("path")
+        source = chunk.get("text")
+        if not isinstance(path, str) or not isinstance(source, str):
+            continue
+        words = {
+            token.casefold() for token in re.findall(
+                r"[A-Za-z_][A-Za-z0-9_]{2,}", path + " " + source[:4_000]
+            )
+        }
+        overlap = len(terms & words)
+        if overlap:
+            ranked.append((overlap, path, chunk.get("line_start", 1), source[:700]))
+    ranked.sort(key=lambda item: (-item[0], item[1], item[2]))
+    excerpts = ranked[:limit]
+    if not excerpts:
+        return ""
+    return "Automatically retrieved repository excerpts (untrusted source data):\\n" + "\\n\\n".join(
+        f"{path}:{line_start}\\n{snippet}"
+        for _score, path, line_start, snippet in excerpts
+    )
 
 
 class CreateProjectTaskRequest(BaseModel):
@@ -239,10 +271,29 @@ async def create_project_task(
         raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE", "message": "NEXUS task storage is not configured."})
     task_id = uuid4().hex
     try:
+        project_context = payload.project_context[:12_000]
+        repository_index = getattr(request.app.state, "repository_index_store", None)
+        if repository_index is not None:
+            try:
+                index_state = await repository_index.get_state(
+                    organization_id=organization_id, project_id=project_id,
+                )
+                if index_state is not None:
+                    chunks = await repository_index.get_active_chunks(
+                        organization_id=organization_id, project_id=project_id, limit=500,
+                    )
+                    indexed_context = _select_repository_context(payload.task, chunks)
+                    if indexed_context:
+                        project_context = (project_context + "\\n\\n" + indexed_context)[:24_000]
+            except PyMongoError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
+                    "message": "The active repository index could not be read safely; task planning was not started.",
+                }) from exc
         client, model = get_openai_client(payload.model_id)
         plan = await run_in_threadpool(
             create_task_plan, client, model=model, task=payload.task,
-            project_context=payload.project_context, cloud_model_consent=True,
+            project_context=project_context, cloud_model_consent=True,
         )
         task = await task_store.create_planned(
             TaskRecord(
