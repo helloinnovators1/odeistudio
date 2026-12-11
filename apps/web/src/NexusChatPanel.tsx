@@ -289,6 +289,8 @@ export default function NexusChatPanel({
   const [executionEvents, setExecutionEvents] = useState<NexusExecutionEvent[]>([]);
   const executionEventVersionRef = useRef(-1);
   const [executionArtifacts, setExecutionArtifacts] = useState<NexusExecutionArtifacts | null>(null);
+  const [finalReportArtifacts, setFinalReportArtifacts] = useState<Record<string, NexusExecutionArtifacts>>({});
+  const [finalReportArtifactBusy, setFinalReportArtifactBusy] = useState<string | null>(null);
   const [executionDiagnostics, setExecutionDiagnostics] = useState<NexusExecutionDiagnostics | null>(null);
   const [executionHistory, setExecutionHistory] = useState<NexusExecutionRun[]>([]);
   const [executionHistoryCursor, setExecutionHistoryCursor] = useState<NexusExecutionHistoryCursor | null>(null);
@@ -1422,6 +1424,24 @@ export default function NexusChatPanel({
       setTaskError(errorMessage(cause));
     } finally {
       setTaskBusy(false);
+    }
+  }
+
+  async function loadFinalReportArtifacts(stepId: string, runId: string) {
+    if (!access || !taskPlan || !config.apiBaseUrl || !runId || finalReportArtifactBusy) return;
+    const key = taskPlan.task_id + ":" + stepId;
+    setFinalReportArtifactBusy(key);
+    setTaskError("");
+    try {
+      const artifacts = await getNexusExecutionArtifacts(
+        config.apiBaseUrl, organizationId, projectId, taskPlan.task_id,
+        runId, access.accessToken, fetch,
+      );
+      setFinalReportArtifacts((current) => ({ ...current, [key]: artifacts }));
+    } catch (cause) {
+      setTaskError(errorMessage(cause));
+    } finally {
+      setFinalReportArtifactBusy(null);
     }
   }
 
@@ -2664,6 +2684,24 @@ export default function NexusChatPanel({
                       {result.verified_criteria.length > 0 && <p>Verified: {result.verified_criteria.join("; ")}</p>}
                       {result.output_summary && <p className="nexus-muted">{result.output_summary}</p>}
                       {result.evidence_refs.length > 0 && <small>Evidence: {result.evidence_refs.join(", ")}</small>}
+                      {result.execution_id && (
+                        <button type="button" className="nexus-secondary-button"
+                          onClick={() => void loadFinalReportArtifacts(result.id, result.execution_id!)}
+                          disabled={finalReportArtifactBusy !== null}>
+                          {finalReportArtifactBusy === taskPlan.task_id + ":" + result.id
+                            ? "Loading artifact…" : "View stored execution artifact"}
+                        </button>
+                      )}
+                      {finalReportArtifacts[taskPlan.task_id + ":" + result.id] && (
+                        <div className="nexus-execution-artifacts">
+                          <p>Exit code: {finalReportArtifacts[taskPlan.task_id + ":" + result.id].exit_code}
+                            {finalReportArtifacts[taskPlan.task_id + ":" + result.id].timed_out ? " · Timed out" : ""}</p>
+                          <strong>stdout</strong>
+                          <pre>{finalReportArtifacts[taskPlan.task_id + ":" + result.id].stdout || "(empty)"}</pre>
+                          <strong>stderr</strong>
+                          <pre>{finalReportArtifacts[taskPlan.task_id + ":" + result.id].stderr || "(empty)"}</pre>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>
