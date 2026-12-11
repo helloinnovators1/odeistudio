@@ -300,6 +300,72 @@ class MongoTaskStore:
             await self._append_audit_in_transaction(audit_event, session)
         return self._to_record(document)
 
+    async def transition_step(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        step_id: str, next_status: TaskStepStatus, expected_version: int,
+        actor_id: str, output_summary: str | None = None,
+        verified_criteria: tuple[str, ...] | None = None,
+        audit_event: Mapping[str, Any] | None = None,
+    ) -> TaskRecord:
+        """Atomically persist a guarded step transition and its durable event."""
+        if not actor_id.strip():
+            raise ValueError("actor_id is required")
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            raw = await self._collection.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, session=session)
+            if raw is None:
+                raise InvalidTaskTransition("Task version conflict; reload before retrying")
+            current = self._to_record(raw)
+            updated = transition_task_step(
+                current, step_id, next_status, expected_version=expected_version,
+                output_summary=redact_secrets(output_summary) if output_summary is not None else None,
+                verified_criteria=verified_criteria,
+            )
+            now = updated.updated_at or datetime.now(timezone.utc)
+            changed = await self._collection.find_one_and_update({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, {"$set": {
+                "plan_steps": [self._step_document(step) for step in updated.plan_steps],
+                "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if changed is None:
+                raise InvalidTaskTransition("Task changed concurrently; reload before retrying")
+            previous_steps = {step.id: step for step in current.plan_steps}
+            released_step_ids = [
+                step.id for step in updated.plan_steps
+                if previous_steps[step.id].status is TaskStepStatus.BLOCKED
+                and step.status is TaskStepStatus.READY
+            ]
+            await self._events.insert_one({
+                "event_id": str(uuid4()), "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
+                "type": "task.step.status_changed", "step_id": step_id,
+                "released_step_ids": released_step_ids,
+                "from_status": previous_steps[step_id].status.value,
+                "to_status": next_status.value, "version": updated.version,
+                "occurred_at": now,
+            }, session=session)
+            await self._append_audit_in_transaction(audit_event, session)
+        return self._to_record(changed)
+
+    @staticmethod
+    def _step_document(step: TaskStep) -> dict[str, Any]:
+        return {
+            "id": step.id, "title": step.title, "description": step.description,
+            "depends_on": list(step.depends_on),
+            "acceptance_criteria": list(step.acceptance_criteria),
+            "status": step.status.value, "attempts": step.attempts,
+            "output_summary": step.output_summary,
+            "verified_criteria": list(step.verified_criteria), "updated_at": step.updated_at,
+        }
+
     @staticmethod
     def _to_record(document: dict[str, Any]) -> TaskRecord:
         return TaskRecord(
