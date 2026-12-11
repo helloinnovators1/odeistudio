@@ -21,7 +21,7 @@ _TEST_SUMMARY = re.compile(
     r"(?:\b\d+\s+passed\b|\btests?\s+passed\b|"
     r"\bTest Suites:\s*\d+\s+passed\b|"
     r"\bTests:\s*\d+\s+passed\b|\bOK\s*\(\d+\s+tests?\))",
-    re.IGNORECASEGNORECASE,
+    re.IGNORECASE,
 )
 _SUCCESS_WORDS = re.compile(r"\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\b", re.IGNORECASE)
 
