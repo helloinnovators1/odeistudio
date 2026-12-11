@@ -524,11 +524,22 @@ class MongoExecutionRunStore:
                         "project_id": run.project_id, "status": "executing",
                     }, session=session)
                     if task is not None:
+                        task_set = {"status": "repairing", "updated_at": now}
+                        step_id = run.plan_step_id
+                        if step_id is not None:
+                            steps = task.get("plan_steps", [])
+                            step = next((item for item in steps if item.get("id") == step_id), None)
+                            if (step is None or step.get("execution_id") != run.id
+                                    or step.get("idempotency_key") != run.idempotency_key
+                                    or step.get("status") != "running"):
+                                raise ExecutionRunConflict("exhausted plan-step correlation changed before recovery")
+                            step["status"] = "failed"
+                            step["updated_at"] = now
+                            task_set["plan_steps"] = steps
                         task_updated = await tasks.find_one_and_update(
                             {"_id": task["_id"], "organization_id": run.organization_id,
                              "version": task["version"], "status": "executing"},
-                            {"$set": {"status": "repairing", "updated_at": now},
-                             "$inc": {"version": 1}},
+                            {"$set": task_set, "$inc": {"version": 1}},
                             return_document=ReturnDocument.AFTER, session=session,
                         )
                         if task_updated is None:
@@ -536,7 +547,9 @@ class MongoExecutionRunStore:
                         await task_events.insert_one({
                             "event_id": str(uuid4()), "organization_id": run.organization_id,
                             "project_id": run.project_id, "task_id": run.task_id,
-                            "actor_id": actor_id, "type": "task.status_changed",
+                            "actor_id": actor_id,
+                            "type": "task.step.execution.exhausted" if step_id is not None else "task.status_changed",
+                            "step_id": step_id,
                             "from_status": "executing", "to_status": "repairing",
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
