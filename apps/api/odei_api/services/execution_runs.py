@@ -49,16 +49,17 @@ _TRANSITIONS = {
     ExecutionRunStatus.CANCELLED: set(), ExecutionRunStatus.EXPIRED: set(),
 }
 
-def _cancelled_task_report(task: Mapping[str, Any], plan_steps: list[dict[str, Any]], now: datetime) -> dict[str, Any] | None:
-    """Build the same durable cancellation report used by the task lifecycle store."""
+def _terminal_task_report(
+    task: Mapping[str, Any], status: TaskStatus,
+    plan_steps: list[dict[str, Any]], now: datetime,
+) -> dict[str, Any] | None:
+    """Build the same durable terminal report used by the task lifecycle store."""
     document = dict(task)
-    document["status"] = TaskStatus.CANCELLED.value
+    document["status"] = status.value
     document["plan_steps"] = plan_steps
     document["final_report"] = None
     record = MongoTaskStore._to_record(document)
-    report = build_task_final_report(
-        TaskStatus.CANCELLED, record.plan_steps, generated_at=now,
-    )
+    report = build_task_final_report(status, record.plan_steps, generated_at=now)
     return MongoTaskStore._final_report_document(report)
 
 
@@ -542,7 +543,9 @@ class MongoExecutionRunStore:
                         "project_id": run.project_id, "status": "executing",
                     }, session=session)
                     if task is not None:
-                        task_set = {"status": "repairing", "updated_at": now}
+                        terminal_failure = task.get("repair_iterations", 0) >= 3
+                        task_status = "failed" if terminal_failure else "repairing"
+                        task_set = {"status": task_status, "updated_at": now}
                         step_id = run.plan_step_id
                         if step_id is not None:
                             steps = task.get("plan_steps", [])
@@ -554,6 +557,11 @@ class MongoExecutionRunStore:
                             step["status"] = "failed"
                             step["updated_at"] = now
                             task_set["plan_steps"] = steps
+                        if terminal_failure:
+                            task_set["final_report"] = _terminal_task_report(
+                                task, TaskStatus.FAILED,
+                                task_set.get("plan_steps", task.get("plan_steps", [])), now,
+                            )
                         task_updated = await tasks.find_one_and_update(
                             {"_id": task["_id"], "organization_id": run.organization_id,
                              "version": task["version"], "status": "executing"},
@@ -568,7 +576,7 @@ class MongoExecutionRunStore:
                             "actor_id": actor_id,
                             "type": "task.step.execution.exhausted" if step_id is not None else "task.status_changed",
                             "step_id": step_id,
-                            "from_status": "executing", "to_status": "repairing",
+                            "from_status": "executing", "to_status": task_status,
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
                 await self._audit_in_transaction({
@@ -772,6 +780,8 @@ class MongoExecutionRunStore:
                     "project_id": updated["project_id"], "status": "executing",
                 }, session=session)
                 if task is not None:
+                    if next_status is ExecutionRunStatus.FAILED and task.get("repair_iterations", 0) >= 3:
+                        target_task_status = "failed"
                     task_set = {"status": target_task_status, "updated_at": now}
                     step_id = updated.get("plan_step_id")
                     if step_id is not None:
@@ -792,8 +802,13 @@ class MongoExecutionRunStore:
                         task_set["plan_steps"] = _cancel_unfinished_plan_steps(
                             task.get("plan_steps", []), now
                         )
-                        task_set["final_report"] = _cancelled_task_report(
-                            task, task_set["plan_steps"], now,
+                        task_set["final_report"] = _terminal_task_report(
+                            task, TaskStatus.CANCELLED, task_set["plan_steps"], now,
+                        )
+                    elif target_task_status == "failed":
+                        task_set["final_report"] = _terminal_task_report(
+                            task, TaskStatus.FAILED,
+                            task_set.get("plan_steps", task.get("plan_steps", [])), now,
                         )
                     task_updated = await task_collection.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
