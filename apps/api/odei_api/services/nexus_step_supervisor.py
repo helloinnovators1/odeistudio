@@ -19,7 +19,6 @@ from pymongo.errors import PyMongoError
 from odei_api.services.execution_runs import ExecutionRun, ExecutionRunConflict, ExecutionRunStatus
 from odei_api.services.nexus_orchestrator import next_ready_step, step_idempotency_key
 from odei_api.services.secret_redaction import redact_secrets
-from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskFinalReport,
@@ -28,6 +27,7 @@ from odei_api.services.tasks import (
     TaskStepReport,
     TaskStepStatus,
 )
+from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 
 logger = logging.getLogger(__name__)
 
