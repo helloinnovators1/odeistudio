@@ -17,7 +17,12 @@ from pymongo.errors import PyMongoError
 from odei_api.services.execution_runs import ExecutionRunStatus
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
-    InvalidTaskTransition, TaskFinalReport, TaskStatus, TaskStep, TaskStepReport, TaskStepStatus,
+    InvalidTaskTransition,
+    TaskFinalReport,
+    TaskStatus,
+    TaskStep,
+    TaskStepReport,
+    TaskStepStatus,
 )
 
 logger = logging.getLogger(__name__)
