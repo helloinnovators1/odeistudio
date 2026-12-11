@@ -278,18 +278,21 @@ async def test_concurrent_repair_preparation_consumes_budget_exactly_once():
             "metadata": {"step_id": "verify"},
         }
 
-        async def prepare():
-            try:
-                return await task_store.prepare_step_repair(
-                    organization_id=organization_id, project_id=project_id,
-                    task_id=task_id, step_id="verify", expected_version=7,
-                    actor_id="integration-owner", max_iterations=3,
-                    audit_event=audit_event,
-                )
-            except Exception as exc:
-                return exc
-
-        outcomes = await asyncio.gather(prepare(), prepare())
+        outcomes = await asyncio.gather(
+            task_store.prepare_step_repair(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, step_id="verify", expected_version=7,
+                actor_id="integration-owner", max_iterations=3,
+                audit_event=audit_event,
+            ),
+            task_store.prepare_step_repair(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, step_id="verify", expected_version=7,
+                actor_id="integration-owner", max_iterations=3,
+                audit_event=audit_event,
+            ),
+            return_exceptions=True,
+        )
         successes = [
             outcome for outcome in outcomes
             if isinstance(outcome, tuple) and len(outcome) == 2
