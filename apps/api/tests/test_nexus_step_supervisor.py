@@ -181,11 +181,14 @@ class TaskStore:
 
 
 class RunsStore:
+    def __init__(self, status=ExecutionRunStatus.COMPLETED):
+        self.status = status
+
     async def get(self, **_kwargs):
         return SimpleNamespace(
             id="run-1", project_id="project-1", task_id="task-1",
             plan_step_id="verify", idempotency_key="idem-1",
-            status=ExecutionRunStatus.COMPLETED,
+            status=self.status,
         )
 
 
@@ -234,6 +237,46 @@ async def test_supervisor_reconciles_worker_artifact_and_advances_fully_verified
     assert store.task.final_report.outcome == "review_ready"
     assert store.task.final_report.steps[0].id == "verify"
     assert store.task.final_report.evidence_refs == step.evidence_refs
+
+
+@pytest.mark.parametrize(
+    "run_status",
+    [
+        ExecutionRunStatus.FAILED,
+        ExecutionRunStatus.CANCELLED,
+        ExecutionRunStatus.EXPIRED,
+    ],
+)
+@pytest.mark.asyncio
+async def test_supervisor_reconciles_terminal_worker_run_into_bounded_repair(run_status):
+    task = make_validating_task()
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(run_status),
+        artifacts=ArtifactStore(make_artifact()), worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.REPAIRING
+    step = store.task.plan_steps[0]
+    assert step.status is TaskStepStatus.FAILED
+    assert step.execution_id == "run-1"
+    assert run_status.value in step.output_summary
+
+
+@pytest.mark.asyncio
+async def test_supervisor_finalizes_task_when_terminal_worker_run_exhausts_repair_budget():
+    task = replace(make_validating_task(), repair_iterations=3)
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(ExecutionRunStatus.FAILED),
+        artifacts=ArtifactStore(make_artifact()), worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.FAILED
+    assert store.task.final_report is not None
+    assert store.task.final_report.outcome == "failed"
 
 
 @pytest.mark.asyncio
