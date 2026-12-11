@@ -162,7 +162,7 @@ class MongoExecutionArtifactStore:
 
     async def get_for_tenant(
         self, *, organization_id: str, project_id: str,
-        task_id: str, run_id: str,
+        task_id: str, run_id: str, include_workspace_changes: bool = False,
     ) -> dict[str, Any] | None:
         document = await self._metadata.find_one({
             "organization_id": organization_id, "project_id": project_id,
@@ -173,9 +173,9 @@ class MongoExecutionArtifactStore:
         try:
             stdout = await (await self._stdout.open_download_stream(document["stdout_blob_id"])).read()
             stderr = await (await self._stderr.open_download_stream(document["stderr_blob_id"])).read()
-            changes_blob_id = document.get("workspace_changes_blob_id")
             workspace_changes = None
-            if changes_blob_id is not None:
+            changes_blob_id = document.get("workspace_changes_blob_id")
+            if include_workspace_changes and changes_blob_id is not None:
                 changes_bytes = await (await self._workspace_changes.open_download_stream(changes_blob_id)).read()
                 workspace_changes = json.loads(changes_bytes.decode("utf-8"))
         except NoFile as exc:
@@ -184,8 +184,8 @@ class MongoExecutionArtifactStore:
             **self.public_metadata(document),
             "stdout": stdout.decode("utf-8", errors="replace"),
             "stderr": stderr.decode("utf-8", errors="replace"),
-            "workspace_changes": workspace_changes,
             "workspace_changes_status": document.get("workspace_changes_status", "not_captured"),
+            **({"workspace_changes": workspace_changes} if include_workspace_changes else {}),
         }
 
     async def delete_expired(self, *, retention_days: int = 30, limit: int = 100) -> int:
