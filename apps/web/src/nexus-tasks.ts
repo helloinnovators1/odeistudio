@@ -37,6 +37,7 @@ export interface NexusTask {
   plan: string | null;
   plan_steps: NexusTaskStep[];
   final_report: NexusTaskFinalReport | null;
+  repair_iterations: number;
   version: number;
   created_at: string | null;
   updated_at: string | null;
@@ -58,6 +59,10 @@ function validateTask(value: unknown): NexusTask {
     throw new NexusChatTransportError("NEXUS returned an invalid task.", 200);
   }
   const item = value as Record<string, unknown>;
+  const repairIterations = item.repair_iterations === undefined ? 0 : item.repair_iterations;
+  if (typeof repairIterations !== "number" || !Number.isInteger(repairIterations) || repairIterations < 0 || repairIterations > 3) {
+    throw new NexusChatTransportError("NEXUS returned an invalid repair budget counter.", 200);
+  }
   const rawReport = item.final_report ?? null;
   let finalReport: NexusTaskFinalReport | null = null;
   if (rawReport !== null) {
@@ -146,7 +151,7 @@ function validateTask(value: unknown): NexusTask {
     !(typeof item.created_at === "string" || item.created_at === null) ||
     !(typeof item.updated_at === "string" || item.updated_at === null)
   ) throw new NexusChatTransportError("NEXUS returned an invalid task contract.", 200);
-  return { ...item, plan_steps: planSteps, final_report: finalReport } as unknown as NexusTask;
+  return { ...item, plan_steps: planSteps, final_report: finalReport, repair_iterations: repairIterations } as unknown as NexusTask;
 }
 
 async function taskRequest(
