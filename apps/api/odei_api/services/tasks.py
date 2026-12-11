@@ -175,13 +175,19 @@ class TaskStepReport:
     output_summary: str | None = None
 
     def __post_init__(self) -> None:
-        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
+        if not isinstance(self.id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
             raise ValueError("report step id is invalid")
+        if not isinstance(self.title, str) or not self.title.strip() or len(self.title) > 120:
+            raise ValueError("report step title is invalid")
         if self.status not in {status.value for status in TaskStepStatus}:
             raise ValueError("report step status is invalid")
-        if isinstance(self.attempts, bool) or not 0 <= self.attempts <= 3:
+        if isinstance(self.attempts, bool) or not isinstance(self.attempts, int) or not 0 <= self.attempts <= 3:
             raise ValueError("report step attempts are invalid")
-        if len(self.verified_criteria) > 8 or len(self.evidence_refs) > 16:
+        if (not isinstance(self.verified_criteria, tuple) or len(self.verified_criteria) > 8
+                or any(not isinstance(value, str) or not value.strip() or len(value) > 500
+                       for value in self.verified_criteria)):
+            raise ValueError("report step verified criteria are invalid")
+        if not isinstance(self.evidence_refs, tuple) or len(self.evidence_refs) > 16:
             raise ValueError("report step evidence exceeds its bounds")
         if any(not isinstance(value, str) or not value.strip() or len(value) > 512
                for value in self.evidence_refs):
@@ -204,12 +210,19 @@ class TaskFinalReport:
             raise ValueError("final report outcome is invalid")
         if not isinstance(self.summary, str) or not self.summary.strip() or len(self.summary) > 2_000:
             raise ValueError("final report summary is invalid")
-        if not isinstance(self.generated_at, datetime):
-            raise ValueError("final report timestamp is invalid")
+        if (not isinstance(self.generated_at, datetime) or self.generated_at.tzinfo is None
+                or self.generated_at.utcoffset() is None):
+            raise ValueError("final report timestamp must be timezone-aware")
         if not 1 <= len(self.steps) <= 12:
             raise ValueError("final report must contain one to twelve step results")
-        if len(self.evidence_refs) > 192 or len(self.unresolved_criteria) > 96:
+        if len(self.steps) != len({step.id for step in self.steps}):
+            raise ValueError("final report step identifiers must be unique")
+        if not isinstance(self.evidence_refs, tuple) or len(self.evidence_refs) > 192:
             raise ValueError("final report evidence exceeds its bounds")
+        if (not isinstance(self.unresolved_criteria, tuple) or len(self.unresolved_criteria) > 96
+                or any(not isinstance(value, str) or not value.strip() or len(value) > 500
+                       for value in self.unresolved_criteria)):
+            raise ValueError("final report unresolved criteria are invalid")
         if any(not isinstance(value, str) or not value.strip() or len(value) > 512
                for value in self.evidence_refs):
             raise ValueError("final report evidence references are invalid")
@@ -239,6 +252,8 @@ class TaskRecord:
             raise ValueError("version must not be negative")
         if self.plan_steps:
             validate_plan_steps(self.plan_steps)
+        if self.final_report is not None and self.status not in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED}:
+            raise ValueError("a final review report requires a review-ready or completed task")
 
 
 def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_version: int, plan: str | None = None) -> TaskRecord:
