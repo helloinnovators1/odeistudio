@@ -273,6 +273,13 @@ def _task_response(task: TaskRecord) -> dict:
             "unresolved_criteria": list(task.final_report.unresolved_criteria),
         } if task.final_report else None),
         "repair_iterations": task.repair_iterations,
+        "autonomous_continuation": {
+            "enabled": task.autonomous_continuation_enabled,
+            "granted_at": task.autonomous_continuation_granted_at.isoformat()
+            if task.autonomous_continuation_granted_at else None,
+            "revoked_at": task.autonomous_continuation_revoked_at.isoformat()
+            if task.autonomous_continuation_revoked_at else None,
+        },
         "version": task.version,
         "created_at": task.created_at.isoformat() if task.created_at else None,
         "updated_at": task.updated_at.isoformat() if task.updated_at else None,
