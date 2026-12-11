@@ -1,7 +1,7 @@
-from dataclasses import replace
 import io
 import tempfile
 import zipfile
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import pytest
 
 from odei_api.services.execution_runs import ExecutionRunStatus
-from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 from odei_api.services.nexus_step_supervisor import (
     NexusStepSupervisor,
     verify_execution_artifact,
