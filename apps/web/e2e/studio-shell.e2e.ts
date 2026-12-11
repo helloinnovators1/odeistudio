@@ -386,8 +386,11 @@ test("desktop with ODID disabled opens local NEXUS and inspects an explicitly se
   await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
   await expect(panel).toContainText("LOCAL AI DEMO");
   await expect(panel).toContainText("Local workspace: demo-workspace");
-  await expect(panel.getByRole("region", { name: "Local checkout and build runner" })).toBeVisible();
-  await panel.getByRole("button", { name: "Build web app" }).click();
+  const localRunner = panel.getByRole("region", { name: "Local checkout and build runner" });
+  await expect(localRunner).toBeVisible();
+  await localRunner.getByRole("button", { name: "Checkout ODEI Studio" }).click();
+  await expect(localRunner).toContainText("Checked out helloinnovators1/odeistudio (main) locally.");
+  await localRunner.getByRole("button", { name: "Build web app" }).click();
   await expect(panel.getByRole("status").filter({ hasText: "web:build completed successfully." })).toBeVisible();
   await panel.getByRole("button", { name: "Connect / refresh" }).click();
   await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
