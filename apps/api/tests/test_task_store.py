@@ -537,4 +537,4 @@ async def test_terminal_task_transition_persists_plan_step_cancellation_atomical
         "cancelled", "cancelled",
     ]
     assert raw["version"] == executing.version + 1
-    assert len(events.documents) == 5
+    assert len(events.documents) == 7
