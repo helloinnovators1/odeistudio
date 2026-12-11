@@ -499,6 +499,8 @@ async def test_structured_plan_steps_persist_and_release_dependents_atomically()
         evidence_refs=("test://inspection/verified",),
     )
     assert completed.plan_steps[0].output_summary == "Inspection passed"
+    assert completed.plan_steps[0].evidence_refs == ("test://inspection/verified",)
+    assert tasks.documents["task-1"]["plan_steps"][0]["evidence_refs"] == ["test://inspection/verified"]
     assert completed.plan_steps[1].status is TaskStepStatus.READY
     step_events = [row for row in events.documents.values() if row["type"] == "task.step.status_changed"]
     assert [row["version"] for row in step_events] == [executing.version + 1, executing.version + 2, executing.version + 3]
