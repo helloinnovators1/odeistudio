@@ -475,7 +475,7 @@ async def create_patch_proposal_from_execution(
     except PyMongoError as exc:
         raced = await store.get_by_source_run(
             organization_id=organization_id, project_id=project_id, source_run_id=run_id,
-        source_kind="worker_diff",
+            source_kind="worker_diff",
         )
         if raced is not None:
             return {**_proposal_summary(raced), "already_exists": True, "application_enabled": False}
