@@ -1780,8 +1780,17 @@ export default function NexusChatPanel({
       const durable = result.files.every((file) => file.durability_confirmed);
       if (!durable) {
         setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.`);
+      } else if (
+        result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
+        && result.transaction_id
+      ) {
+        setNotice(
+          `Applied all ${result.files.length} approved file operation(s). Durable write-ahead transaction ${result.transaction_id} was committed. If the companion exits during a future apply, pending recovery is performed when this workspace is reopened. Capture a fresh snapshot before the next plan step.`,
+        );
       } else {
-        setNotice(`Applied all ${result.files.length} approved file operation(s). Individual file writes were atomic; compensation is attempted if a later operation fails. A durable crash-recovery journal is not yet implemented.`);
+        setNotice(
+          `Applied all ${result.files.length} approved file operation(s) using per-file atomic writes and compensating rollback. A durable journal receipt was not returned; inspect the workspace before continuing.`,
+        );
       }
     } catch (cause) {
       setPatchError(errorMessage(cause));
