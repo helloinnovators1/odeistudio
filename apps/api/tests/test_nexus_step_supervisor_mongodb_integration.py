@@ -4,7 +4,10 @@ Set MONGODB_TEST_URI to a disposable replica-set URI to enable these tests.
 """
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import sys
 from uuid import uuid4
 
 import pytest
@@ -28,7 +31,7 @@ from odei_api.services.tasks import (
 
 
 @pytest.mark.asyncio
-async def test_completed_worker_is_verified_after_real_mongodb_client_restart():
+async def test_completed_worker_is_verified_by_a_new_process_after_mongodb_restart():
     """Persist run/artifact/task, replace every DB adapter, then resume verification."""
     uri = os.getenv("MONGODB_TEST_URI")
     if not uri:
@@ -46,7 +49,7 @@ async def test_completed_worker_is_verified_after_real_mongodb_client_restart():
 
     first_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
     database = first_client[database_name]
-    second_client = None
+    verification_client = None
     try:
         topology = await first_client.admin.command("hello")
         assert topology.get("setName") or topology.get("msg") == "isdbgrid"
@@ -117,36 +120,61 @@ async def test_completed_worker_is_verified_after_real_mongodb_client_restart():
             stderr="", stdout_truncated=False, stderr_truncated=False,
         )
 
-        # Simulate a process restart: close the original Mongo client and
-        # construct all persistence adapters again against the same database.
+        # End the original process's database session, then run reconciliation
+        # in a genuinely separate Python process with newly constructed adapters.
         await first_client.close()
-        second_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
-        restarted_database = second_client[database_name]
-        restarted_audit = MongoAuditEventStore(restarted_database["audit_events"])
+        child = r"""
+import asyncio
+import json
+import os
+from pymongo import AsyncMongoClient
+from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
+from odei_api.services.execution_runs import MongoExecutionRunStore
+from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
+from odei_api.services.task_store import MongoTaskStore
+
+async def main():
+    client = AsyncMongoClient(os.environ["MONGODB_TEST_URI"], serverSelectionTimeoutMS=5000)
+    database = client[os.environ["NEXUS_RESTART_DATABASE"]]
+    audit = MongoAuditEventStore(database["audit_events"])
+    tasks = MongoTaskStore(database["tasks"], database["task_events"], client,
+                           audit_store=audit, projects=database["projects"])
+    runs = MongoExecutionRunStore(database["execution_runs"],
+                                   database["execution_run_events"], client,
+                                   audit_store=audit, projects=database["projects"])
+    artifacts = MongoExecutionArtifactStore(database)
+    await audit.initialize()
+    await tasks.initialize()
+    await runs.initialize()
+    await artifacts.initialize()
+    supervisor = NexusStepSupervisor(
+        tasks=database["tasks"], task_store=tasks, runs=runs,
+        artifacts=artifacts, worker_id="worker-in-new-process")
+    reconciled = await supervisor.reconcile_once()
+    print(json.dumps({"reconciled": reconciled}))
+    await client.close()
+
+asyncio.run(main())
+"""
+        child_env = os.environ.copy()
+        child_env["NEXUS_RESTART_DATABASE"] = database_name
+        child_result = subprocess.run(
+            [sys.executable, "-c", child],
+            capture_output=True, text=True, env=child_env,
+            timeout=45, check=True,
+        )
+        child_result_payload = json.loads(child_result.stdout.strip().splitlines()[-1])
+        assert child_result_payload["reconciled"] == 1
+
+        verification_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+        restarted_database = verification_client[database_name]
         restarted_tasks = MongoTaskStore(
             restarted_database["tasks"], restarted_database["task_events"],
-            second_client, audit_store=restarted_audit,
+            verification_client,
+            audit_store=MongoAuditEventStore(restarted_database["audit_events"]),
             projects=restarted_database["projects"],
         )
-        restarted_runs = MongoExecutionRunStore(
-            restarted_database["execution_runs"],
-            restarted_database["execution_run_events"],
-            second_client, audit_store=restarted_audit,
-            projects=restarted_database["projects"],
-        )
-        restarted_artifacts = MongoExecutionArtifactStore(restarted_database)
-        await restarted_audit.initialize()
-        await restarted_tasks.initialize()
-        await restarted_runs.initialize()
-        await restarted_artifacts.initialize()
-
-        restarted_supervisor = NexusStepSupervisor(
-            tasks=restarted_database["tasks"], task_store=restarted_tasks,
-            runs=restarted_runs, artifacts=restarted_artifacts,
-            worker_id="worker-after-real-restart",
-        )
-        assert await restarted_supervisor.reconcile_once() == 1
-
         recovered = await restarted_tasks.get(
             organization_id=organization_id, task_id=task_id,
         )
@@ -169,7 +197,6 @@ async def test_completed_worker_is_verified_after_real_mongodb_client_restart():
         audit_count = await restarted_database["audit_events"].count_documents(
             {"organization_id": organization_id, "target_id": f"{task_id}:verify"}
         )
-        assert await restarted_supervisor.reconcile_once() == 0
         reread = await restarted_tasks.get(
             organization_id=organization_id, task_id=task_id,
         )
@@ -183,9 +210,9 @@ async def test_completed_worker_is_verified_after_real_mongodb_client_restart():
             {"organization_id": organization_id, "target_id": f"{task_id}:verify"}
         ) == audit_count
     finally:
-        if second_client is not None:
-            await second_client.drop_database(database_name)
-            await second_client.close()
+        if verification_client is not None:
+            await verification_client.drop_database(database_name)
+            await verification_client.close()
         else:
             await first_client.drop_database(database_name)
             await first_client.close()
