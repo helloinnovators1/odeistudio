@@ -4,9 +4,9 @@ Set MONGODB_TEST_URI to a disposable replica-set URI to enable these tests.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
-import subprocess
 import sys
 from uuid import uuid4
 
@@ -20,7 +20,6 @@ from odei_api.services.execution_runs import (
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
-from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
 from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.tasks import (
     TaskRecord,
@@ -159,21 +158,23 @@ asyncio.run(main())
 """
         child_env = os.environ.copy()
         child_env["NEXUS_RESTART_DATABASE"] = database_name
-        child_result = subprocess.run(
-            [sys.executable, "-c", child],
-            capture_output=True, text=True, env=child_env,
-            timeout=45, check=True,
+        child_process = await asyncio.create_subprocess_exec(
+            sys.executable, "-c", child, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, env=child_env,
         )
-        child_result_payload = json.loads(child_result.stdout.strip().splitlines()[-1])
+        child_stdout, child_stderr = await asyncio.wait_for(child_process.communicate(), timeout=45)
+        assert child_process.returncode == 0, child_stderr.decode()
+        child_result_payload = json.loads(child_stdout.decode().strip().splitlines()[-1])
         assert child_result_payload["reconciled"] == 1
         # A second fresh process must observe the finalized task and leave its
         # report and lifecycle records untouched.
-        second_process = subprocess.run(
-            [sys.executable, "-c", child],
-            capture_output=True, text=True, env=child_env,
-            timeout=45, check=True,
+        second_process = await asyncio.create_subprocess_exec(
+            sys.executable, "-c", child, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, env=child_env,
         )
-        assert json.loads(second_process.stdout.strip().splitlines()[-1])["reconciled"] == 0
+        second_stdout, second_stderr = await asyncio.wait_for(second_process.communicate(), timeout=45)
+        assert second_process.returncode == 0, second_stderr.decode()
+        assert json.loads(second_stdout.decode().strip().splitlines()[-1])["reconciled"] == 0
 
         verification_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
         restarted_database = verification_client[database_name]
