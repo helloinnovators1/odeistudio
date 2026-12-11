@@ -89,7 +89,7 @@ async def inspect_attached_project_excerpts(
     )
     repair_requested = any(value is not None and value is not False for value in repair_fields)
     repair_iteration = None
-    repair_budget_store = None
+    repair_iterations_used = 0
     repair_audit_event = None
     repair_report = None
     if repair_requested:
@@ -183,11 +183,11 @@ async def inspect_attached_project_excerpts(
                 "code": "EXECUTION_REPAIR_CONTEXT_TOO_LARGE",
                 "message": "The repair request and bounded diagnostics exceed the NEXUS context limit.",
             })
-        repair_budget_store = getattr(request.app.state, "task_store", None)
-        if repair_budget_store is None or not callable(getattr(repair_budget_store, "consume_repair_iteration", None)):
-            raise HTTPException(status_code=503, detail={
-                "code": "EXECUTION_REPAIR_BUDGET_UNAVAILABLE",
-                "message": "The durable repair iteration budget is not configured.",
+        repair_iterations_used = _authorized_task.repair_iterations
+        if repair_iterations_used >= _MAX_REPAIR_ITERATIONS:
+            raise HTTPException(status_code=409, detail={
+                "code": "EXECUTION_REPAIR_LIMIT_REACHED",
+                "message": "This task has reached its three applied-repair limit. Create a new approved task to continue.",
             })
         repair_report = report
         repair_audit_event = {
@@ -350,26 +350,18 @@ async def inspect_attached_project_excerpts(
                     description=definition["description"],
                     approval_required=False,
                 ))
-        # Charge the bounded repair attempt only after conversation, provider,
-        # audit-store and configured MCP prerequisites have all succeeded.
+        # A proposal is review-only and does not consume an applied repair attempt.
+        # The task store consumes exactly one iteration when the owner re-arms the
+        # failed step after reviewing/applying the proposal.
         if repair_requested:
             try:
-                repair_iteration = await repair_budget_store.consume_repair_iteration(
-                    organization_id=organization_id, project_id=project_id,
-                    task_id=payload.execution_repair_task_id,
-                    max_iterations=_MAX_REPAIR_ITERATIONS,
-                    audit_event=repair_audit_event,
-                )
+                await audit_store.append(**repair_audit_event)
             except Exception as exc:
                 raise HTTPException(status_code=503, detail={
                     "code": "AUDIT_STORE_UNAVAILABLE",
-                    "message": "Repair context could not be durably audited with its iteration budget.",
+                    "message": "Repair-context access could not be durably audited.",
                 }) from exc
-            if repair_iteration is None:
-                raise HTTPException(status_code=409, detail={
-                    "code": "EXECUTION_REPAIR_LIMIT_REACHED",
-                    "message": "This task has reached its three-iteration repair limit. Create a new approved task to continue.",
-                })
+            repair_iteration = repair_iterations_used + 1
             repair_envelope = {
                 "repair_iteration": repair_iteration,
                 "max_repair_iterations": _MAX_REPAIR_ITERATIONS,
