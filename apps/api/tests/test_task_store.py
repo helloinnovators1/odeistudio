@@ -642,6 +642,7 @@ def test_final_report_document_round_trips_all_step_evidence():
         evidence_refs=("execution-artifact://artifact-1/stdout",),
     )
     document = MongoTaskStore._final_report_document(report)
+    document["generated_at"] = report.generated_at.replace(tzinfo=None)  # PyMongo default UTC decoding
     restored = MongoTaskStore._to_record({
         "_id": "task-1", "organization_id": "org-1", "project_id": "project-1",
         "owner_id": "owner-1", "goal": "Verify", "status": "review_ready",
