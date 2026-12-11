@@ -74,6 +74,27 @@ describe("NEXUS task transport", () => {
     expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ expected_version: 1 });
   });
 
+  it("loads a durable artifact-backed final report from the task record", async () => {
+    const reported = {
+      ...task("review_ready"),
+      final_report: {
+        outcome: "review_ready", summary: "All plan steps passed.",
+        generated_at: "2026-12-11T10:00:00Z",
+        steps: [{ id: "verify", title: "Run tests", status: "succeeded", attempts: 1,
+          verified_criteria: ["All tests pass"],
+          evidence_refs: ["execution-artifact://artifact-1/stdout"], output_summary: "4 passed" }],
+        evidence_refs: ["execution-artifact://artifact-1/stdout"], unresolved_criteria: [],
+      },
+    };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(reported), { status: 200 }));
+    const loaded = await getNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, "task-one", fetcher,
+    );
+    expect(loaded.final_report?.outcome).toBe("review_ready");
+    expect(loaded.final_report?.steps[0].verified_criteria).toEqual(["All tests pass"]);
+    expect(loaded.final_report?.evidence_refs).toEqual(["execution-artifact://artifact-1/stdout"]);
+  });
+
   it("cancels tasks and maps owner-only approval failures safely", async () => {
     const cancelFetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(task("cancelled")), { status: 200 }));
     const controller = new AbortController();
