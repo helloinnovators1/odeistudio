@@ -536,7 +536,6 @@ async def inspect_attached_project_excerpts(
                         source_kind="agent_repair",
                     )
                     if created_proposal is not None:
-                        patch_proposal = created_proposal
                     else:
                         raise HTTPException(status_code=503, detail={
                             "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
@@ -559,7 +558,7 @@ async def inspect_attached_project_excerpts(
             "title": created_proposal["title"],
             "status": created_proposal["status"],
             "version": created_proposal["version"],
-            "file_count": len(proposal_files),
+            "file_count": len(created_proposal.get("files", proposal_files)),
             "created_at": created_proposal["created_at"].isoformat(),
             "updated_at": created_proposal["updated_at"].isoformat(),
             "can_decide": (
