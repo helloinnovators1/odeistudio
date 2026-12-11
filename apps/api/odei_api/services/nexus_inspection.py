@@ -183,6 +183,10 @@ async def inspect_attached_project_excerpts(
                 report["signals"] = list(dict.fromkeys([
                     *report["signals"], "ACCEPTANCE_VERIFICATION_FAILED",
                 ]))[:8]
+            elif report["category"] == "succeeded":
+                report["category"] = "failed"
+                report["summary"] = "The worker marked this execution failed despite a zero exit code."
+                report["next_step"] = "Review the failed worker lifecycle and stored artifacts before retrying."
             report["failed_step"] = {
                 "step_id": failed_step.id,
                 "title": redact_secrets(failed_step.title)[:200],
