@@ -38,6 +38,7 @@ from odei_api.services.tasks import (
 )
 
 logger = logging.getLogger(__name__)
+_MAX_REPAIR_ITERATIONS = 3
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
