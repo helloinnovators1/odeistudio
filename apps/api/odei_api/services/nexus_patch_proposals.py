@@ -117,16 +117,19 @@ class MongoPatchProposalStore:
             ("organization_id", 1), ("project_id", 1), ("status", 1), ("updated_at", -1),
         ])
         await self.collection.create_index(
-            [("organization_id", 1), ("project_id", 1), ("source_run_id", 1)],
-            unique=True, partialFilterExpression={"source_run_id": {"$type": "string"}},
+            [("organization_id", 1), ("project_id", 1), ("source_run_id", 1), ("source_kind", 1)],
+            unique=True, partialFilterExpression={
+                "source_run_id": {"$type": "string"},
+                "source_kind": {"$type": "string"},
+            },
         )
 
     async def create(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, title: str,
         files: list[dict[str, Any]], proposal_id: str | None = None,
-        source_run_id: str | None = None, source_artifact_id: str | None = None,
-        source_snapshot_sha256: str | None = None,
+        source_run_id: str | None = None, source_kind: str | None = None,
+        source_artifact_id: str | None = None, source_snapshot_sha256: str | None = None,
     ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         document = {
@@ -138,6 +141,7 @@ class MongoPatchProposalStore:
             "title": redact_secrets(title.strip())[:160],
             "files": files,
             "source_run_id": source_run_id,
+            "source_kind": source_kind,
             "source_artifact_id": source_artifact_id,
             "source_snapshot_sha256": source_snapshot_sha256,
             "status": "pending",
@@ -160,11 +164,15 @@ class MongoPatchProposalStore:
 
     async def get_by_source_run(
         self, *, organization_id: str, project_id: str, source_run_id: str,
+        source_kind: str | None = None,
     ) -> dict[str, Any] | None:
-        return await self.collection.find_one({
+        query = {
             "organization_id": organization_id, "project_id": project_id,
             "source_run_id": source_run_id,
-        })
+        }
+        if source_kind is not None:
+            query["source_kind"] = source_kind
+        return await self.collection.find_one(query)
 
     async def list_for_project(
         self, *, organization_id: str, project_id: str,
@@ -241,6 +249,7 @@ def _proposal_summary(item: dict[str, Any]) -> dict[str, Any]:
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
         "source_run_id": item.get("source_run_id"),
+        "source_kind": item.get("source_kind"),
         "source_snapshot_sha256": item.get("source_snapshot_sha256"),
     }
 
