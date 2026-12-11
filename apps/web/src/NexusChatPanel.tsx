@@ -1774,7 +1774,7 @@ export default function NexusChatPanel({
     const files = selectedPatch.files;
     const fileSummary = files.map((file) => `• ${file.operation.toUpperCase()} ${file.path}`).join("\\n");
     if (!window.confirm(
-      `Apply all ${files.length} approved file operation(s) to the selected local workspace?\\n\\n${fileSummary}\\n\\nEach file operation is atomic. If a later operation fails, NEXUS attempts hash-guarded rollback of earlier operations. A process crash or failed rollback can still require manual recovery.`,
+      `Apply all ${files.length} approved file operation(s) to the selected local workspace?\\n\\n${fileSummary}\\n\\nEach file operation is atomic and the companion records bounded before-images in a private durable write-ahead journal before the first write. If the companion exits mid-transaction, reopening this same workspace triggers hash-guarded recovery; external edits are never overwritten and may require manual inspection.`,
     )) return;
     setPatchBusy(true);
     setPatchError("");
