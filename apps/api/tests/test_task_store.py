@@ -503,3 +503,38 @@ async def test_structured_plan_steps_persist_and_release_dependents_atomically()
     assert [row["version"] for row in step_events] == [executing.version + 1, executing.version + 2, executing.version + 3]
     assert step_events[-1]["released_step_ids"] == ["implement"]
     assert tasks.documents["task-1"]["version"] == executing.version + 3
+
+
+@pytest.mark.asyncio
+async def test_terminal_task_transition_persists_plan_step_cancellation_atomically():
+    store, tasks, events = make_store()
+    steps = (
+        TaskStep("inspect", "Inspect", "Inspect project files", (),
+                 ("Relevant files are identified",), TaskStepStatus.READY),
+        TaskStep("implement", "Implement", "Implement the change", ("inspect",),
+                 ("The change passes tests",), TaskStepStatus.BLOCKED),
+    )
+    await store.create_planned(
+        make_task(), plan="Inspect then implement", plan_steps=steps,
+    )
+    approved = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.APPROVED, expected_version=3,
+    )
+    executing = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.EXECUTING, expected_version=approved.version,
+    )
+    cancelled = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.CANCELLED, expected_version=executing.version,
+    )
+    raw = await tasks.find_one({"_id": "task-1", "organization_id": "org-1"})
+    assert [step.status for step in cancelled.plan_steps] == [
+        TaskStepStatus.CANCELLED, TaskStepStatus.CANCELLED,
+    ]
+    assert [step["status"] for step in raw["plan_steps"]] == [
+        "cancelled", "cancelled",
+    ]
+    assert raw["version"] == executing.version + 1
+    assert len(events.documents) == 5
