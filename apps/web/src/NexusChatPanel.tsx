@@ -1389,7 +1389,11 @@ export default function NexusChatPanel({
   function prepareExecutionRepair() {
     if (!executionRun || executionRun.status !== "failed" || !executionDiagnostics
       || executionDiagnostics.category === "succeeded" || sending || !access) return;
-    if (taskPlan?.task_id === executionRun.task_id && taskPlan.status !== "repairing") return;
+    const currentFailedStep = taskPlan?.task_id === executionRun.task_id
+      ? taskPlan.plan_steps.find((step) => step.execution_id === executionRun.run_id)
+      : undefined;
+    if (taskPlan?.task_id === executionRun.task_id
+      && (taskPlan.status !== "repairing" || !currentFailedStep || currentFailedStep.status !== "failed")) return;
     if (taskPlan?.task_id === executionRun.task_id && taskPlan.repair_iterations >= 3) {
       setTaskError("The three applied repair attempts are exhausted for this task.");
       return;
@@ -2914,7 +2918,8 @@ export default function NexusChatPanel({
                     <div className="nexus-execution-controls">
                       <button type="button" className="nexus-secondary-button"
                         onClick={prepareExecutionRepair} disabled={sending || !access
-                          || (taskPlan?.task_id === executionRun.task_id && (taskPlan.status !== "repairing" || taskPlan.repair_iterations >= 3))}>
+                          || (taskPlan?.task_id === executionRun.task_id && (taskPlan.status !== "repairing" || taskPlan.repair_iterations >= 3
+                          || !taskPlan.plan_steps.some((step) => step.execution_id === executionRun.run_id && step.status === "failed")))}>
                         Propose repair with NEXUS
                       </button>
                       <p className="nexus-muted">Uses bounded, redacted failure diagnostics as untrusted context. Maximum three proposals per task. Every patch still requires owner approval and explicit local apply; verification runs separately in the isolated worker.</p>
