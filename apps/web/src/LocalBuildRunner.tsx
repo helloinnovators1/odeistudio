@@ -21,6 +21,7 @@ export function LocalBuildRunner() {
     && typeof desktop.build?.onState === "function"
   );
   const [workspace, setWorkspace] = useState("");
+  const [checkoutReady, setCheckoutReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [state, setState] = useState<BuildState>({
@@ -47,6 +48,7 @@ export function LocalBuildRunner() {
     try {
       const result = await desktop.workspace.checkoutODEI();
       setWorkspace(result.name);
+      setCheckoutReady(result.repository === "helloinnovators1/odeistudio" && result.branch === "main");
       setMessage(`Checked out ${result.repository} (${result.branch}) locally.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Local checkout failed.");
@@ -69,7 +71,7 @@ export function LocalBuildRunner() {
       <div className="nexus-workspace-search-row">
         <strong>LOCAL CHECKOUT & BUILD RUNNER</strong>
         <button type="button" onClick={() => void checkout()} disabled={busy}>
-          {busy ? "Working…" : workspace ? "Update ODEI checkout" : "Checkout ODEI Studio"}
+          {busy ? "Working…" : checkoutReady ? "Update ODEI checkout" : "Checkout ODEI Studio"}
         </button>
       </div>
       <p className="nexus-muted">
@@ -78,7 +80,7 @@ export function LocalBuildRunner() {
       <div className="nexus-workspace-search-row">
         {TASKS.map((task) => (
           <button key={task.id} type="button" onClick={() => void run(task.id)}
-            disabled={busy || !workspace || state.status === "running"}>
+            disabled={busy || !checkoutReady || state.status === "running"}>
             {task.label}
           </button>
         ))}
