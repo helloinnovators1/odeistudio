@@ -79,12 +79,12 @@ async def execute_next_ready_step(*, task: TaskRecord, store: StepStore,
     step = next_ready_step(task)
     if step is None:
         return StepOrchestrationResult(task, None, None, "no_ready_step")
+    key = step_idempotency_key(task, step)
     running = await store.transition_step(organization_id=task.organization_id,
         project_id=task.project_id, task_id=task.id, step_id=step.id,
         next_status=TaskStepStatus.RUNNING, expected_version=task.version, actor_id=actor_id,
         idempotency_key=key)
     claimed = next(item for item in running.plan_steps if item.id == step.id)
-    key = step_idempotency_key(task, step)
     try:
         result = await dispatcher(running, claimed, key)
         validating = await store.transition_step(organization_id=task.organization_id,
@@ -92,7 +92,8 @@ async def execute_next_ready_step(*, task: TaskRecord, store: StepStore,
             next_status=TaskStepStatus.VALIDATING, expected_version=running.version,
             actor_id=actor_id, output_summary=result.output_summary,
             execution_id=result.execution_id)
-        verification = await verifier(validating, claimed, result)
+        validating_step = next(item for item in validating.plan_steps if item.id == step.id)
+        verification = await verifier(validating, validating_step, result)
         if (len(verification.verified_criteria) != len(step.acceptance_criteria)
             or set(verification.verified_criteria) != set(step.acceptance_criteria)
             or not verification.evidence_refs):
