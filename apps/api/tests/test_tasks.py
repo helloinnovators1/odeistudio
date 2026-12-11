@@ -62,3 +62,53 @@ def test_task_owner_key_is_issuer_scoped_and_unambiguous() -> None:
     second = identity_owner_key("https://issuer-b.example/", "same-subject")
     assert first == identity_owner_key("https://issuer-a.example/", "same-subject")
     assert first != second
+
+
+def _structured_task():
+    from odei_api.services.tasks import TaskStep, TaskStepStatus
+    return TaskRecord(
+        id="task-steps", organization_id="org-1", project_id="project-1",
+        owner_id="user-1", goal="Run dependent steps", plan="structured",
+        status=TaskStatus.EXECUTING, version=5,
+        plan_steps=(
+            TaskStep("inspect", "Inspect", "Inspect files", (), ("Inspection is complete",), TaskStepStatus.READY),
+            TaskStep("implement", "Implement", "Make change", ("inspect",), ("Change is tested",), TaskStepStatus.BLOCKED),
+        ),
+    )
+
+
+def test_step_transition_blocks_dependents_until_predecessor_succeeds():
+    from odei_api.services.tasks import TaskStepStatus, transition_task_step
+    task = _structured_task()
+    with pytest.raises(InvalidTaskTransition, match="dependencies"):
+        transition_task_step(task, "implement", TaskStepStatus.RUNNING, expected_version=5)
+    task = transition_task_step(task, "inspect", TaskStepStatus.RUNNING, expected_version=5)
+    assert task.plan_steps[0].attempts == 1
+    task = transition_task_step(task, "inspect", TaskStepStatus.VALIDATING, expected_version=6)
+    with pytest.raises(InvalidTaskTransition, match="Every acceptance criterion"):
+        transition_task_step(task, "inspect", TaskStepStatus.SUCCEEDED, expected_version=7)
+    task = transition_task_step(
+        task, "inspect", TaskStepStatus.SUCCEEDED, expected_version=7,
+        verified_criteria=("Inspection is complete",),
+    )
+    assert task.plan_steps[1].status is TaskStepStatus.READY
+    assert task.version == 8
+    with pytest.raises(InvalidTaskTransition, match="Every structured plan step"):
+        transition_task(task, TaskStatus.REVIEW_READY, expected_version=8)
+
+
+def test_step_transition_rejects_stale_versions_and_attempt_exhaustion():
+    from dataclasses import replace
+    from odei_api.services.tasks import TaskStepStatus, transition_task_step
+    task = _structured_task()
+    with pytest.raises(InvalidTaskTransition, match="version conflict"):
+        transition_task_step(task, "inspect", TaskStepStatus.RUNNING, expected_version=2)
+    exhausted = replace(task, plan_steps=(replace(task.plan_steps[0], attempts=3), task.plan_steps[1]))
+    with pytest.raises(InvalidTaskTransition, match="attempt limit"):
+        transition_task_step(exhausted, "inspect", TaskStepStatus.RUNNING, expected_version=5)
+
+
+def test_cancelling_task_cancels_all_unfinished_steps():
+    from odei_api.services.tasks import TaskStepStatus, transition_task
+    cancelled = transition_task(_structured_task(), TaskStatus.CANCELLED, expected_version=5)
+    assert all(step.status is TaskStepStatus.CANCELLED for step in cancelled.plan_steps)
