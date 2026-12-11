@@ -313,6 +313,8 @@ class MongoExecutionRunStore:
                     same_request = all((
                         existing.get(field) == expected for field, expected in (
                             ("project_id", run.project_id), ("task_id", run.task_id),
+                            ("requester_issuer", run.requester_issuer),
+                            ("requester_subject", run.requester_subject),
                             ("profile_id", run.profile_id),
                             ("snapshot_sha256", run.snapshot_sha256),
                             ("snapshot_id", run.snapshot_id),
