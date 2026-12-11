@@ -78,10 +78,17 @@ class TaskStep:
     updated_at: datetime | None = None
     verified_criteria: tuple[str, ...] = ()
     evidence_refs: tuple[str, ...] = ()
+    execution_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
             raise ValueError("step id must be a stable lowercase identifier")
+        if self.execution_id is not None and (
+            not isinstance(self.execution_id, str) or not self.execution_id.strip()
+            or len(self.execution_id) > 128
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.execution_id)
+        ):
+            raise ValueError("step execution_id must be a bounded non-empty identifier")
         if not isinstance(self.title, str) or not self.title.strip() or len(self.title) > 120:
             raise ValueError("step title must contain 1 to 120 characters")
         if not isinstance(self.description, str) or not self.description.strip() or len(self.description) > 2_000:
