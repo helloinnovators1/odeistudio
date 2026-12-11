@@ -207,6 +207,23 @@ async def test_supervisor_reconciles_worker_artifact_and_advances_fully_verified
 
 
 @pytest.mark.asyncio
+async def test_supervisor_fails_task_with_final_report_after_last_repair_attempt():
+    task = replace(make_validating_task(), repair_iterations=3)
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(),
+        artifacts=ArtifactStore(make_artifact(stdout="No tests were discovered")),
+        worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.FAILED
+    assert store.task.final_report is not None
+    assert store.task.final_report.outcome == "failed"
+    assert store.task.final_report.unresolved_criteria == ("verify: All tests pass",)
+
+
+@pytest.mark.asyncio
 async def test_supervisor_routes_failed_acceptance_to_repair_state():
     task = make_validating_task()
     store = TaskStore(task)
