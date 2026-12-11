@@ -135,6 +135,11 @@ class TaskStore:
             verified_criteria=kwargs.get("verified_criteria"),
             evidence_refs=kwargs.get("evidence_refs"),
         )
+        next_task_status = kwargs.get("next_task_status")
+        if next_task_status is not None:
+            self.task = transition_task(
+                self.task, next_task_status, expected_version=self.task.version,
+            )
         return self.task
 
     async def transition(self, *, next_status, expected_version, **_kwargs):
