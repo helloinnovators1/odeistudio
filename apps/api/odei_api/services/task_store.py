@@ -309,6 +309,7 @@ class MongoTaskStore:
         step_id: str, next_status: TaskStepStatus, expected_version: int,
         actor_id: str, output_summary: str | None = None,
         verified_criteria: tuple[str, ...] | None = None,
+        evidence_refs: tuple[str, ...] | None = None,
         audit_event: Mapping[str, Any] | None = None,
     ) -> TaskRecord:
         """Atomically persist a guarded step transition and its durable event."""
@@ -329,7 +330,7 @@ class MongoTaskStore:
             updated = transition_task_step(
                 current, step_id, next_status, expected_version=expected_version,
                 output_summary=redact_secrets(output_summary) if output_summary is not None else None,
-                verified_criteria=verified_criteria,
+                verified_criteria=verified_criteria, evidence_refs=evidence_refs,
             )
             now = updated.updated_at or datetime.now(timezone.utc)
             changed = await self._collection.find_one_and_update({
@@ -367,7 +368,8 @@ class MongoTaskStore:
             "acceptance_criteria": list(step.acceptance_criteria),
             "status": step.status.value, "attempts": step.attempts,
             "output_summary": step.output_summary,
-            "verified_criteria": list(step.verified_criteria), "updated_at": step.updated_at,
+            "verified_criteria": list(step.verified_criteria),
+            "evidence_refs": list(step.evidence_refs), "updated_at": step.updated_at,
         }
 
     @staticmethod
@@ -392,5 +394,6 @@ class MongoTaskStore:
                 output_summary=item.get("output_summary"),
                 updated_at=item.get("updated_at"),
                 verified_criteria=tuple(item.get("verified_criteria", [])),
+                evidence_refs=tuple(item.get("evidence_refs", [])),
             ) for item in document.get("plan_steps", [])),
         )
