@@ -232,6 +232,10 @@ class MongoTaskStore:
             "goal": planned.goal, "status": planned.status.value, "plan": planned.plan,
             "plan_steps": [self._step_document(x) for x in plan_steps],
             "repair_iterations": planned.repair_iterations,
+            "autonomous_continuation_enabled": planned.autonomous_continuation_enabled,
+            "autonomous_continuation_granted_by": planned.autonomous_continuation_granted_by,
+            "autonomous_continuation_granted_at": planned.autonomous_continuation_granted_at,
+            "autonomous_continuation_revoked_at": planned.autonomous_continuation_revoked_at,
             "version": planned.version, "created_at": planned.created_at,
             "updated_at": planned.updated_at,
         }
