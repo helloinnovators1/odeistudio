@@ -10,6 +10,8 @@ export interface NexusPatchProposalSummary {
   file_count: number;
   created_at: string;
   updated_at: string;
+  source_run_id?: string | null;
+  source_snapshot_sha256?: string | null;
 }
 
 export interface NexusPatchProposalFile {
@@ -144,6 +146,9 @@ async function request(
       ? payload.detail as Record<string, unknown> : payload;
     const code = typeof detail.code === "string" ? detail.code : undefined;
     const messages: Record<string, string> = {
+      EXECUTION_CHANGES_NOT_REVIEWABLE: "This run has no safe, reviewable text changes to propose.",
+      EXECUTION_RUN_NOT_FOUND: "The completed execution run was not found in this project.",
+      EXECUTION_ARTIFACT_NOT_FOUND: "The stored execution artifact is unavailable.",
       PROJECT_OWNER_REQUIRED: "Only the project owner can approve or reject this proposal.",
       PATCH_PROPOSAL_VERSION_CONFLICT: "The proposal changed. Reload it before deciding.",
       PATCH_PROPOSAL_NOT_FOUND: "Patch proposal was not found or is not visible to this identity.",
@@ -280,4 +285,31 @@ export async function createNexusPatchApplyCapability(
     throw new NexusChatTransportError("NEXUS returned an invalid local apply capability.", 200);
   }
   return payload as unknown as NexusPatchApplyCapability;
+}
+
+
+export async function createNexusPatchProposalFromExecution(
+  apiBaseUrl: string,
+  organizationId: string,
+  projectId: string,
+  accessToken: string,
+  taskId: string,
+  runId: string,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<{ proposal: NexusPatchProposalSummary; already_exists: boolean }> {
+  const task = taskId.trim();
+  const run = runId.trim();
+  if (!task || task.length > 128 || !run || run.length > 128) {
+    throw new TypeError("A valid task and execution run are required.");
+  }
+  const payload = await request(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    "/from-execution/" + encodeURIComponent(task) + "/" + encodeURIComponent(run),
+    "POST", {}, fetcher, signal,
+  );
+  if (typeof payload.already_exists !== "boolean" || payload.application_enabled !== false) {
+    throw new NexusChatTransportError("NEXUS returned an invalid worker proposal contract.", 200);
+  }
+  return { proposal: validateSummary(payload), already_exists: payload.already_exists };
 }
