@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -140,6 +141,8 @@ class TaskStore:
             self.task = transition_task(
                 self.task, next_task_status, expected_version=self.task.version,
             )
+        if kwargs.get("final_report") is not None:
+            self.task = replace(self.task, final_report=kwargs["final_report"])
         return self.task
 
     async def transition(self, *, next_status, expected_version, **_kwargs):
