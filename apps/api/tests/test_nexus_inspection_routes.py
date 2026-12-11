@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.tasks import TaskStepStatus
 
 
 class FakeAuditStore:
@@ -163,6 +164,16 @@ class FakeExecutionRunStore:
         return self.run
 
 
+def make_repair_task(*, status="repairing", repair_iterations=0):
+    return SimpleNamespace(
+        id="task-1", status=status, repair_iterations=repair_iterations,
+        plan_steps=(SimpleNamespace(
+            id="verify", status=TaskStepStatus.FAILED,
+            execution_id="run-1", idempotency_key="idem-1",
+        ),),
+    )
+
+
 
 
 class FakeExecutionArtifactStore:
@@ -183,11 +194,12 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing", repair_iterations=0))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -297,7 +309,7 @@ def test_execution_repair_proposal_is_blocked_when_applied_budget_is_exhausted(
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
     async def authorize_execution(*_args, **_kwargs):
         return (None, {"owner_issuer": "https://identity.example.test/"},
-                SimpleNamespace(id="task-1", status="repairing", repair_iterations=3))
+                make_repair_task(repair_iterations=3))
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
         authorize_execution,
@@ -434,7 +446,7 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     async def authorize_execution(*_args, **_kwargs):
         return (
             None, {"owner_issuer": "https://identity.example.test/"},
-            SimpleNamespace(id="task-1", status="cancelled", repair_iterations=0),
+            make_repair_task(status="cancelled"),
         )
 
     monkeypatch.setattr(
