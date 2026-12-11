@@ -10,7 +10,9 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -32,6 +34,7 @@ from odei_api.services.tasks import (
     TaskStatus,
     TaskStep,
     TaskStepStatus,
+    identity_owner_key,
 )
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
@@ -436,3 +439,177 @@ asyncio.run(main())
             await first_client.close()
         shutil.rmtree(snapshot_root, ignore_errors=True)
         shutil.rmtree(worker_root, ignore_errors=True)
+
+
+@pytest.mark.asyncio
+async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_snapshot():
+    """A new worker process resumes a persisted ready step without a browser session."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    database_name = f"odei_nexus_continue_{uuid4().hex}"
+    organization_id = "org-nexus-continue"
+    project_id = "project-nexus-continue"
+    owner_issuer = "https://identity.example.test/"
+    owner_subject = "continuation-owner"
+    task_id = uuid4().hex
+    run_id = uuid4().hex
+    now = datetime.now(timezone.utc)
+    first_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    verification_client = None
+    try:
+        topology = await first_client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        database = first_client[database_name]
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "status": "active", "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+        })
+        with tempfile.TemporaryDirectory(prefix="odei-nexus-continuation-") as temporary:
+            snapshot_root = Path(temporary)
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive_file:
+                archive_file.writestr("README.md", b"unchanged workspace")
+            archive = buffer.getvalue()
+            record = WorkspaceSnapshotIngestor(snapshot_root).ingest(archive)
+
+            audit = MongoAuditEventStore(database["audit_events"])
+            tasks = MongoTaskStore(
+                database["tasks"], database["task_events"], first_client,
+                audit_store=audit, projects=database["projects"],
+            )
+            runs = MongoExecutionRunStore(
+                database["execution_runs"], database["execution_run_events"],
+                first_client, audit_store=audit, projects=database["projects"],
+            )
+            snapshots = MongoWorkspaceSnapshotStore(database)
+            artifacts = MongoExecutionArtifactStore(database)
+            await audit.initialize()
+            await tasks.initialize()
+            await runs.initialize()
+            await snapshots.initialize()
+            await artifacts.initialize()
+
+            snapshot = await snapshots.put(
+                organization_id=organization_id, project_id=project_id, task_id=task_id,
+                owner_issuer=owner_issuer, owner_subject=owner_subject,
+                archive=archive, sha256=record.sha256,
+                file_count=record.file_count, total_bytes=record.total_bytes,
+            )
+            previous_step = TaskStep(
+                id="verify", title="Verify", description="Run passing tests",
+                acceptance_criteria=("All tests pass",), capability_id="tests.run",
+                status=TaskStepStatus.SUCCEEDED, attempts=1,
+                verified_criteria=("All tests pass",),
+                evidence_refs=("execution-artifact://previous/stdout",),
+                execution_id=run_id, idempotency_key="idem-previous", updated_at=now,
+            )
+            ready_step = TaskStep(
+                id="next", title="Next", description="Run the next dependency-ready checks",
+                depends_on=("verify",), acceptance_criteria=("Next checks pass",),
+                capability_id="tests.run", status=TaskStepStatus.READY,
+            )
+            task = TaskRecord(
+                id=task_id, organization_id=organization_id, project_id=project_id,
+                owner_id=identity_owner_key(owner_issuer, owner_subject),
+                goal="Resume the approved plan after worker restart",
+                status=TaskStatus.EXECUTING, plan="Verify then continue", version=7,
+                plan_steps=(previous_step, ready_step),
+                autonomous_continuation_enabled=True,
+                autonomous_continuation_granted_by=identity_owner_key(owner_issuer, owner_subject),
+                autonomous_continuation_granted_at=now,
+                autonomous_continuation_workspace_upload_consent=True,
+                autonomous_continuation_execution_consent=True,
+            )
+            await tasks.create(task)
+            previous_run = ExecutionRun(
+                id=run_id, organization_id=organization_id, project_id=project_id,
+                task_id=task_id, requester_issuer=owner_issuer,
+                requester_subject=owner_subject, profile_id="python-tests",
+                snapshot_sha256=record.sha256, snapshot_id=snapshot["snapshot_id"],
+                arguments=(), idempotency_key="idem-previous", plan_step_id="verify",
+            )
+            await runs.create(previous_run)
+            await database["execution_runs"].update_one(
+                {"_id": run_id, "organization_id": organization_id},
+                {"$set": {"status": ExecutionRunStatus.COMPLETED.value}},
+            )
+            await artifacts.put(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, run_id=run_id, exit_code=0, duration_ms=12,
+                timed_out=False,
+                stdout="================ 4 passed in 0.20s ================",
+                stderr="", stdout_truncated=False, stderr_truncated=False,
+                workspace_changes={
+                    "status": "unchanged", "changed_file_count": 0,
+                    "content_bytes": 0, "snapshot_sha256": record.sha256,
+                    "base_files": {}, "changes": {}, "expected_base_hashes": {},
+                },
+            )
+
+        # A fresh process/client resumes from durable task/run/artifact/snapshot records.
+        await first_client.close()
+        verification_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+        restarted = verification_client[database_name]
+        audit = MongoAuditEventStore(restarted["audit_events"])
+        tasks = MongoTaskStore(
+            restarted["tasks"], restarted["task_events"], verification_client,
+            audit_store=audit, projects=restarted["projects"],
+        )
+        runs = MongoExecutionRunStore(
+            restarted["execution_runs"], restarted["execution_run_events"],
+            verification_client, audit_store=audit, projects=restarted["projects"],
+        )
+        snapshots = MongoWorkspaceSnapshotStore(restarted)
+        artifacts = MongoExecutionArtifactStore(restarted)
+        await audit.initialize()
+        await tasks.initialize()
+        await runs.initialize()
+        await snapshots.initialize()
+        await artifacts.initialize()
+
+        class ProfileRegistry:
+            def get(self, profile_id):
+                assert profile_id == "python-tests"
+                return object()
+
+        class ToolRouter:
+            def resolve(self, capability_id):
+                assert capability_id == "tests.run"
+                return "python-tests"
+
+        supervisor = NexusStepSupervisor(
+            tasks=restarted["tasks"], task_store=tasks, runs=runs,
+            artifacts=artifacts, worker_id="worker-after-restart",
+            snapshots=snapshots, registry=ProfileRegistry(),
+            tool_router=ToolRouter(), task_events=restarted["task_events"],
+        )
+        assert await supervisor.reconcile_once() == 1
+        resumed = await tasks.get(organization_id=organization_id, task_id=task_id)
+        assert resumed is not None
+        assert resumed.status is TaskStatus.EXECUTING
+        next_step = next(item for item in resumed.plan_steps if item.id == "next")
+        assert next_step.status is TaskStepStatus.RUNNING
+        assert next_step.attempts == 1
+        assert next_step.execution_id is not None
+        dispatched = await runs.get(organization_id=organization_id, run_id=next_step.execution_id)
+        assert dispatched is not None
+        assert dispatched.status is ExecutionRunStatus.QUEUED
+        assert dispatched.plan_step_id == "next"
+        assert dispatched.idempotency_key == "nexus:org-nexus-continue:project-nexus-continue:" + task_id + ":next:1"
+        assert dispatched.snapshot_id != snapshot["snapshot_id"]
+        fresh_snapshot = await snapshots.get_for_tenant(
+            organization_id=organization_id, project_id=project_id,
+            snapshot_id=dispatched.snapshot_id,
+        )
+        assert fresh_snapshot is not None
+        assert fresh_snapshot["sha256"] == record.sha256
+    finally:
+        if verification_client is not None:
+            await verification_client.drop_database(database_name)
+            await verification_client.close()
+        else:
+            await first_client.drop_database(database_name)
+            await first_client.close()
