@@ -166,6 +166,14 @@ asyncio.run(main())
         )
         child_result_payload = json.loads(child_result.stdout.strip().splitlines()[-1])
         assert child_result_payload["reconciled"] == 1
+        # A second fresh process must observe the finalized task and leave its
+        # report and lifecycle records untouched.
+        second_process = subprocess.run(
+            [sys.executable, "-c", child],
+            capture_output=True, text=True, env=child_env,
+            timeout=45, check=True,
+        )
+        assert json.loads(second_process.stdout.strip().splitlines()[-1])["reconciled"] == 0
 
         verification_client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
         restarted_database = verification_client[database_name]
@@ -187,7 +195,7 @@ asyncio.run(main())
         assert recovered.final_report.outcome == "review_ready"
         assert recovered.final_report.steps[0].execution_id == run_id
 
-        # A further supervisor pass must not rewrite the persisted report or
+        # Verify the second process pass did not rewrite the durable report or
         # create another lifecycle/audit transition.
         report = recovered.final_report
         version = recovered.version
