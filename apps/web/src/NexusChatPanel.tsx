@@ -335,7 +335,7 @@ export default function NexusChatPanel({
   }, [workspaceContext?.workspaceId, workspaceContext?.accessToken]);
 
   useEffect(() => {
-    setAutonomousPlanConsent(Boolean(taskPlan?.autonomous_continuation.enabled));
+    setAutonomousPlanConsent(Boolean(taskPlan?.autonomous_continuation?.enabled));
     autoDispatchRunRef.current = null;
     autoProposalRunRef.current = null;
     appliedProposalRunRef.current = null;
