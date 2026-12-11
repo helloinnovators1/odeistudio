@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 from odei_api.services.workspace_patch_apply import apply_file_patch_batch
+from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 
 
 def make_zip(entries):
