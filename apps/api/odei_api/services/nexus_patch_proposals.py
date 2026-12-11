@@ -116,11 +116,17 @@ class MongoPatchProposalStore:
         await self.collection.create_index([
             ("organization_id", 1), ("project_id", 1), ("status", 1), ("updated_at", -1),
         ])
+        await self.collection.create_index(
+            [("organization_id", 1), ("project_id", 1), ("source_run_id", 1)],
+            unique=True, partialFilterExpression={"source_run_id": {"$type": "string"}},
+        )
 
     async def create(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, title: str,
         files: list[dict[str, Any]], proposal_id: str | None = None,
+        source_run_id: str | None = None, source_artifact_id: str | None = None,
+        source_snapshot_sha256: str | None = None,
     ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         document = {
@@ -131,6 +137,9 @@ class MongoPatchProposalStore:
             "owner_subject": owner_subject,
             "title": redact_secrets(title.strip())[:160],
             "files": files,
+            "source_run_id": source_run_id,
+            "source_artifact_id": source_artifact_id,
+            "source_snapshot_sha256": source_snapshot_sha256,
             "status": "pending",
             "version": 0,
             "created_at": now,
@@ -148,6 +157,14 @@ class MongoPatchProposalStore:
             )
             await self.collection.insert_one(document, session=session)
         return document
+
+    async def get_by_source_run(
+        self, *, organization_id: str, project_id: str, source_run_id: str,
+    ) -> dict[str, Any] | None:
+        return await self.collection.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "source_run_id": source_run_id,
+        })
 
     async def list_for_project(
         self, *, organization_id: str, project_id: str,
@@ -223,6 +240,8 @@ def _proposal_summary(item: dict[str, Any]) -> dict[str, Any]:
         "file_count": len(item["files"]),
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
+        "source_run_id": item.get("source_run_id"),
+        "source_snapshot_sha256": item.get("source_snapshot_sha256"),
     }
 
 
@@ -231,7 +250,7 @@ async def _audit_proposal(
     proposal_id: str, action: str, outcome: str,
     *, project_id: str, file_count: int = 0, version: int | None = None,
     proposal_count: int = 0, decision: str | None = None,
-    mode: str | None = None,
+    mode: str | None = None, source_run_id: str | None = None,
 ) -> None:
     audit = getattr(request.app.state, "audit_event_store", None)
     if audit is None:
@@ -245,6 +264,8 @@ async def _audit_proposal(
         metadata["decision"] = decision
     if mode is not None:
         metadata["mode"] = mode
+    if source_run_id is not None:
+        metadata["source_run_id"] = source_run_id
     try:
         await audit.append(
             organization_id=organization_id,
