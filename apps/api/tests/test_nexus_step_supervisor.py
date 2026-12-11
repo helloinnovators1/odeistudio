@@ -274,6 +274,9 @@ class ContinuationSnapshots:
 
 
 class ContinuationArtifacts:
+    def __init__(self, snapshot_sha256):
+        self.snapshot_sha256 = snapshot_sha256
+
     async def get_for_tenant(self, **_kwargs):
         return {
             **make_artifact(), "workspace_changes_status": "unchanged",
@@ -324,7 +327,7 @@ async def test_supervisor_resumes_owner_consented_ready_step_without_browser_ses
     runs = ContinuationRunsStore(snapshots.record.sha256)
     supervisor = NexusStepSupervisor(
         tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
-        task_store=store, runs=runs, artifacts=ContinuationArtifacts(),
+        task_store=store, runs=runs, artifacts=ContinuationArtifacts(snapshots.record.sha256),
         worker_id="worker-1", snapshots=snapshots,
         registry=ContinuationRegistry(), tool_router=ContinuationRouter(),
         task_events=object(),
