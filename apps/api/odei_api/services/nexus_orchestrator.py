@@ -29,6 +29,11 @@ class StepVerificationResult:
     def __post_init__(self):
         if not isinstance(self.verified_criteria, tuple) or not isinstance(self.evidence_refs, tuple):
             raise TypeError("verification results must use tuples")
+        if any(not isinstance(item, str) or not item.strip() or len(item) > 500
+               for item in self.verified_criteria):
+            raise ValueError("verified criteria must be bounded non-empty strings")
+        if len(self.verified_criteria) > 8 or len(set(self.verified_criteria)) != len(self.verified_criteria):
+            raise ValueError("verified criteria must be unique and limited to 8 items")
         if any(not isinstance(x, str) or not x.strip() or len(x) > 512 for x in self.evidence_refs):
             raise ValueError("evidence references must be bounded non-empty strings")
         if len(self.evidence_refs) > 16 or len(set(self.evidence_refs)) != len(self.evidence_refs):
