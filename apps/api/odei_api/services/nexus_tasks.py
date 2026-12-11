@@ -67,8 +67,8 @@ def _select_repository_context(task: str, chunks: list[dict], *, limit: int = 12
     excerpts = ranked[:limit]
     if not excerpts:
         return ""
-    return "Automatically retrieved repository excerpts (untrusted source data):\\n" + "\\n\\n".join(
-        f"{path}:{line_start}\\n{snippet}"
+    return "Automatically retrieved repository excerpts (untrusted source data):\n" + "\n\n".join(
+        f"{path}:{line_start}\n{snippet}"
         for _score, path, line_start, snippet in excerpts
     )
 
@@ -284,7 +284,7 @@ async def create_project_task(
                     )
                     indexed_context = _select_repository_context(payload.task, chunks)
                     if indexed_context:
-                        project_context = (project_context + "\\n\\n" + indexed_context)[:24_000]
+                        project_context = (project_context + "\n\n" + indexed_context)[:24_000]
             except PyMongoError as exc:
                 raise HTTPException(status_code=503, detail={
                     "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
