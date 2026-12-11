@@ -172,6 +172,7 @@ class NexusStepSupervisor:
         if (artifact is None or artifact.get("run_id") != previous_run.id
                 or artifact.get("workspace_changes_status") != "unchanged"
                 or not isinstance(changes, dict) or changes.get("status") != "unchanged"
+                or changes.get("snapshot_sha256") != previous_run.snapshot_sha256
                 or artifact.get("stdout_truncated") or artifact.get("stderr_truncated")
                 or artifact.get("timed_out") or artifact.get("exit_code") != 0):
             return False
