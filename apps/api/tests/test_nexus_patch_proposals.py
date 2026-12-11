@@ -387,7 +387,7 @@ def test_multi_file_apply_capability_binds_every_approved_file(patch_state, monk
 
 def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_state):
     _, audit, store = patch_state
-    base = "print('before')\\n"
+    base = "print('before')\n"
     snapshot = "e" * 64
     run = SimpleNamespace(
         project_id="project-1", task_id="task-1", snapshot_sha256=snapshot,
@@ -402,7 +402,7 @@ def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_stat
                 "workspace_changes": {
                     "status": "ready",
                     "base_files": {"main.py": base},
-                    "changes": {"main.py": "print('after')\\n"},
+                    "changes": {"main.py": "print('after')\n"},
                     "expected_base_hashes": {"main.py": sha256_text(base)},
                     "snapshot_sha256": snapshot,
                     "changed_file_count": 1,
@@ -428,7 +428,7 @@ def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_stat
     assert body["application_enabled"] is False
     assert body["source_run_id"] == "run-1"
     assert body["source_snapshot_sha256"] == snapshot
-    assert body["files"][0]["content"] == "print('after')\\n"
+    assert body["files"][0]["content"] == "print('after')\n"
 
     second = client.post(url)
     assert second.status_code == 201, second.text
@@ -438,7 +438,7 @@ def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_stat
 
 
 def test_worker_execution_proposal_rejects_snapshot_mismatch(patch_state):
-    base = "print('before')\\n"
+    base = "print('before')\n"
 
     class ArtifactStore:
         async def get_for_tenant(self, **_kwargs):
@@ -448,7 +448,7 @@ def test_worker_execution_proposal_rejects_snapshot_mismatch(patch_state):
                 "workspace_changes": {
                     "status": "ready",
                     "base_files": {"main.py": base},
-                    "changes": {"main.py": "print('after')\\n"},
+                    "changes": {"main.py": "print('after')\n"},
                     "expected_base_hashes": {"main.py": sha256_text(base)},
                     "snapshot_sha256": "a" * 64,
                 },
