@@ -1327,12 +1327,25 @@ export default function NexusChatPanel({
     if (!autonomousPlanConsent || !taskPlan || !executionRun
       || taskPlan.task_id !== executionRun.task_id) return;
     if (["failed", "cancelled", "expired"].includes(executionRun.status)
-      || ["repairing", "failed", "cancelled"].includes(taskPlan.status)) {
+      || ["failed", "cancelled"].includes(taskPlan.status)) {
       setAutonomousPlanConsent(false);
-      setNotice("Autonomous continuation stopped because this run or task needs failure review, repair or cancellation handling.");
+      setNotice("Autonomous continuation stopped because this run or task failed or was cancelled.");
       return;
     }
     if (executionRun.status !== "completed" || !executionArtifacts) return;
+    if (taskPlan.status === "repairing") {
+      if (executionArtifacts.workspace_changes_status === "ready"
+        && autoProposalRunRef.current !== executionRun.run_id && !patchBusy) {
+        autoProposalRunRef.current = executionRun.run_id;
+        setAutonomousPlanConsent(false);
+        setNotice("Verification needs repair. NEXUS captured the worker changes as a review-only proposal; inspect and approve it before any retry.");
+        void createPatchProposalFromExecution();
+      } else {
+        setAutonomousPlanConsent(false);
+        setNotice("Autonomous continuation stopped because verification needs repair. Inspect the stored output and prepare a bounded retry explicitly.");
+      }
+      return;
+    }
     if (taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")) return;
 
     const effectiveChangesStatus = appliedProposalRunRef.current === executionRun.run_id
