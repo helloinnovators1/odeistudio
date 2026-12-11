@@ -249,6 +249,10 @@ class TaskRecord:
     plan_steps: tuple[TaskStep, ...] = ()
     repair_iterations: int = 0
     final_report: TaskFinalReport | None = None
+    autonomous_continuation_enabled: bool = False
+    autonomous_continuation_granted_by: str | None = None
+    autonomous_continuation_granted_at: datetime | None = None
+    autonomous_continuation_revoked_at: datetime | None = None
 
     def __post_init__(self) -> None:
         for field_name in ("id", "organization_id", "project_id", "owner_id", "goal"):
