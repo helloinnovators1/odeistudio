@@ -356,6 +356,18 @@ class MongoExecutionRunStore:
             await self._audit_in_transaction(audit_event, session)
         return self._from_document(document)
 
+    async def get_by_idempotency_key(
+        self, *, organization_id: str, idempotency_key: str,
+    ) -> ExecutionRun | None:
+        """Resolve a prior dispatch by its tenant-scoped durable idempotency key."""
+        _identifier(organization_id, "organization_id")
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 256:
+            raise ValueError("idempotency_key is invalid")
+        row = await self._runs.find_one({
+            "organization_id": organization_id, "idempotency_key": idempotency_key,
+        })
+        return self._from_document(row) if row else None
+
     async def get_active_for_task(
         self, *, organization_id: str, project_id: str, task_id: str,
     ) -> ExecutionRun | None:
