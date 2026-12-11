@@ -394,6 +394,7 @@ async function verifyODEIRepository(root) {
   }
 }
 handle("odei:workspace:checkout-odei", async () => {
+  if (localBuildActive) throw new Error("Wait for the active local build task to finish before updating the checkout");
   const workspaces = path.join(app.getPath("userData"), "workspaces");
   const destination = path.join(workspaces, "odeistudio");
   fs.mkdirSync(workspaces, { recursive: true });
@@ -403,6 +404,10 @@ handle("odei:workspace:checkout-odei", async () => {
     const status = await runLocalProcess("git", ["status", "--porcelain"], destination, 15000);
     if (status.exitCode !== 0) throw new Error("Could not inspect the existing ODEI checkout");
     if (String(status.stdout).trim()) throw new Error("The existing ODEI checkout has local changes. Commit or preserve them before updating; no files were overwritten");
+    const currentBranch = await runLocalProcess("git", ["branch", "--show-current"], destination, 15000);
+    if (currentBranch.exitCode !== 0 || String(currentBranch.stdout).trim() !== "main") {
+      throw new Error("The existing ODEI checkout is not on main. Switch it to main manually; no branch was changed.");
+    }
     const pull = await runLocalProcess("git", ["pull", "--ff-only", "origin", "main"], destination, 120000);
     if (pull.exitCode !== 0) throw new Error((pull.stderr || pull.stdout || "Could not fast-forward the ODEI checkout").slice(0, 3000));
   } else {
