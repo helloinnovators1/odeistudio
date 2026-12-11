@@ -418,10 +418,19 @@ handle("odei:workspace:checkout-odei", async () => {
 });
 handle("odei:build:status", () => ({ ...localBuildState }));
 handle("odei:build:run", async (task) => {
+  const npmCli = process.platform === "win32"
+    ? [process.env.npm_execpath, path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")]
+      .find((candidate) => typeof candidate === "string" && fs.existsSync(candidate))
+    : null;
+  if (process.platform === "win32" && !npmCli) {
+    throw new Error("Could not locate the installed npm CLI. Install Node.js 22 with npm 10 and restart ODEI Studio.");
+  }
+  const npmCommand = process.platform === "win32" ? process.execPath : "npm";
+  const npmPrefix = process.platform === "win32" ? [npmCli] : [];
   const allowed = {
-    "web:install": { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["ci"], cwd: "apps/web", timeout: 15 * 60 * 1000 },
-    "web:test": { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["run", "test"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
-    "web:build": { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["run", "build"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
+    "web:install": { command: npmCommand, args: [...npmPrefix, "ci"], cwd: "apps/web", timeout: 15 * 60 * 1000 },
+    "web:test": { command: npmCommand, args: [...npmPrefix, "run", "test"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
+    "web:build": { command: npmCommand, args: [...npmPrefix, "run", "build"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
   };
   if (typeof task !== "string" || !Object.prototype.hasOwnProperty.call(allowed, task)) {
     throw new Error("Choose one of the approved local tasks: web:install, web:test, web:build");
