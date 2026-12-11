@@ -4,8 +4,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-from odei_api.services.tasks import TaskStatus
-
 from odei_api.services.execution_runs import (
     ExecutionRun,
     ExecutionRunConflict,
@@ -15,6 +13,7 @@ from odei_api.services.execution_runs import (
     _terminal_task_report,
     validate_execution_request,
 )
+from odei_api.services.tasks import TaskStatus
 
 
 def make_run(**overrides):
