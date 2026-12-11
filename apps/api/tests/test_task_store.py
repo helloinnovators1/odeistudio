@@ -456,6 +456,7 @@ async def test_prepare_step_repair_atomically_rearms_step_consumes_budget_and_au
     task, iteration = prepared
     assert iteration == 1
     assert task.version == 4
+    assert task.repair_iterations == 1
     step = task.plan_steps[0]
     assert step.status is TaskStepStatus.READY
     assert step.attempts == 1
