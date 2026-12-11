@@ -261,8 +261,40 @@ class TaskRecord:
             raise ValueError("repair iteration count must be between zero and three")
         if self.plan_steps:
             validate_plan_steps(self.plan_steps)
-        if self.final_report is not None and self.status not in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED}:
-            raise ValueError("a final review report requires a review-ready or completed task")
+        if self.final_report is not None:
+            expected_outcome = "review_ready" if self.status in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED} else self.status.value
+            if self.status not in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED} or self.final_report.outcome != expected_outcome:
+                raise ValueError("final report outcome must match a terminal or review-ready task state")
+
+
+def build_task_final_report(
+    status: TaskStatus, steps: tuple[TaskStep, ...], *, generated_at: datetime | None = None,
+) -> TaskFinalReport | None:
+    """Build a durable terminal report from persisted task-step state."""
+    if status not in {TaskStatus.FAILED, TaskStatus.CANCELLED} or not steps:
+        return None
+    now = generated_at or datetime.now(timezone.utc)
+    results = tuple(TaskStepReport(
+        id=step.id, title=step.title, status=step.status.value,
+        attempts=step.attempts, verified_criteria=step.verified_criteria,
+        evidence_refs=step.evidence_refs, output_summary=step.output_summary,
+        execution_id=step.execution_id,
+    ) for step in steps)
+    unresolved = tuple(
+        f"{step.id}: {criterion}"
+        for step in steps for criterion in step.acceptance_criteria
+        if criterion not in step.verified_criteria
+    )
+    evidence = tuple(dict.fromkeys(ref for step in steps for ref in step.evidence_refs))
+    completed = sum(step.status is TaskStepStatus.SUCCEEDED for step in steps)
+    summary = (
+        f"Task {status.value} before all plan steps passed. "
+        f"{completed} of {len(steps)} steps were verified; {len(unresolved)} acceptance criteria remain unresolved."
+    )
+    return TaskFinalReport(
+        outcome=status.value, summary=summary, generated_at=now,
+        steps=results, evidence_refs=evidence, unresolved_criteria=unresolved,
+    )
 
 
 def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_version: int, plan: str | None = None) -> TaskRecord:
@@ -282,8 +314,13 @@ def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_versi
         steps = tuple(replace(step, status=terminal_step, updated_at=now)
                       if step.status not in {TaskStepStatus.SUCCEEDED, TaskStepStatus.CANCELLED}
                       else step for step in steps)
+    final_report = task.final_report
+    if next_status in {TaskStatus.FAILED, TaskStatus.CANCELLED}:
+        final_report = build_task_final_report(next_status, steps, generated_at=now)
+    elif next_status is TaskStatus.EXECUTING:
+        final_report = None
     return replace(task, status=next_status, plan=plan if plan is not None else task.plan,
-                   plan_steps=steps, version=task.version + 1,
+                   plan_steps=steps, final_report=final_report, version=task.version + 1,
                    created_at=task.created_at or now, updated_at=now)
 
 
