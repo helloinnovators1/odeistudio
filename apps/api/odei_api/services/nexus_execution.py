@@ -171,6 +171,7 @@ class CreateExecutionRequest(BaseModel):
     workspace_upload_consent: StrictBool
     execution_consent: StrictBool
     repository_publish_consent: StrictBool = False
+    plan_step_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     snapshot_zip_base64: StrictStr = Field(min_length=1, max_length=_MAX_BASE64_CHARS)
 
 
@@ -430,7 +431,37 @@ async def create_execution(
     if payload.workspace_upload_consent is not True or payload.execution_consent is not True:
         raise HTTPException(status_code=400, detail={"code": "EXECUTION_CONSENT_REQUIRED", "message": "Separate explicit workspace-upload and code-execution consent are required."})
     database, _project, task = await _authorize_execution_resource(request, organization_id, project_id, task_id, principal)
-    if task.status not in {TaskStatus.APPROVED, TaskStatus.REPAIRING}:
+    runs = getattr(request.app.state, "execution_run_store", None)
+    if runs is None:
+        raise HTTPException(status_code=503, detail={"code": "EXECUTION_STORAGE_UNAVAILABLE", "message": "Durable execution storage is not configured."})
+    step = None
+    idempotency_key = None
+    if payload.plan_step_id is not None:
+        step = next((item for item in task.plan_steps if item.id == payload.plan_step_id), None)
+        if step is None:
+            raise HTTPException(status_code=404, detail={"code": "PLAN_STEP_NOT_FOUND", "message": "The requested plan step does not exist."})
+        attempt_number = step.attempts if step.status.value == "running" else step.attempts + 1
+        idempotency_key = f"nexus:{organization_id}:{project_id}:{task_id}:{step.id}:{attempt_number}"
+        existing = await runs.get_by_idempotency_key(organization_id=organization_id, idempotency_key=idempotency_key)
+        if existing is not None:
+            if (existing.project_id != project_id or existing.task_id != task_id
+                    or existing.profile_id != payload.profile_id or existing.plan_step_id != step.id):
+                raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_CONFLICT", "message": "The plan-step dispatch key is bound to a different execution."})
+            return {
+                "run_id": existing.id, "status": existing.status.value, "task_id": task_id,
+                "snapshot": None, "profile_id": existing.profile_id,
+                "plan_step_id": existing.plan_step_id, "idempotent_replay": True,
+                "repository_binding_version": existing.repository_binding_version,
+                "repository_base_sha": existing.repository_base_sha,
+                "repository_publish_consent": payload.repository_publish_consent,
+            }
+        if step.status.value != "ready":
+            raise HTTPException(status_code=409, detail={"code": "PLAN_STEP_NOT_READY", "message": "The plan step is not ready for a new dispatch."})
+        by_id = {item.id: item for item in task.plan_steps}
+        if any(by_id[dependency].status.value != "succeeded" for dependency in step.depends_on):
+            raise HTTPException(status_code=409, detail={"code": "PLAN_STEP_DEPENDENCIES_PENDING", "message": "All plan-step dependencies must succeed before dispatch."})
+    if task.status not in ({TaskStatus.APPROVED, TaskStatus.REPAIRING, TaskStatus.EXECUTING}
+                           if payload.plan_step_id is not None else {TaskStatus.APPROVED, TaskStatus.REPAIRING}):
         raise HTTPException(status_code=409, detail={
             "code": "TASK_APPROVAL_REQUIRED",
             "message": "The project owner must approve the initial task, or a failed task must be in its repair state, before execution.",
@@ -455,7 +486,6 @@ async def create_execution(
     except SnapshotError as exc:
         raise HTTPException(status_code=422, detail={"code": "UNSAFE_WORKSPACE_SNAPSHOT", "message": "The workspace archive did not pass snapshot safety checks."}) from exc
     snapshots = getattr(request.app.state, "workspace_snapshot_store", None)
-    runs = getattr(request.app.state, "execution_run_store", None)
     if snapshots is None or runs is None:
         raise HTTPException(status_code=503, detail={"code": "EXECUTION_STORAGE_UNAVAILABLE", "message": "Durable execution storage is not configured."})
     run_id = uuid4().hex
@@ -528,6 +558,7 @@ async def create_execution(
             task_id=task_id, requester_issuer=principal.issuer,
             requester_subject=principal.subject, profile_id=payload.profile_id,
             snapshot_sha256=digest, arguments=(), snapshot_id=snapshot["snapshot_id"],
+            idempotency_key=idempotency_key, plan_step_id=payload.plan_step_id,
             **repository_fields,
         )
         await runs.create_approved_task_run(
@@ -564,6 +595,8 @@ async def create_execution(
         "repository_binding_version": run.repository_binding_version,
         "repository_base_sha": run.repository_base_sha,
         "repository_publish_consent": payload.repository_publish_consent,
+        "plan_step_id": run.plan_step_id,
+        "idempotency_key": run.idempotency_key,
     }
 
 
