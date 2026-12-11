@@ -159,7 +159,6 @@ def test_execution_failure_builds_durable_report_after_repair_budget_exhaustion(
     assert report["unresolved_criteria"] == ["verify: All tests pass"]
 
 
-@pytest.mark.parametrize("steps", ["malformed", [None], [{"id": "bad"}]])
 def test_legacy_task_cancellation_without_goal_or_steps_is_safe():
     now = datetime.now(timezone.utc)
     task = {
@@ -169,6 +168,7 @@ def test_legacy_task_cancellation_without_goal_or_steps_is_safe():
     assert _terminal_task_report(task, TaskStatus.CANCELLED, [], now) is None
 
 
+@pytest.mark.parametrize("steps", ["malformed", [None], [{"id": "bad"}]])
 def test_execution_cancellation_rejects_malformed_plan_step_documents(steps):
     with pytest.raises(ExecutionRunConflict, match="malformed"):
         _cancel_unfinished_plan_steps(steps, datetime.now(timezone.utc))
