@@ -1510,11 +1510,12 @@ export default function NexusChatPanel({
 
 
   function prepareExecutionRepair() {
-    if (!executionRun || executionRun.status !== "failed" || !executionDiagnostics
-      || executionDiagnostics.category === "succeeded" || sending || !access) return;
+    if (!executionRun || !["failed", "completed"].includes(executionRun.status)
+      || !executionDiagnostics || sending || !access) return;
     const currentFailedStep = taskPlan?.task_id === executionRun.task_id
       ? taskPlan.plan_steps.find((step) => step.execution_id === executionRun.run_id)
       : undefined;
+    if (executionDiagnostics.category === "succeeded" && !executionVerificationFailed) return;
     if (taskPlan?.task_id === executionRun.task_id
       && (taskPlan.status !== "repairing" || !currentFailedStep || currentFailedStep.status !== "failed")) return;
     if (taskPlan?.task_id === executionRun.task_id && taskPlan.repair_iterations >= 3) {
@@ -1522,7 +1523,7 @@ export default function NexusChatPanel({
       return;
     }
     if (!window.confirm(
-      "Allow NEXUS to use the bounded, redacted diagnostics from failed run "
+      "Allow NEXUS to use the bounded, redacted diagnostics from failed run or failed verification "
       + executionRun.run_id + " as untrusted repair context? This only creates a proposal. "
       + "It will not apply files or execute commands. The task is limited to three repair iterations.",
     )) return;
@@ -2351,6 +2352,18 @@ export default function NexusChatPanel({
   const executionWorkspaceFiles = workspaceContext
     ? companionWorkspaceFiles ?? workspaceContext.files
     : isDesktopHost ? desktopContextFiles : [];
+  const executionVerificationFailed = Boolean(
+    executionRun && taskPlan?.task_id === executionRun.task_id
+    && taskPlan.status === "repairing"
+    && taskPlan.plan_steps.some((step) => step.execution_id === executionRun.run_id && step.status === "failed"),
+  );
+  const displayedExecutionDiagnosticCategory = executionVerificationFailed
+    && executionDiagnostics?.category === "succeeded"
+    ? "verification_failed" : executionDiagnostics?.category;
+  const displayedExecutionDiagnosticSummary = executionVerificationFailed
+    && executionDiagnostics?.category === "succeeded"
+    ? "The worker command completed, but artifact-backed acceptance verification marked this plan step as failed."
+    : executionDiagnostics?.summary;
   const availableContextFiles = sourceContextFiles
     .filter((file) => isNexusContextPathAllowed(file.path))
     .slice(0, 100);
@@ -3122,15 +3135,16 @@ export default function NexusChatPanel({
                 )}
                 {executionDiagnostics && (
                   <section className="nexus-execution-diagnostics" aria-label="Execution diagnostics">
-                    <strong>DIAGNOSTICS · {executionDiagnostics.category.replace("_", " ").toUpperCase()}</strong>
-                    <p>{executionDiagnostics.summary}</p>
+                    <strong>DIAGNOSTICS · {(displayedExecutionDiagnosticCategory ?? executionDiagnostics.category).replace("_", " ").toUpperCase()}</strong>
+                    <p>{displayedExecutionDiagnosticSummary ?? executionDiagnostics.summary}</p>
                     {executionDiagnostics.signals.length > 0 && <p>Signals: {executionDiagnostics.signals.join(" · ")}</p>}
                     {executionDiagnostics.evidence.map((line, index) => <pre key={index}>{line}</pre>)}
                     <p className="nexus-muted">{executionDiagnostics.next_step}</p>
                   </section>
                 )}
-                {executionRun.status === "failed" && executionDiagnostics
-                  && executionDiagnostics.category !== "succeeded" && (
+                {executionRun && ["failed", "completed"].includes(executionRun.status)
+                  && executionDiagnostics
+                  && (executionDiagnostics.category !== "succeeded" || executionVerificationFailed) && (
                     <div className="nexus-execution-controls">
                       <button type="button" className="nexus-secondary-button"
                         onClick={prepareExecutionRepair} disabled={sending || !access
