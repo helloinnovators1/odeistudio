@@ -29,6 +29,7 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.nexus_chat import NexusChatError, run_nexus_chat, stream_nexus_chat
 from odei_api.services.planning import PlanningError, create_task_plan
 from odei_api.services.project_access import require_project_access
+from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskRecord,
@@ -59,14 +60,15 @@ def _select_repository_context(task: str, chunks: list[dict], *, limit: int = 12
         source = chunk.get("text")
         if not isinstance(path, str) or not isinstance(source, str):
             continue
+        safe_source = redact_secrets(source[:4_000])
         words = {
             token.casefold() for token in re.findall(
-                r"[A-Za-z_][A-Za-z0-9_]{2,}", path + " " + source[:4_000]
+                r"[A-Za-z_][A-Za-z0-9_]{2,}", path + " " + safe_source
             )
         }
         overlap = len(terms & words)
         if overlap:
-            ranked.append((overlap, path, chunk.get("line_start", 1), source[:700]))
+            ranked.append((overlap, path, chunk.get("line_start", 1), safe_source[:700]))
     ranked.sort(key=lambda item: (-item[0], item[1], item[2]))
     excerpts = ranked[:limit]
     if not excerpts:
@@ -281,7 +283,10 @@ async def create_project_task(
         raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE", "message": "NEXUS task storage is not configured."})
     task_id = uuid4().hex
     try:
-        project_context = payload.project_context[:12_000]
+        # Repository text and user-supplied context are untrusted; redact common
+        # credential formats again at the final cloud-model boundary.
+        project_context = redact_secrets(payload.project_context[:12_000])
+        planning_task = redact_secrets(payload.task)
         repository_index = getattr(request.app.state, "repository_index_store", None)
         if repository_index is not None:
             try:
@@ -292,7 +297,7 @@ async def create_project_task(
                     chunks = await repository_index.get_active_chunks(
                         organization_id=organization_id, project_id=project_id, limit=500,
                     )
-                    indexed_context = _select_repository_context(payload.task, chunks)
+                    indexed_context = _select_repository_context(planning_task, chunks)
                     if indexed_context:
                         project_context = (project_context + "\n\n" + indexed_context)[:24_000]
             except PyMongoError as exc:
@@ -302,7 +307,7 @@ async def create_project_task(
                 }) from exc
         client, model = get_openai_client(payload.model_id)
         plan = await run_in_threadpool(
-            create_task_plan, client, model=model, task=payload.task,
+            create_task_plan, client, model=model, task=planning_task,
             project_context=project_context, cloud_model_consent=True,
         )
         task = await task_store.create_planned(
