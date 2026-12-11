@@ -9,10 +9,10 @@ from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskFinalReport,
-    TaskStepReport,
     TaskRecord,
     TaskStatus,
     TaskStep,
+    TaskStepReport,
     TaskStepStatus,
 )
 
@@ -627,7 +627,6 @@ async def test_terminal_task_transition_persists_plan_step_cancellation_atomical
     assert len(events.documents) == 7
 
 
-@pytest.mark.asyncio
 def test_final_report_document_round_trips_all_step_evidence():
     from datetime import datetime, timezone
 
@@ -651,6 +650,7 @@ def test_final_report_document_round_trips_all_step_evidence():
     assert restored.final_report == report
 
 
+@pytest.mark.asyncio
 async def test_step_verification_and_review_ready_status_commit_in_one_transaction():
     store, tasks, events = make_store()
     steps = (
@@ -678,19 +678,34 @@ async def test_step_verification_and_review_ready_status_commit_in_one_transacti
         step_id="verify", next_status=TaskStepStatus.VALIDATING,
         expected_version=started.version, actor_id="worker-1",
     )
+    from datetime import datetime, timezone
+
+    report = TaskFinalReport(
+        outcome="review_ready", summary="All plan steps passed.",
+        generated_at=datetime.now(timezone.utc),
+        steps=(TaskStepReport(
+            id="verify", title="Verify", status="succeeded", attempts=1,
+            verified_criteria=("All tests pass",),
+            evidence_refs=("execution-artifact://artifact-1/stdout",),
+            output_summary="4 passed",
+        ),),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
     reviewed = await store.transition_step(
         organization_id="org-1", project_id="project-1", task_id="task-1",
         step_id="verify", next_status=TaskStepStatus.SUCCEEDED,
         expected_version=validating.version, actor_id="worker-1",
         verified_criteria=("All tests pass",),
         evidence_refs=("execution-artifact://artifact-1/stdout",),
-        next_task_status=TaskStatus.REVIEW_READY,
+        next_task_status=TaskStatus.REVIEW_READY, final_report=report,
     )
     persisted = tasks.documents["task-1"]
     assert reviewed.status is TaskStatus.REVIEW_READY
     assert reviewed.plan_steps[0].status is TaskStepStatus.SUCCEEDED
     assert persisted["status"] == TaskStatus.REVIEW_READY.value
     assert persisted["version"] == reviewed.version
+    assert reviewed.final_report == report
+    assert persisted["final_report"]["summary"] == report.summary
     reconciliation_events = [
         row for row in events.documents.values()
         if row["type"] == "task.step.reconciled"
