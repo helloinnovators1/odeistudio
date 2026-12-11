@@ -525,3 +525,66 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
 
+
+
+
+def test_completed_run_with_failed_acceptance_verification_can_prepare_repair_context(
+    inspection_state, monkeypatch,
+):
+    from types import SimpleNamespace
+
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="completed",
+        id="run-verify-1", plan_step_id="verify", idempotency_key="idem-1",
+    ))
+
+    class CompletedVerificationFailureArtifactStore:
+        async def get_for_tenant(self, **_kwargs):
+            return {
+                "exit_code": 0, "duration_ms": 1200, "timed_out": False,
+                "stdout": "Build succeeded but acceptance output is missing",
+                "stderr": "",
+            }
+
+    app.state.execution_artifact_store = CompletedVerificationFailureArtifactStore()
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task(),
+        )
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-verify-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 200, response.text
+        first_input = fake_client.responses.requests[0]["input"][-1]["content"]
+        assert "ACCEPTANCE_VERIFICATION_FAILED" in first_input
+        assert "Build succeeded but acceptance output is missing" in first_input
+        repair_audit = next(
+            event for event in audit.events
+            if event["action"] == "nexus.execution.repair_context.read"
+        )
+        assert repair_audit["metadata"]["category"] == "verification_failed"
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
