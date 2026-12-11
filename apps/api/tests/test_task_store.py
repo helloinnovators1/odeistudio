@@ -5,7 +5,13 @@ import pytest
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.task_store import MongoTaskStore
-from odei_api.services.tasks import InvalidTaskTransition, TaskRecord, TaskStatus, TaskStep, TaskStepStatus
+from odei_api.services.tasks import (
+    InvalidTaskTransition,
+    TaskRecord,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+)
 
 
 class FakeTransaction:
