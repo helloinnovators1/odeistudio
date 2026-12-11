@@ -102,3 +102,30 @@ describe("NEXUS task transport", () => {
     expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
   });
 });
+
+
+  it("rejects malformed structured task dependency references", async () => {
+    const malformed = JSON.parse(JSON.stringify(task())) as { plan_steps: Array<{ depends_on: string[] }> };
+    malformed.plan_steps[0].depends_on = ["missing-step"];
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(malformed), { status: 200 }));
+    await expect(getNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", fetcher,
+    )).rejects.toThrow("dependency graph");
+  });
+
+  it("loads bounded, ordered task events with step identifiers", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      events: [{ event_id: "event-1", type: "task.step.status_changed", version: 4,
+        from_status: "ready", to_status: "running", step_id: "inspect", released_step_ids: [],
+        occurred_at: "2026-12-10T00:00:00Z" }],
+      has_more: false, next_after_version: 4,
+    }), { status: 200 }));
+    const events = await listNexusTaskEvents(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", 3, fetcher,
+    );
+    expect(events[0]?.step_id).toBe("inspect");
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("after_version=3&limit=100");
+    expect(fetcher.mock.calls[0]?.[1]?.credentials).toBe("omit");
+  });
