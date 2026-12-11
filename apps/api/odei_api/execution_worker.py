@@ -30,6 +30,8 @@ from odei_api.services.execution_runs import (
 from odei_api.services.execution_sandbox import ContainerSandbox
 from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
+from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
+from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
@@ -47,7 +49,7 @@ def _create_execution_run_store(database, client, audit):
 class ExecutionWorker:
     """Lease-supervised worker that verifies immutable snapshots before sandbox execution."""
 
-    def __init__(self, *, worker_id, runs, snapshots, artifacts, registry, sandbox, workspace_root, tasks, task_events, heartbeats=None, github_app=None, repository_bindings=None):
+    def __init__(self, *, worker_id, runs, snapshots, artifacts, registry, sandbox, workspace_root, tasks, task_events, heartbeats=None, github_app=None, repository_bindings=None, step_supervisor=None):
         self.worker_id = worker_id
         self.runs = runs
         self.snapshots = snapshots
@@ -60,6 +62,7 @@ class ExecutionWorker:
         self.heartbeats = heartbeats
         self.github_app = github_app
         self.repository_bindings = repository_bindings
+        self.step_supervisor = step_supervisor
 
     async def _publish_heartbeat(self, *, status: str, active_run_id: str | None = None) -> None:
         if self.heartbeats is None:
@@ -263,6 +266,11 @@ class ExecutionWorker:
                     last_heartbeat = now
                 await self.runs.expire_exhausted(actor_id=self.worker_id, limit=50,
                                                  tasks=self.tasks, task_events=self.task_events)
+                if self.step_supervisor is not None:
+                    try:
+                        await self.step_supervisor.reconcile_once(limit=25)
+                    except (PyMongoError, OSError, RuntimeError, ValueError, TypeError) as exc:
+                        logger.warning("NEXUS step reconciliation pass failed (%s)", type(exc).__name__)
                 if now - last_cleanup >= 60:
                     await self.snapshots.delete_expired(limit=50)
                     await self.artifacts.delete_expired(limit=50)
@@ -312,13 +320,23 @@ async def _main() -> None:
         runtime_path=settings.execution_runtime_path,
         workspace_root=workspace_root,
     )
+    task_store = MongoTaskStore(
+        database["tasks"], database["task_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    await task_store.initialize()
     worker_id = settings.execution_worker_id or ("worker-" + uuid.uuid4().hex)
+    step_supervisor = NexusStepSupervisor(
+        tasks=database["tasks"], task_store=task_store, runs=runs,
+        artifacts=artifacts, worker_id=worker_id,
+    )
     worker = ExecutionWorker(
         worker_id=worker_id, runs=runs, snapshots=snapshots, artifacts=artifacts,
         registry=registry, sandbox=sandbox, workspace_root=workspace_root,
         tasks=database["tasks"], task_events=database["task_events"],
         heartbeats=heartbeats, github_app=github_app,
         repository_bindings=database["nexus_repository_bindings"],
+        step_supervisor=step_supervisor,
     )
     try:
         await worker.serve()
