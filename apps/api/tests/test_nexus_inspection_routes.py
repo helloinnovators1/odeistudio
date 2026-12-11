@@ -672,6 +672,7 @@ def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
         lambda model_id=None: (fake_client, "test-model"),
     )
     payload = _payload()
+    payload["messages"][-1]["content"] = "Repair the failed build using the attached source and prepare a review-only patch."
     payload.update({
         "execution_repair_task_id": "task-1",
         "execution_repair_run_id": "run-1",
