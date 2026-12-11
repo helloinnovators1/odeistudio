@@ -1,0 +1,59 @@
+import pytest
+from odei_api.services.nexus_orchestrator import (
+    StepDispatchResult, StepVerificationResult, execute_next_ready_step, step_idempotency_key,
+)
+from odei_api.services.tasks import TaskRecord, TaskStatus, TaskStep, TaskStepStatus, transition_task_step
+
+class Store:
+    def __init__(self, task): self.task = task
+    async def transition_step(self, **kw):
+        self.task = transition_task_step(self.task, kw["step_id"], kw["next_status"],
+            expected_version=kw["expected_version"], output_summary=kw.get("output_summary"),
+            verified_criteria=kw.get("verified_criteria"))
+        return self.task
+    async def get(self, **kw): return self.task
+
+def make_task():
+    return TaskRecord(id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id="owner", goal="dependent work", status=TaskStatus.EXECUTING, version=4,
+        plan_steps=(TaskStep("inspect","Inspect","Inspect workspace",(),
+            ("Workspace inspected",),TaskStepStatus.READY),
+            TaskStep("change","Change","Change workspace",("inspect",),
+            ("Tests passed",),TaskStepStatus.BLOCKED)))
+
+@pytest.mark.asyncio
+async def test_step_is_dispatched_and_only_succeeds_after_all_criteria_are_verified():
+    store=Store(make_task()); calls=[]
+    async def dispatch(task, step, key):
+        calls.append((step.id,key)); return StepDispatchResult("run-1","inspection completed")
+    async def verify(task, step, result):
+        return StepVerificationResult(step.acceptance_criteria,("artifact://evidence/1",))
+    outcome=await execute_next_ready_step(task=store.task,store=store,dispatcher=dispatch,
+        verifier=verify,actor_id="worker")
+    assert outcome.outcome=="verified"
+    assert outcome.task.plan_steps[0].status is TaskStepStatus.SUCCEEDED
+    assert outcome.task.plan_steps[1].status is TaskStepStatus.READY
+    assert calls==[("inspect","nexus:org-1:project-1:task-1:inspect:1")]
+
+@pytest.mark.asyncio
+async def test_partial_verification_fails_step():
+    store=Store(make_task())
+    async def dispatch(*args): return StepDispatchResult("run-1","done")
+    async def verify(*args): return StepVerificationResult(())
+    outcome=await execute_next_ready_step(task=store.task,store=store,dispatcher=dispatch,
+        verifier=verify,actor_id="worker")
+    assert outcome.outcome=="verification_failed"
+    assert outcome.task.plan_steps[0].status is TaskStepStatus.FAILED
+
+@pytest.mark.asyncio
+async def test_running_step_is_not_redispatched_without_recovery():
+    task=make_task()
+    task=transition_task_step(task,"inspect",TaskStepStatus.RUNNING,expected_version=4)
+    async def forbidden(*args): raise AssertionError("must not dispatch")
+    with pytest.raises(Exception,match="recovery"):
+        await execute_next_ready_step(task=task,store=Store(task),dispatcher=forbidden,
+            verifier=forbidden,actor_id="worker")
+
+def test_idempotency_key_is_attempt_scoped():
+    task=make_task()
+    assert step_idempotency_key(task,task.plan_steps[0]).endswith(":inspect:1")
