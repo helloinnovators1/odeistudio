@@ -22,7 +22,7 @@ from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.execution_runs import ExecutionRun, ExecutionRunConflict, ExecutionRunStatus
 from odei_api.services.github_app import GitHubAppNotConfigured, GitHubRepositoryVerificationError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
-from odei_api.services.nexus_orchestrator import next_ready_step
+from odei_api.services.nexus_orchestrator import next_ready_step, step_idempotency_key
 from odei_api.services.project_access import require_project_access
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.repository_merge_approvals import RepositoryMergeApprovalConflict
@@ -453,8 +453,10 @@ async def create_execution(
             raise HTTPException(status_code=403, detail={"code": "NEXUS_CAPABILITY_NOT_ALLOWED", "message": "This plan-step capability is not mapped to an approved execution profile."}) from exc
         if payload.profile_id is not None and payload.profile_id != selected_profile_id:
             raise HTTPException(status_code=403, detail={"code": "EXECUTION_PROFILE_CAPABILITY_MISMATCH", "message": "The requested profile does not match the server-authorized capability mapping."})
-        attempt_number = step.attempts if step.status.value == "running" else step.attempts + 1
-        idempotency_key = f"nexus:{organization_id}:{project_id}:{task_id}:{step.id}:{attempt_number}"
+        idempotency_key = (
+            f"nexus:{organization_id}:{project_id}:{task_id}:{step.id}:{step.attempts}"
+            if step.status.value == "running" else step_idempotency_key(task, step)
+        )
         existing = await runs.get_by_idempotency_key(organization_id=organization_id, idempotency_key=idempotency_key)
         if existing is not None:
             if (existing.project_id != project_id or existing.task_id != task_id
