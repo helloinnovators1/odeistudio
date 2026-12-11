@@ -148,7 +148,32 @@ class NexusStepSupervisor:
                     organization_id=task.organization_id, run_id=step.execution_id,
                 )
                 if run is None:
-                    continue
+                    diagnostic = (
+                        "The validating step references an execution run that is missing "
+                        "from the tenant-scoped run store. This is an execution-provenance "
+                        "integrity failure and cannot be accepted as successful."
+                    )
+                    exhausted = task.repair_iterations >= 3 or step.attempts >= 4
+                    next_task_status = TaskStatus.FAILED if exhausted else TaskStatus.REPAIRING
+                    try:
+                        await self.task_store.transition_step(
+                            organization_id=task.organization_id, project_id=task.project_id,
+                            task_id=task.id, step_id=step.id, next_status=TaskStepStatus.FAILED,
+                            expected_version=task.version, actor_id=self.worker_id,
+                            output_summary=redact_secrets(diagnostic), evidence_refs=(),
+                            next_task_status=next_task_status,
+                            audit_event=self._audit(
+                                task, step, action="nexus.step.execution_missing",
+                                outcome="failure",
+                                metadata={"run_id": step.execution_id,
+                                          "next_task_status": next_task_status.value},
+                            ),
+                        )
+                    except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
+                        logger.info("NEXUS missing-run reconciliation raced with another writer (%s)", type(exc).__name__)
+                        break
+                    reconciled += 1
+                    break
                 if (
                     run.project_id != task.project_id or run.task_id != task.id
                     or run.plan_step_id != step.id or run.idempotency_key != step.idempotency_key
