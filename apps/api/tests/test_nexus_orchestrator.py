@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from odei_api.services.nexus_orchestrator import (
@@ -134,3 +136,27 @@ async def test_dependency_ready_steps_continue_in_order_across_multiple_dispatch
     )
     assert stopped.outcome == "no_ready_step"
     assert len(dispatched) == 2
+
+
+@pytest.mark.asyncio
+async def test_review_ready_task_cannot_reenter_execution_without_new_approval():
+    """A verified review boundary must stop further dispatch at the orchestration layer."""
+    task = replace(make_task(), status=TaskStatus.REVIEW_READY)
+    store = Store(task)
+    dispatched = False
+
+    async def forbidden_dispatch(*args):
+        nonlocal dispatched
+        dispatched = True
+        raise AssertionError("review-ready task must not dispatch")
+
+    async def forbidden_verify(*args):
+        raise AssertionError("review-ready task must not verify")
+
+    with pytest.raises(Exception, match="Task must be executing"):
+        await execute_next_ready_step(
+            task=task, store=store, dispatcher=forbidden_dispatch,
+            verifier=forbidden_verify, actor_id="worker",
+        )
+    assert dispatched is False
+    assert store.task.status is TaskStatus.REVIEW_READY
