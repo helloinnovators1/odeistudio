@@ -1247,7 +1247,7 @@ export default function NexusChatPanel({
         },
       );
       if (controller.signal.aborted || generation !== executionGenerationRef.current) return false;
-      if (snapshot.skippedCount > 0) {
+      if (snapshot.skippedCount > 0 && !(autoAuthorized || autonomousPlanConsent)) {
         const examples = snapshot.skippedPaths.slice(0, 8).join("\n");
         const message = snapshot.skippedCount + " file(s) will be excluded from this snapshot."
           + (examples ? "\n\nExamples:\n" + examples : "")
