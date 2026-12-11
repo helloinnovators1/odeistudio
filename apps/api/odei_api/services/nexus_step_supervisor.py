@@ -16,12 +16,12 @@ from odei_api.services.tasks import TaskStatus, TaskStep, TaskStepStatus
 logger = logging.getLogger(__name__)
 
 _TEST_SUMMARY = re.compile(
-    r"(?:\\b\\d+\\s+passed\\b|\\btests?\\s+passed\\b|"
-    r"\\bTest Suites:\\s*\\d+\\s+passed\\b|"
-    r"\\bTests:\\s*\\d+\\s+passed\\b|\\bOK\\s*\\(\\d+\\s+tests?\\))",
+    r"(?:\b\d+\s+passed\b|\btests?\s+passed\b|"
+    r"\bTest Suites:\s*\d+\s+passed\b|"
+    r"\bTests:\s*\d+\s+passed\b|\bOK\s*\(\d+\s+tests?\))",
     re.IGNORECASE,
 )
-_SUCCESS_WORDS = re.compile(r"\\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\\b", re.I)
+_SUCCESS_WORDS = re.compile(r"\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\b", re.I)
 
 
 def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...], str]:
@@ -44,27 +44,27 @@ def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple
     stderr = artifact.get("stderr")
     if not isinstance(stdout, str) or not isinstance(stderr, str):
         return (), refs, "Execution output could not be read as text."
-    combined = stdout + "\\n" + stderr
+    combined = stdout + "\n" + stderr
     if step.capability_id == "tests.run":
         if not _TEST_SUMMARY.search(combined):
             return (), refs, "Test capability produced no recognized passing test summary."
-        if re.search(r"\\b\\d+\\s+failed\\b|\\bFAIL(?:ED)?\\b", combined, re.I):
+        if re.search(r"\b\d+\s+failed\b|\bFAIL(?:ED)?\b", combined, re.I):
             return (), refs, "Test output contains a failure marker."
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
-            if re.search(r"\\b(test|tests|pytest|unit|integration|suite)\\b", criterion, re.I)
+            if re.search(r"\b(test|tests|pytest|unit|integration|suite)\b", criterion, re.I)
             and _SUCCESS_WORDS.search(criterion)
         )
     elif step.capability_id == "build.run":
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
-            if re.search(r"\\b(build|compile|compiled|bundle|package)\\b", criterion, re.I)
+            if re.search(r"\b(build|compile|compiled|bundle|package)\b", criterion, re.I)
             and _SUCCESS_WORDS.search(criterion)
         )
     elif step.capability_id == "lint.run":
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
-            if re.search(r"\\b(lint|format|type.?check|static analysis)\\b", criterion, re.I)
+            if re.search(r"\b(lint|format|type.?check|static analysis)\b", criterion, re.I)
             and _SUCCESS_WORDS.search(criterion)
         )
     else:
@@ -78,13 +78,12 @@ class NexusStepSupervisor:
     """Reconcile VALIDATING plan steps from tenant-scoped completed runs and artifacts."""
 
     def __init__(self, *, tasks: Any, task_store: Any, runs: Any, artifacts: Any,
-                 worker_id: str, audit_event_factory):
+                 worker_id: str):
         self.tasks = tasks
         self.task_store = task_store
         self.runs = runs
         self.artifacts = artifacts
         self.worker_id = worker_id
-        self.audit_event_factory = audit_event_factory
 
     def _audit(self, task, step: TaskStep, *, action: str, outcome: str, metadata: dict[str, Any]):
         return {
@@ -130,7 +129,7 @@ class NexusStepSupervisor:
                     organization_id=task.organization_id, project_id=task.project_id,
                     task_id=task.id, run_id=run.id,
                 )
-                if artifact is None:
+                if artifact is None or artifact.get("run_id") != run.id:
                     continue
                 verified, refs, diagnostic = verify_execution_artifact(step, artifact)
                 succeeded = len(verified) == len(step.acceptance_criteria) and bool(refs)
