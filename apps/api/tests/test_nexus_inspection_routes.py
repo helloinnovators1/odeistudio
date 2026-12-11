@@ -164,7 +164,9 @@ class FakeExecutionRunStore:
         return self.run
 
 
-def make_repair_task(*, status="repairing", repair_iterations=0, step_status=TaskStepStatus.FAILED):
+def make_repair_task(
+    *, status="repairing", repair_iterations=0, step_status=TaskStepStatus.FAILED,
+):
     return SimpleNamespace(
         id="task-1", status=status, repair_iterations=repair_iterations,
         plan_steps=(SimpleNamespace(
@@ -197,7 +199,9 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task(),
+        )
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -307,9 +311,12 @@ def test_execution_repair_proposal_is_blocked_when_applied_budget_is_exhausted(
         id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
+
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"},
-                make_repair_task(repair_iterations=3))
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"},
+            make_repair_task(repair_iterations=3),
+        )
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
         authorize_execution,
