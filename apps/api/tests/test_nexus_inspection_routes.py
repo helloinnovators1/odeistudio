@@ -170,7 +170,8 @@ def make_repair_task(
     return SimpleNamespace(
         id="task-1", status=status, repair_iterations=repair_iterations,
         plan_steps=(SimpleNamespace(
-            id="verify", status=step_status,
+            id="verify", title="Verify build", status=step_status,
+            acceptance_criteria=("Build succeeds",),
             execution_id="run-1", idempotency_key="idem-1",
         ),),
     )
