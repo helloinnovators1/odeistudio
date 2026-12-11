@@ -91,3 +91,46 @@ async def test_step_cannot_succeed_without_persistable_evidence():
     )
     assert outcome.outcome == "verification_failed"
     assert outcome.task.plan_steps[0].status is TaskStepStatus.FAILED
+
+
+
+@pytest.mark.asyncio
+async def test_dependency_ready_steps_continue_in_order_across_multiple_dispatches():
+    store = Store(make_task())
+    dispatched = []
+
+    async def dispatch(task, step, key):
+        dispatched.append((step.id, key))
+        return StepDispatchResult(f"run-{step.id}", f"{step.title} completed")
+
+    async def verify(_task, step, _result):
+        return StepVerificationResult(
+            step.acceptance_criteria,
+            (f"artifact://{step.id}/stdout",),
+        )
+
+    first = await execute_next_ready_step(
+        task=store.task, store=store, dispatcher=dispatch,
+        verifier=verify, actor_id="worker",
+    )
+    assert first.outcome == "verified"
+    assert first.step_id == "inspect"
+    assert first.task.plan_steps[1].status is TaskStepStatus.READY
+
+    second = await execute_next_ready_step(
+        task=store.task, store=store, dispatcher=dispatch,
+        verifier=verify, actor_id="worker",
+    )
+    assert second.outcome == "verified"
+    assert second.step_id == "change"
+    assert [step_id for step_id, _key in dispatched] == ["inspect", "change"]
+    assert all(step.status is TaskStepStatus.SUCCEEDED for step in second.task.plan_steps)
+    assert second.task.plan_steps[1].evidence_refs == ("artifact://change/stdout",)
+
+    # With no remaining dependency-ready work, continuation must stop cleanly.
+    stopped = await execute_next_ready_step(
+        task=store.task, store=store, dispatcher=dispatch,
+        verifier=verify, actor_id="worker",
+    )
+    assert stopped.outcome == "no_ready_step"
+    assert len(dispatched) == 2
