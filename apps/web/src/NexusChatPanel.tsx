@@ -10,7 +10,7 @@ import {
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
-import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
+import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
@@ -335,7 +335,7 @@ export default function NexusChatPanel({
   }, [workspaceContext?.workspaceId, workspaceContext?.accessToken]);
 
   useEffect(() => {
-    setAutonomousPlanConsent(false);
+    setAutonomousPlanConsent(Boolean(taskPlan?.autonomous_continuation.enabled));
     autoDispatchRunRef.current = null;
     autoProposalRunRef.current = null;
     appliedProposalRunRef.current = null;
@@ -1073,6 +1073,37 @@ export default function NexusChatPanel({
         if (!controller.signal.aborted) setTaskEvents(events);
       } catch { /* Approval succeeded; history can be refreshed separately. */ }
       setNotice("Project owner approval recorded. You may now select a local workspace snapshot and explicitly authorize isolated execution.");
+    } catch (cause) {
+      if (!controller.signal.aborted) setTaskError(errorMessage(cause));
+    } finally {
+      if (taskAbortRef.current === controller) taskAbortRef.current = null;
+      setTaskBusy(false);
+    }
+  }
+
+  async function updateAutonomousPlanConsent(enabled: boolean) {
+    if (!access || !taskPlan || !config.apiBaseUrl || taskBusy) return;
+    const controller = new AbortController();
+    taskAbortRef.current = controller;
+    setTaskBusy(true);
+    setTaskError("");
+    try {
+      const updated = await setNexusTaskAutonomousContinuation(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, taskPlan.version, enabled, fetch, controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setTaskPlan(updated);
+      setAutonomousPlanConsent(updated.autonomous_continuation.enabled);
+      if (enabled) {
+        setWorkspaceUploadConsent(true);
+        setCodeExecutionConsent(true);
+        setNotice("Project-owner continuation consent is durably recorded. This authorizes only the bounded, verified continuation policy; it does not bypass execution approval, fresh snapshots, or owner review.");
+      } else {
+        autoDispatchRunRef.current = null;
+        autoProposalRunRef.current = null;
+        setNotice("Autonomous continuation consent was revoked on the server.");
+      }
     } catch (cause) {
       if (!controller.signal.aborted) setTaskError(errorMessage(cause));
     } finally {
@@ -3002,17 +3033,8 @@ export default function NexusChatPanel({
                     {taskPlan.plan_steps.length > 0 && (
                       <label className="nexus-consent nexus-execution-consent">
                         <input type="checkbox" checked={autonomousPlanConsent}
-                          onChange={(event) => {
-                            const enabled = event.target.checked;
-                            setAutonomousPlanConsent(enabled);
-                            if (enabled) {
-                              setWorkspaceUploadConsent(true);
-                              setCodeExecutionConsent(true);
-                            } else {
-                              autoDispatchRunRef.current = null;
-                              autoProposalRunRef.current = null;
-                            }
-                          }} />
+                          onChange={(event) => void updateAutonomousPlanConsent(event.target.checked)}
+                          disabled={taskBusy} />
                         I authorize NEXUS to automatically upload fresh filtered snapshots and run the remaining dependency-ready steps for this task. Pause on failures or unsupported verification and stop for owner review whenever worker changes need a patch proposal. After I approve and locally apply a repair proposal, re-enabling this consent may use one of the task's remaining bounded repair attempts. No patch is applied without owner approval and my explicit local apply.
                       </label>
                     )}
