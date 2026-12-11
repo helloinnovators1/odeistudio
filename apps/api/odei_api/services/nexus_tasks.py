@@ -90,6 +90,8 @@ class AutonomousContinuationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_task_version: int = Field(ge=0)
     enabled: StrictBool
+    workspace_upload_consent: StrictBool = False
+    execution_consent: StrictBool = False
 
 
 class RepairTaskStepRequest(BaseModel):
@@ -279,6 +281,8 @@ def _task_response(task: TaskRecord) -> dict:
             if task.autonomous_continuation_granted_at else None,
             "revoked_at": task.autonomous_continuation_revoked_at.isoformat()
             if task.autonomous_continuation_revoked_at else None,
+            "workspace_upload_consent": task.autonomous_continuation_workspace_upload_consent,
+            "execution_consent": task.autonomous_continuation_execution_consent,
         },
         "version": task.version,
         "created_at": task.created_at.isoformat() if task.created_at else None,
@@ -588,9 +592,16 @@ async def set_project_task_autonomous_continuation(
             raise HTTPException(status_code=409, detail={
                 "code": "TASK_VERSION_CONFLICT", "message": "The task changed; reload before changing continuation consent.",
             })
+        if payload.enabled and (not payload.workspace_upload_consent or not payload.execution_consent):
+            raise HTTPException(status_code=400, detail={
+                "code": "CONTINUATION_EXECUTION_CONSENT_REQUIRED",
+                "message": "Separate explicit workspace-upload and code-execution consent are required for autonomous continuation.",
+            })
         updated = await store.set_autonomous_continuation(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             expected_version=task.version, enabled=payload.enabled,
+            workspace_upload_consent=payload.workspace_upload_consent,
+            execution_consent=payload.execution_consent,
             actor_id=identity_owner_key(principal.issuer, principal.subject),
             audit_event=_task_audit_event(
                 principal, organization_id, task_id, action,
