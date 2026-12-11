@@ -108,8 +108,6 @@ class TaskStep:
             raise ValueError("step evidence references must be unique")
         if self.status is TaskStepStatus.SUCCEEDED and set(self.verified_criteria) != set(self.acceptance_criteria):
             raise ValueError("a succeeded step must verify every acceptance criterion")
-        if self.status is TaskStepStatus.SUCCEEDED and not self.evidence_refs:
-            raise ValueError("a succeeded step must persist verification evidence")
         if self.output_summary is not None and (not isinstance(self.output_summary, str) or len(self.output_summary) > 4_000):
             raise ValueError("step output summary exceeds 4,000 characters")
 
