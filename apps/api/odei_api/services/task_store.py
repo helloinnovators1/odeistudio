@@ -106,6 +106,84 @@ class MongoTaskStore:
             await self._append_audit_in_transaction(event, session)
         return repair_iteration
 
+    async def prepare_step_repair(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        step_id: str, expected_version: int, actor_id: str,
+        max_iterations: int, audit_event: Mapping[str, Any],
+    ) -> tuple[TaskRecord, int] | None:
+        """Atomically re-arm one failed step and consume its task repair budget."""
+        if not actor_id.strip():
+            raise ValueError("actor_id is required")
+        if isinstance(max_iterations, bool) or not isinstance(max_iterations, int):
+            raise TypeError("repair iteration ceiling must be an integer")
+        if not 1 <= max_iterations <= 3:
+            raise ValueError("repair iteration ceiling must be between one and three")
+        if not isinstance(audit_event, Mapping):
+            raise TypeError("repair audit event must be a mapping")
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            raw = await self._collection.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": TaskStatus.REPAIRING.value,
+                "version": expected_version,
+            }, session=session)
+            if raw is None:
+                raise InvalidTaskTransition("Task version or repair state changed; reload before retrying")
+            current = self._to_record(raw)
+            step = next((item for item in current.plan_steps if item.id == step_id), None)
+            if step is None:
+                raise KeyError("Task step not found")
+            if step.status is not TaskStepStatus.FAILED:
+                raise InvalidTaskTransition("Only a failed plan step can be prepared for repair")
+            if step.attempts >= 3:
+                raise InvalidTaskTransition("Plan-step attempt limit reached")
+            iteration = raw.get("repair_iterations", 0)
+            if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
+                raise InvalidTaskTransition("Stored repair iteration counter is invalid")
+            if iteration >= max_iterations:
+                return None
+            updated = transition_task_step(
+                current, step_id, TaskStepStatus.READY,
+                expected_version=expected_version,
+            )
+            changed = await self._collection.find_one_and_update({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": TaskStatus.REPAIRING.value,
+                "version": expected_version,
+                "$or": [
+                    {"repair_iterations": {"$lt": max_iterations}},
+                    {"repair_iterations": {"$exists": False}},
+                ],
+            }, {
+                "$set": {
+                    "plan_steps": [self._step_document(item) for item in updated.plan_steps],
+                    "updated_at": now, "repair_iteration_updated_at": now,
+                },
+                "$inc": {"version": 1, "repair_iterations": 1},
+            }, return_document=ReturnDocument.AFTER, session=session)
+            if changed is None:
+                raise InvalidTaskTransition("Task changed concurrently while preparing repair")
+            repair_iteration = int(changed["repair_iterations"])
+            previous = next(item for item in current.plan_steps if item.id == step_id)
+            event = dict(audit_event)
+            metadata = dict(event.get("metadata") or {})
+            metadata["repair_iteration"] = repair_iteration
+            event["metadata"] = metadata
+            await self._events.insert_one({
+                "event_id": str(uuid4()), "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
+                "type": "task.step.repair.prepared", "step_id": step_id,
+                "from_status": previous.status.value, "to_status": TaskStepStatus.READY.value,
+                "repair_iteration": repair_iteration,
+                "version": updated.version, "occurred_at": now,
+            }, session=session)
+            await self._append_audit_in_transaction(event, session)
+        return self._to_record(changed), repair_iteration
+
     async def create(
         self, task: TaskRecord, *, audit_event: Mapping[str, Any] | None = None
     ) -> TaskRecord:
