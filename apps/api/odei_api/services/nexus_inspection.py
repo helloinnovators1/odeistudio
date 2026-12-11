@@ -496,30 +496,64 @@ async def inspect_attached_project_excerpts(
             }
             for item in proposal.files
         ]
-        await _audit_proposal(
-            request, principal, organization_id, proposal_id,
-            "nexus.patch_proposal.create", "started",
-            project_id=project_id, file_count=len(proposal_files), mode=payload.mode,
-            source_run_id=payload.execution_repair_run_id if repair_requested else None,
-        )
-        try:
-            created_proposal = await proposal_store.create(
-                organization_id=organization_id, project_id=project_id,
-                owner_issuer=principal.issuer, owner_subject=principal.subject,
-                title=title, files=proposal_files, proposal_id=proposal_id,
+        existing_proposal = None
+        if repair_requested:
+            try:
+                existing_proposal = await proposal_store.get_by_source_run(
+                    organization_id=organization_id, project_id=project_id,
+                    source_run_id=payload.execution_repair_run_id,
+                    source_kind="agent_repair",
+                )
+            except PyMongoError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                    "message": "NEXUS could not check for an existing repair proposal.",
+                }) from exc
+        if existing_proposal is not None:
+            created_proposal = existing_proposal
+        else:
+            await _audit_proposal(
+                request, principal, organization_id, proposal_id,
+                "nexus.patch_proposal.create", "started",
+                project_id=project_id, file_count=len(proposal_files), mode=payload.mode,
                 source_run_id=payload.execution_repair_run_id if repair_requested else None,
-                source_kind="agent_repair" if repair_requested else None,
-                source_artifact_id=artifact["artifact_id"] if repair_requested else None,
-                source_snapshot_sha256=run.snapshot_sha256 if repair_requested else None,
             )
-        except PyMongoError as exc:
-            raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "NEXUS could not persist the generated patch proposal."}) from exc
-        await _audit_proposal(
-            request, principal, organization_id, proposal_id,
-            "nexus.patch_proposal.create", "success",
-            project_id=project_id, file_count=len(proposal_files), version=0, mode=payload.mode,
-            source_run_id=payload.execution_repair_run_id if repair_requested else None,
-        )
+            try:
+                created_proposal = await proposal_store.create(
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    title=title, files=proposal_files, proposal_id=proposal_id,
+                    source_run_id=payload.execution_repair_run_id if repair_requested else None,
+                    source_kind="agent_repair" if repair_requested else None,
+                    source_artifact_id=artifact["artifact_id"] if repair_requested else None,
+                    source_snapshot_sha256=run.snapshot_sha256 if repair_requested else None,
+                )
+            except PyMongoError as exc:
+                if repair_requested:
+                    created_proposal = await proposal_store.get_by_source_run(
+                        organization_id=organization_id, project_id=project_id,
+                        source_run_id=payload.execution_repair_run_id,
+                        source_kind="agent_repair",
+                    )
+                    if created_proposal is not None:
+                        patch_proposal = created_proposal
+                    else:
+                        raise HTTPException(status_code=503, detail={
+                            "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                            "message": "NEXUS could not persist the generated patch proposal.",
+                        }) from exc
+                else:
+                    raise HTTPException(status_code=503, detail={
+                        "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                        "message": "NEXUS could not persist the generated patch proposal.",
+                    }) from exc
+            if existing_proposal is None and created_proposal is not None:
+                await _audit_proposal(
+                    request, principal, organization_id, created_proposal["proposal_id"],
+                    "nexus.patch_proposal.create", "success",
+                    project_id=project_id, file_count=len(proposal_files), version=0, mode=payload.mode,
+                    source_run_id=payload.execution_repair_run_id if repair_requested else None,
+                )
         patch_proposal = {
             "proposal_id": created_proposal["proposal_id"],
             "title": created_proposal["title"],
