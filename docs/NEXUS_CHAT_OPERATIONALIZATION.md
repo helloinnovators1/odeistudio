@@ -396,3 +396,17 @@ Remaining integration limits:
 - After successful apply, the Chat Panel refreshes the companion file inventory. The user must renew autonomous-plan consent; NEXUS then creates a fresh immutable snapshot before re-arming the next dependency-ready step or bounded retry. Stale worker snapshots must never be reused.
 - Ordinary execution-artifact reads expose only the workspace-change status. Full source diffs remain server-side and are retrieved only by the explicit proposal-creation endpoint.
 - The current implementation is on PR #208 and remains unmerged. API, security, container and desktop exact-head CI must pass before it can be treated as verified.
+
+
+### Acceptance-verification repair handoff — implementation in CI (2026-12-11)
+
+A worker process may exit successfully while its plan step fails artifact-backed acceptance verification. The repair-context endpoint and Chat Panel now distinguish this state from a successful plan step:
+
+- A repair context is accepted only for the task's current failed step, with matching run ID and idempotency key, and a terminal worker run. A completed worker run is repairable only when the orchestrator has marked its correlated plan step failed.
+- The diagnostic context explicitly labels this outcome `verification_failed` and includes the bounded failed-step title and acceptance criteria. Raw worker output is supplied only through the tenant-authorized artifact read and is treated as untrusted input.
+- Model-generated repair proposals carry `source_kind=agent_repair`, source run, source artifact and immutable snapshot digest. Worker-captured changes use the distinct `source_kind=worker_diff`; both are tenant/project scoped and idempotent per source run and kind.
+- A unique source index prevents a retry of the same model repair request from creating duplicate review records. Proposal storage validates the full provenance tuple; an incomplete or malformed source tuple is rejected.
+- The UI presents the repair action for completed runs only when the associated plan step is actually failed. The durable companion transaction receipt must be confirmed before the UI treats a repair as applied and eligible for bounded retry.
+
+Neither source type grants apply authority. A proposal remains review-only until the project owner approves it and a fresh companion challenge is issued; the companion verifies the current base hashes and applies through its durable journal. A successful worker exit without a passing acceptance result is not treated as task success.
+
