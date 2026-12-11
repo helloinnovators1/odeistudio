@@ -55,6 +55,10 @@ def _terminal_task_report(
 ) -> dict[str, Any] | None:
     """Build the same durable terminal report used by the task lifecycle store."""
     document = dict(task)
+    # Older task records may predate owner/goal fields; terminal cancellation and
+    # expiry reporting must remain recoverable for those durable records.
+    document.setdefault("owner_id", "system")
+    document.setdefault("goal", "")
     document["status"] = status.value
     document["plan_steps"] = plan_steps
     document["final_report"] = None
