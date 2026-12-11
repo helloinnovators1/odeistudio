@@ -325,3 +325,22 @@ The authenticated inspection route computes the base SHA-256 from the submitted 
 - The companion binds the challenge to the current pairing-session token and workspace, consumes it once, independently validates the issuer/audience/key ID/expiry/resource claims/patch digest/challenge, and rejects capability replay. Companion restart clears outstanding challenges.
 - The companion rechecks the current base hash and uses a handle-relative atomic one-file operation. The Studio reloads the file and Explorer after success. When the companion has no pinned public key configuration, it stays read-only and does not advertise `patch:apply`.
 - Multi-file proposals remain reviewable but are not applicable through this first release. Durable rollback/recovery, multi-file transactions, shell/test execution and Windows 10 build 18362 validation remain outstanding. The code is in PR #24 and is not merged or deployed; signed capability issuance was merged separately in PR #22.
+
+## NEXUS plan-step execution and artifact reconciliation — in review (2026-12-11)
+
+Implementation branch: `feat/nexus-plan-step-orchestrator`, tracked by PR #208. This work is not merged or production-deployed.
+
+- Structured plan steps carry server-validated capability IDs. The authenticated execution API resolves each capability through the deployment-owned capability/profile map; the browser cannot select a different profile for a structured plan step.
+- The existing approved execution-run queue atomically binds the plan step to the task, immutable snapshot, execution run ID and idempotency key. The existing worker lease and recovery machinery remains the only command-execution path.
+- The worker now runs a bounded reconciliation pass. It locates validating steps, verifies tenant/project/task/step/idempotency correlation with the completed run, retrieves the stored GridFS artifact, and consumes the actual stdout/stderr plus exit/timeout/truncation metadata.
+- Passing machine-checkable test/build/lint criteria are stored with artifact references. A task whose steps all pass advances to review-ready. A failed or unsupported criterion is not guessed successful; it is recorded as failed and the task enters the existing bounded repair state.
+- The Chat Panel can dispatch the next dependency-ready step without choosing a profile, refreshes task state after worker completion, and exposes the explicit bounded-retry endpoint for failed steps. Upload and execution consent remain explicit for each dispatch.
+- Repair-budget consumption, step re-arming, version increment, lifecycle event and audit record are committed together. Repository context, task text and indexed excerpts are redacted at the cloud-planning boundary.
+
+Current limits:
+- Automatic acceptance is intentionally narrow. Test steps require a recognized passing test summary; build/lint steps require a successful exit from their deployment-owned profile and matching criteria. Workspace-inspection and repository-review criteria still need dedicated human-review/verifier handling and are not auto-accepted.
+- The browser currently advances one ready step per explicit user dispatch; it does not silently reuse execution consent or automatically launch every remaining step.
+- The worker's profiles are fixed deployment-owned commands. This does not yet provide a general model-directed coding loop that edits files, persists workspace diffs between steps, repairs source code, reruns tests and creates a final patch without user intervention.
+- Windows 10 build 18362, live Ollama, authenticated cloud Agent, full restart/fault-injection acceptance and production deployment remain outstanding.
+
+Do not describe NEXUS as a fully autonomous coding agent until the remaining limits above are implemented and the end-to-end acceptance suite passes.
