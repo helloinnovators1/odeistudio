@@ -525,6 +525,10 @@ class MongoTaskStore:
             plan=document.get("plan"),
             version=document.get("version", 0),
             repair_iterations=document.get("repair_iterations", 0),
+            autonomous_continuation_enabled=document.get("autonomous_continuation_enabled", False),
+            autonomous_continuation_granted_by=document.get("autonomous_continuation_granted_by"),
+            autonomous_continuation_granted_at=document.get("autonomous_continuation_granted_at"),
+            autonomous_continuation_revoked_at=document.get("autonomous_continuation_revoked_at"),
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
             plan_steps=tuple(TaskStep(
