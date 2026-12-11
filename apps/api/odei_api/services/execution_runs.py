@@ -64,6 +64,8 @@ def _terminal_task_report(
     document["final_report"] = None
     record = MongoTaskStore._to_record(document)
     report = build_task_final_report(status, record.plan_steps, generated_at=now)
+    if report is None:
+        return None
     return MongoTaskStore._final_report_document(report)
 
 
@@ -584,7 +586,7 @@ class MongoExecutionRunStore:
                             "actor_id": actor_id,
                             "type": "task.step.execution.exhausted" if step_id is not None else "task.status_changed",
                             "step_id": step_id,
-                            "from_status": "executing", "to_status": task_status,
+                            "from_status": "executing", "to_status": task_set["status"],
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
                 await self._audit_in_transaction({
