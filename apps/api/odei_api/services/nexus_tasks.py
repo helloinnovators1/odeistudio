@@ -203,6 +203,7 @@ def _task_response(task: TaskRecord) -> dict:
             "output_summary": step.output_summary,
             "verified_criteria": list(step.verified_criteria),
             "evidence_refs": list(step.evidence_refs),
+            "execution_id": step.execution_id,
             "updated_at": step.updated_at.isoformat() if step.updated_at else None,
         } for step in task.plan_steps],
         "version": task.version,
