@@ -203,6 +203,21 @@ export function approveNexusTask(
   );
 }
 
+export function retryNexusTaskStep(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, stepId: string, expectedVersion: number,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusTask> {
+  if (!stepId || !/^[a-z][a-z0-9_-]{0,63}$/.test(stepId)) {
+    throw new TypeError("A valid plan step identifier is required.");
+  }
+  return taskRequest(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    "/" + encodeURIComponent(taskId) + "/steps/" + encodeURIComponent(stepId) + "/retry",
+    "POST", { expected_task_version: expectedVersion, repair_consent: true }, signal, fetcher,
+  );
+}
+
 export function cancelNexusTask(
   apiBaseUrl: string, organizationId: string, projectId: string,
   accessToken: string, taskId: string, expectedVersion: number,
