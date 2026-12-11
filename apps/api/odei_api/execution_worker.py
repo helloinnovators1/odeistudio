@@ -33,6 +33,7 @@ from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
 from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
 from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
+from odei_api.services.workspace_changes import WorkspaceChangeError, capture_workspace_changes
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
 logger = logging.getLogger("odei.execution.worker")
@@ -155,6 +156,19 @@ class ExecutionWorker:
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            try:
+                workspace_changes = capture_workspace_changes(archive, workspace)
+                workspace_changes["snapshot_sha256"] = run.snapshot_sha256
+            except WorkspaceChangeError:
+                # Preserve an explicit non-reviewable result rather than silently
+                # dropping worker changes or storing unsafe source content.
+                workspace_changes = {
+                    "status": "unavailable",
+                    "reason_code": "unsafe_or_unrepresentable",
+                    "changed_file_count": None,
+                    "content_bytes": None,
+                    "snapshot_sha256": run.snapshot_sha256,
+                }
             await self.artifacts.put(
                 organization_id=run.organization_id, project_id=run.project_id,
                 task_id=run.task_id, run_id=run.id, exit_code=result.exit_code,
@@ -162,6 +176,7 @@ class ExecutionWorker:
                 stdout=result.stdout, stderr=result.stderr,
                 stdout_truncated=result.stdout_truncated,
                 stderr_truncated=result.stderr_truncated,
+                workspace_changes=workspace_changes,
             )
             current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
             outcome = (
