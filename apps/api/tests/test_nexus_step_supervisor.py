@@ -224,6 +224,24 @@ async def test_supervisor_fails_task_with_final_report_after_last_repair_attempt
 
 
 @pytest.mark.asyncio
+async def test_supervisor_fails_task_when_step_attempt_limit_is_exhausted():
+    task = make_validating_task()
+    step = replace(task.plan_steps[0], attempts=3)
+    task = replace(task, plan_steps=(step,), repair_iterations=2)
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(),
+        artifacts=ArtifactStore(make_artifact(stdout="No tests were discovered")),
+        worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.FAILED
+    assert store.task.final_report is not None
+    assert store.task.final_report.outcome == "failed"
+
+
+@pytest.mark.asyncio
 async def test_supervisor_routes_failed_acceptance_to_repair_state():
     task = make_validating_task()
     store = TaskStore(task)
