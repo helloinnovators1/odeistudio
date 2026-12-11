@@ -9,10 +9,13 @@ from fastapi.testclient import TestClient
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.conversation_store import ConversationStoreError
+from odei_api.services.nexus_tasks import _task_response
 from odei_api.services.tasks import (
+    TaskFinalReport,
     TaskRecord,
     TaskStatus,
     TaskStep,
+    TaskStepReport,
     TaskStepStatus,
     identity_owner_key,
     transition_task,
@@ -255,6 +258,37 @@ def test_project_model_catalog_does_not_disclose_models_without_project_access(r
     assert response.status_code == 404
     assert response.json()["detail"]["code"] == "PROJECT_NOT_FOUND"
     assert audit.events[-1]["outcome"] == "denied"
+
+
+def test_task_response_exposes_durable_final_report_and_run_correlation():
+    step = TaskStep(
+        id="verify", title="Run tests", description="Run approved tests",
+        acceptance_criteria=("All tests pass",), status=TaskStepStatus.SUCCEEDED,
+        attempts=1, verified_criteria=("All tests pass",),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+        execution_id="run-verify-1", idempotency_key="idem-verify-1",
+    )
+    report = TaskFinalReport(
+        outcome="review_ready", summary="All plan steps passed.",
+        generated_at=datetime.now(timezone.utc),
+        steps=(TaskStepReport(
+            id="verify", title="Run tests", status="succeeded", attempts=1,
+            verified_criteria=("All tests pass",),
+            evidence_refs=("execution-artifact://artifact-1/stdout",),
+            output_summary="4 passed", execution_id="run-verify-1",
+        ),),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id=identity_owner_key("https://identity.example/", "user-1"),
+        goal="Verify changes", status=TaskStatus.REVIEW_READY,
+        plan="Run tests", version=8, plan_steps=(step,), final_report=report,
+    )
+    body = _task_response(task)
+    assert body["final_report"]["outcome"] == "review_ready"
+    assert body["final_report"]["steps"][0]["execution_id"] == "run-verify-1"
+    assert body["final_report"]["evidence_refs"] == ["execution-artifact://artifact-1/stdout"]
 
 
 def test_project_task_requires_cloud_consent(route_state):
