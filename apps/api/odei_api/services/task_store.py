@@ -17,8 +17,11 @@ from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskRecord,
-    TaskStatus, TaskStep, TaskStepStatus,
-    transition_task, transition_task_step,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+    transition_task,
+    transition_task_step,
 )
 
 
