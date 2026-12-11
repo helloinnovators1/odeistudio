@@ -148,6 +148,16 @@ async def inspect_attached_project_excerpts(
                     "code": "EXECUTION_NOT_FAILED",
                     "message": "Only a failed execution can be used to prepare a repair proposal.",
                 })
+            failed_step_id = getattr(run, "plan_step_id", None)
+            failed_step = next((step for step in _authorized_task.plan_steps
+                                if step.id == failed_step_id), None)
+            if (failed_step is None or failed_step.status.value != "failed"
+                    or failed_step.execution_id != run.id
+                    or failed_step.idempotency_key != run.idempotency_key):
+                raise HTTPException(status_code=409, detail={
+                    "code": "EXECUTION_NOT_CURRENT_FAILED_STEP",
+                    "message": "The failed execution is not the current failed run for a repairable plan step.",
+                })
             artifact = await artifacts.get_for_tenant(
                 organization_id=organization_id, project_id=project_id,
                 task_id=payload.execution_repair_task_id,
