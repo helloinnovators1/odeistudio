@@ -4,13 +4,15 @@ from datetime import datetime, timezone
 
 import pytest
 
+from odei_api.services.tasks import TaskStatus
+
 from odei_api.services.execution_runs import (
     ExecutionRun,
     ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
     _cancel_unfinished_plan_steps,
-    _cancelled_task_report,
+    _terminal_task_report,
     validate_execution_request,
 )
 
@@ -138,6 +140,24 @@ def test_execution_cancellation_builds_durable_terminal_task_report():
     assert report is not None
     assert report["outcome"] == "cancelled"
     assert report["steps"][0]["status"] == "cancelled"
+    assert report["unresolved_criteria"] == ["verify: All tests pass"]
+
+
+def test_execution_failure_builds_durable_report_after_repair_budget_exhaustion():
+    now = datetime.now(timezone.utc)
+    task = {
+        "_id": "task-1", "organization_id": "org-1", "project_id": "project-1",
+        "owner_id": "owner-1", "goal": "Implement change", "status": "executing",
+        "version": 4, "repair_iterations": 3, "plan_steps": [{
+            "id": "verify", "title": "Run tests", "description": "Verify changes",
+            "depends_on": [], "acceptance_criteria": ["All tests pass"],
+            "status": "failed", "attempts": 3,
+        }],
+    }
+    report = _terminal_task_report(task, TaskStatus.FAILED, task["plan_steps"], now)
+    assert report is not None
+    assert report["outcome"] == "failed"
+    assert report["steps"][0]["attempts"] == 3
     assert report["unresolved_criteria"] == ["verify: All tests pass"]
 
 
