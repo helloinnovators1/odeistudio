@@ -200,7 +200,10 @@ async def test_task_store_persists_and_revokes_continuation_consent_atomically()
     assert enabled.autonomous_continuation_granted_by == "owner-1"
     assert enabled.autonomous_continuation_granted_at is not None
     assert tasks.documents["task-1"]["autonomous_continuation_enabled"] is True
-    assert events.documents[f"event-{enabled.version}"]["type"] == "task.autonomous_continuation.enabled"
+    enabled_events = [row for row in events.documents.values()
+                      if row.get("type") == "task.autonomous_continuation.enabled"]
+    assert len(enabled_events) == 1
+    assert enabled_events[0]["version"] == enabled.version
     revoked = await store.set_autonomous_continuation(
         organization_id="org-1", project_id="project-1", task_id="task-1",
         expected_version=enabled.version, enabled=False, actor_id="owner-1",
