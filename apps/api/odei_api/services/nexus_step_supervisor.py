@@ -1,0 +1,184 @@
+"""Reconcile completed worker runs into artifact-backed NEXUS step outcomes.
+
+Only narrowly machine-verifiable criteria are auto-accepted. Unknown criteria remain
+failed for bounded owner-directed repair rather than being guessed as successful.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+from uuid import uuid4
+
+from odei_api.services.execution_runs import ExecutionRunStatus
+from odei_api.services.tasks import TaskStatus, TaskStep, TaskStepStatus
+
+logger = logging.getLogger(__name__)
+
+_TEST_SUMMARY = re.compile(
+    r"(?:\\b\\d+\\s+passed\\b|\\btests?\\s+passed\\b|"
+    r"\\bTest Suites:\\s*\\d+\\s+passed\\b|"
+    r"\\bTests:\\s*\\d+\\s+passed\\b|\\bOK\\s*\\(\\d+\\s+tests?\\))",
+    re.IGNORECASE,
+)
+_SUCCESS_WORDS = re.compile(r"\\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\\b", re.I)
+
+
+def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...], str]:
+    """Return verified criteria, validated artifact refs and a bounded diagnostic."""
+    if not isinstance(artifact, dict):
+        return (), (), "Execution artifact is unavailable."
+    artifact_id = artifact.get("artifact_id")
+    run_id = artifact.get("run_id")
+    if not isinstance(artifact_id, str) or not artifact_id or not isinstance(run_id, str) or not run_id:
+        return (), (), "Execution artifact identity is incomplete."
+    refs = (
+        f"execution-artifact://{artifact_id}/stdout",
+        f"execution-artifact://{artifact_id}/stderr",
+    )
+    if artifact.get("exit_code") != 0 or artifact.get("timed_out") is not False:
+        return (), refs, "Worker did not complete successfully (non-zero exit or timeout)."
+    if artifact.get("stdout_truncated") is not False or artifact.get("stderr_truncated") is not False:
+        return (), refs, "Execution output was truncated; acceptance evidence is incomplete."
+    stdout = artifact.get("stdout")
+    stderr = artifact.get("stderr")
+    if not isinstance(stdout, str) or not isinstance(stderr, str):
+        return (), refs, "Execution output could not be read as text."
+    combined = stdout + "\\n" + stderr
+    if step.capability_id == "tests.run":
+        if not _TEST_SUMMARY.search(combined):
+            return (), refs, "Test capability produced no recognized passing test summary."
+        if re.search(r"\\b\\d+\\s+failed\\b|\\bFAIL(?:ED)?\\b", combined, re.I):
+            return (), refs, "Test output contains a failure marker."
+        verified = tuple(
+            criterion for criterion in step.acceptance_criteria
+            if re.search(r"\\b(test|tests|pytest|unit|integration|suite)\\b", criterion, re.I)
+            and _SUCCESS_WORDS.search(criterion)
+        )
+    elif step.capability_id == "build.run":
+        verified = tuple(
+            criterion for criterion in step.acceptance_criteria
+            if re.search(r"\\b(build|compile|compiled|bundle|package)\\b", criterion, re.I)
+            and _SUCCESS_WORDS.search(criterion)
+        )
+    elif step.capability_id == "lint.run":
+        verified = tuple(
+            criterion for criterion in step.acceptance_criteria
+            if re.search(r"\\b(lint|format|type.?check|static analysis)\\b", criterion, re.I)
+            and _SUCCESS_WORDS.search(criterion)
+        )
+    else:
+        return (), refs, "This capability requires human review; no automatic acceptance rule is configured."
+    if len(verified) != len(step.acceptance_criteria):
+        return verified, refs, "One or more acceptance criteria are not covered by a trusted automatic check."
+    return verified, refs, "All supported acceptance criteria passed against the stored worker artifact."
+
+
+class NexusStepSupervisor:
+    """Reconcile VALIDATING plan steps from tenant-scoped completed runs and artifacts."""
+
+    def __init__(self, *, tasks: Any, task_store: Any, runs: Any, artifacts: Any,
+                 worker_id: str, audit_event_factory):
+        self.tasks = tasks
+        self.task_store = task_store
+        self.runs = runs
+        self.artifacts = artifacts
+        self.worker_id = worker_id
+        self.audit_event_factory = audit_event_factory
+
+    def _audit(self, task, step: TaskStep, *, action: str, outcome: str, metadata: dict[str, Any]):
+        return {
+            "organization_id": task.organization_id,
+            "actor_issuer": "https://odei-studio.internal",
+            "actor_subject": self.worker_id,
+            "action": action,
+            "target_type": "nexus_task_step",
+            "target_id": f"{task.id}:{step.id}",
+            "outcome": outcome,
+            "request_id": uuid4().hex,
+            "metadata": metadata,
+        }
+
+    async def reconcile_once(self, *, limit: int = 25) -> int:
+        if not 1 <= limit <= 100:
+            raise ValueError("supervisor batch limit must be between 1 and 100")
+        cursor = self.tasks.find({
+            "status": TaskStatus.EXECUTING.value,
+            "plan_steps.status": TaskStepStatus.VALIDATING.value,
+        }).limit(limit)
+        documents = await cursor.to_list(length=limit)
+        reconciled = 0
+        for document in documents:
+            task = await self.task_store.get(
+                organization_id=document["organization_id"], task_id=document["_id"],
+            )
+            if task is None or task.status is not TaskStatus.EXECUTING:
+                continue
+            for step in task.plan_steps:
+                if step.status is not TaskStepStatus.VALIDATING or not step.execution_id:
+                    continue
+                run = await self.runs.get(
+                    organization_id=task.organization_id, run_id=step.execution_id,
+                )
+                if (
+                    run is None or run.status is not ExecutionRunStatus.COMPLETED
+                    or run.project_id != task.project_id or run.task_id != task.id
+                    or run.plan_step_id != step.id or run.idempotency_key != step.idempotency_key
+                ):
+                    continue
+                artifact = await self.artifacts.get_for_tenant(
+                    organization_id=task.organization_id, project_id=task.project_id,
+                    task_id=task.id, run_id=run.id,
+                )
+                if artifact is None:
+                    continue
+                verified, refs, diagnostic = verify_execution_artifact(step, artifact)
+                succeeded = len(verified) == len(step.acceptance_criteria) and bool(refs)
+                next_status = TaskStepStatus.SUCCEEDED if succeeded else TaskStepStatus.FAILED
+                try:
+                    updated = await self.task_store.transition_step(
+                        organization_id=task.organization_id, project_id=task.project_id,
+                        task_id=task.id, step_id=step.id, next_status=next_status,
+                        expected_version=task.version, actor_id=self.worker_id,
+                        output_summary=diagnostic, verified_criteria=verified,
+                        evidence_refs=refs,
+                        audit_event=self._audit(
+                            task, step, action="nexus.step.verify",
+                            outcome="success" if succeeded else "failure",
+                            metadata={"run_id": run.id, "artifact_id": artifact["artifact_id"],
+                                      "verified_criteria": list(verified),
+                                      "evidence_refs": list(refs), "diagnostic": diagnostic[:500]},
+                        ),
+                    )
+                except Exception as exc:
+                    logger.info("NEXUS step reconciliation raced with another writer (%s)", type(exc).__name__)
+                    break
+                if not succeeded:
+                    try:
+                        await self.task_store.transition(
+                            organization_id=task.organization_id, task_id=task.id,
+                            next_status=TaskStatus.REPAIRING, expected_version=updated.version,
+                            actor_id=self.worker_id,
+                            audit_event=self._audit(
+                                task, step, action="nexus.task.repair.required",
+                                outcome="failure", metadata={"run_id": run.id, "diagnostic": diagnostic[:500]},
+                            ),
+                        )
+                    except Exception as exc:
+                        logger.warning("Could not move failed NEXUS task into repair state (%s)", type(exc).__name__)
+                elif all(item.status is TaskStepStatus.SUCCEEDED for item in updated.plan_steps):
+                    try:
+                        await self.task_store.transition(
+                            organization_id=task.organization_id, task_id=task.id,
+                            next_status=TaskStatus.REVIEW_READY, expected_version=updated.version,
+                            actor_id=self.worker_id,
+                            audit_event=self._audit(
+                                task, step, action="nexus.task.review_ready",
+                                outcome="success", metadata={"run_id": run.id},
+                            ),
+                        )
+                    except Exception as exc:
+                        logger.warning("Could not advance verified NEXUS task to review (%s)", type(exc).__name__)
+                reconciled += 1
+                break
+        return reconciled
