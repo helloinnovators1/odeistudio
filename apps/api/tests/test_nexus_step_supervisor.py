@@ -1,5 +1,13 @@
-from odei_api.services.nexus_step_supervisor import verify_execution_artifact
-from odei_api.services.tasks import TaskStep
+from types import SimpleNamespace
+
+import pytest
+
+from odei_api.services.execution_runs import ExecutionRunStatus
+from odei_api.services.nexus_step_supervisor import NexusStepSupervisor, verify_execution_artifact
+from odei_api.services.tasks import (
+    TaskRecord, TaskStatus, TaskStep, TaskStepStatus, transition_task,
+    transition_task_step,
+)
 
 
 def make_step(*, capability="tests.run", criteria=("All tests pass",)):
@@ -84,3 +92,112 @@ def test_workspace_inspection_is_not_auto_accepted_without_review_policy():
     assert verified == ()
     assert refs
     assert "human review" in diagnostic
+
+
+
+class Cursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def limit(self, _limit):
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
+class TasksCollection:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def find(self, _query):
+        return Cursor(self.rows)
+
+
+class TaskStore:
+    def __init__(self, task):
+        self.task = task
+
+    async def get(self, **_kwargs):
+        return self.task
+
+    async def transition_step(self, *, step_id, next_status, expected_version, **kwargs):
+        self.task = transition_task_step(
+            self.task, step_id, next_status, expected_version=expected_version,
+            output_summary=kwargs.get("output_summary"),
+            verified_criteria=kwargs.get("verified_criteria"),
+            evidence_refs=kwargs.get("evidence_refs"),
+        )
+        return self.task
+
+    async def transition(self, *, next_status, expected_version, **_kwargs):
+        self.task = transition_task(self.task, next_status, expected_version=expected_version)
+        return self.task
+
+
+class RunsStore:
+    async def get(self, **_kwargs):
+        return SimpleNamespace(
+            id="run-1", project_id="project-1", task_id="task-1",
+            plan_step_id="verify", idempotency_key="idem-1",
+            status=ExecutionRunStatus.COMPLETED,
+        )
+
+
+class ArtifactStore:
+    def __init__(self, artifact):
+        self.artifact = artifact
+
+    async def get_for_tenant(self, **_kwargs):
+        return self.artifact
+
+
+def make_validating_task():
+    step = TaskStep(
+        id="verify", title="Run tests", description="Run the approved test profile",
+        acceptance_criteria=("All tests pass",), capability_id="tests.run",
+        status=TaskStepStatus.VALIDATING, attempts=1,
+        execution_id="run-1", idempotency_key="idem-1",
+    )
+    return TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id="owner-1", goal="Verify implementation",
+        status=TaskStatus.EXECUTING, plan="Run tests", version=4,
+        plan_steps=(step,),
+    )
+
+
+@pytest.mark.asyncio
+async def test_supervisor_reconciles_worker_artifact_and_advances_fully_verified_task():
+    task = make_validating_task()
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(), artifacts=ArtifactStore(make_artifact()),
+        worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.REVIEW_READY
+    step = store.task.plan_steps[0]
+    assert step.status is TaskStepStatus.SUCCEEDED
+    assert step.verified_criteria == ("All tests pass",)
+    assert step.evidence_refs == (
+        "execution-artifact://artifact-1/stdout",
+        "execution-artifact://artifact-1/stderr",
+    )
+
+
+@pytest.mark.asyncio
+async def test_supervisor_routes_failed_acceptance_to_repair_state():
+    task = make_validating_task()
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(),
+        artifacts=ArtifactStore(make_artifact(stdout="No tests were discovered")),
+        worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.REPAIRING
+    assert store.task.plan_steps[0].status is TaskStepStatus.FAILED
+    assert not store.task.plan_steps[0].verified_criteria
