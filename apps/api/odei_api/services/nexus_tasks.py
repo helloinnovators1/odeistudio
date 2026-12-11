@@ -86,6 +86,12 @@ class CreateProjectTaskRequest(BaseModel):
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
 
+class AutonomousContinuationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_task_version: int = Field(ge=0)
+    enabled: StrictBool
+
+
 class RepairTaskStepRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_task_version: int = Field(ge=0)
