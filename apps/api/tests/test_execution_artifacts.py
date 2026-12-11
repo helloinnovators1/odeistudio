@@ -350,6 +350,12 @@ async def test_workspace_change_artifact_is_tenant_bound_redacted_and_retrievabl
     assert blob_id in buckets["execution_workspace_changes"].blobs
     assert metadata["workspace_changes_status"] == "ready"
 
+    ordinary_retrieval = await store.get_for_tenant(
+        organization_id="org", project_id="project", task_id="task", run_id="run",
+    )
+    assert ordinary_retrieval["workspace_changes_status"] == "ready"
+    assert "workspace_changes" not in ordinary_retrieval
+
     retrieved = await store.get_for_tenant(
         organization_id="org", project_id="project", task_id="task", run_id="run",
         include_workspace_changes=True,
