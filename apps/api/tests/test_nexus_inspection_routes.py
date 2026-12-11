@@ -618,6 +618,9 @@ def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
             }
 
     class ProposalStore:
+        async def get_by_source_run(self, **_kwargs):
+            return None
+
         async def create(self, **values):
             now = datetime.now(timezone.utc)
             return {
