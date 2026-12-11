@@ -410,3 +410,10 @@ A worker process may exit successfully while its plan step fails artifact-backed
 
 Neither source type grants apply authority. A proposal remains review-only until the project owner approves it and a fresh companion challenge is issued; the companion verifies the current base hashes and applies through its durable journal. A successful worker exit without a passing acceptance result is not treated as task success.
 
+
+
+### Terminal-run and missing-artifact reconciliation hardening (2026-12-11)
+
+The step supervisor no longer leaves a validating step untouched when its correlated execution run has reached a terminal failure, cancellation, or expiry. It records the failed step, diagnostic and audit event atomically with the parent task moving to bounded repair, or to FAILED with a durable terminal report when the task repair budget or step-attempt ceiling is exhausted. Tenant/project/task/step/idempotency correlation is checked before this transition.
+
+A completed run without its matching tenant-scoped artifact is now treated as an integrity failure rather than silently skipped. The worker persists the artifact before marking the run completed, so absence of that artifact means acceptance evidence is unavailable and must fail closed. Regression tests cover terminal worker outcomes and missing artifacts. Exact-head CI is required before treating this hardening as verified.
