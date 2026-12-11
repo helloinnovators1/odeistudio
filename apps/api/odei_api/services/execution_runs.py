@@ -102,6 +102,8 @@ class ExecutionRun:
     snapshot_sha256: str
     arguments: tuple[str, ...]
     snapshot_id: str | None = None
+    idempotency_key: str | None = None
+    plan_step_id: str | None = None
     status: ExecutionRunStatus = ExecutionRunStatus.QUEUED
     version: int = 0
     attempts: int = 0
@@ -141,6 +143,19 @@ class ExecutionRun:
         validate_execution_request(profile_id=self.profile_id,
                                    snapshot_sha256=self.snapshot_sha256,
                                    arguments=self.arguments)
+        if self.idempotency_key is not None and (
+            not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip()
+            or len(self.idempotency_key) > 256
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.idempotency_key)
+        ):
+            raise ValueError("idempotency_key must be a bounded non-empty string")
+        if self.plan_step_id is not None and (
+            not isinstance(self.plan_step_id, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.plan_step_id)
+        ):
+            raise ValueError("plan_step_id is invalid")
+        if self.plan_step_id is not None and self.idempotency_key is None:
+            raise ValueError("plan-step execution requires an idempotency key")
         repository_fields = (
             self.repository_binding_version, self.repository_id, self.repository_node_id,
             self.repository_installation_id, self.repository_owner, self.repository_name,
@@ -214,6 +229,10 @@ class MongoExecutionRunStore:
             [("organization_id", 1), ("active_task_id", 1)], unique=True,
             partialFilterExpression={"active_task_id": {"$exists": True}},
         )
+        await self._runs.create_index(
+            [("organization_id", 1), ("idempotency_key", 1)], unique=True,
+            partialFilterExpression={"idempotency_key": {"$exists": True}},
+        )
         await self._events.create_index([("organization_id", 1), ("run_id", 1), ("version", 1)], unique=True)
 
     async def _audit_in_transaction(self, event: Mapping[str, Any] | None, session: Any) -> None:
@@ -229,7 +248,9 @@ class MongoExecutionRunStore:
                 "project_id": run.project_id, "task_id": run.task_id,
                 "requester_issuer": run.requester_issuer, "requester_subject": run.requester_subject,
                 "profile_id": run.profile_id, "snapshot_sha256": run.snapshot_sha256,
-                "snapshot_id": run.snapshot_id, "arguments": list(run.arguments), "status": run.status.value,
+                "snapshot_id": run.snapshot_id, "arguments": list(run.arguments),
+                "idempotency_key": run.idempotency_key, "plan_step_id": run.plan_step_id,
+                "status": run.status.value,
                 "version": run.version, "attempts": run.attempts, "max_attempts": run.max_attempts,
                 "worker_id": None, "lease_token": None, "lease_expires_at": None,
                 "cancel_requested": False, "active_task_id": run.task_id,
@@ -283,6 +304,26 @@ class MongoExecutionRunStore:
                     self._projects, organization_id=run.organization_id,
                     project_id=run.project_id, session=session,
                 )
+            if run.idempotency_key is not None:
+                existing = await self._runs.find_one({
+                    "organization_id": run.organization_id,
+                    "idempotency_key": run.idempotency_key,
+                }, session=session)
+                if existing is not None:
+                    same_request = all((
+                        existing.get(field) == expected for field, expected in (
+                            ("project_id", run.project_id), ("task_id", run.task_id),
+                            ("profile_id", run.profile_id),
+                            ("snapshot_sha256", run.snapshot_sha256),
+                            ("snapshot_id", run.snapshot_id),
+                            ("plan_step_id", run.plan_step_id),
+                        )
+                    ))
+                    if not same_request:
+                        raise ExecutionRunConflict(
+                            "idempotency key is already bound to a different execution request"
+                        )
+                    return self._from_document(existing)
             task = await tasks.find_one({
                 "_id": run.task_id, "organization_id": run.organization_id,
                 "project_id": run.project_id, "status": {"$in": ["approved", "repairing"]},
@@ -757,6 +798,7 @@ class MongoExecutionRunStore:
             requester_issuer=row["requester_issuer"], requester_subject=row["requester_subject"],
             profile_id=row["profile_id"], snapshot_sha256=row["snapshot_sha256"],
             arguments=tuple(row["arguments"]), snapshot_id=row.get("snapshot_id"),
+            idempotency_key=row.get("idempotency_key"), plan_step_id=row.get("plan_step_id"),
             status=ExecutionRunStatus(row["status"]),
             version=row["version"], attempts=row["attempts"], max_attempts=row["max_attempts"],
             worker_id=row.get("worker_id"), lease_token=row.get("lease_token"),
