@@ -66,49 +66,6 @@ class MongoTaskStore:
 
 
 
-    async def consume_repair_iteration(
-        self, *, organization_id: str, project_id: str, task_id: str,
-        max_iterations: int, audit_event: Mapping[str, Any],
-    ) -> int | None:
-        """Atomically consume one task-scoped repair iteration and its audit event."""
-        if isinstance(max_iterations, bool) or not isinstance(max_iterations, int):
-            raise TypeError("repair iteration ceiling must be an integer")
-        if not 1 <= max_iterations <= 3:
-            raise ValueError("repair iteration ceiling must be between one and three")
-        if not isinstance(audit_event, Mapping):
-            raise TypeError("repair iteration audit event must be a mapping")
-        now = datetime.now(timezone.utc)
-        query = {
-            "_id": task_id, "organization_id": organization_id,
-            "project_id": project_id,
-            "$or": [
-                {"repair_iterations": {"$lt": max_iterations}},
-                {"repair_iterations": {"$exists": False}},
-            ],
-        }
-        update = {
-            "$inc": {"repair_iterations": 1},
-            "$set": {"repair_iteration_updated_at": now},
-        }
-        async with self._client.start_session() as session, await session.start_transaction():
-            if self._projects is not None:
-                await fence_project_write(
-                    self._projects, organization_id=organization_id,
-                    project_id=project_id, session=session,
-                )
-            updated = await self._collection.find_one_and_update(
-                query, update, return_document=ReturnDocument.AFTER, session=session,
-            )
-            if updated is None:
-                return None
-            repair_iteration = int(updated["repair_iterations"])
-            event = dict(audit_event)
-            metadata = dict(event.get("metadata") or {})
-            metadata["repair_iteration"] = repair_iteration
-            event["metadata"] = metadata
-            await self._append_audit_in_transaction(event, session)
-        return repair_iteration
-
     async def prepare_step_repair(
         self, *, organization_id: str, project_id: str, task_id: str,
         step_id: str, expected_version: int, actor_id: str,
