@@ -641,7 +641,7 @@ def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
             if self.calls == 2:
                 return SimpleNamespace(output=[SimpleNamespace(
                     type="function_call", name="propose_attached_file_change",
-                    arguments='{"path":"src/main.py","content":"print(\\'ODEI Studio\\')"}',
+                    arguments="{\"path\":\"src/main.py\",\"content\":\"print(\\\"ODEI Studio\\\")\"}",
                     call_id="propose-1",
                 )], output_text="")
             return SimpleNamespace(output=[SimpleNamespace(type="message")],
