@@ -2091,14 +2091,14 @@ export default function NexusChatPanel({
           ].slice(0, 30));
           await loadPatchProposal(inspected.patch_proposal.proposal_id);
           setNotice(repairContext && inspected.repair_iteration
-            ? "Repair proposal created · iteration " + inspected.repair_iteration + " of "
+            ? "Repair proposal created · proposed attempt " + inspected.repair_iteration + " of "
               + (inspected.max_repair_iterations ?? 3)
-              + ". Review and approve the patch, then explicitly apply it and rerun the approved verification profile."
+              + ". Review and approve the patch, explicitly apply it, then prepare the failed step for retry. The budget is charged once at retry preparation."
             : "NEXUS created a persistent review-only patch proposal. Approval does not apply it to local files.");
         } else {
           setNotice(repairContext && inspected.repair_iteration
-            ? "Repair iteration " + inspected.repair_iteration + " of " + (inspected.max_repair_iterations ?? 3)
-              + " was used, but NEXUS did not create a patch proposal. Review the response before deciding whether to request another iteration."
+            ? "Repair proposal attempt " + inspected.repair_iteration + " of " + (inspected.max_repair_iterations ?? 3)
+              + " did not create a patch proposal. No applied-repair attempt was consumed; review the diagnostics and adjust the request."
             : "Read-only inspection completed with " + inspected.tools_executed + " tool calls (" + (inspected.tool_names.join(", ") || "no tools requested") + "). Only the attached excerpt was available.");
         }
         return;
@@ -2641,6 +2641,7 @@ export default function NexusChatPanel({
             <div className="nexus-task-heading">
               <strong>APPROVAL-READY PLAN</strong>
               <span>{taskPlan.status.replaceAll("_", " ")}</span>
+              <small>Applied repair attempts: {taskPlan.repair_iterations}/3</small>
             </div>
             <p>{taskPlan.goal}</p>
             <pre>{taskPlan.plan ?? "No plan text is available."}</pre>
