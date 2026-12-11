@@ -18,7 +18,7 @@ export interface NexusTaskStep {
 }
 
 export interface NexusTaskFinalReport {
-  outcome: "review_ready" | "failed" | "cancelled";
+  outcome: "review_ready" | "failed" | "cancelled" | "expired";
   summary: string;
   generated_at: string;
   steps: Array<{ id: string; title: string; status: string; attempts: number;
@@ -70,7 +70,7 @@ function validateTask(value: unknown): NexusTask {
       throw new NexusChatTransportError("NEXUS returned an invalid final report.", 200);
     }
     const report = rawReport as Record<string, unknown>;
-    if (typeof report.outcome !== "string" || !["review_ready", "failed", "cancelled"].includes(report.outcome)
+    if (typeof report.outcome !== "string" || !["review_ready", "failed", "cancelled", "expired"].includes(report.outcome)
       || typeof report.summary !== "string" || report.summary.length > 2_000
       || typeof report.generated_at !== "string" || !Number.isFinite(Date.parse(report.generated_at))
       || !Array.isArray(report.steps) || report.steps.length < 1 || report.steps.length > 12
