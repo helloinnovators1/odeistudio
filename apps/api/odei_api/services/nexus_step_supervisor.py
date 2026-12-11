@@ -143,7 +143,9 @@ class NexusStepSupervisor:
                 safe_diagnostic = redact_secrets(diagnostic)
                 succeeded = len(verified) == len(step.acceptance_criteria) and bool(refs)
                 next_status = TaskStepStatus.SUCCEEDED if succeeded else TaskStepStatus.FAILED
-                next_task_status = TaskStatus.REPAIRING if not succeeded else None
+                next_task_status = (
+                    TaskStatus.FAILED if task.repair_iterations >= 3 else TaskStatus.REPAIRING
+                ) if not succeeded else None
                 if succeeded:
                     projected = tuple(
                         replace(item, status=TaskStepStatus.SUCCEEDED,
