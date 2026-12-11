@@ -543,10 +543,9 @@ class MongoExecutionRunStore:
                         "project_id": run.project_id, "status": "executing",
                     }, session=session)
                     if task is not None:
-                        terminal_failure = task.get("repair_iterations", 0) >= 3 or (step_id is not None and step is not None and step.get("attempts", 0) >= 4)
-                        task_status = "failed" if terminal_failure else "repairing"
-                        task_set = {"status": task_status, "updated_at": now}
+                        task_set = {"updated_at": now}
                         step_id = run.plan_step_id
+                        step = None
                         if step_id is not None:
                             steps = task.get("plan_steps", [])
                             step = next((item for item in steps if item.get("id") == step_id), None)
@@ -557,6 +556,11 @@ class MongoExecutionRunStore:
                             step["status"] = "failed"
                             step["updated_at"] = now
                             task_set["plan_steps"] = steps
+                        terminal_failure = (
+                            task.get("repair_iterations", 0) >= 3
+                            or (step is not None and step.get("attempts", 0) >= 4)
+                        )
+                        task_set["status"] = "failed" if terminal_failure else "repairing"
                         if terminal_failure:
                             task_set["final_report"] = _terminal_task_report(
                                 task, TaskStatus.FAILED,
