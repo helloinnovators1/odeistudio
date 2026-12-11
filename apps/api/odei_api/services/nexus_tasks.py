@@ -33,6 +33,7 @@ from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskRecord,
     TaskStatus,
+    TaskStepStatus,
     identity_owner_key,
 )
 
@@ -81,6 +82,12 @@ class CreateProjectTaskRequest(BaseModel):
     project_context: str = Field(default="", max_length=24_000)
     cloud_model_consent: StrictBool
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
+
+
+class RepairTaskStepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_task_version: int = Field(ge=0)
+    repair_consent: StrictBool
 
 
 class NexusChatRequest(BaseModel):
@@ -511,6 +518,92 @@ async def approve_project_task(
 ) -> dict:
     """Record human approval. Execution remains a separate, not-yet-enabled operation."""
     return await _transition_project_task(request, organization_id, project_id, task_id, payload, principal, TaskStatus.APPROVED)
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/tasks/{{task_id}}/steps/{{step_id}}/retry",
+    tags=["nexus"],
+)
+async def retry_failed_plan_step(
+    payload: RepairTaskStepRequest, request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    step_id: str = Path(min_length=1, max_length=64),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Consume one bounded repair iteration and re-arm a failed step with explicit consent."""
+    if payload.repair_consent is not True:
+        raise HTTPException(status_code=400, detail={
+            "code": "REPAIR_CONSENT_REQUIRED",
+            "message": "Explicit consent is required before preparing another execution attempt.",
+        })
+    try:
+        _project, store, task = await _load_authorized_task(
+            request, organization_id, project_id, task_id, principal,
+            audit_action="nexus.task.step.repair.prepare",
+        )
+        if task.status is not TaskStatus.REPAIRING:
+            raise HTTPException(status_code=409, detail={
+                "code": "TASK_NOT_REPAIRABLE",
+                "message": "Only a task in the repairing state can re-arm a failed plan step.",
+            })
+        if task.version != payload.expected_task_version:
+            raise HTTPException(status_code=409, detail={
+                "code": "TASK_VERSION_CONFLICT",
+                "message": "The task changed; reload it before preparing a repair attempt.",
+            })
+        step = next((item for item in task.plan_steps if item.id == step_id), None)
+        if step is None:
+            raise HTTPException(status_code=404, detail={
+                "code": "PLAN_STEP_NOT_FOUND", "message": "The requested plan step does not exist.",
+            })
+        if step.status.value != "failed":
+            raise HTTPException(status_code=409, detail={
+                "code": "PLAN_STEP_NOT_FAILED", "message": "Only a failed plan step can be prepared for repair.",
+            })
+        repair_iteration = await store.consume_repair_iteration(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            max_iterations=_MAX_REPAIR_ITERATIONS,
+            audit_event=_task_audit_event(
+                principal, organization_id, task_id, "nexus.task.step.repair.consume",
+                {"project_id": project_id, "step_id": step_id},
+            ),
+        )
+        if repair_iteration is None:
+            raise HTTPException(status_code=409, detail={
+                "code": "REPAIR_BUDGET_EXHAUSTED",
+                "message": "The task has exhausted its bounded repair iteration budget.",
+            })
+        updated = await store.transition_step(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            step_id=step_id, next_status=TaskStepStatus.READY,
+            expected_version=task.version,
+            actor_id=identity_owner_key(principal.issuer, principal.subject),
+            audit_event=_task_audit_event(
+                principal, organization_id, task_id, "nexus.task.step.repair.ready",
+                {"project_id": project_id, "step_id": step_id, "repair_iteration": repair_iteration},
+            ),
+        )
+    except HTTPException:
+        raise
+    except (InvalidTaskTransition, ExecutionRunConflict) as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "TASK_VERSION_OR_STATE_CONFLICT",
+            "message": "The task or plan step changed; reload before retrying.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "TASK_STORE_UNAVAILABLE", "message": "Task repair storage is temporarily unavailable.",
+        }) from exc
+    except RuntimeError as exc:
+        logger.error("NEXUS repair transaction or audit failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "AUDIT_STORE_UNAVAILABLE", "message": "Task repair could not be recorded.",
+        }) from exc
+    response = _task_response(updated)
+    response["repair_iteration"] = repair_iteration
+    return response
 
 
 @router.post(
