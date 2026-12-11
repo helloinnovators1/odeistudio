@@ -164,11 +164,11 @@ class FakeExecutionRunStore:
         return self.run
 
 
-def make_repair_task(*, status="repairing", repair_iterations=0):
+def make_repair_task(*, status="repairing", repair_iterations=0, step_status=TaskStepStatus.FAILED):
     return SimpleNamespace(
         id="task-1", status=status, repair_iterations=repair_iterations,
         plan_steps=(SimpleNamespace(
-            id="verify", status=TaskStepStatus.FAILED,
+            id="verify", status=step_status,
             execution_id="run-1", idempotency_key="idem-1",
         ),),
     )
@@ -334,6 +334,47 @@ def test_execution_repair_proposal_is_blocked_when_applied_budget_is_exhausted(
         assert response.json()["detail"]["code"] == "EXECUTION_REPAIR_LIMIT_REACHED"
         assert fake_client.responses.calls == 0
         assert not any(event["action"] == "nexus.execution.repair_context.read" for event in audit.events)
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+
+
+def test_stale_failed_run_cannot_generate_repair_after_step_was_rearmed(
+    inspection_state, monkeypatch,
+):
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
+    ))
+    app.state.execution_artifact_store = FakeExecutionArtifactStore()
+    async def authorize_execution(*_args, **_kwargs):
+        return (None, {"owner_issuer": "https://identity.example.test/"},
+                make_repair_task(step_status=TaskStepStatus.READY))
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "EXECUTION_NOT_CURRENT_FAILED_STEP"
+        assert fake_client.responses.calls == 0
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
