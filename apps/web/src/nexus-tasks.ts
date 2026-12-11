@@ -84,7 +84,7 @@ function validateTask(value: unknown): NexusTask {
       }
       const step = raw as Record<string, unknown>;
       if (typeof step.id !== "string" || typeof step.title !== "string" || typeof step.status !== "string"
-        || typeof step.attempts !== "number" || !Number.isInteger(step.attempts)
+        || typeof step.attempts !== "number" || !Number.isInteger(step.attempts) || step.attempts < 0 || step.attempts > 4
         || !Array.isArray(step.verified_criteria) || !step.verified_criteria.every((value) => typeof value === "string")
         || !Array.isArray(step.evidence_refs) || !step.evidence_refs.every((value) => typeof value === "string")
         || !(typeof step.output_summary === "string" || step.output_summary === null)
@@ -121,7 +121,7 @@ function validateTask(value: unknown): NexusTask {
       || !acceptanceCriteria.every((value) => typeof value === "string" && value.length <= 500)
       || !Array.isArray(step.verified_criteria) || !step.verified_criteria.every((value) => typeof value === "string" && acceptanceCriteria.includes(value))
       || typeof step.status !== "string" || !statuses.includes(step.status)
-      || typeof step.attempts !== "number" || !Number.isInteger(step.attempts) || step.attempts < 0 || step.attempts > 3
+      || typeof step.attempts !== "number" || !Number.isInteger(step.attempts) || step.attempts < 0 || step.attempts > 4
       || !(typeof step.output_summary === "string" || step.output_summary === null || step.output_summary === undefined)
       || !(typeof step.updated_at === "string" || step.updated_at === null || step.updated_at === undefined)) {
       throw new NexusChatTransportError("NEXUS returned an invalid plan step contract.", 200);
