@@ -3014,7 +3014,7 @@ export default function NexusChatPanel({
                               autoProposalRunRef.current = null;
                             }
                           }} />
-                        I authorize NEXUS to automatically upload fresh filtered snapshots and run the remaining dependency-ready steps for this task. Stop on failures or unsupported verification; stop for owner review whenever worker changes need a patch proposal. No patch is applied without owner approval and my explicit local apply.
+                        I authorize NEXUS to automatically upload fresh filtered snapshots and run the remaining dependency-ready steps for this task. Pause on failures or unsupported verification and stop for owner review whenever worker changes need a patch proposal. After I approve and locally apply a repair proposal, re-enabling this consent may use one of the task's remaining bounded repair attempts. No patch is applied without owner approval and my explicit local apply.
                       </label>
                     )}
                     <label className="nexus-consent nexus-execution-consent">
