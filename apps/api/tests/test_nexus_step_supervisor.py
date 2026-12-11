@@ -3,9 +3,16 @@ from types import SimpleNamespace
 import pytest
 
 from odei_api.services.execution_runs import ExecutionRunStatus
-from odei_api.services.nexus_step_supervisor import NexusStepSupervisor, verify_execution_artifact
+from odei_api.services.nexus_step_supervisor import (
+    NexusStepSupervisor,
+    verify_execution_artifact,
+)
 from odei_api.services.tasks import (
-    TaskRecord, TaskStatus, TaskStep, TaskStepStatus, transition_task,
+    TaskRecord,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+    transition_task,
     transition_task_step,
 )
 
