@@ -99,6 +99,7 @@ def test_step_transition_blocks_dependents_until_predecessor_succeeds():
 
 def test_step_transition_rejects_stale_versions_and_attempt_exhaustion():
     from dataclasses import replace
+
     from odei_api.services.tasks import TaskStepStatus, transition_task_step
     task = _structured_task()
     with pytest.raises(InvalidTaskTransition, match="version conflict"):
