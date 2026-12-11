@@ -300,7 +300,8 @@ def test_task_continuation_consent_is_project_owner_controlled_and_revocable(rou
     tasks.tasks[task.id] = task
     client = TestClient(app)
     url = "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/autonomous-continuation"
-    enabled = client.post(url, json={"expected_task_version": 4, "enabled": True})
+    enabled = client.post(url, json={"expected_task_version": 4, "enabled": True,
+                                     "workspace_upload_consent": True, "execution_consent": True})
     assert enabled.status_code == 200
     assert enabled.json()["autonomous_continuation"]["enabled"] is True
     assert enabled.json()["autonomous_continuation"]["granted_at"] is not None
