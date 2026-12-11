@@ -377,7 +377,7 @@ When either the task-wide applied-repair budget or the per-step execution-attemp
 
 The per-step execution ceiling is four total runs: the initial execution plus up to three owner-approved repair retries. The task-wide repair counter is charged once at each re-arm; worker lease retries remain a separate bounded counter.
 
-The production execution route now consumes the orchestrator's `next_ready_step` selector and `step_idempotency_key` helper. It rejects a caller-selected ready step when an earlier dependency-ready step is the server-selected next step, while preserving idempotent replay for a step already running. The current UX still requires an explicit dispatch action and fresh per-step consent; automatic whole-plan advancement is not enabled.
+The production execution route now consumes the orchestrator's `next_ready_step` selector and `step_idempotency_key` helper. It rejects a caller-selected ready step when an earlier dependency-ready step is the server-selected next step, while preserving idempotent replay for a step already running. Default dispatch remains one step at a time. Optional task-scoped autonomous plan consent enables verified no-change auto-advancement with a fresh snapshot per step; it stops at failures, unsupported criteria and owner-review boundaries.
 
 
 ### Worker workspace diff handoff — implementation in CI (2026-12-11)
