@@ -174,8 +174,6 @@ def make_repair_task(*, status="repairing", repair_iterations=0, step_status=Tas
     )
 
 
-
-
 class FakeExecutionArtifactStore:
     async def get_for_tenant(self, **_kwargs):
         return {
@@ -261,11 +259,12 @@ def test_execution_repair_proposals_do_not_consume_applied_repair_budget(
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+    id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing", repair_iterations=0))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -305,6 +304,7 @@ def test_execution_repair_proposal_is_blocked_when_applied_budget_is_exhausted(
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+    id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
     async def authorize_execution(*_args, **_kwargs):
@@ -388,11 +388,12 @@ def test_missing_conversation_does_not_consume_execution_repair_iteration(
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+    id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing", repair_iterations=0))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
 
     async def missing_conversation(**_kwargs):
         return None
@@ -435,11 +436,12 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+    id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing", repair_iterations=0))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
 
     def unavailable_model(_model_id=None):
         raise ModelConfigurationError("model provider is not configured")
@@ -481,6 +483,7 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+    id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
 
