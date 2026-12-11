@@ -11,7 +11,9 @@ on:
     tags:
       - "v*"
   pull_request:
-    branches: [main]
+    # Include the NEXUS foundation branch so dependent desktop PRs receive
+    # platform packaging evidence before the foundation is merged to main.
+    branches: [main, feat/nexus-real-local-demo-runtime]
     paths:
       - "apps/desktop/**"
       - "apps/web/**"
