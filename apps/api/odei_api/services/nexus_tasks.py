@@ -195,6 +195,15 @@ def _task_response(task: TaskRecord) -> dict:
         "task_id": task.id, "organization_id": task.organization_id,
         "project_id": task.project_id, "owner_id": task.owner_id,
         "goal": task.goal, "status": task.status.value, "plan": task.plan,
+        "plan_steps": [{
+            "id": step.id, "title": step.title, "description": step.description,
+            "depends_on": list(step.depends_on),
+            "acceptance_criteria": list(step.acceptance_criteria),
+            "status": step.status.value, "attempts": step.attempts,
+            "output_summary": step.output_summary,
+            "verified_criteria": list(step.verified_criteria),
+            "updated_at": step.updated_at.isoformat() if step.updated_at else None,
+        } for step in task.plan_steps],
         "version": task.version,
         "created_at": task.created_at.isoformat() if task.created_at else None,
         "updated_at": task.updated_at.isoformat() if task.updated_at else None,
@@ -236,7 +245,7 @@ async def create_project_task(
                 id=task_id, organization_id=organization_id, project_id=project_id,
                 owner_id=identity_owner_key(principal.issuer, principal.subject), goal=payload.task,
             ),
-            plan=plan.text,
+            plan=plan.text, plan_steps=plan.steps,
             audit_event=_task_audit_event(
                 principal, organization_id, task_id, "nexus.task.create",
                 {"project_id": project_id, "model": plan.model, "status": TaskStatus.AWAITING_APPROVAL.value},
@@ -417,6 +426,8 @@ async def list_project_task_events(
         "version": row["version"],
         "from_status": row.get("from_status"),
         "to_status": row.get("to_status", row.get("status")),
+        "step_id": row.get("step_id"),
+        "released_step_ids": row.get("released_step_ids", []),
         "occurred_at": row["occurred_at"].isoformat(),
     } for row in rows]
     next_cursor = events[-1]["version"] if events else after_version
