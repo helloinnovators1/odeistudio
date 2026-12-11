@@ -144,7 +144,7 @@ class NexusStepSupervisor:
                 succeeded = len(verified) == len(step.acceptance_criteria) and bool(refs)
                 next_status = TaskStepStatus.SUCCEEDED if succeeded else TaskStepStatus.FAILED
                 next_task_status = (
-                    TaskStatus.FAILED if task.repair_iterations >= 3 or step.attempts >= 3 else TaskStatus.REPAIRING
+                    TaskStatus.FAILED if task.repair_iterations >= 3 or step.attempts >= 4 else TaskStatus.REPAIRING
                 ) if not succeeded else None
                 if succeeded:
                     projected = tuple(
