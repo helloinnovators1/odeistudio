@@ -161,7 +161,8 @@ def test_secret_scanner_allows_short_documentation_placeholders(tmp_path):
 
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX directory-handle patch implementation")\ndef test_approved_patch_produces_a_distinct_fresh_workspace_snapshot(tmp_path):
+@pytest.mark.skipif(os.name != "posix", reason="POSIX directory-handle patch implementation")
+def test_approved_patch_produces_a_distinct_fresh_workspace_snapshot(tmp_path):
     """A retry snapshot must be rebuilt from the patched workspace, not replayed."""
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -179,7 +180,9 @@ def test_secret_scanner_allows_short_documentation_placeholders(tmp_path):
                     archive.write(path, path.relative_to(workspace).as_posix())
         return stream.getvalue()
 
-    snapshot_root = tmp_path / "snapshots"\n    snapshot_root.mkdir()\n    ingestor = WorkspaceSnapshotIngestor(snapshot_root)
+    snapshot_root = tmp_path / "snapshots"
+    snapshot_root.mkdir()
+    ingestor = WorkspaceSnapshotIngestor(snapshot_root)
     before = ingestor.ingest(archive_workspace())
     descriptor = os.open(workspace, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
