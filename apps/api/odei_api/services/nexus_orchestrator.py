@@ -96,7 +96,8 @@ async def execute_next_ready_step(*, task: TaskRecord, store: StepStore,
             failed = await store.transition_step(organization_id=task.organization_id,
                 project_id=task.project_id, task_id=task.id, step_id=step.id,
                 next_status=TaskStepStatus.FAILED, expected_version=validating.version,
-                actor_id=actor_id, output_summary=result.output_summary)
+                actor_id=actor_id, output_summary=result.output_summary,
+                evidence_refs=verification.evidence_refs)
             return StepOrchestrationResult(failed, step.id, result.execution_id,
                 "verification_failed", verification.evidence_refs)
         succeeded = await store.transition_step(organization_id=task.organization_id,
