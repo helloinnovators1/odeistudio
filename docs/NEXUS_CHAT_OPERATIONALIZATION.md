@@ -378,3 +378,20 @@ When either the task-wide applied-repair budget or the per-step execution-attemp
 The per-step execution ceiling is four total runs: the initial execution plus up to three owner-approved repair retries. The task-wide repair counter is charged once at each re-arm; worker lease retries remain a separate bounded counter.
 
 The production execution route now consumes the orchestrator's `next_ready_step` selector and `step_idempotency_key` helper. It rejects a caller-selected ready step when an earlier dependency-ready step is the server-selected next step, while preserving idempotent replay for a step already running. The current UX still requires an explicit dispatch action and fresh per-step consent; automatic whole-plan advancement is not enabled.
+
+
+### Worker workspace diff handoff — implementation in CI (2026-12-11)
+
+The worker now captures a bounded text diff against the exact immutable snapshot before deleting its temporary workspace. The capture helper rejects credential paths, traversal, symlinks/special files, binary/non-UTF-8 changes, nested file additions unsupported by the proposal applier, and changes outside its file/byte budgets.
+
+- The worker persists the change record in a dedicated GridFS bucket. Artifact metadata binds it to organization, project, task and run; the payload carries the source snapshot digest.
+- Tenant-scoped artifact retrieval returns the change record only through the matching organization/project/task/run query. Artifact retention removes the change blob with the stdout/stderr blobs.
+- Secret redaction is applied before persistence. If redaction would alter file content and invalidate base hashes, the payload is reduced to non-content metadata and marked `redacted_unreviewable`; it is never offered as a patch.
+- A new authenticated API creates one idempotent, review-only patch proposal from a completed run. It verifies the run's tenant/project/task, completion state and exact snapshot digest, and binds the proposal to the source run, artifact and snapshot. A unique partial index prevents duplicate proposals for one run.
+- The NEXUS Chat Panel exposes the explicit “Create review proposal from worker changes” action and loads the resulting proposal into the existing owner-review UI. It does not apply the change.
+
+Remaining integration limits:
+- Owner approval and a fresh companion challenge are still required before local application.
+- The companion apply path still needs durable transaction-journal recovery/rollback acceptance.
+- After successful apply, NEXUS still needs to capture a fresh immutable snapshot and safely resume the next dependency-ready step; stale worker snapshots must never be reused.
+- The current implementation is on PR #208 and remains unmerged. API, security, container and desktop exact-head CI must pass before it can be treated as verified.
