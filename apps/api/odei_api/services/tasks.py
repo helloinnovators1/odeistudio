@@ -281,7 +281,7 @@ def build_task_final_report(
         execution_id=step.execution_id,
     ) for step in steps)
     unresolved = tuple(
-        f"{step.id}: {criterion}"
+        f"{step.id}: {criterion}"[:500]
         for step in steps for criterion in step.acceptance_criteria
         if criterion not in step.verified_criteria
     )
