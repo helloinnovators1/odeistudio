@@ -32,8 +32,8 @@ from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
 from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
 from odei_api.services.task_store import MongoTaskStore
-from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_changes import WorkspaceChangeError, capture_workspace_changes
+from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
 logger = logging.getLogger("odei.execution.worker")
