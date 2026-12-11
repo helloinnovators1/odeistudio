@@ -58,6 +58,7 @@ class FakePatchStore:
             "title": values["title"],
             "files": values["files"],
             "source_run_id": values.get("source_run_id"),
+            "source_kind": values.get("source_kind"),
             "source_artifact_id": values.get("source_artifact_id"),
             "source_snapshot_sha256": values.get("source_snapshot_sha256"),
             "status": "pending",
@@ -71,11 +72,14 @@ class FakePatchStore:
         self.documents[item["proposal_id"]] = item
         return item
 
-    async def get_by_source_run(self, *, organization_id, project_id, source_run_id):
+    async def get_by_source_run(
+        self, *, organization_id, project_id, source_run_id, source_kind=None,
+    ):
         return next((item for item in self.documents.values()
                      if item["organization_id"] == organization_id
                      and item["project_id"] == project_id
-                     and item.get("source_run_id") == source_run_id), None)
+                     and item.get("source_run_id") == source_run_id
+                     and (source_kind is None or item.get("source_kind") == source_kind)), None)
 
     async def list_for_project(self, *, organization_id, project_id, owner_issuer=None, owner_subject=None, limit=30):
         items = [
@@ -428,6 +432,7 @@ def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_stat
     assert body["status"] == "pending"
     assert body["application_enabled"] is False
     assert body["source_run_id"] == "run-1"
+    assert body["source_kind"] == "worker_diff"
     assert body["source_snapshot_sha256"] == snapshot
     assert body["files"][0]["content"] == "print('after')\n"
 
