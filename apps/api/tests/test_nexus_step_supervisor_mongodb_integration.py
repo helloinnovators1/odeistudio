@@ -36,6 +36,7 @@ from odei_api.services.tasks import (
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
+
 @pytest.mark.asyncio
 async def test_completed_worker_is_verified_by_a_new_process_after_mongodb_restart():
     """Persist run/artifact/task, replace every DB adapter, then resume verification."""
