@@ -380,3 +380,52 @@ async def test_supervisor_routes_failed_acceptance_to_repair_state():
     assert store.task.status is TaskStatus.REPAIRING
     assert store.task.plan_steps[0].status is TaskStepStatus.FAILED
     assert not store.task.plan_steps[0].verified_criteria
+
+
+
+@pytest.mark.asyncio
+async def test_supervisor_restart_resumes_completed_worker_to_verifier_handoff():
+    """A fresh supervisor process must reconcile persisted run and artifact state.
+
+    The worker has already committed its completed run and immutable artifact, but the
+    original API/worker process stopped before verification updated the task. Rebuild
+    every adapter around the persisted records to model a process restart.
+    """
+    interrupted_task = make_validating_task()
+    persisted_run = RunsStore(status=ExecutionRunStatus.COMPLETED)
+    persisted_artifact = ArtifactStore(make_artifact())
+
+    # New adapter instances represent the restarted process reading durable records.
+    restarted_store = TaskStore(interrupted_task)
+    restarted_supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{
+            "_id": interrupted_task.id,
+            "organization_id": interrupted_task.organization_id,
+        }]),
+        task_store=restarted_store,
+        runs=RunsStore(status=persisted_run.status),
+        artifacts=ArtifactStore(persisted_artifact.artifact),
+        worker_id="worker-after-restart",
+    )
+
+    assert await restarted_supervisor.reconcile_once() == 1
+    assert restarted_store.task.status is TaskStatus.REVIEW_READY
+    assert restarted_store.task.plan_steps[0].status is TaskStepStatus.SUCCEEDED
+    assert restarted_store.task.final_report is not None
+    assert restarted_store.task.final_report.outcome == "review_ready"
+    assert restarted_store.task.final_report.steps[0].execution_id == "run-1"
+
+    # A second process/reconciliation pass must not duplicate or rewrite the report.
+    report = restarted_store.task.final_report
+    second_supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{
+            "_id": restarted_store.task.id,
+            "organization_id": restarted_store.task.organization_id,
+        }]),
+        task_store=restarted_store,
+        runs=RunsStore(status=ExecutionRunStatus.COMPLETED),
+        artifacts=ArtifactStore(persisted_artifact.artifact),
+        worker_id="worker-restarted-again",
+    )
+    assert await second_supervisor.reconcile_once() == 0
+    assert restarted_store.task.final_report == report
