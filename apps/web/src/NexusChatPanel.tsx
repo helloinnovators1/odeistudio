@@ -10,7 +10,7 @@ import {
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
-import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, type NexusTask } from "./nexus-tasks";
+import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
@@ -269,6 +269,8 @@ export default function NexusChatPanel({
   const [macConfigText, setMacConfigText] = useState("{\n  \"replicas\": 2\n}");
   const [macChangeSummary, setMacChangeSummary] = useState("");
   const [taskPlan, setTaskPlan] = useState<NexusTask | null>(null);
+  const [taskEvents, setTaskEvents] = useState<NexusTaskEvent[]>([]);
+  const [taskEventsBusy, setTaskEventsBusy] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskError, setTaskError] = useState("");
   const [executionProfiles, setExecutionProfiles] = useState<NexusExecutionProfile[]>([]);
@@ -977,6 +979,12 @@ export default function NexusChatPanel({
         goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
       );
       setTaskPlan(task);
+      setTaskEvents([]);
+      try {
+        const events = await listNexusTaskEvents(config.apiBaseUrl, organizationId, projectId,
+          access.accessToken, task.task_id, -1, fetch, controller.signal);
+        if (!controller.signal.aborted) setTaskEvents(events);
+      } catch { /* Plan creation succeeds even if history is temporarily unavailable. */ }
       setExecutionRun(null); setExecutionEvents([]); executionEventVersionRef.current = -1;
       setExecutionArtifacts(null); setExecutionDiagnostics(null);
       setSnapshotSummary("");
@@ -1004,12 +1012,32 @@ export default function NexusChatPanel({
       );
       if (controller.signal.aborted) return;
       setTaskPlan(updated);
+      try {
+        const events = await listNexusTaskEvents(config.apiBaseUrl, organizationId, projectId,
+          access.accessToken, updated.task_id, -1, fetch, controller.signal);
+        if (!controller.signal.aborted) setTaskEvents(events);
+      } catch { /* Approval succeeded; history can be refreshed separately. */ }
       setNotice("Project owner approval recorded. You may now select a local workspace snapshot and explicitly authorize isolated execution.");
     } catch (cause) {
       if (!controller.signal.aborted) setTaskError(errorMessage(cause));
     } finally {
       if (taskAbortRef.current === controller) taskAbortRef.current = null;
       setTaskBusy(false);
+    }
+  }
+
+  async function refreshTaskHistory() {
+    if (!access || !taskPlan || !config.apiBaseUrl || taskEventsBusy) return;
+    const controller = new AbortController();
+    setTaskEventsBusy(true);
+    try {
+      const events = await listNexusTaskEvents(config.apiBaseUrl, organizationId, projectId,
+        access.accessToken, taskPlan.task_id, -1, fetch, controller.signal);
+      setTaskEvents(events);
+    } catch (cause) {
+      setTaskError(errorMessage(cause));
+    } finally {
+      setTaskEventsBusy(false);
     }
   }
 
@@ -2534,6 +2562,43 @@ export default function NexusChatPanel({
             </div>
             <p>{taskPlan.goal}</p>
             <pre>{taskPlan.plan ?? "No plan text is available."}</pre>
+            {taskPlan.plan_steps.length > 0 && (
+              <ol className="nexus-plan-steps" aria-label="Structured task steps">
+                {taskPlan.plan_steps.map((step, index) => (
+                  <li key={step.id}>
+                    <div className="nexus-task-heading">
+                      <strong>{index + 1}. {step.title}</strong>
+                      <span>{step.status.replaceAll("_", " ")}</span>
+                    </div>
+                    <p>{step.description}</p>
+                    {step.depends_on.length > 0 && <small>Depends on: {step.depends_on.join(", ")}</small>}
+                    <ul>{step.acceptance_criteria.map((criterion) => (
+                      <li key={criterion}>{step.verified_criteria.includes(criterion) ? "✓ " : "○ "}{criterion}</li>
+                    ))}</ul>
+                    {step.output_summary && <p className="nexus-muted">Latest step output: {step.output_summary}</p>}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="nexus-task-activity-heading">
+              <strong>ACTIVITY HISTORY</strong>
+              <button type="button" className="nexus-secondary-button" onClick={() => void refreshTaskHistory()}
+                disabled={taskEventsBusy || taskBusy}>
+                {taskEventsBusy ? "Refreshing…" : "Refresh history"}
+              </button>
+            </div>
+            {taskEvents.length > 0 ? (
+              <ol className="nexus-task-events">
+                {taskEvents.map((event) => (
+                  <li key={event.event_id}>
+                    <span>{event.type.replaceAll(".", " · ")}</span>
+                    {event.step_id && <strong>{event.step_id}</strong>}
+                    {event.released_step_ids.length > 0 && <span>Unblocked: {event.released_step_ids.join(", ")}</span>}
+                    <small>{event.to_status ?? "Recorded"} · v{event.version}</small>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="nexus-muted">No task activity has been loaded yet.</p>}
             {taskPlan.status === "awaiting_approval" && (
               <button type="button" className="nexus-secondary-button" onClick={() => void approveTaskPlan()} disabled={taskBusy}>
                 {taskBusy ? "Saving…" : "Approve plan"}
