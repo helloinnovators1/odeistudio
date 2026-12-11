@@ -530,13 +530,18 @@ async def inspect_attached_project_excerpts(
                 )
             except PyMongoError as exc:
                 if repair_requested:
-                    created_proposal = await proposal_store.get_by_source_run(
-                        organization_id=organization_id, project_id=project_id,
-                        source_run_id=payload.execution_repair_run_id,
-                        source_kind="agent_repair",
-                    )
-                    if created_proposal is not None:
-                    else:
+                    try:
+                        created_proposal = await proposal_store.get_by_source_run(
+                            organization_id=organization_id, project_id=project_id,
+                            source_run_id=payload.execution_repair_run_id,
+                            source_kind="agent_repair",
+                        )
+                    except PyMongoError as lookup_error:
+                        raise HTTPException(status_code=503, detail={
+                            "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                            "message": "NEXUS could not verify repair proposal persistence.",
+                        }) from lookup_error
+                    if created_proposal is None:
                         raise HTTPException(status_code=503, detail={
                             "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
                             "message": "NEXUS could not persist the generated patch proposal.",
