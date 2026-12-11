@@ -192,7 +192,31 @@ class NexusStepSupervisor:
                     task_id=task.id, run_id=run.id,
                 )
                 if artifact is None or artifact.get("run_id") != run.id:
-                    continue
+                    diagnostic = (
+                        "Completed execution run has no matching tenant-scoped artifact. "
+                        "The worker persists artifacts before marking a run completed; "
+                        "missing evidence is therefore treated as an integrity failure."
+                    )
+                    exhausted = task.repair_iterations >= 3 or step.attempts >= 4
+                    next_task_status = TaskStatus.FAILED if exhausted else TaskStatus.REPAIRING
+                    try:
+                        await self.task_store.transition_step(
+                            organization_id=task.organization_id, project_id=task.project_id,
+                            task_id=task.id, step_id=step.id, next_status=TaskStepStatus.FAILED,
+                            expected_version=task.version, actor_id=self.worker_id,
+                            output_summary=redact_secrets(diagnostic), evidence_refs=(),
+                            next_task_status=next_task_status,
+                            audit_event=self._audit(
+                                task, step, action="nexus.step.artifact_missing",
+                                outcome="failure",
+                                metadata={"run_id": run.id, "next_task_status": next_task_status.value},
+                            ),
+                        )
+                    except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
+                        logger.info("NEXUS missing-artifact reconciliation raced with another writer (%s)", type(exc).__name__)
+                        break
+                    reconciled += 1
+                    break
                 verified, refs, diagnostic = verify_execution_artifact(step, artifact)
                 safe_diagnostic = redact_secrets(diagnostic)
                 succeeded = len(verified) == len(step.acceptance_criteria) and bool(refs)
