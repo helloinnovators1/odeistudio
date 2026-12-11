@@ -925,6 +925,8 @@ class MongoExecutionRunStore:
                     if task.get("autonomous_continuation_enabled"):
                         task_set["autonomous_continuation_enabled"] = False
                         task_set["autonomous_continuation_revoked_at"] = now
+                        task_set["autonomous_continuation_workspace_upload_consent"] = False
+                        task_set["autonomous_continuation_execution_consent"] = False
                     task_set["final_report"] = _terminal_task_report(
                         task, TaskStatus.CANCELLED, task_set["plan_steps"], now,
                     )
