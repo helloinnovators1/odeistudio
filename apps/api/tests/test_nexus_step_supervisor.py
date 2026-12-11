@@ -226,7 +226,7 @@ async def test_supervisor_fails_task_with_final_report_after_last_repair_attempt
 @pytest.mark.asyncio
 async def test_supervisor_fails_task_when_step_attempt_limit_is_exhausted():
     task = make_validating_task()
-    step = replace(task.plan_steps[0], attempts=3)
+    step = replace(task.plan_steps[0], attempts=4)
     task = replace(task, plan_steps=(step,), repair_iterations=2)
     store = TaskStore(task)
     supervisor = NexusStepSupervisor(
