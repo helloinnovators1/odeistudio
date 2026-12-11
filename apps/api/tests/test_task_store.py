@@ -8,6 +8,8 @@ from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.tasks import (
     InvalidTaskTransition,
+    TaskFinalReport,
+    TaskStepReport,
     TaskRecord,
     TaskStatus,
     TaskStep,
@@ -626,6 +628,29 @@ async def test_terminal_task_transition_persists_plan_step_cancellation_atomical
 
 
 @pytest.mark.asyncio
+def test_final_report_document_round_trips_all_step_evidence():
+    from datetime import datetime, timezone
+
+    report = TaskFinalReport(
+        outcome="review_ready", summary="All plan steps passed.",
+        generated_at=datetime.now(timezone.utc),
+        steps=(TaskStepReport(
+            id="verify", title="Run tests", status="succeeded", attempts=1,
+            verified_criteria=("All tests pass",),
+            evidence_refs=("execution-artifact://artifact-1/stdout",),
+            output_summary="4 passed",
+        ),),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
+    document = MongoTaskStore._final_report_document(report)
+    restored = MongoTaskStore._to_record({
+        "_id": "task-1", "organization_id": "org-1", "project_id": "project-1",
+        "owner_id": "owner-1", "goal": "Verify", "status": "review_ready",
+        "version": 7, "plan_steps": [], "final_report": document,
+    })
+    assert restored.final_report == report
+
+
 async def test_step_verification_and_review_ready_status_commit_in_one_transaction():
     store, tasks, events = make_store()
     steps = (
