@@ -154,7 +154,7 @@ def test_patch_proposal_creation_requires_agent_mode(patch_state, mode):
 
 
 def test_patch_proposal_is_persisted_redacted_and_owner_approved(patch_state):
-    _, audit, _store = patch_state
+    _, audit, store = patch_state
     client = TestClient(app)
     response = client.post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/patch-proposals",
@@ -386,7 +386,7 @@ def test_multi_file_apply_capability_binds_every_approved_file(patch_state, monk
 
 
 def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_state):
-    _, audit, store = patch_state
+    _, audit, _store = patch_state
     base = "print('before')\n"
     snapshot = "e" * 64
     run = SimpleNamespace(
