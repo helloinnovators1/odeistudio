@@ -10,7 +10,7 @@ import {
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
-import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
+import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
@@ -1402,6 +1402,28 @@ export default function NexusChatPanel({
   }
 
 
+  async function retryFailedPlanStep(stepId: string) {
+    if (!access || !taskPlan || taskPlan.status !== "repairing" || !config.apiBaseUrl || taskBusy) return;
+    if (!window.confirm(
+      "Prepare one bounded retry for plan step " + stepId + "? This consumes one repair iteration, "
+      + "re-arms only this failed step, and still requires a fresh workspace snapshot plus explicit execution consent.",
+    )) return;
+    setTaskBusy(true);
+    setTaskError("");
+    try {
+      const updated = await retryNexusTaskStep(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, stepId, taskPlan.version, fetch,
+      );
+      setTaskPlan(updated);
+      setNotice("Bounded retry prepared. Review the updated step, then authorize a fresh isolated execution.");
+    } catch (cause) {
+      setTaskError(errorMessage(cause));
+    } finally {
+      setTaskBusy(false);
+    }
+  }
+
   async function cancelTaskPlan() {
     if (!access || !taskPlan || !config.apiBaseUrl || taskBusy) return;
     const controller = new AbortController();
@@ -2615,6 +2637,13 @@ export default function NexusChatPanel({
                       <li key={criterion}>{step.verified_criteria.includes(criterion) ? "✓ " : "○ "}{criterion}</li>
                     ))}</ul>
                     {step.output_summary && <p className="nexus-muted">Latest step output: {step.output_summary}</p>}
+                    {taskPlan.status === "repairing" && step.status === "failed" && (
+                      <button type="button" className="nexus-secondary-button"
+                        onClick={() => void retryFailedPlanStep(step.id)}
+                        disabled={taskBusy || executionBusy || step.attempts >= 3}>
+                        {taskBusy ? "Preparing retry…" : "Prepare bounded retry"}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ol>
