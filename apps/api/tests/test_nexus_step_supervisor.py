@@ -234,6 +234,9 @@ class ContinuationRunsStore:
     async def get(self, **_kwargs):
         return self.previous
 
+    async def get_by_idempotency_key(self, **_kwargs):
+        return None
+
     async def create_approved_task_run(self, run, **kwargs):
         self.created.append((run, kwargs))
         return run
@@ -245,7 +248,16 @@ class ContinuationSnapshots:
         return ({
             "organization_id": "org-1", "project_id": "project-1",
             "task_id": "task-1", "sha256": "a" * 64,
+            "file_count": 2, "total_bytes": 128,
         }, b"immutable-archive")
+
+    async def put(self, **kwargs):
+        assert kwargs["archive"] == b"immutable-archive"
+        assert kwargs["sha256"] == "a" * 64
+        return {"snapshot_id": "snapshot-next"}
+
+    async def delete_for_tenant(self, **_kwargs):
+        return True
 
 
 class ContinuationArtifacts:
@@ -307,7 +319,7 @@ async def test_supervisor_resumes_owner_consented_ready_step_without_browser_ses
     created, options = runs.created[0]
     assert created.plan_step_id == "next"
     assert created.profile_id == "python-tests"
-    assert created.snapshot_id == "snapshot-1"
+    assert created.snapshot_id == "snapshot-next"
     assert created.snapshot_sha256 == "a" * 64
     assert created.idempotency_key == "nexus:org-1:project-1:task-1:next:1"
     assert options["require_autonomous_continuation"] is True
