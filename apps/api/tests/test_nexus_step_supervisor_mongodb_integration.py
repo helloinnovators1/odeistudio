@@ -28,6 +28,7 @@ from odei_api.services.execution_runs import (
     MongoExecutionRunStore,
 )
 from odei_api.services.execution_sandbox import SandboxResult
+from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
 from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.tasks import (
     TaskRecord,
