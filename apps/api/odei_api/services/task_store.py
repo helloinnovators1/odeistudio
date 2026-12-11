@@ -456,7 +456,7 @@ class MongoTaskStore:
     @staticmethod
     def _utc_datetime(value: Any) -> datetime:
         if not isinstance(value, datetime):
-            raise ValueError("stored task report timestamp is invalid")
+            raise TypeError("stored task report timestamp is invalid")
         return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
     @staticmethod
