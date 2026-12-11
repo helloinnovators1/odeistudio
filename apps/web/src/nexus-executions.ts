@@ -32,9 +32,10 @@ export interface NexusExecutionRun {
   repository_merge_approval?: NexusRepositoryMergeApprovalState | null;
 }
 export interface NexusExecutionCreateResponse {
-  run_id: string; status: "queued"; task_id: string; profile_id: string;
+  run_id: string; status: NexusExecutionStatus; task_id: string; profile_id: string;
   snapshot: NexusExecutionSnapshot | null;
   plan_step_id?: string | null;
+  idempotency_key?: string | null;
   idempotent_replay?: boolean;
   repository_binding_version?: number | null;
   repository_base_sha?: string | null;
