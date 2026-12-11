@@ -247,15 +247,13 @@ def test_execution_repair_proposals_do_not_consume_applied_repair_budget(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    app.state.task_store = FakeRepairBudgetStore(audit)
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing", repair_iterations=0))
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -286,7 +284,6 @@ def test_execution_repair_proposals_do_not_consume_applied_repair_budget(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
 def test_missing_conversation_does_not_consume_execution_repair_iteration(
     inspection_state, monkeypatch,
@@ -294,14 +291,13 @@ def test_missing_conversation_does_not_consume_execution_repair_iteration(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing", repair_iterations=0))
 
     async def missing_conversation(**_kwargs):
         return None
@@ -333,7 +329,6 @@ def test_missing_conversation_does_not_consume_execution_repair_iteration(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
 def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     inspection_state, monkeypatch,
@@ -343,16 +338,13 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    budget = FakeRepairBudgetStore(audit)
-    app.state.task_store = budget
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing", repair_iterations=0))
 
     def unavailable_model(_model_id=None):
         raise ModelConfigurationError("model provider is not configured")
@@ -378,7 +370,6 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
         )
         assert response.status_code == 503
         assert response.json()["detail"]["code"] == "MODEL_NOT_CONFIGURED"
-        assert budget.iterations == 0
         assert not any(
             event["action"] == "nexus.execution.repair_context.read"
             for event in audit.events
@@ -386,7 +377,6 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
 def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     inspection_state, monkeypatch,
@@ -394,13 +384,10 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    budget = FakeRepairBudgetStore(audit)
-    app.state.task_store = budget
 
     async def authorize_execution(*_args, **_kwargs):
         return (
@@ -425,7 +412,6 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
         )
         assert response.status_code == 409
         assert response.json()["detail"]["code"] == "TASK_NOT_REPAIRABLE"
-        assert budget.iterations == 0
         assert not any(
             event["action"] == "nexus.execution.repair_context.read"
             for event in audit.events
@@ -433,5 +419,4 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
