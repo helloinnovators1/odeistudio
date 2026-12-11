@@ -8,13 +8,16 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import replace
+from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
 from pymongo.errors import PyMongoError
 
 from odei_api.services.execution_runs import ExecutionRunStatus
-from odei_api.services.tasks import InvalidTaskTransition, TaskStatus, TaskStep, TaskStepStatus
+from odei_api.services.tasks import (
+    InvalidTaskTransition, TaskFinalReport, TaskStatus, TaskStep, TaskStepReport, TaskStepStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -142,12 +145,28 @@ class NexusStepSupervisor:
                 if succeeded:
                     projected = tuple(
                         replace(item, status=TaskStepStatus.SUCCEEDED,
-                                verified_criteria=verified, evidence_refs=refs)
+                                verified_criteria=verified, evidence_refs=refs,
+                                output_summary=diagnostic)
                         if item.id == step.id else item
                         for item in task.plan_steps
                     )
                     if all(item.status is TaskStepStatus.SUCCEEDED for item in projected):
                         next_task_status = TaskStatus.REVIEW_READY
+                final_report = None
+                if next_task_status is TaskStatus.REVIEW_READY:
+                    final_report = TaskFinalReport(
+                        outcome="review_ready",
+                        summary=f"All {len(projected)} plan steps passed their configured acceptance checks. The task is ready for owner review.",
+                        generated_at=datetime.now(timezone.utc),
+                        steps=tuple(TaskStepReport(
+                            id=item.id, title=item.title, status=item.status.value,
+                            attempts=item.attempts, verified_criteria=item.verified_criteria,
+                            evidence_refs=item.evidence_refs, output_summary=item.output_summary,
+                        ) for item in projected),
+                        evidence_refs=tuple(dict.fromkeys(
+                            ref for item in projected for ref in item.evidence_refs
+                        )),
+                    )
                 try:
                     await self.task_store.transition_step(
                         organization_id=task.organization_id, project_id=task.project_id,
@@ -155,6 +174,7 @@ class NexusStepSupervisor:
                         expected_version=task.version, actor_id=self.worker_id,
                         output_summary=diagnostic, verified_criteria=verified,
                         evidence_refs=refs, next_task_status=next_task_status,
+                        final_report=final_report,
                         audit_event=self._audit(
                             task, step, action="nexus.step.verify",
                             outcome="success" if succeeded else "failure",
