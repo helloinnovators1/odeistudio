@@ -324,19 +324,44 @@ class MongoExecutionRunStore:
                             "idempotency key is already bound to a different execution request"
                         )
                     return self._from_document(existing)
+            allowed_task_statuses = ["approved", "repairing"]
+            if run.plan_step_id is not None:
+                allowed_task_statuses.append("executing")
             task = await tasks.find_one({
                 "_id": run.task_id, "organization_id": run.organization_id,
-                "project_id": run.project_id, "status": {"$in": ["approved", "repairing"]},
+                "project_id": run.project_id, "status": {"$in": allowed_task_statuses},
                 "version": expected_task_version,
             }, session=session)
             if task is None:
-                raise ExecutionRunConflict("task is not approved or repairable, or its version has changed")
+                raise ExecutionRunConflict("task is not approved, repairable, or eligible for this step, or its version changed")
             prior_status = task["status"]
+            updated_steps = task.get("plan_steps", [])
+            if run.plan_step_id is not None:
+                if not isinstance(updated_steps, list) or not updated_steps:
+                    raise ExecutionRunConflict("plan-step execution requires a structured task plan")
+                step_by_id = {item.get("id"): item for item in updated_steps if isinstance(item, Mapping)}
+                step = step_by_id.get(run.plan_step_id)
+                if step is None or step.get("status") != "ready":
+                    raise ExecutionRunConflict("plan step is not ready for execution")
+                dependencies = step.get("depends_on", [])
+                if not isinstance(dependencies, list) or any(
+                    dep not in step_by_id or step_by_id[dep].get("status") != "succeeded"
+                    for dep in dependencies
+                ):
+                    raise ExecutionRunConflict("plan-step dependencies have not all succeeded")
+                attempts = step.get("attempts", 0)
+                if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts >= 3:
+                    raise ExecutionRunConflict("plan-step attempt budget is exhausted")
+                step["status"] = "running"
+                step["attempts"] = attempts + 1
+                step["updated_at"] = now
+            elif prior_status == "executing":
+                raise ExecutionRunConflict("an executing task requires a correlated plan-step dispatch")
             changed = await tasks.update_one({
                 "_id": run.task_id, "organization_id": run.organization_id,
                 "project_id": run.project_id, "status": prior_status,
                 "version": expected_task_version,
-            }, {"$set": {"status": "executing", "updated_at": now},
+            }, {"$set": {"status": "executing", "plan_steps": updated_steps, "updated_at": now},
                 "$inc": {"version": 1}}, session=session)
             if changed.modified_count != 1:
                 raise ExecutionRunConflict("task changed concurrently before execution")
@@ -344,7 +369,10 @@ class MongoExecutionRunStore:
                 "event_id": str(uuid4()), "organization_id": run.organization_id,
                 "project_id": run.project_id, "task_id": run.task_id,
                 "actor_id": run.requester_subject,
-                "type": "task.execution.started" if prior_status == "approved" else "task.repair.execution.started",
+                "type": ("task.step.execution.started" if run.plan_step_id is not None
+                         else "task.execution.started" if prior_status == "approved"
+                         else "task.repair.execution.started"),
+                "step_id": run.plan_step_id,
                 "from_status": prior_status, "to_status": "executing",
                 "version": expected_task_version + 1, "occurred_at": now,
             }, session=session)
