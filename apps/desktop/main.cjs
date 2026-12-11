@@ -369,6 +369,7 @@ handle("odei:workspace:select", async () => {
 const LOCAL_ODEI_REPOSITORY = "https://github.com/helloinnovators1/odeistudio.git";
 const localBuildState = { status: "idle", task: null, startedAt: null, finishedAt: null, exitCode: null, output: "" };
 let localBuildActive = false;
+let localCheckoutPromise = null;
 
 function localRunnerEnvironment() {
   const allowedKeys = [
@@ -408,10 +409,13 @@ async function verifyODEIRepository(root) {
 }
 handle("odei:workspace:checkout-odei", async () => {
   if (localBuildActive) throw new Error("Wait for the active local build task to finish before updating the checkout");
+  if (localCheckoutPromise) return localCheckoutPromise;
+  localCheckoutPromise = (async () => {
   const workspaces = path.join(app.getPath("userData"), "workspaces");
   const destination = path.join(workspaces, "odeistudio");
   fs.mkdirSync(workspaces, { recursive: true });
   if (fs.existsSync(destination)) {
+    if (fs.lstatSync(destination).isSymbolicLink()) throw new Error("The managed ODEI checkout cannot be a symbolic link");
     if (!fs.existsSync(path.join(destination, ".git"))) throw new Error("The ODEI checkout destination exists but is not a Git repository; move it before retrying");
     await verifyODEIRepository(destination);
     const status = await runLocalProcess("git", ["status", "--porcelain"], destination, 15000);
@@ -433,9 +437,12 @@ handle("odei:workspace:checkout-odei", async () => {
   }
   selectedWorkspace = fs.realpathSync(destination);
   return { name: path.basename(destination), path: destination, branch: "main", repository: "helloinnovators1/odeistudio" };
+  })();
+  try { return await localCheckoutPromise; } finally { localCheckoutPromise = null; }
 });
 handle("odei:build:status", () => ({ ...localBuildState }));
 handle("odei:build:run", async (task) => {
+  if (localCheckoutPromise) throw new Error("Wait for the ODEI checkout to finish before starting a build");
   const pathEntries = String(process.env.PATH || "").split(path.delimiter).filter(Boolean);
   const systemNode = process.platform === "win32"
     ? (process.env.ODEI_NODE_EXECUTABLE && fs.existsSync(process.env.ODEI_NODE_EXECUTABLE)
