@@ -24,7 +24,6 @@ from odei_api.services.tasks import (
     TaskStep,
     TaskStepReport,
     TaskStepStatus,
-    identity_owner_key,
     transition_task,
     transition_task_step,
 )
