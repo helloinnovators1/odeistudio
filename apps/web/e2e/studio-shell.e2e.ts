@@ -321,6 +321,20 @@ test("desktop with ODID disabled opens local NEXUS and inspects an explicitly se
         current: async () => ({ name: "demo-workspace" }),
         files: async () => [{ path: "src/app.ts", size: 36 }],
         readFile: async (path: string) => { reads.push(path); return 'export const greeting = "hello";'; },
+        checkoutODEI: async () => ({
+          name: "odeistudio", path: "C:/Users/test/AppData/Roaming/ODEI Studio/workspaces/odeistudio",
+          branch: "main", repository: "helloinnovators1/odeistudio",
+        }),
+      },
+      build: {
+        run: async (task: string) => ({
+          status: "succeeded", task, startedAt: "2026-12-11T00:00:00.000Z",
+          finishedAt: "2026-12-11T00:00:01.000Z", exitCode: 0, output: "web build passed",
+        }),
+        status: async () => ({
+          status: "idle", task: null, startedAt: null, finishedAt: null, exitCode: null, output: "",
+        }),
+        onState: () => () => {},
       },
       git: {
         status: async () => ({ branch: "main", clean: true, files: [] }),
@@ -372,6 +386,9 @@ test("desktop with ODID disabled opens local NEXUS and inspects an explicitly se
   await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
   await expect(panel).toContainText("LOCAL AI DEMO");
   await expect(panel).toContainText("Local workspace: demo-workspace");
+  await expect(panel.getByRole("region", { name: "Local checkout and build runner" })).toBeVisible();
+  await panel.getByRole("button", { name: "Build web app" }).click();
+  await expect(panel.getByRole("status").filter({ hasText: "web:build completed successfully." })).toBeVisible();
   await panel.getByRole("button", { name: "Connect / refresh" }).click();
   await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
 
