@@ -267,6 +267,8 @@ class TaskRecord:
             validate_plan_steps(self.plan_steps)
         if not isinstance(self.autonomous_continuation_enabled, bool):
             raise ValueError("autonomous continuation authorization must be boolean")
+        if (self.autonomous_continuation_granted_by is None) != (self.autonomous_continuation_granted_at is None):
+            raise ValueError("autonomous continuation grant identity and timestamp must be stored together")
         if self.autonomous_continuation_enabled and (
             not self.autonomous_continuation_granted_by
             or self.autonomous_continuation_granted_at is None
