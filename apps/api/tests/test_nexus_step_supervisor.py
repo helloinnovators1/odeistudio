@@ -277,7 +277,8 @@ class ContinuationArtifacts:
     async def get_for_tenant(self, **_kwargs):
         return {
             **make_artifact(), "workspace_changes_status": "unchanged",
-            "workspace_changes": {"status": "unchanged", "changed_file_count": 0},
+            "workspace_changes": {"status": "unchanged", "changed_file_count": 0,
+                                  "snapshot_sha256": self.snapshot_sha256},
         }
 
 
