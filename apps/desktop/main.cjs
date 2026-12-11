@@ -370,11 +370,24 @@ const LOCAL_ODEI_REPOSITORY = "https://github.com/helloinnovators1/odeistudio.gi
 const localBuildState = { status: "idle", task: null, startedAt: null, finishedAt: null, exitCode: null, output: "" };
 let localBuildActive = false;
 
+function localRunnerEnvironment() {
+  const allowedKeys = [
+    "PATH", "Path", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+    "TEMP", "TMP", "TMPDIR", "SystemRoot", "WINDIR", "APPDATA",
+    "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "ComSpec", "PATHEXT",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+  ];
+  const env = {};
+  for (const key of allowedKeys) {
+    if (typeof process.env[key] === "string") env[key] = process.env[key];
+  }
+  return { ...env, GIT_TERMINAL_PROMPT: "0", CI: "1", npm_config_fund: "false", npm_config_audit: "false" };
+}
 async function runLocalProcess(command, args, cwd, timeout = 15 * 60 * 1000) {
   try {
     const result = await execFileAsync(command, args, {
       cwd, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", CI: "1", npm_config_fund: "false", npm_config_audit: "false" },
+      env: localRunnerEnvironment(),
     });
     return { stdout: result.stdout || "", stderr: result.stderr || "", exitCode: 0 };
   } catch (error) {
