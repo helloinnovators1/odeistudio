@@ -13,7 +13,7 @@ from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.task_store import MongoTaskStore
-from odei_api.services.tasks import TaskStatus, build_task_final_report
+from odei_api.services.tasks import TaskStatus, build_task_final_report, identity_owner_key
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
