@@ -11,6 +11,7 @@ from typing import Protocol
 
 from odei_api.services.tasks import InvalidTaskTransition, TaskRecord, TaskStep, TaskStepStatus
 
+
 @dataclass(frozen=True)
 class StepDispatchResult:
     execution_id: str
