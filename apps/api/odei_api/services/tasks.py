@@ -79,6 +79,7 @@ class TaskStep:
     verified_criteria: tuple[str, ...] = ()
     evidence_refs: tuple[str, ...] = ()
     execution_id: str | None = None
+    idempotency_key: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
@@ -89,6 +90,14 @@ class TaskStep:
             or any(ord(char) < 32 or ord(char) == 127 for char in self.execution_id)
         ):
             raise ValueError("step execution_id must be a bounded non-empty identifier")
+        if self.idempotency_key is not None and (
+            not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip()
+            or len(self.idempotency_key) > 256
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.idempotency_key)
+        ):
+            raise ValueError("step idempotency_key must be a bounded non-empty string")
+        if self.execution_id is not None and self.idempotency_key is None:
+            raise ValueError("step execution_id requires a durable idempotency key")
         if not isinstance(self.title, str) or not self.title.strip() or len(self.title) > 120:
             raise ValueError("step title must contain 1 to 120 characters")
         if not isinstance(self.description, str) or not self.description.strip() or len(self.description) > 2_000:
@@ -199,7 +208,9 @@ def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_versi
 def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepStatus, *,
                          expected_version: int, output_summary: str | None = None,
                          verified_criteria: tuple[str, ...] | None = None,
-                         evidence_refs: tuple[str, ...] | None = None) -> TaskRecord:
+                         evidence_refs: tuple[str, ...] | None = None,
+                         execution_id: str | None = None,
+                         idempotency_key: str | None = None) -> TaskRecord:
     """Apply one versioned step transition and release newly-unblocked successors."""
     if task.version != expected_version:
         raise InvalidTaskTransition("Task version conflict; reload before retrying")
@@ -235,8 +246,11 @@ def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepSt
                       else () if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING} else current.verified_criteria,
                       evidence_refs=tuple(evidence_refs) if evidence_refs is not None
                       else () if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING} else current.evidence_refs,
-                      execution_id=None if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING}
+                      execution_id=execution_id if execution_id is not None
+                      else None if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING}
                       else current.execution_id,
+                      idempotency_key=idempotency_key if idempotency_key is not None
+                      else None if next_status is TaskStepStatus.READY else current.idempotency_key,
                       updated_at=now)
     updated = [changed if step.id == step_id else step for step in task.plan_steps]
     states = {step.id: step for step in updated}
