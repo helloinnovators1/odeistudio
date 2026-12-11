@@ -2677,7 +2677,7 @@ export default function NexusChatPanel({
                     {taskPlan.status === "repairing" && step.status === "failed" && (
                       <button type="button" className="nexus-secondary-button"
                         onClick={() => void retryFailedPlanStep(step.id)}
-                        disabled={taskBusy || executionBusy || step.attempts >= 3 || taskPlan.repair_iterations >= 3}>
+                        disabled={taskBusy || executionBusy || step.attempts >= 4 || taskPlan.repair_iterations >= 3}>
                         {taskBusy ? "Preparing retry…" : taskPlan.repair_iterations >= 3 ? "Repair budget exhausted" : "Prepare bounded retry"}
                       </button>
                     )}
