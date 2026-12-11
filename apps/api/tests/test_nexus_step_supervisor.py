@@ -280,6 +280,22 @@ async def test_supervisor_finalizes_task_when_terminal_worker_run_exhausts_repai
 
 
 @pytest.mark.asyncio
+async def test_supervisor_fails_closed_when_completed_run_has_no_durable_artifact():
+    task = make_validating_task()
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(),
+        artifacts=ArtifactStore(None), worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.REPAIRING
+    step = store.task.plan_steps[0]
+    assert step.status is TaskStepStatus.FAILED
+    assert "no matching tenant-scoped artifact" in step.output_summary
+
+
+@pytest.mark.asyncio
 async def test_supervisor_fails_task_with_final_report_after_last_repair_attempt():
     task = replace(make_validating_task(), repair_iterations=3)
     store = TaskStore(task)
