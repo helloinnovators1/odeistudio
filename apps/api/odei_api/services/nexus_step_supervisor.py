@@ -38,7 +38,8 @@ def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple
         f"execution-artifact://{artifact_id}/stdout",
         f"execution-artifact://{artifact_id}/stderr",
     )
-    if artifact.get("exit_code") != 0 or artifact.get("timed_out") is not False:
+    exit_code = artifact.get("exit_code")
+    if isinstance(exit_code, bool) or not isinstance(exit_code, int) or exit_code != 0 or artifact.get("timed_out") is not False:
         return (), refs, "Worker did not complete successfully (non-zero exit or timeout)."
     if artifact.get("stdout_truncated") is not False or artifact.get("stderr_truncated") is not False:
         return (), refs, "Execution output was truncated; acceptance evidence is incomplete."
@@ -146,7 +147,7 @@ class NexusStepSupervisor:
                         audit_event=self._audit(
                             task, step, action="nexus.step.verify",
                             outcome="success" if succeeded else "failure",
-                            metadata={"run_id": run.id, "artifact_id": artifact["artifact_id"],
+                            metadata={"run_id": run.id, "artifact_id": artifact.get("artifact_id", "unavailable"),
                                       "verified_criteria": list(verified),
                                       "evidence_refs": list(refs), "diagnostic": diagnostic[:500]},
                         ),
