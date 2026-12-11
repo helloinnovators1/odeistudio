@@ -354,6 +354,7 @@ class MongoExecutionRunStore:
                     raise ExecutionRunConflict("plan-step attempt budget is exhausted")
                 step["status"] = "running"
                 step["attempts"] = attempts + 1
+                step["execution_id"] = run.id
                 step["updated_at"] = now
             elif prior_status == "executing":
                 raise ExecutionRunConflict("an executing task requires a correlated plan-step dispatch")
@@ -728,12 +729,31 @@ class MongoExecutionRunStore:
                     ExecutionRunStatus.FAILED: "repairing",
                     ExecutionRunStatus.CANCELLED: "cancelled",
                 }[next_status]
+                if updated.get("plan_step_id") is not None:
+                    target_task_status = (
+                        "executing" if next_status is ExecutionRunStatus.COMPLETED
+                        else "repairing" if next_status is ExecutionRunStatus.FAILED
+                        else "cancelled"
+                    )
                 task = await task_collection.find_one({
                     "_id": updated["task_id"], "organization_id": organization_id,
                     "project_id": updated["project_id"], "status": "executing",
                 }, session=session)
                 if task is not None:
                     task_set = {"status": target_task_status, "updated_at": now}
+                    step_id = updated.get("plan_step_id")
+                    if step_id is not None:
+                        steps = task.get("plan_steps", [])
+                        step = next((item for item in steps if item.get("id") == step_id), None)
+                        if step is None or step.get("execution_id") != run_id or step.get("status") != "running":
+                            raise ExecutionRunConflict("plan-step execution correlation changed before worker finalization")
+                        step["status"] = (
+                            "validating" if next_status is ExecutionRunStatus.COMPLETED
+                            else "failed" if next_status is ExecutionRunStatus.FAILED
+                            else "cancelled"
+                        )
+                        step["updated_at"] = now
+                        task_set["plan_steps"] = steps
                     if target_task_status == "cancelled":
                         task_set["plan_steps"] = _cancel_unfinished_plan_steps(
                             task.get("plan_steps", []), now
@@ -749,7 +769,9 @@ class MongoExecutionRunStore:
                     await task_events.insert_one({
                         "event_id": str(uuid4()), "organization_id": organization_id,
                         "project_id": updated["project_id"], "task_id": updated["task_id"],
-                        "actor_id": worker_id, "type": "task.status_changed",
+                        "actor_id": worker_id,
+                        "type": "task.step.execution.finished" if step_id is not None else "task.status_changed",
+                        "step_id": step_id,
                         "from_status": "executing", "to_status": target_task_status,
                         "version": task_updated["version"], "occurred_at": now,
                     }, session=session)
