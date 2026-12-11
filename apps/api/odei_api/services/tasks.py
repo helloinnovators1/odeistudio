@@ -265,6 +265,23 @@ class TaskRecord:
             raise ValueError("repair iteration count must be between zero and three")
         if self.plan_steps:
             validate_plan_steps(self.plan_steps)
+        if not isinstance(self.autonomous_continuation_enabled, bool):
+            raise ValueError("autonomous continuation authorization must be boolean")
+        if self.autonomous_continuation_enabled and (
+            not self.autonomous_continuation_granted_by
+            or self.autonomous_continuation_granted_at is None
+            or self.autonomous_continuation_revoked_at is not None
+        ):
+            raise ValueError("enabled autonomous continuation requires an active owner grant")
+        for timestamp in (self.autonomous_continuation_granted_at, self.autonomous_continuation_revoked_at):
+            if timestamp is not None and (not isinstance(timestamp, datetime) or timestamp.tzinfo is None or timestamp.utcoffset() is None):
+                raise ValueError("autonomous continuation timestamps must be timezone-aware")
+        if self.autonomous_continuation_granted_by is not None and (
+            not isinstance(self.autonomous_continuation_granted_by, str)
+            or not self.autonomous_continuation_granted_by.strip()
+            or len(self.autonomous_continuation_granted_by) > 512
+        ):
+            raise ValueError("autonomous continuation grant identity is invalid")
         if self.final_report is not None:
             expected_outcome = "review_ready" if self.status in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED} else self.status.value
             if self.status not in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.EXPIRED} or self.final_report.outcome != expected_outcome:
