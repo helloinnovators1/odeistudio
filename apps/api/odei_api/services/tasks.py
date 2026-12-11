@@ -1,12 +1,12 @@
 """NEXUS durable-task domain model and guarded state transitions.
 
 Persistence and HTTP exposure are intentionally separate. Callers must enforce
-identity, organization membership, task ownership and approval policy before
-invoking these transitions or persisting their results.
+identity, organization membership, task ownership and approval policy.
 """
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import Enum
@@ -28,13 +28,17 @@ class TaskStatus(str, Enum):
     EXPIRED = "expired"
 
 
-TERMINAL_STATUSES = {
-    TaskStatus.COMPLETED,
-    TaskStatus.FAILED,
-    TaskStatus.CANCELLED,
-    TaskStatus.EXPIRED,
-}
+class TaskStepStatus(str, Enum):
+    BLOCKED = "blocked"
+    READY = "ready"
+    RUNNING = "running"
+    VALIDATING = "validating"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
 
+
+TERMINAL_STATUSES = {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.EXPIRED}
 ALLOWED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.CREATED: {TaskStatus.CONTEXT_GATHERING, TaskStatus.CANCELLED, TaskStatus.FAILED},
     TaskStatus.CONTEXT_GATHERING: {TaskStatus.PLANNING, TaskStatus.CANCELLED, TaskStatus.FAILED},
@@ -45,22 +49,90 @@ ALLOWED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.VALIDATING: {TaskStatus.REPAIRING, TaskStatus.REVIEW_READY, TaskStatus.CANCELLED, TaskStatus.FAILED},
     TaskStatus.REPAIRING: {TaskStatus.EXECUTING, TaskStatus.VALIDATING, TaskStatus.REVIEW_READY, TaskStatus.CANCELLED, TaskStatus.FAILED},
     TaskStatus.REVIEW_READY: {TaskStatus.COMPLETED, TaskStatus.EXECUTING, TaskStatus.CANCELLED},
-    TaskStatus.COMPLETED: set(),
-    TaskStatus.FAILED: set(),
-    TaskStatus.CANCELLED: set(),
-    TaskStatus.EXPIRED: set(),
+    TaskStatus.COMPLETED: set(), TaskStatus.FAILED: set(), TaskStatus.CANCELLED: set(), TaskStatus.EXPIRED: set(),
+}
+_STEP_TRANSITIONS = {
+    TaskStepStatus.BLOCKED: {TaskStepStatus.CANCELLED},
+    TaskStepStatus.READY: {TaskStepStatus.RUNNING, TaskStepStatus.CANCELLED},
+    TaskStepStatus.RUNNING: {TaskStepStatus.VALIDATING, TaskStepStatus.FAILED, TaskStepStatus.CANCELLED},
+    TaskStepStatus.VALIDATING: {TaskStepStatus.SUCCEEDED, TaskStepStatus.FAILED, TaskStepStatus.CANCELLED},
+    TaskStepStatus.FAILED: {TaskStepStatus.READY, TaskStepStatus.CANCELLED},
+    TaskStepStatus.SUCCEEDED: set(), TaskStepStatus.CANCELLED: set(),
 }
 
 
+class InvalidTaskTransition(ValueError):
+    """Raised when a task or task step attempts an illegal transition."""
+
+
+@dataclass(frozen=True)
+class TaskStep:
+    id: str
+    title: str
+    description: str
+    depends_on: tuple[str, ...] = ()
+    acceptance_criteria: tuple[str, ...] = ()
+    status: TaskStepStatus = TaskStepStatus.BLOCKED
+    attempts: int = 0
+    output_summary: str | None = None
+    updated_at: datetime | None = None
+    verified_criteria: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
+            raise ValueError("step id must be a stable lowercase identifier")
+        if not isinstance(self.title, str) or not self.title.strip() or len(self.title) > 120:
+            raise ValueError("step title must contain 1 to 120 characters")
+        if not isinstance(self.description, str) or not self.description.strip() or len(self.description) > 2_000:
+            raise ValueError("step description must contain 1 to 2,000 characters")
+        if not isinstance(self.depends_on, tuple) or len(self.depends_on) > 11:
+            raise ValueError("step dependencies must be a tuple of at most 11 identifiers")
+        if any(not isinstance(dep, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", dep) for dep in self.depends_on):
+            raise ValueError("step dependencies must be stable step identifiers")
+        if len(set(self.depends_on)) != len(self.depends_on) or self.id in self.depends_on:
+            raise ValueError("step dependencies must be unique and cannot include itself")
+        if not isinstance(self.acceptance_criteria, tuple) or not 1 <= len(self.acceptance_criteria) <= 8:
+            raise ValueError("each step requires 1 to 8 acceptance criteria")
+        if any(not isinstance(item, str) or not item.strip() or len(item) > 500 for item in self.acceptance_criteria):
+            raise ValueError("acceptance criteria must contain 1 to 500 characters")
+        if not isinstance(self.status, TaskStepStatus) or isinstance(self.attempts, bool) or not 0 <= self.attempts <= 3:
+            raise ValueError("step status or attempt count is invalid")
+        if not isinstance(self.verified_criteria, tuple) or any(item not in self.acceptance_criteria for item in self.verified_criteria):
+            raise ValueError("verified criteria must be selected from the acceptance criteria")
+        if self.status is TaskStepStatus.SUCCEEDED and set(self.verified_criteria) != set(self.acceptance_criteria):
+            raise ValueError("a succeeded step must verify every acceptance criterion")
+        if self.output_summary is not None and (not isinstance(self.output_summary, str) or len(self.output_summary) > 4_000):
+            raise ValueError("step output summary exceeds 4,000 characters")
+
+
+def validate_plan_steps(steps: tuple[TaskStep, ...]) -> None:
+    if not isinstance(steps, tuple) or not 1 <= len(steps) <= 12:
+        raise ValueError("a structured task plan must contain 1 to 12 steps")
+    by_id = {step.id: step for step in steps}
+    if len(by_id) != len(steps):
+        raise ValueError("task step identifiers must be unique")
+    if any(dep not in by_id for step in steps for dep in step.depends_on):
+        raise ValueError("task step dependencies must reference steps in this plan")
+    visiting: set[str] = set()
+    visited: set[str] = set()
+    def visit(step_id: str) -> None:
+        if step_id in visiting:
+            raise ValueError("task step dependencies contain a cycle")
+        if step_id in visited:
+            return
+        visiting.add(step_id)
+        for dependency in by_id[step_id].depends_on:
+            visit(dependency)
+        visiting.remove(step_id)
+        visited.add(step_id)
+    for step_id in by_id:
+        visit(step_id)
+
+
 def identity_owner_key(issuer: str, subject: str) -> str:
-    """Return a stable, unambiguous owner key for a verified external identity."""
     if not issuer.strip() or not subject.strip():
         raise ValueError("issuer and subject must not be empty")
     return json.dumps([issuer, subject], ensure_ascii=False, separators=(",", ":"))
-
-
-class InvalidTaskTransition(ValueError):
-    """Raised when a task attempts an illegal lifecycle transition."""
 
 
 @dataclass(frozen=True)
@@ -75,38 +147,79 @@ class TaskRecord:
     version: int = 0
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    plan_steps: tuple[TaskStep, ...] = ()
 
     def __post_init__(self) -> None:
         for field_name in ("id", "organization_id", "project_id", "owner_id", "goal"):
-            if not getattr(self, field_name).strip():
+            value = getattr(self, field_name)
+            if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} must not be empty")
-        if self.version < 0:
+        if isinstance(self.version, bool) or self.version < 0:
             raise ValueError("version must not be negative")
+        if self.plan_steps:
+            validate_plan_steps(self.plan_steps)
 
 
-def transition_task(
-    task: TaskRecord,
-    next_status: TaskStatus,
-    *,
-    expected_version: int,
-    plan: str | None = None,
-) -> TaskRecord:
-    """Apply one optimistic, legal state transition to an immutable record."""
+def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_version: int, plan: str | None = None) -> TaskRecord:
     if task.version != expected_version:
         raise InvalidTaskTransition("Task version conflict; reload before retrying")
     if next_status not in ALLOWED_TRANSITIONS[task.status]:
-        raise InvalidTaskTransition(
-            f"Transition from {task.status.value} to {next_status.value} is not allowed"
-        )
+        raise InvalidTaskTransition(f"Transition from {task.status.value} to {next_status.value} is not allowed")
     if next_status == TaskStatus.AWAITING_APPROVAL and not (plan or task.plan):
         raise InvalidTaskTransition("A task plan is required before requesting approval")
-
+    if (next_status in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED} and task.plan_steps
+            and any(step.status is not TaskStepStatus.SUCCEEDED for step in task.plan_steps)):
+        raise InvalidTaskTransition("Every structured plan step must succeed before review or completion")
     now = datetime.now(timezone.utc)
-    return replace(
-        task,
-        status=next_status,
-        plan=plan if plan is not None else task.plan,
-        version=task.version + 1,
-        created_at=task.created_at or now,
-        updated_at=now,
-    )
+    steps = task.plan_steps
+    if next_status in {TaskStatus.CANCELLED, TaskStatus.FAILED} and steps:
+        terminal_step = TaskStepStatus.CANCELLED if next_status is TaskStatus.CANCELLED else TaskStepStatus.FAILED
+        steps = tuple(replace(step, status=terminal_step, updated_at=now)
+                      if step.status not in {TaskStepStatus.SUCCEEDED, TaskStepStatus.CANCELLED}
+                      else step for step in steps)
+    return replace(task, status=next_status, plan=plan if plan is not None else task.plan,
+                   plan_steps=steps, version=task.version + 1,
+                   created_at=task.created_at or now, updated_at=now)
+
+
+def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepStatus, *,
+                         expected_version: int, output_summary: str | None = None,
+                         verified_criteria: tuple[str, ...] | None = None) -> TaskRecord:
+    """Apply one versioned step transition and release newly-unblocked successors."""
+    if task.version != expected_version:
+        raise InvalidTaskTransition("Task version conflict; reload before retrying")
+    if not task.plan_steps:
+        raise InvalidTaskTransition("Task has no structured plan steps")
+    if task.status not in {TaskStatus.EXECUTING, TaskStatus.VALIDATING, TaskStatus.REPAIRING}:
+        raise InvalidTaskTransition("Task must be executing, validating, or repairing before step updates")
+    by_id = {step.id: step for step in task.plan_steps}
+    current = by_id.get(step_id)
+    if current is None:
+        raise KeyError("Task step not found")
+    if next_status is TaskStepStatus.RUNNING:
+        if any(by_id[dep].status is not TaskStepStatus.SUCCEEDED for dep in current.depends_on):
+            raise InvalidTaskTransition("Step dependencies have not all succeeded")
+        if current.attempts >= 3:
+            raise InvalidTaskTransition("Step attempt limit reached")
+    if next_status not in _STEP_TRANSITIONS[current.status]:
+        raise InvalidTaskTransition(f"Step transition from {current.status.value} to {next_status.value} is not allowed")
+    if (next_status is TaskStepStatus.SUCCEEDED and
+            (verified_criteria is None or set(verified_criteria) != set(current.acceptance_criteria)
+             or len(verified_criteria) != len(current.acceptance_criteria))):
+        raise InvalidTaskTransition("Every acceptance criterion must have explicit verification before a step succeeds")
+    now = datetime.now(timezone.utc)
+    changed = replace(current, status=next_status,
+                      attempts=current.attempts + (1 if next_status is TaskStepStatus.RUNNING else 0),
+                      output_summary=output_summary if output_summary is not None else current.output_summary,
+                      verified_criteria=tuple(verified_criteria) if next_status is TaskStepStatus.SUCCEEDED
+                      else () if next_status is TaskStepStatus.READY else current.verified_criteria,
+                      updated_at=now)
+    updated = [changed if step.id == step_id else step for step in task.plan_steps]
+    states = {step.id: step for step in updated}
+    if next_status is TaskStepStatus.SUCCEEDED:
+        updated = [replace(step, status=TaskStepStatus.READY, updated_at=now)
+                   if step.status is TaskStepStatus.BLOCKED
+                   and all(states[dep].status is TaskStepStatus.SUCCEEDED for dep in step.depends_on)
+                   else step for step in updated]
+    return replace(task, plan_steps=tuple(updated), version=task.version + 1,
+                   created_at=task.created_at or now, updated_at=now)
