@@ -345,6 +345,56 @@ class MongoTaskStore:
             await self._append_audit_in_transaction(audit_event, session)
         return self._to_record(document)
 
+    async def set_autonomous_continuation(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        expected_version: int, enabled: bool, actor_id: str,
+        audit_event: Mapping[str, Any],
+    ) -> TaskRecord:
+        """Persist/revoke task continuation consent with CAS, event and audit in one transaction."""
+        if not isinstance(enabled, bool) or not actor_id.strip():
+            raise ValueError("continuation consent and actor identity are required")
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            current_doc = await self._collection.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, session=session)
+            if current_doc is None:
+                raise InvalidTaskTransition("Task version conflict; reload before retrying")
+            current = self._to_record(current_doc)
+            if enabled and (
+                current.status not in {TaskStatus.APPROVED, TaskStatus.EXECUTING}
+                or not current.plan_steps
+            ):
+                raise InvalidTaskTransition("Continuation consent requires an approved task with a structured plan")
+            grant_by = actor_id if enabled else current.autonomous_continuation_granted_by
+            grant_at = now if enabled else current.autonomous_continuation_granted_at
+            revoked_at = None if enabled else now
+            changed = await self._collection.find_one_and_update({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, {"$set": {
+                "autonomous_continuation_enabled": enabled,
+                "autonomous_continuation_granted_by": grant_by,
+                "autonomous_continuation_granted_at": grant_at,
+                "autonomous_continuation_revoked_at": revoked_at,
+                "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if changed is None:
+                raise InvalidTaskTransition("Task changed concurrently; reload before retrying")
+            await self._events.insert_one({
+                "event_id": str(uuid4()), "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
+                "type": "task.autonomous_continuation.enabled" if enabled else "task.autonomous_continuation.revoked",
+                "version": changed["version"], "occurred_at": now,
+            }, session=session)
+            await self._append_audit_in_transaction(audit_event, session)
+        return self._to_record(changed)
+
     async def transition_step(
         self, *, organization_id: str, project_id: str, task_id: str,
         step_id: str, next_status: TaskStepStatus, expected_version: int,
