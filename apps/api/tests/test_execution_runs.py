@@ -136,7 +136,7 @@ def test_execution_cancellation_builds_durable_terminal_task_report():
         }],
     }
     cancelled_steps = _cancel_unfinished_plan_steps(task["plan_steps"], now)
-    report = _cancelled_task_report(task, cancelled_steps, now)
+    report = _terminal_task_report(task, TaskStatus.CANCELLED, cancelled_steps, now)
     assert report is not None
     assert report["outcome"] == "cancelled"
     assert report["steps"][0]["status"] == "cancelled"
