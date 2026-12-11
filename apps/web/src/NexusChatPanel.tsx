@@ -1334,7 +1334,25 @@ export default function NexusChatPanel({
     }
     if (!["completed", "failed"].includes(executionRun.status) || !executionArtifacts) return;
     if (taskPlan.status === "repairing") {
-      if (executionArtifacts.workspace_changes_status === "ready"
+      if (appliedProposalRunRef.current === executionRun.run_id) {
+        const failedStep = taskPlan.plan_steps.find(
+          (step) => step.status === "failed" && step.execution_id === executionRun.run_id,
+        );
+        if (!failedStep || taskPlan.repair_iterations >= 3) {
+          setAutonomousPlanConsent(false);
+          setNotice("Autonomous repair stopped because the failed step is unavailable or the bounded repair budget is exhausted.");
+          return;
+        }
+        if (taskBusy || autoDispatchRunRef.current === executionRun.run_id) return;
+        autoDispatchRunRef.current = executionRun.run_id;
+        void retryFailedPlanStep(failedStep.id, true).then((prepared) => {
+          if (!prepared) {
+            autoDispatchRunRef.current = null;
+            setAutonomousPlanConsent(false);
+            setNotice("The approved repair could not be re-armed. Review the task error before continuing.");
+          }
+        });
+      } else if (executionArtifacts.workspace_changes_status === "ready"
         && autoProposalRunRef.current !== executionRun.run_id && !patchBusy) {
         autoProposalRunRef.current = executionRun.run_id;
         setAutonomousPlanConsent(false);
@@ -1520,16 +1538,16 @@ export default function NexusChatPanel({
   }
 
 
-  async function retryFailedPlanStep(stepId: string) {
-    if (!access || !taskPlan || taskPlan.status !== "repairing" || !config.apiBaseUrl || taskBusy) return;
+  async function retryFailedPlanStep(stepId: string, autoAuthorized = false): Promise<boolean> {
+    if (!access || !taskPlan || taskPlan.status !== "repairing" || !config.apiBaseUrl || taskBusy) return false;
     if (taskPlan.repair_iterations >= 3) {
       setTaskError("The three applied repair attempts are exhausted. Cancel this task or create a new approved task.");
-      return;
+      return false;
     }
-    if (!window.confirm(
+    if (!autoAuthorized && !window.confirm(
       "Prepare one bounded retry for plan step " + stepId + "? This consumes one repair iteration, "
       + "re-arms only this failed step, and still requires a fresh workspace snapshot plus explicit execution consent.",
-    )) return;
+    )) return false;
     setTaskBusy(true);
     setTaskError("");
     try {
@@ -1537,10 +1555,13 @@ export default function NexusChatPanel({
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         taskPlan.task_id, stepId, taskPlan.version, fetch,
       );
+      if (autoAuthorized) autoDispatchRunRef.current = null;
       setTaskPlan(updated);
-      setNotice("Bounded retry prepared. Review the updated step, then authorize a fresh isolated execution.");
+      setNotice("Bounded retry prepared. A fresh immutable snapshot will be created before the isolated verification run.");
+      return true;
     } catch (cause) {
       setTaskError(errorMessage(cause));
+      return false;
     } finally {
       setTaskBusy(false);
     }
