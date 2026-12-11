@@ -1409,6 +1409,10 @@ export default function NexusChatPanel({
 
   async function retryFailedPlanStep(stepId: string) {
     if (!access || !taskPlan || taskPlan.status !== "repairing" || !config.apiBaseUrl || taskBusy) return;
+    if (taskPlan.repair_iterations >= 3) {
+      setTaskError("The three applied repair attempts are exhausted. Cancel this task or create a new approved task.");
+      return;
+    }
     if (!window.confirm(
       "Prepare one bounded retry for plan step " + stepId + "? This consumes one repair iteration, "
       + "re-arms only this failed step, and still requires a fresh workspace snapshot plus explicit execution consent.",
@@ -2664,8 +2668,8 @@ export default function NexusChatPanel({
                     {taskPlan.status === "repairing" && step.status === "failed" && (
                       <button type="button" className="nexus-secondary-button"
                         onClick={() => void retryFailedPlanStep(step.id)}
-                        disabled={taskBusy || executionBusy || step.attempts >= 3}>
-                        {taskBusy ? "Preparing retry…" : "Prepare bounded retry"}
+                        disabled={taskBusy || executionBusy || step.attempts >= 3 || taskPlan.repair_iterations >= 3}>
+                        {taskBusy ? "Preparing retry…" : taskPlan.repair_iterations >= 3 ? "Repair budget exhausted" : "Prepare bounded retry"}
                       </button>
                     )}
                   </li>
