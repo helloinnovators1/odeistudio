@@ -163,6 +163,8 @@ class MongoTaskStore:
             "autonomous_continuation_granted_by": task.autonomous_continuation_granted_by,
             "autonomous_continuation_granted_at": task.autonomous_continuation_granted_at,
             "autonomous_continuation_revoked_at": task.autonomous_continuation_revoked_at,
+            "autonomous_continuation_workspace_upload_consent": task.autonomous_continuation_workspace_upload_consent,
+            "autonomous_continuation_execution_consent": task.autonomous_continuation_execution_consent,
             "version": task.version,
             "created_at": now,
             "updated_at": now,
@@ -237,6 +239,8 @@ class MongoTaskStore:
             "autonomous_continuation_granted_by": planned.autonomous_continuation_granted_by,
             "autonomous_continuation_granted_at": planned.autonomous_continuation_granted_at,
             "autonomous_continuation_revoked_at": planned.autonomous_continuation_revoked_at,
+            "autonomous_continuation_workspace_upload_consent": planned.autonomous_continuation_workspace_upload_consent,
+            "autonomous_continuation_execution_consent": planned.autonomous_continuation_execution_consent,
             "version": planned.version, "created_at": planned.created_at,
             "updated_at": planned.updated_at,
         }
@@ -341,6 +345,8 @@ class MongoTaskStore:
                         "final_report": self._final_report_document(updated.final_report),
                         "autonomous_continuation_enabled": updated.autonomous_continuation_enabled,
                         "autonomous_continuation_revoked_at": updated.autonomous_continuation_revoked_at,
+                        "autonomous_continuation_workspace_upload_consent": updated.autonomous_continuation_workspace_upload_consent,
+                        "autonomous_continuation_execution_consent": updated.autonomous_continuation_execution_consent,
                         "updated_at": occurred_at,
                     },
                     "$inc": {"version": 1},
@@ -359,11 +365,16 @@ class MongoTaskStore:
     async def set_autonomous_continuation(
         self, *, organization_id: str, project_id: str, task_id: str,
         expected_version: int, enabled: bool, actor_id: str,
+        workspace_upload_consent: bool, execution_consent: bool,
         audit_event: Mapping[str, Any],
     ) -> TaskRecord:
         """Persist/revoke task continuation consent with CAS, event and audit in one transaction."""
-        if not isinstance(enabled, bool) or not actor_id.strip():
-            raise ValueError("continuation consent and actor identity are required")
+        if (not isinstance(enabled, bool) or not actor_id.strip()
+                or not isinstance(workspace_upload_consent, bool)
+                or not isinstance(execution_consent, bool)):
+            raise ValueError("continuation consent flags and actor identity are required")
+        if enabled and (not workspace_upload_consent or not execution_consent):
+            raise InvalidTaskTransition("both workspace-upload and code-execution consent are required")
         now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
@@ -402,6 +413,8 @@ class MongoTaskStore:
                 "autonomous_continuation_granted_by": grant_by,
                 "autonomous_continuation_granted_at": grant_at,
                 "autonomous_continuation_revoked_at": revoked_at,
+                "autonomous_continuation_workspace_upload_consent": enabled and workspace_upload_consent,
+                "autonomous_continuation_execution_consent": enabled and execution_consent,
                 "updated_at": now,
             }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
             if changed is None:
@@ -468,6 +481,8 @@ class MongoTaskStore:
                 "final_report": self._final_report_document(updated.final_report),
                 "autonomous_continuation_enabled": updated.autonomous_continuation_enabled,
                 "autonomous_continuation_revoked_at": updated.autonomous_continuation_revoked_at,
+                "autonomous_continuation_workspace_upload_consent": updated.autonomous_continuation_workspace_upload_consent,
+                "autonomous_continuation_execution_consent": updated.autonomous_continuation_execution_consent,
                 "updated_at": now,
             }, "$inc": {"version": updated.version - current.version}},
                 return_document=ReturnDocument.AFTER, session=session)
@@ -547,6 +562,8 @@ class MongoTaskStore:
             autonomous_continuation_granted_by=document.get("autonomous_continuation_granted_by"),
             autonomous_continuation_granted_at=document.get("autonomous_continuation_granted_at"),
             autonomous_continuation_revoked_at=document.get("autonomous_continuation_revoked_at"),
+            autonomous_continuation_workspace_upload_consent=document.get("autonomous_continuation_workspace_upload_consent", False),
+            autonomous_continuation_execution_consent=document.get("autonomous_continuation_execution_consent", False),
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
             plan_steps=tuple(TaskStep(
