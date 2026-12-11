@@ -723,6 +723,28 @@ def test_plan_step_execution_is_tenant_scoped_and_persists_dispatch_identity(exe
     assert response.json()["idempotency_key"] == runs.run.idempotency_key
 
 
+def test_plan_step_dispatch_uses_server_selected_next_ready_step(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    first = TaskStep(
+        "inspect", "Inspect", "Inspect the repository", (),
+        ("Repository inspected",), TaskStepStatus.READY,
+        capability_id="workspace.inspect",
+    )
+    second = TaskStep(
+        "test", "Test", "Run approved tests", (),
+        ("Tests passed",), TaskStepStatus.READY,
+        capability_id="tests.run",
+    )
+    tasks.task = replace(tasks.task, plan_steps=(first, second))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="test"),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "PLAN_STEP_NOT_NEXT_READY"
+    assert runs.created is None
+
+
 def test_plan_step_dispatch_replay_returns_existing_run_after_interruption(execution_state):
     _database, _audit, tasks, _snapshots, runs = execution_state
     ready = TaskStep("inspect", "Inspect", "Inspect the repository", (),
