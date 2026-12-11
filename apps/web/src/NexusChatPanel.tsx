@@ -48,6 +48,7 @@ import { RequestGeneration } from "./request-generation";
 import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalAgentActivity, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
 import { formatNexusTaskContext, isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
+import { LocalBuildRunner } from "./LocalBuildRunner";
 import "./nexus-chat-panel.css";
 
 interface Props {
@@ -185,6 +186,13 @@ export default function NexusChatPanel({
       setDesktopWorkspaceFilesLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!isDesktopHost) return;
+    const onWorkspaceChanged = () => { void refreshDesktopWorkspaceFiles(); };
+    window.addEventListener("odei:workspace-changed", onWorkspaceChanged);
+    return () => window.removeEventListener("odei:workspace-changed", onWorkspaceChanged);
+  }, [isDesktopHost]);
 
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -2811,6 +2819,7 @@ export default function NexusChatPanel({
                 Attach active file excerpt: {activeFile.path}{!isNexusContextPathAllowed(activeFile.path) ? " · excluded from AI context for security" : ""}
               </label>
             )}
+            {isDesktopHost && <LocalBuildRunner />}
             {isDesktopHost && (
               <div className="nexus-workspace-search">
                 <div className="nexus-workspace-search-row">
