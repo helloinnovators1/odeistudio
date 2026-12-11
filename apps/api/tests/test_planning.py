@@ -11,7 +11,6 @@ from odei_api.services.planning import (
 )
 from odei_api.services.tasks import TaskStepStatus
 
-
 VALID_PLAN = {
     "summary": "Inspect the API, implement the change, and verify the result.",
     "steps": [
