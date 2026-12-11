@@ -555,6 +555,63 @@ async def approve_project_task(
 
 
 @router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/tasks/{{task_id}}/autonomous-continuation",
+    tags=["nexus"],
+)
+async def set_project_task_autonomous_continuation(
+    payload: AutonomousContinuationRequest, request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Persist or revoke autonomous continuation consent; this does not itself dispatch work."""
+    action = "nexus.task.autonomous_continuation.enable" if payload.enabled else "nexus.task.autonomous_continuation.revoke"
+    try:
+        project, store, task = await _load_authorized_task(
+            request, organization_id, project_id, task_id, principal, audit_action=action,
+        )
+        is_project_owner = (
+            project.get("owner_issuer") == principal.issuer
+            and project.get("owner_subject") == principal.subject
+        )
+        if not is_project_owner:
+            await _append_task_audit_decision(
+                request, principal, organization_id, task_id, action,
+                "denied", reason="project_owner_required",
+            )
+            raise HTTPException(status_code=403, detail={
+                "code": "PROJECT_OWNER_REQUIRED",
+                "message": "Only the project owner can grant or revoke autonomous continuation consent.",
+            })
+        if task.version != payload.expected_task_version:
+            raise HTTPException(status_code=409, detail={
+                "code": "TASK_VERSION_CONFLICT", "message": "The task changed; reload before changing continuation consent.",
+            })
+        updated = await store.set_autonomous_continuation(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            expected_version=task.version, enabled=payload.enabled,
+            actor_id=identity_owner_key(principal.issuer, principal.subject),
+            audit_event=_task_audit_event(
+                principal, organization_id, task_id, action,
+                {"project_id": project_id, "enabled": payload.enabled},
+            ),
+        )
+    except HTTPException:
+        raise
+    except InvalidTaskTransition as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "TASK_VERSION_OR_STATE_CONFLICT",
+            "message": "Continuation consent could not be changed because task state changed or is not eligible.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "TASK_STORE_UNAVAILABLE", "message": "Continuation consent storage is temporarily unavailable.",
+        }) from exc
+    return _task_response(updated)
+
+
+@router.post(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/tasks/{{task_id}}/steps/{{step_id}}/retry",
     tags=["nexus"],
 )
