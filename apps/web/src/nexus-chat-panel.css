@@ -160,3 +160,6 @@
 .nexus-privacy-choice strong{color:#dce6f0}
 .nexus-privacy-choice small,.nexus-privacy-settings-actions span{color:#98a6b7;font-size:9px}
 .nexus-privacy-settings-actions button{font-size:9px}
+
+.nexus-plan-steps{display:grid;gap:10px;margin:12px 0;padding-left:22px}.nexus-plan-steps>li{padding:9px;border:1px solid #394655;border-radius:6px;background:#111923}.nexus-plan-steps>li>p{font-size:11px;color:#d2dce8;line-height:1.5;overflow-wrap:anywhere}.nexus-plan-steps ul{display:grid;gap:4px;margin:7px 0;padding-left:18px;color:#aebdce;font-size:10px}.nexus-plan-steps small{display:block;margin-top:5px}
+.nexus-task-activity-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;color:#b9c8db;font-size:10px}.nexus-task-events{display:grid;gap:5px;margin:8px 0;padding:0;list-style:none}.nexus-task-events li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px;border-left:2px solid #52667d;background:#111923;font-size:10px;color:#cbd6e3}.nexus-task-events li small{margin-left:auto;color:#8797aa}
