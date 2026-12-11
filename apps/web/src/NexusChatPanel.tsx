@@ -1156,9 +1156,14 @@ export default function NexusChatPanel({
   }
 
   async function startExecution() {
+    const hasStructuredPlan = (taskPlan?.plan_steps.length ?? 0) > 0;
+    const readyPlanStep = taskPlan?.plan_steps.find((step) => step.status === "ready") ?? null;
     if (
-      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || executionWorkspaceFiles.length === 0
-      || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent
+      !access || !taskPlan || !["approved", "repairing", "executing"].includes(taskPlan.status)
+      || executionWorkspaceFiles.length === 0
+      || (hasStructuredPlan && (!readyPlanStep || taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")))
+      || (!hasStructuredPlan && !executionProfileId)
+      || !workspaceUploadConsent || !codeExecutionConsent
       || executionBusy || !config.apiBaseUrl
     ) return;
     const generation = executionGenerationRef.current;
@@ -1190,7 +1195,8 @@ export default function NexusChatPanel({
         config.apiBaseUrl, organizationId, projectId, taskPlan.task_id,
         access.accessToken,
         {
-          profileId: executionProfileId,
+          profileId: hasStructuredPlan ? undefined : executionProfileId,
+          planStepId: readyPlanStep?.id,
           expectedTaskVersion: taskPlan.version,
           snapshotZipBase64: snapshot.base64,
           repositoryPublishConsent,
@@ -1215,14 +1221,23 @@ export default function NexusChatPanel({
       setMergeApproval(null);
       setMergeResult(null);
       setMergeError("");
+      if (!created.snapshot?.sha256) {
+        throw new Error("The execution API did not return the immutable snapshot digest.");
+      }
       setExecutionRun({
         run_id: created.run_id, organization_id: organizationId,
         project_id: projectId, task_id: taskPlan.task_id,
         profile_id: created.profile_id, snapshot_sha256: created.snapshot.sha256,
-        status: "queued", version: 0, attempts: 0, max_attempts: 3,
+        status: created.status, version: 0, attempts: 0, max_attempts: 3,
         cancel_requested: false, created_at: now, updated_at: now,
       });
-      setTaskPlan({ ...taskPlan, status: "executing", version: taskPlan.version + 1 });
+      setTaskPlan({
+        ...taskPlan, status: "executing", version: taskPlan.version + 1,
+        plan_steps: readyPlanStep ? taskPlan.plan_steps.map((step) => step.id === readyPlanStep.id
+          ? { ...step, status: "running" as const, attempts: step.attempts + 1,
+              execution_id: created.run_id, idempotency_key: created.idempotency_key ?? null }
+          : step) : taskPlan.plan_steps,
+      });
       setWorkspaceUploadConsent(false);
       setCodeExecutionConsent(false);
       setRepositoryPublishConsent(false);
@@ -2609,8 +2624,8 @@ export default function NexusChatPanel({
                 Cancel task
               </button>
             )}
-            {["approved", "repairing"].includes(taskPlan.status)
-              && (!executionRun || executionRun.status === "failed") && (
+            {["approved", "repairing", "executing"].includes(taskPlan.status)
+              && (!executionRun || ["completed", "failed", "cancelled", "expired"].includes(executionRun.status)) && (
               <div className="nexus-execution-controls">
                 <strong>{taskPlan.status === "repairing" ? "REPAIR VERIFICATION" : "ISOLATED EXECUTION"}</strong>
                 {executionWorkspaceFiles.length === 0 ? (
@@ -2619,15 +2634,27 @@ export default function NexusChatPanel({
                   <>
                     <p>{executionWorkspaceFiles.length} local files are visible{workspaceContext?.files.length ? " to the paired companion" : " through the desktop workspace bridge"}. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
                     {executionWorkspaceFiles.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
-                    <label className="nexus-execution-label" htmlFor="nexus-execution-profile">Server-approved execution profile</label>
-                    <select id="nexus-execution-profile" value={executionProfileId}
-                      onChange={(event) => setExecutionProfileId(event.target.value)}
-                      disabled={executionBusy || executionProfiles.length === 0}>
-                      <option value="">Select an approved profile…</option>
-                      {executionProfiles.map((profile) => (
-                        <option key={profile.profile_id} value={profile.profile_id}>{profile.profile_id}</option>
-                      ))}
-                    </select>
+                    {taskPlan.plan_steps.length > 0 ? (
+                      <p className="nexus-selected-project">
+                        {taskPlan.plan_steps.find((step) => step.status === "ready")
+                          ? "Next authorized step: " + taskPlan.plan_steps.find((step) => step.status === "ready")!.title
+                            + " · capability " + (taskPlan.plan_steps.find((step) => step.status === "ready")!.capability_id ?? "unassigned")
+                          : "No dependency-ready step is currently available. Refresh the task after the active step is verified."}
+                        {" · The server selects the approved execution profile from the step capability."}
+                      </p>
+                    ) : (
+                      <>
+                        <label className="nexus-execution-label" htmlFor="nexus-execution-profile">Server-approved execution profile</label>
+                        <select id="nexus-execution-profile" value={executionProfileId}
+                          onChange={(event) => setExecutionProfileId(event.target.value)}
+                          disabled={executionBusy || executionProfiles.length === 0}>
+                          <option value="">Select an approved profile…</option>
+                          {executionProfiles.map((profile) => (
+                            <option key={profile.profile_id} value={profile.profile_id}>{profile.profile_id}</option>
+                          ))}
+                        </select>
+                      </>
+                    )}
                     <label className="nexus-consent nexus-execution-consent">
                       <input type="checkbox" checked={workspaceUploadConsent}
                         onChange={(event) => setWorkspaceUploadConsent(event.target.checked)}
@@ -2649,9 +2676,15 @@ export default function NexusChatPanel({
                     <p className="nexus-task-safety">The snapshot excludes known credential paths, dependency/build folders and files larger than 2 MiB. Unreadable files are skipped. No local files are modified.</p>
                     <button type="button" className="nexus-secondary-button"
                       onClick={() => void startExecution()}
-                      disabled={executionBusy || executionWorkspaceFiles.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
+                      disabled={executionBusy || executionWorkspaceFiles.length === 0
+                        || (taskPlan.plan_steps.length > 0
+                          ? !taskPlan.plan_steps.some((step) => step.status === "ready")
+                          : !executionProfileId)
+                        || taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")
+                        || !workspaceUploadConsent || !codeExecutionConsent}>
                       {executionBusy ? "Preparing snapshot and queueing…"
-                        : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
+                        : taskPlan.plan_steps.length > 0 ? "Run next ready plan step"
+                          : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
                     </button>
                   </>
                 )}
