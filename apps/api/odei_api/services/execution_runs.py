@@ -568,6 +568,9 @@ class MongoExecutionRunStore:
                             or (step is not None and step.get("attempts", 0) >= 4)
                         )
                         task_set["status"] = "failed" if terminal_failure else "repairing"
+                        if terminal_failure and task.get("autonomous_continuation_enabled"):
+                            task_set["autonomous_continuation_enabled"] = False
+                            task_set["autonomous_continuation_revoked_at"] = now
                         if terminal_failure:
                             task_set["final_report"] = _terminal_task_report(
                                 task, TaskStatus.FAILED,
@@ -812,6 +815,9 @@ class MongoExecutionRunStore:
                         )
                         step["updated_at"] = now
                         task_set["plan_steps"] = steps
+                    if target_task_status in {"cancelled", "failed"} and task.get("autonomous_continuation_enabled"):
+                        task_set["autonomous_continuation_enabled"] = False
+                        task_set["autonomous_continuation_revoked_at"] = now
                     if target_task_status == "cancelled":
                         task_set["plan_steps"] = _cancel_unfinished_plan_steps(
                             task.get("plan_steps", []), now
@@ -891,6 +897,9 @@ class MongoExecutionRunStore:
                         "status": "cancelled", "updated_at": now,
                         "plan_steps": _cancel_unfinished_plan_steps(task.get("plan_steps", []), now),
                     }
+                    if task.get("autonomous_continuation_enabled"):
+                        task_set["autonomous_continuation_enabled"] = False
+                        task_set["autonomous_continuation_revoked_at"] = now
                     task_set["final_report"] = _terminal_task_report(
                         task, TaskStatus.CANCELLED, task_set["plan_steps"], now,
                     )
