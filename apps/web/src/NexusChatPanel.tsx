@@ -2679,7 +2679,8 @@ export default function NexusChatPanel({
               </button>
             )}
             {["approved", "repairing", "executing"].includes(taskPlan.status)
-              && (!executionRun || ["completed", "failed", "cancelled", "expired"].includes(executionRun.status)) && (
+              && (executionRun?.task_id !== taskPlan.task_id
+                || !executionRun || ["completed", "failed", "cancelled", "expired"].includes(executionRun.status)) && (
               <div className="nexus-execution-controls">
                 <strong>{taskPlan.status === "repairing" ? "REPAIR VERIFICATION" : "ISOLATED EXECUTION"}</strong>
                 {executionWorkspaceFiles.length === 0 ? (
