@@ -16,7 +16,7 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.execution_profiles import load_execution_profiles
 from odei_api.services.execution_runs import ExecutionRunStatus
 from odei_api.services.github_app import VerifiedGitHubRepository
-from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key
+from odei_api.services.tasks import TaskRecord, TaskStatus, TaskStep, TaskStepStatus, identity_owner_key
 
 
 class FakeSession:
@@ -245,6 +245,12 @@ class Runs:
 
     async def get(self, *, organization_id, run_id):
         if self.run and self.run.organization_id == organization_id and self.run.id == run_id:
+            return self.run
+        return None
+
+    async def get_by_idempotency_key(self, *, organization_id, idempotency_key):
+        if (self.run and self.run.organization_id == organization_id
+                and self.run.idempotency_key == idempotency_key):
             return self.run
         return None
 
@@ -674,3 +680,63 @@ def test_execution_diagnostics_hide_cross_task_artifacts(execution_state):
         f"/api/v1/organizations/org-1/projects/project-1/tasks/other-task/executions/{created['run_id']}/diagnostics"
     )
     assert response.status_code == 404
+
+
+
+def test_plan_step_execution_is_tenant_scoped_and_persists_dispatch_identity(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.READY),
+        TaskStep("test", "Test", "Run approved tests", ("inspect",),
+                 ("Tests passed",), TaskStepStatus.BLOCKED),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect"),
+    )
+    assert response.status_code == 200, response.text
+    assert runs.run.plan_step_id == "inspect"
+    assert runs.run.idempotency_key == "nexus:org-1:project-1:task-1:inspect:1"
+    assert response.json()["plan_step_id"] == "inspect"
+    assert response.json()["idempotency_key"] == runs.run.idempotency_key
+
+
+def test_plan_step_dispatch_replay_returns_existing_run_after_interruption(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    ready = TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                     ("Repository inspected",), TaskStepStatus.READY)
+    tasks.task = replace(tasks.task, plan_steps=(ready,))
+    first = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect"),
+    )
+    assert first.status_code == 200, first.text
+    runs.run = replace(runs.run, status=ExecutionRunStatus.RUNNING)
+    running = replace(ready, status=TaskStepStatus.RUNNING, attempts=1)
+    tasks.task = replace(tasks.task, status=TaskStatus.EXECUTING, version=5, plan_steps=(running,))
+    replay = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect", expected_task_version=5),
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["run_id"] == first.json()["run_id"]
+    assert replay.json()["idempotent_replay"] is True
+    assert replay.json()["snapshot"] is None
+
+
+def test_plan_step_dispatch_rejects_dependencies_that_have_not_succeeded(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.BLOCKED),
+        TaskStep("test", "Test", "Run approved tests", ("inspect",),
+                 ("Tests passed",), TaskStepStatus.READY),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="test"),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "PLAN_STEP_DEPENDENCIES_PENDING"
+    assert runs.created is None
