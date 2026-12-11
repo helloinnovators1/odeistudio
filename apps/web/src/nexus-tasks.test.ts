@@ -82,7 +82,7 @@ describe("NEXUS task transport", () => {
         generated_at: "2026-12-11T10:00:00Z",
         steps: [{ id: "verify", title: "Run tests", status: "succeeded", attempts: 1,
           verified_criteria: ["All tests pass"],
-          evidence_refs: ["execution-artifact://artifact-1/stdout"], output_summary: "4 passed" }],
+          evidence_refs: ["execution-artifact://artifact-1/stdout"], output_summary: "4 passed", execution_id: "run-verify-1" }],
         evidence_refs: ["execution-artifact://artifact-1/stdout"], unresolved_criteria: [],
       },
     };
@@ -93,6 +93,7 @@ describe("NEXUS task transport", () => {
     expect(loaded.final_report?.outcome).toBe("review_ready");
     expect(loaded.final_report?.steps[0].verified_criteria).toEqual(["All tests pass"]);
     expect(loaded.final_report?.evidence_refs).toEqual(["execution-artifact://artifact-1/stdout"]);
+    expect(loaded.final_report?.steps[0].execution_id).toBe("run-verify-1");
   });
 
   it("cancels tasks and maps owner-only approval failures safely", async () => {
