@@ -2687,7 +2687,7 @@ export default function NexusChatPanel({
                       {result.verified_criteria.length > 0 && <p>Verified: {result.verified_criteria.join("; ")}</p>}
                       {result.output_summary && <p className="nexus-muted">{result.output_summary}</p>}
                       {result.evidence_refs.length > 0 && <small>Evidence: {result.evidence_refs.join(", ")}</small>}
-                      {result.execution_id && (
+                      {result.execution_id && result.evidence_refs.length > 0 && (
                         <button type="button" className="nexus-secondary-button"
                           onClick={() => void loadFinalReportArtifacts(result.id, result.execution_id!)}
                           disabled={finalReportArtifactBusy !== null}>
