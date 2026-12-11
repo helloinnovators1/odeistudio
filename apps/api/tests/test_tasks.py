@@ -57,6 +57,21 @@ def test_terminal_task_cannot_be_reopened() -> None:
         transition_task(task, TaskStatus.EXECUTING, expected_version=5)
 
 
+def test_autonomous_continuation_requires_a_complete_active_owner_grant() -> None:
+    from dataclasses import replace
+    from datetime import datetime, timezone
+
+    task = make_task()
+    with pytest.raises(ValueError, match="active owner grant"):
+        replace(task, autonomous_continuation_enabled=True)
+    granted = replace(
+        task, autonomous_continuation_enabled=True,
+        autonomous_continuation_granted_by="owner-1",
+        autonomous_continuation_granted_at=datetime.now(timezone.utc),
+    )
+    assert granted.autonomous_continuation_enabled is True
+
+
 def test_task_owner_key_is_issuer_scoped_and_unambiguous() -> None:
     first = identity_owner_key("https://issuer-a.example/", "same-subject")
     second = identity_owner_key("https://issuer-b.example/", "same-subject")
