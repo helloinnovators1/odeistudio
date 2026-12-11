@@ -124,3 +124,13 @@ def test_execution_cancellation_persists_only_unfinished_plan_steps_as_cancelled
 def test_execution_cancellation_rejects_malformed_plan_step_documents(steps):
     with pytest.raises(ExecutionRunConflict, match="malformed"):
         _cancel_unfinished_plan_steps(steps, datetime.now(timezone.utc))
+
+
+def test_plan_step_run_requires_durable_idempotency_and_round_trips():
+    with pytest.raises(ValueError, match="idempotency key"):
+        make_run(plan_step_id="inspect")
+    run = make_run(plan_step_id="inspect", idempotency_key="nexus:org-1:project-1:task-1:inspect:1")
+    document = MongoExecutionRunStore._document(run, datetime.now(timezone.utc))
+    restored = MongoExecutionRunStore._from_document(document)
+    assert restored.plan_step_id == "inspect"
+    assert restored.idempotency_key == "nexus:org-1:project-1:task-1:inspect:1"
