@@ -563,6 +563,11 @@ async def retry_failed_plan_step(
             raise HTTPException(status_code=409, detail={
                 "code": "PLAN_STEP_NOT_FAILED", "message": "Only a failed plan step can be prepared for repair.",
             })
+        if step.attempts >= 3:
+            raise HTTPException(status_code=409, detail={
+                "code": "PLAN_STEP_ATTEMPTS_EXHAUSTED",
+                "message": "The plan step has exhausted its execution-attempt limit.",
+            })
         repair_iteration = await store.consume_repair_iteration(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             max_iterations=_MAX_REPAIR_ITERATIONS,
