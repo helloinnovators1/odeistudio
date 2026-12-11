@@ -131,6 +131,18 @@ class MongoPatchProposalStore:
         source_run_id: str | None = None, source_kind: str | None = None,
         source_artifact_id: str | None = None, source_snapshot_sha256: str | None = None,
     ) -> dict[str, Any]:
+        source_values = (source_kind, source_artifact_id, source_snapshot_sha256)
+        if source_run_id is None:
+            if any(value is not None for value in source_values):
+                raise ValueError("proposal source metadata requires a source run")
+        elif (
+            not isinstance(source_run_id, str) or not source_run_id.strip() or len(source_run_id) > 128
+            or source_kind not in {"worker_diff", "agent_repair"}
+            or not isinstance(source_artifact_id, str) or not source_artifact_id.strip() or len(source_artifact_id) > 128
+            or not isinstance(source_snapshot_sha256, str) or len(source_snapshot_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in source_snapshot_sha256)
+        ):
+            raise ValueError("proposal source metadata is invalid")
         now = datetime.now(timezone.utc)
         document = {
             "proposal_id": proposal_id or uuid4().hex,
