@@ -374,3 +374,5 @@ Review-only repair proposal generation no longer consumes a task repair iteratio
 Terminal outcomes are also captured: task-store failure, cancellation and approval-expiry transitions persist a final report with verified versus unresolved criteria. Execution-run cancellation paths use the same report builder so cancelling through an active/queued run does not bypass the durable task report. A `REVIEW_READY` task cannot silently re-enter execution with already-succeeded steps; a new approved task/plan is required for another execution cycle, preserving the report as the final evidence for that reviewed attempt.
 
 When either the task-wide applied-repair budget or the per-step execution-attempt ceiling is exhausted, a subsequent failed worker result transitions the task to `FAILED` and persists its terminal report in the same transaction. This avoids leaving an un-retryable task stranded in `REPAIRING`.
+
+The per-step execution ceiling is four total runs: the initial execution plus up to three owner-approved repair retries. The task-wide repair counter is charged once at each re-arm; worker lease retries remain a separate bounded counter.
