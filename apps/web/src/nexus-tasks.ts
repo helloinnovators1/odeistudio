@@ -38,6 +38,7 @@ export interface NexusTask {
   plan_steps: NexusTaskStep[];
   final_report: NexusTaskFinalReport | null;
   repair_iterations: number;
+  autonomous_continuation: { enabled: boolean; granted_at: string | null; revoked_at: string | null };
   version: number;
   created_at: string | null;
   updated_at: string | null;
@@ -140,6 +141,16 @@ function validateTask(value: unknown): NexusTask {
     || planSteps.some((step) => step.depends_on.some((id) => !planSteps.some((candidate) => candidate.id === id)))) {
     throw new NexusChatTransportError("NEXUS returned an invalid plan dependency graph.", 200);
   }
+  const rawContinuation = item.autonomous_continuation ?? { enabled: false, granted_at: null, revoked_at: null };
+  if (!rawContinuation || typeof rawContinuation !== "object" || Array.isArray(rawContinuation)) {
+    throw new NexusChatTransportError("NEXUS returned invalid autonomous continuation consent.", 200);
+  }
+  const continuation = rawContinuation as Record<string, unknown>;
+  if (typeof continuation.enabled !== "boolean"
+    || !(typeof continuation.granted_at === "string" || continuation.granted_at === null)
+    || !(typeof continuation.revoked_at === "string" || continuation.revoked_at === null)) {
+    throw new NexusChatTransportError("NEXUS returned an invalid autonomous continuation consent contract.", 200);
+  }
   if (
     typeof item.task_id !== "string" || !item.task_id ||
     typeof item.organization_id !== "string" || typeof item.project_id !== "string" ||
@@ -151,7 +162,8 @@ function validateTask(value: unknown): NexusTask {
     !(typeof item.created_at === "string" || item.created_at === null) ||
     !(typeof item.updated_at === "string" || item.updated_at === null)
   ) throw new NexusChatTransportError("NEXUS returned an invalid task contract.", 200);
-  return { ...item, plan_steps: planSteps, final_report: finalReport, repair_iterations: repairIterations } as unknown as NexusTask;
+  return { ...item, plan_steps: planSteps, final_report: finalReport, repair_iterations: repairIterations,
+    autonomous_continuation: continuation } as unknown as NexusTask;
 }
 
 async function taskRequest(
@@ -248,6 +260,18 @@ export function approveNexusTask(
     apiBaseUrl, organizationId, projectId, accessToken,
     "/" + encodeURIComponent(taskId) + "/approve", "POST",
     { expected_version: expectedVersion }, signal, fetcher,
+  );
+}
+
+export function setNexusTaskAutonomousContinuation(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, expectedVersion: number, enabled: boolean,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusTask> {
+  return taskRequest(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    "/" + encodeURIComponent(taskId) + "/autonomous-continuation", "POST",
+    { expected_task_version: expectedVersion, enabled }, signal, fetcher,
   );
 }
 
