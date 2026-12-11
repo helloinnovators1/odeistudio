@@ -1404,7 +1404,8 @@ export default function NexusChatPanel({
     });
   }, [
     autonomousPlanConsent, taskPlan, executionRun, executionArtifacts,
-    patchBusy, executionBusy, startExecution, createPatchProposalFromExecution,
+    patchBusy, executionBusy, taskBusy, startExecution,
+    createPatchProposalFromExecution, retryFailedPlanStep,
   ]);
 
   async function createMergeApproval() {
