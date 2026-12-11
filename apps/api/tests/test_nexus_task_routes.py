@@ -128,7 +128,7 @@ class PatchProposalStore:
     def __init__(self):
         self.documents = {}
 
-    async def create(self, *, organization_id, project_id, owner_issuer, owner_subject, title, files, proposal_id=None):
+    async def create(self, *, organization_id, project_id, owner_issuer, owner_subject, title, files, proposal_id=None, source_run_id=None, source_kind=None, source_artifact_id=None, source_snapshot_sha256=None):
         now = datetime.now(timezone.utc)
         item = {
             "proposal_id": proposal_id or uuid4().hex,
@@ -138,6 +138,10 @@ class PatchProposalStore:
             "owner_subject": owner_subject,
             "title": title,
             "files": files,
+            "source_run_id": source_run_id,
+            "source_kind": source_kind,
+            "source_artifact_id": source_artifact_id,
+            "source_snapshot_sha256": source_snapshot_sha256,
             "status": "pending",
             "version": 0,
             "created_at": now,
