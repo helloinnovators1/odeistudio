@@ -1225,8 +1225,9 @@ export default function NexusChatPanel({
     try {
       const currentWorkspaceFiles = workspaceContext
         ? await listWorkspaceFiles(workspaceContext.accessToken, workspaceContext.workspaceId)
-        : executionWorkspaceFiles;
-      setCompanionWorkspaceFiles(workspaceContext ? currentWorkspaceFiles : null);
+        : isDesktopHost ? await window.odeiDesktop!.workspace.files() : executionWorkspaceFiles;
+      if (workspaceContext) setCompanionWorkspaceFiles(currentWorkspaceFiles);
+      else if (isDesktopHost) setDesktopContextFiles(currentWorkspaceFiles);
       if (currentWorkspaceFiles.length === 0) {
         throw new Error("The selected workspace has no readable files for a fresh execution snapshot.");
       }
