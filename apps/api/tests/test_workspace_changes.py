@@ -57,7 +57,10 @@ def test_capture_workspace_changes_rejects_worker_created_symlinks(tmp_path):
     archive = archive_with(**{"README.md": b"before"})
     target = tmp_path.parent / "outside.txt"
     target.write_text("outside", encoding="utf-8")
-    (tmp_path / "link.txt").symlink_to(target)
+    try:
+        (tmp_path / "link.txt").symlink_to(target)
+    except OSError:
+        pytest.skip("symlink creation is unavailable on this runner")
 
     with pytest.raises(WorkspaceChangeError, match="symbolic link|link or special"):
         capture_workspace_changes(archive, tmp_path)
@@ -76,6 +79,5 @@ def test_capture_workspace_changes_rejects_nested_new_files_until_supported(tmp_
     nested = tmp_path / "new"
     nested.mkdir()
     (nested / "file.txt").write_text("new", encoding="utf-8")
-    # Capture is deliberately limited to paths accepted by the current proposal API.
-    result = capture_workspace_changes(archive, tmp_path)
-    assert result["changes"] == {"new/file.txt": "new"}
+    with pytest.raises(WorkspaceChangeError, match="workspace-root paths"):
+        capture_workspace_changes(archive, tmp_path)
