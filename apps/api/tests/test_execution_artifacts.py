@@ -352,6 +352,7 @@ async def test_workspace_change_artifact_is_tenant_bound_redacted_and_retrievabl
 
     retrieved = await store.get_for_tenant(
         organization_id="org", project_id="project", task_id="task", run_id="run",
+        include_workspace_changes=True,
     )
     assert retrieved["workspace_changes"] == payload
     assert retrieved["workspace_changes_status"] == "ready"
@@ -393,6 +394,7 @@ async def test_workspace_change_secret_redaction_disables_review_payload(monkeyp
     )
     retrieved = await store.get_for_tenant(
         organization_id="org", project_id="project", task_id="task", run_id="run",
+        include_workspace_changes=True,
     )
     assert retrieved["workspace_changes_status"] == "redacted_unreviewable"
     assert retrieved["workspace_changes"]["status"] == "redacted_unreviewable"
