@@ -146,7 +146,9 @@ class NexusStepSupervisor:
         ):
             return False
         step = next_ready_step(task)
-        if step is None or step.capability_id is None:
+        if step is None or step.capability_id not in {"tests.run", "build.run", "lint.run"}:
+            # Repository publication and human-review capabilities require a fresh
+            # owner-controlled dispatch; task continuation consent is not publish consent.
             return False
         completed = [item for item in task.plan_steps
                      if item.status is TaskStepStatus.SUCCEEDED and item.execution_id]
