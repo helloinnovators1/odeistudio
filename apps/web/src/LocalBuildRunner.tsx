@@ -13,6 +13,13 @@ const TASKS: Array<{ id: BuildTask; label: string }> = [
 
 export function LocalBuildRunner() {
   const desktop = window.odeiDesktop;
+  const supportsBuildRunner = Boolean(
+    desktop
+    && typeof desktop.workspace?.checkoutODEI === "function"
+    && typeof desktop.build?.run === "function"
+    && typeof desktop.build?.status === "function"
+    && typeof desktop.build?.onState === "function"
+  );
   const [workspace, setWorkspace] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -20,7 +27,7 @@ export function LocalBuildRunner() {
     status: "idle", task: null, startedAt: null, finishedAt: null, exitCode: null, output: "",
   });
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop || !supportsBuildRunner) return;
     let active = true;
     void desktop.workspace.current().then((current) => {
       if (active && current) setWorkspace(current.name);
@@ -32,8 +39,8 @@ export function LocalBuildRunner() {
       if (active) setState(next);
     });
     return () => { active = false; unsubscribe(); };
-  }, [desktop]);
-  if (!desktop) return null;
+  }, [desktop, supportsBuildRunner]);
+  if (!desktop || !supportsBuildRunner) return null;
 
   const checkout = async () => {
     setBusy(true); setMessage("");
