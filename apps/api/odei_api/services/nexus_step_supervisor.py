@@ -175,11 +175,13 @@ class NexusStepSupervisor:
         stored = await self.snapshots.get_archive_for_worker(snapshot_id=previous_run.snapshot_id)
         if stored is None:
             return False
-        metadata, _archive = stored
+        metadata, archive = stored
         if (metadata.get("organization_id") != task.organization_id
                 or metadata.get("project_id") != task.project_id
                 or metadata.get("task_id") != task.id
-                or metadata.get("sha256") != previous_run.snapshot_sha256):
+                or metadata.get("sha256") != previous_run.snapshot_sha256
+                or not isinstance(metadata.get("file_count"), int)
+                or not isinstance(metadata.get("total_bytes"), int)):
             return False
         try:
             profile_id = self.tool_router.resolve(step.capability_id)
@@ -187,13 +189,25 @@ class NexusStepSupervisor:
         except (TypeError, ValueError, KeyError):
             return False
         idempotency_key = step_idempotency_key(task, step)
+        existing = await self.runs.get_by_idempotency_key(
+            organization_id=task.organization_id, idempotency_key=idempotency_key,
+        )
+        if existing is not None:
+            return False
+        snapshot = await self.snapshots.put(
+            organization_id=task.organization_id, project_id=task.project_id,
+            task_id=task.id, owner_issuer=previous_run.requester_issuer,
+            owner_subject=previous_run.requester_subject, archive=archive,
+            sha256=previous_run.snapshot_sha256, file_count=metadata["file_count"],
+            total_bytes=metadata["total_bytes"],
+        )
         run = ExecutionRun(
             id=uuid4().hex, organization_id=task.organization_id,
             project_id=task.project_id, task_id=task.id,
             requester_issuer=previous_run.requester_issuer,
             requester_subject=previous_run.requester_subject,
             profile_id=profile_id, snapshot_sha256=previous_run.snapshot_sha256,
-            arguments=(), snapshot_id=previous_run.snapshot_id,
+            arguments=(), snapshot_id=snapshot["snapshot_id"],
             idempotency_key=idempotency_key, plan_step_id=step.id,
         )
         try:
@@ -215,8 +229,18 @@ class NexusStepSupervisor:
                 },
             )
         except ExecutionRunConflict as exc:
+            await self.snapshots.delete_for_tenant(
+                organization_id=task.organization_id, project_id=task.project_id,
+                snapshot_id=snapshot["snapshot_id"],
+            )
             logger.info("NEXUS autonomous continuation dispatch was fenced (%s)", type(exc).__name__)
             return False
+        except Exception:
+            await self.snapshots.delete_for_tenant(
+                organization_id=task.organization_id, project_id=task.project_id,
+                snapshot_id=snapshot["snapshot_id"],
+            )
+            raise
         return True
 
     async def reconcile_once(self, *, limit: int = 25) -> int:
