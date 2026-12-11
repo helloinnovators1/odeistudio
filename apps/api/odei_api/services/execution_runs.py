@@ -58,7 +58,11 @@ def _cancel_unfinished_plan_steps(steps: Any, now: datetime) -> list[dict[str, A
         if not isinstance(step, Mapping):
             raise ExecutionRunConflict("task plan step is malformed; refusing partial cancellation")
         updated = dict(step)
-        if updated.get("status") not in {"succeeded", "cancelled"}:
+        if updated.get("status") not in {
+            "blocked", "ready", "running", "validating", "succeeded", "failed", "cancelled",
+        }:
+            raise ExecutionRunConflict("task plan step status is malformed; refusing partial cancellation")
+        if updated["status"] not in {"succeeded", "cancelled"}:
             updated["status"] = "cancelled"
             updated["updated_at"] = now
         cancelled.append(updated)
