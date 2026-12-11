@@ -57,6 +57,27 @@ def test_terminal_task_cannot_be_reopened() -> None:
         transition_task(task, TaskStatus.EXECUTING, expected_version=5)
 
 
+def test_autonomous_continuation_is_revoked_at_review_boundary() -> None:
+    from dataclasses import replace
+    from datetime import datetime, timezone
+
+    from odei_api.services.tasks import TaskStep, TaskStepStatus
+
+    task = TaskRecord(
+        id="task-consent", organization_id="org-1", project_id="project-1",
+        owner_id="owner-1", goal="Complete plan", status=TaskStatus.EXECUTING,
+        version=2, plan_steps=(TaskStep(
+            "verify", "Verify", "Run checks", (), ("Checks pass",), TaskStepStatus.SUCCEEDED,
+            verified_criteria=("Checks pass",), evidence_refs=("test://checks",),
+        ),), autonomous_continuation_enabled=True,
+        autonomous_continuation_granted_by="owner-1",
+        autonomous_continuation_granted_at=datetime.now(timezone.utc),
+    )
+    reviewed = transition_task(task, TaskStatus.REVIEW_READY, expected_version=2)
+    assert reviewed.autonomous_continuation_enabled is False
+    assert reviewed.autonomous_continuation_revoked_at is not None
+
+
 def test_autonomous_continuation_requires_a_complete_active_owner_grant() -> None:
     from dataclasses import replace
     from datetime import datetime, timezone
