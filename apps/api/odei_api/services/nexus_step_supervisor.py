@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import logging
 import re
+import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +19,7 @@ from pymongo.errors import PyMongoError
 from odei_api.services.execution_runs import ExecutionRun, ExecutionRunConflict, ExecutionRunStatus
 from odei_api.services.nexus_orchestrator import next_ready_step, step_idempotency_key
 from odei_api.services.secret_redaction import redact_secrets
+from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskFinalReport,
@@ -182,6 +185,17 @@ class NexusStepSupervisor:
                 or metadata.get("sha256") != previous_run.snapshot_sha256
                 or not isinstance(metadata.get("file_count"), int)
                 or not isinstance(metadata.get("total_bytes"), int)):
+            return False
+        # Re-ingest the immutable archive before cloning it for another run. This
+        # recomputes the normalized manifest digest instead of trusting metadata.
+        try:
+            with tempfile.TemporaryDirectory(prefix="odei-nexus-continuation-snapshot-") as temporary:
+                verified_snapshot = WorkspaceSnapshotIngestor(Path(temporary)).ingest(archive)
+        except SnapshotError:
+            return False
+        if (verified_snapshot.sha256 != previous_run.snapshot_sha256
+                or verified_snapshot.file_count != metadata["file_count"]
+                or verified_snapshot.total_bytes != metadata["total_bytes"]):
             return False
         try:
             profile_id = self.tool_router.resolve(step.capability_id)
