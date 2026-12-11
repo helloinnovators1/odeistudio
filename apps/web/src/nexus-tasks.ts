@@ -271,7 +271,8 @@ export function setNexusTaskAutonomousContinuation(
   return taskRequest(
     apiBaseUrl, organizationId, projectId, accessToken,
     "/" + encodeURIComponent(taskId) + "/autonomous-continuation", "POST",
-    { expected_task_version: expectedVersion, enabled }, signal, fetcher,
+    { expected_task_version: expectedVersion, enabled,
+      workspace_upload_consent: enabled, execution_consent: enabled }, signal, fetcher,
   );
 }
 
