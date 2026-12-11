@@ -390,9 +390,10 @@ class MongoTaskStore:
         evidence_refs: tuple[str, ...] | None = None,
         execution_id: str | None = None,
         idempotency_key: str | None = None,
+        next_task_status: TaskStatus | None = None,
         audit_event: Mapping[str, Any] | None = None,
     ) -> TaskRecord:
-        """Atomically persist a guarded step transition and its durable event."""
+        """Atomically persist a guarded step transition, optional task outcome, and events."""
         if not actor_id.strip():
             raise ValueError("actor_id is required")
         async with self._client.start_session() as session, await session.start_transaction():
@@ -413,14 +414,20 @@ class MongoTaskStore:
                 verified_criteria=verified_criteria, evidence_refs=evidence_refs,
                 execution_id=execution_id, idempotency_key=idempotency_key,
             )
+            if next_task_status is not None:
+                updated = transition_task(
+                    updated, next_task_status, expected_version=updated.version,
+                )
             now = updated.updated_at or datetime.now(timezone.utc)
             changed = await self._collection.find_one_and_update({
                 "_id": task_id, "organization_id": organization_id,
                 "project_id": project_id, "version": expected_version,
             }, {"$set": {
                 "plan_steps": [self._step_document(step) for step in updated.plan_steps],
+                "status": updated.status.value,
                 "updated_at": now,
-            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            }, "$inc": {"version": updated.version - current.version}},
+                return_document=ReturnDocument.AFTER, session=session)
             if changed is None:
                 raise InvalidTaskTransition("Task changed concurrently; reload before retrying")
             previous_steps = {step.id: step for step in current.plan_steps}
@@ -432,10 +439,11 @@ class MongoTaskStore:
             await self._events.insert_one({
                 "event_id": str(uuid4()), "organization_id": organization_id,
                 "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
-                "type": "task.step.status_changed", "step_id": step_id,
-                "released_step_ids": released_step_ids,
+                "type": "task.step.reconciled" if next_task_status is not None else "task.step.status_changed",
+                "step_id": step_id, "released_step_ids": released_step_ids,
                 "from_status": previous_steps[step_id].status.value,
-                "to_status": next_status.value, "version": updated.version,
+                "to_status": next_status.value,
+                "task_status": updated.status.value, "version": updated.version,
                 "occurred_at": now,
             }, session=session)
             await self._append_audit_in_transaction(audit_event, session)
