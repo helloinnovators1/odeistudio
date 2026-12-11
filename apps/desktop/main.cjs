@@ -369,6 +369,7 @@ handle("odei:workspace:select", async () => {
 const LOCAL_ODEI_REPOSITORY = "https://github.com/helloinnovators1/odeistudio.git";
 const localBuildState = { status: "idle", task: null, startedAt: null, finishedAt: null, exitCode: null, output: "" };
 let localBuildActive = false;
+let localBuildStarting = false;
 let localCheckoutPromise = null;
 
 function localRunnerEnvironment() {
@@ -408,7 +409,7 @@ async function verifyODEIRepository(root) {
   }
 }
 handle("odei:workspace:checkout-odei", async () => {
-  if (localBuildActive) throw new Error("Wait for the active local build task to finish before updating the checkout");
+  if (localBuildActive || localBuildStarting) throw new Error("Wait for the active local build task to finish before updating the checkout");
   if (localCheckoutPromise) return localCheckoutPromise;
   localCheckoutPromise = (async () => {
   const workspaces = path.join(app.getPath("userData"), "workspaces");
@@ -470,16 +471,26 @@ handle("odei:build:run", async (task) => {
   if (typeof task !== "string" || !Object.prototype.hasOwnProperty.call(allowed, task)) {
     throw new Error("Choose one of the approved local tasks: web:install, web:test, web:build");
   }
-  if (localBuildActive) throw new Error("A local build task is already running");
-  const root = fs.realpathSync(requireWorkspace());
-  await verifyODEIRepository(root);
-  const spec = allowed[task];
-  const workingDirectory = path.join(root, spec.cwd);
-  if (!fs.existsSync(path.join(workingDirectory, "package.json"))) throw new Error("The expected ODEI web package is missing");
-  if (task !== "web:install" && !fs.existsSync(path.join(workingDirectory, "node_modules"))) {
-    throw new Error("Web dependencies are not installed. Run web:install first");
+  if (localBuildActive || localBuildStarting) throw new Error("A local build task is already running");
+  localBuildStarting = true;
+  let root;
+  let spec;
+  let workingDirectory;
+  try {
+    root = fs.realpathSync(requireWorkspace());
+    await verifyODEIRepository(root);
+    spec = allowed[task];
+    workingDirectory = path.join(root, spec.cwd);
+    if (!fs.existsSync(path.join(workingDirectory, "package.json"))) throw new Error("The expected ODEI web package is missing");
+    if (task !== "web:install" && !fs.existsSync(path.join(workingDirectory, "node_modules"))) {
+      throw new Error("Web dependencies are not installed. Run web:install first");
+    }
+  } catch (error) {
+    localBuildStarting = false;
+    throw error;
   }
   localBuildActive = true;
+  localBuildStarting = false;
   Object.assign(localBuildState, { status: "running", task, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: "" });
   mainWindow?.webContents.send("odei:build:state", { ...localBuildState });
   try {
