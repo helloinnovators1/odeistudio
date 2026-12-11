@@ -62,7 +62,7 @@ function validateSummary(value: unknown): NexusPatchProposalSummary {
     (item.source_run_id !== undefined && item.source_run_id !== null
       && (typeof item.source_run_id !== "string" || item.source_run_id.length > 128)) ||
     (item.source_kind !== undefined && item.source_kind !== null
-      && !["worker_diff", "agent_repair"].includes(item.source_kind)) ||
+      && !["worker_diff", "agent_repair"].includes(String(item.source_kind))) ||
     (item.source_snapshot_sha256 !== undefined && item.source_snapshot_sha256 !== null
       && (typeof item.source_snapshot_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(item.source_snapshot_sha256)))
   ) throw new NexusChatTransportError("NEXUS returned an invalid patch proposal contract.", 200);
