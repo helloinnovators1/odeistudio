@@ -136,18 +136,18 @@ class Tasks:
             return self.task
         return None
 
-    async def consume_repair_iteration(self, *, max_iterations, **_values):
+    async def prepare_step_repair(
+        self, *, step_id, expected_version, max_iterations, **_values,
+    ):
         if self.repair_iterations >= max_iterations:
             return None
-        self.repair_iterations += 1
-        return self.repair_iterations
-
-    async def transition_step(self, *, step_id, next_status, expected_version, **_values):
-        from odei_api.services.tasks import transition_task_step
-        self.task = transition_task_step(
-            self.task, step_id, next_status, expected_version=expected_version,
+        from odei_api.services.tasks import TaskStepStatus, transition_task_step
+        updated = transition_task_step(
+            self.task, step_id, TaskStepStatus.READY, expected_version=expected_version,
         )
-        return self.task
+        self.repair_iterations += 1
+        self.task = updated
+        return updated, self.repair_iterations
 
 
 class Snapshots:
