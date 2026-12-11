@@ -16,6 +16,7 @@ from pymongo import ReturnDocument
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
+    identity_owner_key,
     InvalidTaskTransition,
     TaskFinalReport,
     TaskRecord,
