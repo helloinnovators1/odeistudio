@@ -154,7 +154,7 @@ def test_patch_proposal_creation_requires_agent_mode(patch_state, mode):
 
 
 def test_patch_proposal_is_persisted_redacted_and_owner_approved(patch_state):
-    _, audit, store = patch_state
+    _, audit, _store = patch_state
     client = TestClient(app)
     response = client.post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/patch-proposals",
