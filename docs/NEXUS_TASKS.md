@@ -39,3 +39,31 @@ Before tasks can execute autonomously, ODEI must implement:
 - End-to-end tests proving tenant boundaries, approval gates and execution isolation cannot be bypassed.
 
 The task-planning UI does not expose shell, command/test execution, package installation or deployment. The separate one-file companion apply capability is not a general write or execution permission.
+
+
+## Structured plan and step-state contract
+
+New task plans are generated as strict structured JSON and retain the existing
+human-readable `plan` field for older clients. The additive `plan_steps` array is
+bounded to 12 steps. Each step has a stable lowercase `id`, `title`, `description`,
+`depends_on` identifiers, 1–8 measurable `acceptance_criteria`, a status, attempt
+count, optional redacted output summary, verified criteria and update timestamp.
+The server rejects unknown dependencies, duplicate IDs, self-dependencies,
+invalid identifiers and cyclic graphs before persistence. Root steps start
+`ready`; dependent steps start `blocked`.
+
+Step updates are internal service operations, not client-controlled status writes.
+`MongoTaskStore.transition_step` uses the task version as an optimistic concurrency
+barrier and commits the updated step array and `task.step.status_changed` event in
+the same MongoDB transaction. Starting a step requires every dependency to have
+succeeded; successful steps release newly-unblocked successors. A step is limited
+to three attempts. Marking a step succeeded requires explicit verification of every
+acceptance criterion; verified criteria are retained with the step. Step output
+summaries are secret-redacted before persistence. Legacy task documents without
+`plan_steps` remain readable as empty step arrays.
+
+This establishes structured planning and durable step-state primitives; it does
+not yet make the coding agent fully autonomous. Execution-run creation, worker
+claims, acceptance-criteria evaluation, bounded repair/retry orchestration and
+step transitions are not yet joined into one end-to-end worker workflow. Human
+approval and the existing governed execution path remain required.
