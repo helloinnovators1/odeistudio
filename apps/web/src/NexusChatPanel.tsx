@@ -1365,10 +1365,12 @@ export default function NexusChatPanel({
       if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
       setExecutionRun(updated);
       if (updated.status === "cancelled") {
-        setTaskPlan((current) => current && current.task_id === updated.task_id
-          && current.status !== "cancelled"
-          ? { ...current, status: "cancelled", version: current.version + 1 }
-          : current);
+        const cancelledTask = await getNexusTask(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          updated.task_id, fetch, controller.signal,
+        );
+        if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
+        setTaskPlan(cancelledTask);
       }
       setNotice(updated.status === "cancelled"
         ? "Queued execution and task were cancelled."
