@@ -17,16 +17,15 @@ from uuid import uuid4
 import pytest
 from pymongo import AsyncMongoClient
 
-from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.execution_worker import ExecutionWorker
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
-from odei_api.services.execution_sandbox import SandboxResult
 from odei_api.services.execution_runs import (
     ExecutionRun,
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
+from odei_api.services.execution_sandbox import SandboxResult
 from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.tasks import (
     TaskRecord,
@@ -36,7 +35,6 @@ from odei_api.services.tasks import (
 )
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
-
 
 @pytest.mark.asyncio
 async def test_completed_worker_is_verified_by_a_new_process_after_mongodb_restart():
