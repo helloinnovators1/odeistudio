@@ -370,6 +370,15 @@ class MongoTaskStore:
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session,
             )
+            project = await self._projects.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+            }, session=session)
+            owner_issuer = project.get("owner_issuer") if project else None
+            owner_subject = project.get("owner_subject") if project else None
+            if (not isinstance(owner_issuer, str) or not owner_issuer.strip()
+                    or not isinstance(owner_subject, str) or not owner_subject.strip()
+                    or identity_owner_key(owner_issuer, owner_subject) != actor_id):
+                raise InvalidTaskTransition("Only the current project owner may change continuation consent")
             current_doc = await self._collection.find_one({
                 "_id": task_id, "organization_id": organization_id,
                 "project_id": project_id, "version": expected_version,
