@@ -7,6 +7,7 @@ import {
   getNexusTask,
   listNexusTaskEvents,
   retryNexusTaskStep,
+  setNexusTaskAutonomousContinuation,
 } from "./nexus-tasks";
 
 const base = {
@@ -56,6 +57,26 @@ describe("NEXUS task transport", () => {
     expect(init?.credentials).toBe("omit");
     expect(init?.cache).toBe("no-store");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("persists autonomous continuation consent with task-version concurrency", async () => {
+    const enabledTask = { ...task("approved"), autonomous_continuation: {
+      enabled: true, granted_at: "2026-12-11T12:00:00Z", revoked_at: null,
+    } };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(enabledTask), { status: 200 }),
+    );
+    const updated = await setNexusTaskAutonomousContinuation(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", 2, true, fetcher,
+    );
+    expect(updated.autonomous_continuation?.enabled).toBe(true);
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe(
+      "https://api.example.test/api/v1/organizations/org-a/projects/project-a/tasks/task-one/autonomous-continuation",
+    );
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+      expected_task_version: 2, enabled: true,
+    });
   });
 
   it("loads and approves tasks using optimistic versions", async () => {
