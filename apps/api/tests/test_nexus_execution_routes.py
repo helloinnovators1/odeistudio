@@ -297,7 +297,7 @@ def execution_state():
         key: getattr(app.state, key, None)
         for key in ("mongo_database", "mongo_client", "audit_event_store", "task_store",
                     "execution_run_store", "workspace_snapshot_store",
-                    "execution_profile_registry", "execution_artifact_store",
+                    "execution_profile_registry", "nexus_tool_router", "execution_artifact_store",
                     "github_app_client", "repository_merge_approval_store")
     }
     previous_overrides = dict(app.dependency_overrides)
@@ -323,6 +323,7 @@ def execution_state():
     app.state.execution_profile_registry = load_execution_profiles(Settings(
         execution_profiles_json='[{"name":"python-tests","image":"registry.example/odei/python@sha256:' + "a" * 64 + '","command":["python","-m","pytest"]}]'
     ))
+    app.state.nexus_tool_router = SimpleNamespace(resolve=lambda capability_id: "python-tests")
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="task-owner", issuer="https://identity.example/",
     )
@@ -687,7 +688,7 @@ def test_plan_step_execution_is_tenant_scoped_and_persists_dispatch_identity(exe
     _database, _audit, tasks, _snapshots, runs = execution_state
     tasks.task = replace(tasks.task, plan_steps=(
         TaskStep("inspect", "Inspect", "Inspect the repository", (),
-                 ("Repository inspected",), TaskStepStatus.READY),
+                 ("Repository inspected",), TaskStepStatus.READY, capability_id="workspace.inspect"),
         TaskStep("test", "Test", "Run approved tests", ("inspect",),
                  ("Tests passed",), TaskStepStatus.BLOCKED),
     ))
@@ -705,7 +706,7 @@ def test_plan_step_execution_is_tenant_scoped_and_persists_dispatch_identity(exe
 def test_plan_step_dispatch_replay_returns_existing_run_after_interruption(execution_state):
     _database, _audit, tasks, _snapshots, runs = execution_state
     ready = TaskStep("inspect", "Inspect", "Inspect the repository", (),
-                     ("Repository inspected",), TaskStepStatus.READY)
+                     ("Repository inspected",), TaskStepStatus.READY, capability_id="workspace.inspect")
     tasks.task = replace(tasks.task, plan_steps=(ready,))
     first = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
@@ -729,9 +730,9 @@ def test_plan_step_dispatch_rejects_dependencies_that_have_not_succeeded(executi
     _database, _audit, tasks, _snapshots, runs = execution_state
     tasks.task = replace(tasks.task, plan_steps=(
         TaskStep("inspect", "Inspect", "Inspect the repository", (),
-                 ("Repository inspected",), TaskStepStatus.BLOCKED),
+                 ("Repository inspected",), TaskStepStatus.BLOCKED, capability_id="workspace.inspect"),
         TaskStep("test", "Test", "Run approved tests", ("inspect",),
-                 ("Tests passed",), TaskStepStatus.READY),
+                 ("Tests passed",), TaskStepStatus.READY, capability_id="tests.run"),
     ))
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
