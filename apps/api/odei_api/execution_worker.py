@@ -31,6 +31,7 @@ from odei_api.services.execution_sandbox import ContainerSandbox
 from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
 from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
+from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
 from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.workspace_changes import WorkspaceChangeError, capture_workspace_changes
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
@@ -341,9 +342,14 @@ async def _main() -> None:
     )
     await task_store.initialize()
     worker_id = settings.execution_worker_id or ("worker-" + uuid.uuid4().hex)
+    tool_router = NexusToolRouter(
+        registry=registry,
+        mappings=parse_capability_profile_map(settings.nexus_capability_profiles_json),
+    )
     step_supervisor = NexusStepSupervisor(
         tasks=database["tasks"], task_store=task_store, runs=runs,
-        artifacts=artifacts, worker_id=worker_id,
+        artifacts=artifacts, worker_id=worker_id, snapshots=snapshots,
+        registry=registry, tool_router=tool_router, task_events=database["task_events"],
     )
     worker = ExecutionWorker(
         worker_id=worker_id, runs=runs, snapshots=snapshots, artifacts=artifacts,
