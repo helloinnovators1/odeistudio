@@ -844,13 +844,13 @@ export default function NexusChatPanel({
             }
           }
           if (!active) return;
-          if (taskPlan && taskPlan.plan_steps.length > 0) {
-            try {
-              const reconciledTask = await getNexusTask(
-                apiBaseUrl, selectedOrganizationId, selectedProjectId, accessToken,
-                taskId, fetch, controller.signal,
-              );
-              if (!active) return;
+          try {
+            const reconciledTask = await getNexusTask(
+              apiBaseUrl, selectedOrganizationId, selectedProjectId, accessToken,
+              taskId, fetch, controller.signal,
+            );
+            if (!active) return;
+            if (reconciledTask.plan_steps.length > 0) {
               setTaskPlan(reconciledTask);
               if (reconciledTask.plan_steps.some((step) => step.status === "validating")) {
                 timer = window.setTimeout(() => void pollRun(), 2_000);
@@ -863,9 +863,10 @@ export default function NexusChatPanel({
                   : reconciledTask.plan_steps.some((step) => step.status === "ready")
                     ? "The step was reconciled. A dependency-ready plan step is available for the next authorized execution."
                     : "Execution and task state were refreshed from the durable server records.");
-            } catch {
-              if (active) timer = window.setTimeout(() => void pollRun(), 2_000);
+              return;
             }
+          } catch {
+            if (active) timer = window.setTimeout(() => void pollRun(), 2_000);
             return;
           }
           const taskStatus = updated.status === "completed" ? "validating"
