@@ -3041,7 +3041,7 @@ export default function NexusChatPanel({
                         <input type="checkbox" checked={autonomousPlanConsent}
                           onChange={(event) => void updateAutonomousPlanConsent(event.target.checked)}
                           disabled={taskBusy} />
-                        I authorize NEXUS to automatically upload fresh filtered snapshots and run the remaining dependency-ready steps for this task. Pause on failures or unsupported verification and stop for owner review whenever worker changes need a patch proposal. After I approve and locally apply a repair proposal, re-enabling this consent may use one of the task's remaining bounded repair attempts. No patch is applied without owner approval and my explicit local apply.
+                        I authorize the project owner to persist task-scoped continuation consent so NEXUS can dispatch remaining dependency-ready steps while this Studio session is active, using fresh filtered snapshots. This is not background execution after the browser closes. Pause on failures or unsupported verification and stop for owner review whenever worker changes need a patch proposal. After I approve and locally apply a repair proposal, re-enabling this consent may use one of the task's remaining bounded repair attempts. No patch is applied without owner approval and my explicit local apply.
                       </label>
                     )}
                     <label className="nexus-consent nexus-execution-consent">
