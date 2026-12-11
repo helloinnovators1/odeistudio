@@ -92,6 +92,36 @@ def test_build_criteria_require_successful_worker_exit_and_typed_capability():
     assert "All supported" in diagnostic
 
 
+def test_build_capability_requires_a_success_marker_in_actual_output():
+    verified, refs, diagnostic = verify_execution_artifact(
+        make_step(capability="build.run", criteria=("Production build succeeds",)),
+        make_artifact(stdout="Process exited with code 0"),
+    )
+    assert verified == ()
+    assert refs
+    assert "no trusted success marker" in diagnostic
+
+
+def test_lint_capability_requires_a_clean_result_in_actual_output():
+    verified, refs, diagnostic = verify_execution_artifact(
+        make_step(capability="lint.run", criteria=("Lint passes cleanly",)),
+        make_artifact(stdout="Checked 42 files: 0 errors"),
+    )
+    assert verified == ("Lint passes cleanly",)
+    assert refs
+    assert "All supported" in diagnostic
+
+
+def test_lint_capability_rejects_reported_errors_even_with_success_marker():
+    verified, refs, diagnostic = verify_execution_artifact(
+        make_step(capability="lint.run", criteria=("Lint passes cleanly",)),
+        make_artifact(stdout="Lint passed with 2 errors"),
+    )
+    assert verified == ()
+    assert refs
+    assert "reported errors" in diagnostic
+
+
 def test_workspace_inspection_is_not_auto_accepted_without_review_policy():
     verified, refs, diagnostic = verify_execution_artifact(
         make_step(capability="workspace.inspect", criteria=("Repository inspected",)),
