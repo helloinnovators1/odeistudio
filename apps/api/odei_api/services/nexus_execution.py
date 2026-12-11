@@ -479,15 +479,15 @@ async def create_execution(
             }
         if step.status.value != "ready":
             raise HTTPException(status_code=409, detail={"code": "PLAN_STEP_NOT_READY", "message": "The plan step is not ready for a new dispatch."})
+        by_id = {item.id: item for item in task.plan_steps}
+        if any(by_id[dependency].status.value != "succeeded" for dependency in step.depends_on):
+            raise HTTPException(status_code=409, detail={"code": "PLAN_STEP_DEPENDENCIES_PENDING", "message": "All plan-step dependencies must succeed before dispatch."})
         selected_ready_step = next_ready_step(task)
         if selected_ready_step is None or selected_ready_step.id != step.id:
             raise HTTPException(status_code=409, detail={
                 "code": "PLAN_STEP_NOT_NEXT_READY",
                 "message": "Dispatch the next dependency-ready plan step in the server-selected order.",
             })
-        by_id = {item.id: item for item in task.plan_steps}
-        if any(by_id[dependency].status.value != "succeeded" for dependency in step.depends_on):
-            raise HTTPException(status_code=409, detail={"code": "PLAN_STEP_DEPENDENCIES_PENDING", "message": "All plan-step dependencies must succeed before dispatch."})
     if task.status not in ({TaskStatus.APPROVED, TaskStatus.REPAIRING, TaskStatus.EXECUTING}
                            if payload.plan_step_id is not None else {TaskStatus.APPROVED, TaskStatus.REPAIRING}):
         raise HTTPException(status_code=409, detail={
