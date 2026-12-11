@@ -34,6 +34,17 @@ _TEST_SUMMARY = re.compile(
     re.IGNORECASE,
 )
 _SUCCESS_WORDS = re.compile(r"\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\b", re.IGNORECASE)
+_BUILD_SUCCESS = re.compile(
+    r"\b(?:build|compilation|bundle|package)\b.{0,80}\b(?:completed|succeeded|successful|successfully|finished)\b"
+    r"|\b(?:built|compiled) successfully\b|\bwebpack compiled successfully\b",
+    re.IGNORECASE,
+)
+_BUILD_FAILURE = re.compile(r"\b(?:build|compilation|bundle|package) failed\b|\bfatal error\b", re.IGNORECASE)
+_LINT_SUCCESS = re.compile(
+    r"\b(?:lint(?:ing)? passed|no lint errors|no errors found|no issues found|found 0 errors|0 errors)\b",
+    re.IGNORECASE,
+)
+_LINT_FAILURE = re.compile(r"\b[1-9]\d*\s+(?:errors?|problems?)\b|\blint failed\b|\berror:", re.IGNORECASE)
 
 
 def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...], str]:
@@ -69,12 +80,16 @@ def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple
             and _SUCCESS_WORDS.search(criterion)
         )
     elif step.capability_id == "build.run":
+        if not _BUILD_SUCCESS.search(combined) or _BUILD_FAILURE.search(combined):
+            return (), refs, "Build output contains no trusted success marker or includes a failure marker."
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
             if re.search(r"\b(build|compile|compiled|bundle|package)\b", criterion, re.IGNORECASE)
             and _SUCCESS_WORDS.search(criterion)
         )
     elif step.capability_id == "lint.run":
+        if not _LINT_SUCCESS.search(combined) or _LINT_FAILURE.search(combined):
+            return (), refs, "Lint output contains no trusted clean-result marker or includes reported errors."
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
             if re.search(r"\b(lint|format|type.?check|static analysis)\b", criterion, re.IGNORECASE)
