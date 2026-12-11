@@ -151,7 +151,8 @@ function validateTask(value: unknown): NexusTask {
     || !(typeof continuation.revoked_at === "string" || continuation.revoked_at === null)
     || typeof continuation.workspace_upload_consent !== "boolean"
     || typeof continuation.execution_consent !== "boolean"
-    || (continuation.enabled && (!continuation.workspace_upload_consent || !continuation.execution_consent))) {
+    || (continuation.enabled && (!continuation.workspace_upload_consent || !continuation.execution_consent))
+    || (!continuation.enabled && (continuation.workspace_upload_consent || continuation.execution_consent))) {
     throw new NexusChatTransportError("NEXUS returned an invalid autonomous continuation consent contract.", 200);
   }
   if (
