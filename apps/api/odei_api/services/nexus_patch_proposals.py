@@ -411,7 +411,7 @@ async def create_patch_proposal_from_execution(
             raise HTTPException(status_code=404, detail={"code": "EXECUTION_RUN_NOT_FOUND", "message": "Completed execution run was not found."})
         artifact = await artifact_store.get_for_tenant(
             organization_id=organization_id, project_id=project_id,
-            task_id=task_id, run_id=run_id,
+            task_id=task_id, run_id=run_id, include_workspace_changes=True,
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "EXECUTION_ARTIFACTS_UNAVAILABLE", "message": "Execution artifact retrieval is temporarily unavailable."}) from exc
