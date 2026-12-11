@@ -942,3 +942,28 @@ def test_approved_repair_dispatches_a_new_run_bound_to_a_fresh_snapshot(executio
     assert second_snapshot["sha256"] != first_snapshot["sha256"]
     assert second_run.snapshot_id == second_snapshot["snapshot_id"]
     assert second_run.snapshot_sha256 == second_snapshot["sha256"]
+
+
+
+def test_review_ready_task_is_server_side_execution_terminal(execution_state):
+    _database, _audit, tasks, snapshots, runs = execution_state
+    succeeded = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.SUCCEEDED,
+        attempts=1, verified_criteria=("Repository inspected",),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+        execution_id="run-verified",
+        idempotency_key="nexus:org-1:project-1:task-1:inspect:1",
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(
+        tasks.task, status=TaskStatus.REVIEW_READY, plan_steps=(succeeded,),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "TASK_APPROVAL_REQUIRED"
+    assert runs.created is None
+    assert snapshots.documents == {}
