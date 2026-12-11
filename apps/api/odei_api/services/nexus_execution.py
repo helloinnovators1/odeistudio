@@ -445,6 +445,8 @@ async def create_execution(
         existing = await runs.get_by_idempotency_key(organization_id=organization_id, idempotency_key=idempotency_key)
         if existing is not None:
             if (existing.project_id != project_id or existing.task_id != task_id
+                    or existing.requester_issuer != principal.issuer
+                    or existing.requester_subject != principal.subject
                     or existing.profile_id != payload.profile_id or existing.plan_step_id != step.id):
                 raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_CONFLICT", "message": "The plan-step dispatch key is bound to a different execution."})
             try:
