@@ -5,6 +5,7 @@ import {
   cancelNexusTask,
   createNexusTask,
   getNexusTask,
+  listNexusTaskEvents,
 } from "./nexus-tasks";
 
 const base = {
@@ -23,6 +24,11 @@ function task(status = "awaiting_approval") {
     goal: "Add robust tests",
     status,
     plan: "1. Inspect the affected module\n2. Propose focused tests",
+    plan_steps: [{
+      id: "inspect", title: "Inspect the module", description: "Read the relevant code.",
+      depends_on: [], acceptance_criteria: ["The relevant code is identified."], verified_criteria: [],
+      status: "ready", attempts: 0, output_summary: null, updated_at: null,
+    }],
     version: status === "approved" ? 2 : 1,
     created_at: "2026-11-21T00:00:00Z",
     updated_at: "2026-11-21T00:00:00Z",
@@ -37,6 +43,7 @@ describe("NEXUS task transport", () => {
       "Add robust tests", "Selected file excerpt", undefined, fetcher, "fast",
     );
     expect(result.status).toBe("awaiting_approval");
+    expect(result.plan_steps[0].id).toBe("inspect");
     const [url, init] = fetcher.mock.calls[0];
     expect(String(url)).toBe("https://api.example.test/api/v1/organizations/org-a/projects/project-a/tasks");
     expect(JSON.parse(String(init?.body))).toMatchObject({
