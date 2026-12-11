@@ -14,6 +14,7 @@ from odei_api.services.tasks import (
     transition_task_step,
 )
 
+
 class Store:
     def __init__(self, task): self.task = task
     async def transition_step(self, **kw):
