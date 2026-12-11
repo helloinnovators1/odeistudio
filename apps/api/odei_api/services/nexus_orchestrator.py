@@ -4,9 +4,11 @@ The worker composition root must inject a trusted dispatcher and verifier.
 Model text is never interpreted as a command by this module.
 """
 from __future__ import annotations
+
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
+
 from odei_api.services.tasks import InvalidTaskTransition, TaskRecord, TaskStep, TaskStepStatus
 
 @dataclass(frozen=True)
