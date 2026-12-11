@@ -496,6 +496,7 @@ async def test_structured_plan_steps_persist_and_release_dependents_atomically()
         step_id="inspect", next_status=TaskStepStatus.SUCCEEDED,
         expected_version=executing.version + 2, actor_id="worker-1", output_summary="Inspection passed",
         verified_criteria=("Relevant files are identified",),
+        evidence_refs=("test://inspection/verified",),
     )
     assert completed.plan_steps[0].output_summary == "Inspection passed"
     assert completed.plan_steps[1].status is TaskStepStatus.READY
