@@ -19,13 +19,22 @@ class NexusToolRoutingError(ValueError):
     """A plan step cannot be routed to an approved server-owned tool profile."""
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value: dict[str, Any] = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("duplicate capability mapping key")
+        value[key] = item
+    return value
+
+
 def parse_capability_profile_map(raw: str) -> dict[str, str]:
     if not isinstance(raw, str) or not raw.strip():
         return {}
     try:
-        value = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError("NEXUS_CAPABILITY_PROFILES_JSON must be a JSON object") from exc
+        value = json.loads(raw, object_pairs_hook=_unique_object)
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("NEXUS_CAPABILITY_PROFILES_JSON must be a unique-key JSON object") from exc
     if not isinstance(value, dict) or not 1 <= len(value) <= len(NEXUS_CAPABILITIES):
         raise ValueError("NEXUS_CAPABILITY_PROFILES_JSON must map 1 to 5 capabilities")
     if any(
