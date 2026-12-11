@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -30,6 +31,7 @@ class MongoExecutionArtifactStore:
         self._client = database.client
         self._stdout = AsyncGridFSBucket(database, bucket_name="execution_stdout")
         self._stderr = AsyncGridFSBucket(database, bucket_name="execution_stderr")
+        self._workspace_changes = AsyncGridFSBucket(database, bucket_name="execution_workspace_changes")
 
     async def initialize(self) -> None:
         await self._metadata.create_index(
@@ -42,6 +44,7 @@ class MongoExecutionArtifactStore:
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, exit_code: int, duration_ms: int, timed_out: bool,
         stdout: str, stderr: str, stdout_truncated: bool, stderr_truncated: bool,
+        workspace_changes: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if not isinstance(stdout, str) or not isinstance(stderr, str):
             raise TypeError("execution output must be text")
@@ -57,6 +60,33 @@ class MongoExecutionArtifactStore:
             return self.public_metadata(existing)
         safe_stdout = redact_secrets(stdout)
         safe_stderr = redact_secrets(stderr)
+        changes_blob_id = None
+        changes_status = "not_captured"
+        if workspace_changes is not None:
+            if not isinstance(workspace_changes, dict):
+                raise TypeError("workspace changes must be an object")
+            original_json = json.dumps(workspace_changes, ensure_ascii=False, separators=(",", ":"))
+            safe_changes = self._redact_workspace_value(workspace_changes)
+            safe_json = json.dumps(safe_changes, ensure_ascii=False, separators=(",", ":"))
+            if len(safe_json.encode("utf-8")) > 12_000_000:
+                raise ValueError("workspace change artifact exceeds its storage limit")
+            # Redaction can invalidate content hashes. Never publish a misleading diff.
+            if safe_json != original_json:
+                safe_changes = {
+                    "status": "redacted_unreviewable",
+                    "changed_file_count": workspace_changes.get("changed_file_count"),
+                    "content_bytes": workspace_changes.get("content_bytes"),
+                    "snapshot_sha256": workspace_changes.get("snapshot_sha256"),
+                }
+                safe_json = json.dumps(safe_changes, separators=(",", ":"))
+                changes_status = "redacted_unreviewable"
+            else:
+                changes_status = str(safe_changes.get("status", "unavailable"))
+            changes_blob_id = await self._workspace_changes.upload_from_stream(
+                f"{run_id}-workspace-changes.json", io.BytesIO(safe_json.encode("utf-8")),
+                metadata={"organization_id": organization_id, "project_id": project_id,
+                          "task_id": task_id, "run_id": run_id},
+            )
         stdout_id = await self._stdout.upload_from_stream(
             f"{run_id}-stdout.txt", io.BytesIO(safe_stdout.encode("utf-8")),
             metadata={"organization_id": organization_id, "run_id": run_id},
@@ -71,6 +101,8 @@ class MongoExecutionArtifactStore:
                 "_id": uuid4().hex, "organization_id": organization_id,
                 "project_id": project_id, "task_id": task_id, "run_id": run_id,
                 "stdout_blob_id": stdout_id, "stderr_blob_id": stderr_id,
+                "workspace_changes_blob_id": changes_blob_id,
+                "workspace_changes_status": changes_status,
                 "exit_code": exit_code, "duration_ms": duration_ms,
                 "timed_out": bool(timed_out),
                 "stdout_truncated": bool(stdout_truncated),
@@ -106,12 +138,15 @@ class MongoExecutionArtifactStore:
                 persisted is not None
                 and persisted.get("stdout_blob_id") == stdout_id
                 and persisted.get("stderr_blob_id") == stderr_id
+                and persisted.get("workspace_changes_blob_id") == changes_blob_id
             ):
                 return self.public_metadata(persisted)
             try:
                 await self._stdout.delete(stdout_id)
                 if stderr_id is not None:
                     await self._stderr.delete(stderr_id)
+                if changes_blob_id is not None:
+                    await self._workspace_changes.delete(changes_blob_id)
             except NoFile:
                 pass
             except Exception as cleanup_error:  # noqa: BLE001 - preserve the original storage failure
@@ -134,12 +169,19 @@ class MongoExecutionArtifactStore:
         try:
             stdout = await (await self._stdout.open_download_stream(document["stdout_blob_id"])).read()
             stderr = await (await self._stderr.open_download_stream(document["stderr_blob_id"])).read()
+            changes_blob_id = document.get("workspace_changes_blob_id")
+            workspace_changes = None
+            if changes_blob_id is not None:
+                changes_bytes = await (await self._workspace_changes.open_download_stream(changes_blob_id)).read()
+                workspace_changes = json.loads(changes_bytes.decode("utf-8"))
         except NoFile as exc:
             raise ExecutionArtifactStoreError("Execution artifact blob is missing") from exc
         return {
             **self.public_metadata(document),
             "stdout": stdout.decode("utf-8", errors="replace"),
             "stderr": stderr.decode("utf-8", errors="replace"),
+            "workspace_changes": workspace_changes,
+            "workspace_changes_status": document.get("workspace_changes_status", "not_captured"),
         }
 
     async def delete_expired(self, *, retention_days: int = 30, limit: int = 100) -> int:
@@ -197,7 +239,10 @@ class MongoExecutionArtifactStore:
             for bucket, blob_id in (
                 (self._stdout, row["stdout_blob_id"]),
                 (self._stderr, row["stderr_blob_id"]),
+                (self._workspace_changes, row.get("workspace_changes_blob_id")),
             ):
+                if blob_id is None:
+                    continue
                 try:
                     await bucket.delete(blob_id)
                 except NoFile:
@@ -211,6 +256,18 @@ class MongoExecutionArtifactStore:
             deleted += removed.deleted_count
         return deleted
 
+    @classmethod
+    def _redact_workspace_value(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return redact_secrets(value)
+        if isinstance(value, list):
+            return [cls._redact_workspace_value(item) for item in value]
+        if isinstance(value, dict):
+            return {str(key): cls._redact_workspace_value(item) for key, item in value.items()}
+        if value is None or isinstance(value, (bool, int, float)):
+            return value
+        raise TypeError("workspace change artifact contains an unsupported value")
+
     @staticmethod
     def public_metadata(document: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -222,4 +279,5 @@ class MongoExecutionArtifactStore:
             "stdout_bytes": document["stdout_bytes"],
             "stderr_bytes": document["stderr_bytes"],
             "created_at": document["created_at"].isoformat(),
+            "workspace_changes_status": document.get("workspace_changes_status", "not_captured"),
         }
