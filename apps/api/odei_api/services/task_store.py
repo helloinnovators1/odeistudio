@@ -329,6 +329,7 @@ class MongoTaskStore:
                         "status": updated.status.value,
                         "plan": updated.plan,
                         "plan_steps": [self._step_document(step) for step in updated.plan_steps],
+                        "final_report": self._final_report_document(updated.final_report),
                         "updated_at": occurred_at,
                     },
                     "$inc": {"version": 1},
