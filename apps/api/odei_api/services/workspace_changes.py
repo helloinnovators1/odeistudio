@@ -16,7 +16,7 @@ from typing import Any
 _MAX_FILES = 20
 _MAX_FILE_BYTES = 1_000_000
 _MAX_TOTAL_BYTES = 5_000_000
-_FORBIDDEN_PARTS = {".git", ".ssh", ".aws", ".azure", ".kube", "__pycache__"}
+_FORBIDDEN_PARTS = {".git", ".ssh", ".aws", ".azure", ".kube", "__pycache__", "secrets", "credentials"}
 _FORBIDDEN_NAMES = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
 _SECRET_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".keystore")
 _PATH_PART = re.compile(r"^[A-Za-z0-9._ -]{1,128}$")
@@ -106,6 +106,8 @@ def capture_workspace_changes(snapshot_archive: bytes, workspace: str | pathlib.
     total_bytes = 0
     for path in changed_paths:
         old, new = baseline.get(path), current.get(path)
+        if old is None and "/" in path:
+            raise WorkspaceChangeError("new files are limited to workspace-root paths until nested directory creation is supported")
         old_text = _decode_text(path, old) if old is not None else None
         new_text = _decode_text(path, new) if new is not None else None
         total_bytes += (len(old) if old is not None else 0) + (len(new) if new is not None else 0)
