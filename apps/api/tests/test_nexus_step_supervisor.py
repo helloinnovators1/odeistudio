@@ -290,6 +290,8 @@ async def test_supervisor_resumes_owner_consented_ready_step_without_browser_ses
         autonomous_continuation_enabled=True,
         autonomous_continuation_granted_by='["https://identity.example","owner-1"]',
         autonomous_continuation_granted_at=now,
+        autonomous_continuation_workspace_upload_consent=True,
+        autonomous_continuation_execution_consent=True,
     )
     store = TaskStore(task)
     runs = ContinuationRunsStore()
