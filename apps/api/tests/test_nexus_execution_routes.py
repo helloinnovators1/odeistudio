@@ -16,7 +16,13 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.execution_profiles import load_execution_profiles
 from odei_api.services.execution_runs import ExecutionRunStatus
 from odei_api.services.github_app import VerifiedGitHubRepository
-from odei_api.services.tasks import TaskRecord, TaskStatus, TaskStep, TaskStepStatus, identity_owner_key
+from odei_api.services.tasks import (
+    TaskRecord,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+    identity_owner_key,
+)
 
 
 class FakeSession:
