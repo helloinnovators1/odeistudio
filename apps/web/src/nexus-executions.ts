@@ -75,6 +75,8 @@ export interface NexusExecutionArtifacts {
   timed_out: boolean; stdout_truncated: boolean; stderr_truncated: boolean;
   stdout_bytes: number; stderr_bytes: number; created_at: string;
   stdout: string; stderr: string;
+  workspace_changes_status:
+    | "ready" | "unchanged" | "unavailable" | "redacted_unreviewable" | "not_captured";
 }
 
 type Fetcher = typeof fetch;
