@@ -1326,13 +1326,13 @@ export default function NexusChatPanel({
   useEffect(() => {
     if (!autonomousPlanConsent || !taskPlan || !executionRun
       || taskPlan.task_id !== executionRun.task_id) return;
-    if (["failed", "cancelled", "expired"].includes(executionRun.status)
+    if (["cancelled", "expired"].includes(executionRun.status)
       || ["failed", "cancelled"].includes(taskPlan.status)) {
       setAutonomousPlanConsent(false);
-      setNotice("Autonomous continuation stopped because this run or task failed or was cancelled.");
+      setNotice("Autonomous continuation stopped because this run or task was cancelled or exhausted its repair budget.");
       return;
     }
-    if (executionRun.status !== "completed" || !executionArtifacts) return;
+    if (!["completed", "failed"].includes(executionRun.status) || !executionArtifacts) return;
     if (taskPlan.status === "repairing") {
       if (executionArtifacts.workspace_changes_status === "ready"
         && autoProposalRunRef.current !== executionRun.run_id && !patchBusy) {
@@ -1344,6 +1344,11 @@ export default function NexusChatPanel({
         setAutonomousPlanConsent(false);
         setNotice("Autonomous continuation stopped because verification needs repair. Inspect the stored output and prepare a bounded retry explicitly.");
       }
+      return;
+    }
+    if (executionRun.status === "failed") {
+      setAutonomousPlanConsent(false);
+      setNotice("The worker run failed before task repair reconciliation. Automatic dispatch is stopped; inspect its terminal status and artifacts.");
       return;
     }
     if (taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")) return;
@@ -1790,7 +1795,8 @@ export default function NexusChatPanel({
   }
 
   async function createPatchProposalFromExecution() {
-    if (!access || !config.apiBaseUrl || !executionRun || executionRun.status !== "completed" || patchBusy) return;
+    if (!access || !config.apiBaseUrl || !executionRun
+      || !["completed", "failed"].includes(executionRun.status) || patchBusy) return;
     setPatchBusy(true);
     setPatchError("");
     try {
@@ -3010,7 +3016,7 @@ export default function NexusChatPanel({
                 <small>Run: {executionRun.run_id}</small>
                 <small>Profile: {executionRun.profile_id} · Attempt {executionRun.attempts}/{executionRun.max_attempts}</small>
                 <small>Snapshot SHA-256: {executionRun.snapshot_sha256}</small>
-                {executionRun.status === "completed" && (
+                {["completed", "failed"].includes(executionRun.status) && (
                   <div className="nexus-execution-controls">
                     <button type="button" className="nexus-secondary-button"
                       onClick={() => void createPatchProposalFromExecution()} disabled={patchBusy}>
