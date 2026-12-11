@@ -129,6 +129,7 @@ class FakeProjectCollection(FakeCollection):
         self.documents["project-1"] = {
             "organization_id": "org-1", "project_id": "project-1",
             "status": "active", "lifecycle_write_seq": 0,
+            "owner_issuer": "issuer", "owner_subject": "owner-1",
         }
 
     async def update_one(self, query, update, session=None):
