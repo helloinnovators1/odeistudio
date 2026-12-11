@@ -171,7 +171,7 @@ class TaskStore:
             await self.audit.append(**audit_event)
         return current
 
-    async def set_autonomous_continuation(self, *, organization_id, project_id, task_id, expected_version, enabled, actor_id, audit_event):
+    async def set_autonomous_continuation(self, *, organization_id, project_id, task_id, expected_version, enabled, actor_id, workspace_upload_consent, execution_consent, audit_event):
         current = await self.get(organization_id=organization_id, task_id=task_id)
         if current is None or current.project_id != project_id or current.version != expected_version:
             from odei_api.services.tasks import InvalidTaskTransition
