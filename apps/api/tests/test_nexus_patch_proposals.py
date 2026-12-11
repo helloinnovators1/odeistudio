@@ -385,13 +385,14 @@ def test_multi_file_apply_capability_binds_every_approved_file(patch_state, monk
 
 
 
-def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_state):
+@pytest.mark.parametrize("run_status", ["completed", "failed"])
+def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_state, run_status):
     _, audit, _store = patch_state
     base = "print('before')\n"
     snapshot = "e" * 64
     run = SimpleNamespace(
         project_id="project-1", task_id="task-1", snapshot_sha256=snapshot,
-        status="completed",
+        status=run_status,
     )
 
     class ArtifactStore:
