@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any
 from dataclasses import replace
+from typing import Any
 from uuid import uuid4
 
 from pymongo.errors import PyMongoError
