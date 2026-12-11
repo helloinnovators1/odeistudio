@@ -181,16 +181,17 @@ class TaskStore:
 
 
 class RunsStore:
-    def __init__(self, status=ExecutionRunStatus.COMPLETED, missing=False):
+    def __init__(self, status=ExecutionRunStatus.COMPLETED, missing=False, mismatch=False):
         self.status = status
         self.missing = missing
+        self.mismatch = mismatch
 
     async def get(self, **_kwargs):
         if self.missing:
             return None
         return SimpleNamespace(
-            id="run-1", project_id="project-1", task_id="task-1",
-            plan_step_id="verify", idempotency_key="idem-1",
+            id="run-1", project_id="other-project" if self.mismatch else "project-1",
+            task_id="task-1", plan_step_id="verify", idempotency_key="idem-1",
             status=self.status,
         )
 
@@ -256,6 +257,22 @@ async def test_supervisor_fails_closed_when_correlated_execution_run_is_missing(
     step = store.task.plan_steps[0]
     assert step.status is TaskStepStatus.FAILED
     assert "execution run that is missing" in step.output_summary
+
+
+@pytest.mark.asyncio
+async def test_supervisor_fails_closed_when_run_provenance_does_not_match_step():
+    task = make_validating_task()
+    store = TaskStore(task)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=RunsStore(mismatch=True),
+        artifacts=ArtifactStore(make_artifact()), worker_id="worker-1",
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert store.task.status is TaskStatus.REPAIRING
+    step = store.task.plan_steps[0]
+    assert step.status is TaskStepStatus.FAILED
+    assert "does not match this task" in step.output_summary
 
 
 @pytest.mark.parametrize(
