@@ -4,6 +4,7 @@ Set MONGODB_TEST_URI to a disposable replica-set URI to enable these tests.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -13,7 +14,7 @@ from pymongo import AsyncMongoClient
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.task_store import MongoTaskStore
-from odei_api.services.tasks import TaskRecord, TaskStatus
+from odei_api.services.tasks import TaskRecord, TaskStatus, TaskStep, TaskStepStatus
 
 
 @pytest.mark.asyncio
@@ -213,6 +214,101 @@ async def test_project_membership_and_audit_share_real_mongodb_transaction():
         }) == 0
         assert await database["audit_events"].count_documents({
             "target_id": project_id,
+        }) == 1
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+
+@pytest.mark.asyncio
+async def test_concurrent_repair_preparation_consumes_budget_exactly_once():
+    """Two concurrent retry requests cannot consume the same task version twice."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_repair_race_{uuid4().hex}"
+    database = client[database_name]
+    audit_store = MongoAuditEventStore(database["audit_events"])
+    task_store = MongoTaskStore(
+        database["tasks"], database["task_events"], client,
+        audit_store=audit_store, projects=database["projects"],
+    )
+    organization_id = "org-repair-race"
+    project_id = "project-repair-race"
+    task_id = f"task-{uuid4().hex}"
+    request_id = f"req-{uuid4().hex}"
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+        })
+        await audit_store.initialize()
+        await task_store.initialize()
+        task = TaskRecord(
+            id=task_id, organization_id=organization_id,
+            project_id=project_id, owner_id="integration-owner",
+            goal="Verify concurrent repair-budget fencing",
+            status=TaskStatus.REPAIRING, version=7,
+            plan="Repair failed test step",
+            plan_steps=(TaskStep(
+                id="verify", title="Run tests",
+                description="Retry the failed test profile",
+                acceptance_criteria=("All tests pass",),
+                capability_id="tests.run",
+                status=TaskStepStatus.FAILED, attempts=1,
+            ),),
+        )
+        await task_store.create(task)
+        audit_event = {
+            "organization_id": organization_id,
+            "actor_issuer": "https://identity.example.test/",
+            "actor_subject": "integration-owner",
+            "target_type": "nexus_task",
+            "target_id": task_id,
+            "action": "nexus.task.repair.prepare",
+            "outcome": "success",
+            "request_id": request_id,
+            "metadata": {"step_id": "verify"},
+        }
+
+        async def prepare():
+            try:
+                return await task_store.prepare_step_repair(
+                    organization_id=organization_id, project_id=project_id,
+                    task_id=task_id, step_id="verify", expected_version=7,
+                    actor_id="integration-owner", max_iterations=3,
+                    audit_event=audit_event,
+                )
+            except Exception as exc:
+                return exc
+
+        outcomes = await asyncio.gather(prepare(), prepare())
+        successes = [
+            outcome for outcome in outcomes
+            if isinstance(outcome, tuple) and len(outcome) == 2
+        ]
+        assert len(successes) == 1
+        recovered = await task_store.get(
+            organization_id=organization_id, task_id=task_id,
+        )
+        assert recovered is not None
+        assert recovered.repair_iterations == 1
+        assert recovered.version == 8
+        assert recovered.plan_steps[0].status is TaskStepStatus.READY
+        assert await database["task_events"].count_documents({
+            "organization_id": organization_id, "task_id": task_id,
+            "type": "task.step.repair.prepared",
+        }) == 1
+        assert await database["audit_events"].count_documents({
+            "target_id": task_id, "action": "nexus.task.repair.prepare",
+            "request_id": request_id,
         }) == 1
     finally:
         await client.drop_database(database_name)
