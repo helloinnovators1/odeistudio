@@ -8,6 +8,7 @@ import asyncio
 import io
 import json
 import os
+import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -18,6 +19,7 @@ from pymongo import AsyncMongoClient
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.execution_worker import ExecutionWorker
+from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_sandbox import SandboxResult
 from odei_api.services.execution_runs import (
@@ -26,14 +28,14 @@ from odei_api.services.execution_runs import (
     MongoExecutionRunStore,
 )
 from odei_api.services.task_store import MongoTaskStore
-from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
-from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 from odei_api.services.tasks import (
     TaskRecord,
     TaskStatus,
     TaskStep,
     TaskStepStatus,
 )
+from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
+from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
 
 @pytest.mark.asyncio
@@ -334,7 +336,7 @@ async def test_real_worker_persists_run_and_artifact_before_new_process_verifies
                 assert Path(workspace, "README.md").read_bytes() == b"workspace for real worker"
                 assert arguments == ()
                 return SandboxResult(
-                    exit_code=0, stdout="5 passed", stderr="", duration_ms=10,
+                    exit_code=0, stdout="================ 5 passed in 0.31s ================", stderr="", duration_ms=10,
                     timed_out=False, stdout_truncated=False, stderr_truncated=False,
                 )
 
@@ -433,6 +435,5 @@ asyncio.run(main())
         else:
             await first_client.drop_database(database_name)
             await first_client.close()
-        import shutil
         shutil.rmtree(snapshot_root, ignore_errors=True)
         shutil.rmtree(worker_root, ignore_errors=True)
