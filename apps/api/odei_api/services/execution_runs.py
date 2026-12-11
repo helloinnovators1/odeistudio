@@ -58,7 +58,8 @@ def _terminal_task_report(
     # Older task records may predate owner/goal fields; terminal cancellation and
     # expiry reporting must remain recoverable for those durable records.
     document.setdefault("owner_id", "system")
-    document.setdefault("goal", "")
+    if not isinstance(document.get("goal"), str) or not document["goal"].strip():
+        document["goal"] = "Legacy task"
     document["status"] = status.value
     document["plan_steps"] = plan_steps
     document["final_report"] = None
