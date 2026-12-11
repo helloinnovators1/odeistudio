@@ -592,6 +592,8 @@ class MongoExecutionRunStore:
                         if terminal_failure and task.get("autonomous_continuation_enabled"):
                             task_set["autonomous_continuation_enabled"] = False
                             task_set["autonomous_continuation_revoked_at"] = now
+                            task_set["autonomous_continuation_workspace_upload_consent"] = False
+                            task_set["autonomous_continuation_execution_consent"] = False
                         if terminal_failure:
                             task_set["final_report"] = _terminal_task_report(
                                 task, TaskStatus.FAILED,
@@ -839,6 +841,8 @@ class MongoExecutionRunStore:
                     if target_task_status in {"cancelled", "failed"} and task.get("autonomous_continuation_enabled"):
                         task_set["autonomous_continuation_enabled"] = False
                         task_set["autonomous_continuation_revoked_at"] = now
+                        task_set["autonomous_continuation_workspace_upload_consent"] = False
+                        task_set["autonomous_continuation_execution_consent"] = False
                     if target_task_status == "cancelled":
                         task_set["plan_steps"] = _cancel_unfinished_plan_steps(
                             task.get("plan_steps", []), now
