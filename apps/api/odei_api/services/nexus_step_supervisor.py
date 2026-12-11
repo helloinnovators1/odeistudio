@@ -14,7 +14,8 @@ from uuid import uuid4
 
 from pymongo.errors import PyMongoError
 
-from odei_api.services.execution_runs import ExecutionRunStatus
+from odei_api.services.execution_runs import ExecutionRun, ExecutionRunConflict, ExecutionRunStatus
+from odei_api.services.nexus_orchestrator import next_ready_step, step_idempotency_key
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
@@ -106,12 +107,17 @@ class NexusStepSupervisor:
     """Reconcile VALIDATING plan steps from tenant-scoped completed runs and artifacts."""
 
     def __init__(self, *, tasks: Any, task_store: Any, runs: Any, artifacts: Any,
-                 worker_id: str):
+                 worker_id: str, snapshots: Any | None = None, registry: Any | None = None,
+                 tool_router: Any | None = None, task_events: Any | None = None):
         self.tasks = tasks
         self.task_store = task_store
         self.runs = runs
         self.artifacts = artifacts
         self.worker_id = worker_id
+        self.snapshots = snapshots
+        self.registry = registry
+        self.tool_router = tool_router
+        self.task_events = task_events
 
     def _audit(self, task, step: TaskStep, *, action: str, outcome: str, metadata: dict[str, Any]):
         return {
@@ -125,6 +131,93 @@ class NexusStepSupervisor:
             "request_id": uuid4().hex,
             "metadata": metadata,
         }
+
+    async def _dispatch_next_ready_step(self, task: Any) -> bool:
+        """Resume only owner-consented no-change plans from their exact immutable snapshot."""
+        if (
+            self.snapshots is None or self.registry is None or self.tool_router is None
+            or self.task_events is None or task.status is not TaskStatus.EXECUTING
+            or not task.autonomous_continuation_enabled
+            or any(step.status in {TaskStepStatus.RUNNING, TaskStepStatus.VALIDATING}
+                   for step in task.plan_steps)
+        ):
+            return False
+        step = next_ready_step(task)
+        if step is None or step.capability_id is None:
+            return False
+        completed = [item for item in task.plan_steps
+                     if item.status is TaskStepStatus.SUCCEEDED and item.execution_id]
+        if not completed:
+            return False
+        previous_step = max(
+            completed, key=lambda item: item.updated_at or datetime.min.replace(tzinfo=timezone.utc),
+        )
+        previous_run = await self.runs.get(
+            organization_id=task.organization_id, run_id=previous_step.execution_id,
+        )
+        if (previous_run is None or previous_run.status is not ExecutionRunStatus.COMPLETED
+                or previous_run.project_id != task.project_id or previous_run.task_id != task.id
+                or previous_run.plan_step_id != previous_step.id
+                or previous_run.idempotency_key != previous_step.idempotency_key
+                or not previous_run.snapshot_id):
+            return False
+        artifact = await self.artifacts.get_for_tenant(
+            organization_id=task.organization_id, project_id=task.project_id,
+            task_id=task.id, run_id=previous_run.id, include_workspace_changes=True,
+        )
+        changes = artifact.get("workspace_changes") if artifact else None
+        if (artifact is None or artifact.get("run_id") != previous_run.id
+                or artifact.get("workspace_changes_status") != "unchanged"
+                or not isinstance(changes, dict) or changes.get("status") != "unchanged"
+                or artifact.get("stdout_truncated") or artifact.get("stderr_truncated")
+                or artifact.get("timed_out") or artifact.get("exit_code") != 0):
+            return False
+        stored = await self.snapshots.get_archive_for_worker(snapshot_id=previous_run.snapshot_id)
+        if stored is None:
+            return False
+        metadata, _archive = stored
+        if (metadata.get("organization_id") != task.organization_id
+                or metadata.get("project_id") != task.project_id
+                or metadata.get("task_id") != task.id
+                or metadata.get("sha256") != previous_run.snapshot_sha256):
+            return False
+        try:
+            profile_id = self.tool_router.resolve(step.capability_id)
+            self.registry.get(profile_id)
+        except (TypeError, ValueError, KeyError):
+            return False
+        idempotency_key = step_idempotency_key(task, step)
+        run = ExecutionRun(
+            id=uuid4().hex, organization_id=task.organization_id,
+            project_id=task.project_id, task_id=task.id,
+            requester_issuer=previous_run.requester_issuer,
+            requester_subject=previous_run.requester_subject,
+            profile_id=profile_id, snapshot_sha256=previous_run.snapshot_sha256,
+            arguments=(), snapshot_id=previous_run.snapshot_id,
+            idempotency_key=idempotency_key, plan_step_id=step.id,
+        )
+        try:
+            await self.runs.create_approved_task_run(
+                run, tasks=self.tasks, task_events=self.task_events,
+                expected_task_version=task.version,
+                require_autonomous_continuation=True, dispatch_actor_id=self.worker_id,
+                audit_event={
+                    "organization_id": task.organization_id,
+                    "actor_issuer": "https://odei-studio.internal",
+                    "actor_subject": self.worker_id,
+                    "action": "nexus.execution.autonomous_continue",
+                    "target_type": "nexus_execution_run", "target_id": run.id,
+                    "outcome": "success", "request_id": uuid4().hex,
+                    "metadata": {"task_id": task.id, "step_id": step.id,
+                                 "source_run_id": previous_run.id,
+                                 "snapshot_sha256": previous_run.snapshot_sha256,
+                                 "idempotency_key": idempotency_key},
+                },
+            )
+        except ExecutionRunConflict as exc:
+            logger.info("NEXUS autonomous continuation dispatch was fenced (%s)", type(exc).__name__)
+            return False
+        return True
 
     async def reconcile_once(self, *, limit: int = 25) -> int:
         if not 1 <= limit <= 100:
@@ -238,7 +331,7 @@ class NexusStepSupervisor:
                     break
                 artifact = await self.artifacts.get_for_tenant(
                     organization_id=task.organization_id, project_id=task.project_id,
-                    task_id=task.id, run_id=run.id,
+                    task_id=task.id, run_id=run.id, include_workspace_changes=True,
                 )
                 if artifact is None or artifact.get("run_id") != run.id:
                     diagnostic = (
@@ -321,4 +414,20 @@ class NexusStepSupervisor:
                     break
                 reconciled += 1
                 break
+        # Also recover the crash window after a successful step commit but before
+        # the next run was enqueued. The run-store CAS/idempotency key fences races.
+        if (self.snapshots is not None and self.registry is not None
+                and self.tool_router is not None and self.task_events is not None):
+            ready_cursor = self.tasks.find({
+                "status": TaskStatus.EXECUTING.value,
+                "autonomous_continuation_enabled": True,
+                "plan_steps.status": TaskStepStatus.READY.value,
+            }).limit(limit)
+            ready_documents = await ready_cursor.to_list(length=limit)
+            for document in ready_documents:
+                task = await self.task_store.get(
+                    organization_id=document["organization_id"], task_id=document["_id"],
+                )
+                if task is not None and await self._dispatch_next_ready_step(task):
+                    reconciled += 1
         return reconciled
