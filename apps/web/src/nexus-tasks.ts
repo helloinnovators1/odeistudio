@@ -38,7 +38,7 @@ export interface NexusTask {
   plan_steps: NexusTaskStep[];
   final_report: NexusTaskFinalReport | null;
   repair_iterations: number;
-  autonomous_continuation: { enabled: boolean; granted_at: string | null; revoked_at: string | null };
+  autonomous_continuation?: { enabled: boolean; granted_at: string | null; revoked_at: string | null };
   version: number;
   created_at: string | null;
   updated_at: string | null;
