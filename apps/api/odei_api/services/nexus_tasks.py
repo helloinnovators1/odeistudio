@@ -604,6 +604,12 @@ async def set_project_task_autonomous_continuation(
             "code": "TASK_VERSION_OR_STATE_CONFLICT",
             "message": "Continuation consent could not be changed because task state changed or is not eligible.",
         }) from exc
+    except RuntimeError as exc:
+        logger.error("NEXUS continuation consent transaction failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "CONTINUATION_CONSENT_UNAVAILABLE",
+            "message": "Continuation consent could not be durably recorded.",
+        }) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={
             "code": "TASK_STORE_UNAVAILABLE", "message": "Continuation consent storage is temporarily unavailable.",
