@@ -366,3 +366,7 @@ The final verified plan step now creates a typed `TaskFinalReport` containing:
 The report is persisted in the same MongoDB transaction as the final step transition to `REVIEW_READY`, is round-tripped by the task store, and is returned by the task API. The NEXUS Chat Panel validates and renders the report and can retrieve the underlying stored stdout/stderr artifacts through the existing tenant-authorized execution-artifact endpoint.
 
 This report is a durable record of the configured checks that passed; it is not a claim that every possible semantic acceptance criterion has been independently verified. Unsupported criteria continue to fail closed and require review/repair. CI is pending for this change.
+
+### Repair-budget accounting correction
+
+Review-only repair proposal generation no longer consumes a task repair iteration. The proposal endpoint checks the durable task counter and records an audited proposal-context read; the counter is incremented exactly once, atomically with failed-step re-arming after the owner reviews/applies the proposed change. The task API exposes the applied-attempt count, and the Chat Panel distinguishes a proposed attempt from an applied retry. This prevents one repair cycle from consuming two of the three allowed iterations.
