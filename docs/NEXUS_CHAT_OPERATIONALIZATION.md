@@ -339,7 +339,7 @@ Implementation branch: `feat/nexus-plan-step-orchestrator`, tracked by PR #208. 
 
 Current limits:
 - Automatic acceptance is intentionally narrow. Test steps require a recognized passing test summary; build/lint steps require a successful exit from their deployment-owned profile and matching criteria. Workspace-inspection and repository-review criteria still need dedicated human-review/verifier handling and are not auto-accepted.
-- The browser currently advances one ready step per explicit user dispatch; it does not silently reuse execution consent or automatically launch every remaining step.
+- Default behavior remains one ready step per explicit dispatch. An optional task-scoped “autonomous plan continuation” consent now authorizes repeated filtered snapshots and server-approved profile runs for the remaining steps. Auto-advance occurs only after artifact-backed verification and an unchanged workspace; it refreshes the local file inventory and builds a fresh snapshot for every step. It stops on failure, repair, unsupported verification, missing/unreviewable diffs, and owner-review boundaries. Worker changes trigger a review-only proposal and pause; continuing after owner apply requires renewed plan consent.
 - The worker's profiles are fixed deployment-owned commands. This does not yet provide a general model-directed coding loop that edits files, persists workspace diffs between steps, repairs source code, reruns tests and creates a final patch without user intervention.
 - Windows 10 build 18362, live Ollama, authenticated cloud Agent, full restart/fault-injection acceptance and production deployment remain outstanding.
 
@@ -393,5 +393,6 @@ The worker now captures a bounded text diff against the exact immutable snapshot
 Remaining integration limits:
 - Owner approval and a fresh companion challenge are still required before local application.
 - The companion already uses a private SQLite write-ahead journal with FULL synchronous durability, bounded before-images, root-identity binding, cross-process workspace leases, and hash-guarded startup recovery. Remaining acceptance is fault-injected process-crash/restart testing across supported Windows/macOS/Linux environments and explicit recovery-receipt verification.
-- After successful apply, NEXUS still needs to capture a fresh immutable snapshot and safely resume the next dependency-ready step; stale worker snapshots must never be reused.
+- After successful apply, the Chat Panel refreshes the companion file inventory, but the user must still explicitly capture a fresh immutable snapshot and re-authorize autonomous continuation before dispatching the next dependency-ready step; stale worker snapshots must never be reused.
+- Ordinary execution-artifact reads expose only the workspace-change status. Full source diffs remain server-side and are retrieved only by the explicit proposal-creation endpoint.
 - The current implementation is on PR #208 and remains unmerged. API, security, container and desktop exact-head CI must pass before it can be treated as verified.
