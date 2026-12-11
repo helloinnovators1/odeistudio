@@ -538,7 +538,7 @@ def test_completed_run_with_failed_acceptance_verification_can_prepare_repair_co
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="completed",
-        id="run-verify-1", plan_step_id="verify", idempotency_key="idem-1",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
 
     class CompletedVerificationFailureArtifactStore:
@@ -568,7 +568,7 @@ def test_completed_run_with_failed_acceptance_verification_can_prepare_repair_co
     payload = _payload()
     payload.update({
         "execution_repair_task_id": "task-1",
-        "execution_repair_run_id": "run-verify-1",
+        "execution_repair_run_id": "run-1",
         "execution_repair_consent": True,
     })
     try:
