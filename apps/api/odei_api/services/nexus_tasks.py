@@ -261,6 +261,7 @@ def _task_response(task: TaskRecord) -> dict:
                 "verified_criteria": list(step.verified_criteria),
                 "evidence_refs": list(step.evidence_refs),
                 "output_summary": step.output_summary,
+                "execution_id": step.execution_id,
             } for step in task.final_report.steps],
             "evidence_refs": list(task.final_report.evidence_refs),
             "unresolved_criteria": list(task.final_report.unresolved_criteria),
