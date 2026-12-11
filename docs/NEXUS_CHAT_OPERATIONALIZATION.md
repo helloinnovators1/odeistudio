@@ -370,3 +370,5 @@ This report is a durable record of the configured checks that passed; it is not 
 ### Repair-budget accounting correction
 
 Review-only repair proposal generation no longer consumes a task repair iteration. The proposal endpoint checks the durable task counter and records an audited proposal-context read; the counter is incremented exactly once, atomically with failed-step re-arming after the owner reviews/applies the proposed change. The task API exposes the applied-attempt count, and the Chat Panel distinguishes a proposed attempt from an applied retry. This prevents one repair cycle from consuming two of the three allowed iterations.
+
+Terminal outcomes are also captured: task-store failure, cancellation and approval-expiry transitions persist a final report with verified versus unresolved criteria. Execution-run cancellation paths use the same report builder so cancelling through an active/queued run does not bypass the durable task report. Re-entering execution from `REVIEW_READY` clears the prior report atomically, ensuring the displayed report always represents the latest task attempt.
