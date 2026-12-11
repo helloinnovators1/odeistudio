@@ -447,6 +447,13 @@ async def create_execution(
             if (existing.project_id != project_id or existing.task_id != task_id
                     or existing.profile_id != payload.profile_id or existing.plan_step_id != step.id):
                 raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_CONFLICT", "message": "The plan-step dispatch key is bound to a different execution."})
+            try:
+                replay_archive = base64.b64decode(payload.snapshot_zip_base64, validate=True)
+                replay_digest, _replay_files, _replay_bytes = await run_in_threadpool(_validate_archive, replay_archive)
+            except (binascii.Error, ValueError, SnapshotError) as exc:
+                raise HTTPException(status_code=422, detail={"code": "INVALID_REPLAY_SNAPSHOT", "message": "The replayed workspace snapshot is invalid."}) from exc
+            if replay_digest != existing.snapshot_sha256:
+                raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_SNAPSHOT_CONFLICT", "message": "A plan-step retry must use the exact immutable snapshot already bound to its execution."})
             return {
                 "run_id": existing.id, "status": existing.status.value, "task_id": task_id,
                 "snapshot": None, "profile_id": existing.profile_id,
