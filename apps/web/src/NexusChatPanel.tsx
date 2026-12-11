@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   beginODIDLogin,
   completeODIDLogin,
@@ -1112,7 +1112,7 @@ export default function NexusChatPanel({
     }
   }
 
-  async function stopAutonomousPlanConsent(message: string) {
+  const stopAutonomousPlanConsent = useCallback(async (message: string) => {
     setAutonomousPlanConsent(false);
     setNotice(message);
     if (!access || !taskPlan?.autonomous_continuation?.enabled || !config.apiBaseUrl) return;
@@ -1125,7 +1125,7 @@ export default function NexusChatPanel({
     } catch (cause) {
       setTaskError("Automatic continuation stopped locally, but server consent could not be confirmed as revoked: " + errorMessage(cause));
     }
-  }
+  }, [access, taskPlan, config.apiBaseUrl, organizationId, projectId]);
 
   async function refreshTaskHistory() {
     if (!access || !taskPlan || !config.apiBaseUrl || taskEventsBusy) return;
@@ -1442,7 +1442,7 @@ export default function NexusChatPanel({
   }, [
     autonomousPlanConsent, taskPlan, executionRun, executionArtifacts,
     patchBusy, executionBusy, taskBusy, startExecution,
-    createPatchProposalFromExecution, retryFailedPlanStep,
+    createPatchProposalFromExecution, retryFailedPlanStep, stopAutonomousPlanConsent,
   ]);
 
   async function createMergeApproval() {
