@@ -222,11 +222,11 @@ export async function listNexusTaskEvents(
   if (!Number.isInteger(afterVersion) || afterVersion < -1) {
     throw new TypeError("Task event cursor must be an integer greater than or equal to -1.");
   }
-  const url = \`${normalizeBase(apiBaseUrl)}/api/v1/organizations/${encodeURIComponent(organizationId)}\`
-    + \`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/events\`
-    + \`?after_version=${afterVersion}&limit=100\`;
+  const url = `${normalizeBase(apiBaseUrl)}/api/v1/organizations/${encodeURIComponent(organizationId)}`
+    + `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/events`
+    + `?after_version=${afterVersion}&limit=100`;
   const response = await fetcher(url, {
-    method: "GET", headers: { Authorization: \`Bearer ${token}\`, Accept: "application/json" },
+    method: "GET", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
     cache: "no-store", credentials: "omit", redirect: "error", signal,
   });
   const raw = await response.text();
