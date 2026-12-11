@@ -58,7 +58,6 @@ def test_terminal_task_cannot_be_reopened() -> None:
 
 
 def test_autonomous_continuation_is_revoked_at_review_boundary() -> None:
-    from dataclasses import replace
     from datetime import datetime, timezone
 
     from odei_api.services.tasks import TaskStep, TaskStepStatus
