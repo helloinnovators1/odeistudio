@@ -267,8 +267,10 @@ class TaskRecord:
             raise ValueError("repair iteration count must be between zero and three")
         if self.plan_steps:
             validate_plan_steps(self.plan_steps)
-        if not isinstance(self.autonomous_continuation_enabled, bool):
-            raise ValueError("autonomous continuation authorization must be boolean")
+        if (not isinstance(self.autonomous_continuation_enabled, bool)
+                or not isinstance(self.autonomous_continuation_workspace_upload_consent, bool)
+                or not isinstance(self.autonomous_continuation_execution_consent, bool)):
+            raise ValueError("autonomous continuation authorization and consent flags must be boolean")
         if (self.autonomous_continuation_granted_by is None) != (self.autonomous_continuation_granted_at is None):
             raise ValueError("autonomous continuation grant identity and timestamp must be stored together")
         if self.autonomous_continuation_enabled and (
