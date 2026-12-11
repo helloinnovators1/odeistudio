@@ -1778,6 +1778,7 @@ export default function NexusChatPanel({
     )) return;
     setPatchBusy(true);
     setPatchError("");
+    let inventoryRefreshFailed = false;
     try {
       const challenge = await createWorkspaceApplyChallenge(
         workspaceContext.accessToken, workspaceContext.workspaceId,
@@ -1802,22 +1803,25 @@ export default function NexusChatPanel({
           );
           setCompanionWorkspaceFiles(refreshedFiles);
         } catch {
-          setNotice("The approved patch was applied, but the companion file inventory could not be refreshed. Refresh the workspace before the next execution.");
+          inventoryRefreshFailed = true;
         }
       }
+      const inventoryNote = inventoryRefreshFailed
+        ? " The companion file inventory could not be refreshed; refresh it before the next execution."
+        : " A fresh inventory is loaded; capture a new snapshot before the next plan step.";
       const durable = result.files.every((file) => file.durability_confirmed);
       if (!durable) {
-        setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.`);
+        setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.${inventoryNote}`);
       } else if (
         result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
         && result.transaction_id
       ) {
         setNotice(
-          `Applied all ${result.files.length} approved file operation(s). Durable write-ahead transaction ${result.transaction_id} was committed. If the companion exits during a future apply, pending recovery is performed when this workspace is reopened. Capture a fresh snapshot before the next plan step.`,
+          `Applied all ${result.files.length} approved file operation(s). Durable write-ahead transaction ${result.transaction_id} was committed. If the companion exits during a future apply, pending recovery is performed when this workspace is reopened.${inventoryNote}`,
         );
       } else {
         setNotice(
-          `Applied all ${result.files.length} approved file operation(s) using per-file atomic writes and compensating rollback. A durable journal receipt was not returned; inspect the workspace before continuing.`,
+          `Applied all ${result.files.length} approved file operation(s) using per-file atomic writes and compensating rollback. A durable journal receipt was not returned; inspect the workspace before continuing.${inventoryNote}`,
         );
       }
     } catch (cause) {
