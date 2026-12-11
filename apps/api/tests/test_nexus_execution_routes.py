@@ -867,7 +867,6 @@ def test_failed_plan_step_repair_stops_at_the_task_budget(execution_state):
 
 def test_approved_repair_dispatches_a_new_run_bound_to_a_fresh_snapshot(execution_state):
     _database, _audit, tasks, snapshots, runs = execution_state
-    import hashlib
     import io
     import zipfile
 
