@@ -212,7 +212,7 @@ class TaskFinalReport:
     unresolved_criteria: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.outcome not in {"review_ready", "failed", "cancelled"}:
+        if self.outcome not in {"review_ready", "failed", "cancelled", "expired"}:
             raise ValueError("final report outcome is invalid")
         if not isinstance(self.summary, str) or not self.summary.strip() or len(self.summary) > 2_000:
             raise ValueError("final report summary is invalid")
@@ -263,7 +263,7 @@ class TaskRecord:
             validate_plan_steps(self.plan_steps)
         if self.final_report is not None:
             expected_outcome = "review_ready" if self.status in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED} else self.status.value
-            if self.status not in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED} or self.final_report.outcome != expected_outcome:
+            if self.status not in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.EXPIRED} or self.final_report.outcome != expected_outcome:
                 raise ValueError("final report outcome must match a terminal or review-ready task state")
 
 
@@ -271,7 +271,7 @@ def build_task_final_report(
     status: TaskStatus, steps: tuple[TaskStep, ...], *, generated_at: datetime | None = None,
 ) -> TaskFinalReport | None:
     """Build a durable terminal report from persisted task-step state."""
-    if status not in {TaskStatus.FAILED, TaskStatus.CANCELLED} or not steps:
+    if status not in {TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.EXPIRED} or not steps:
         return None
     now = generated_at or datetime.now(timezone.utc)
     results = tuple(TaskStepReport(
@@ -309,13 +309,13 @@ def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_versi
         raise InvalidTaskTransition("Every structured plan step must succeed before review or completion")
     now = datetime.now(timezone.utc)
     steps = task.plan_steps
-    if next_status in {TaskStatus.CANCELLED, TaskStatus.FAILED} and steps:
-        terminal_step = TaskStepStatus.CANCELLED if next_status is TaskStatus.CANCELLED else TaskStepStatus.FAILED
+    if next_status in {TaskStatus.CANCELLED, TaskStatus.FAILED, TaskStatus.EXPIRED} and steps:
+        terminal_step = TaskStepStatus.FAILED if next_status is TaskStatus.FAILED else TaskStepStatus.CANCELLED
         steps = tuple(replace(step, status=terminal_step, updated_at=now)
                       if step.status not in {TaskStepStatus.SUCCEEDED, TaskStepStatus.CANCELLED}
                       else step for step in steps)
     final_report = task.final_report
-    if next_status in {TaskStatus.FAILED, TaskStatus.CANCELLED}:
+    if next_status in {TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.EXPIRED}:
         final_report = build_task_final_report(next_status, steps, generated_at=now)
     elif next_status is TaskStatus.EXECUTING:
         final_report = None
