@@ -502,7 +502,8 @@ async def test_structured_plan_steps_persist_and_release_dependents_atomically()
     assert completed.plan_steps[0].output_summary == "Inspection passed"
     assert completed.plan_steps[0].evidence_refs == ("test://inspection/verified",)
     assert tasks.documents["task-1"]["plan_steps"][0]["evidence_refs"] == ["test://inspection/verified"]
-    correlated = replace(completed.plan_steps[0], execution_id="run-correlated-1")
+    correlated = replace(completed.plan_steps[0], execution_id="run-correlated-1",
+                          idempotency_key="nexus:org-1:project-1:task-1:inspect:1")
     tasks.documents["task-1"]["plan_steps"][0] = store._step_document(correlated)
     restored = store._to_record(tasks.documents["task-1"])
     assert restored.plan_steps[0].execution_id == "run-correlated-1"
