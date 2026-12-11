@@ -288,6 +288,7 @@ class MongoTaskStore:
                     "$set": {
                         "status": updated.status.value,
                         "plan": updated.plan,
+                        "plan_steps": [self._step_document(step) for step in updated.plan_steps],
                         "updated_at": occurred_at,
                     },
                     "$inc": {"version": 1},
