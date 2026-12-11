@@ -287,6 +287,7 @@ async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkey
     buckets = {
         "execution_stdout": FakeBucket("stdout"),
         "execution_stderr": FakeBucket("stderr"),
+        "execution_workspace_changes": FakeBucket("workspace-changes"),
     }
     monkeypatch.setattr(
         artifacts_module, "AsyncGridFSBucket",
