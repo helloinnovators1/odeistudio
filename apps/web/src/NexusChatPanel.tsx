@@ -11,7 +11,7 @@ import {
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
-import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
+import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
 import {
@@ -121,6 +121,7 @@ export default function NexusChatPanel({
   const [localConversationId, setLocalConversationId] = useState("local-demo");
   const [desktopWorkspaceName, setDesktopWorkspaceName] = useState<string | null>(null);
   const [desktopContextFiles, setDesktopContextFiles] = useState<CompanionFile[]>([]);
+  const [companionWorkspaceFiles, setCompanionWorkspaceFiles] = useState<CompanionFile[] | null>(null);
   const [desktopWorkspaceFilesLoading, setDesktopWorkspaceFilesLoading] = useState(false);
   const [desktopWorkspaceError, setDesktopWorkspaceError] = useState("");
 
@@ -318,6 +319,16 @@ export default function NexusChatPanel({
   const refreshAbortRef = useRef<AbortController | null>(null);
   const refreshPromiseRef = useRef<Promise<ODidAccessToken> | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setCompanionWorkspaceFiles(null);
+    if (!workspaceContext) return;
+    let active = true;
+    void listWorkspaceFiles(workspaceContext.accessToken, workspaceContext.workspaceId)
+      .then((files) => { if (active) setCompanionWorkspaceFiles(files); })
+      .catch(() => { if (active) setCompanionWorkspaceFiles(null); });
+    return () => { active = false; };
+  }, [workspaceContext?.workspaceId, workspaceContext?.accessToken]);
 
   useEffect(() => {
     setRepairContext(null);
@@ -1188,7 +1199,7 @@ export default function NexusChatPanel({
     const readyPlanStep = taskPlan?.plan_steps.find((step) => step.status === "ready") ?? null;
     if (
       !access || !taskPlan || !["approved", "repairing", "executing"].includes(taskPlan.status)
-      || executionWorkspaceFiles.length === 0
+      || (!workspaceContext && executionWorkspaceFiles.length === 0)
       || (hasStructuredPlan && (!readyPlanStep || taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")))
       || (!hasStructuredPlan && !executionProfileId)
       || !workspaceUploadConsent || !codeExecutionConsent
@@ -1201,8 +1212,15 @@ export default function NexusChatPanel({
     setExecutionError("");
     setExecutionArtifacts(null); setExecutionDiagnostics(null);
     try {
+      const currentWorkspaceFiles = workspaceContext
+        ? await listWorkspaceFiles(workspaceContext.accessToken, workspaceContext.workspaceId)
+        : executionWorkspaceFiles;
+      setCompanionWorkspaceFiles(workspaceContext ? currentWorkspaceFiles : null);
+      if (currentWorkspaceFiles.length === 0) {
+        throw new Error("The selected workspace has no readable files for a fresh execution snapshot.");
+      }
       const snapshot = await buildWorkspaceArchive(
-        executionWorkspaceFiles,
+        currentWorkspaceFiles,
         (path) => {
           if (workspaceContext && workspaceContext.files.length > 0) {
             return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path);
@@ -1777,6 +1795,16 @@ export default function NexusChatPanel({
           capability: capability.capability, files,
         },
       );
+      if (workspaceContext) {
+        try {
+          const refreshedFiles = await listWorkspaceFiles(
+            workspaceContext.accessToken, workspaceContext.workspaceId,
+          );
+          setCompanionWorkspaceFiles(refreshedFiles);
+        } catch {
+          setNotice("The approved patch was applied, but the companion file inventory could not be refreshed. Refresh the workspace before the next execution.");
+        }
+      }
       const durable = result.files.every((file) => file.durability_confirmed);
       if (!durable) {
         setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.`);
@@ -2202,11 +2230,11 @@ export default function NexusChatPanel({
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
     ...selectedContextPaths,
   ]).size;
-  const sourceContextFiles = workspaceContext?.files.length
-    ? workspaceContext.files
+  const sourceContextFiles = workspaceContext
+    ? companionWorkspaceFiles ?? workspaceContext.files
     : isDesktopHost ? desktopContextFiles : [];
-  const executionWorkspaceFiles = workspaceContext?.files.length
-    ? workspaceContext.files
+  const executionWorkspaceFiles = workspaceContext
+    ? companionWorkspaceFiles ?? workspaceContext.files
     : isDesktopHost ? desktopContextFiles : [];
   const availableContextFiles = sourceContextFiles
     .filter((file) => isNexusContextPathAllowed(file.path))
