@@ -1227,7 +1227,7 @@ export default function NexusChatPanel({
       const snapshot = await buildWorkspaceArchive(
         currentWorkspaceFiles,
         (path) => {
-          if (workspaceContext && workspaceContext.files.length > 0) {
+          if (workspaceContext) {
             return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path);
           }
           if (isDesktopHost) return window.odeiDesktop!.workspace.readFile(path);
@@ -2842,7 +2842,7 @@ export default function NexusChatPanel({
                   <p className="nexus-muted">{isDesktopHost ? "Open a local workspace in the desktop Explorer before creating an execution snapshot." : "Connect the local companion and select a workspace before creating an execution snapshot."}</p>
                 ) : (
                   <>
-                    <p>{executionWorkspaceFiles.length} local files are visible{workspaceContext?.files.length ? " to the paired companion" : " through the desktop workspace bridge"}. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
+                    <p>{executionWorkspaceFiles.length} local files are visible{workspaceContext ? " to the paired companion" : " through the desktop workspace bridge"}. A fresh filtered snapshot is created only after the required consent and confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
                     {executionWorkspaceFiles.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
                     {taskPlan.plan_steps.length > 0 ? (
                       <p className="nexus-selected-project">
@@ -2866,17 +2866,35 @@ export default function NexusChatPanel({
                       </>
                     )}
                     <label className="nexus-consent nexus-execution-consent">
-                      <input type="checkbox" checked={workspaceUploadConsent}
+                      <input type="checkbox" checked={workspaceUploadConsent || autonomousPlanConsent}
                         onChange={(event) => setWorkspaceUploadConsent(event.target.checked)}
-                        disabled={executionBusy} />
+                        disabled={executionBusy || autonomousPlanConsent} />
                       I explicitly authorize uploading a filtered snapshot of this selected workspace to ODEI for this task.
                     </label>
                     <label className="nexus-consent nexus-execution-consent">
-                      <input type="checkbox" checked={codeExecutionConsent}
+                      <input type="checkbox" checked={codeExecutionConsent || autonomousPlanConsent}
                         onChange={(event) => setCodeExecutionConsent(event.target.checked)}
-                        disabled={executionBusy} />
+                        disabled={executionBusy || autonomousPlanConsent} />
                       I explicitly authorize running the selected server-approved command profile against that snapshot in an isolated sandbox.
                     </label>
+                    {taskPlan.plan_steps.length > 0 && (
+                      <label className="nexus-consent nexus-execution-consent">
+                        <input type="checkbox" checked={autonomousPlanConsent}
+                          onChange={(event) => {
+                            const enabled = event.target.checked;
+                            setAutonomousPlanConsent(enabled);
+                            if (enabled) {
+                              setWorkspaceUploadConsent(true);
+                              setCodeExecutionConsent(true);
+                            } else {
+                              autoDispatchRunRef.current = null;
+                              autoProposalRunRef.current = null;
+                            }
+                          }}
+                          disabled={executionBusy} />
+                        I authorize NEXUS to automatically upload fresh filtered snapshots and run the remaining dependency-ready steps for this task. Stop on failures or unsupported verification; stop for owner review whenever worker changes need a patch proposal. No patch is applied without owner approval and my explicit local apply.
+                      </label>
+                    )}
                     <label className="nexus-consent nexus-execution-consent">
                       <input type="checkbox" checked={repositoryPublishConsent}
                         onChange={(event) => setRepositoryPublishConsent(event.target.checked)}
@@ -2891,7 +2909,7 @@ export default function NexusChatPanel({
                           ? !taskPlan.plan_steps.some((step) => step.status === "ready")
                           : !executionProfileId)
                         || taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")
-                        || !workspaceUploadConsent || !codeExecutionConsent}>
+                        || (!autonomousPlanConsent && (!workspaceUploadConsent || !codeExecutionConsent))}>
                       {executionBusy ? "Preparing snapshot and queueing…"
                         : taskPlan.plan_steps.length > 0 ? "Run next ready plan step"
                           : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
