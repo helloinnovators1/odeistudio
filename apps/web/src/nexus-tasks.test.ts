@@ -62,6 +62,7 @@ describe("NEXUS task transport", () => {
   it("persists autonomous continuation consent with task-version concurrency", async () => {
     const enabledTask = { ...task("approved"), autonomous_continuation: {
       enabled: true, granted_at: "2026-12-11T12:00:00Z", revoked_at: null,
+      workspace_upload_consent: true, execution_consent: true,
     } };
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify(enabledTask), { status: 200 }),
