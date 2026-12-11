@@ -340,8 +340,16 @@ def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_versi
         final_report = build_task_final_report(next_status, steps, generated_at=now)
     elif next_status is TaskStatus.EXECUTING:
         final_report = None
+    continuation_enabled = task.autonomous_continuation_enabled
+    continuation_revoked_at = task.autonomous_continuation_revoked_at
+    if next_status in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED, TaskStatus.FAILED,
+                       TaskStatus.CANCELLED, TaskStatus.EXPIRED} and continuation_enabled:
+        continuation_enabled = False
+        continuation_revoked_at = now
     return replace(task, status=next_status, plan=plan if plan is not None else task.plan,
                    plan_steps=steps, final_report=final_report, version=task.version + 1,
+                   autonomous_continuation_enabled=continuation_enabled,
+                   autonomous_continuation_revoked_at=continuation_revoked_at,
                    created_at=task.created_at or now, updated_at=now)
 
 
