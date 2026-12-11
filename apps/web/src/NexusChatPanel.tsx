@@ -2773,6 +2773,11 @@ export default function NexusChatPanel({
               <p className="nexus-task-safety">Pair the local companion and select the target workspace before applying this approved change.</p>
             ) : null}
             <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. Each file write is atomic; failed batches attempt reverse-order compensation. Crash-safe journal recovery is still pending.</p>
+            {selectedPatch.source_run_id && (
+              <small>Source execution: {selectedPatch.source_run_id}
+                {selectedPatch.source_snapshot_sha256 ? " · Snapshot " + selectedPatch.source_snapshot_sha256 : ""}
+              </small>
+            )}
             <small>Proposal ID: {selectedPatch.proposal_id} · Version {selectedPatch.version}</small>
           </section>
         )}
