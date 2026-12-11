@@ -1389,6 +1389,7 @@ export default function NexusChatPanel({
   function prepareExecutionRepair() {
     if (!executionRun || executionRun.status !== "failed" || !executionDiagnostics
       || executionDiagnostics.category === "succeeded" || sending || !access) return;
+    if (taskPlan?.task_id === executionRun.task_id && taskPlan.status !== "repairing") return;
     if (taskPlan?.task_id === executionRun.task_id && taskPlan.repair_iterations >= 3) {
       setTaskError("The three applied repair attempts are exhausted for this task.");
       return;
@@ -2913,7 +2914,7 @@ export default function NexusChatPanel({
                     <div className="nexus-execution-controls">
                       <button type="button" className="nexus-secondary-button"
                         onClick={prepareExecutionRepair} disabled={sending || !access
-                          || (taskPlan?.task_id === executionRun.task_id && taskPlan.repair_iterations >= 3)}>
+                          || (taskPlan?.task_id === executionRun.task_id && (taskPlan.status !== "repairing" || taskPlan.repair_iterations >= 3))}>
                         Propose repair with NEXUS
                       </button>
                       <p className="nexus-muted">Uses bounded, redacted failure diagnostics as untrusted context. Maximum three proposals per task. Every patch still requires owner approval and explicit local apply; verification runs separately in the isolated worker.</p>
