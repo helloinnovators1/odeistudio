@@ -1094,7 +1094,7 @@ export default function NexusChatPanel({
       );
       if (controller.signal.aborted) return;
       setTaskPlan(updated);
-      setAutonomousPlanConsent(updated.autonomous_continuation.enabled);
+      setAutonomousPlanConsent(Boolean(updated.autonomous_continuation?.enabled));
       if (enabled) {
         setWorkspaceUploadConsent(true);
         setCodeExecutionConsent(true);
