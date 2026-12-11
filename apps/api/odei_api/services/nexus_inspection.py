@@ -117,6 +117,12 @@ async def inspect_attached_project_excerpts(
                 "code": "TASK_NOT_REPAIRABLE",
                 "message": "Only a task in the repairing state can use failed execution diagnostics.",
             })
+        repair_iterations_used = _authorized_task.repair_iterations
+        if repair_iterations_used >= _MAX_REPAIR_ITERATIONS:
+            raise HTTPException(status_code=409, detail={
+                "code": "EXECUTION_REPAIR_LIMIT_REACHED",
+                "message": "This task has reached its three applied-repair limit. Create a new approved task to continue.",
+            })
         runs = getattr(request.app.state, "execution_run_store", None)
         artifacts = getattr(request.app.state, "execution_artifact_store", None)
         if runs is None or artifacts is None:
@@ -169,7 +175,7 @@ async def inspect_attached_project_excerpts(
                 "message": "A successful execution cannot start a repair proposal.",
             })
         preflight_envelope = {
-            "repair_iteration": _MAX_REPAIR_ITERATIONS,
+            "repair_iteration": repair_iterations_used + 1,
             "max_repair_iterations": _MAX_REPAIR_ITERATIONS,
             "diagnostics": report,
         }
@@ -182,12 +188,6 @@ async def inspect_attached_project_excerpts(
             raise HTTPException(status_code=422, detail={
                 "code": "EXECUTION_REPAIR_CONTEXT_TOO_LARGE",
                 "message": "The repair request and bounded diagnostics exceed the NEXUS context limit.",
-            })
-        repair_iterations_used = _authorized_task.repair_iterations
-        if repair_iterations_used >= _MAX_REPAIR_ITERATIONS:
-            raise HTTPException(status_code=409, detail={
-                "code": "EXECUTION_REPAIR_LIMIT_REACHED",
-                "message": "This task has reached its three applied-repair limit. Create a new approved task to continue.",
             })
         repair_report = report
         repair_audit_event = {
