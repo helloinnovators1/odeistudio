@@ -144,20 +144,22 @@ class MongoExecutionArtifactStore:
                 and persisted.get("workspace_changes_blob_id") == changes_blob_id
             ):
                 return self.public_metadata(persisted)
-            try:
-                if stdout_id is not None:
-                    await self._stdout.delete(stdout_id)
-                if stderr_id is not None:
-                    await self._stderr.delete(stderr_id)
-                if changes_blob_id is not None:
-                    await self._workspace_changes.delete(changes_blob_id)
-            except NoFile:
-                pass
-            except Exception as cleanup_error:  # noqa: BLE001 - preserve the original storage failure
-                logger.warning(
-                    "Uncommitted execution artifact blob cleanup failed (%s)",
-                    type(cleanup_error).__name__,
-                )
+            for bucket, blob_id in (
+                (self._stdout, stdout_id),
+                (self._stderr, stderr_id),
+                (self._workspace_changes, changes_blob_id),
+            ):
+                if blob_id is None:
+                    continue
+                try:
+                    await bucket.delete(blob_id)
+                except NoFile:
+                    continue
+                except Exception as cleanup_error:  # noqa: BLE001 - preserve the original storage failure
+                    logger.warning(
+                        "Uncommitted execution artifact blob cleanup failed (%s)",
+                        type(cleanup_error).__name__,
+                    )
             raise
 
     async def get_for_tenant(
