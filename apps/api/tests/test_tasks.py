@@ -90,6 +90,7 @@ def test_step_transition_blocks_dependents_until_predecessor_succeeds():
     task = transition_task_step(
         task, "inspect", TaskStepStatus.SUCCEEDED, expected_version=7,
         verified_criteria=("Inspection is complete",),
+        evidence_refs=("test://inspection/verified",),
     )
     assert task.plan_steps[1].status is TaskStepStatus.READY
     assert task.version == 8
