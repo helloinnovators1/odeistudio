@@ -12,6 +12,8 @@ from uuid import uuid4
 from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.task_store import MongoTaskStore
+from odei_api.services.tasks import TaskStatus, build_task_final_report
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -46,6 +48,19 @@ _TRANSITIONS = {
     ExecutionRunStatus.COMPLETED: set(), ExecutionRunStatus.FAILED: set(),
     ExecutionRunStatus.CANCELLED: set(), ExecutionRunStatus.EXPIRED: set(),
 }
+
+def _cancelled_task_report(task: Mapping[str, Any], plan_steps: list[dict[str, Any]], now: datetime) -> dict[str, Any] | None:
+    """Build the same durable cancellation report used by the task lifecycle store."""
+    document = dict(task)
+    document["status"] = TaskStatus.CANCELLED.value
+    document["plan_steps"] = plan_steps
+    document["final_report"] = None
+    record = MongoTaskStore._to_record(document)
+    report = build_task_final_report(
+        TaskStatus.CANCELLED, record.plan_steps, generated_at=now,
+    )
+    return MongoTaskStore._final_report_document(report)
+
 
 def _cancel_unfinished_plan_steps(steps: Any, now: datetime) -> list[dict[str, Any]]:
     """Mirror task cancellation semantics when execution-run code finalizes a task."""
@@ -777,6 +792,9 @@ class MongoExecutionRunStore:
                         task_set["plan_steps"] = _cancel_unfinished_plan_steps(
                             task.get("plan_steps", []), now
                         )
+                        task_set["final_report"] = _cancelled_task_report(
+                            task, task_set["plan_steps"], now,
+                        )
                     task_updated = await task_collection.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
                          "version": task["version"], "status": "executing"},
@@ -844,6 +862,9 @@ class MongoExecutionRunStore:
                         "status": "cancelled", "updated_at": now,
                         "plan_steps": _cancel_unfinished_plan_steps(task.get("plan_steps", []), now),
                     }
+                    task_set["final_report"] = _cancelled_task_report(
+                        task, task_set["plan_steps"], now,
+                    )
                     task_updated = await tasks.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
                          "version": task["version"], "status": "executing"},
