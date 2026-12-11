@@ -671,9 +671,9 @@ async def test_step_verification_and_review_ready_status_commit_in_one_transacti
     ]
     assert len(reconciliation_events) == 1
     assert reconciliation_events[0]["version"] == reviewed.version
-    rerun = await store.transition(
-        organization_id="org-1", task_id="task-1",
-        next_status=TaskStatus.EXECUTING, expected_version=reviewed.version,
-    )
-    assert rerun.final_report is None
-    assert tasks.documents["task-1"]["final_report"] is None
+    with pytest.raises(InvalidTaskTransition, match="not allowed"):
+        await store.transition(
+            organization_id="org-1", task_id="task-1",
+            next_status=TaskStatus.EXECUTING, expected_version=reviewed.version,
+        )
+    assert tasks.documents["task-1"]["final_report"]["outcome"] == "review_ready"
