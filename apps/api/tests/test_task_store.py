@@ -214,6 +214,7 @@ async def test_task_store_persists_and_revokes_continuation_consent_atomically()
     revoked = await store.set_autonomous_continuation(
         organization_id="org-1", project_id="project-1", task_id="task-1",
         expected_version=enabled.version, enabled=False,
+        workspace_upload_consent=False, execution_consent=False,
         actor_id='["issuer","owner-1"]',
         audit_event={"organization_id": "org-1", "actor_issuer": "issuer",
                      "actor_subject": "owner-1", "action": "nexus.task.autonomous_continuation.revoke",
