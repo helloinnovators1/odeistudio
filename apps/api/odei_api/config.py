@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     mongodb_uri: SecretStr | None = None
     mongodb_database: str = "odei_studio"
     execution_profiles_json: str = ""
+    nexus_capability_profiles_json: str = Field(default="", max_length=8_192)
     execution_runtime_path: str | None = None
     execution_workspace_root: str | None = None
     execution_worker_id: str | None = None
@@ -102,6 +103,11 @@ class Settings(BaseSettings):
             or len(self.mad_metrics_token.get_secret_value()) < 32
         ):
             raise ValueError("MAD_METRICS_TOKEN must contain at least 32 ASCII characters")
+        from odei_api.services.nexus_tool_router import parse_capability_profile_map
+        try:
+            parse_capability_profile_map(self.nexus_capability_profiles_json)
+        except ValueError as exc:
+            raise ValueError("NEXUS_CAPABILITY_PROFILES_JSON is invalid") from exc
         from odei_api.services.mcp_gateway import load_mcp_servers
         try:
             load_mcp_servers(self.nexus_mcp_servers_json)
