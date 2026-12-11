@@ -149,6 +149,11 @@ class FailingEventCollection(FakeCollection):
         raise RuntimeError("event store unavailable")
 
 
+class FailingAuditCollection(FakeCollection):
+    async def insert_one(self, document, session=None):
+        raise RuntimeError("audit store unavailable")
+
+
 def make_task():
     return TaskRecord(
         id="task-1", organization_id="org-1", project_id="project-1",
@@ -465,6 +470,29 @@ async def test_prepare_step_repair_atomically_rearms_step_consumes_budget_and_au
     assert list(events.documents.values())[-1]["type"] == "task.step.repair.prepared"
     audit_rows = list(store._audit_store._collection.documents.values())
     assert audit_rows[-1]["metadata"]["repair_iteration"] == 1
+
+
+@pytest.mark.asyncio
+async def test_prepare_step_repair_rolls_back_when_audit_fails():
+    store, tasks, events = make_store(audit_collection=FailingAuditCollection())
+    await store.create_planned(make_task(), plan="Inspect and repair")
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (), ("Repository inspected",),
+        TaskStepStatus.FAILED, attempts=1, capability_id="workspace.inspect",
+    )
+    tasks.documents["task-1"]["status"] = TaskStatus.REPAIRING.value
+    tasks.documents["task-1"]["plan_steps"] = [store._step_document(failed)]
+    original_events = deepcopy(events.documents)
+    with pytest.raises(RuntimeError, match="audit store unavailable"):
+        await store.prepare_step_repair(
+            organization_id="org-1", project_id="project-1", task_id="task-1",
+            step_id="inspect", expected_version=3, actor_id="user-1",
+            max_iterations=3, audit_event=audit_event(),
+        )
+    assert tasks.documents["task-1"]["version"] == 3
+    assert tasks.documents["task-1"].get("repair_iterations", 0) == 0
+    assert tasks.documents["task-1"]["plan_steps"][0]["status"] == "failed"
+    assert events.documents == original_events
 
 
 @pytest.mark.asyncio
