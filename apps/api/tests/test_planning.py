@@ -14,9 +14,9 @@ from odei_api.services.tasks import TaskStepStatus
 VALID_PLAN = {
     "summary": "Inspect the API, implement the change, and verify the result.",
     "steps": [
-        {"id": "inspect", "title": "Inspect the API", "description": "Read the route and service contracts.",
+        {"id": "inspect", "capability_id": "workspace.inspect", "title": "Inspect the API", "description": "Read the route and service contracts.",
          "depends_on": [], "acceptance_criteria": ["Relevant route and persistence code are identified."]},
-        {"id": "implement", "title": "Implement the change", "description": "Add the guarded implementation.",
+        {"id": "implement", "capability_id": "tests.run", "title": "Implement the change", "description": "Add the guarded implementation.",
          "depends_on": ["inspect"], "acceptance_criteria": ["The behavior is covered by tests.", "No tenant boundary is weakened."]},
     ],
 }
