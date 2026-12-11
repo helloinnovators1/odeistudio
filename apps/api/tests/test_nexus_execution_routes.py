@@ -822,7 +822,7 @@ def test_failed_plan_step_repair_stops_at_the_task_budget(execution_state):
     _database, _audit, tasks, _snapshots, _runs = execution_state
     failed = TaskStep(
         "inspect", "Inspect", "Inspect repository", (),
-        ("Repository inspected",), TaskStepStatus.FAILED, attempts=3,
+        ("Repository inspected",), TaskStepStatus.FAILED, attempts=2,
         capability_id="workspace.inspect",
     )
     tasks.task = replace(tasks.task, status=TaskStatus.REPAIRING, plan_steps=(failed,))
