@@ -185,6 +185,8 @@ class TaskStore:
             autonomous_continuation_granted_by=actor_id if enabled else current.autonomous_continuation_granted_by,
             autonomous_continuation_granted_at=now if enabled else current.autonomous_continuation_granted_at,
             autonomous_continuation_revoked_at=None if enabled else now,
+            autonomous_continuation_workspace_upload_consent=enabled and workspace_upload_consent,
+            autonomous_continuation_execution_consent=enabled and execution_consent,
             version=current.version + 1, updated_at=now,
         )
         self.tasks[task_id] = updated
