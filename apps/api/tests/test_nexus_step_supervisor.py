@@ -197,6 +197,10 @@ async def test_supervisor_reconciles_worker_artifact_and_advances_fully_verified
         "execution-artifact://artifact-1/stdout",
         "execution-artifact://artifact-1/stderr",
     )
+    assert store.task.final_report is not None
+    assert store.task.final_report.outcome == "review_ready"
+    assert store.task.final_report.steps[0].id == "verify"
+    assert store.task.final_report.evidence_refs == step.evidence_refs
 
 
 @pytest.mark.asyncio
