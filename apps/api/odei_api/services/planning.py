@@ -54,7 +54,7 @@ PLAN_SCHEMA = {
                         "items": {"type": "string", "minLength": 1, "maxLength": 500},
                     },
                 },
-                "required": ["id", "title", "description", "depends_on", "acceptance_criteria"],
+                "required": ["id", "capability_id", "title", "description", "depends_on", "acceptance_criteria"],
             },
         },
     },
