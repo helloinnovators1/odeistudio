@@ -171,6 +171,52 @@ def make_store(events_collection=None, audit_collection=None):
 
 
 @pytest.mark.asyncio
+async def test_task_store_persists_and_revokes_continuation_consent_atomically():
+    from datetime import datetime, timezone
+    from odei_api.services.tasks import TaskStep, TaskStepStatus
+
+    store, tasks, events = make_store()
+    await store.initialize()
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id="owner-1", goal="Execute plan", status=TaskStatus.CREATED,
+        plan_steps=(TaskStep(
+            "verify", "Verify", "Run checks", (), ("Checks pass",), TaskStepStatus.READY,
+        ),),
+    )
+    planned = await store.create_planned(task, plan="Run checks", plan_steps=task.plan_steps)
+    approved = await store.transition(
+        organization_id="org-1", task_id="task-1", next_status=TaskStatus.APPROVED,
+        expected_version=planned.version, actor_id="owner-1",
+    )
+    enabled = await store.set_autonomous_continuation(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        expected_version=approved.version, enabled=True, actor_id="owner-1",
+        audit_event={"organization_id": "org-1", "actor_issuer": "issuer",
+                     "actor_subject": "owner-1", "action": "nexus.task.autonomous_continuation.enable",
+                     "target_type": "nexus_task", "target_id": "task-1", "outcome": "success",
+                     "request_id": "request-1", "metadata": {}},
+    )
+    assert enabled.autonomous_continuation_enabled is True
+    assert enabled.autonomous_continuation_granted_by == "owner-1"
+    assert enabled.autonomous_continuation_granted_at is not None
+    assert tasks.documents["task-1"]["autonomous_continuation_enabled"] is True
+    assert events.documents[f"event-{enabled.version}"]["type"] == "task.autonomous_continuation.enabled"
+    revoked = await store.set_autonomous_continuation(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        expected_version=enabled.version, enabled=False, actor_id="owner-1",
+        audit_event={"organization_id": "org-1", "actor_issuer": "issuer",
+                     "actor_subject": "owner-1", "action": "nexus.task.autonomous_continuation.revoke",
+                     "target_type": "nexus_task", "target_id": "task-1", "outcome": "success",
+                     "request_id": "request-2", "metadata": {}},
+    )
+    assert revoked.autonomous_continuation_enabled is False
+    assert revoked.autonomous_continuation_granted_by == "owner-1"
+    assert revoked.autonomous_continuation_revoked_at is not None
+    assert tasks.documents["task-1"]["autonomous_continuation_enabled"] is False
+
+
+@pytest.mark.asyncio
 async def test_task_store_scopes_reads_to_organization():
     store, _, _ = make_store()
     await store.initialize()
