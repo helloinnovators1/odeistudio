@@ -862,3 +862,83 @@ def test_failed_plan_step_repair_stops_at_the_task_budget(execution_state):
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "REPAIR_BUDGET_EXHAUSTED"
     assert tasks.task.plan_steps[0].status is TaskStepStatus.FAILED
+
+
+
+def test_approved_repair_dispatches_a_new_run_bound_to_a_fresh_snapshot(execution_state):
+    _database, _audit, tasks, snapshots, runs = execution_state
+    import hashlib
+    import io
+    import zipfile
+
+    def archive_for(content):
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as zipped:
+            zipped.writestr("src/main.py", content.encode("utf-8"))
+        return base64.b64encode(stream.getvalue()).decode("ascii")
+
+    async def store_snapshot(**values):
+        snapshot_id = f"snapshot-{len(snapshots.documents) + 1}"
+        item = {
+            "snapshot_id": snapshot_id,
+            "organization_id": values["organization_id"],
+            "project_id": values["project_id"], "task_id": values["task_id"],
+            "sha256": values["sha256"], "file_count": values["file_count"],
+            "total_bytes": values["total_bytes"],
+            "archive_bytes": len(values["archive"]),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+        }
+        snapshots.documents[snapshot_id] = item
+        return item
+
+    snapshots.put = store_snapshot
+    ready = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.READY,
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(tasks.task, plan_steps=(ready,))
+    client = TestClient(app)
+    first = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect", snapshot_zip_base64=archive_for("print('before')\n")),
+    )
+    assert first.status_code == 200, first.text
+    first_run = runs.run
+    first_snapshot = snapshots.documents[first_run.snapshot_id]
+
+    # Model the failed first attempt after the worker/verifier handoff.
+    failed = replace(
+        ready, status=TaskStepStatus.FAILED, attempts=1,
+        execution_id=first_run.id, idempotency_key=first_run.idempotency_key,
+    )
+    tasks.task = replace(
+        tasks.task, status=TaskStatus.REPAIRING, version=6,
+        plan_steps=(failed,),
+    )
+    prepared = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/steps/inspect/retry",
+        json={"expected_task_version": 6, "repair_consent": True},
+    )
+    assert prepared.status_code == 200, prepared.text
+    assert prepared.json()["repair_iteration"] == 1
+
+    second = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(
+            plan_step_id="inspect",
+            expected_task_version=prepared.json()["version"],
+            snapshot_zip_base64=archive_for("print('after-approved-patch')\n"),
+        ),
+    )
+    assert second.status_code == 200, second.text
+    second_run = runs.run
+    second_snapshot = snapshots.documents[second_run.snapshot_id]
+
+    assert second_run.id != first_run.id
+    assert second_run.idempotency_key != first_run.idempotency_key
+    assert second_snapshot["snapshot_id"] != first_snapshot["snapshot_id"]
+    assert second_snapshot["sha256"] != first_snapshot["sha256"]
+    assert second_run.snapshot_id == second_snapshot["snapshot_id"]
+    assert second_run.snapshot_sha256 == second_snapshot["sha256"]
