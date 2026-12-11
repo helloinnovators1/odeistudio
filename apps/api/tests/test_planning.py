@@ -4,7 +4,10 @@ from types import SimpleNamespace
 import pytest
 
 from odei_api.services.planning import (
-    MAX_CONTEXT_CHARS, MAX_TASK_CHARS, PlanningError, create_task_plan,
+    MAX_CONTEXT_CHARS,
+    MAX_TASK_CHARS,
+    PlanningError,
+    create_task_plan,
 )
 from odei_api.services.tasks import TaskStepStatus
 
