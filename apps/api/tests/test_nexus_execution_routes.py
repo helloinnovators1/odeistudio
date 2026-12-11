@@ -123,11 +123,25 @@ class Audit:
 class Tasks:
     def __init__(self, task):
         self.task = task
+        self.repair_iterations = 0
 
     async def get(self, *, organization_id, task_id):
         if self.task and self.task.organization_id == organization_id and self.task.id == task_id:
             return self.task
         return None
+
+    async def consume_repair_iteration(self, *, max_iterations, **_values):
+        if self.repair_iterations >= max_iterations:
+            return None
+        self.repair_iterations += 1
+        return self.repair_iterations
+
+    async def transition_step(self, *, step_id, next_status, expected_version, **_values):
+        from odei_api.services.tasks import transition_task_step
+        self.task = transition_task_step(
+            self.task, step_id, next_status, expected_version=expected_version,
+        )
+        return self.task
 
 
 class Snapshots:
@@ -772,3 +786,51 @@ def test_plan_step_without_typed_capability_is_not_executable(execution_state):
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "PLAN_STEP_CAPABILITY_REQUIRED"
     assert runs.created is None
+
+
+
+def test_failed_plan_step_requires_explicit_consent_and_consumes_bounded_repair(execution_state):
+    _database, _audit, tasks, _snapshots, _runs = execution_state
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.FAILED, attempts=1,
+        execution_id="run-failed-1",
+        idempotency_key="nexus:org-1:project-1:task-1:inspect:1",
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(tasks.task, status=TaskStatus.REPAIRING, plan_steps=(failed,))
+    url = "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/steps/inspect/retry"
+    denied = TestClient(app).post(url, json={
+        "expected_task_version": 4, "repair_consent": False,
+    })
+    assert denied.status_code == 400
+    assert tasks.repair_iterations == 0
+
+    accepted = TestClient(app).post(url, json={
+        "expected_task_version": 4, "repair_consent": True,
+    })
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["repair_iteration"] == 1
+    step = tasks.task.plan_steps[0]
+    assert step.status is TaskStepStatus.READY
+    assert step.attempts == 1
+    assert step.execution_id is None
+    assert step.idempotency_key is None
+
+
+def test_failed_plan_step_repair_stops_at_the_task_budget(execution_state):
+    _database, _audit, tasks, _snapshots, _runs = execution_state
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.FAILED, attempts=3,
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(tasks.task, status=TaskStatus.REPAIRING, plan_steps=(failed,))
+    tasks.repair_iterations = 3
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/steps/inspect/retry",
+        json={"expected_task_version": 4, "repair_consent": True},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "REPAIR_BUDGET_EXHAUSTED"
+    assert tasks.task.plan_steps[0].status is TaskStepStatus.FAILED
