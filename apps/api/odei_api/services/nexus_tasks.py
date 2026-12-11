@@ -51,6 +51,8 @@ def _select_repository_context(task: str, chunks: list[dict], *, limit: int = 12
         return ""
     ranked = []
     for chunk in chunks:
+        if not isinstance(chunk, dict):
+            continue
         path = chunk.get("path")
         source = chunk.get("text")
         if not isinstance(path, str) or not isinstance(source, str):
