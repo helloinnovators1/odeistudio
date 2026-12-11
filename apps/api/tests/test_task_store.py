@@ -92,7 +92,7 @@ class FakeCollection:
 
     async def find_one(self, query, session=None):
         document = self.documents.get(query["_id"])
-        if document and document["organization_id"] == query["organization_id"]:
+        if document and all(document.get(key) == value for key, value in query.items()):
             return deepcopy(document)
         return None
 
@@ -434,6 +434,60 @@ async def test_repair_iterations_are_atomic_audited_and_bounded_per_task():
 
 
 @pytest.mark.asyncio
+@pytest.mark.asyncio
+async def test_prepare_step_repair_atomically_rearms_step_consumes_budget_and_audits():
+    store, tasks, events = make_store()
+    await store.create_planned(make_task(), plan="Inspect and repair")
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (), ("Repository inspected",),
+        TaskStepStatus.FAILED, attempts=1, execution_id="run-failed-1",
+        idempotency_key="nexus:org-1:project-1:task-1:inspect:1",
+        capability_id="workspace.inspect", evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
+    tasks.documents["task-1"]["status"] = TaskStatus.REPAIRING.value
+    tasks.documents["task-1"]["plan_steps"] = [store._step_document(failed)]
+    prepared = await store.prepare_step_repair(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="inspect", expected_version=3, actor_id="user-1",
+        max_iterations=3, audit_event=audit_event(),
+    )
+    assert prepared is not None
+    task, iteration = prepared
+    assert iteration == 1
+    assert task.version == 4
+    step = task.plan_steps[0]
+    assert step.status is TaskStepStatus.READY
+    assert step.attempts == 1
+    assert step.execution_id is None
+    assert step.idempotency_key is None
+    assert step.evidence_refs == ()
+    assert tasks.documents["task-1"]["repair_iterations"] == 1
+    assert list(events.documents.values())[-1]["type"] == "task.step.repair.prepared"
+    audit_rows = list(store._audit_store._collection.documents.values())
+    assert audit_rows[-1]["metadata"]["repair_iteration"] == 1
+
+
+@pytest.mark.asyncio
+async def test_prepare_step_repair_does_not_change_step_when_budget_exhausted():
+    store, tasks, _events = make_store()
+    await store.create_planned(make_task(), plan="Inspect and repair")
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (), ("Repository inspected",),
+        TaskStepStatus.FAILED, attempts=1, capability_id="workspace.inspect",
+    )
+    tasks.documents["task-1"]["status"] = TaskStatus.REPAIRING.value
+    tasks.documents["task-1"]["plan_steps"] = [store._step_document(failed)]
+    tasks.documents["task-1"]["repair_iterations"] = 3
+    prepared = await store.prepare_step_repair(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="inspect", expected_version=3, actor_id="user-1",
+        max_iterations=3, audit_event=audit_event(),
+    )
+    assert prepared is None
+    assert tasks.documents["task-1"]["plan_steps"][0]["status"] == "failed"
+    assert tasks.documents["task-1"]["version"] == 3
+
+
 async def test_repair_iteration_rolls_back_when_audit_fails():
     store, tasks, _events = make_store(audit_collection=FailingEventCollection())
     await store.create(make_task())
