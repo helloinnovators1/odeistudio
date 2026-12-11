@@ -623,3 +623,52 @@ async def test_terminal_task_transition_persists_plan_step_cancellation_atomical
     ]
     assert raw["version"] == executing.version + 1
     assert len(events.documents) == 7
+
+
+@pytest.mark.asyncio
+async def test_step_verification_and_review_ready_status_commit_in_one_transaction():
+    store, tasks, events = make_store()
+    steps = (
+        TaskStep(
+            "verify", "Verify", "Run the approved verification profile", (),
+            ("All tests pass",), TaskStepStatus.READY,
+        ),
+    )
+    await store.create_planned(make_task(), plan="Verify changes", plan_steps=steps)
+    approved = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.APPROVED, expected_version=3,
+    )
+    executing = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.EXECUTING, expected_version=approved.version,
+    )
+    started = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="verify", next_status=TaskStepStatus.RUNNING,
+        expected_version=executing.version, actor_id="worker-1",
+    )
+    validating = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="verify", next_status=TaskStepStatus.VALIDATING,
+        expected_version=started.version, actor_id="worker-1",
+    )
+    reviewed = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="verify", next_status=TaskStepStatus.SUCCEEDED,
+        expected_version=validating.version, actor_id="worker-1",
+        verified_criteria=("All tests pass",),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+        next_task_status=TaskStatus.REVIEW_READY,
+    )
+    persisted = tasks.documents["task-1"]
+    assert reviewed.status is TaskStatus.REVIEW_READY
+    assert reviewed.plan_steps[0].status is TaskStepStatus.SUCCEEDED
+    assert persisted["status"] == TaskStatus.REVIEW_READY.value
+    assert persisted["version"] == reviewed.version
+    reconciliation_events = [
+        row for row in events.documents.values()
+        if row["type"] == "task.step.reconciled"
+    ]
+    assert len(reconciliation_events) == 1
+    assert reconciliation_events[0]["version"] == reviewed.version
