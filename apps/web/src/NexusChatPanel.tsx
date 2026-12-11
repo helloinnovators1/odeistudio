@@ -339,7 +339,7 @@ export default function NexusChatPanel({
     autoDispatchRunRef.current = null;
     autoProposalRunRef.current = null;
     appliedProposalRunRef.current = null;
-  }, [taskPlan?.task_id]);
+  }, [taskPlan?.task_id, taskPlan?.autonomous_continuation?.enabled]);
 
   useEffect(() => {
     setRepairContext(null);
