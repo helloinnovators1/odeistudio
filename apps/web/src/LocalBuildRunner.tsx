@@ -49,6 +49,7 @@ export function LocalBuildRunner() {
       const result = await desktop.workspace.checkoutODEI();
       setWorkspace(result.name);
       setCheckoutReady(result.repository === "helloinnovators1/odeistudio" && result.branch === "main");
+      window.dispatchEvent(new Event("odei:workspace-changed"));
       setMessage(`Checked out ${result.repository} (${result.branch}) locally.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Local checkout failed.");
