@@ -143,10 +143,11 @@ async def inspect_attached_project_excerpts(
                     "code": "EXECUTION_NOT_FOUND",
                     "message": "The referenced execution run was not found for this task.",
                 })
-            if getattr(run.status, "value", run.status) != "failed":
+            run_status = getattr(run.status, "value", run.status)
+            if run_status not in {"failed", "completed"}:
                 raise HTTPException(status_code=409, detail={
                     "code": "EXECUTION_NOT_FAILED",
-                    "message": "Only a failed execution can be used to prepare a repair proposal.",
+                    "message": "Only a terminal execution with a failed plan step can be used to prepare a repair proposal.",
                 })
             failed_step_id = getattr(run, "plan_step_id", None)
             failed_step = next((step for step in _authorized_task.plan_steps
@@ -169,6 +170,26 @@ async def inspect_attached_project_excerpts(
                     "message": "The failed execution artifacts are not available.",
                 })
             report = build_execution_diagnostics(artifact)
+            if run_status == "completed":
+                report["category"] = "verification_failed"
+                report["summary"] = (
+                    "The worker command completed, but artifact-backed acceptance verification "
+                    "marked this plan step as failed."
+                )
+                report["next_step"] = (
+                    "Review the failed acceptance criteria, compare the proposed changes with the "
+                    "stored snapshot, and prepare a bounded repair proposal."
+                )
+                report["signals"] = list(dict.fromkeys([
+                    *report["signals"], "ACCEPTANCE_VERIFICATION_FAILED",
+                ]))[:8]
+            report["failed_step"] = {
+                "step_id": failed_step.id,
+                "title": redact_secrets(failed_step.title)[:200],
+                "acceptance_criteria": [
+                    redact_secrets(item)[:300] for item in failed_step.acceptance_criteria[:8]
+                ],
+            }
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={
                 "code": "EXECUTION_STORAGE_UNAVAILABLE",
@@ -179,11 +200,7 @@ async def inspect_attached_project_excerpts(
                 "code": "EXECUTION_DIAGNOSTICS_INVALID",
                 "message": "The stored execution result could not be safely analyzed.",
             }) from exc
-        if report["category"] == "succeeded":
-            raise HTTPException(status_code=409, detail={
-                "code": "EXECUTION_NOT_FAILED",
-                "message": "A successful execution cannot start a repair proposal.",
-            })
+
         preflight_envelope = {
             "repair_iteration": repair_iterations_used + 1,
             "max_repair_iterations": _MAX_REPAIR_ITERATIONS,
