@@ -244,7 +244,9 @@ class FakeBucket:
         if blob_id not in self.blobs:
             from gridfs.errors import NoFile
             raise NoFile(blob_id)
-        return SimpleNamespace(read=lambda: self.blobs[blob_id]["content"])
+        async def read():
+            return self.blobs[blob_id]["content"]
+        return SimpleNamespace(read=read)
 
 
 @pytest.mark.asyncio
