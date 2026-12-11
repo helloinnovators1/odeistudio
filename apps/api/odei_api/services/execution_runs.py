@@ -47,6 +47,23 @@ _TRANSITIONS = {
     ExecutionRunStatus.CANCELLED: set(), ExecutionRunStatus.EXPIRED: set(),
 }
 
+def _cancel_unfinished_plan_steps(steps: Any, now: datetime) -> list[dict[str, Any]]:
+    """Mirror task cancellation semantics when execution-run code finalizes a task."""
+    if steps is None:
+        return []
+    if not isinstance(steps, list):
+        raise ExecutionRunConflict("task plan steps are malformed; refusing partial cancellation")
+    cancelled: list[dict[str, Any]] = []
+    for step in steps:
+        if not isinstance(step, Mapping):
+            raise ExecutionRunConflict("task plan step is malformed; refusing partial cancellation")
+        updated = dict(step)
+        if updated.get("status") not in {"succeeded", "cancelled"}:
+            updated["status"] = "cancelled"
+            updated["updated_at"] = now
+        cancelled.append(updated)
+    return cancelled
+
 def _identifier(value: str, field: str) -> str:
     if not isinstance(value, str) or not _ID.fullmatch(value):
         raise ValueError(f"{field} is invalid")
@@ -631,11 +648,15 @@ class MongoExecutionRunStore:
                     "project_id": updated["project_id"], "status": "executing",
                 }, session=session)
                 if task is not None:
+                    task_set = {"status": target_task_status, "updated_at": now}
+                    if target_task_status == "cancelled":
+                        task_set["plan_steps"] = _cancel_unfinished_plan_steps(
+                            task.get("plan_steps", []), now
+                        )
                     task_updated = await task_collection.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
                          "version": task["version"], "status": "executing"},
-                        {"$set": {"status": target_task_status, "updated_at": now},
-                         "$inc": {"version": 1}},
+                        {"$set": task_set, "$inc": {"version": 1}},
                         return_document=ReturnDocument.AFTER, session=session,
                     )
                     if task_updated is None:
@@ -693,11 +714,14 @@ class MongoExecutionRunStore:
                     "project_id": current["project_id"], "status": "executing",
                 }, session=session)
                 if task is not None:
+                    task_set = {
+                        "status": "cancelled", "updated_at": now,
+                        "plan_steps": _cancel_unfinished_plan_steps(task.get("plan_steps", []), now),
+                    }
                     task_updated = await tasks.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
                          "version": task["version"], "status": "executing"},
-                        {"$set": {"status": "cancelled", "updated_at": now},
-                         "$inc": {"version": 1}},
+                        {"$set": task_set, "$inc": {"version": 1}},
                         return_document=ReturnDocument.AFTER, session=session,
                     )
                     if task_updated is None:
