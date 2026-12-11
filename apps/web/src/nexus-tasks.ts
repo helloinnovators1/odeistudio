@@ -2,6 +2,10 @@ import { NexusChatTransportError } from "./nexus-chat";
 
 export interface NexusTaskStep {
   id: string;
+  capability_id: string | null;
+  execution_id: string | null;
+  idempotency_key: string | null;
+  evidence_refs: string[];
   title: string;
   description: string;
   depends_on: string[];
@@ -54,7 +58,12 @@ function validateTask(value: unknown): NexusTask {
     const step = raw as Record<string, unknown>;
     const acceptanceCriteria = step.acceptance_criteria;
     const statuses = ["blocked", "ready", "running", "validating", "succeeded", "failed", "cancelled"];
+    const evidenceRefs = step.evidence_refs === undefined ? [] : step.evidence_refs;
     if (typeof step.id !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(step.id)
+      || !(typeof step.capability_id === "string" || step.capability_id === null || step.capability_id === undefined)
+      || !(typeof step.execution_id === "string" || step.execution_id === null || step.execution_id === undefined)
+      || !(typeof step.idempotency_key === "string" || step.idempotency_key === null || step.idempotency_key === undefined)
+      || !Array.isArray(evidenceRefs) || !evidenceRefs.every((value) => typeof value === "string")
       || typeof step.title !== "string" || step.title.length > 120
       || typeof step.description !== "string" || step.description.length > 2_000
       || !Array.isArray(step.depends_on) || step.depends_on.length > 11
@@ -69,7 +78,15 @@ function validateTask(value: unknown): NexusTask {
       || !(typeof step.updated_at === "string" || step.updated_at === null || step.updated_at === undefined)) {
       throw new NexusChatTransportError("NEXUS returned an invalid plan step contract.", 200);
     }
-    return { ...step, output_summary: step.output_summary ?? null, updated_at: step.updated_at ?? null } as NexusTaskStep;
+    return {
+      ...step,
+      capability_id: (step.capability_id as string | null | undefined) ?? null,
+      execution_id: (step.execution_id as string | null | undefined) ?? null,
+      idempotency_key: (step.idempotency_key as string | null | undefined) ?? null,
+      evidence_refs: evidenceRefs as string[],
+      output_summary: step.output_summary ?? null,
+      updated_at: step.updated_at ?? null,
+    } as NexusTaskStep;
   });
   if (new Set(planSteps.map((step) => step.id)).size !== planSteps.length
     || planSteps.some((step) => step.depends_on.some((id) => !planSteps.some((candidate) => candidate.id === id)))) {
