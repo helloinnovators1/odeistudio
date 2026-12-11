@@ -67,7 +67,8 @@ def capture_workspace_changes(snapshot_archive: bytes, workspace: str | pathlib.
                     continue
                 name = _safe_relative_path(entry.filename)
                 mode = entry.external_attr >> 16
-                if stat.S_ISLNK(mode) or (mode and not stat.S_ISREG(mode)):
+                kind = stat.S_IFMT(mode)
+                if kind not in {0, stat.S_IFREG}:
                     raise WorkspaceChangeError("snapshot contains a link or special filesystem entry")
                 if name in baseline:
                     raise WorkspaceChangeError("snapshot contains duplicate normalized paths")
