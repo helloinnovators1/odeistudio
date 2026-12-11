@@ -456,6 +456,8 @@ class MongoTaskStore:
                 "plan_steps": [self._step_document(step) for step in updated.plan_steps],
                 "status": updated.status.value,
                 "final_report": self._final_report_document(updated.final_report),
+                "autonomous_continuation_enabled": updated.autonomous_continuation_enabled,
+                "autonomous_continuation_revoked_at": updated.autonomous_continuation_revoked_at,
                 "updated_at": now,
             }, "$inc": {"version": updated.version - current.version}},
                 return_document=ReturnDocument.AFTER, session=session)
