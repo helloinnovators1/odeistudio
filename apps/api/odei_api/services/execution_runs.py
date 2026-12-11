@@ -369,6 +369,8 @@ class MongoExecutionRunStore:
                 if (task.get("autonomous_continuation_enabled") is not True
                         or not isinstance(grant_by, str) or not grant_by
                         or grant_at is None or task.get("autonomous_continuation_revoked_at") is not None
+                        or task.get("autonomous_continuation_workspace_upload_consent") is not True
+                        or task.get("autonomous_continuation_execution_consent") is not True
                         or prior_status != "executing"):
                     raise ExecutionRunConflict("durable project-owner continuation consent is not active")
                 project = await self._projects.find_one({
