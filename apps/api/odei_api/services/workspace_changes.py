@@ -16,6 +16,7 @@ from typing import Any
 _MAX_FILES = 20
 _MAX_FILE_BYTES = 1_000_000
 _MAX_TOTAL_BYTES = 5_000_000
+_MAX_SCAN_BYTES = 100_000_000
 _FORBIDDEN_PARTS = {".git", ".ssh", ".aws", ".azure", ".kube", "__pycache__", "secrets", "credentials"}
 _FORBIDDEN_NAMES = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
 _SECRET_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".keystore")
@@ -60,6 +61,7 @@ def capture_workspace_changes(snapshot_archive: bytes, workspace: str | pathlib.
     root = root.resolve(strict=True)
 
     baseline: dict[str, bytes] = {}
+    baseline_scan_bytes = 0
     try:
         with zipfile.ZipFile(io.BytesIO(snapshot_archive)) as archive:
             for entry in archive.infolist():
@@ -72,11 +74,15 @@ def capture_workspace_changes(snapshot_archive: bytes, workspace: str | pathlib.
                     raise WorkspaceChangeError("snapshot contains a link or special filesystem entry")
                 if name in baseline:
                     raise WorkspaceChangeError("snapshot contains duplicate normalized paths")
+                if entry.file_size > _MAX_SCAN_BYTES or baseline_scan_bytes + entry.file_size > _MAX_SCAN_BYTES:
+                    raise WorkspaceChangeError("snapshot exceeds the bounded workspace comparison scan limit")
+                baseline_scan_bytes += entry.file_size
                 baseline[name] = archive.read(entry)
     except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
         raise WorkspaceChangeError("immutable workspace snapshot is invalid") from exc
 
     current: dict[str, bytes] = {}
+    current_scan_bytes = 0
     for directory, dirnames, filenames in os.walk(root, followlinks=False):
         base = pathlib.Path(directory)
         for name in list(dirnames):
@@ -92,6 +98,10 @@ def capture_workspace_changes(snapshot_archive: bytes, workspace: str | pathlib.
             resolved = candidate.resolve(strict=True)
             if root not in resolved.parents:
                 raise WorkspaceChangeError("workspace file escaped the worker root")
+            file_size = candidate.stat().st_size
+            if file_size > _MAX_SCAN_BYTES or current_scan_bytes + file_size > _MAX_SCAN_BYTES:
+                raise WorkspaceChangeError("worker workspace exceeds the bounded comparison scan limit")
+            current_scan_bytes += file_size
             current[relative] = candidate.read_bytes()
 
     changed_paths = sorted(
