@@ -1,5 +1,6 @@
 import hashlib
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -56,6 +57,9 @@ class FakePatchStore:
             "owner_subject": values["owner_subject"],
             "title": values["title"],
             "files": values["files"],
+            "source_run_id": values.get("source_run_id"),
+            "source_artifact_id": values.get("source_artifact_id"),
+            "source_snapshot_sha256": values.get("source_snapshot_sha256"),
             "status": "pending",
             "version": 0,
             "created_at": datetime.now(timezone.utc),
@@ -66,6 +70,12 @@ class FakePatchStore:
         }
         self.documents[item["proposal_id"]] = item
         return item
+
+    async def get_by_source_run(self, *, organization_id, project_id, source_run_id):
+        return next((item for item in self.documents.values()
+                     if item["organization_id"] == organization_id
+                     and item["project_id"] == project_id
+                     and item.get("source_run_id") == source_run_id), None)
 
     async def list_for_project(self, *, organization_id, project_id, owner_issuer=None, owner_subject=None, limit=30):
         items = [
@@ -99,12 +109,15 @@ class FakePatchStore:
 def patch_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "patch_proposal_store")
+        for key in ("mongo_database", "audit_event_store", "patch_proposal_store",
+                    "execution_artifact_store", "execution_run_store")
     }
     database, audit, store = FakeDatabase(), FakeAudit(), FakePatchStore()
     app.state.mongo_database = database
     app.state.audit_event_store = audit
     app.state.patch_proposal_store = store
+    app.state.execution_artifact_store = None
+    app.state.execution_run_store = None
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="owner-1", issuer="https://identity.example/",
     )
@@ -369,3 +382,90 @@ def test_multi_file_apply_capability_binds_every_approved_file(patch_state, monk
     assert response.json()["capability"] == "signed-capability"
     assert len(captured["files"]) == 2
     assert {item["path"] for item in captured["files"]} == {"src/main.py", "second.py"}
+
+
+
+def test_worker_execution_creates_one_idempotent_review_only_proposal(patch_state):
+    _, audit, store = patch_state
+    base = "print('before')\\n"
+    snapshot = "e" * 64
+    run = SimpleNamespace(
+        project_id="project-1", task_id="task-1", snapshot_sha256=snapshot,
+        status="completed",
+    )
+
+    class ArtifactStore:
+        async def get_for_tenant(self, **_kwargs):
+            return {
+                "artifact_id": "artifact-1",
+                "workspace_changes_status": "ready",
+                "workspace_changes": {
+                    "status": "ready",
+                    "base_files": {"main.py": base},
+                    "changes": {"main.py": "print('after')\\n"},
+                    "expected_base_hashes": {"main.py": sha256_text(base)},
+                    "snapshot_sha256": snapshot,
+                    "changed_file_count": 1,
+                    "content_bytes": 30,
+                },
+            }
+
+    class RunStore:
+        async def get(self, **_kwargs):
+            return run
+
+    app.state.execution_artifact_store = ArtifactStore()
+    app.state.execution_run_store = RunStore()
+    client = TestClient(app)
+    url = (
+        "/api/v1/organizations/org-1/projects/project-1/nexus/"
+        "patch-proposals/from-execution/task-1/run-1"
+    )
+    first = client.post(url)
+    assert first.status_code == 201, first.text
+    body = first.json()
+    assert body["status"] == "pending"
+    assert body["application_enabled"] is False
+    assert body["source_run_id"] == "run-1"
+    assert body["source_snapshot_sha256"] == snapshot
+    assert body["files"][0]["content"] == "print('after')\\n"
+
+    second = client.post(url)
+    assert second.status_code == 201, second.text
+    assert second.json()["already_exists"] is True
+    assert second.json()["proposal_id"] == body["proposal_id"]
+    assert audit.events[-1]["action"] == "nexus.patch_proposal.create_from_execution"
+
+
+def test_worker_execution_proposal_rejects_snapshot_mismatch(patch_state):
+    base = "print('before')\\n"
+
+    class ArtifactStore:
+        async def get_for_tenant(self, **_kwargs):
+            return {
+                "artifact_id": "artifact-1",
+                "workspace_changes_status": "ready",
+                "workspace_changes": {
+                    "status": "ready",
+                    "base_files": {"main.py": base},
+                    "changes": {"main.py": "print('after')\\n"},
+                    "expected_base_hashes": {"main.py": sha256_text(base)},
+                    "snapshot_sha256": "a" * 64,
+                },
+            }
+
+    class RunStore:
+        async def get(self, **_kwargs):
+            return SimpleNamespace(
+                project_id="project-1", task_id="task-1",
+                snapshot_sha256="b" * 64, status="completed",
+            )
+
+    app.state.execution_artifact_store = ArtifactStore()
+    app.state.execution_run_store = RunStore()
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/"
+        "patch-proposals/from-execution/task-1/run-2"
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "EXECUTION_CHANGES_NOT_REVIEWABLE"
