@@ -11,7 +11,8 @@ on:
     tags:
       - "v*"
   pull_request:
-    branches: [main]
+    # Run packaging for dependent desktop work while it targets this foundation branch.
+    branches: [main, feat/nexus-real-local-demo-runtime]
     paths:
       - "apps/desktop/**"
       - "apps/web/**"
