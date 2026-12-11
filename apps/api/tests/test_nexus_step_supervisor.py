@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -217,6 +218,98 @@ def make_validating_task():
         status=TaskStatus.EXECUTING, plan="Run tests", version=4,
         plan_steps=(step,),
     )
+
+
+class ContinuationRunsStore:
+    def __init__(self):
+        self.created = []
+        self.previous = SimpleNamespace(
+            id="run-1", project_id="project-1", task_id="task-1",
+            plan_step_id="verify", idempotency_key="idem-verify",
+            status=ExecutionRunStatus.COMPLETED,
+            requester_issuer="https://identity.example", requester_subject="owner-1",
+            snapshot_id="snapshot-1", snapshot_sha256="a" * 64,
+        )
+
+    async def get(self, **_kwargs):
+        return self.previous
+
+    async def create_approved_task_run(self, run, **kwargs):
+        self.created.append((run, kwargs))
+        return run
+
+
+class ContinuationSnapshots:
+    async def get_archive_for_worker(self, *, snapshot_id):
+        assert snapshot_id == "snapshot-1"
+        return ({
+            "organization_id": "org-1", "project_id": "project-1",
+            "task_id": "task-1", "sha256": "a" * 64,
+        }, b"immutable-archive")
+
+
+class ContinuationArtifacts:
+    async def get_for_tenant(self, **_kwargs):
+        return {
+            **make_artifact(), "workspace_changes_status": "unchanged",
+            "workspace_changes": {"status": "unchanged", "changed_file_count": 0},
+        }
+
+
+class ContinuationRegistry:
+    def get(self, profile_id):
+        assert profile_id == "python-tests"
+        return object()
+
+
+class ContinuationRouter:
+    def resolve(self, capability_id):
+        assert capability_id == "tests.run"
+        return "python-tests"
+
+
+@pytest.mark.asyncio
+async def test_supervisor_resumes_owner_consented_ready_step_without_browser_session():
+    now = datetime.now(timezone.utc)
+    verified = TaskStep(
+        id="verify", title="Verify", description="Run tests",
+        acceptance_criteria=("Tests pass",), capability_id="tests.run",
+        status=TaskStepStatus.SUCCEEDED, attempts=1,
+        verified_criteria=("Tests pass",), evidence_refs=("execution-artifact://artifact-1/stdout",),
+        execution_id="run-1", idempotency_key="idem-verify", updated_at=now,
+    )
+    next_step = TaskStep(
+        id="next", title="Next", description="Run next checks", depends_on=("verify",),
+        acceptance_criteria=("Next checks pass",), capability_id="tests.run",
+        status=TaskStepStatus.READY,
+    )
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id="owner-1", goal="Run the complete plan", status=TaskStatus.EXECUTING,
+        plan="Two verified steps", version=7, plan_steps=(verified, next_step),
+        autonomous_continuation_enabled=True,
+        autonomous_continuation_granted_by='["https://identity.example","owner-1"]',
+        autonomous_continuation_granted_at=now,
+    )
+    store = TaskStore(task)
+    runs = ContinuationRunsStore()
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=runs, artifacts=ContinuationArtifacts(),
+        worker_id="worker-1", snapshots=ContinuationSnapshots(),
+        registry=ContinuationRegistry(), tool_router=ContinuationRouter(),
+        task_events=object(),
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert len(runs.created) == 1
+    created, options = runs.created[0]
+    assert created.plan_step_id == "next"
+    assert created.profile_id == "python-tests"
+    assert created.snapshot_id == "snapshot-1"
+    assert created.snapshot_sha256 == "a" * 64
+    assert created.idempotency_key == "nexus:org-1:project-1:task-1:next:1"
+    assert options["require_autonomous_continuation"] is True
+    assert options["dispatch_actor_id"] == "worker-1"
 
 
 @pytest.mark.asyncio
