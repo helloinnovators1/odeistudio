@@ -379,4 +379,14 @@ class MongoTaskStore:
             version=document.get("version", 0),
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
+            plan_steps=tuple(TaskStep(
+                id=item["id"], title=item["title"], description=item["description"],
+                depends_on=tuple(item.get("depends_on", [])),
+                acceptance_criteria=tuple(item.get("acceptance_criteria", [])),
+                status=TaskStepStatus(item.get("status", "blocked")),
+                attempts=item.get("attempts", 0),
+                output_summary=item.get("output_summary"),
+                updated_at=item.get("updated_at"),
+                verified_criteria=tuple(item.get("verified_criteria", [])),
+            ) for item in document.get("plan_steps", [])),
         )
