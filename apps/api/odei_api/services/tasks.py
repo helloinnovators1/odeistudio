@@ -362,6 +362,12 @@ def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_versi
                    plan_steps=steps, final_report=final_report, version=task.version + 1,
                    autonomous_continuation_enabled=continuation_enabled,
                    autonomous_continuation_revoked_at=continuation_revoked_at,
+                   autonomous_continuation_workspace_upload_consent=(
+                       task.autonomous_continuation_workspace_upload_consent if continuation_enabled else False
+                   ),
+                   autonomous_continuation_execution_consent=(
+                       task.autonomous_continuation_execution_consent if continuation_enabled else False
+                   ),
                    created_at=task.created_at or now, updated_at=now)
 
 
