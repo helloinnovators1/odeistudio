@@ -406,9 +406,9 @@ async def create_patch_proposal_from_execution(
         run = await run_store.get(organization_id=organization_id, run_id=run_id)
         if (
             run is None or run.project_id != project_id or run.task_id != task_id
-            or getattr(run.status, "value", run.status) != "completed"
+            or getattr(run.status, "value", run.status) not in {"completed", "failed"}
         ):
-            raise HTTPException(status_code=404, detail={"code": "EXECUTION_RUN_NOT_FOUND", "message": "Completed execution run was not found."})
+            raise HTTPException(status_code=404, detail={"code": "EXECUTION_RUN_NOT_FOUND", "message": "Terminal execution run was not found."})
         artifact = await artifact_store.get_for_tenant(
             organization_id=organization_id, project_id=project_id,
             task_id=task_id, run_id=run_id, include_workspace_changes=True,
