@@ -231,7 +231,7 @@ class MongoExecutionRunStore:
         )
         await self._runs.create_index(
             [("organization_id", 1), ("idempotency_key", 1)], unique=True,
-            partialFilterExpression={"idempotency_key": {"$exists": True}},
+            partialFilterExpression={"idempotency_key": {"$type": "string"}},
         )
         await self._events.create_index([("organization_id", 1), ("run_id", 1), ("version", 1)], unique=True)
 
@@ -249,7 +249,8 @@ class MongoExecutionRunStore:
                 "requester_issuer": run.requester_issuer, "requester_subject": run.requester_subject,
                 "profile_id": run.profile_id, "snapshot_sha256": run.snapshot_sha256,
                 "snapshot_id": run.snapshot_id, "arguments": list(run.arguments),
-                "idempotency_key": run.idempotency_key, "plan_step_id": run.plan_step_id,
+                **({"idempotency_key": run.idempotency_key, "plan_step_id": run.plan_step_id}
+                   if run.idempotency_key is not None else {}),
                 "status": run.status.value,
                 "version": run.version, "attempts": run.attempts, "max_attempts": run.max_attempts,
                 "worker_id": None, "lease_token": None, "lease_expires_at": None,
