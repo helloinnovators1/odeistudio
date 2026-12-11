@@ -2922,7 +2922,7 @@ export default function NexusChatPanel({
                           || !taskPlan.plan_steps.some((step) => step.execution_id === executionRun.run_id && step.status === "failed")))}>
                         Propose repair with NEXUS
                       </button>
-                      <p className="nexus-muted">Uses bounded, redacted failure diagnostics as untrusted context. Maximum three proposals per task. Every patch still requires owner approval and explicit local apply; verification runs separately in the isolated worker.</p>
+                      <p className="nexus-muted">Uses bounded, redacted failure diagnostics as untrusted context. Maximum three applied repair attempts per task; review-only proposals do not consume the budget. Every patch still requires owner approval and explicit local apply; verification runs separately in the isolated worker.</p>
                     </div>
                   )}
               </div>
