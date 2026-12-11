@@ -39,6 +39,9 @@ class TaskStepStatus(str, Enum):
 
 
 TERMINAL_STATUSES = {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.EXPIRED}
+_ALLOWED_STEP_CAPABILITIES = {
+    "workspace.inspect", "tests.run", "build.run", "lint.run", "repository.review",
+}
 ALLOWED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.CREATED: {TaskStatus.CONTEXT_GATHERING, TaskStatus.CANCELLED, TaskStatus.FAILED},
     TaskStatus.CONTEXT_GATHERING: {TaskStatus.PLANNING, TaskStatus.CANCELLED, TaskStatus.FAILED},
@@ -80,6 +83,7 @@ class TaskStep:
     evidence_refs: tuple[str, ...] = ()
     execution_id: str | None = None
     idempotency_key: str | None = None
+    capability_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
@@ -90,6 +94,8 @@ class TaskStep:
             or any(ord(char) < 32 or ord(char) == 127 for char in self.execution_id)
         ):
             raise ValueError("step execution_id must be a bounded non-empty identifier")
+        if self.capability_id is not None and self.capability_id not in _ALLOWED_STEP_CAPABILITIES:
+            raise ValueError("step capability_id is not supported")
         if self.idempotency_key is not None and (
             not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip()
             or len(self.idempotency_key) > 256
