@@ -187,6 +187,13 @@ export default function NexusChatPanel({
     }
   };
 
+  useEffect(() => {
+    if (!isDesktopHost) return;
+    const onWorkspaceChanged = () => { void refreshDesktopWorkspaceFiles(); };
+    window.addEventListener("odei:workspace-changed", onWorkspaceChanged);
+    return () => window.removeEventListener("odei:workspace-changed", onWorkspaceChanged);
+  }, [isDesktopHost]);
+
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [organizations, setOrganizations] = useState<NexusOrganization[]>([]);
