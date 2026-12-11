@@ -682,6 +682,7 @@ def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
         assert response.status_code == 200, response.text
         proposal = response.json()["patch_proposal"]
         assert proposal["source_run_id"] == "run-1"
+        assert proposal["source_kind"] == "agent_repair"
         assert proposal["source_snapshot_sha256"] == "a" * 64
         assert proposal["application_enabled"] is False
         create_event = next(
