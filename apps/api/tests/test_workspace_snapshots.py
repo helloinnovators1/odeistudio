@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import hashlib
 import io
+import os
 import stat
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
 from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
+from odei_api.services.workspace_patch_apply import apply_file_patch_batch
 
 
 def make_zip(entries):
@@ -154,3 +158,46 @@ def test_secret_scanner_allows_short_documentation_placeholders(tmp_path):
         make_zip([(".env.example", b"API_KEY=replace-me")])
     )
     assert record.file_count == 1
+
+
+
+def test_approved_patch_produces_a_distinct_fresh_workspace_snapshot(tmp_path):
+    """A retry snapshot must be rebuilt from the patched workspace, not replayed."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    source = workspace / "src"
+    source.mkdir()
+    old_content = "print('before')\n"
+    new_content = "print('after-approved-patch')\n"
+    (source / "main.py").write_text(old_content, encoding="utf-8")
+
+    def archive_workspace():
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as archive:
+            for path in sorted(workspace.rglob("*")):
+                if path.is_file():
+                    archive.write(path, path.relative_to(workspace).as_posix())
+        return stream.getvalue()
+
+    snapshot_root = tmp_path / "snapshots"\n    snapshot_root.mkdir()\n    ingestor = WorkspaceSnapshotIngestor(snapshot_root)
+    before = ingestor.ingest(archive_workspace())
+    descriptor = os.open(workspace, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        receipt = apply_file_patch_batch(
+            SimpleNamespace(platform="posix", handle=descriptor),
+            [{
+                "path": "src/main.py", "operation": "update",
+                "base_sha256": hashlib.sha256(old_content.encode()).hexdigest(),
+                "result_sha256": hashlib.sha256(new_content.encode()).hexdigest(),
+                "content": new_content,
+            }],
+        )
+    finally:
+        os.close(descriptor)
+    assert receipt["applied"] is True
+    after = ingestor.ingest(archive_workspace())
+
+    assert before.id != after.id
+    assert before.sha256 != after.sha256
+    assert (after.path / "src" / "main.py").read_text(encoding="utf-8") == new_content
+    assert (before.path / "src" / "main.py").read_text(encoding="utf-8") == old_content
