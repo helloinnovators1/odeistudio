@@ -21,7 +21,8 @@ class Store:
         self.task = transition_task_step(self.task, kw["step_id"], kw["next_status"],
             expected_version=kw["expected_version"], output_summary=kw.get("output_summary"),
             verified_criteria=kw.get("verified_criteria"),
-            evidence_refs=kw.get("evidence_refs"))
+            evidence_refs=kw.get("evidence_refs"), execution_id=kw.get("execution_id"),
+            idempotency_key=kw.get("idempotency_key"))
         return self.task
     async def get(self, **kw): return self.task
 
