@@ -11,9 +11,7 @@ on:
     tags:
       - "v*"
   pull_request:
-    # Include the NEXUS foundation branch so dependent desktop PRs receive
-    # platform packaging evidence before the foundation is merged to main.
-    branches: [main, feat/nexus-real-local-demo-runtime]
+    branches: [main]
     paths:
       - "apps/desktop/**"
       - "apps/web/**"
@@ -87,24 +85,9 @@ jobs:
           fi
         env:
           APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
-      - name: Package native application (retry transient download failures)
+      - name: Package native application
         working-directory: apps/desktop
-        shell: bash
-        run: |
-          # electron-builder downloads platform tooling from external hosts. Retry
-          # transient gateway failures (for example HTTP 504) without masking
-          # deterministic packaging errors or accepting partial artifacts.
-          for attempt in 1 2 3; do
-            if npm run dist; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              rm -rf dist
-              sleep $((attempt * 15))
-            fi
-          done
-          echo "Desktop packaging failed after three attempts." >&2
-          exit 1
+        run: npm run dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           CSC_LINK: ${{ matrix.platform == 'windows' && secrets.WINDOWS_CSC_LINK || matrix.platform == 'macos' && secrets.MACOS_CSC_LINK || '' }}
