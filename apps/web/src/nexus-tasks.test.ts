@@ -76,6 +76,7 @@ describe("NEXUS task transport", () => {
     );
     expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
       expected_task_version: 2, enabled: true,
+      workspace_upload_consent: true, execution_consent: true,
     });
   });
 
