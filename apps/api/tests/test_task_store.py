@@ -149,11 +149,6 @@ class FailingEventCollection(FakeCollection):
         raise RuntimeError("event store unavailable")
 
 
-class FailingAuditCollection(FakeCollection):
-    async def insert_one(self, document, session=None):
-        raise RuntimeError("audit store unavailable")
-
-
 def make_task():
     return TaskRecord(
         id="task-1", organization_id="org-1", project_id="project-1",
