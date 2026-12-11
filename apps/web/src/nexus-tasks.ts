@@ -1,5 +1,18 @@
 import { NexusChatTransportError } from "./nexus-chat";
 
+export interface NexusTaskStep {
+  id: string;
+  title: string;
+  description: string;
+  depends_on: string[];
+  acceptance_criteria: string[];
+  verified_criteria: string[];
+  status: "blocked" | "ready" | "running" | "validating" | "succeeded" | "failed" | "cancelled";
+  attempts: number;
+  output_summary: string | null;
+  updated_at: string | null;
+}
+
 export interface NexusTask {
   task_id: string;
   organization_id: string;
@@ -8,6 +21,7 @@ export interface NexusTask {
   goal: string;
   status: string;
   plan: string | null;
+  plan_steps: NexusTaskStep[];
   version: number;
   created_at: string | null;
   updated_at: string | null;
@@ -29,6 +43,38 @@ function validateTask(value: unknown): NexusTask {
     throw new NexusChatTransportError("NEXUS returned an invalid task.", 200);
   }
   const item = value as Record<string, unknown>;
+  const rawSteps = item.plan_steps === undefined ? [] : item.plan_steps;
+  if (!Array.isArray(rawSteps) || rawSteps.length > 12) {
+    throw new NexusChatTransportError("NEXUS returned invalid structured plan steps.", 200);
+  }
+  const planSteps = rawSteps.map((raw): NexusTaskStep => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new NexusChatTransportError("NEXUS returned an invalid plan step.", 200);
+    }
+    const step = raw as Record<string, unknown>;
+    const acceptanceCriteria = step.acceptance_criteria;
+    const statuses = ["blocked", "ready", "running", "validating", "succeeded", "failed", "cancelled"];
+    if (typeof step.id !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(step.id)
+      || typeof step.title !== "string" || step.title.length > 120
+      || typeof step.description !== "string" || step.description.length > 2_000
+      || !Array.isArray(step.depends_on) || step.depends_on.length > 11
+      || !step.depends_on.every((value) => typeof value === "string")
+      || !Array.isArray(acceptanceCriteria) || acceptanceCriteria.length < 1
+      || acceptanceCriteria.length > 8
+      || !acceptanceCriteria.every((value) => typeof value === "string" && value.length <= 500)
+      || !Array.isArray(step.verified_criteria) || !step.verified_criteria.every((value) => typeof value === "string" && acceptanceCriteria.includes(value))
+      || typeof step.status !== "string" || !statuses.includes(step.status)
+      || typeof step.attempts !== "number" || !Number.isInteger(step.attempts) || step.attempts < 0 || step.attempts > 3
+      || !(typeof step.output_summary === "string" || step.output_summary === null || step.output_summary === undefined)
+      || !(typeof step.updated_at === "string" || step.updated_at === null || step.updated_at === undefined)) {
+      throw new NexusChatTransportError("NEXUS returned an invalid plan step contract.", 200);
+    }
+    return { ...step, output_summary: step.output_summary ?? null, updated_at: step.updated_at ?? null } as NexusTaskStep;
+  });
+  if (new Set(planSteps.map((step) => step.id)).size !== planSteps.length
+    || planSteps.some((step) => step.depends_on.some((id) => !planSteps.some((candidate) => candidate.id === id)))) {
+    throw new NexusChatTransportError("NEXUS returned an invalid plan dependency graph.", 200);
+  }
   if (
     typeof item.task_id !== "string" || !item.task_id ||
     typeof item.organization_id !== "string" || typeof item.project_id !== "string" ||
@@ -40,7 +86,7 @@ function validateTask(value: unknown): NexusTask {
     !(typeof item.created_at === "string" || item.created_at === null) ||
     !(typeof item.updated_at === "string" || item.updated_at === null)
   ) throw new NexusChatTransportError("NEXUS returned an invalid task contract.", 200);
-  return item as unknown as NexusTask;
+  return { ...item, plan_steps: planSteps } as unknown as NexusTask;
 }
 
 async function taskRequest(
@@ -150,4 +196,66 @@ export function cancelNexusTask(
     "/" + encodeURIComponent(taskId) + "/cancel", "POST",
     { expected_version: expectedVersion }, signal, fetcher,
   );
+}
+
+
+export interface NexusTaskEvent {
+  event_id: string;
+  type: string;
+  version: number;
+  from_status: string | null;
+  to_status: string | null;
+  step_id: string | null;
+  released_step_ids: string[];
+  occurred_at: string;
+}
+
+export async function listNexusTaskEvents(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, afterVersion = -1,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusTaskEvent[]> {
+  const token = accessToken.trim();
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  if (!Number.isInteger(afterVersion) || afterVersion < -1) {
+    throw new TypeError("Task event cursor must be an integer greater than or equal to -1.");
+  }
+  const url = \`${normalizeBase(apiBaseUrl)}/api/v1/organizations/${encodeURIComponent(organizationId)}\`
+    + \`/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/events\`
+    + \`?after_version=${afterVersion}&limit=100\`;
+  const response = await fetcher(url, {
+    method: "GET", headers: { Authorization: \`Bearer ${token}\`, Accept: "application/json" },
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 32_000) throw new NexusChatTransportError("NEXUS returned oversized task history.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid task history.", response.status);
+  }
+  if (!response.ok || !Array.isArray(payload.events) || payload.events.length > 100) {
+    throw new NexusChatTransportError("NEXUS could not load task history.", response.status);
+  }
+  return payload.events.map((rawEvent): NexusTaskEvent => {
+    if (!rawEvent || typeof rawEvent !== "object" || Array.isArray(rawEvent)) {
+      throw new NexusChatTransportError("NEXUS returned an invalid task event.", response.status);
+    }
+    const event = rawEvent as Record<string, unknown>;
+    if (typeof event.event_id !== "string" || typeof event.type !== "string"
+      || !Number.isInteger(event.version) || (event.version as number) < 0
+      || !(typeof event.from_status === "string" || event.from_status === null)
+      || !(typeof event.to_status === "string" || event.to_status === null)
+      || !(typeof event.step_id === "string" || event.step_id === null || event.step_id === undefined)
+      || !(Array.isArray(event.released_step_ids) && event.released_step_ids.every((id) => typeof id === "string"))
+      || typeof event.occurred_at !== "string") {
+      throw new NexusChatTransportError("NEXUS returned an invalid task event contract.", response.status);
+    }
+    return { ...event, step_id: event.step_id ?? null, released_step_ids: event.released_step_ids } as NexusTaskEvent;
+  });
 }
