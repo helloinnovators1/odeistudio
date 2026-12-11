@@ -77,6 +77,8 @@ def test_autonomous_continuation_is_revoked_at_review_boundary() -> None:
     reviewed = transition_task(task, TaskStatus.REVIEW_READY, expected_version=2)
     assert reviewed.autonomous_continuation_enabled is False
     assert reviewed.autonomous_continuation_revoked_at is not None
+    assert reviewed.autonomous_continuation_workspace_upload_consent is False
+    assert reviewed.autonomous_continuation_execution_consent is False
 
 
 def test_autonomous_continuation_requires_a_complete_active_owner_grant() -> None:
