@@ -6,6 +6,7 @@ The deployment must use a replica set or sharded cluster that supports transacti
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
