@@ -20,7 +20,8 @@ class Store:
     async def transition_step(self, **kw):
         self.task = transition_task_step(self.task, kw["step_id"], kw["next_status"],
             expected_version=kw["expected_version"], output_summary=kw.get("output_summary"),
-            verified_criteria=kw.get("verified_criteria"))
+            verified_criteria=kw.get("verified_criteria"),
+            evidence_refs=kw.get("evidence_refs"))
         return self.task
     async def get(self, **kw): return self.task
 
@@ -44,6 +45,7 @@ async def test_step_is_dispatched_and_only_succeeds_after_all_criteria_are_verif
     assert outcome.outcome=="verified"
     assert outcome.task.plan_steps[0].status is TaskStepStatus.SUCCEEDED
     assert outcome.task.plan_steps[1].status is TaskStepStatus.READY
+    assert outcome.task.plan_steps[0].evidence_refs == ("artifact://evidence/1",)
     assert calls==[("inspect","nexus:org-1:project-1:task-1:inspect:1")]
 
 @pytest.mark.asyncio
@@ -68,3 +70,21 @@ async def test_running_step_is_not_redispatched_without_recovery():
 def test_idempotency_key_is_attempt_scoped():
     task=make_task()
     assert step_idempotency_key(task,task.plan_steps[0]).endswith(":inspect:1")
+
+
+@pytest.mark.asyncio
+async def test_step_cannot_succeed_without_persistable_evidence():
+    store = Store(make_task())
+
+    async def dispatch(*args):
+        return StepDispatchResult("run-1", "done")
+
+    async def verify(*args):
+        return StepVerificationResult(("Workspace inspected",), ())
+
+    outcome = await execute_next_ready_step(
+        task=store.task, store=store, dispatcher=dispatch,
+        verifier=verify, actor_id="worker",
+    )
+    assert outcome.outcome == "verification_failed"
+    assert outcome.task.plan_steps[0].status is TaskStepStatus.FAILED
