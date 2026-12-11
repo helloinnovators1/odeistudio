@@ -277,8 +277,14 @@ class TaskRecord:
             not self.autonomous_continuation_granted_by
             or self.autonomous_continuation_granted_at is None
             or self.autonomous_continuation_revoked_at is not None
+            or not self.autonomous_continuation_workspace_upload_consent
+            or not self.autonomous_continuation_execution_consent
         ):
-            raise ValueError("enabled autonomous continuation requires an active owner grant")
+            raise ValueError("enabled autonomous continuation requires an active owner grant and both execution consents")
+        if (not self.autonomous_continuation_enabled
+                and (self.autonomous_continuation_workspace_upload_consent
+                     or self.autonomous_continuation_execution_consent)):
+            raise ValueError("disabled autonomous continuation cannot retain active execution consents")
         for timestamp in (self.autonomous_continuation_granted_at, self.autonomous_continuation_revoked_at):
             if timestamp is not None and (not isinstance(timestamp, datetime) or timestamp.tzinfo is None or timestamp.utcoffset() is None):
                 raise ValueError("autonomous continuation timestamps must be timezone-aware")
