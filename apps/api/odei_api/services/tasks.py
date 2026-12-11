@@ -51,7 +51,7 @@ ALLOWED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.EXECUTING: {TaskStatus.VALIDATING, TaskStatus.REPAIRING, TaskStatus.REVIEW_READY, TaskStatus.CANCELLED, TaskStatus.FAILED},
     TaskStatus.VALIDATING: {TaskStatus.REPAIRING, TaskStatus.REVIEW_READY, TaskStatus.CANCELLED, TaskStatus.FAILED},
     TaskStatus.REPAIRING: {TaskStatus.EXECUTING, TaskStatus.VALIDATING, TaskStatus.REVIEW_READY, TaskStatus.CANCELLED, TaskStatus.FAILED},
-    TaskStatus.REVIEW_READY: {TaskStatus.COMPLETED, TaskStatus.EXECUTING, TaskStatus.CANCELLED},
+    TaskStatus.REVIEW_READY: {TaskStatus.COMPLETED, TaskStatus.CANCELLED},
     TaskStatus.COMPLETED: set(), TaskStatus.FAILED: set(), TaskStatus.CANCELLED: set(), TaskStatus.EXPIRED: set(),
 }
 _STEP_TRANSITIONS = {
