@@ -355,6 +355,7 @@ class MongoExecutionRunStore:
                 step["status"] = "running"
                 step["attempts"] = attempts + 1
                 step["execution_id"] = run.id
+                step["idempotency_key"] = run.idempotency_key
                 step["updated_at"] = now
             elif prior_status == "executing":
                 raise ExecutionRunConflict("an executing task requires a correlated plan-step dispatch")
@@ -745,7 +746,9 @@ class MongoExecutionRunStore:
                     if step_id is not None:
                         steps = task.get("plan_steps", [])
                         step = next((item for item in steps if item.get("id") == step_id), None)
-                        if step is None or step.get("execution_id") != run_id or step.get("status") != "running":
+                        if (step is None or step.get("execution_id") != run_id
+                                or step.get("idempotency_key") != updated.get("idempotency_key")
+                                or step.get("status") != "running"):
                             raise ExecutionRunConflict("plan-step execution correlation changed before worker finalization")
                         step["status"] = (
                             "validating" if next_status is ExecutionRunStatus.COMPLETED
