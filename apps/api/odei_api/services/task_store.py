@@ -20,6 +20,8 @@ from odei_api.services.tasks import (
     TaskStatus,
     TaskStep,
     TaskStepStatus,
+    TaskFinalReport,
+    TaskStepReport,
     transition_task,
     transition_task_step,
 )
@@ -391,6 +393,7 @@ class MongoTaskStore:
         execution_id: str | None = None,
         idempotency_key: str | None = None,
         next_task_status: TaskStatus | None = None,
+        final_report: TaskFinalReport | None = None,
         audit_event: Mapping[str, Any] | None = None,
     ) -> TaskRecord:
         """Atomically persist a guarded step transition, optional task outcome, and events."""
@@ -418,6 +421,12 @@ class MongoTaskStore:
                 updated = transition_task(
                     updated, next_task_status, expected_version=updated.version,
                 )
+            if final_report is not None:
+                if next_task_status is not TaskStatus.REVIEW_READY:
+                    raise InvalidTaskTransition("A successful final report requires REVIEW_READY task state")
+                if any(step.status is not TaskStepStatus.SUCCEEDED for step in updated.plan_steps):
+                    raise InvalidTaskTransition("A final report requires every plan step to succeed")
+                updated = replace(updated, final_report=final_report)
             now = updated.updated_at or datetime.now(timezone.utc)
             changed = await self._collection.find_one_and_update({
                 "_id": task_id, "organization_id": organization_id,
@@ -425,6 +434,7 @@ class MongoTaskStore:
             }, {"$set": {
                 "plan_steps": [self._step_document(step) for step in updated.plan_steps],
                 "status": updated.status.value,
+                "final_report": self._final_report_document(updated.final_report),
                 "updated_at": now,
             }, "$inc": {"version": updated.version - current.version}},
                 return_document=ReturnDocument.AFTER, session=session)
@@ -448,6 +458,24 @@ class MongoTaskStore:
             }, session=session)
             await self._append_audit_in_transaction(audit_event, session)
         return self._to_record(changed)
+
+    @staticmethod
+    def _final_report_document(report: TaskFinalReport | None) -> dict[str, Any] | None:
+        if report is None:
+            return None
+        return {
+            "outcome": report.outcome, "summary": report.summary,
+            "generated_at": report.generated_at,
+            "steps": [{
+                "id": step.id, "title": step.title, "status": step.status,
+                "attempts": step.attempts,
+                "verified_criteria": list(step.verified_criteria),
+                "evidence_refs": list(step.evidence_refs),
+                "output_summary": step.output_summary,
+            } for step in report.steps],
+            "evidence_refs": list(report.evidence_refs),
+            "unresolved_criteria": list(report.unresolved_criteria),
+        }
 
     @staticmethod
     def _step_document(step: TaskStep) -> dict[str, Any]:
@@ -490,4 +518,18 @@ class MongoTaskStore:
                 execution_id=item.get("execution_id"),
                 idempotency_key=item.get("idempotency_key"),
             ) for item in document.get("plan_steps", [])),
+            final_report=(TaskFinalReport(
+                outcome=document["final_report"]["outcome"],
+                summary=document["final_report"]["summary"],
+                generated_at=document["final_report"]["generated_at"],
+                steps=tuple(TaskStepReport(
+                    id=item["id"], title=item["title"], status=item["status"],
+                    attempts=item["attempts"],
+                    verified_criteria=tuple(item.get("verified_criteria", [])),
+                    evidence_refs=tuple(item.get("evidence_refs", [])),
+                    output_summary=item.get("output_summary"),
+                ) for item in document["final_report"].get("steps", [])),
+                evidence_refs=tuple(document["final_report"].get("evidence_refs", [])),
+                unresolved_criteria=tuple(document["final_report"].get("unresolved_criteria", [])),
+            ) if isinstance(document.get("final_report"), dict) else None),
         )
