@@ -37,6 +37,7 @@ import {
 import {
   approveNexusPatchProposal,
   createNexusPatchApplyCapability,
+  createNexusPatchProposalFromExecution,
   getNexusPatchProposal,
   listNexusPatchProposals,
   rejectNexusPatchProposal,
@@ -1690,6 +1691,34 @@ export default function NexusChatPanel({
     }
   }
 
+  async function createPatchProposalFromExecution() {
+    if (!access || !config.apiBaseUrl || !executionRun || executionRun.status !== "completed" || patchBusy) return;
+    setPatchBusy(true);
+    setPatchError("");
+    try {
+      const created = await createNexusPatchProposalFromExecution(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        executionRun.task_id, executionRun.run_id,
+      );
+      const detail = await getNexusPatchProposal(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        created.proposal.proposal_id,
+      );
+      setSelectedPatch(detail);
+      setPatchProposals((items) => [
+        created.proposal,
+        ...items.filter((item) => item.proposal_id !== created.proposal.proposal_id),
+      ].slice(0, 30));
+      setNotice(created.already_exists
+        ? "A review proposal already exists for this execution run. Open it below to inspect or decide."
+        : "Worker changes were captured as a persistent review-only proposal. No local files were changed.");
+    } catch (cause) {
+      setPatchError(errorMessage(cause));
+    } finally {
+      setPatchBusy(false);
+    }
+  }
+
   async function decidePatchProposal(decision: "approve" | "reject") {
     if (!access || !config.apiBaseUrl || !selectedPatch || !selectedPatch.can_decide || patchBusy) return;
     setPatchBusy(true);
@@ -2824,6 +2853,7 @@ export default function NexusChatPanel({
               </div>
             )}
             {executionError && <p className="nexus-error" role="alert">{executionError}</p>}
+            {patchError && <p className="nexus-error" role="alert">{patchError}</p>}
             {snapshotSummary && <p className="nexus-selected-project">Snapshot: {snapshotSummary}</p>}
             {executionRun && executionRun.task_id === taskPlan.task_id && (
               <div className="nexus-execution-result" aria-live="polite">
@@ -2834,6 +2864,15 @@ export default function NexusChatPanel({
                 <small>Run: {executionRun.run_id}</small>
                 <small>Profile: {executionRun.profile_id} · Attempt {executionRun.attempts}/{executionRun.max_attempts}</small>
                 <small>Snapshot SHA-256: {executionRun.snapshot_sha256}</small>
+                {executionRun.status === "completed" && (
+                  <div className="nexus-execution-controls">
+                    <button type="button" className="nexus-secondary-button"
+                      onClick={() => void createPatchProposalFromExecution()} disabled={patchBusy}>
+                      {patchBusy ? "Preparing review proposal…" : "Create review proposal from worker changes"}
+                    </button>
+                    <p className="nexus-muted">Builds a tenant- and snapshot-bound proposal from the worker's stored diff. The project owner must review and approve it; this action never applies code.</p>
+                  </div>
+                )}
                 {executionRun.repository_review?.pull_request_url && (
                   <p><a href={executionRun.repository_review.pull_request_url} target="_blank" rel="noopener noreferrer">
                     Review worker changes on GitHub · PR #{executionRun.repository_review.pull_request_number}
