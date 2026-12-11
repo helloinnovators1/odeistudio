@@ -339,6 +339,23 @@ async def test_supervisor_resumes_owner_consented_ready_step_without_browser_ses
     assert options["require_autonomous_continuation"] is True
     assert options["dispatch_actor_id"] == "worker-1"
 
+    class ChangedArtifacts:
+        async def get_for_tenant(self, **_kwargs):
+            return {
+                **make_artifact(), "workspace_changes_status": "ready",
+                "workspace_changes": {"status": "ready", "changed_file_count": 1},
+            }
+
+    blocked_runs = ContinuationRunsStore(snapshots.record.sha256)
+    blocked = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=store, runs=blocked_runs, artifacts=ChangedArtifacts(),
+        worker_id="worker-2", snapshots=snapshots, registry=ContinuationRegistry(),
+        tool_router=ContinuationRouter(), task_events=object(),
+    )
+    assert await blocked.reconcile_once() == 0
+    assert blocked_runs.created == []
+
 
 @pytest.mark.asyncio
 async def test_supervisor_reconciles_worker_artifact_and_advances_fully_verified_task():
