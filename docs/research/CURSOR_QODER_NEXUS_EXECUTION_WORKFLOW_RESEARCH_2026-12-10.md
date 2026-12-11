@@ -233,3 +233,21 @@ Vendor documentation changes; re-check exact product surface and account plan be
 ---
 
 **Decision:** NEXUS should adopt the combined execution lifecycle and acceptance discipline in this report while preserving ODEI's tenant/project authorization, explicit consent, local companion trust boundary, durable transaction/recovery requirements and MAC/MAD governance. The goal is not feature imitation; it is a safer, more observable and more recoverable engineering execution system.
+
+
+## 10. Implementation status refresh — 2026-12-11
+
+The implementation has advanced since the original research snapshot; the following are branch-level facts, not merged-production claims:
+
+- [PR #202](https://github.com/helloinnovators1/odeistudio/pull/202) adds a device-local Ollama path for real model discovery, streaming Ask/Debug/Plan responses and a bounded read-only local tool loop. Its API CI, container build and security scanning passed; desktop packaging is still being revalidated.
+- [PR #208](https://github.com/helloinnovators1/odeistudio/pull/208), stacked on #202, adds durable structured plan-step dispatch, typed capability routing to deployment-owned digest-pinned profiles, run/snapshot/idempotency binding, artifact-backed verification, bounded retry accounting and durable task verification reports. The artifact verifier and recovery supervisor are now implemented in the branch; exact-head CI is still running.
+- [PR #200](https://github.com/helloinnovators1/odeistudio/pull/200) includes the dependency dispatch gate: dependent execution runs are not claimable until predecessor runs complete successfully. Its exact-head API CI, security, container and desktop checks passed. It is ready for independent review, not yet merged.
+- [PR #187](https://github.com/helloinnovators1/odeistudio/pull/187) adds the native Anthropic provider adapter; its exact-head API, security, container and desktop checks passed and it is ready for independent review.
+
+Current acceptance limits:
+- The Chat Panel still advances one dependency-ready step per explicit user dispatch; upload and execution consent are not silently reused.
+- Automatic multi-step scheduling, general source-edit/patch-proposal/apply/rollback integration and a complete model-directed repair/reverification loop remain unfinished.
+- Automatic acceptance is limited to supported machine-verifiable test/build/lint criteria. Unsupported semantic criteria fail closed for review.
+- Live Ollama acceptance on the target Windows 10 build 18362 device, full authenticated cloud Agent acceptance, restart/fault-injection evidence and production deployment remain outstanding.
+
+Do not describe NEXUS as a fully autonomous coding agent until the complete plan → authorization → tool execution → artifact verification → bounded repair → re-verification → review/evidence journey passes on the exact merged head.
