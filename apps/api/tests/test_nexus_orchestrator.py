@@ -47,6 +47,8 @@ async def test_step_is_dispatched_and_only_succeeds_after_all_criteria_are_verif
     assert outcome.task.plan_steps[0].status is TaskStepStatus.SUCCEEDED
     assert outcome.task.plan_steps[1].status is TaskStepStatus.READY
     assert outcome.task.plan_steps[0].evidence_refs == ("artifact://evidence/1",)
+    assert outcome.task.plan_steps[0].execution_id == "run-1"
+    assert outcome.task.plan_steps[0].idempotency_key == "nexus:org-1:project-1:task-1:inspect:1"
     assert calls==[("inspect","nexus:org-1:project-1:task-1:inspect:1")]
 
 @pytest.mark.asyncio
