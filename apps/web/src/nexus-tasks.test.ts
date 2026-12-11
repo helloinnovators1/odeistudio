@@ -6,6 +6,7 @@ import {
   createNexusTask,
   getNexusTask,
   listNexusTaskEvents,
+  retryNexusTaskStep,
 } from "./nexus-tasks";
 
 const base = {
@@ -128,4 +129,21 @@ describe("NEXUS task transport", () => {
     expect(events[0]?.step_id).toBe("inspect");
     expect(String(fetcher.mock.calls[0]?.[0])).toContain("after_version=3&limit=100");
     expect(fetcher.mock.calls[0]?.[1]?.credentials).toBe("omit");
+  });
+
+
+  it("prepares a failed plan step for a bounded retry with explicit consent", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(task("repairing")), { status: 200 }),
+    );
+    await retryNexusTaskStep(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", "inspect", 5, fetcher,
+    );
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe(
+      "https://api.example.test/api/v1/organizations/org-a/projects/project-a/tasks/task-one/steps/inspect/retry",
+    );
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+      expected_task_version: 5, repair_consent: true,
+    });
   });
