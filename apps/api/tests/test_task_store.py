@@ -204,7 +204,7 @@ async def test_task_store_persists_and_revokes_continuation_consent_atomically()
                      "request_id": "request-1", "metadata": {}},
     )
     assert enabled.autonomous_continuation_enabled is True
-    assert enabled.autonomous_continuation_granted_by == "owner-1"
+    assert enabled.autonomous_continuation_granted_by == '["issuer","owner-1"]'
     assert enabled.autonomous_continuation_granted_at is not None
     assert tasks.documents["task-1"]["autonomous_continuation_enabled"] is True
     enabled_events = [row for row in events.documents.values()
