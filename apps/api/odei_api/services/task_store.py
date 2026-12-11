@@ -493,6 +493,12 @@ class MongoTaskStore:
         }
 
     @staticmethod
+    def _utc_datetime(value: Any) -> datetime:
+        if not isinstance(value, datetime):
+            raise ValueError("stored task report timestamp is invalid")
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+    @staticmethod
     def _to_record(document: dict[str, Any]) -> TaskRecord:
         return TaskRecord(
             id=document["_id"],
@@ -522,7 +528,7 @@ class MongoTaskStore:
             final_report=(TaskFinalReport(
                 outcome=document["final_report"]["outcome"],
                 summary=document["final_report"]["summary"],
-                generated_at=document["final_report"]["generated_at"],
+                generated_at=MongoTaskStore._utc_datetime(document["final_report"]["generated_at"]),
                 steps=tuple(TaskStepReport(
                     id=item["id"], title=item["title"], status=item["status"],
                     attempts=item["attempts"],
