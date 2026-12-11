@@ -173,6 +173,7 @@ class TaskStepReport:
     verified_criteria: tuple[str, ...]
     evidence_refs: tuple[str, ...]
     output_summary: str | None = None
+    execution_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
@@ -192,8 +193,13 @@ class TaskStepReport:
         if any(not isinstance(value, str) or not value.strip() or len(value) > 512
                for value in self.evidence_refs):
             raise ValueError("report step evidence references are invalid")
-        if self.output_summary is not None and len(self.output_summary) > 4_000:
+        if self.output_summary is not None and (not isinstance(self.output_summary, str) or len(self.output_summary) > 4_000):
             raise ValueError("report step summary exceeds its bounds")
+        if self.execution_id is not None and (
+            not isinstance(self.execution_id, str) or not self.execution_id.strip()
+            or len(self.execution_id) > 128
+        ):
+            raise ValueError("report step execution reference is invalid")
 
 
 @dataclass(frozen=True)
