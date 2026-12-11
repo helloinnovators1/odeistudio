@@ -266,6 +266,7 @@ def _task_response(task: TaskRecord) -> dict:
             "evidence_refs": list(task.final_report.evidence_refs),
             "unresolved_criteria": list(task.final_report.unresolved_criteria),
         } if task.final_report else None),
+        "repair_iterations": task.repair_iterations,
         "version": task.version,
         "created_at": task.created_at.isoformat() if task.created_at else None,
         "updated_at": task.updated_at.isoformat() if task.updated_at else None,
