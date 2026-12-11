@@ -589,7 +589,7 @@ class MongoExecutionRunStore:
                             or (step is not None and step.get("attempts", 0) >= 4)
                         )
                         task_set["status"] = "failed" if terminal_failure else "repairing"
-                        if terminal_failure and task.get("autonomous_continuation_enabled"):
+                        if task_set["status"] in {"failed", "repairing"} and task.get("autonomous_continuation_enabled"):
                             task_set["autonomous_continuation_enabled"] = False
                             task_set["autonomous_continuation_revoked_at"] = now
                             task_set["autonomous_continuation_workspace_upload_consent"] = False
@@ -838,7 +838,7 @@ class MongoExecutionRunStore:
                         )
                         step["updated_at"] = now
                         task_set["plan_steps"] = steps
-                    if target_task_status in {"cancelled", "failed"} and task.get("autonomous_continuation_enabled"):
+                    if target_task_status in {"cancelled", "failed", "repairing"} and task.get("autonomous_continuation_enabled"):
                         task_set["autonomous_continuation_enabled"] = False
                         task_set["autonomous_continuation_revoked_at"] = now
                         task_set["autonomous_continuation_workspace_upload_consent"] = False
