@@ -336,6 +336,8 @@ def test_project_task_is_persisted_for_approval_and_audited(route_state, monkeyp
     assert body["version"] == 3
     assert body["plan"] == "Inspect, implement, verify"
     assert body["plan_steps"][0]["id"] == "inspect"
+    assert body["repair_iterations"] == 0
+    assert body["final_report"] is None
     assert tasks.tasks[body["task_id"]].status is TaskStatus.AWAITING_APPROVAL
     assert audit.events[0]["action"] == "nexus.task.create"
     assert audit.events[0]["outcome"] == "success"
