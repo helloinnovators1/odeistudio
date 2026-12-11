@@ -17,6 +17,16 @@ export interface NexusTaskStep {
   updated_at: string | null;
 }
 
+export interface NexusTaskFinalReport {
+  outcome: "review_ready" | "failed" | "cancelled";
+  summary: string;
+  generated_at: string;
+  steps: Array<{ id: string; title: string; status: string; attempts: number;
+    verified_criteria: string[]; evidence_refs: string[]; output_summary: string | null }>;
+  evidence_refs: string[];
+  unresolved_criteria: string[];
+}
+
 export interface NexusTask {
   task_id: string;
   organization_id: string;
@@ -26,6 +36,7 @@ export interface NexusTask {
   status: string;
   plan: string | null;
   plan_steps: NexusTaskStep[];
+  final_report: NexusTaskFinalReport | null;
   version: number;
   created_at: string | null;
   updated_at: string | null;
@@ -47,6 +58,37 @@ function validateTask(value: unknown): NexusTask {
     throw new NexusChatTransportError("NEXUS returned an invalid task.", 200);
   }
   const item = value as Record<string, unknown>;
+  const rawReport = item.final_report ?? null;
+  let finalReport: NexusTaskFinalReport | null = null;
+  if (rawReport !== null) {
+    if (!rawReport || typeof rawReport !== "object" || Array.isArray(rawReport)) {
+      throw new NexusChatTransportError("NEXUS returned an invalid final report.", 200);
+    }
+    const report = rawReport as Record<string, unknown>;
+    if (typeof report.outcome !== "string" || !["review_ready", "failed", "cancelled"].includes(report.outcome)
+      || typeof report.summary !== "string" || report.summary.length > 2_000
+      || typeof report.generated_at !== "string"
+      || !Array.isArray(report.steps) || report.steps.length < 1 || report.steps.length > 12
+      || !Array.isArray(report.evidence_refs) || !report.evidence_refs.every((value) => typeof value === "string")
+      || !Array.isArray(report.unresolved_criteria) || !report.unresolved_criteria.every((value) => typeof value === "string")) {
+      throw new NexusChatTransportError("NEXUS returned an invalid final report contract.", 200);
+    }
+    const reportSteps = report.steps.map((raw) => {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new NexusChatTransportError("NEXUS returned an invalid final report step.", 200);
+      }
+      const step = raw as Record<string, unknown>;
+      if (typeof step.id !== "string" || typeof step.title !== "string" || typeof step.status !== "string"
+        || typeof step.attempts !== "number" || !Number.isInteger(step.attempts)
+        || !Array.isArray(step.verified_criteria) || !step.verified_criteria.every((value) => typeof value === "string")
+        || !Array.isArray(step.evidence_refs) || !step.evidence_refs.every((value) => typeof value === "string")
+        || !(typeof step.output_summary === "string" || step.output_summary === null)) {
+        throw new NexusChatTransportError("NEXUS returned an invalid final report step contract.", 200);
+      }
+      return step;
+    });
+    finalReport = { ...report, steps: reportSteps } as NexusTaskFinalReport;
+  }
   const rawSteps = item.plan_steps === undefined ? [] : item.plan_steps;
   if (!Array.isArray(rawSteps) || rawSteps.length > 12) {
     throw new NexusChatTransportError("NEXUS returned invalid structured plan steps.", 200);
@@ -103,7 +145,7 @@ function validateTask(value: unknown): NexusTask {
     !(typeof item.created_at === "string" || item.created_at === null) ||
     !(typeof item.updated_at === "string" || item.updated_at === null)
   ) throw new NexusChatTransportError("NEXUS returned an invalid task contract.", 200);
-  return { ...item, plan_steps: planSteps } as unknown as NexusTask;
+  return { ...item, plan_steps: planSteps, final_report: finalReport } as unknown as NexusTask;
 }
 
 async function taskRequest(
