@@ -1,8 +1,18 @@
 import pytest
+
 from odei_api.services.nexus_orchestrator import (
-    StepDispatchResult, StepVerificationResult, execute_next_ready_step, step_idempotency_key,
+    StepDispatchResult,
+    StepVerificationResult,
+    execute_next_ready_step,
+    step_idempotency_key,
 )
-from odei_api.services.tasks import TaskRecord, TaskStatus, TaskStep, TaskStepStatus, transition_task_step
+from odei_api.services.tasks import (
+    TaskRecord,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+    transition_task_step,
+)
 
 class Store:
     def __init__(self, task): self.task = task
