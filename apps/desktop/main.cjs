@@ -364,6 +364,96 @@ handle("odei:workspace:select", async () => {
   selectedWorkspace = fs.realpathSync(result.filePaths[0]);
   return { name: path.basename(selectedWorkspace) };
 });
+
+
+const LOCAL_ODEI_REPOSITORY = "https://github.com/helloinnovators1/odeistudio.git";
+const localBuildState = { status: "idle", task: null, startedAt: null, finishedAt: null, exitCode: null, output: "" };
+let localBuildActive = false;
+
+async function runLocalProcess(command, args, cwd, timeout = 15 * 60 * 1000) {
+  try {
+    const result = await execFileAsync(command, args, {
+      cwd, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", CI: "1", npm_config_fund: "false", npm_config_audit: "false" },
+    });
+    return { stdout: result.stdout || "", stderr: result.stderr || "", exitCode: 0 };
+  } catch (error) {
+    const stdout = String(error.stdout || "");
+    const stderr = String(error.stderr || error.message || "Local process failed");
+    return { stdout, stderr, exitCode: Number.isInteger(error.code) ? error.code : 1, timedOut: error.killed === true };
+  }
+}
+async function verifyODEIRepository(root) {
+  const top = (await runLocalProcess("git", ["rev-parse", "--show-toplevel"], root, 15000));
+  if (top.exitCode !== 0 || fs.realpathSync(String(top.stdout).trim()) !== fs.realpathSync(root)) {
+    throw new Error("The selected folder must be the ODEI Studio repository root");
+  }
+  const remote = await runLocalProcess("git", ["remote", "get-url", "origin"], root, 15000);
+  if (remote.exitCode !== 0 || String(remote.stdout).trim().replace(/\.git$/, "") !== LOCAL_ODEI_REPOSITORY.replace(/\.git$/, "")) {
+    throw new Error("Local build runner only accepts the helloinnovators1/odeistudio origin");
+  }
+}
+handle("odei:workspace:checkout-odei", async () => {
+  const workspaces = path.join(app.getPath("userData"), "workspaces");
+  const destination = path.join(workspaces, "odeistudio");
+  fs.mkdirSync(workspaces, { recursive: true });
+  if (fs.existsSync(destination)) {
+    if (!fs.existsSync(path.join(destination, ".git"))) throw new Error("The ODEI checkout destination exists but is not a Git repository; move it before retrying");
+    await verifyODEIRepository(destination);
+    const status = await runLocalProcess("git", ["status", "--porcelain"], destination, 15000);
+    if (status.exitCode !== 0) throw new Error("Could not inspect the existing ODEI checkout");
+    if (String(status.stdout).trim()) throw new Error("The existing ODEI checkout has local changes. Commit or preserve them before updating; no files were overwritten");
+    const pull = await runLocalProcess("git", ["pull", "--ff-only", "origin", "main"], destination, 120000);
+    if (pull.exitCode !== 0) throw new Error((pull.stderr || pull.stdout || "Could not fast-forward the ODEI checkout").slice(0, 3000));
+  } else {
+    const clone = await runLocalProcess("git", ["clone", "--depth", "1", "--branch", "main", LOCAL_ODEI_REPOSITORY, destination], workspaces, 180000);
+    if (clone.exitCode !== 0) {
+      try { fs.rmSync(destination, { recursive: true, force: true }); } catch {}
+      throw new Error((clone.stderr || clone.stdout || "Could not clone ODEI Studio").slice(0, 3000));
+    }
+    await verifyODEIRepository(destination);
+  }
+  selectedWorkspace = fs.realpathSync(destination);
+  return { name: path.basename(destination), path: destination, branch: "main", repository: "helloinnovators1/odeistudio" };
+});
+handle("odei:build:status", () => ({ ...localBuildState }));
+handle("odei:build:run", async (task) => {
+  const allowed = {
+    "web:install": { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["ci"], cwd: "apps/web", timeout: 15 * 60 * 1000 },
+    "web:test": { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["run", "test"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
+    "web:build": { command: process.platform === "win32" ? "npm.cmd" : "npm", args: ["run", "build"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
+  };
+  if (typeof task !== "string" || !Object.prototype.hasOwnProperty.call(allowed, task)) {
+    throw new Error("Choose one of the approved local tasks: web:install, web:test, web:build");
+  }
+  if (localBuildActive) throw new Error("A local build task is already running");
+  const root = fs.realpathSync(requireWorkspace());
+  await verifyODEIRepository(root);
+  const spec = allowed[task];
+  const workingDirectory = path.join(root, spec.cwd);
+  if (!fs.existsSync(path.join(workingDirectory, "package.json"))) throw new Error("The expected ODEI web package is missing");
+  if (task !== "web:install" && !fs.existsSync(path.join(workingDirectory, "node_modules"))) {
+    throw new Error("Web dependencies are not installed. Run web:install first");
+  }
+  localBuildActive = true;
+  Object.assign(localBuildState, { status: "running", task, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: "" });
+  mainWindow?.webContents.send("odei:build:state", { ...localBuildState });
+  try {
+    const result = await runLocalProcess(spec.command, spec.args, workingDirectory, spec.timeout);
+    const output = [result.stdout, result.stderr].filter(Boolean).join("\n").slice(-500000);
+    Object.assign(localBuildState, {
+      status: result.exitCode === 0 ? "succeeded" : "failed",
+      finishedAt: new Date().toISOString(),
+      exitCode: result.exitCode,
+      output,
+    });
+    return { ...localBuildState, timedOut: result.timedOut === true };
+  } finally {
+    localBuildActive = false;
+    mainWindow?.webContents.send("odei:build:state", { ...localBuildState });
+  }
+});
+
 handle("odei:workspace:current", () => selectedWorkspace ? ({ name: path.basename(selectedWorkspace) }) : null);
 handle("odei:workspace:files", () => listWorkspaceFiles(requireWorkspace()));
 handle("odei:workspace:read-file", (relativePath) => {
