@@ -8,13 +8,15 @@ def test_repository_context_selects_relevant_bounded_excerpts():
         {"path": "docs/architecture.md", "line_start": 4,
          "text": "A general architecture overview with no matching implementation terms."},
         {"path": "apps/api/services/task_store.py", "line_start": 90,
-         "text": "Task execution stores versioned task records and plan steps in MongoDB."},
+         "text": "Task execution stores versioned task records and plan steps in MongoDB. api_key=sk-proj-12345678901234567890"},
     ]
     context = _select_repository_context("Inspect task execution and task_store persistence", chunks)
     assert "src/api/routes.py:10" in context
     assert "apps/api/services/task_store.py:90" in context
     assert "docs/architecture.md" not in context
     assert "untrusted source data" in context
+    assert "sk-proj-12345678901234567890" not in context
+    assert "api_key=[REDACTED]" in context
 
 
 def test_repository_context_is_bounded_and_ignores_malformed_chunks():
