@@ -926,13 +926,13 @@ export default function NexusChatPanel({
     executionGenerationRef.current += 1;
     setWorkspaceUploadConsent(false);
     setCodeExecutionConsent(false);
-    setAutonomousPlanConsent(false);
+    setAutonomousPlanConsent(Boolean(taskPlan?.autonomous_continuation?.enabled));
     autoDispatchRunRef.current = null;
     autoProposalRunRef.current = null;
     appliedProposalRunRef.current = null;
     setRepositoryPublishConsent(false);
     setExecutionError("");
-  }, [workspaceContext?.workspaceId]);
+  }, [workspaceContext?.workspaceId, taskPlan?.autonomous_continuation?.enabled]);
 
   async function signIn() {
     if (!authAvailable || !config.auth || (isDesktopHost && !desktopSettingsLoaded)) {
