@@ -105,7 +105,7 @@ def test_step_transition_rejects_stale_versions_and_attempt_exhaustion():
     task = _structured_task()
     with pytest.raises(InvalidTaskTransition, match="version conflict"):
         transition_task_step(task, "inspect", TaskStepStatus.RUNNING, expected_version=2)
-    exhausted = replace(task, plan_steps=(replace(task.plan_steps[0], attempts=3), task.plan_steps[1]))
+    exhausted = replace(task, plan_steps=(replace(task.plan_steps[0], attempts=4), task.plan_steps[1]))
     with pytest.raises(InvalidTaskTransition, match="attempt limit"):
         transition_task_step(exhausted, "inspect", TaskStepStatus.RUNNING, expected_version=5)
 
