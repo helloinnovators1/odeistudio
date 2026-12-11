@@ -877,8 +877,8 @@ class MongoExecutionRunStore:
                         "status": "cancelled", "updated_at": now,
                         "plan_steps": _cancel_unfinished_plan_steps(task.get("plan_steps", []), now),
                     }
-                    task_set["final_report"] = _cancelled_task_report(
-                        task, task_set["plan_steps"], now,
+                    task_set["final_report"] = _terminal_task_report(
+                        task, TaskStatus.CANCELLED, task_set["plan_steps"], now,
                     )
                     task_updated = await tasks.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
