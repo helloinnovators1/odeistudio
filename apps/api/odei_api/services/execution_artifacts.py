@@ -61,6 +61,8 @@ class MongoExecutionArtifactStore:
         safe_stdout = redact_secrets(stdout)
         safe_stderr = redact_secrets(stderr)
         changes_blob_id = None
+        stdout_id = None
+        stderr_id = None
         changes_status = "not_captured"
         if workspace_changes is not None:
             if not isinstance(workspace_changes, dict):
@@ -82,17 +84,17 @@ class MongoExecutionArtifactStore:
                 changes_status = "redacted_unreviewable"
             else:
                 changes_status = str(safe_changes.get("status", "unavailable"))
-            changes_blob_id = await self._workspace_changes.upload_from_stream(
-                f"{run_id}-workspace-changes.json", io.BytesIO(safe_json.encode("utf-8")),
-                metadata={"organization_id": organization_id, "project_id": project_id,
-                          "task_id": task_id, "run_id": run_id},
-            )
-        stdout_id = await self._stdout.upload_from_stream(
-            f"{run_id}-stdout.txt", io.BytesIO(safe_stdout.encode("utf-8")),
-            metadata={"organization_id": organization_id, "run_id": run_id},
-        )
-        stderr_id = None
         try:
+            if workspace_changes is not None:
+                changes_blob_id = await self._workspace_changes.upload_from_stream(
+                    f"{run_id}-workspace-changes.json", io.BytesIO(safe_json.encode("utf-8")),
+                    metadata={"organization_id": organization_id, "project_id": project_id,
+                              "task_id": task_id, "run_id": run_id},
+                )
+            stdout_id = await self._stdout.upload_from_stream(
+                f"{run_id}-stdout.txt", io.BytesIO(safe_stdout.encode("utf-8")),
+                metadata={"organization_id": organization_id, "run_id": run_id},
+            )
             stderr_id = await self._stderr.upload_from_stream(
                 f"{run_id}-stderr.txt", io.BytesIO(safe_stderr.encode("utf-8")),
                 metadata={"organization_id": organization_id, "run_id": run_id},
@@ -136,13 +138,15 @@ class MongoExecutionArtifactStore:
                 raise error
             if (
                 persisted is not None
+                and stdout_id is not None
                 and persisted.get("stdout_blob_id") == stdout_id
                 and persisted.get("stderr_blob_id") == stderr_id
                 and persisted.get("workspace_changes_blob_id") == changes_blob_id
             ):
                 return self.public_metadata(persisted)
             try:
-                await self._stdout.delete(stdout_id)
+                if stdout_id is not None:
+                    await self._stdout.delete(stdout_id)
                 if stderr_id is not None:
                     await self._stderr.delete(stderr_id)
                 if changes_blob_id is not None:
