@@ -1905,7 +1905,10 @@ export default function NexusChatPanel({
           capability: capability.capability, files,
         },
       );
-      if (selectedPatch.source_run_id) {
+      const durable = result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
+        && Boolean(result.transaction_id) && result.files.length > 0
+        && result.files.every((file) => file.durability_confirmed);
+      if (durable && selectedPatch.source_run_id) {
         appliedProposalRunRef.current = selectedPatch.source_run_id;
       }
       if (workspaceContext) {
@@ -1921,13 +1924,9 @@ export default function NexusChatPanel({
       const inventoryNote = inventoryRefreshFailed
         ? " The companion file inventory could not be refreshed; refresh it before the next execution."
         : " A fresh inventory is loaded; capture a new snapshot before the next plan step.";
-      const durable = result.files.every((file) => file.durability_confirmed);
       if (!durable) {
         setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.${inventoryNote}`);
-      } else if (
-        result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
-        && result.transaction_id
-      ) {
+      } else if (durable) {
         setNotice(
           `Applied all ${result.files.length} approved file operation(s). Durable write-ahead transaction ${result.transaction_id} was committed. If the companion exits during a future apply, pending recovery is performed when this workspace is reopened.${inventoryNote}`,
         );
