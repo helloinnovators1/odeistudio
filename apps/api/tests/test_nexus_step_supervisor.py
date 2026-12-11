@@ -21,6 +21,7 @@ from odei_api.services.tasks import (
     transition_task,
     transition_task_step,
 )
+from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
 
 def make_step(*, capability="tests.run", criteria=("All tests pass",)):
