@@ -589,3 +589,107 @@ def test_completed_run_with_failed_acceptance_verification_can_prepare_repair_co
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
+
+
+
+def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
+    inspection_state, monkeypatch,
+):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    previous_proposal_store = getattr(app.state, "patch_proposal_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="completed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
+        snapshot_sha256="a" * 64,
+    ))
+
+    class RepairArtifactStore:
+        async def get_for_tenant(self, **_kwargs):
+            return {
+                "artifact_id": "artifact-1",
+                "exit_code": 0, "duration_ms": 1200, "timed_out": False,
+                "stdout": "Build succeeded but acceptance output is missing",
+                "stderr": "",
+            }
+
+    class ProposalStore:
+        async def create(self, **values):
+            now = datetime.now(timezone.utc)
+            return {
+                **values, "status": "pending", "version": 0,
+                "created_at": now, "updated_at": now,
+            }
+
+    class RepairResponses:
+        def __init__(self):
+            self.calls = 0
+            self.requests = []
+
+        def create(self, **kwargs):
+            self.requests.append(kwargs)
+            self.calls += 1
+            if self.calls == 1:
+                return SimpleNamespace(output=[SimpleNamespace(
+                    type="function_call", name="read_attached_excerpt",
+                    arguments='{"path":"src/main.py"}', call_id="read-1",
+                )], output_text="")
+            if self.calls == 2:
+                return SimpleNamespace(output=[SimpleNamespace(
+                    type="function_call", name="propose_attached_file_change",
+                    arguments='{"path":"src/main.py","content":"print(\\'ODEI Studio\\')"}',
+                    call_id="propose-1",
+                )], output_text="")
+            return SimpleNamespace(output=[SimpleNamespace(type="message")],
+                                   output_text="Prepared a bounded repair proposal.")
+
+    class RepairClient:
+        def __init__(self):
+            self.responses = RepairResponses()
+
+    app.state.execution_artifact_store = RepairArtifactStore()
+    app.state.patch_proposal_store = ProposalStore()
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task(),
+        )
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = RepairClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 200, response.text
+        proposal = response.json()["patch_proposal"]
+        assert proposal["source_run_id"] == "run-1"
+        assert proposal["source_snapshot_sha256"] == "a" * 64
+        assert proposal["application_enabled"] is False
+        create_event = next(
+            event for event in audit.events
+            if event["action"] == "nexus.patch_proposal.create"
+        )
+        assert create_event["metadata"]["source_run_id"] == "run-1"
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+        app.state.patch_proposal_store = previous_proposal_store
