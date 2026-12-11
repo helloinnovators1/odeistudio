@@ -392,6 +392,6 @@ The worker now captures a bounded text diff against the exact immutable snapshot
 
 Remaining integration limits:
 - Owner approval and a fresh companion challenge are still required before local application.
-- The companion apply path still needs durable transaction-journal recovery/rollback acceptance.
+- The companion already uses a private SQLite write-ahead journal with FULL synchronous durability, bounded before-images, root-identity binding, cross-process workspace leases, and hash-guarded startup recovery. Remaining acceptance is fault-injected process-crash/restart testing across supported Windows/macOS/Linux environments and explicit recovery-receipt verification.
 - After successful apply, NEXUS still needs to capture a fresh immutable snapshot and safely resume the next dependency-ready step; stale worker snapshots must never be reused.
 - The current implementation is on PR #208 and remains unmerged. API, security, container and desktop exact-head CI must pass before it can be treated as verified.
