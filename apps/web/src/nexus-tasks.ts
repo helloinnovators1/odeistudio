@@ -38,7 +38,7 @@ export interface NexusTask {
   plan_steps: NexusTaskStep[];
   final_report: NexusTaskFinalReport | null;
   repair_iterations: number;
-  autonomous_continuation?: { enabled: boolean; granted_at: string | null; revoked_at: string | null };
+  autonomous_continuation?: { enabled: boolean; granted_at: string | null; revoked_at: string | null; workspace_upload_consent: boolean; execution_consent: boolean };
   version: number;
   created_at: string | null;
   updated_at: string | null;
@@ -141,14 +141,17 @@ function validateTask(value: unknown): NexusTask {
     || planSteps.some((step) => step.depends_on.some((id) => !planSteps.some((candidate) => candidate.id === id)))) {
     throw new NexusChatTransportError("NEXUS returned an invalid plan dependency graph.", 200);
   }
-  const rawContinuation = item.autonomous_continuation ?? { enabled: false, granted_at: null, revoked_at: null };
+  const rawContinuation = item.autonomous_continuation ?? { enabled: false, granted_at: null, revoked_at: null, workspace_upload_consent: false, execution_consent: false };
   if (!rawContinuation || typeof rawContinuation !== "object" || Array.isArray(rawContinuation)) {
     throw new NexusChatTransportError("NEXUS returned invalid autonomous continuation consent.", 200);
   }
   const continuation = rawContinuation as Record<string, unknown>;
   if (typeof continuation.enabled !== "boolean"
     || !(typeof continuation.granted_at === "string" || continuation.granted_at === null)
-    || !(typeof continuation.revoked_at === "string" || continuation.revoked_at === null)) {
+    || !(typeof continuation.revoked_at === "string" || continuation.revoked_at === null)
+    || typeof continuation.workspace_upload_consent !== "boolean"
+    || typeof continuation.execution_consent !== "boolean"
+    || (continuation.enabled && (!continuation.workspace_upload_consent || !continuation.execution_consent))) {
     throw new NexusChatTransportError("NEXUS returned an invalid autonomous continuation consent contract.", 200);
   }
   if (
@@ -213,6 +216,8 @@ async function taskRequest(
     const code = typeof detail.code === "string" ? detail.code : undefined;
     const messages: Record<string, string> = {
       PROJECT_OWNER_APPROVAL_REQUIRED: "Only the project owner can approve this plan.",
+      PROJECT_OWNER_REQUIRED: "Only the project owner can change autonomous continuation consent.",
+      CONTINUATION_EXECUTION_CONSENT_REQUIRED: "Separate workspace-upload and code-execution consent are required.",
       TASK_VERSION_OR_STATE_CONFLICT: "The task changed. Reload it before trying again.",
       CLOUD_MODEL_CONSENT_REQUIRED: "Explicit cloud-model consent is required.",
       MODEL_NOT_CONFIGURED: "The NEXUS model provider is not configured.",
