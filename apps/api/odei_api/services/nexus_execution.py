@@ -165,7 +165,7 @@ def _expected_worker_pull_request(run: ExecutionRun) -> dict:
 
 class CreateExecutionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile_id: StrictStr = Field(min_length=1, max_length=64)
+    profile_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     mode: StrictStr = Field(min_length=1, max_length=16)
     expected_task_version: int = Field(ge=0)
     workspace_upload_consent: StrictBool
@@ -436,10 +436,22 @@ async def create_execution(
         raise HTTPException(status_code=503, detail={"code": "EXECUTION_STORAGE_UNAVAILABLE", "message": "Durable execution storage is not configured."})
     step = None
     idempotency_key = None
+    selected_profile_id = payload.profile_id
     if payload.plan_step_id is not None:
         step = next((item for item in task.plan_steps if item.id == payload.plan_step_id), None)
         if step is None:
             raise HTTPException(status_code=404, detail={"code": "PLAN_STEP_NOT_FOUND", "message": "The requested plan step does not exist."})
+        if step.capability_id is None:
+            raise HTTPException(status_code=422, detail={"code": "PLAN_STEP_CAPABILITY_REQUIRED", "message": "The plan step has no typed, allow-listed capability."})
+        tool_router = getattr(request.app.state, "nexus_tool_router", None)
+        if tool_router is None:
+            raise HTTPException(status_code=503, detail={"code": "NEXUS_CAPABILITY_ROUTER_UNAVAILABLE", "message": "No deployment-owned capability-to-profile mapping is configured."})
+        try:
+            selected_profile_id = tool_router.resolve(step.capability_id)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=403, detail={"code": "NEXUS_CAPABILITY_NOT_ALLOWED", "message": "This plan-step capability is not mapped to an approved execution profile."}) from exc
+        if payload.profile_id is not None and payload.profile_id != selected_profile_id:
+            raise HTTPException(status_code=403, detail={"code": "EXECUTION_PROFILE_CAPABILITY_MISMATCH", "message": "The requested profile does not match the server-authorized capability mapping."})
         attempt_number = step.attempts if step.status.value == "running" else step.attempts + 1
         idempotency_key = f"nexus:{organization_id}:{project_id}:{task_id}:{step.id}:{attempt_number}"
         existing = await runs.get_by_idempotency_key(organization_id=organization_id, idempotency_key=idempotency_key)
@@ -447,7 +459,7 @@ async def create_execution(
             if (existing.project_id != project_id or existing.task_id != task_id
                     or existing.requester_issuer != principal.issuer
                     or existing.requester_subject != principal.subject
-                    or existing.profile_id != payload.profile_id or existing.plan_step_id != step.id):
+                    or existing.profile_id != selected_profile_id or existing.plan_step_id != step.id):
                 raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_CONFLICT", "message": "The plan-step dispatch key is bound to a different execution."})
             try:
                 replay_archive = base64.b64decode(payload.snapshot_zip_base64, validate=True)
@@ -480,8 +492,10 @@ async def create_execution(
     registry = getattr(request.app.state, "execution_profile_registry", None)
     if registry is None:
         raise HTTPException(status_code=503, detail={"code": "EXECUTION_PROFILES_UNAVAILABLE", "message": "No approved execution profiles are configured."})
+    if selected_profile_id is None:
+        raise HTTPException(status_code=422, detail={"code": "EXECUTION_PROFILE_REQUIRED", "message": "Select an approved execution profile or dispatch a typed plan step."})
     try:
-        registry.get(payload.profile_id)
+        registry.get(selected_profile_id)
     except Exception as exc:
         raise HTTPException(status_code=422, detail={"code": "EXECUTION_PROFILE_NOT_ALLOWED", "message": "The requested execution profile is not approved."}) from exc
     try:
@@ -565,7 +579,7 @@ async def create_execution(
         run = ExecutionRun(
             id=run_id, organization_id=organization_id, project_id=project_id,
             task_id=task_id, requester_issuer=principal.issuer,
-            requester_subject=principal.subject, profile_id=payload.profile_id,
+            requester_subject=principal.subject, profile_id=selected_profile_id,
             snapshot_sha256=digest, arguments=(), snapshot_id=snapshot["snapshot_id"],
             idempotency_key=idempotency_key, plan_step_id=payload.plan_step_id,
             **repository_fields,
@@ -575,7 +589,7 @@ async def create_execution(
             expected_task_version=payload.expected_task_version,
             audit_event=_audit_event(principal, organization_id, run_id,
                 "nexus.execution.create", {"project_id": project_id, "task_id": task_id,
-                "profile_id": payload.profile_id, "mode": payload.mode,
+                "profile_id": selected_profile_id, "mode": payload.mode,
                 "snapshot_id": snapshot["snapshot_id"],
                 "snapshot_file_count": file_count, "snapshot_bytes": total_bytes,
                 "repository_binding_version": run.repository_binding_version,
@@ -600,7 +614,7 @@ async def create_execution(
         raise
     return {
         "run_id": run_id, "status": "queued", "task_id": task_id,
-        "snapshot": snapshot, "profile_id": payload.profile_id,
+        "snapshot": snapshot, "profile_id": selected_profile_id,
         "repository_binding_version": run.repository_binding_version,
         "repository_base_sha": run.repository_base_sha,
         "repository_publish_consent": payload.repository_publish_consent,
