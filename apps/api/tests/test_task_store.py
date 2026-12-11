@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -501,6 +502,10 @@ async def test_structured_plan_steps_persist_and_release_dependents_atomically()
     assert completed.plan_steps[0].output_summary == "Inspection passed"
     assert completed.plan_steps[0].evidence_refs == ("test://inspection/verified",)
     assert tasks.documents["task-1"]["plan_steps"][0]["evidence_refs"] == ["test://inspection/verified"]
+    correlated = replace(completed.plan_steps[0], execution_id="run-correlated-1")
+    tasks.documents["task-1"]["plan_steps"][0] = store._step_document(correlated)
+    restored = store._to_record(tasks.documents["task-1"])
+    assert restored.plan_steps[0].execution_id == "run-correlated-1"
     assert completed.plan_steps[1].status is TaskStepStatus.READY
     step_events = [row for row in events.documents.values() if row["type"] == "task.step.status_changed"]
     assert [row["version"] for row in step_events] == [executing.version + 1, executing.version + 2, executing.version + 3]
