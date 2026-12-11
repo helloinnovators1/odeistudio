@@ -3064,6 +3064,9 @@ export default function NexusChatPanel({
                 {executionArtifacts && (
                   <div className="nexus-execution-artifacts">
                     <p>Exit code: {executionArtifacts.exit_code} · Duration: {executionArtifacts.duration_ms} ms{executionArtifacts.timed_out ? " · Timed out" : ""}</p>
+                    <p>Workspace change capture: {executionArtifacts.workspace_changes_status.replaceAll("_", " ")}</p>
+                    {["unavailable", "redacted_unreviewable", "not_captured"].includes(executionArtifacts.workspace_changes_status)
+                      && <p className="nexus-task-safety">NEXUS will not auto-advance from this run because a safe, reviewable workspace diff is unavailable.</p>}
                     <strong>Standard output</strong>
                     <pre>{executionArtifacts.stdout || "(empty)"}</pre>
                     <strong>Standard error</strong>
