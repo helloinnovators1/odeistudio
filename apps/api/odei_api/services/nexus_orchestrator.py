@@ -43,7 +43,8 @@ class StepStore(Protocol):
     async def transition_step(self, *, organization_id: str, project_id: str, task_id: str,
         step_id: str, next_status: TaskStepStatus, expected_version: int, actor_id: str,
         output_summary: str | None = None, verified_criteria: tuple[str, ...] | None = None,
-        evidence_refs: tuple[str, ...] | None = None, audit_event: dict | None = None) -> TaskRecord: ...
+        evidence_refs: tuple[str, ...] | None = None, execution_id: str | None = None,
+        idempotency_key: str | None = None, audit_event: dict | None = None) -> TaskRecord: ...
     async def get(self, *, organization_id: str, task_id: str) -> TaskRecord | None: ...
 
 Dispatcher = Callable[[TaskRecord, TaskStep, str], Awaitable[StepDispatchResult]]
@@ -80,7 +81,8 @@ async def execute_next_ready_step(*, task: TaskRecord, store: StepStore,
         return StepOrchestrationResult(task, None, None, "no_ready_step")
     running = await store.transition_step(organization_id=task.organization_id,
         project_id=task.project_id, task_id=task.id, step_id=step.id,
-        next_status=TaskStepStatus.RUNNING, expected_version=task.version, actor_id=actor_id)
+        next_status=TaskStepStatus.RUNNING, expected_version=task.version, actor_id=actor_id,
+        idempotency_key=key)
     claimed = next(item for item in running.plan_steps if item.id == step.id)
     key = step_idempotency_key(task, step)
     try:
@@ -88,7 +90,8 @@ async def execute_next_ready_step(*, task: TaskRecord, store: StepStore,
         validating = await store.transition_step(organization_id=task.organization_id,
             project_id=task.project_id, task_id=task.id, step_id=step.id,
             next_status=TaskStepStatus.VALIDATING, expected_version=running.version,
-            actor_id=actor_id, output_summary=result.output_summary)
+            actor_id=actor_id, output_summary=result.output_summary,
+            execution_id=result.execution_id)
         verification = await verifier(validating, claimed, result)
         if (len(verification.verified_criteria) != len(step.acceptance_criteria)
             or set(verification.verified_criteria) != set(step.acceptance_criteria)
