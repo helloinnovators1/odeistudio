@@ -272,7 +272,7 @@ class TaskRecord:
                 or not isinstance(self.autonomous_continuation_execution_consent, bool)):
             raise TypeError("autonomous continuation authorization and consent flags must be boolean")
         if (self.autonomous_continuation_granted_by is None) != (self.autonomous_continuation_granted_at is None):
-            raise ValueError("autonomous continuation grant identity and timestamp must be stored together")
+            raise TypeError("autonomous continuation grant identity and timestamp must be stored together")
         if self.autonomous_continuation_enabled and (
             not self.autonomous_continuation_granted_by
             or self.autonomous_continuation_granted_at is None
