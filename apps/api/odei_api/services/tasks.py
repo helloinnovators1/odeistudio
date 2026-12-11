@@ -247,6 +247,7 @@ class TaskRecord:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     plan_steps: tuple[TaskStep, ...] = ()
+    repair_iterations: int = 0
     final_report: TaskFinalReport | None = None
 
     def __post_init__(self) -> None:
@@ -254,8 +255,10 @@ class TaskRecord:
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} must not be empty")
-        if isinstance(self.version, bool) or self.version < 0:
+        if isinstance(self.version, bool) or not isinstance(self.version, int) or self.version < 0:
             raise ValueError("version must not be negative")
+        if isinstance(self.repair_iterations, bool) or not isinstance(self.repair_iterations, int) or not 0 <= self.repair_iterations <= 3:
+            raise ValueError("repair iteration count must be between zero and three")
         if self.plan_steps:
             validate_plan_steps(self.plan_steps)
         if self.final_report is not None and self.status not in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED}:
