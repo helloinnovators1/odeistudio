@@ -2958,8 +2958,7 @@ export default function NexusChatPanel({
                               autoDispatchRunRef.current = null;
                               autoProposalRunRef.current = null;
                             }
-                          }}
-                          disabled={executionBusy} />
+                          }} />
                         I authorize NEXUS to automatically upload fresh filtered snapshots and run the remaining dependency-ready steps for this task. Stop on failures or unsupported verification; stop for owner review whenever worker changes need a patch proposal. No patch is applied without owner approval and my explicit local apply.
                       </label>
                     )}
