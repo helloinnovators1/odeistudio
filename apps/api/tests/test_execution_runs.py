@@ -10,6 +10,7 @@ from odei_api.services.execution_runs import (
     ExecutionRunStatus,
     MongoExecutionRunStore,
     _cancel_unfinished_plan_steps,
+    _cancelled_task_report,
     validate_execution_request,
 )
 
@@ -121,6 +122,25 @@ def test_execution_cancellation_persists_only_unfinished_plan_steps_as_cancelled
 
 
 @pytest.mark.parametrize("steps", ["malformed", [None], [{"id": "bad"}]])
+def test_execution_cancellation_builds_durable_terminal_task_report():
+    now = datetime.now(timezone.utc)
+    task = {
+        "_id": "task-1", "organization_id": "org-1", "project_id": "project-1",
+        "owner_id": "owner-1", "goal": "Implement change", "status": "executing",
+        "version": 4, "plan_steps": [{
+            "id": "verify", "title": "Run tests", "description": "Verify changes",
+            "depends_on": [], "acceptance_criteria": ["All tests pass"],
+            "status": "ready", "attempts": 0,
+        }],
+    }
+    cancelled_steps = _cancel_unfinished_plan_steps(task["plan_steps"], now)
+    report = _cancelled_task_report(task, cancelled_steps, now)
+    assert report is not None
+    assert report["outcome"] == "cancelled"
+    assert report["steps"][0]["status"] == "cancelled"
+    assert report["unresolved_criteria"] == ["verify: All tests pass"]
+
+
 def test_execution_cancellation_rejects_malformed_plan_step_documents(steps):
     with pytest.raises(ExecutionRunConflict, match="malformed"):
         _cancel_unfinished_plan_steps(steps, datetime.now(timezone.utc))
