@@ -57,7 +57,11 @@ function validateSummary(value: unknown): NexusPatchProposalSummary {
     !["pending", "approved", "rejected"].includes(String(item.status)) ||
     typeof item.version !== "number" || !Number.isInteger(item.version) || item.version < 0 ||
     typeof item.file_count !== "number" || !Number.isInteger(item.file_count) || item.file_count < 1 || item.file_count > 20 ||
-    typeof item.created_at !== "string" || typeof item.updated_at !== "string"
+    typeof item.created_at !== "string" || typeof item.updated_at !== "string" ||
+    (item.source_run_id !== undefined && item.source_run_id !== null
+      && (typeof item.source_run_id !== "string" || item.source_run_id.length > 128)) ||
+    (item.source_snapshot_sha256 !== undefined && item.source_snapshot_sha256 !== null
+      && (typeof item.source_snapshot_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(item.source_snapshot_sha256)))
   ) throw new NexusChatTransportError("NEXUS returned an invalid patch proposal contract.", 200);
   return item as unknown as NexusPatchProposalSummary;
 }
