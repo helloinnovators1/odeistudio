@@ -1,10 +1,15 @@
 from dataclasses import replace
+import io
+import tempfile
+import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from odei_api.services.execution_runs import ExecutionRunStatus
+from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 from odei_api.services.nexus_step_supervisor import (
     NexusStepSupervisor,
     verify_execution_artifact,
@@ -221,14 +226,14 @@ def make_validating_task():
 
 
 class ContinuationRunsStore:
-    def __init__(self):
+    def __init__(self, snapshot_sha256):
         self.created = []
         self.previous = SimpleNamespace(
             id="run-1", project_id="project-1", task_id="task-1",
             plan_step_id="verify", idempotency_key="idem-verify",
             status=ExecutionRunStatus.COMPLETED,
             requester_issuer="https://identity.example", requester_subject="owner-1",
-            snapshot_id="snapshot-1", snapshot_sha256="a" * 64,
+            snapshot_id="snapshot-1", snapshot_sha256=snapshot_sha256,
         )
 
     async def get(self, **_kwargs):
@@ -243,17 +248,25 @@ class ContinuationRunsStore:
 
 
 class ContinuationSnapshots:
+    def __init__(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive_file:
+            archive_file.writestr("README.md", b"unchanged continuation workspace")
+        self.archive = buffer.getvalue()
+        with tempfile.TemporaryDirectory(prefix="odei-nexus-test-snapshot-") as temporary:
+            self.record = WorkspaceSnapshotIngestor(Path(temporary)).ingest(self.archive)
+
     async def get_archive_for_worker(self, *, snapshot_id):
         assert snapshot_id == "snapshot-1"
         return ({
             "organization_id": "org-1", "project_id": "project-1",
-            "task_id": "task-1", "sha256": "a" * 64,
-            "file_count": 2, "total_bytes": 128,
-        }, b"immutable-archive")
+            "task_id": "task-1", "sha256": self.record.sha256,
+            "file_count": self.record.file_count, "total_bytes": self.record.total_bytes,
+        }, self.archive)
 
     async def put(self, **kwargs):
-        assert kwargs["archive"] == b"immutable-archive"
-        assert kwargs["sha256"] == "a" * 64
+        assert kwargs["archive"] == self.archive
+        assert kwargs["sha256"] == self.record.sha256
         return {"snapshot_id": "snapshot-next"}
 
     async def delete_for_tenant(self, **_kwargs):
@@ -306,11 +319,12 @@ async def test_supervisor_resumes_owner_consented_ready_step_without_browser_ses
         autonomous_continuation_execution_consent=True,
     )
     store = TaskStore(task)
-    runs = ContinuationRunsStore()
+    snapshots = ContinuationSnapshots()
+    runs = ContinuationRunsStore(snapshots.record.sha256)
     supervisor = NexusStepSupervisor(
         tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
         task_store=store, runs=runs, artifacts=ContinuationArtifacts(),
-        worker_id="worker-1", snapshots=ContinuationSnapshots(),
+        worker_id="worker-1", snapshots=snapshots,
         registry=ContinuationRegistry(), tool_router=ContinuationRouter(),
         task_events=object(),
     )
@@ -320,7 +334,7 @@ async def test_supervisor_resumes_owner_consented_ready_step_without_browser_ses
     assert created.plan_step_id == "next"
     assert created.profile_id == "python-tests"
     assert created.snapshot_id == "snapshot-next"
-    assert created.snapshot_sha256 == "a" * 64
+    assert created.snapshot_sha256 == snapshots.record.sha256
     assert created.idempotency_key == "nexus:org-1:project-1:task-1:next:1"
     assert options["require_autonomous_continuation"] is True
     assert options["dispatch_actor_id"] == "worker-1"
