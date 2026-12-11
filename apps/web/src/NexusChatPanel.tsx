@@ -1112,6 +1112,21 @@ export default function NexusChatPanel({
     }
   }
 
+  async function stopAutonomousPlanConsent(message: string) {
+    setAutonomousPlanConsent(false);
+    setNotice(message);
+    if (!access || !taskPlan?.autonomous_continuation?.enabled || !config.apiBaseUrl) return;
+    try {
+      const updated = await setNexusTaskAutonomousContinuation(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, taskPlan.version, false, fetch,
+      );
+      setTaskPlan((current) => current?.task_id === updated.task_id ? updated : current);
+    } catch (cause) {
+      setTaskError("Automatic continuation stopped locally, but server consent could not be confirmed as revoked: " + errorMessage(cause));
+    }
+  }
+
   async function refreshTaskHistory() {
     if (!access || !taskPlan || !config.apiBaseUrl || taskEventsBusy) return;
     const controller = new AbortController();
@@ -1359,8 +1374,7 @@ export default function NexusChatPanel({
       || taskPlan.task_id !== executionRun.task_id) return;
     if (["cancelled", "expired"].includes(executionRun.status)
       || ["failed", "cancelled"].includes(taskPlan.status)) {
-      setAutonomousPlanConsent(false);
-      setNotice("Autonomous continuation stopped because this run or task was cancelled or exhausted its repair budget.");
+      void stopAutonomousPlanConsent("Autonomous continuation stopped because this run or task was cancelled or exhausted its repair budget.");
       return;
     }
     if (!["completed", "failed"].includes(executionRun.status) || !executionArtifacts) return;
@@ -1370,8 +1384,7 @@ export default function NexusChatPanel({
           (step) => step.status === "failed" && step.execution_id === executionRun.run_id,
         );
         if (!failedStep || taskPlan.repair_iterations >= 3) {
-          setAutonomousPlanConsent(false);
-          setNotice("Autonomous repair stopped because the failed step is unavailable or the bounded repair budget is exhausted.");
+          void stopAutonomousPlanConsent("Autonomous repair stopped because the failed step is unavailable or the bounded repair budget is exhausted.");
           return;
         }
         if (taskBusy || autoDispatchRunRef.current === executionRun.run_id) return;
@@ -1379,25 +1392,21 @@ export default function NexusChatPanel({
         void retryFailedPlanStep(failedStep.id, true).then((prepared) => {
           if (!prepared) {
             autoDispatchRunRef.current = null;
-            setAutonomousPlanConsent(false);
-            setNotice("The approved repair could not be re-armed. Review the task error before continuing.");
+            void stopAutonomousPlanConsent("The approved repair could not be re-armed. Review the task error before continuing.");
           }
         });
       } else if (executionArtifacts.workspace_changes_status === "ready"
         && autoProposalRunRef.current !== executionRun.run_id && !patchBusy) {
         autoProposalRunRef.current = executionRun.run_id;
-        setAutonomousPlanConsent(false);
-        setNotice("Verification needs repair. NEXUS captured the worker changes as a review-only proposal; inspect and approve it before any retry.");
+        void stopAutonomousPlanConsent("Verification needs repair. NEXUS captured the worker changes as a review-only proposal; inspect and approve it before any retry.");
         void createPatchProposalFromExecution();
       } else {
-        setAutonomousPlanConsent(false);
-        setNotice("Autonomous continuation stopped because verification needs repair. Inspect the stored output and prepare a bounded retry explicitly.");
+        void stopAutonomousPlanConsent("Autonomous continuation stopped because verification needs repair. Inspect the stored output and prepare a bounded retry explicitly.");
       }
       return;
     }
     if (executionRun.status === "failed") {
-      setAutonomousPlanConsent(false);
-      setNotice("The worker run failed before task repair reconciliation. Automatic dispatch is stopped; inspect its terminal status and artifacts.");
+      void stopAutonomousPlanConsent("The worker run failed before task repair reconciliation. Automatic dispatch is stopped; inspect its terminal status and artifacts.");
       return;
     }
     if (taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")) return;
@@ -1407,14 +1416,12 @@ export default function NexusChatPanel({
     if (effectiveChangesStatus === "ready") {
       if (autoProposalRunRef.current === executionRun.run_id || patchBusy) return;
       autoProposalRunRef.current = executionRun.run_id;
-      setAutonomousPlanConsent(false);
-      setNotice("Worker changes were detected. Automatic execution is paused while NEXUS creates a review-only proposal for the project owner.");
+      void stopAutonomousPlanConsent("Worker changes were detected. Automatic execution is paused while NEXUS creates a review-only proposal for the project owner.");
       void createPatchProposalFromExecution();
       return;
     }
     if (effectiveChangesStatus !== "unchanged") {
-      setAutonomousPlanConsent(false);
-      setNotice("Autonomous continuation stopped because the worker diff is unavailable, redacted or not safely reviewable. Inspect the execution artifact before proceeding.");
+      void stopAutonomousPlanConsent("Autonomous continuation stopped because the worker diff is unavailable, redacted or not safely reviewable. Inspect the execution artifact before proceeding.");
       return;
     }
     const nextStep = taskPlan.plan_steps.find((step) => step.status === "ready");
@@ -1429,8 +1436,7 @@ export default function NexusChatPanel({
     autoDispatchRunRef.current = executionRun.run_id;
     void startExecution(true).then((started) => {
       if (!started) {
-        setAutonomousPlanConsent(false);
-        setNotice("Autonomous continuation stopped before the next step was queued. Review the execution error and re-authorize if appropriate.");
+        void stopAutonomousPlanConsent("Autonomous continuation stopped before the next step was queued. Review the execution error and re-authorize if appropriate.");
       }
     });
   }, [
