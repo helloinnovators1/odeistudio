@@ -162,6 +162,7 @@ class NexusStepSupervisor:
                             id=item.id, title=item.title, status=item.status.value,
                             attempts=item.attempts, verified_criteria=item.verified_criteria,
                             evidence_refs=item.evidence_refs, output_summary=item.output_summary,
+                            execution_id=item.execution_id,
                         ) for item in projected),
                         evidence_refs=tuple(dict.fromkeys(
                             ref for item in projected for ref in item.evidence_refs
