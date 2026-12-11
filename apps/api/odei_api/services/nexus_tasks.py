@@ -573,29 +573,22 @@ async def retry_failed_plan_step(
                 "code": "PLAN_STEP_ATTEMPTS_EXHAUSTED",
                 "message": "The plan step has exhausted its execution-attempt limit.",
             })
-        repair_iteration = await store.consume_repair_iteration(
+        prepared = await store.prepare_step_repair(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
+            step_id=step_id, expected_version=task.version,
+            actor_id=identity_owner_key(principal.issuer, principal.subject),
             max_iterations=_MAX_REPAIR_ITERATIONS,
             audit_event=_task_audit_event(
-                principal, organization_id, task_id, "nexus.task.step.repair.consume",
+                principal, organization_id, task_id, "nexus.task.step.repair.prepare",
                 {"project_id": project_id, "step_id": step_id},
             ),
         )
-        if repair_iteration is None:
+        if prepared is None:
             raise HTTPException(status_code=409, detail={
                 "code": "REPAIR_BUDGET_EXHAUSTED",
                 "message": "The task has exhausted its bounded repair iteration budget.",
             })
-        updated = await store.transition_step(
-            organization_id=organization_id, project_id=project_id, task_id=task_id,
-            step_id=step_id, next_status=TaskStepStatus.READY,
-            expected_version=task.version,
-            actor_id=identity_owner_key(principal.issuer, principal.subject),
-            audit_event=_task_audit_event(
-                principal, organization_id, task_id, "nexus.task.step.repair.ready",
-                {"project_id": project_id, "step_id": step_id, "repair_iteration": repair_iteration},
-            ),
-        )
+        updated, repair_iteration = prepared
     except HTTPException:
         raise
     except (InvalidTaskTransition, ExecutionRunConflict) as exc:
