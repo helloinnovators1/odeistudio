@@ -235,3 +235,59 @@ async def test_worker_fails_closed_when_snapshot_digest_does_not_match(tmp_path)
     assert runs.finished["outcome"] is ExecutionRunStatus.FAILED
     assert artifacts.values is None
     assert list(workspace_root.iterdir()) == []
+
+
+
+class StopWorkerLoop(Exception):
+    """Stop the worker loop after asserting its first recovery pass."""
+
+
+@pytest.mark.asyncio
+async def test_worker_reconciles_persisted_steps_before_claiming_new_execution(tmp_path):
+    class WorkerRuns:
+        async def expire_exhausted(self, **_kwargs):
+            return 0
+
+    class CleanupStore:
+        async def delete_expired(self, **_kwargs):
+            return 0
+
+    class Supervisor:
+        def __init__(self):
+            self.calls = []
+
+        async def reconcile_once(self, **kwargs):
+            self.calls.append(kwargs)
+            return 1
+
+    class StopHeartbeat(Heartbeats):
+        async def mark_stopped(self, **values):
+            self.values.append({**values, "status": "stopping"})
+
+    workspace_root = tmp_path / "worker-loop"
+    workspace_root.mkdir()
+    supervisor = Supervisor()
+    heartbeats = StopHeartbeat()
+    worker = ExecutionWorker(
+        worker_id="worker-recovery", runs=WorkerRuns(),
+        snapshots=CleanupStore(), artifacts=CleanupStore(),
+        registry=Registry(), sandbox=Sandbox(), workspace_root=workspace_root,
+        tasks=object(), task_events=object(), heartbeats=heartbeats,
+        step_supervisor=supervisor,
+    )
+    claimed = False
+
+    async def stop_before_claim():
+        nonlocal claimed
+        claimed = True
+        raise StopWorkerLoop()
+
+    worker.run_once = stop_before_claim
+    with pytest.raises(StopWorkerLoop):
+        await worker.serve(idle_seconds=0)
+
+    assert supervisor.calls == [{"limit": 25}]
+    assert claimed is True
+    assert heartbeats.values[-1] == {
+        "worker_id": "worker-recovery", "status": "stopping",
+    }
