@@ -172,7 +172,6 @@ def make_store(events_collection=None, audit_collection=None):
 
 @pytest.mark.asyncio
 async def test_task_store_persists_and_revokes_continuation_consent_atomically():
-    from datetime import datetime, timezone
     from odei_api.services.tasks import TaskStep, TaskStepStatus
 
     store, tasks, events = make_store()
