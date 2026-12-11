@@ -67,7 +67,7 @@ function validateTask(value: unknown): NexusTask {
     const report = rawReport as Record<string, unknown>;
     if (typeof report.outcome !== "string" || !["review_ready", "failed", "cancelled"].includes(report.outcome)
       || typeof report.summary !== "string" || report.summary.length > 2_000
-      || typeof report.generated_at !== "string"
+      || typeof report.generated_at !== "string" || !Number.isFinite(Date.parse(report.generated_at))
       || !Array.isArray(report.steps) || report.steps.length < 1 || report.steps.length > 12
       || !Array.isArray(report.evidence_refs) || !report.evidence_refs.every((value) => typeof value === "string")
       || !Array.isArray(report.unresolved_criteria) || !report.unresolved_criteria.every((value) => typeof value === "string")) {
