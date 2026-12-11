@@ -253,6 +253,8 @@ class TaskRecord:
     autonomous_continuation_granted_by: str | None = None
     autonomous_continuation_granted_at: datetime | None = None
     autonomous_continuation_revoked_at: datetime | None = None
+    autonomous_continuation_workspace_upload_consent: bool = False
+    autonomous_continuation_execution_consent: bool = False
 
     def __post_init__(self) -> None:
         for field_name in ("id", "organization_id", "project_id", "owner_id", "goal"):
