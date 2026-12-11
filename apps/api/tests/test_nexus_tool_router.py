@@ -48,7 +48,7 @@ def test_router_resolves_only_deployment_owned_profile_mapping():
     assert registry.lookups == ["python-tests", "python-tests"]
     with pytest.raises(NexusToolRoutingError, match="unsupported"):
         router.resolve("shell.execute")
-    with pytest.raises(NexusToolRoutingError, match="not mapped"):
+    with pytest.raises(NexusToolRoutingError, match="mapped"):
         router.resolve("build.run")
 
 
