@@ -4,8 +4,9 @@ The worker composition root must inject a trusted dispatcher and verifier.
 Model text is never interpreted as a command by this module.
 """
 from __future__ import annotations
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Awaitable, Callable, Protocol
+from typing import Protocol
 from odei_api.services.tasks import InvalidTaskTransition, TaskRecord, TaskStep, TaskStepStatus
 
 @dataclass(frozen=True)
@@ -24,7 +25,7 @@ class StepVerificationResult:
     evidence_refs: tuple[str, ...] = ()
     def __post_init__(self):
         if not isinstance(self.verified_criteria, tuple) or not isinstance(self.evidence_refs, tuple):
-            raise ValueError("verification results must use tuples")
+            raise TypeError("verification results must use tuples")
         if any(not isinstance(x, str) or not x or len(x) > 512 for x in self.evidence_refs):
             raise ValueError("evidence references must be bounded non-empty strings")
 
