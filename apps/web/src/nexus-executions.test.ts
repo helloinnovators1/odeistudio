@@ -90,6 +90,27 @@ describe("NEXUS execution API client", () => {
     });
   });
 
+  it("dispatches a typed plan step without allowing the client to choose its execution profile", async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({
+      run_id: "run-step-1", status: "queued", task_id: "task-1", profile_id: "approved-tests",
+      plan_step_id: "run-tests", idempotency_key: "nexus:org-1:project-1:task-1:run-tests:1",
+      snapshot: { sha256: "b".repeat(64) },
+    }));
+    const created = await createNexusExecution(
+      "https://api.example.test", "org-1", "project-1", "task-1", "access-token",
+      { planStepId: "run-tests", expectedTaskVersion: 8, snapshotZipBase64: "UEsDBA==" },
+      fetcher,
+    );
+    expect(created.plan_step_id).toBe("run-tests");
+    const init = fetcher.mock.calls[0]?.[1] as RequestInit;
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({
+      plan_step_id: "run-tests", mode: "agent", expected_task_version: 8,
+      workspace_upload_consent: true, execution_consent: true,
+    });
+    expect(body).not.toHaveProperty("profile_id");
+  });
+
   it("uses tenant/task/run-scoped routes for status, events, cancellation and artifacts", async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({}))
       .mockResolvedValueOnce(response({ run_id: "run-1", status: "running" }))
