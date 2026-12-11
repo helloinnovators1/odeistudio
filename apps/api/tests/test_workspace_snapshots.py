@@ -161,7 +161,7 @@ def test_secret_scanner_allows_short_documentation_placeholders(tmp_path):
 
 
 
-def test_approved_patch_produces_a_distinct_fresh_workspace_snapshot(tmp_path):
+@pytest.mark.skipif(os.name != "posix", reason="POSIX directory-handle patch implementation")\ndef test_approved_patch_produces_a_distinct_fresh_workspace_snapshot(tmp_path):
     """A retry snapshot must be rebuilt from the patched workspace, not replayed."""
     workspace = tmp_path / "workspace"
     workspace.mkdir()
