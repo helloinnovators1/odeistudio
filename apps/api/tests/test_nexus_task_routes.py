@@ -305,6 +305,8 @@ def test_task_continuation_consent_is_project_owner_controlled_and_revocable(rou
     assert enabled.status_code == 200
     assert enabled.json()["autonomous_continuation"]["enabled"] is True
     assert enabled.json()["autonomous_continuation"]["granted_at"] is not None
+    assert enabled.json()["autonomous_continuation"]["workspace_upload_consent"] is True
+    assert enabled.json()["autonomous_continuation"]["execution_consent"] is True
     assert audit.events[-1]["action"] == "nexus.task.autonomous_continuation.enable"
     revoked = client.post(url, json={"expected_task_version": 5, "enabled": False})
     assert revoked.status_code == 200
