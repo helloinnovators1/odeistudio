@@ -369,7 +369,8 @@ class MongoTaskStore:
             "status": step.status.value, "attempts": step.attempts,
             "output_summary": step.output_summary,
             "verified_criteria": list(step.verified_criteria),
-            "evidence_refs": list(step.evidence_refs), "updated_at": step.updated_at,
+            "evidence_refs": list(step.evidence_refs), "execution_id": step.execution_id,
+            "updated_at": step.updated_at,
         }
 
     @staticmethod
@@ -395,5 +396,6 @@ class MongoTaskStore:
                 updated_at=item.get("updated_at"),
                 verified_criteria=tuple(item.get("verified_criteria", [])),
                 evidence_refs=tuple(item.get("evidence_refs", [])),
+                execution_id=item.get("execution_id"),
             ) for item in document.get("plan_steps", [])),
         )
