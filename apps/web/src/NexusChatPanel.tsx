@@ -334,6 +334,12 @@ export default function NexusChatPanel({
   }, [workspaceContext?.workspaceId, workspaceContext?.accessToken]);
 
   useEffect(() => {
+    setAutonomousPlanConsent(false);
+    autoDispatchRunRef.current = null;
+    autoProposalRunRef.current = null;
+  }, [taskPlan?.task_id]);
+
+  useEffect(() => {
     setRepairContext(null);
   }, [executionRun?.run_id]);
 
@@ -1310,6 +1316,52 @@ export default function NexusChatPanel({
   }
 
 
+
+  useEffect(() => {
+    if (!autonomousPlanConsent || !taskPlan || !executionRun
+      || taskPlan.task_id !== executionRun.task_id) return;
+    if (["failed", "cancelled", "expired"].includes(executionRun.status)
+      || ["repairing", "failed", "cancelled"].includes(taskPlan.status)) {
+      setAutonomousPlanConsent(false);
+      setNotice("Autonomous continuation stopped because this run or task needs failure review, repair or cancellation handling.");
+      return;
+    }
+    if (executionRun.status !== "completed" || !executionArtifacts) return;
+    if (taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")) return;
+
+    if (executionArtifacts.workspace_changes_status === "ready") {
+      if (autoProposalRunRef.current === executionRun.run_id || patchBusy) return;
+      autoProposalRunRef.current = executionRun.run_id;
+      setAutonomousPlanConsent(false);
+      setNotice("Worker changes were detected. Automatic execution is paused while NEXUS creates a review-only proposal for the project owner.");
+      void createPatchProposalFromExecution();
+      return;
+    }
+    if (executionArtifacts.workspace_changes_status !== "unchanged") {
+      setAutonomousPlanConsent(false);
+      setNotice("Autonomous continuation stopped because the worker diff is unavailable, redacted or not safely reviewable. Inspect the execution artifact before proceeding.");
+      return;
+    }
+    const nextStep = taskPlan.plan_steps.find((step) => step.status === "ready");
+    if (!nextStep) {
+      setAutonomousPlanConsent(false);
+      if (taskPlan.status === "review_ready") {
+        setNotice("Every plan step passed artifact-backed verification. Autonomous execution stopped at the owner-review boundary.");
+      }
+      return;
+    }
+    if (autoDispatchRunRef.current === executionRun.run_id || executionBusy) return;
+    autoDispatchRunRef.current = executionRun.run_id;
+    void startExecution(true).then((started) => {
+      if (!started) {
+        setAutonomousPlanConsent(false);
+        setNotice("Autonomous continuation stopped before the next step was queued. Review the execution error and re-authorize if appropriate.");
+      }
+    });
+  }, [
+    autonomousPlanConsent, taskPlan, executionRun, executionArtifacts,
+    patchBusy, executionBusy, startExecution, createPatchProposalFromExecution,
+  ]);
 
   async function createMergeApproval() {
     if (!access || !executionRun || !config.apiBaseUrl || mergeBusy
