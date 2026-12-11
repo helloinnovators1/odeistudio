@@ -22,7 +22,7 @@ export interface NexusTaskFinalReport {
   summary: string;
   generated_at: string;
   steps: Array<{ id: string; title: string; status: string; attempts: number;
-    verified_criteria: string[]; evidence_refs: string[]; output_summary: string | null }>;
+    verified_criteria: string[]; evidence_refs: string[]; output_summary: string | null; execution_id: string | null }>;
   evidence_refs: string[];
   unresolved_criteria: string[];
 }
@@ -82,7 +82,8 @@ function validateTask(value: unknown): NexusTask {
         || typeof step.attempts !== "number" || !Number.isInteger(step.attempts)
         || !Array.isArray(step.verified_criteria) || !step.verified_criteria.every((value) => typeof value === "string")
         || !Array.isArray(step.evidence_refs) || !step.evidence_refs.every((value) => typeof value === "string")
-        || !(typeof step.output_summary === "string" || step.output_summary === null)) {
+        || !(typeof step.output_summary === "string" || step.output_summary === null)
+        || !(typeof step.execution_id === "string" || step.execution_id === null)) {
         throw new NexusChatTransportError("NEXUS returned an invalid final report step contract.", 200);
       }
       return step;
