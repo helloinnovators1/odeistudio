@@ -90,6 +90,8 @@ def test_autonomous_continuation_requires_a_complete_active_owner_grant() -> Non
         task, autonomous_continuation_enabled=True,
         autonomous_continuation_granted_by="owner-1",
         autonomous_continuation_granted_at=datetime.now(timezone.utc),
+        autonomous_continuation_workspace_upload_consent=True,
+        autonomous_continuation_execution_consent=True,
     )
     assert granted.autonomous_continuation_enabled is True
 
