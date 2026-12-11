@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     current: () => ipcRenderer.invoke("odei:workspace:current"),
     files: () => ipcRenderer.invoke("odei:workspace:files"),
     readFile: (relativePath) => ipcRenderer.invoke("odei:workspace:read-file", relativePath),
+    checkoutODEI: () => ipcRenderer.invoke("odei:workspace:checkout-odei"),
+
   }),
   git: Object.freeze({
     status: () => ipcRenderer.invoke("odei:git:status"),
@@ -52,6 +54,16 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     stage: (paths) => ipcRenderer.invoke("odei:git:stage", paths),
     unstage: (paths) => ipcRenderer.invoke("odei:git:unstage", paths),
     commit: (message) => ipcRenderer.invoke("odei:git:commit", message),
+  }),
+  build: Object.freeze({
+    run: (task) => ipcRenderer.invoke("odei:build:run", task),
+    status: () => ipcRenderer.invoke("odei:build:status"),
+    onState: (listener) => {
+      if (typeof listener !== "function") throw new TypeError("A build state listener is required");
+      const handler = (_event, payload) => listener(payload);
+      ipcRenderer.on("odei:build:state", handler);
+      return () => ipcRenderer.removeListener("odei:build:state", handler);
+    },
   }),
   terminal: Object.freeze({
     open: (options) => ipcRenderer.invoke("odei:terminal:open", options),
