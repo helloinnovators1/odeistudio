@@ -844,6 +844,30 @@ export default function NexusChatPanel({
             }
           }
           if (!active) return;
+          if (taskPlan && taskPlan.plan_steps.length > 0) {
+            try {
+              const reconciledTask = await getNexusTask(
+                apiBaseUrl, selectedOrganizationId, selectedProjectId, accessToken,
+                taskId, fetch, controller.signal,
+              );
+              if (!active) return;
+              setTaskPlan(reconciledTask);
+              if (reconciledTask.plan_steps.some((step) => step.status === "validating")) {
+                timer = window.setTimeout(() => void pollRun(), 2_000);
+                return;
+              }
+              setNotice(reconciledTask.status === "review_ready"
+                ? "Every plan step passed artifact-backed verification. The task is ready for owner review."
+                : reconciledTask.status === "repairing"
+                  ? "The completed step failed acceptance verification and was moved into bounded repair."
+                  : reconciledTask.plan_steps.some((step) => step.status === "ready")
+                    ? "The step was reconciled. A dependency-ready plan step is available for the next authorized execution."
+                    : "Execution and task state were refreshed from the durable server records.");
+            } catch {
+              if (active) timer = window.setTimeout(() => void pollRun(), 2_000);
+            }
+            return;
+          }
           const taskStatus = updated.status === "completed" ? "validating"
             : updated.status === "cancelled" ? "cancelled" : "repairing";
           setTaskPlan((current) => current && current.task_id === taskId && current.status !== taskStatus
