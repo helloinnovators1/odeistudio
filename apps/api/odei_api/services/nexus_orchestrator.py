@@ -29,14 +29,16 @@ class StepVerificationResult:
     def __post_init__(self):
         if not isinstance(self.verified_criteria, tuple) or not isinstance(self.evidence_refs, tuple):
             raise TypeError("verification results must use tuples")
-        if any(not isinstance(x, str) or not x or len(x) > 512 for x in self.evidence_refs):
+        if any(not isinstance(x, str) or not x.strip() or len(x) > 512 for x in self.evidence_refs):
             raise ValueError("evidence references must be bounded non-empty strings")
+        if len(self.evidence_refs) > 16 or len(set(self.evidence_refs)) != len(self.evidence_refs):
+            raise ValueError("evidence references must be unique and limited to 16 items")
 
 class StepStore(Protocol):
     async def transition_step(self, *, organization_id: str, project_id: str, task_id: str,
         step_id: str, next_status: TaskStepStatus, expected_version: int, actor_id: str,
         output_summary: str | None = None, verified_criteria: tuple[str, ...] | None = None,
-        audit_event: dict | None = None) -> TaskRecord: ...
+        evidence_refs: tuple[str, ...] | None = None, audit_event: dict | None = None) -> TaskRecord: ...
     async def get(self, *, organization_id: str, task_id: str) -> TaskRecord | None: ...
 
 Dispatcher = Callable[[TaskRecord, TaskStep, str], Awaitable[StepDispatchResult]]
@@ -84,7 +86,8 @@ async def execute_next_ready_step(*, task: TaskRecord, store: StepStore,
             actor_id=actor_id, output_summary=result.output_summary)
         verification = await verifier(validating, claimed, result)
         if (len(verification.verified_criteria) != len(step.acceptance_criteria)
-            or set(verification.verified_criteria) != set(step.acceptance_criteria)):
+            or set(verification.verified_criteria) != set(step.acceptance_criteria)
+            or not verification.evidence_refs):
             failed = await store.transition_step(organization_id=task.organization_id,
                 project_id=task.project_id, task_id=task.id, step_id=step.id,
                 next_status=TaskStepStatus.FAILED, expected_version=validating.version,
@@ -95,7 +98,8 @@ async def execute_next_ready_step(*, task: TaskRecord, store: StepStore,
             project_id=task.project_id, task_id=task.id, step_id=step.id,
             next_status=TaskStepStatus.SUCCEEDED, expected_version=validating.version,
             actor_id=actor_id, output_summary=result.output_summary,
-            verified_criteria=verification.verified_criteria)
+            verified_criteria=verification.verified_criteria,
+            evidence_refs=verification.evidence_refs)
         return StepOrchestrationResult(succeeded, step.id, result.execution_id,
             "verified", verification.evidence_refs)
     except Exception:
