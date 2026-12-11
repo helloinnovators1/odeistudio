@@ -2649,6 +2649,30 @@ export default function NexusChatPanel({
                 ))}
               </ol>
             )}
+            {taskPlan.final_report && (
+              <section className="nexus-task-final-report" aria-label="Durable task final report">
+                <div className="nexus-task-heading">
+                  <strong>VERIFICATION REPORT</strong>
+                  <span>{taskPlan.final_report.outcome.replaceAll("_", " ")}</span>
+                </div>
+                <p>{taskPlan.final_report.summary}</p>
+                <small>Generated {new Date(taskPlan.final_report.generated_at).toLocaleString()}</small>
+                <ol>
+                  {taskPlan.final_report.steps.map((result) => (
+                    <li key={result.id}>
+                      <strong>{result.title}</strong> · {result.status} · {result.attempts} attempt(s)
+                      {result.verified_criteria.length > 0 && <p>Verified: {result.verified_criteria.join("; ")}</p>}
+                      {result.output_summary && <p className="nexus-muted">{result.output_summary}</p>}
+                      {result.evidence_refs.length > 0 && <small>Evidence: {result.evidence_refs.join(", ")}</small>}
+                    </li>
+                  ))}
+                </ol>
+                {taskPlan.final_report.unresolved_criteria.length > 0 && (
+                  <p>Unresolved: {taskPlan.final_report.unresolved_criteria.join("; ")}</p>
+                )}
+                <small>{taskPlan.final_report.evidence_refs.length} artifact evidence reference(s) recorded.</small>
+              </section>
+            )}
             <div className="nexus-task-activity-heading">
               <strong>ACTIVITY HISTORY</strong>
               <button type="button" className="nexus-secondary-button" onClick={() => void refreshTaskHistory()}
