@@ -281,6 +281,7 @@ export default function NexusChatPanel({
   const [executionError, setExecutionError] = useState("");
   const [workspaceUploadConsent, setWorkspaceUploadConsent] = useState(false);
   const [codeExecutionConsent, setCodeExecutionConsent] = useState(false);
+  const [autonomousPlanConsent, setAutonomousPlanConsent] = useState(false);
   const [repositoryPublishConsent, setRepositoryPublishConsent] = useState(false);
   const [executionRun, setExecutionRun] = useState<NexusExecutionRun | null>(null);
   const [mergeApproval, setMergeApproval] = useState<NexusRepositoryMergeApproval | null>(null);
@@ -307,6 +308,8 @@ export default function NexusChatPanel({
   const [snapshotSummary, setSnapshotSummary] = useState("");
   const executionAbortRef = useRef<AbortController | null>(null);
   const executionGenerationRef = useRef(0);
+  const autoDispatchRunRef = useRef<string | null>(null);
+  const autoProposalRunRef = useRef<string | null>(null);
   const [patchProposals, setPatchProposals] = useState<NexusPatchProposalSummary[]>([]);
   const [selectedPatch, setSelectedPatch] = useState<NexusPatchProposal | null>(null);
   const [patchBusy, setPatchBusy] = useState(false);
@@ -663,7 +666,8 @@ export default function NexusChatPanel({
       setExecutionHistoryBusy(false);
       setExecutionError(""); setExecutionBusy(false); setSnapshotSummary("");
       setWorkspaceUploadConsent(false); setCodeExecutionConsent(false);
-      setRepositoryPublishConsent(false);
+    setAutonomousPlanConsent(false);
+    setRepositoryPublishConsent(false);
       macRequestGenerationRef.current.invalidate();
       setMacOpen(false); setMacRecord(null); setMacError(""); setMacBusy(false);
       setNotice(message);
@@ -914,7 +918,8 @@ export default function NexusChatPanel({
     executionGenerationRef.current += 1;
     setWorkspaceUploadConsent(false);
     setCodeExecutionConsent(false);
-      setRepositoryPublishConsent(false);
+    setAutonomousPlanConsent(false);
+    setRepositoryPublishConsent(false);
     setExecutionError("");
   }, [workspaceContext?.workspaceId]);
 
@@ -1194,7 +1199,7 @@ export default function NexusChatPanel({
     }
   }
 
-  async function startExecution() {
+  async function startExecution(autoAuthorized = false): Promise<boolean> {
     const hasStructuredPlan = (taskPlan?.plan_steps.length ?? 0) > 0;
     const readyPlanStep = taskPlan?.plan_steps.find((step) => step.status === "ready") ?? null;
     if (
@@ -1202,9 +1207,9 @@ export default function NexusChatPanel({
       || (!workspaceContext && executionWorkspaceFiles.length === 0)
       || (hasStructuredPlan && (!readyPlanStep || taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")))
       || (!hasStructuredPlan && !executionProfileId)
-      || !workspaceUploadConsent || !codeExecutionConsent
+      || (!(autoAuthorized || autonomousPlanConsent) && (!workspaceUploadConsent || !codeExecutionConsent))
       || executionBusy || !config.apiBaseUrl
-    ) return;
+    ) return false;
     const generation = executionGenerationRef.current;
     const controller = new AbortController();
     executionAbortRef.current = controller;
@@ -1229,13 +1234,13 @@ export default function NexusChatPanel({
           throw new Error("Connect the local companion before reading the selected workspace.");
         },
       );
-      if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
+      if (controller.signal.aborted || generation !== executionGenerationRef.current) return false;
       if (snapshot.skippedCount > 0) {
         const examples = snapshot.skippedPaths.slice(0, 8).join("\n");
         const message = snapshot.skippedCount + " file(s) will be excluded from this snapshot."
           + (examples ? "\n\nExamples:\n" + examples : "")
           + "\n\nContinue with the partial, filtered workspace snapshot?";
-        if (!window.confirm(message)) return;
+        if (!window.confirm(message)) return false;
       }
       const created = await createNexusExecution(
         config.apiBaseUrl, organizationId, projectId, taskPlan.task_id,
@@ -1249,7 +1254,7 @@ export default function NexusChatPanel({
         },
         fetch, controller.signal,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return false;
       if (generation !== executionGenerationRef.current) {
         try {
           await cancelNexusExecution(
@@ -1259,7 +1264,7 @@ export default function NexusChatPanel({
         } catch {
           // The run remains tenant-scoped and the backend lease/retention controls still apply.
         }
-        return;
+        return false;
       }
       const now = new Date().toISOString();
       executionEventVersionRef.current = -1;
@@ -1292,10 +1297,12 @@ export default function NexusChatPanel({
         + (snapshot.skippedCount ? " · " + snapshot.skippedCount + " skipped" : ""),
       );
       setNotice("Workspace snapshot uploaded. The approved server profile has been queued for isolated execution.");
+      return true;
     } catch (cause) {
       if (!controller.signal.aborted && generation === executionGenerationRef.current) {
         setExecutionError(errorMessage(cause));
       }
+      return false;
     } finally {
       if (executionAbortRef.current === controller) executionAbortRef.current = null;
       setExecutionBusy(false);
