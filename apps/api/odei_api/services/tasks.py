@@ -118,7 +118,7 @@ class TaskStep:
             raise ValueError("each step requires 1 to 8 acceptance criteria")
         if any(not isinstance(item, str) or not item.strip() or len(item) > 500 for item in self.acceptance_criteria):
             raise ValueError("acceptance criteria must contain 1 to 500 characters")
-        if not isinstance(self.status, TaskStepStatus) or isinstance(self.attempts, bool) or not 0 <= self.attempts <= 3:
+        if not isinstance(self.status, TaskStepStatus) or isinstance(self.attempts, bool) or not 0 <= self.attempts <= 4:
             raise ValueError("step status or attempt count is invalid")
         if not isinstance(self.verified_criteria, tuple) or any(item not in self.acceptance_criteria for item in self.verified_criteria):
             raise ValueError("verified criteria must be selected from the acceptance criteria")
@@ -182,7 +182,7 @@ class TaskStepReport:
             raise ValueError("report step title is invalid")
         if self.status not in {status.value for status in TaskStepStatus}:
             raise ValueError("report step status is invalid")
-        if isinstance(self.attempts, bool) or not isinstance(self.attempts, int) or not 0 <= self.attempts <= 3:
+        if isinstance(self.attempts, bool) or not isinstance(self.attempts, int) or not 0 <= self.attempts <= 4:
             raise ValueError("report step attempts are invalid")
         if (not isinstance(self.verified_criteria, tuple) or len(self.verified_criteria) > 8
                 or any(not isinstance(value, str) or not value.strip() or len(value) > 500
@@ -344,7 +344,7 @@ def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepSt
     if next_status is TaskStepStatus.RUNNING:
         if any(by_id[dep].status is not TaskStepStatus.SUCCEEDED for dep in current.depends_on):
             raise InvalidTaskTransition("Step dependencies have not all succeeded")
-        if current.attempts >= 3:
+        if current.attempts >= 4:
             raise InvalidTaskTransition("Step attempt limit reached")
     if next_status not in _STEP_TRANSITIONS[current.status]:
         raise InvalidTaskTransition(f"Step transition from {current.status.value} to {next_status.value} is not allowed")
