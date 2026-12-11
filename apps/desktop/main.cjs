@@ -418,14 +418,24 @@ handle("odei:workspace:checkout-odei", async () => {
 });
 handle("odei:build:status", () => ({ ...localBuildState }));
 handle("odei:build:run", async (task) => {
-  const npmCli = process.platform === "win32"
-    ? [process.env.npm_execpath, path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")]
-      .find((candidate) => typeof candidate === "string" && fs.existsSync(candidate))
+  const pathEntries = String(process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  const systemNode = process.platform === "win32"
+    ? (process.env.ODEI_NODE_EXECUTABLE && fs.existsSync(process.env.ODEI_NODE_EXECUTABLE)
+      ? process.env.ODEI_NODE_EXECUTABLE
+      : pathEntries.map((entry) => path.join(entry, "node.exe")).find((candidate) => fs.existsSync(candidate)))
     : null;
-  if (process.platform === "win32" && !npmCli) {
-    throw new Error("Could not locate the installed npm CLI. Install Node.js 22 with npm 10 and restart ODEI Studio.");
+  const npmCliCandidates = [
+    process.env.npm_execpath,
+    ...(systemNode ? [path.join(path.dirname(systemNode), "node_modules", "npm", "bin", "npm-cli.js")] : []),
+    ...pathEntries.map((entry) => path.join(entry, "node_modules", "npm", "bin", "npm-cli.js")),
+  ];
+  const npmCli = process.platform === "win32"
+    ? npmCliCandidates.find((candidate) => typeof candidate === "string" && fs.existsSync(candidate))
+    : null;
+  if (process.platform === "win32" && (!systemNode || !npmCli)) {
+    throw new Error("Could not locate the system Node.js and npm CLI. Install Node.js 22 with npm 10, ensure it is on PATH, and restart ODEI Studio.");
   }
-  const npmCommand = process.platform === "win32" ? process.execPath : "npm";
+  const npmCommand = process.platform === "win32" ? systemNode : "npm";
   const npmPrefix = process.platform === "win32" ? [npmCli] : [];
   const allowed = {
     "web:install": { command: npmCommand, args: [...npmPrefix, "ci"], cwd: "apps/web", timeout: 15 * 60 * 1000 },
