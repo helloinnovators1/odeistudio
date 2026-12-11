@@ -741,3 +741,34 @@ def test_plan_step_dispatch_rejects_dependencies_that_have_not_succeeded(executi
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "PLAN_STEP_DEPENDENCIES_PENDING"
     assert runs.created is None
+
+
+
+def test_plan_step_profile_cannot_override_server_capability_mapping(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.READY, capability_id="workspace.inspect"),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect", profile_id="unapproved-profile"),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "EXECUTION_PROFILE_CAPABILITY_MISMATCH"
+    assert runs.created is None
+
+
+def test_plan_step_without_typed_capability_is_not_executable(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.READY),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect"),
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "PLAN_STEP_CAPABILITY_REQUIRED"
+    assert runs.created is None
