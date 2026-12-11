@@ -122,7 +122,6 @@ def test_execution_cancellation_persists_only_unfinished_plan_steps_as_cancelled
     ]
 
 
-@pytest.mark.parametrize("steps", ["malformed", [None], [{"id": "bad"}]])
 def test_execution_cancellation_builds_durable_terminal_task_report():
     now = datetime.now(timezone.utc)
     task = {
@@ -158,6 +157,16 @@ def test_execution_failure_builds_durable_report_after_repair_budget_exhaustion(
     assert report["outcome"] == "failed"
     assert report["steps"][0]["attempts"] == 3
     assert report["unresolved_criteria"] == ["verify: All tests pass"]
+
+
+@pytest.mark.parametrize("steps", ["malformed", [None], [{"id": "bad"}]])
+def test_legacy_task_cancellation_without_goal_or_steps_is_safe():
+    now = datetime.now(timezone.utc)
+    task = {
+        "_id": "legacy-task", "organization_id": "org-1",
+        "project_id": "project-1", "status": "executing",
+    }
+    assert _terminal_task_report(task, TaskStatus.CANCELLED, [], now) is None
 
 
 def test_execution_cancellation_rejects_malformed_plan_step_documents(steps):
