@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
+from dataclasses import replace
 from uuid import uuid4
 
 from pymongo.errors import PyMongoError
@@ -137,50 +138,35 @@ class NexusStepSupervisor:
                 verified, refs, diagnostic = verify_execution_artifact(step, artifact)
                 succeeded = len(verified) == len(step.acceptance_criteria) and bool(refs)
                 next_status = TaskStepStatus.SUCCEEDED if succeeded else TaskStepStatus.FAILED
+                next_task_status = TaskStatus.REPAIRING if not succeeded else None
+                if succeeded:
+                    projected = tuple(
+                        replace(item, status=TaskStepStatus.SUCCEEDED,
+                                verified_criteria=verified, evidence_refs=refs)
+                        if item.id == step.id else item
+                        for item in task.plan_steps
+                    )
+                    if all(item.status is TaskStepStatus.SUCCEEDED for item in projected):
+                        next_task_status = TaskStatus.REVIEW_READY
                 try:
-                    updated = await self.task_store.transition_step(
+                    await self.task_store.transition_step(
                         organization_id=task.organization_id, project_id=task.project_id,
                         task_id=task.id, step_id=step.id, next_status=next_status,
                         expected_version=task.version, actor_id=self.worker_id,
                         output_summary=diagnostic, verified_criteria=verified,
-                        evidence_refs=refs,
+                        evidence_refs=refs, next_task_status=next_task_status,
                         audit_event=self._audit(
                             task, step, action="nexus.step.verify",
                             outcome="success" if succeeded else "failure",
                             metadata={"run_id": run.id, "artifact_id": artifact.get("artifact_id", "unavailable"),
                                       "verified_criteria": list(verified),
-                                      "evidence_refs": list(refs), "diagnostic": diagnostic[:500]},
+                                      "evidence_refs": list(refs), "diagnostic": diagnostic[:500],
+                                      "next_task_status": next_task_status.value if next_task_status else None},
                         ),
                     )
                 except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
                     logger.info("NEXUS step reconciliation raced with another writer (%s)", type(exc).__name__)
                     break
-                if not succeeded:
-                    try:
-                        await self.task_store.transition(
-                            organization_id=task.organization_id, task_id=task.id,
-                            next_status=TaskStatus.REPAIRING, expected_version=updated.version,
-                            actor_id=self.worker_id,
-                            audit_event=self._audit(
-                                task, step, action="nexus.task.repair.required",
-                                outcome="failure", metadata={"run_id": run.id, "diagnostic": diagnostic[:500]},
-                            ),
-                        )
-                    except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
-                        logger.warning("Could not move failed NEXUS task into repair state (%s)", type(exc).__name__)
-                elif all(item.status is TaskStepStatus.SUCCEEDED for item in updated.plan_steps):
-                    try:
-                        await self.task_store.transition(
-                            organization_id=task.organization_id, task_id=task.id,
-                            next_status=TaskStatus.REVIEW_READY, expected_version=updated.version,
-                            actor_id=self.worker_id,
-                            audit_event=self._audit(
-                                task, step, action="nexus.task.review_ready",
-                                outcome="success", metadata={"run_id": run.id},
-                            ),
-                        )
-                    except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
-                        logger.warning("Could not advance verified NEXUS task to review (%s)", type(exc).__name__)
                 reconciled += 1
                 break
         return reconciled
