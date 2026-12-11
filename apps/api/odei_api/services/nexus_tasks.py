@@ -196,7 +196,8 @@ def _task_response(task: TaskRecord) -> dict:
         "project_id": task.project_id, "owner_id": task.owner_id,
         "goal": task.goal, "status": task.status.value, "plan": task.plan,
         "plan_steps": [{
-            "id": step.id, "title": step.title, "description": step.description,
+            "id": step.id, "capability_id": step.capability_id,
+            "title": step.title, "description": step.description,
             "depends_on": list(step.depends_on),
             "acceptance_criteria": list(step.acceptance_criteria),
             "status": step.status.value, "attempts": step.attempts,
