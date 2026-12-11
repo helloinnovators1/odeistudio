@@ -314,8 +314,10 @@ class MongoExecutionRunStore:
     async def create_approved_task_run(
         self, run: ExecutionRun, *, tasks: Any, task_events: Any,
         expected_task_version: int, audit_event: Mapping[str, Any],
+        require_autonomous_continuation: bool = False,
+        dispatch_actor_id: str | None = None,
     ) -> ExecutionRun:
-        """Atomically consume an approved or repairable task and enqueue exactly one run."""
+        """Atomically consume an approved/repairable task or owner-consented continuation."""
         if run.status is not ExecutionRunStatus.QUEUED or run.version != 0 or run.attempts != 0:
             raise ValueError("new execution runs must begin queued at version and attempt zero")
         if not run.snapshot_id:
@@ -361,6 +363,23 @@ class MongoExecutionRunStore:
             if task is None:
                 raise ExecutionRunConflict("task is not approved, repairable, or eligible for this step, or its version changed")
             prior_status = task["status"]
+            if require_autonomous_continuation:
+                grant_by = task.get("autonomous_continuation_granted_by")
+                grant_at = task.get("autonomous_continuation_granted_at")
+                if (task.get("autonomous_continuation_enabled") is not True
+                        or not isinstance(grant_by, str) or not grant_by
+                        or grant_at is None or task.get("autonomous_continuation_revoked_at") is not None
+                        or prior_status != "executing"):
+                    raise ExecutionRunConflict("durable project-owner continuation consent is not active")
+                project = await self._projects.find_one({
+                    "organization_id": run.organization_id, "project_id": run.project_id,
+                }, session=session)
+                owner_issuer = project.get("owner_issuer") if project else None
+                owner_subject = project.get("owner_subject") if project else None
+                if (not isinstance(owner_issuer, str) or not owner_issuer.strip()
+                        or not isinstance(owner_subject, str) or not owner_subject.strip()
+                        or identity_owner_key(owner_issuer, owner_subject) != grant_by):
+                    raise ExecutionRunConflict("project ownership changed after continuation consent was granted")
             updated_steps = task.get("plan_steps", [])
             if run.plan_step_id is not None:
                 if not isinstance(updated_steps, list) or not updated_steps:
@@ -376,7 +395,7 @@ class MongoExecutionRunStore:
                 ):
                     raise ExecutionRunConflict("plan-step dependencies have not all succeeded")
                 attempts = step.get("attempts", 0)
-                if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts >= 3:
+                if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts >= 4:
                     raise ExecutionRunConflict("plan-step attempt budget is exhausted")
                 step["status"] = "running"
                 step["attempts"] = attempts + 1
@@ -396,7 +415,7 @@ class MongoExecutionRunStore:
             await task_events.insert_one({
                 "event_id": str(uuid4()), "organization_id": run.organization_id,
                 "project_id": run.project_id, "task_id": run.task_id,
-                "actor_id": run.requester_subject,
+                "actor_id": dispatch_actor_id or run.requester_subject,
                 "type": ("task.step.execution.started" if run.plan_step_id is not None
                          else "task.execution.started" if prior_status == "approved"
                          else "task.repair.execution.started"),
@@ -407,7 +426,7 @@ class MongoExecutionRunStore:
             await self._runs.insert_one(document, session=session)
             await self._events.insert_one(_event(
                 run, event_type="execution.queued", version=0,
-                actor_id=run.requester_subject, task_version=expected_task_version + 1,
+                actor_id=dispatch_actor_id or run.requester_subject, task_version=expected_task_version + 1,
             ), session=session)
             await self._audit_in_transaction(audit_event, session)
         return self._from_document(document)
