@@ -15,6 +15,7 @@ from uuid import uuid4
 from pymongo.errors import PyMongoError
 
 from odei_api.services.execution_runs import ExecutionRunStatus
+from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition, TaskFinalReport, TaskStatus, TaskStep, TaskStepReport, TaskStepStatus,
 )
@@ -139,6 +140,7 @@ class NexusStepSupervisor:
                 if artifact is None or artifact.get("run_id") != run.id:
                     continue
                 verified, refs, diagnostic = verify_execution_artifact(step, artifact)
+                safe_diagnostic = redact_secrets(diagnostic)
                 succeeded = len(verified) == len(step.acceptance_criteria) and bool(refs)
                 next_status = TaskStepStatus.SUCCEEDED if succeeded else TaskStepStatus.FAILED
                 next_task_status = TaskStatus.REPAIRING if not succeeded else None
@@ -146,7 +148,7 @@ class NexusStepSupervisor:
                     projected = tuple(
                         replace(item, status=TaskStepStatus.SUCCEEDED,
                                 verified_criteria=verified, evidence_refs=refs,
-                                output_summary=diagnostic)
+                                output_summary=safe_diagnostic)
                         if item.id == step.id else item
                         for item in task.plan_steps
                     )
@@ -173,7 +175,7 @@ class NexusStepSupervisor:
                         organization_id=task.organization_id, project_id=task.project_id,
                         task_id=task.id, step_id=step.id, next_status=next_status,
                         expected_version=task.version, actor_id=self.worker_id,
-                        output_summary=diagnostic, verified_criteria=verified,
+                        output_summary=safe_diagnostic, verified_criteria=verified,
                         evidence_refs=refs, next_task_status=next_task_status,
                         final_report=final_report,
                         audit_event=self._audit(
@@ -181,7 +183,7 @@ class NexusStepSupervisor:
                             outcome="success" if succeeded else "failure",
                             metadata={"run_id": run.id, "artifact_id": artifact.get("artifact_id", "unavailable"),
                                       "verified_criteria": list(verified),
-                                      "evidence_refs": list(refs), "diagnostic": diagnostic[:500],
+                                      "evidence_refs": list(refs), "diagnostic": safe_diagnostic[:500],
                                       "next_task_status": next_task_status.value if next_task_status else None},
                         ),
                     )
