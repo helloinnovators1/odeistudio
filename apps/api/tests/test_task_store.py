@@ -439,7 +439,6 @@ async def test_repair_iterations_are_atomic_audited_and_bounded_per_task():
 
 
 @pytest.mark.asyncio
-@pytest.mark.asyncio
 async def test_prepare_step_repair_atomically_rearms_step_consumes_budget_and_audits():
     store, tasks, events = make_store()
     await store.create_planned(make_task(), plan="Inspect and repair")
