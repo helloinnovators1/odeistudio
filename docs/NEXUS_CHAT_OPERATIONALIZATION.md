@@ -355,3 +355,14 @@ The task store now supports an optional parent-task outcome in the same transact
 - one versioned lifecycle event and the audit record.
 
 The event is emitted at the final committed task version. This removes the step/task crash window for supervisor reconciliation. A dedicated persistence test covers the successful atomic REVIEW_READY transition; existing supervisor tests cover success and failed acceptance. CI is pending for this follow-up.
+
+### Durable task-level verification report and artifact access
+
+The final verified plan step now creates a typed `TaskFinalReport` containing:
+- outcome, bounded summary and UTC generation timestamp;
+- each plan step's identity, status, attempt count, verified criteria, diagnostic summary and execution-run correlation;
+- deduplicated artifact evidence references and unresolved criteria.
+
+The report is persisted in the same MongoDB transaction as the final step transition to `REVIEW_READY`, is round-tripped by the task store, and is returned by the task API. The NEXUS Chat Panel validates and renders the report and can retrieve the underlying stored stdout/stderr artifacts through the existing tenant-authorized execution-artifact endpoint.
+
+This report is a durable record of the configured checks that passed; it is not a claim that every possible semantic acceptance criterion has been independently verified. Unsupported criteria continue to fail closed and require review/repair. CI is pending for this change.
