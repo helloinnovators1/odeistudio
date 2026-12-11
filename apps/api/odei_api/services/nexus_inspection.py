@@ -508,6 +508,7 @@ async def inspect_attached_project_excerpts(
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 title=title, files=proposal_files, proposal_id=proposal_id,
                 source_run_id=payload.execution_repair_run_id if repair_requested else None,
+                source_kind="agent_repair" if repair_requested else None,
                 source_artifact_id=artifact["artifact_id"] if repair_requested else None,
                 source_snapshot_sha256=run.snapshot_sha256 if repair_requested else None,
             )
@@ -533,6 +534,7 @@ async def inspect_attached_project_excerpts(
             ),
             "application_enabled": False,
             "source_run_id": created_proposal.get("source_run_id"),
+            "source_kind": created_proposal.get("source_kind"),
             "source_snapshot_sha256": created_proposal.get("source_snapshot_sha256"),
         }
 
