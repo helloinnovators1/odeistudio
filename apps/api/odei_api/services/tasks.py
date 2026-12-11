@@ -344,8 +344,8 @@ def transition_task(task: TaskRecord, next_status: TaskStatus, *, expected_versi
         final_report = None
     continuation_enabled = task.autonomous_continuation_enabled
     continuation_revoked_at = task.autonomous_continuation_revoked_at
-    if next_status in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED, TaskStatus.FAILED,
-                       TaskStatus.CANCELLED, TaskStatus.EXPIRED} and continuation_enabled:
+    if next_status in {TaskStatus.REVIEW_READY, TaskStatus.COMPLETED, TaskStatus.REPAIRING,
+                       TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.EXPIRED} and continuation_enabled:
         continuation_enabled = False
         continuation_revoked_at = now
     return replace(task, status=next_status, plan=plan if plan is not None else task.plan,
