@@ -13,11 +13,12 @@ from uuid import uuid4
 from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskRecord,
-    TaskStatus,
-    transition_task,
+    TaskStatus, TaskStep, TaskStepStatus,
+    transition_task, transition_task_step,
 )
 
 
@@ -114,6 +115,7 @@ class MongoTaskStore:
             "goal": task.goal,
             "status": task.status.value,
             "plan": task.plan,
+            "plan_steps": [self._step_document(x) for x in task.plan_steps],
             "version": task.version,
             "created_at": now,
             "updated_at": now,
@@ -141,7 +143,7 @@ class MongoTaskStore:
         return self._to_record(document)
 
     async def create_planned(
-        self, task: TaskRecord, *, plan: str,
+        self, task: TaskRecord, *, plan: str, plan_steps: tuple[TaskStep, ...] = (),
         audit_event: Mapping[str, Any] | None = None,
     ) -> TaskRecord:
         """Atomically persist an approval-ready task and ordered lifecycle events."""
@@ -149,6 +151,9 @@ class MongoTaskStore:
             raise ValueError("A planned task must start in the created state at version zero")
         if not isinstance(plan, str) or not plan.strip():
             raise ValueError("A non-empty plan is required")
+        if plan_steps:
+            from odei_api.services.tasks import validate_plan_steps
+            validate_plan_steps(plan_steps)
         planned = task
         event_rows = [{
             "event_id": str(uuid4()), "organization_id": task.organization_id,
@@ -169,6 +174,7 @@ class MongoTaskStore:
                 "actor_id": task.owner_id,
                 "type": "task.approval.requested" if next_status is TaskStatus.AWAITING_APPROVAL
                 else "task.status_changed",
+                "plan_step_count": len(plan_steps) if next_status is TaskStatus.AWAITING_APPROVAL else None,
                 "from_status": planned.status.value, "to_status": updated.status.value,
                 "version": updated.version,
                 "occurred_at": updated.updated_at or datetime.now(timezone.utc),
@@ -178,6 +184,7 @@ class MongoTaskStore:
             "_id": planned.id, "organization_id": planned.organization_id,
             "project_id": planned.project_id, "owner_id": planned.owner_id,
             "goal": planned.goal, "status": planned.status.value, "plan": planned.plan,
+            "plan_steps": [self._step_document(x) for x in plan_steps],
             "version": planned.version, "created_at": planned.created_at,
             "updated_at": planned.updated_at,
         }
