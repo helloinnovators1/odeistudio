@@ -10,8 +10,10 @@ import re
 from typing import Any
 from uuid import uuid4
 
+from pymongo.errors import PyMongoError
+
 from odei_api.services.execution_runs import ExecutionRunStatus
-from odei_api.services.tasks import TaskStatus, TaskStep, TaskStepStatus
+from odei_api.services.tasks import InvalidTaskTransition, TaskStatus, TaskStep, TaskStepStatus
 
 logger = logging.getLogger(__name__)
 
@@ -19,9 +21,9 @@ _TEST_SUMMARY = re.compile(
     r"(?:\b\d+\s+passed\b|\btests?\s+passed\b|"
     r"\bTest Suites:\s*\d+\s+passed\b|"
     r"\bTests:\s*\d+\s+passed\b|\bOK\s*\(\d+\s+tests?\))",
-    re.IGNORECASE,
+    re.IGNORECASEGNORECASE,
 )
-_SUCCESS_WORDS = re.compile(r"\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\b", re.I)
+_SUCCESS_WORDS = re.compile(r"\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\b", re.IGNORECASE)
 
 
 def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...], str]:
@@ -48,23 +50,23 @@ def verify_execution_artifact(step: TaskStep, artifact: dict[str, Any]) -> tuple
     if step.capability_id == "tests.run":
         if not _TEST_SUMMARY.search(combined):
             return (), refs, "Test capability produced no recognized passing test summary."
-        if re.search(r"\b\d+\s+failed\b|\bFAIL(?:ED)?\b", combined, re.I):
+        if re.search(r"\b\d+\s+failed\b|\bFAIL(?:ED)?\b", combined, re.IGNORECASE):
             return (), refs, "Test output contains a failure marker."
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
-            if re.search(r"\b(test|tests|pytest|unit|integration|suite)\b", criterion, re.I)
+            if re.search(r"\b(test|tests|pytest|unit|integration|suite)\b", criterion, re.IGNORECASE)
             and _SUCCESS_WORDS.search(criterion)
         )
     elif step.capability_id == "build.run":
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
-            if re.search(r"\b(build|compile|compiled|bundle|package)\b", criterion, re.I)
+            if re.search(r"\b(build|compile|compiled|bundle|package)\b", criterion, re.IGNORECASE)
             and _SUCCESS_WORDS.search(criterion)
         )
     elif step.capability_id == "lint.run":
         verified = tuple(
             criterion for criterion in step.acceptance_criteria
-            if re.search(r"\b(lint|format|type.?check|static analysis)\b", criterion, re.I)
+            if re.search(r"\b(lint|format|type.?check|static analysis)\b", criterion, re.IGNORECASE)
             and _SUCCESS_WORDS.search(criterion)
         )
     else:
@@ -149,7 +151,7 @@ class NexusStepSupervisor:
                                       "evidence_refs": list(refs), "diagnostic": diagnostic[:500]},
                         ),
                     )
-                except Exception as exc:
+                except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
                     logger.info("NEXUS step reconciliation raced with another writer (%s)", type(exc).__name__)
                     break
                 if not succeeded:
@@ -163,7 +165,7 @@ class NexusStepSupervisor:
                                 outcome="failure", metadata={"run_id": run.id, "diagnostic": diagnostic[:500]},
                             ),
                         )
-                    except Exception as exc:
+                    except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
                         logger.warning("Could not move failed NEXUS task into repair state (%s)", type(exc).__name__)
                 elif all(item.status is TaskStepStatus.SUCCEEDED for item in updated.plan_steps):
                     try:
@@ -176,7 +178,7 @@ class NexusStepSupervisor:
                                 outcome="success", metadata={"run_id": run.id},
                             ),
                         )
-                    except Exception as exc:
+                    except (InvalidTaskTransition, PyMongoError, RuntimeError, ValueError, KeyError) as exc:
                         logger.warning("Could not advance verified NEXUS task to review (%s)", type(exc).__name__)
                 reconciled += 1
                 break
