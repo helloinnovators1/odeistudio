@@ -13,11 +13,15 @@ from uuid import uuid4
 from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskRecord,
     TaskStatus,
+    TaskStep,
+    TaskStepStatus,
     transition_task,
+    transition_task_step,
 )
 
 
@@ -114,6 +118,7 @@ class MongoTaskStore:
             "goal": task.goal,
             "status": task.status.value,
             "plan": task.plan,
+            "plan_steps": [self._step_document(x) for x in task.plan_steps],
             "version": task.version,
             "created_at": now,
             "updated_at": now,
@@ -141,7 +146,7 @@ class MongoTaskStore:
         return self._to_record(document)
 
     async def create_planned(
-        self, task: TaskRecord, *, plan: str,
+        self, task: TaskRecord, *, plan: str, plan_steps: tuple[TaskStep, ...] = (),
         audit_event: Mapping[str, Any] | None = None,
     ) -> TaskRecord:
         """Atomically persist an approval-ready task and ordered lifecycle events."""
@@ -149,6 +154,9 @@ class MongoTaskStore:
             raise ValueError("A planned task must start in the created state at version zero")
         if not isinstance(plan, str) or not plan.strip():
             raise ValueError("A non-empty plan is required")
+        if plan_steps:
+            from odei_api.services.tasks import validate_plan_steps
+            validate_plan_steps(plan_steps)
         planned = task
         event_rows = [{
             "event_id": str(uuid4()), "organization_id": task.organization_id,
@@ -169,6 +177,7 @@ class MongoTaskStore:
                 "actor_id": task.owner_id,
                 "type": "task.approval.requested" if next_status is TaskStatus.AWAITING_APPROVAL
                 else "task.status_changed",
+                "plan_step_count": len(plan_steps) if next_status is TaskStatus.AWAITING_APPROVAL else None,
                 "from_status": planned.status.value, "to_status": updated.status.value,
                 "version": updated.version,
                 "occurred_at": updated.updated_at or datetime.now(timezone.utc),
@@ -178,6 +187,7 @@ class MongoTaskStore:
             "_id": planned.id, "organization_id": planned.organization_id,
             "project_id": planned.project_id, "owner_id": planned.owner_id,
             "goal": planned.goal, "status": planned.status.value, "plan": planned.plan,
+            "plan_steps": [self._step_document(x) for x in plan_steps],
             "version": planned.version, "created_at": planned.created_at,
             "updated_at": planned.updated_at,
         }
@@ -278,6 +288,7 @@ class MongoTaskStore:
                     "$set": {
                         "status": updated.status.value,
                         "plan": updated.plan,
+                        "plan_steps": [self._step_document(step) for step in updated.plan_steps],
                         "updated_at": occurred_at,
                     },
                     "$inc": {"version": 1},
@@ -293,6 +304,72 @@ class MongoTaskStore:
             await self._append_audit_in_transaction(audit_event, session)
         return self._to_record(document)
 
+    async def transition_step(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        step_id: str, next_status: TaskStepStatus, expected_version: int,
+        actor_id: str, output_summary: str | None = None,
+        verified_criteria: tuple[str, ...] | None = None,
+        audit_event: Mapping[str, Any] | None = None,
+    ) -> TaskRecord:
+        """Atomically persist a guarded step transition and its durable event."""
+        if not actor_id.strip():
+            raise ValueError("actor_id is required")
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            raw = await self._collection.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, session=session)
+            if raw is None:
+                raise InvalidTaskTransition("Task version conflict; reload before retrying")
+            current = self._to_record(raw)
+            updated = transition_task_step(
+                current, step_id, next_status, expected_version=expected_version,
+                output_summary=redact_secrets(output_summary) if output_summary is not None else None,
+                verified_criteria=verified_criteria,
+            )
+            now = updated.updated_at or datetime.now(timezone.utc)
+            changed = await self._collection.find_one_and_update({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, {"$set": {
+                "plan_steps": [self._step_document(step) for step in updated.plan_steps],
+                "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if changed is None:
+                raise InvalidTaskTransition("Task changed concurrently; reload before retrying")
+            previous_steps = {step.id: step for step in current.plan_steps}
+            released_step_ids = [
+                step.id for step in updated.plan_steps
+                if previous_steps[step.id].status is TaskStepStatus.BLOCKED
+                and step.status is TaskStepStatus.READY
+            ]
+            await self._events.insert_one({
+                "event_id": str(uuid4()), "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
+                "type": "task.step.status_changed", "step_id": step_id,
+                "released_step_ids": released_step_ids,
+                "from_status": previous_steps[step_id].status.value,
+                "to_status": next_status.value, "version": updated.version,
+                "occurred_at": now,
+            }, session=session)
+            await self._append_audit_in_transaction(audit_event, session)
+        return self._to_record(changed)
+
+    @staticmethod
+    def _step_document(step: TaskStep) -> dict[str, Any]:
+        return {
+            "id": step.id, "title": step.title, "description": step.description,
+            "depends_on": list(step.depends_on),
+            "acceptance_criteria": list(step.acceptance_criteria),
+            "status": step.status.value, "attempts": step.attempts,
+            "output_summary": step.output_summary,
+            "verified_criteria": list(step.verified_criteria), "updated_at": step.updated_at,
+        }
+
     @staticmethod
     def _to_record(document: dict[str, Any]) -> TaskRecord:
         return TaskRecord(
@@ -306,4 +383,14 @@ class MongoTaskStore:
             version=document.get("version", 0),
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
+            plan_steps=tuple(TaskStep(
+                id=item["id"], title=item["title"], description=item["description"],
+                depends_on=tuple(item.get("depends_on", [])),
+                acceptance_criteria=tuple(item.get("acceptance_criteria", [])),
+                status=TaskStepStatus(item.get("status", "blocked")),
+                attempts=item.get("attempts", 0),
+                output_summary=item.get("output_summary"),
+                updated_at=item.get("updated_at"),
+                verified_criteria=tuple(item.get("verified_criteria", [])),
+            ) for item in document.get("plan_steps", [])),
         )

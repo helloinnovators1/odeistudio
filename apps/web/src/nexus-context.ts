@@ -18,15 +18,39 @@ export const MAX_NEXUS_CONTEXT_FILES = 5;
 export const MAX_NEXUS_CONTEXT_FILE_CHARS = 8_000;
 export const MAX_NEXUS_CONTEXT_TOTAL_CHARS = 40_000;
 
+export const MAX_NEXUS_TASK_CONTEXT_CHARS = 24_000;
+
+/** Format only caller-selected excerpts for an approval-ready task plan. */
+export function formatNexusTaskContext(excerpts: NexusContextFile[]): string {
+  const context = excerpts
+    .map((file) => "Selected file: " + file.path + "\n" + file.content)
+    .join("\n\n");
+  if (context.length > MAX_NEXUS_TASK_CONTEXT_CHARS) {
+    throw new TypeError("Selected plan context exceeds the 24,000-character task limit. Remove files or shorten the selection.");
+  }
+  return context;
+}
+
 const EXCLUDED_DIRECTORIES = new Set([
   ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "__pycache__",
   ".next", "dist", "build", "coverage", ".ssh", ".aws", ".azure", ".gnupg",
+  ".docker", ".kube", ".terraform", ".config", ".secrets", ".credentials",
 ]);
 const EXCLUDED_NAMES = new Set([
-  ".env", ".env.local", ".env.development", ".env.production", "id_rsa",
-  "id_ed25519", "credentials", "credentials.json", ".npmrc", ".pypirc", ".envrc",
+  ".env", ".npmrc", ".pypirc", ".netrc", ".envrc", ".git-credentials",
+  "credentials", "secrets", "private_keys", "private-keys",
+  "service_accounts", "service-accounts", "id_rsa", "id_ed25519",
+  "id_ecdsa", "id_dsa", "known_hosts", "credentials.json",
+  "secrets.json", "secret.json", "service-account.json",
+  "service_account.json", "application_default_credentials.json",
+  "terraform.tfstate", "terraform.tfstate.backup",
 ]);
-const SENSITIVE_SUFFIXES = [".pem", ".key", ".p12", ".pfx"];
+const SENSITIVE_NAME = /(?:^|[._-])(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|secrets|credential|credentials|private[_-]?key|database[_-]?url|mongo(?:db)?[_-]?uri|redis[_-]?url|connection[_-]?string|token)(?:[._-]|$)/i;
+const SENSITIVE_SUFFIXES = [
+  ".pem", ".key", ".p12", ".pfx", ".crt", ".cer", ".der", ".ppk",
+  ".jks", ".keystore", ".kdbx", ".mobileprovision", ".gpg", ".pgp",
+  ".asc", ".p8", ".p7b", ".p7c", ".p7m", ".p7s",
+];
 
 function validateRelativePath(path: string): string {
   const clean = path.trim();
@@ -35,12 +59,13 @@ function validateRelativePath(path: string): string {
   const basename = lowered[lowered.length - 1] ?? "";
   const sensitive = lowered.some((part) =>
     EXCLUDED_DIRECTORIES.has(part) || EXCLUDED_NAMES.has(part) ||
-    part.startsWith(".env.") || SENSITIVE_SUFFIXES.some((suffix) => part.endsWith(suffix))
+    part.startsWith(".env") || SENSITIVE_NAME.test(part) ||
+    SENSITIVE_SUFFIXES.some((suffix) => part.endsWith(suffix))
   );
   if (
     !clean || clean.length > 1_024 || clean.startsWith("/") ||
     clean.includes("\\") || clean.includes("\0") ||
-    parts.some((part) => !part || part === "." || part === "..") ||
+    parts.some((part) => !part || part === "." || part === ".." || part.includes(":")) ||
     /^[a-z]:/i.test(clean) || sensitive || basename === "secrets.json"
   ) {
     throw new TypeError("Selected context paths must be safe workspace-relative paths.");

@@ -47,6 +47,8 @@ from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_patch_proposals import router as nexus_patch_proposals_router
+from odei_api.services.nexus_privacy_preferences import MongoNexusPrivacyPreferenceStore
+from odei_api.services.nexus_privacy_preferences import router as nexus_privacy_preferences_router
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
 from odei_api.services.parallel_jobs import MongoParallelJobStore
@@ -97,6 +99,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mongo_client = client
         application.state.mongo_database = client[database_name] if client and database_name else None
         application.state.audit_event_store = None
+        application.state.nexus_privacy_preference_store = None
         application.state.mac_environment_store = None
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
@@ -105,6 +108,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
             application.state.audit_event_store = audit_store
+            privacy_preference_store = MongoNexusPrivacyPreferenceStore(
+                application.state.mongo_database["nexus_privacy_preferences"]
+            )
+            await privacy_preference_store.initialize()
+            application.state.nexus_privacy_preference_store = privacy_preference_store
             mac_environment_store = MongoMacRevisionEnvironmentStore(
                 application.state.mongo_database["mac_environments"],
                 application.state.mongo_database["mac_environment_revisions"],
@@ -205,6 +213,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             await artifact_store.initialize()
             application.state.execution_artifact_store = artifact_store
         else:
+            application.state.nexus_privacy_preference_store = None
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
             application.state.task_store = None
@@ -243,6 +252,7 @@ app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
 app.include_router(nexus_inspection_router)
+app.include_router(nexus_privacy_preferences_router)
 app.include_router(nexus_patch_proposals_router)
 app.include_router(repository_intelligence_router)
 app.include_router(nexus_repository_bindings_router)

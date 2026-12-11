@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -8,7 +9,14 @@ from fastapi.testclient import TestClient
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.conversation_store import ConversationStoreError
-from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key, transition_task
+from odei_api.services.tasks import (
+    TaskRecord,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+    identity_owner_key,
+    transition_task,
+)
 
 
 class Collection:
@@ -144,8 +152,8 @@ class TaskStore:
         self.tasks = {}
         self.audit = audit
 
-    async def create_planned(self, task, *, plan, audit_event=None):
-        current = task
+    async def create_planned(self, task, *, plan, plan_steps=(), audit_event=None):
+        current = replace(task, plan_steps=plan_steps)
         for status in (TaskStatus.CONTEXT_GATHERING, TaskStatus.PLANNING, TaskStatus.AWAITING_APPROVAL):
             current = transition_task(
                 current, status, expected_version=current.version,
@@ -278,7 +286,11 @@ def test_project_task_is_persisted_for_approval_and_audited(route_state, monkeyp
     monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", lambda model_id=None: (object(), "model"))
     monkeypatch.setattr(
         "odei_api.services.nexus_tasks.create_task_plan",
-        lambda *_args, **_kwargs: SimpleNamespace(text="Inspect, implement, verify", model="model"),
+        lambda *_args, **_kwargs: SimpleNamespace(
+            text="Inspect, implement, verify", model="model",
+            steps=(TaskStep("inspect", "Inspect", "Inspect the project", (),
+                            ("Relevant files are identified",), TaskStepStatus.READY),),
+        ),
     )
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks",
@@ -289,6 +301,7 @@ def test_project_task_is_persisted_for_approval_and_audited(route_state, monkeyp
     assert body["status"] == "awaiting_approval"
     assert body["version"] == 3
     assert body["plan"] == "Inspect, implement, verify"
+    assert body["plan_steps"][0]["id"] == "inspect"
     assert tasks.tasks[body["task_id"]].status is TaskStatus.AWAITING_APPROVAL
     assert audit.events[0]["action"] == "nexus.task.create"
     assert audit.events[0]["outcome"] == "success"

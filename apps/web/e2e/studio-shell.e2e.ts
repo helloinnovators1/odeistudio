@@ -22,7 +22,7 @@ test("ODEI Studio is the first screen and opens the workspace", async ({ page })
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "NEXUS message" })).toBeVisible();
-  await expect(panel).toContainText("Local UI test · no API calls");
+  await expect(panel).toContainText("LOCAL AI DEMO");
 });
 
 test("NEXUS keyboard shortcut opens the chat panel", async ({ page }) => {
@@ -41,34 +41,23 @@ test("the workspace shell has no horizontal overflow at 320px", async ({ page })
   expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
 });
 
-test("NEXUS opens a local-only chat harness without calling authenticated services", async ({ page }) => {
+test("NEXUS local AI demo remains isolated until a loopback model is connected", async ({ page }) => {
   const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.includes("/api/") && !["127.0.0.1", "localhost"].includes(url.hostname)) {
+      apiRequests.push(request.url());
+    }
+  });
   await page.goto("/");
   await page.locator(".studio-quick-actions button").nth(1).click();
-  // The Multitask quick action already opens NEXUS; do not toggle it closed again.
-
   const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
-  await expect(panel).toContainText("Local UI test · no API calls");
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname.includes("/api/")) apiRequests.push(request.url());
-  });
-
-  const consent = panel.getByRole("checkbox", { name: /local UI test/i });
-  await consent.check();
-  await expect(consent).toBeChecked();
-  // The Multitask launcher opens NEXUS in Plan mode; select Ask so this test
-  // verifies the local chat fixture rather than the intentionally disabled planner.
-  await panel.getByRole("combobox", { name: "NEXUS mode" }).selectOption("ask");
-  const composer = panel.getByRole("textbox", { name: "NEXUS message" });
-  await expect(composer).toBeEnabled();
-  await composer.fill("Test the local NEXUS chat");
-  const send = panel.getByRole("button", { name: "Send" });
-  await expect(send).toBeEnabled();
-  await send.click();
-  await expect(panel).toContainText("Test the local NEXUS chat");
-  await expect(panel).toContainText("Local chat interface test completed.");
+  await expect(panel).toContainText("LOCAL AI DEMO");
+  await expect(panel).toContainText("Connect to Ollama running on this computer.");
+  await expect(panel.getByRole("button", { name: "Connect / refresh" })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "NEXUS message" })).toBeDisabled();
   expect(apiRequests).toEqual([]);
 });
 
@@ -311,4 +300,336 @@ test("touch controls and compact home composer remain usable on narrow phones", 
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(32);
     }
   }
+});
+
+
+test("desktop with ODID disabled opens local NEXUS and inspects an explicitly selected workspace file", async ({ page }) => {
+  await page.addInitScript(() => {
+    const reads: string[] = [];
+    const chats: Array<Record<string, any>> = [];
+    (window as any).odeiDesktop = {
+      settings: {
+        get: async () => ({ odidSignInEnabled: false }),
+        setODIDSignIn: async (enabled: boolean) => ({ odidSignInEnabled: enabled }),
+      },
+      window: {
+        minimize: async () => true, toggleMaximize: async () => true,
+        close: async () => true, state: async () => ({ minimized: false, maximized: false, focused: true }),
+      },
+      workspace: {
+        select: async () => ({ name: "demo-workspace" }),
+        current: async () => ({ name: "demo-workspace" }),
+        files: async () => [{ path: "src/app.ts", size: 36 }],
+        readFile: async (path: string) => { reads.push(path); return 'export const greeting = "hello";'; },
+      },
+      git: {
+        status: async () => ({ branch: "main", clean: true, files: [] }),
+        diff: async () => ({ unstaged: "", staged: "" }),
+        stage: async (paths: string[]) => ({ staged: paths }),
+        unstage: async (paths: string[]) => ({ unstaged: paths }),
+        commit: async () => ({ commit: "abc123", summary: "test" }),
+      },
+      terminal: {
+        open: async () => ({ id: "terminal-1", cwd: "C:/demo-workspace", shell: "powershell" }),
+        write: async () => true, resize: async () => true, close: async () => true,
+        onData: () => () => {},
+      },
+      browser: {
+        create: async () => ({ url: "about:blank", canGoBack: false, canGoForward: false, loading: false }),
+        navigate: async (url: string) => ({ url, canGoBack: false, canGoForward: false, loading: false }),
+        back: async () => true, forward: async () => true, reload: async () => true,
+        setBounds: async () => true, close: async () => true, onState: () => () => {},
+      },
+      localModel: {
+        listModels: async () => [{ name: "qwen2.5-coder:7b", size: 1234 }],
+        chat: async (_baseUrl: string, payload: any) => {
+          chats.push(payload);
+          const usedTool = payload.messages.some((message: any) => message.role === "tool");
+          const result = usedTool
+            ? { message: { content: "Found greeting from the attached workspace file." }, done: true }
+            : {
+                message: {
+                  content: "",
+                  tool_calls: [{
+                    id: "local-call-1",
+                    function: { name: "read_attached_file", arguments: { path: "src/app.ts" } },
+                  }],
+                },
+                done: true,
+              };
+          return { status: 200, contentType: "application/json", body: JSON.stringify(result) };
+        },
+        cancel: async () => true,
+      },
+      openExternal: async () => true,
+      __reads: reads,
+      __chats: chats,
+    };
+  });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
+  await expect(panel).toContainText("LOCAL AI DEMO");
+  await expect(panel).toContainText("Local workspace: demo-workspace");
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+
+  const picker = panel.locator("summary", { hasText: "Select workspace files to attach" });
+  await expect(picker).toBeVisible();
+  await picker.click();
+  await panel.getByRole("checkbox", { name: "src/app.ts" }).check();
+  await panel.getByLabel("NEXUS mode").selectOption("agent");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Read the greeting export in the selected file.");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+
+  await expect(panel.getByText("Found greeting from the attached workspace file.")).toBeVisible();
+  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
+  const calls = await page.evaluate(() => ({
+    reads: (window as any).odeiDesktop.__reads,
+    chats: (window as any).odeiDesktop.__chats,
+  }));
+  expect(calls.reads).toContain("src/app.ts");
+  expect(calls.chats).toHaveLength(2);
+  expect(calls.chats[1].messages.some((message: any) =>
+    message.role === "tool" && message.tool_name === "read_attached_file"
+  )).toBe(true);
+});
+
+test("local NEXUS conversation survives a full IDE reload in device-local IndexedDB", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).odeiDesktop = {
+      settings: {
+        get: async () => ({ odidSignInEnabled: false }),
+        setODIDSignIn: async (enabled: boolean) => ({ odidSignInEnabled: enabled }),
+      },
+      window: {
+        minimize: async () => true, toggleMaximize: async () => true,
+        close: async () => true, state: async () => ({ minimized: false, maximized: false, focused: true }),
+      },
+      workspace: {
+        select: async () => ({ name: "persistence-workspace" }),
+        current: async () => ({ name: "persistence-workspace" }),
+        files: async () => [{ path: "src/app.ts", size: 36 }],
+        readFile: async () => 'export const greeting = "hello";',
+      },
+      localModel: {
+        listModels: async () => [{ name: "qwen2.5-coder:7b", size: 1234 }],
+        chat: async (_baseUrl: string, payload: any) => {
+          const usedTool = payload.messages.some((message: any) => message.role === "tool");
+          const result = usedTool
+            ? { message: { content: "Persisted answer from local Ollama." }, done: true }
+            : {
+                message: {
+                  content: "",
+                  tool_calls: [{
+                    id: "persistence-read-1",
+                    function: { name: "read_attached_file", arguments: { path: "src/app.ts" } },
+                  }],
+                },
+                done: true,
+              };
+          return {
+            status: 200, contentType: "application/json",
+            body: JSON.stringify(result),
+          };
+        },
+        cancel: async () => true,
+      },
+      openExternal: async () => true,
+    };
+  });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
+  await expect(panel).toContainText("Saved conversations stay on this browser/device.");
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+  await panel.locator("summary", { hasText: "Select workspace files to attach" }).click();
+  await panel.getByRole("checkbox", { name: "src/app.ts" }).check();
+  await panel.getByLabel("NEXUS mode").selectOption("agent");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Read the greeting export and explain it.");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(panel.getByText("Persisted answer from local Ollama.")).toBeVisible();
+  await expect(panel).toContainText("Local Agent completed 1 read-only tool call");
+  await expect(panel).toContainText("Saved conversations stay on this browser/device.");
+
+  await page.reload();
+  const restoredPanel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(restoredPanel).toContainText("Read the greeting export and explain it.");
+  await expect(restoredPanel.getByText("Persisted answer from local Ollama.")).toBeVisible();
+  await expect(restoredPanel).toContainText("Restored your most recent local NEXUS conversation.");
+});
+
+test("local NEXUS checkpoints a partial streamed answer so a disconnect can be recovered after reload", async ({ page }) => {
+  await page.addInitScript(() => {
+    const partial = "Partial local answer recovered after reconnect. ".repeat(16);
+    (window as any).__nexusStreamEvents = [];
+    (window as any).odeiDesktop = {
+      settings: {
+        get: async () => ({ odidSignInEnabled: false }),
+        setODIDSignIn: async (enabled: boolean) => ({ odidSignInEnabled: enabled }),
+      },
+      window: {
+        minimize: async () => true, toggleMaximize: async () => true,
+        close: async () => true, state: async () => ({ minimized: false, maximized: false, focused: true }),
+      },
+      workspace: { current: async () => null, files: async () => [], readFile: async () => "" },
+      localModel: {
+        listModels: async () => [{ name: "qwen2.5-coder:7b" }],
+        chat: async () => ({ status: 500, contentType: "application/json", body: "{}" }),
+        chatStream: async (
+          _baseUrl: string,
+          _payload: Record<string, unknown>,
+          _requestId: string,
+          onChunk: (chunk: Uint8Array) => void,
+          onDone: (error?: string) => void,
+        ) => {
+          // Electron's invoke resolves with response metadata first; stream
+          // chunks arrive later through the independent IPC event channel.
+          setTimeout(() => {
+            (window as any).__nexusStreamEvents.push("chunk");
+            onChunk(new TextEncoder().encode(JSON.stringify({
+              message: { content: partial }, done: false,
+            }) + "\n"));
+          }, 0);
+          // Deliver the disconnect as a later IPC event so the consumer has
+          // a chance to process and checkpoint the already-received chunk.
+          setTimeout(() => {
+            (window as any).__nexusStreamEvents.push("done:error");
+            onDone("simulated local model disconnect");
+          }, 250);
+          return { status: 200, contentType: "application/x-ndjson" };
+        },
+        cancel: async () => true,
+      },
+      openExternal: async () => true,
+    };
+  });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel.getByRole("button", { name: "Exit demo" })).toBeVisible();
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Explain how the local stream handles disconnects.");
+  const sendButton = panel.getByRole("button", { name: "Send", exact: true });
+  await expect(sendButton).toBeEnabled();
+  await sendButton.click();
+  const partialPhrase = "Partial local answer recovered after reconnect.";
+  const partialCount = async (container: typeof panel) =>
+    Number(await container.locator(".nexus-message-assistant").last().evaluate(
+      (node, phrase) => (node.textContent ?? "").split(phrase).length - 1,
+      partialPhrase,
+    ));
+  // Assert the stream's terminal failure first so a missing partial assistant
+  // message reports the actual bridge/parser error rather than masking it.
+  await expect(panel.getByRole("alert")).toContainText("local model reported an error");
+  await expect.poll(() => page.evaluate(() => (window as any).__nexusStreamEvents)).toEqual(["chunk", "done:error"]);
+  await expect(panel.locator(".nexus-message-assistant").last()).toBeVisible();
+  await expect.poll(() => partialCount(panel)).toBe(16);
+
+  await page.reload();
+  const restored = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(restored.locator(".nexus-message-assistant").last()).toBeVisible();
+  await expect.poll(() => partialCount(restored)).toBe(16);
+  await expect(restored).toContainText("Restored your most recent local NEXUS conversation.");
+});
+
+test("local NEXUS Agent can inspect safe files in the selected workspace without manual file attachments", async ({ page }) => {
+  await page.addInitScript(() => {
+    const reads: string[] = [];
+    const chats: Array<Record<string, any>> = [];
+    (window as any).odeiDesktop = {
+      settings: {
+        get: async () => ({ odidSignInEnabled: false }),
+        setODIDSignIn: async (enabled: boolean) => ({ odidSignInEnabled: enabled }),
+      },
+      window: {
+        minimize: async () => true, toggleMaximize: async () => true,
+        close: async () => true, state: async () => ({ minimized: false, maximized: false, focused: true }),
+      },
+      workspace: {
+        current: async () => ({ name: "whole-workspace" }),
+        files: async () => [
+          { path: "README.md", size: 80 },
+          { path: "src/main.ts", size: 120 },
+          { path: ".env.production", size: 30 },
+        ],
+        readFile: async (path: string) => {
+          reads.push(path);
+          return "export const boot = true;\\nOPENAI_API_KEY=private-workspace-secret";
+        },
+      },
+      localModel: {
+        listModels: async () => [{ name: "qwen2.5-coder:7b" }],
+        chat: async (_baseUrl: string, payload: any) => {
+          chats.push(payload);
+          const toolMessages = payload.messages.filter((message: any) => message.role === "tool");
+          const lastTool = toolMessages.at(-1);
+          const result = toolMessages.length === 0
+            ? {
+                message: {
+                  content: "",
+                  tool_calls: [{
+                    id: "workspace-list-1",
+                    function: { name: "list_workspace_files", arguments: { offset: 0, limit: 25 } },
+                  }],
+                },
+                done: true,
+              }
+            : lastTool.tool_name === "list_workspace_files"
+              ? {
+                  message: {
+                    content: "",
+                    tool_calls: [{
+                      id: "workspace-read-1",
+                      function: { name: "read_workspace_file", arguments: { path: "src/main.ts" } },
+                    }],
+                  },
+                  done: true,
+                }
+              : { message: { content: "The selected workspace boot module exports boot=true." }, done: true };
+          return { status: 200, contentType: "application/json", body: JSON.stringify(result) };
+        },
+        cancel: async () => true,
+      },
+      openExternal: async () => true,
+      __reads: reads,
+      __chats: chats,
+    };
+  });
+
+  await page.goto("/?window=ide");
+  const panel = page.getByRole("complementary", { name: "NEXUS AI chat panel" });
+  await expect(panel).toContainText("Local workspace: whole-workspace");
+  await panel.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(panel.getByLabel("Local model")).toHaveValue("qwen2.5-coder:7b");
+  await panel.getByLabel("NEXUS mode").selectOption("agent");
+  await panel.getByRole("checkbox", { name: /I consent to sending this request/ }).check();
+  await panel.getByRole("textbox", { name: "NEXUS message" }).fill("Inspect the main module in this workspace.");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+
+  await expect(panel.getByText("The selected workspace boot module exports boot=true.")).toBeVisible();
+  await expect(panel).toContainText("Local Agent completed 2 read-only tool call");
+  const activity = panel.getByRole("region", { name: "Local Agent tool activity" });
+  await expect(activity).toContainText("list workspace files");
+  await expect(activity).toContainText("read workspace file");
+  await expect(activity).toContainText("Completed · read-only local tool");
+  const state = await page.evaluate(() => ({
+    reads: (window as any).odeiDesktop.__reads,
+    chats: (window as any).odeiDesktop.__chats,
+  }));
+  expect(state.reads).toEqual(["src/main.ts"]);
+  expect(state.chats).toHaveLength(3);
+  expect(state.chats[0].tools.map((item: any) => item.function.name)).toContain("list_workspace_files");
+  expect(state.chats[0].tools.map((item: any) => item.function.name)).toContain("read_workspace_file");
+  const listingReply = state.chats[1].messages.find((item: any) => item.role === "tool");
+  expect(listingReply.content).toContain("src/main.ts");
+  expect(listingReply.content).not.toContain(".env.production");
+  expect(JSON.stringify(state.chats)).not.toContain("private-workspace-secret");
 });

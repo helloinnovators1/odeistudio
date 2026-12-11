@@ -5,7 +5,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
-const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
+const { isTrustedAppFrame, literalGitPath, validateLocalOllamaBaseUrl, validateLocalOllamaChatPayload } = require("./security.cjs");
 const { pathToFileURL } = require("node:url");
 
 const execFileAsync = promisify(execFile);
@@ -17,6 +17,7 @@ const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged
   : "https://zurios.vercel.app/odeistudio?window=ide");
 const MAX_TERMINALS = 4;
 const terminals = new Map();
+const localModelRequests = new Map();
 let mainWindow;
 let selectedWorkspace = null;
 let browserView = null;
@@ -92,6 +93,28 @@ function writeDesktopSettings(settings) {
   return { odidSignInEnabled: settings.odidSignInEnabled };
 }
 
+async function readLocalModelResponse(response, maxBytes) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error("Local model response exceeded its size limit");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, totalBytes).toString("utf8");
+}
+
 function publishBrowserState() {
   if (!browserView || !mainWindow) return;
   browserState = {
@@ -129,6 +152,8 @@ function createMainWindow() {
   mainWindow.on("closed", () => {
     for (const terminal of terminals.values()) terminal.kill();
     terminals.clear();
+    for (const controller of localModelRequests.values()) controller.abort();
+    localModelRequests.clear();
     if (browserView) { browserView.webContents.close(); browserView = null; }
     mainWindow = null;
   });
@@ -139,6 +164,148 @@ handle("odei:settings:get", () => readDesktopSettings());
 handle("odei:settings:set-odid-sign-in", (enabled) => {
   if (typeof enabled !== "boolean") throw new Error("ODID sign-in setting must be a boolean");
   return writeDesktopSettings({ ...readDesktopSettings(), odidSignInEnabled: enabled });
+});
+
+handle("odei:local-model:list", async (baseUrl) => {
+  const base = validateLocalOllamaBaseUrl(baseUrl);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await fetch(base + "/api/tags", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const body = await readLocalModelResponse(response, 64 * 1024);
+    if (!response.ok) throw new Error("Ollama model discovery failed");
+    let payload;
+    try { payload = JSON.parse(body); } catch { throw new Error("Ollama returned invalid model metadata"); }
+    if (!payload || !Array.isArray(payload.models) || payload.models.length > 100) {
+      throw new Error("Ollama returned an invalid model list");
+    }
+    const seen = new Set();
+    return payload.models.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item) ||
+          typeof item.name !== "string" || !item.name.trim() ||
+          item.name.length > 200 || seen.has(item.name)) {
+        throw new Error("Ollama returned an invalid model entry");
+      }
+      seen.add(item.name);
+      return {
+        name: item.name,
+        ...(typeof item.modified_at === "string" ? { modified_at: item.modified_at } : {}),
+        ...(typeof item.size === "number" && Number.isFinite(item.size) ? { size: item.size } : {}),
+      };
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+handle("odei:local-model:chat", async (baseUrl, payload, requestId) => {
+  const base = validateLocalOllamaBaseUrl(baseUrl);
+  if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(requestId)) {
+    throw new Error("Local model request ID is invalid");
+  }
+  if (localModelRequests.has(requestId)) throw new Error("Local model request ID is already active");
+  if (localModelRequests.size >= 2) throw new Error("Too many local model requests are already active");
+  const safePayload = validateLocalOllamaChatPayload(payload);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5 * 60 * 1000);
+  localModelRequests.set(requestId, controller);
+  try {
+    const response = await fetch(base + "/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: safePayload.stream ? "application/x-ndjson" : "application/json" },
+      body: JSON.stringify(safePayload),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const body = await readLocalModelResponse(response, safePayload.stream ? 1024 * 1024 : 96 * 1024);
+    return {
+      status: response.status,
+      contentType: response.headers.get("content-type") || "application/json",
+      body,
+    };
+  } catch (cause) {
+    if (controller.signal.aborted) throw new Error("Local model request was cancelled or timed out");
+    throw new Error("Could not reach Ollama on this device");
+  } finally {
+    clearTimeout(timeout);
+    localModelRequests.delete(requestId);
+  }
+});
+ipcMain.handle("odei:local-model:chat-stream", async (event, baseUrl, payload, requestId) => {
+  trusted(event);
+  const base = validateLocalOllamaBaseUrl(baseUrl);
+  if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(requestId)) {
+    throw new Error("Local model request ID is invalid");
+  }
+  if (localModelRequests.has(requestId)) throw new Error("Local model request ID is already active");
+  if (localModelRequests.size >= 2) throw new Error("Too many local model requests are already active");
+  const safePayload = validateLocalOllamaChatPayload(payload);
+  if (!safePayload.stream) throw new Error("Streaming transport requires a streaming Ollama request");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5 * 60 * 1000);
+  localModelRequests.set(requestId, controller);
+  try {
+    const response = await fetch(base + "/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+      body: JSON.stringify(safePayload),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const sender = event.sender;
+    void (async () => {
+      let totalBytes = 0;
+      try {
+        if (response.body) {
+          const reader = response.body.getReader();
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              totalBytes += value.byteLength;
+              if (totalBytes > 1024 * 1024) {
+                await reader.cancel();
+                throw new Error("Local model response exceeded its size limit");
+              }
+              if (!sender.isDestroyed()) sender.send("odei:local-model:chunk", { requestId, chunk: value });
+            }
+          } finally {
+            reader.releaseLock();
+          }
+        }
+        if (!sender.isDestroyed()) sender.send("odei:local-model:chunk", { requestId, done: true });
+      } catch (cause) {
+        if (!sender.isDestroyed()) sender.send("odei:local-model:chunk", {
+          requestId,
+          error: controller.signal.aborted ? "Local model request was cancelled or timed out" :
+            (cause instanceof Error ? cause.message : "Local model streaming failed"),
+        });
+      } finally {
+        clearTimeout(timeout);
+        localModelRequests.delete(requestId);
+      }
+    })();
+    return {
+      status: response.status,
+      contentType: response.headers.get("content-type") || "application/x-ndjson",
+    };
+  } catch (cause) {
+    clearTimeout(timeout);
+    localModelRequests.delete(requestId);
+    if (controller.signal.aborted) throw new Error("Local model request was cancelled or timed out");
+    throw new Error("Could not reach Ollama on this device");
+  }
+});
+handle("odei:local-model:cancel", (requestId) => {
+  if (typeof requestId !== "string") return false;
+  const controller = localModelRequests.get(requestId);
+  if (!controller) return false;
+  controller.abort();
+  return true;
 });
 
 handle("odei:window:minimize", () => { mainWindow.minimize(); return true; });
@@ -179,7 +346,7 @@ function safeWorkspaceFile(relativePath) {
     throw new Error("Invalid workspace-relative file path");
   }
   const parts = relativePath.split(String.fromCharCode(92)).join("/").split("/");
-  if (parts.some((part) => !part || part === "." || part === "..")) throw new Error("Path traversal is not allowed");
+  if (parts.some((part) => !part || part === "." || part === ".." || part.includes(":"))) throw new Error("Path traversal or alternate data streams are not allowed");
   let current = root;
   for (const part of parts) {
     current = path.join(current, part);

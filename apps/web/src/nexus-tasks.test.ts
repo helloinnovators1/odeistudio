@@ -5,6 +5,7 @@ import {
   cancelNexusTask,
   createNexusTask,
   getNexusTask,
+  listNexusTaskEvents,
 } from "./nexus-tasks";
 
 const base = {
@@ -23,6 +24,11 @@ function task(status = "awaiting_approval") {
     goal: "Add robust tests",
     status,
     plan: "1. Inspect the affected module\n2. Propose focused tests",
+    plan_steps: [{
+      id: "inspect", title: "Inspect the module", description: "Read the relevant code.",
+      depends_on: [], acceptance_criteria: ["The relevant code is identified."], verified_criteria: [],
+      status: "ready", attempts: 0, output_summary: null, updated_at: null,
+    }],
     version: status === "approved" ? 2 : 1,
     created_at: "2026-11-21T00:00:00Z",
     updated_at: "2026-11-21T00:00:00Z",
@@ -37,6 +43,7 @@ describe("NEXUS task transport", () => {
       "Add robust tests", "Selected file excerpt", undefined, fetcher, "fast",
     );
     expect(result.status).toBe("awaiting_approval");
+    expect(result.plan_steps[0].id).toBe("inspect");
     const [url, init] = fetcher.mock.calls[0];
     expect(String(url)).toBe("https://api.example.test/api/v1/organizations/org-a/projects/project-a/tasks");
     expect(JSON.parse(String(init?.body))).toMatchObject({
@@ -83,4 +90,42 @@ describe("NEXUS task transport", () => {
       "task-one", 1, forbidden,
     )).rejects.toThrow("Only the project owner can approve this plan.");
   });
+
+  it("passes an abort signal to task history restoration requests", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify(task()), { status: 200 }));
+    const controller = new AbortController();
+    await getNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", fetcher, controller.signal,
+    );
+    expect(fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+  });
 });
+
+
+  it("rejects malformed structured task dependency references", async () => {
+    const malformed = JSON.parse(JSON.stringify(task())) as { plan_steps: Array<{ depends_on: string[] }> };
+    malformed.plan_steps[0].depends_on = ["missing-step"];
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(malformed), { status: 200 }));
+    await expect(getNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", fetcher,
+    )).rejects.toThrow("dependency graph");
+  });
+
+  it("loads bounded, ordered task events with step identifiers", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      events: [{ event_id: "event-1", type: "task.step.status_changed", version: 4,
+        from_status: "ready", to_status: "running", step_id: "inspect", released_step_ids: [],
+        occurred_at: "2026-12-10T00:00:00Z" }],
+      has_more: false, next_after_version: 4,
+    }), { status: 200 }));
+    const events = await listNexusTaskEvents(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", 3, fetcher,
+    );
+    expect(events[0]?.step_id).toBe("inspect");
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("after_version=3&limit=100");
+    expect(fetcher.mock.calls[0]?.[1]?.credentials).toBe("omit");
+  });

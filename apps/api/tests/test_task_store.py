@@ -5,7 +5,13 @@ import pytest
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.task_store import MongoTaskStore
-from odei_api.services.tasks import InvalidTaskTransition, TaskRecord, TaskStatus
+from odei_api.services.tasks import (
+    InvalidTaskTransition,
+    TaskRecord,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+)
 
 
 class FakeTransaction:
@@ -83,7 +89,7 @@ class FakeCollection:
         ]
         return FakeCursor(rows)
 
-    async def find_one(self, query):
+    async def find_one(self, query, session=None):
         document = self.documents.get(query["_id"])
         if document and document["organization_id"] == query["organization_id"]:
             return deepcopy(document)
@@ -452,3 +458,83 @@ def test_task_store_requires_project_lifecycle_collection():
         MongoTaskStore(None, None, None)
     with pytest.raises(ValueError, match="Project lifecycle storage is required"):
         MongoTaskStore(None, None, None, projects=None)
+
+
+@pytest.mark.asyncio
+async def test_structured_plan_steps_persist_and_release_dependents_atomically():
+    store, tasks, events = make_store()
+    steps = (
+        TaskStep("inspect", "Inspect", "Inspect project files", (),
+                 ("Relevant files are identified",), TaskStepStatus.READY),
+        TaskStep("implement", "Implement", "Implement the change", ("inspect",),
+                 ("The change passes tests",), TaskStepStatus.BLOCKED),
+    )
+    created = await store.create_planned(make_task(), plan="Inspect then implement", plan_steps=steps)
+    approved = await store.transition(
+        organization_id="org-1", task_id="task-1", next_status=TaskStatus.APPROVED,
+        expected_version=3,
+    )
+    executing = await store.transition(
+        organization_id="org-1", task_id="task-1", next_status=TaskStatus.EXECUTING,
+        expected_version=approved.version,
+    )
+    assert created.plan_steps[0].status is TaskStepStatus.READY
+    assert created.plan_steps[1].status is TaskStepStatus.BLOCKED
+    started = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="inspect", next_status=TaskStepStatus.RUNNING,
+        expected_version=executing.version, actor_id="worker-1",
+    )
+    assert started.plan_steps[0].attempts == 1
+    await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="inspect", next_status=TaskStepStatus.VALIDATING,
+        expected_version=executing.version + 1, actor_id="worker-1",
+    )
+    completed = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="inspect", next_status=TaskStepStatus.SUCCEEDED,
+        expected_version=executing.version + 2, actor_id="worker-1", output_summary="Inspection passed",
+        verified_criteria=("Relevant files are identified",),
+    )
+    assert completed.plan_steps[0].output_summary == "Inspection passed"
+    assert completed.plan_steps[1].status is TaskStepStatus.READY
+    step_events = [row for row in events.documents.values() if row["type"] == "task.step.status_changed"]
+    assert [row["version"] for row in step_events] == [executing.version + 1, executing.version + 2, executing.version + 3]
+    assert step_events[-1]["released_step_ids"] == ["implement"]
+    assert tasks.documents["task-1"]["version"] == executing.version + 3
+
+
+@pytest.mark.asyncio
+async def test_terminal_task_transition_persists_plan_step_cancellation_atomically():
+    store, tasks, events = make_store()
+    steps = (
+        TaskStep("inspect", "Inspect", "Inspect project files", (),
+                 ("Relevant files are identified",), TaskStepStatus.READY),
+        TaskStep("implement", "Implement", "Implement the change", ("inspect",),
+                 ("The change passes tests",), TaskStepStatus.BLOCKED),
+    )
+    await store.create_planned(
+        make_task(), plan="Inspect then implement", plan_steps=steps,
+    )
+    approved = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.APPROVED, expected_version=3,
+    )
+    executing = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.EXECUTING, expected_version=approved.version,
+    )
+    cancelled = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.CANCELLED, expected_version=executing.version,
+    )
+    raw = await tasks.find_one({"_id": "task-1", "organization_id": "org-1"})
+    assert [step.status for step in cancelled.plan_steps] == [
+        TaskStepStatus.CANCELLED, TaskStepStatus.CANCELLED,
+    ]
+    assert [step["status"] for step in raw["plan_steps"]] == [
+        "cancelled", "cancelled",
+    ]
+    assert raw["version"] == executing.version + 1
+    assert len(events.documents) == 7

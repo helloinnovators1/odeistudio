@@ -6,8 +6,10 @@ import pytest
 
 from odei_api.services.execution_runs import (
     ExecutionRun,
+    ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
+    _cancel_unfinished_plan_steps,
     validate_execution_request,
 )
 
@@ -29,7 +31,7 @@ def test_new_run_is_queued_and_hides_lease_token():
 @pytest.mark.parametrize("overrides", [
     {"profile_id": "../python"}, {"snapshot_sha256": "A" * 64},
     {"snapshot_sha256": "not-a-digest"}, {"arguments": "python -m pytest"},
-    {"arguments": ("x\nmalicious",)}, {"arguments": ("x" * 1025,)},
+    {"arguments": ("x" + chr(10) + "malicious",)}, {"arguments": ("x" * 1025,)},
     {"arguments": tuple(str(i) for i in range(33))},
     {"organization_id": "../other-tenant"}, {"requester_issuer": "http://identity.example"},
 ])
@@ -90,3 +92,35 @@ def test_execution_run_store_requires_project_lifecycle_collection():
         MongoExecutionRunStore(None, None, None)
     with pytest.raises(ValueError, match="Project lifecycle storage is required"):
         MongoExecutionRunStore(None, None, None, projects=None)
+
+
+def test_execution_cancellation_persists_only_unfinished_plan_steps_as_cancelled():
+    now = datetime.now(timezone.utc)
+    original = [
+        {"id": "done", "status": "succeeded", "updated_at": None},
+        {"id": "already-cancelled", "status": "cancelled", "updated_at": None},
+        {"id": "ready", "status": "ready", "updated_at": None},
+        {"id": "blocked", "status": "blocked", "updated_at": None},
+        {"id": "running", "status": "running", "updated_at": None},
+        {"id": "validating", "status": "validating", "updated_at": None},
+        {"id": "failed", "status": "failed", "updated_at": None},
+    ]
+
+    cancelled = _cancel_unfinished_plan_steps(original, now)
+
+    assert [step["status"] for step in cancelled] == [
+        "succeeded", "cancelled", "cancelled", "cancelled", "cancelled", "cancelled", "cancelled",
+    ]
+    assert cancelled[0]["updated_at"] is None
+    assert cancelled[1]["updated_at"] is None
+    assert all(step["updated_at"] == now for step in cancelled[2:])
+    # The helper returns new documents and does not mutate the in-memory source task.
+    assert [step["status"] for step in original] == [
+        "succeeded", "cancelled", "ready", "blocked", "running", "validating", "failed",
+    ]
+
+
+@pytest.mark.parametrize("steps", ["malformed", [None], [{"id": "bad"}]])
+def test_execution_cancellation_rejects_malformed_plan_step_documents(steps):
+    with pytest.raises(ExecutionRunConflict, match="malformed"):
+        _cancel_unfinished_plan_steps(steps, datetime.now(timezone.utc))
