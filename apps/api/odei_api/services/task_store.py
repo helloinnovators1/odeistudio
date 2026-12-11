@@ -200,6 +200,7 @@ class MongoTaskStore:
             "status": task.status.value,
             "plan": task.plan,
             "plan_steps": [self._step_document(x) for x in task.plan_steps],
+            "repair_iterations": task.repair_iterations,
             "version": task.version,
             "created_at": now,
             "updated_at": now,
@@ -269,6 +270,7 @@ class MongoTaskStore:
             "project_id": planned.project_id, "owner_id": planned.owner_id,
             "goal": planned.goal, "status": planned.status.value, "plan": planned.plan,
             "plan_steps": [self._step_document(x) for x in plan_steps],
+            "repair_iterations": planned.repair_iterations,
             "version": planned.version, "created_at": planned.created_at,
             "updated_at": planned.updated_at,
         }
@@ -510,6 +512,7 @@ class MongoTaskStore:
             status=TaskStatus(document["status"]),
             plan=document.get("plan"),
             version=document.get("version", 0),
+            repair_iterations=document.get("repair_iterations", 0),
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
             plan_steps=tuple(TaskStep(
