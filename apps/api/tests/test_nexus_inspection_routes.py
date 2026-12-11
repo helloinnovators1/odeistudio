@@ -546,7 +546,7 @@ def test_completed_run_with_failed_acceptance_verification_can_prepare_repair_co
         async def get_for_tenant(self, **_kwargs):
             return {
                 "exit_code": 0, "duration_ms": 1200, "timed_out": False,
-                "stdout": "Build succeeded but acceptance output is missing",
+                "stdout": "FAILED acceptance: Build succeeded but acceptance output is missing",
                 "stderr": "",
             }
 
@@ -613,7 +613,7 @@ def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
             return {
                 "artifact_id": "artifact-1",
                 "exit_code": 0, "duration_ms": 1200, "timed_out": False,
-                "stdout": "Build succeeded but acceptance output is missing",
+                "stdout": "FAILED acceptance: Build succeeded but acceptance output is missing",
                 "stderr": "",
             }
 
