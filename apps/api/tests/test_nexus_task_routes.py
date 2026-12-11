@@ -171,6 +171,27 @@ class TaskStore:
             await self.audit.append(**audit_event)
         return current
 
+    async def set_autonomous_continuation(self, *, organization_id, project_id, task_id, expected_version, enabled, actor_id, audit_event):
+        current = await self.get(organization_id=organization_id, task_id=task_id)
+        if current is None or current.project_id != project_id or current.version != expected_version:
+            from odei_api.services.tasks import InvalidTaskTransition
+            raise InvalidTaskTransition("Task version conflict")
+        if enabled and (current.status not in {TaskStatus.APPROVED, TaskStatus.EXECUTING} or not current.plan_steps):
+            from odei_api.services.tasks import InvalidTaskTransition
+            raise InvalidTaskTransition("Task is not eligible")
+        now = datetime.now(timezone.utc)
+        updated = replace(
+            current, autonomous_continuation_enabled=enabled,
+            autonomous_continuation_granted_by=actor_id if enabled else current.autonomous_continuation_granted_by,
+            autonomous_continuation_granted_at=now if enabled else current.autonomous_continuation_granted_at,
+            autonomous_continuation_revoked_at=None if enabled else now,
+            version=current.version + 1, updated_at=now,
+        )
+        self.tasks[task_id] = updated
+        if audit_event is not None:
+            await self.audit.append(**audit_event)
+        return updated
+
     async def list_events(self, *, organization_id, task_id, after_version=-1, limit=50):
         task = await self.get(organization_id=organization_id, task_id=task_id)
         if task is None:
