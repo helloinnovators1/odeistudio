@@ -165,6 +165,57 @@ def identity_owner_key(issuer: str, subject: str) -> str:
 
 
 @dataclass(frozen=True)
+class TaskStepReport:
+    id: str
+    title: str
+    status: str
+    attempts: int
+    verified_criteria: tuple[str, ...]
+    evidence_refs: tuple[str, ...]
+    output_summary: str | None = None
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.id):
+            raise ValueError("report step id is invalid")
+        if self.status not in {status.value for status in TaskStepStatus}:
+            raise ValueError("report step status is invalid")
+        if isinstance(self.attempts, bool) or not 0 <= self.attempts <= 3:
+            raise ValueError("report step attempts are invalid")
+        if len(self.verified_criteria) > 8 or len(self.evidence_refs) > 16:
+            raise ValueError("report step evidence exceeds its bounds")
+        if any(not isinstance(value, str) or not value.strip() or len(value) > 512
+               for value in self.evidence_refs):
+            raise ValueError("report step evidence references are invalid")
+        if self.output_summary is not None and len(self.output_summary) > 4_000:
+            raise ValueError("report step summary exceeds its bounds")
+
+
+@dataclass(frozen=True)
+class TaskFinalReport:
+    outcome: str
+    summary: str
+    generated_at: datetime
+    steps: tuple[TaskStepReport, ...]
+    evidence_refs: tuple[str, ...]
+    unresolved_criteria: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.outcome not in {"review_ready", "failed", "cancelled"}:
+            raise ValueError("final report outcome is invalid")
+        if not isinstance(self.summary, str) or not self.summary.strip() or len(self.summary) > 2_000:
+            raise ValueError("final report summary is invalid")
+        if not isinstance(self.generated_at, datetime):
+            raise ValueError("final report timestamp is invalid")
+        if not 1 <= len(self.steps) <= 12:
+            raise ValueError("final report must contain one to twelve step results")
+        if len(self.evidence_refs) > 192 or len(self.unresolved_criteria) > 96:
+            raise ValueError("final report evidence exceeds its bounds")
+        if any(not isinstance(value, str) or not value.strip() or len(value) > 512
+               for value in self.evidence_refs):
+            raise ValueError("final report evidence references are invalid")
+
+
+@dataclass(frozen=True)
 class TaskRecord:
     id: str
     organization_id: str
@@ -177,6 +228,7 @@ class TaskRecord:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     plan_steps: tuple[TaskStep, ...] = ()
+    final_report: TaskFinalReport | None = None
 
     def __post_init__(self) -> None:
         for field_name in ("id", "organization_id", "project_id", "owner_id", "goal"):
