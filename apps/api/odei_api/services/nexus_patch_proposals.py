@@ -444,6 +444,7 @@ async def create_patch_proposal_from_execution(
         raise HTTPException(status_code=409, detail={"code": "EXECUTION_HAS_NO_CHANGES", "message": "The execution did not change any reviewable files."})
     existing = await store.get_by_source_run(
         organization_id=organization_id, project_id=project_id, source_run_id=run_id,
+        source_kind="worker_diff",
     )
     if existing is not None:
         return {**_proposal_summary(existing), "already_exists": True, "application_enabled": False}
@@ -467,12 +468,14 @@ async def create_patch_proposal_from_execution(
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             title=f"Worker changes from run {run_id[:8]}",
             files=files, proposal_id=proposal_id,
-            source_run_id=run_id, source_artifact_id=artifact["artifact_id"],
+            source_run_id=run_id, source_kind="worker_diff",
+            source_artifact_id=artifact["artifact_id"],
             source_snapshot_sha256=run.snapshot_sha256,
         )
     except PyMongoError as exc:
         raced = await store.get_by_source_run(
             organization_id=organization_id, project_id=project_id, source_run_id=run_id,
+        source_kind="worker_diff",
         )
         if raced is not None:
             return {**_proposal_summary(raced), "already_exists": True, "application_enabled": False}
