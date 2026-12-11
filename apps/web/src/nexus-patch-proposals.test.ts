@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   approveNexusPatchProposal,
   createNexusPatchApplyCapability,
+  createNexusPatchProposalFromExecution,
   getNexusPatchProposal,
   listNexusPatchProposals,
   rejectNexusPatchProposal,
@@ -120,5 +121,39 @@ describe("NEXUS signed local apply capability", () => {
       base.api, base.org, base.project, base.token,
       "proposal-1", 2, "workspace_1234567890123456", "C".repeat(43), fetcher,
     )).rejects.toThrow("invalid local apply capability");
+  });
+});
+
+
+
+describe("NEXUS worker execution proposal handoff", () => {
+  it("creates an idempotent review-only proposal bound to a completed run", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      ...summary,
+      source_run_id: "run-1",
+      source_snapshot_sha256: "d".repeat(64),
+      already_exists: false,
+      application_enabled: false,
+    }), { status: 201 }));
+    const result = await createNexusPatchProposalFromExecution(
+      base.api, base.org, base.project, base.token, "task-1", "run-1", fetcher,
+    );
+    expect(result.proposal.proposal_id).toBe("proposal-1");
+    expect(result.proposal.source_run_id).toBe("run-1");
+    expect(result.already_exists).toBe(false);
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toContain("/from-execution/task-1/run-1");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({});
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("rejects invalid worker proposal contracts", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      ...summary, already_exists: "false", application_enabled: true,
+    }), { status: 201 }));
+    await expect(createNexusPatchProposalFromExecution(
+      base.api, base.org, base.project, base.token, "task-1", "run-1", fetcher,
+    )).rejects.toThrow("invalid worker proposal contract");
   });
 });
