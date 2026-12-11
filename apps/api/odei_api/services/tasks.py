@@ -225,7 +225,9 @@ def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepSt
                       attempts=current.attempts + (1 if next_status is TaskStepStatus.RUNNING else 0),
                       output_summary=output_summary if output_summary is not None else current.output_summary,
                       verified_criteria=tuple(verified_criteria) if next_status is TaskStepStatus.SUCCEEDED
-                      else () if next_status is TaskStepStatus.READY else current.verified_criteria,
+                      else () if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING} else current.verified_criteria,
+                      evidence_refs=tuple(evidence_refs) if evidence_refs is not None
+                      else () if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING} else current.evidence_refs,
                       updated_at=now)
     updated = [changed if step.id == step_id else step for step in task.plan_steps]
     states = {step.id: step for step in updated}
