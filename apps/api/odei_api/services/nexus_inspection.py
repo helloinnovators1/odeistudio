@@ -203,6 +203,7 @@ async def inspect_attached_project_excerpts(
                 "project_id": project_id,
                 "task_id": payload.execution_repair_task_id,
                 "category": report["category"],
+                "repair_iteration": repair_iterations_used + 1,
                 "evidence_count": len(report["evidence"]),
                 "explicit_consent": True,
                 "proposal_only": True,
