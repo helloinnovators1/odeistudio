@@ -285,6 +285,48 @@ def test_execution_repair_proposals_do_not_consume_applied_repair_budget(
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
 
+def test_execution_repair_proposal_is_blocked_when_applied_budget_is_exhausted(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="failed",
+    ))
+    app.state.execution_artifact_store = FakeExecutionArtifactStore()
+    async def authorize_execution(*_args, **_kwargs):
+        return (None, {"owner_issuer": "https://identity.example.test/"},
+                SimpleNamespace(id="task-1", status="repairing", repair_iterations=3))
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "EXECUTION_REPAIR_LIMIT_REACHED"
+        assert fake_client.responses.calls == 0
+        assert not any(event["action"] == "nexus.execution.repair_context.read" for event in audit.events)
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+
+
 def test_missing_conversation_does_not_consume_execution_repair_iteration(
     inspection_state, monkeypatch,
 ):
