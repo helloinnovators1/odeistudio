@@ -310,6 +310,7 @@ export default function NexusChatPanel({
   const executionGenerationRef = useRef(0);
   const autoDispatchRunRef = useRef<string | null>(null);
   const autoProposalRunRef = useRef<string | null>(null);
+  const appliedProposalRunRef = useRef<string | null>(null);
   const [patchProposals, setPatchProposals] = useState<NexusPatchProposalSummary[]>([]);
   const [selectedPatch, setSelectedPatch] = useState<NexusPatchProposal | null>(null);
   const [patchBusy, setPatchBusy] = useState(false);
@@ -337,6 +338,7 @@ export default function NexusChatPanel({
     setAutonomousPlanConsent(false);
     autoDispatchRunRef.current = null;
     autoProposalRunRef.current = null;
+    appliedProposalRunRef.current = null;
   }, [taskPlan?.task_id]);
 
   useEffect(() => {
@@ -925,6 +927,9 @@ export default function NexusChatPanel({
     setWorkspaceUploadConsent(false);
     setCodeExecutionConsent(false);
     setAutonomousPlanConsent(false);
+    autoDispatchRunRef.current = null;
+    autoProposalRunRef.current = null;
+    appliedProposalRunRef.current = null;
     setRepositoryPublishConsent(false);
     setExecutionError("");
   }, [workspaceContext?.workspaceId]);
@@ -1330,7 +1335,9 @@ export default function NexusChatPanel({
     if (executionRun.status !== "completed" || !executionArtifacts) return;
     if (taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")) return;
 
-    if (executionArtifacts.workspace_changes_status === "ready") {
+    const effectiveChangesStatus = appliedProposalRunRef.current === executionRun.run_id
+      ? "unchanged" : executionArtifacts.workspace_changes_status;
+    if (effectiveChangesStatus === "ready") {
       if (autoProposalRunRef.current === executionRun.run_id || patchBusy) return;
       autoProposalRunRef.current = executionRun.run_id;
       setAutonomousPlanConsent(false);
@@ -1338,7 +1345,7 @@ export default function NexusChatPanel({
       void createPatchProposalFromExecution();
       return;
     }
-    if (executionArtifacts.workspace_changes_status !== "unchanged") {
+    if (effectiveChangesStatus !== "unchanged") {
       setAutonomousPlanConsent(false);
       setNotice("Autonomous continuation stopped because the worker diff is unavailable, redacted or not safely reviewable. Inspect the execution artifact before proceeding.");
       return;
@@ -1856,6 +1863,9 @@ export default function NexusChatPanel({
           capability: capability.capability, files,
         },
       );
+      if (selectedPatch.source_run_id) {
+        appliedProposalRunRef.current = selectedPatch.source_run_id;
+      }
       if (workspaceContext) {
         try {
           const refreshedFiles = await listWorkspaceFiles(
