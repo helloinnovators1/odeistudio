@@ -222,7 +222,7 @@ async def test_task_store_persists_and_revokes_continuation_consent_atomically()
                      "request_id": "request-2", "metadata": {}},
     )
     assert revoked.autonomous_continuation_enabled is False
-    assert revoked.autonomous_continuation_granted_by == "owner-1"
+    assert revoked.autonomous_continuation_granted_by == '["issuer","owner-1"]'
     assert revoked.autonomous_continuation_revoked_at is not None
     assert revoked.autonomous_continuation_workspace_upload_consent is False
     assert revoked.autonomous_continuation_execution_consent is False
