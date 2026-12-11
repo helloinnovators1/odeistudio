@@ -235,6 +235,8 @@ def transition_task_step(task: TaskRecord, step_id: str, next_status: TaskStepSt
                       else () if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING} else current.verified_criteria,
                       evidence_refs=tuple(evidence_refs) if evidence_refs is not None
                       else () if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING} else current.evidence_refs,
+                      execution_id=None if next_status in {TaskStepStatus.READY, TaskStepStatus.RUNNING}
+                      else current.execution_id,
                       updated_at=now)
     updated = [changed if step.id == step_id else step for step in task.plan_steps]
     states = {step.id: step for step in updated}
