@@ -344,3 +344,14 @@ Current limits:
 - Windows 10 build 18362, live Ollama, authenticated cloud Agent, full restart/fault-injection acceptance and production deployment remain outstanding.
 
 Do not describe NEXUS as a fully autonomous coding agent until the remaining limits above are implemented and the end-to-end acceptance suite passes.
+
+### Crash-safe artifact reconciliation follow-up
+
+The supervisor's previous two-transaction sequence (step verification followed by task-state transition) left a crash window: a step could become FAILED while the parent task remained EXECUTING, or all steps could become SUCCEEDED while the task never reached REVIEW_READY. The supervisor queried only VALIDATING steps, so those intermediate states could become stranded.
+
+The task store now supports an optional parent-task outcome in the same transaction as a step transition. The supervisor uses this path to commit:
+- the step's verified criteria, artifact references and diagnostic;
+- the parent task's transition to REPAIRING when acceptance fails, or REVIEW_READY when every step passes;
+- one versioned lifecycle event and the audit record.
+
+The event is emitted at the final committed task version. This removes the step/task crash window for supervisor reconciliation. A dedicated persistence test covers the successful atomic REVIEW_READY transition; existing supervisor tests cover success and failed acceptance. CI is pending for this follow-up.
