@@ -99,7 +99,7 @@ class MongoTaskStore:
                 raise KeyError("Task step not found")
             if step.status is not TaskStepStatus.FAILED:
                 raise InvalidTaskTransition("Only a failed plan step can be prepared for repair")
-            if step.attempts >= 3:
+            if step.attempts >= 4:
                 raise InvalidTaskTransition("Plan-step attempt limit reached")
             iteration = raw.get("repair_iterations", 0)
             if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
