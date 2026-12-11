@@ -17,12 +17,12 @@ from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
+    TaskFinalReport,
     TaskRecord,
     TaskStatus,
     TaskStep,
-    TaskStepStatus,
-    TaskFinalReport,
     TaskStepReport,
+    TaskStepStatus,
     transition_task,
     transition_task_step,
 )
