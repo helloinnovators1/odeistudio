@@ -366,7 +366,8 @@ class MongoTaskStore:
     @staticmethod
     def _step_document(step: TaskStep) -> dict[str, Any]:
         return {
-            "id": step.id, "title": step.title, "description": step.description,
+            "id": step.id, "capability_id": step.capability_id,
+            "title": step.title, "description": step.description,
             "depends_on": list(step.depends_on),
             "acceptance_criteria": list(step.acceptance_criteria),
             "status": step.status.value, "attempts": step.attempts,
@@ -390,7 +391,8 @@ class MongoTaskStore:
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
             plan_steps=tuple(TaskStep(
-                id=item["id"], title=item["title"], description=item["description"],
+                id=item["id"], capability_id=item.get("capability_id"),
+                title=item["title"], description=item["description"],
                 depends_on=tuple(item.get("depends_on", [])),
                 acceptance_criteria=tuple(item.get("acceptance_criteria", [])),
                 status=TaskStepStatus(item.get("status", "blocked")),
