@@ -464,6 +464,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   // the subsequent task read returns the durable reconciled task.
   await page.route(taskRoot + "/executions/run-local-e2e", async (route) => {
     const request = route.request();
+    console.log("NEXUS_E2E_EXACT_RUN_HANDLER", workerCompletionEnabled ? "completed" : "queued");
     expect(request.method()).toBe("GET");
     expect(request.headers().authorization).toBe("Bearer e2e-access-token");
     if (workerCompletionEnabled) {
@@ -495,6 +496,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   });
   await page.route(taskRoot, async (route) => {
     const request = route.request();
+    console.log("NEXUS_E2E_EXACT_TASK_HANDLER", request.method(), currentTask.status, Boolean(currentTask.final_report));
     if (request.method() !== "GET") { await route.fallback(); return; }
     expect(request.headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
@@ -624,6 +626,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   // has been asserted. The panel must retrieve terminal artifacts/diagnostics,
   // refresh the durable task, and render its artifact-backed final report.
   workerCompletionEnabled = true;
+  console.log("NEXUS_E2E_WORKER_COMPLETION_ENABLED");
   const verificationReport = page.getByRole("region", { name: "Durable task final report" });
   await expect(verificationReport).toContainText("review ready", { timeout: 15_000 });
   await expect(verificationReport).toContainText("All configured verification criteria passed.");
