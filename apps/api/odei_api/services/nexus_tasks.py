@@ -83,6 +83,7 @@ class CreateProjectTaskRequest(BaseModel):
     task: str = Field(min_length=1, max_length=8_000)
     project_context: str = Field(default="", max_length=24_000)
     cloud_model_consent: StrictBool
+    cloud_repository_context_consent: StrictBool = False
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
 
