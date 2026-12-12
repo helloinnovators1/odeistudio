@@ -1121,11 +1121,15 @@ export default function NexusChatPanel({
         )
         : [];
       const projectContext = formatNexusTaskContext(excerpts);
+      const useIndexedRepositoryContext = repositoryAgentContextConsent &&
+        repositoryIndexState?.indexed === true && repositoryIndexState.stale === false;
       const task = await createNexusTask(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
+        useIndexedRepositoryContext,
       );
       setTaskPlan(task);
+      if (useIndexedRepositoryContext) setRepositoryAgentContextConsent(false);
       setTaskEvents([]);
       try {
         const events = await listNexusTaskEvents(config.apiBaseUrl, organizationId, projectId,
@@ -2939,9 +2943,9 @@ export default function NexusChatPanel({
                 </label>
                 <label className="nexus-consent-row">
                   <input type="checkbox" checked={repositoryAgentContextConsent}
-                    disabled={!repositoryIndexState?.indexed || repositoryIndexState.stale || repositoryIndexBusy || conversationBusy || useLocalModelForAgent}
+                    disabled={!repositoryIndexState?.indexed || repositoryIndexState.stale || repositoryIndexBusy || conversationBusy}
                     onChange={(event) => setRepositoryAgentContextConsent(event.target.checked)} />
-                  I explicitly consent to sending this project's indexed source chunks to the cloud Agent so it can search and read repository context without manually attaching files.
+                  I explicitly consent to sending this project's indexed source chunks to cloud NEXUS for Agent inspection or task planning.
                 </label>
                 <button type="button" disabled={!repositoryEmbeddingConsent || repositoryIndexBusy || conversationBusy}
                   onClick={() => void refreshProjectRepositoryIndex()}>
