@@ -622,6 +622,7 @@ async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(m
     stderr_chunks = Mock()
     stderr_chunks.delete_many = AsyncMock()
     database = MagicMock()
+    database.client.start_session = Mock(return_value=_Session())
     database.__getitem__.side_effect = {
         "execution_artifacts": metadata,
         "execution_artifact_upload_intents": intents,
