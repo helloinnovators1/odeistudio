@@ -331,6 +331,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(page.getByLabel("Local Agent model")).toHaveValue("qwen2.5-coder:7b");
   await page.getByLabel(/I explicitly consent to sending locally generated diffs/).check();
   await page.getByLabel(/I consent to sending this request/).check();
+  await expect(page.getByRole("textbox", { name: "NEXUS message" })).toBeEnabled();
   await page.getByRole("textbox", { name: "NEXUS message" }).fill("Propose a safe update to src/main.ts.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
