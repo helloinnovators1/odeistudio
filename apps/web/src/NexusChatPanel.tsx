@@ -152,26 +152,6 @@ export default function NexusChatPanel({
   }, [demoMode]);
 
   useEffect(() => {
-    if (demoMode || !useLocalModelForAgent || !projectId) return;
-    let active = true;
-    const historyId = "local-project-" + projectId;
-    setLocalConversationId(historyId);
-    setLocalHistoryReady(false);
-    void loadLocalNexusConversation(historyId)
-      .then((history) => {
-        if (!active) return;
-        setMessages(history.map((item) => ({ ...item })));
-        setLocalAgentActivity([]);
-        setNotice(history.length
-          ? "Restored this project's device-local Ollama Agent conversation."
-          : "Local Ollama Agent is ready. Project chat remains separate from cloud-provider conversations.");
-      })
-      .catch((cause: unknown) => { if (active) setLocalModelError(errorMessage(cause)); })
-      .finally(() => { if (active) setLocalHistoryReady(true); });
-    return () => { active = false; };
-  }, [demoMode, useLocalModelForAgent, projectId]);
-
-  useEffect(() => {
     if (!isDesktopHost) return;
     let active = true;
     setDesktopWorkspaceFilesLoading(true);
@@ -265,6 +245,25 @@ export default function NexusChatPanel({
   const repositorySearchAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
   useEffect(() => { setLocalProposalStorageConsent(false); }, [organizationId, projectId, access?.accessToken]);
+  useEffect(() => {
+    if (demoMode || !useLocalModelForAgent || !projectId) return;
+    let active = true;
+    const historyId = "local-project-" + projectId;
+    setLocalConversationId(historyId);
+    setLocalHistoryReady(false);
+    void loadLocalNexusConversation(historyId)
+      .then((history) => {
+        if (!active) return;
+        setMessages(history.map((item) => ({ ...item })));
+        setLocalAgentActivity([]);
+        setNotice(history.length
+          ? "Restored this project's device-local Ollama Agent conversation."
+          : "Local Ollama Agent is ready. Project chat remains separate from cloud-provider conversations.");
+      })
+      .catch((cause: unknown) => { if (active) setLocalModelError(errorMessage(cause)); })
+      .finally(() => { if (active) setLocalHistoryReady(true); });
+    return () => { active = false; };
+  }, [demoMode, useLocalModelForAgent, projectId]);
   useEffect(() => {
     repositorySearchAbortRef.current?.abort();
     repositorySearchAbortRef.current = null;
