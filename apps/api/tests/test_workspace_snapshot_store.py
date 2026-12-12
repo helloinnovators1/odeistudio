@@ -234,6 +234,10 @@ class ReadBucket:
 
 @pytest.mark.asyncio
 async def test_snapshot_archive_read_is_tenant_project_scoped_and_checks_blob_size(monkeypatch):
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: ReadBucket(),
+    )
     database = Database()
     now = datetime.now(timezone.utc)
     document = {
@@ -264,7 +268,11 @@ async def test_snapshot_archive_read_is_tenant_project_scoped_and_checks_blob_si
 
 
 @pytest.mark.asyncio
-async def test_snapshot_archive_read_rejects_missing_blob_and_size_mismatch():
+async def test_snapshot_archive_read_rejects_missing_blob_and_size_mismatch(monkeypatch):
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: ReadBucket(),
+    )
     database = Database()
     now = datetime.now(timezone.utc)
     database["workspace_snapshots"].rows.append({
