@@ -294,7 +294,9 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   page.on("request", (request) => {
     const url = request.url();
     if (url.includes("/api/v1/organizations/org-e2e/projects/project-e2e/tasks/task-local-e2e")) {
-      taskRequestsObserved.push(`${request.method()} ${new URL(url).pathname}`);
+      const observed = `${request.method()} ${new URL(url).pathname}`;
+      taskRequestsObserved.push(observed);
+      console.log("NEXUS_E2E_TASK_REQUEST", observed);
     }
   });
   const executionRun = {
