@@ -884,26 +884,27 @@ export default function NexusChatPanel({
         }
         const terminal = ["completed", "failed", "cancelled", "expired"].includes(updated.status);
         if (terminal) {
+          // Artifacts and diagnostics are separate evidence resources. A
+          // missing/truncated artifact response must not suppress diagnostic
+          // retrieval or durable task reconciliation.
           try {
             const artifacts = await getNexusExecutionArtifacts(
               apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
               accessToken, fetch, controller.signal,
             );
             if (active) setExecutionArtifacts(artifacts);
-            try {
-              const diagnostics = await getNexusExecutionDiagnostics(
-                apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
-                accessToken, fetch, controller.signal,
-              );
-              if (active) setExecutionDiagnostics(diagnostics);
-            } catch {
-              if (active) setExecutionDiagnostics(null);
-            }
           } catch {
-            if (active) {
-              setExecutionArtifacts(null);
-              setExecutionDiagnostics(null);
-            }
+            if (active) setExecutionArtifacts(null);
+          }
+          if (!active) return;
+          try {
+            const diagnostics = await getNexusExecutionDiagnostics(
+              apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
+              accessToken, fetch, controller.signal,
+            );
+            if (active) setExecutionDiagnostics(diagnostics);
+          } catch {
+            if (active) setExecutionDiagnostics(null);
           }
           if (!active) return;
           try {
