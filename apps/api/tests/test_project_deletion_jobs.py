@@ -189,3 +189,71 @@ async def test_request_rejects_audit_event_not_bound_to_owner_and_project():
         )
 
     collection.find_one.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_request_atomically_tombstones_project_persists_job_and_audit():
+    store, collection = _store()
+    projects = store._projects
+    audit = store._audit
+    projects.find_one = AsyncMock(return_value={
+        "organization_id": "org", "project_id": "project",
+        "owner_issuer": "https://identity.example",
+        "owner_subject": "owner-1", "status": "active",
+    })
+    projects.update_one = AsyncMock(return_value=SimpleNamespace(matched_count=1))
+    collection.find_one.return_value = None
+    collection.insert_one = AsyncMock()
+    audit.append = AsyncMock()
+    session = object()
+    audit_event = {
+        "organization_id": "org",
+        "actor_issuer": "https://identity.example",
+        "actor_subject": "owner-1",
+        "action": "project.deletion.request",
+        "target_type": "project",
+        "target_id": "project",
+        "outcome": "success",
+        "request_id": "request-123",
+    }
+
+    job = await store.request_in_transaction(
+        organization_id="org", project_id="project",
+        owner_issuer="https://identity.example", owner_subject="owner-1",
+        idempotency_key="request-key-123", audit_event=audit_event,
+        session=session,
+    )
+
+    assert job["status"] == "queued"
+    assert job["phase"] == PROJECT_DELETION_PHASES[0]
+    projects.update_one.assert_awaited_once()
+    assert projects.update_one.await_args.kwargs["session"] is session
+    collection.insert_one.assert_awaited_once()
+    assert collection.insert_one.await_args.kwargs["session"] is session
+    audit.append.assert_awaited_once()
+    assert audit.append.await_args.kwargs["session"] is session
+
+
+@pytest.mark.asyncio
+async def test_request_is_idempotent_for_same_key_and_rejects_different_key():
+    store, collection = _store()
+    existing = {"_id": "job-1", "idempotency_key": "request-key-123"}
+    collection.find_one.return_value = existing
+
+    result = await store.request_in_transaction(
+        organization_id="org", project_id="project",
+        owner_issuer="https://identity.example", owner_subject="owner-1",
+        idempotency_key="request-key-123",
+        audit_event={}, session=object(),
+    )
+
+    assert result is existing
+    store._projects.find_one.assert_not_awaited()
+
+    with pytest.raises(ProjectDeletionJobConflict):
+        await store.request_in_transaction(
+            organization_id="org", project_id="project",
+            owner_issuer="https://identity.example", owner_subject="owner-1",
+            idempotency_key="different-key-456",
+            audit_event={}, session=object(),
+        )
