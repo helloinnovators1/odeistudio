@@ -63,6 +63,10 @@ async def test_advance_requires_the_exact_next_phase_and_live_worker_lease():
         worker_id="worker-a", lease_token="opaque-token",
         expected_phase="drain_execution_runs",
         next_phase="drain_parallel_jobs", phase_cursor={"last_id": "run-9"},
+        phase_receipt={
+            "organization_id": "org", "project_id": "project", "job_id": "job-1",
+            "phase": "drain_execution_runs", "complete": True, "active_remaining": 0,
+        },
     )
 
     assert updated["phase"] == "drain_parallel_jobs"
@@ -281,7 +285,48 @@ def test_project_deletion_phases_cover_all_project_owned_data_classes():
         "cleanup_tasks",
         "cleanup_repository_binding",
         "cleanup_project_memberships",
-        "cleanup_project_record",
         "reconcile_resources",
+        "cleanup_project_record",
         "finalize",
     )
+
+
+@pytest.mark.asyncio
+async def test_advance_requires_signed_companion_barrier_evidence():
+    store, collection = _store()
+
+    with pytest.raises(ValueError, match="verified companion"):
+        await store.advance(
+            job_id="job-1", organization_id="org", project_id="project",
+            worker_id="worker-a", lease_token="opaque-token",
+            expected_phase="await_companion_barrier",
+            next_phase="cleanup_snapshots",
+            phase_receipt={
+                "organization_id": "org", "project_id": "project", "job_id": "job-1",
+                "phase": "await_companion_barrier", "complete": True,
+                "receipt_id": "receipt-1", "workspace_id": "workspace-1",
+                "root_key_sha256": "a" * 64,
+            },
+        )
+
+    collection.find_one_and_update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_advance_rejects_cleanup_receipt_with_remaining_resources():
+    store, collection = _store()
+
+    with pytest.raises(ValueError, match="not complete"):
+        await store.advance(
+            job_id="job-1", organization_id="org", project_id="project",
+            worker_id="worker-a", lease_token="opaque-token",
+            expected_phase="cleanup_conversations",
+            next_phase="cleanup_tasks",
+            phase_receipt={
+                "organization_id": "org", "project_id": "project", "job_id": "job-1",
+                "phase": "cleanup_conversations", "complete": True,
+                "remaining_resources": 3,
+            },
+        )
+
+    collection.find_one_and_update.assert_not_awaited()
