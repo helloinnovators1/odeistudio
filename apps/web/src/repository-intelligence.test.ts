@@ -4,6 +4,7 @@ import {
   searchNexusRepository,
   getNexusRepositoryIndexState,
   refreshNexusRepositoryIndex,
+  searchNexusRepositorySemantically,
 } from "./repository-intelligence";
 
 const validResult = {
@@ -163,5 +164,46 @@ describe("NEXUS repository index lifecycle", () => {
     await expect(refreshNexusRepositoryIndex(
       "https://api.example.test", "org-a", "project-a", "token", true, invalidRefresh,
     )).rejects.toThrow("incomplete repository index refresh evidence");
+  });
+});
+
+
+describe("NEXUS semantic repository search", () => {
+  it("requires consent and sends a bounded authenticated query to the semantic endpoint", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({
+      limit: 5, embedding_model: "text-embedding-3-small",
+      results: [{
+        path: "src/auth.ts", line_start: 40, snippet: "requireProjectAccess()",
+        score: 0.92, sha256: "c".repeat(64), revision: 3, snapshot_id: "snapshot-a",
+      }],
+    }));
+    await expect(searchNexusRepositorySemantically(
+      "https://api.example.test", "org-a", "project-a", "token", "project access", false, 5, fetcher,
+    )).rejects.toThrow("Explicit cloud model consent");
+    expect(fetcher).not.toHaveBeenCalled();
+    const result = await searchNexusRepositorySemantically(
+      "https://api.example.test", "org-a", "project-a", "token", "project access", true, 5, fetcher,
+    );
+    expect(fetcher.mock.calls[0][0]).toBe(
+      "https://api.example.test/api/v1/organizations/org-a/projects/project-a/repository-index/semantic-search",
+    );
+    expect(fetcher.mock.calls[0][1]).toMatchObject({
+      method: "POST", cache: "no-store", credentials: "omit", redirect: "error",
+      body: JSON.stringify({ query: "project access", cloud_model_consent: true, limit: 5 }),
+    });
+    expect(result.results[0].score).toBe(0.92);
+  });
+
+  it("rejects semantic results without valid source provenance", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({
+      limit: 10, embedding_model: "text-embedding-3-small",
+      results: [{
+        path: "../outside", line_start: 0, snippet: "bad", score: 4,
+        sha256: "invalid", revision: 0, snapshot_id: "",
+      }],
+    }));
+    await expect(searchNexusRepositorySemantically(
+      "https://api.example.test", "org-a", "project-a", "token", "query", true, 10, fetcher,
+    )).rejects.toThrow("incomplete semantic repository provenance");
   });
 });
