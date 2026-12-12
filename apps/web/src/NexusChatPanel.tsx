@@ -2825,7 +2825,13 @@ export default function NexusChatPanel({
           <span>Optional local model for Agent mode. Chat stays on this device. A separate consent below is required before any locally generated proposal is sent to this authenticated ODEI project for owner review.</span>
           <label className="nexus-attach-toggle">
             <input type="checkbox" checked={useLocalModelForAgent} disabled={sending || localModelBusy}
-              onChange={(event) => { setUseLocalModelForAgent(event.target.checked); setLocalProposalStorageConsent(false); setConsent(false); }} />
+              onChange={(event) => {
+              setUseLocalModelForAgent(event.target.checked);
+              setLocalProposalStorageConsent(false);
+              setConsent(false);
+              setMessages([]);
+              setLocalAgentActivity([]);
+            }} />
             Use local Ollama for Agent mode
           </label>
           {useLocalModelForAgent && (
@@ -3539,7 +3545,18 @@ export default function NexusChatPanel({
             <label className="nexus-attach-toggle nexus-tools-toggle">
               <span>Mode</span>
               <select aria-label="NEXUS mode" value={mode} disabled={sending || taskBusy}
-                onChange={(event) => { const next = event.target.value as "ask" | "plan" | "agent" | "debug"; setMode(next); setUseAttachedTools(next === "agent"); }}>
+                onChange={(event) => {
+                  const next = event.target.value as "ask" | "plan" | "agent" | "debug";
+                  setMode(next);
+                  setUseAttachedTools(next === "agent");
+                  if (useLocalModelForAgent && next !== "agent") {
+                    setUseLocalModelForAgent(false);
+                    setLocalProposalStorageConsent(false);
+                    setConsent(false);
+                    setMessages([]);
+                    setLocalAgentActivity([]);
+                  }
+                }}>
                 <option value="ask">Ask · read only</option>
                 <option value="plan">{demoMode ? "Plan · local response only" : "Plan · approval required"}</option>
                 <option value="agent">{demoMode ? "Agent · local read-only tools" : "Agent · inspect and propose"}</option>
