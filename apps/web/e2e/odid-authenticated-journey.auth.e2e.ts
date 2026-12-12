@@ -456,6 +456,48 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
 
+  // Explicit GET handlers are registered after the broad task wildcard so
+  // polling and reconciliation cannot be shadowed by a route registered for
+  // task mutation. The run read advances the deterministic worker fixture;
+  // the subsequent task read returns the durable reconciled task.
+  await page.route(taskRoot + "/executions/run-local-e2e", async (route) => {
+    const request = route.request();
+    expect(request.method()).toBe("GET");
+    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
+    if (workerCompletionEnabled) {
+      currentTask = {
+        ...currentTask, status: "review_ready", version: 3,
+        plan_steps: [{ ...taskStep, status: "succeeded", attempts: 1,
+          execution_id: "run-local-e2e", idempotency_key: "task-local-e2e:verify_tests:attempt-1",
+          verified_criteria: ["All project tests pass."],
+          evidence_refs: ["run-local-e2e:stdout"], output_summary: "All project tests passed.",
+          updated_at: "2026-12-12T00:03:00+00:00" }],
+        final_report: {
+          outcome: "review_ready", summary: "All configured verification criteria passed.",
+          generated_at: "2026-12-12T00:03:00+00:00",
+          steps: [{ id: "verify_tests", title: "Run the project tests", status: "succeeded",
+            attempts: 1, verified_criteria: ["All project tests pass."],
+            evidence_refs: ["run-local-e2e:stdout"], output_summary: "All project tests passed.",
+            execution_id: "run-local-e2e" }],
+          evidence_refs: ["run-local-e2e:stdout"], unresolved_criteria: [],
+        },
+        updated_at: "2026-12-12T00:03:00+00:00",
+      };
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+        ...executionRun, status: "completed", version: 1,
+        updated_at: "2026-12-12T00:03:00+00:00",
+      }) });
+    } else {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(executionRun) });
+    }
+  });
+  await page.route(taskRoot, async (route) => {
+    const request = route.request();
+    if (request.method() !== "GET") { await route.fallback(); return; }
+    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
+  });
+
   await page.addInitScript(() => {
     const originalQuery = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = ((descriptor: PermissionDescriptor) => {
