@@ -22,8 +22,8 @@ PROJECT_DELETION_PHASES = (
     "cleanup_tasks",
     "cleanup_repository_binding",
     "cleanup_project_memberships",
-    "cleanup_project_record",
     "reconcile_resources",
+    "cleanup_project_record",
     "finalize",
 )
 
@@ -205,7 +205,8 @@ class MongoProjectDeletionJobStore:
     async def advance(
         self, *, job_id: str, organization_id: str, project_id: str,
         worker_id: str, lease_token: str, expected_phase: str,
-        next_phase: str, phase_cursor: dict[str, Any] | None = None,
+        next_phase: str, phase_receipt: dict[str, Any],
+        phase_cursor: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if (
             expected_phase not in PROJECT_DELETION_PHASES
@@ -215,6 +216,48 @@ class MongoProjectDeletionJobStore:
             or (phase_cursor is not None and not isinstance(phase_cursor, dict))
         ):
             raise ValueError("project deletion phase transition is invalid")
+        if (
+            not isinstance(phase_receipt, dict)
+            or phase_receipt.get("organization_id") != organization_id
+            or phase_receipt.get("project_id") != project_id
+            or phase_receipt.get("job_id") != job_id
+            or phase_receipt.get("phase") != expected_phase
+            or phase_receipt.get("complete") is not True
+        ):
+            raise ValueError("project deletion phase receipt is not bound to this job")
+        if expected_phase in {"drain_execution_runs", "drain_parallel_jobs"}:
+            if type(phase_receipt.get("active_remaining")) is not int:
+                raise ValueError("project deletion drain receipt is incomplete")
+            if phase_receipt["active_remaining"] != 0:
+                raise ValueError("project deletion cannot advance while work remains active")
+        elif expected_phase == "await_companion_barrier":
+            root_hash = phase_receipt.get("root_key_sha256")
+            if (
+                phase_receipt.get("signature_verified") is not True
+                or not isinstance(phase_receipt.get("receipt_id"), str)
+                or not phase_receipt["receipt_id"].strip()
+                or not isinstance(phase_receipt.get("workspace_id"), str)
+                or not phase_receipt["workspace_id"].strip()
+                or not isinstance(root_hash, str) or len(root_hash) != 64
+                or any(char not in "0123456789abcdef" for char in root_hash)
+            ):
+                raise ValueError("a verified companion deletion-barrier receipt is required")
+        elif expected_phase == "reconcile_resources":
+            if (
+                type(phase_receipt.get("remaining_resources")) is not int
+                or phase_receipt["remaining_resources"] != 0
+                or not isinstance(phase_receipt.get("audit_receipt"), str)
+                or not phase_receipt["audit_receipt"].strip()
+            ):
+                raise ValueError("zero-resource reconciliation evidence is required")
+        elif expected_phase == "cleanup_project_record":
+            if phase_receipt.get("project_record_deleted") is not True:
+                raise ValueError("project tombstone deletion evidence is required")
+        elif (
+            type(phase_receipt.get("remaining_resources")) is not int
+            or phase_receipt["remaining_resources"] != 0
+        ):
+            raise ValueError("project deletion cleanup phase is not complete")
         now = datetime.now(timezone.utc)
         updated = await self._jobs.find_one_and_update(
             {
@@ -225,6 +268,7 @@ class MongoProjectDeletionJobStore:
             },
             {"$set": {
                 "phase": next_phase, "phase_cursor": phase_cursor,
+                f"phase_receipts.{expected_phase}": phase_receipt,
                 "heartbeat_at": now, "updated_at": now,
             }, "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
@@ -268,6 +312,7 @@ class MongoProjectDeletionJobStore:
             or reconciliation_receipt["remaining_resources"] != 0
             or not isinstance(reconciliation_receipt.get("audit_receipt"), str)
             or not reconciliation_receipt["audit_receipt"].strip()
+            or reconciliation_receipt.get("project_record_deleted") is not True
         ):
             raise ValueError("a zero-resource reconciliation and audit receipt are required")
         now = datetime.now(timezone.utc)
