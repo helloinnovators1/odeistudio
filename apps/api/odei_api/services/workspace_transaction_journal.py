@@ -297,7 +297,20 @@ class DurableWorkspaceJournal:
                     (state, time.time(), state, receipt_json, transaction_id),
                 )
                 if cursor.rowcount != 1:
-                    raise WorkspaceJournalError("Pending transaction was not found")
+                    existing = connection.execute(
+                        "SELECT state, receipt_json FROM patch_transactions WHERE transaction_id=?",
+                        (transaction_id,),
+                    ).fetchone()
+                    # A retry after an ambiguous successful commit is safe only
+                    # when it repeats the exact same terminal state and receipt.
+                    if (
+                        existing is None
+                        or existing["state"] != state
+                        or existing["receipt_json"] != receipt_json
+                    ):
+                        raise WorkspaceJournalError(
+                            "Transaction is already finalized with a different outcome"
+                        )
         except sqlite3.Error as exc:
             raise WorkspaceJournalError("Could not finalize workspace transaction") from exc
 
