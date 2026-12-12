@@ -165,3 +165,27 @@ async def test_completion_rejects_receipt_without_audit_evidence():
         )
 
     collection.update_one.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_request_rejects_audit_event_not_bound_to_owner_and_project():
+    store, collection = _store()
+
+    with pytest.raises(ValueError):
+        await store.request_in_transaction(
+            organization_id="org", project_id="project",
+            owner_issuer="https://identity.example", owner_subject="owner-1",
+            idempotency_key="request-key-123",
+            audit_event={
+                "organization_id": "another-org",
+                "actor_issuer": "https://identity.example",
+                "actor_subject": "owner-1",
+                "action": "project.deletion.request",
+                "target_type": "project",
+                "target_id": "project",
+                "outcome": "success",
+            },
+            session=object(),
+        )
+
+    collection.find_one.assert_not_awaited()
