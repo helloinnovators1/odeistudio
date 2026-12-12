@@ -2632,7 +2632,12 @@ export default function NexusChatPanel({
           setNotice(repairContext && inspected.repair_iteration
             ? "Repair proposal attempt " + inspected.repair_iteration + " of " + (inspected.max_repair_iterations ?? 3)
               + " did not create a patch proposal. No applied-repair attempt was consumed; review the diagnostics and adjust the request."
-            : "Read-only inspection completed with " + inspected.tools_executed + " tool calls (" + (inspected.tool_names.join(", ") || "no tools requested") + "). Only the attached excerpt was available.");
+            : "Agent inspection completed with " + inspected.tools_executed + " governed tool calls (" + (inspected.tool_names.join(", ") || "no tools requested") + "). Context was limited to attached excerpts or the separately consented current repository snapshot.");
+        }
+        if (inspected.task_plan) {
+          setTaskPlan(inspected.task_plan);
+          setTaskEvents([]);
+          setNotice("NEXUS created a durable dependency-aware task plan. Review and approve it before any execution begins.");
         }
         return;
       }
