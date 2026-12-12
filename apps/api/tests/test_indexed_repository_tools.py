@@ -97,6 +97,8 @@ def test_indexed_repository_tool_schemas_are_strict():
         "list_indexed_repository_files",
         "search_indexed_repository",
         "read_indexed_repository_chunk",
+        "read_indexed_repository_file",
+        "propose_indexed_repository_file_change",
     }
     assert all(item["parameters"]["additionalProperties"] is False for item in schemas)
 
