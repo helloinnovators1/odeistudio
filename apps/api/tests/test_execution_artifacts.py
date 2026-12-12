@@ -647,3 +647,55 @@ async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(m
     stderr_chunks.delete_many.assert_not_awaited()
     assert intents.update_one.await_count == 2
     audit.append.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_project_artifact_blob_cleanup_blocks_pending_and_quarantined_upload_intents(monkeypatch):
+    client = Mock()
+    client.start_session = Mock(return_value=_Session())
+    projects = Mock()
+    projects.find_one = AsyncMock(return_value={
+        "organization_id": "org", "project_id": "project", "status": "deleting",
+    })
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
+    runs = Mock()
+    runs.count_documents = AsyncMock(return_value=0)
+    intents = Mock()
+    intents.count_documents = AsyncMock(side_effect=[1, 0])
+    stdout_files = Mock()
+    stdout_files.count_documents = AsyncMock(return_value=2)
+    stderr_files = Mock()
+    stderr_files.count_documents = AsyncMock(return_value=3)
+    database = MagicMock()
+    database.client = client
+    database.__getitem__.side_effect = {
+        "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": intents,
+        "execution_runs": runs,
+        "projects": projects,
+        "audit_events": Mock(),
+        "execution_stdout.files": stdout_files,
+        "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": stderr_files,
+        "execution_stderr.chunks": Mock(),
+    }.__getitem__
+    buckets = {
+        "execution_stdout": SimpleNamespace(delete=AsyncMock()),
+        "execution_stderr": SimpleNamespace(delete=AsyncMock()),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result["active_runs_remaining"] == 0
+    assert result["active_uploads_remaining"] == 1
+    assert result["quarantined_uploads_remaining"] == 0
+    assert result["complete"] is False
+    buckets["execution_stdout"].delete.assert_not_awaited()
+    buckets["execution_stderr"].delete.assert_not_awaited()
