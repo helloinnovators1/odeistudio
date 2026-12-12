@@ -318,7 +318,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
       answer: "I searched the current indexed project and found the tenant authorization boundary.",
       model: "cloud-e2e", read_only: true, tools_executed: 2,
-      tool_names: ["search_indexed_repository", "read_indexed_repository_chunk"],
+      tool_names: ["search_indexed_repository", "read_indexed_repository_file"],
       conversation_persisted: true, conversation_id: "indexed-agent-e2e",
     }) });
   });
