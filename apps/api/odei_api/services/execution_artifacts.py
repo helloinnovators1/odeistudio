@@ -306,13 +306,10 @@ class MongoExecutionArtifactStore:
                         project_id=project_id, task_id=task_id, run_id=run_id,
                         worker_id=worker_id, lease_token=lease_token,
                     )
-        except BaseException:
+        except (Exception, asyncio.CancelledError):
             if not task.done():
                 task.cancel()
-                try:
-                    await task
-                except BaseException:
-                    pass
+                await asyncio.gather(task, return_exceptions=True)
             raise
 
     async def get_for_tenant(
