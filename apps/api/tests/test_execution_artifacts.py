@@ -67,6 +67,7 @@ async def test_artifact_retention_fences_project_and_resumes_blob_cleanup(monkey
     database = MagicMock()
     database.__getitem__.side_effect = {
         "execution_artifacts": metadata,
+        "execution_artifact_upload_intents": Mock(),
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -277,6 +278,7 @@ class FakeBucket:
         self.name = name
         self.blobs = {}
         self.deleted = []
+        self.before_upload = None
 
     async def upload_from_stream(self, filename, stream, metadata):
         blob_id = f"{self.name}-{len(self.blobs) + 1}"
@@ -285,6 +287,8 @@ class FakeBucket:
         )
 
     async def upload_from_stream_with_id(self, blob_id, filename, stream, metadata):
+        if self.before_upload is not None:
+            self.before_upload()
         self.blobs[blob_id] = {
             "filename": filename,
             "content": stream.read(),
@@ -325,6 +329,7 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
     database.client = client
     database.__getitem__.side_effect = {
         "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": Mock(),
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -373,8 +378,9 @@ async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bo
     database = MagicMock()
     database.client = client
     database.__getitem__.side_effect = {
-        "execution_artifacts": Mock(), "execution_runs": Mock(),
-        "projects": Mock(), "audit_events": Mock(),
+        "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": Mock(),
+        "execution_runs": Mock(), "projects": Mock(), "audit_events": Mock(),
         "execution_stdout.files": Mock(), "execution_stdout.chunks": Mock(),
         "execution_stderr.files": Mock(), "execution_stderr.chunks": Mock(),
     }.__getitem__
@@ -389,6 +395,11 @@ async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bo
     ]:
         with pytest.raises(ValueError, match="arguments are invalid"):
             await store.delete_project_blobs_for_deletion(**kwargs)
+
+
+def assert_intent_pending(intent):
+    assert intent is not None
+    assert intent["state"] == "pending"
 
 
 @pytest.mark.asyncio
@@ -424,6 +435,12 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     assert metadata is not None
     assert metadata["stdout_blob_id"] in buckets["execution_stdout"].blobs
     assert metadata["stderr_blob_id"] in buckets["execution_stderr"].blobs
+    buckets["execution_stdout"].before_upload = lambda: assert_intent_pending(
+        database["execution_artifact_upload_intents"].row,
+    )
+    buckets["execution_stderr"].before_upload = lambda: assert_intent_pending(
+        database["execution_artifact_upload_intents"].row,
+    )
     assert buckets["execution_stdout"].blobs[metadata["stdout_blob_id"]]["metadata"] == {
         "organization_id": "org", "project_id": "project", "task_id": "task",
         "run_id": "run", "intent_id": database["execution_artifact_upload_intents"].row["_id"],
