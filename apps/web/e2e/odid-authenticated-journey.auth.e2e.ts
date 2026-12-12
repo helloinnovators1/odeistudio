@@ -308,6 +308,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
 
   await page.getByRole("combobox", { name: "NEXUS mode" }).selectOption("agent");
   await page.getByLabel("Use local Ollama for Agent mode").check();
+  await expect(page.getByRole("button", { name: "New local Agent conversation" })).toBeEnabled();
   await page.getByRole("button", { name: "Connect / refresh" }).click();
   await expect(page.getByLabel("Local Agent model")).toHaveValue("qwen2.5-coder:7b");
   await page.getByLabel(/I explicitly consent to sending locally generated diffs/).check();
