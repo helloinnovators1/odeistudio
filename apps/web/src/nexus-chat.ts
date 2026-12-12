@@ -715,6 +715,7 @@ export async function sendNexusChatInspection(
     "list_attached_excerpts", "read_attached_excerpt", "search_attached_excerpts",
     "propose_attached_file_change",
     "list_indexed_repository_files", "search_indexed_repository", "read_indexed_repository_chunk",
+    "read_indexed_repository_file", "propose_indexed_repository_file_change",
   ]);
   const proposal = payload.patch_proposal;
   const proposalIsValid = proposal === undefined || proposal === null || (
