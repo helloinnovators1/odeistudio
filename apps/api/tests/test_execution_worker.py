@@ -288,13 +288,15 @@ async def test_worker_reconciles_persisted_steps_before_claiming_new_execution(t
 
     assert supervisor.calls == [{"limit": 25}]
     assert claimed is True
+    assert "AssertionError" in caplog.text
+    assert "sensitive-provider-token-must-not-be-logged" not in caplog.text
     assert heartbeats.values[-1] == {
         "worker_id": "worker-recovery", "status": "stopping",
     }
 
 
 @pytest.mark.asyncio
-async def test_unexpected_reconciliation_error_does_not_stop_execution_worker(tmp_path):
+async def test_unexpected_reconciliation_error_does_not_stop_execution_worker(tmp_path, caplog):
     class WorkerRuns:
         async def expire_exhausted(self, **_kwargs):
             return 0
@@ -305,7 +307,7 @@ async def test_unexpected_reconciliation_error_does_not_stop_execution_worker(tm
 
     class BrokenSupervisor:
         async def reconcile_once(self, **_kwargs):
-            raise AssertionError("unexpected verifier adapter failure")
+            raise AssertionError("sensitive-provider-token-must-not-be-logged")
 
     workspace_root = tmp_path / "worker-resilience"
     workspace_root.mkdir()
