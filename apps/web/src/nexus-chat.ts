@@ -1,3 +1,4 @@
+import type { NexusTask } from "./nexus-tasks";
 export interface NexusChatMessage {
   role: "user" | "assistant";
   content: string;
@@ -223,6 +224,15 @@ export async function sendNexusChat(
   }
 
   const proposal = payload.patch_proposal;
+  const taskPlan = payload.task_plan;
+  const taskPlanIsValid = taskPlan === undefined || taskPlan === null || (
+    typeof taskPlan === "object" && !Array.isArray(taskPlan) &&
+    typeof (taskPlan as Record<string, unknown>).task_id === "string" &&
+    typeof (taskPlan as Record<string, unknown>).status === "string" &&
+    typeof (taskPlan as Record<string, unknown>).version === "number" &&
+    Number.isInteger((taskPlan as Record<string, unknown>).version) &&
+    Array.isArray((taskPlan as Record<string, unknown>).plan_steps)
+  );
   const proposalIsValid = proposal === undefined || proposal === null || (
     typeof proposal === "object" && !Array.isArray(proposal) &&
     typeof (proposal as Record<string, unknown>).proposal_id === "string" &&
@@ -622,6 +632,7 @@ export interface NexusChatInspectionResponse {
   repair_iteration?: number | null;
   max_repair_iterations?: number | null;
   patch_proposal?: NexusChatInspectionProposal | null;
+  task_plan?: NexusTask | null;
 }
 
 export async function sendNexusChatInspection(
@@ -716,6 +727,7 @@ export async function sendNexusChatInspection(
     "propose_attached_file_change",
     "list_indexed_repository_files", "search_indexed_repository", "read_indexed_repository_chunk",
     "read_indexed_repository_file", "propose_indexed_repository_file_change",
+    "create_nexus_execution_plan",
   ]);
   const proposal = payload.patch_proposal;
   const proposalIsValid = proposal === undefined || proposal === null || (
@@ -732,7 +744,7 @@ export async function sendNexusChatInspection(
     typeof (proposal as Record<string, unknown>).can_decide === "boolean" &&
     (proposal as Record<string, unknown>).application_enabled === false
   );
-  if (!proposalIsValid || 
+  if (!proposalIsValid || !taskPlanIsValid ||
     typeof payload.answer !== "string" || !payload.answer.trim() ||
     typeof payload.model !== "string" || payload.read_only !== true ||
     typeof payload.tools_executed !== "number" || !Number.isInteger(payload.tools_executed) ||
