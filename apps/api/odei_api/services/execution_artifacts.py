@@ -618,38 +618,42 @@ class MongoExecutionArtifactStore:
                         await bucket.delete(blob_id)
                     except NoFile:
                         await chunks.delete_many({"files_id": blob_id})
-                stage = "commit_cleanup_audit"
-                async with self._client.start_session() as session, await session.start_transaction():
-                    updated = await self._upload_intents.update_one(
-                        {
-                            "_id": intent["_id"], "state": "reconciling",
-                            "cleanup_lease_token": cleanup_token,
-                        },
-                        {"$set": {
-                            "state": "deleting", "updated_at": now,
-                            "cleanup_completed_at": now,
-                        }, "$unset": {
-                            "lease_expires_at": "",
-                            "cleanup_lease_token": "",
-                            "cleanup_lease_expires_at": "",
-                        }},
-                        session=session,
-                    )
-                    if updated.matched_count != 1:
-                        raise ExecutionArtifactStoreError(
-                            "Execution artifact reconciliation lease was lost"
+                stage = "open_cleanup_session"
+                async with self._client.start_session() as session:
+                    stage = "open_cleanup_transaction"
+                    async with await session.start_transaction():
+                        stage = "persist_cleanup_state"
+                        updated = await self._upload_intents.update_one(
+                            {
+                                "_id": intent["_id"], "state": "reconciling",
+                                "cleanup_lease_token": cleanup_token,
+                            },
+                            {"$set": {
+                                "state": "deleting", "updated_at": now,
+                                "cleanup_completed_at": now,
+                            }, "$unset": {
+                                "lease_expires_at": "",
+                                "cleanup_lease_token": "",
+                                "cleanup_lease_expires_at": "",
+                            }},
+                            session=session,
                         )
-                    await self._audit.append(
-                        organization_id=intent["organization_id"],
-                        actor_issuer="https://odei-studio.internal",
-                        actor_subject="artifact-upload-reconciler",
-                        action="execution_artifact.upload_intent_swept",
-                        target_type="execution_artifact_upload_intent",
-                        target_id=intent["_id"], outcome="success",
-                        request_id=uuid4().hex,
-                        metadata={"run_id": intent["run_id"], "result": "orphan_blobs_removed"},
-                        session=session,
-                    )
+                        if updated.matched_count != 1:
+                            raise ExecutionArtifactStoreError(
+                                "Execution artifact reconciliation lease was lost"
+                            )
+                        stage = "append_cleanup_audit"
+                        await self._audit.append(
+                            organization_id=intent["organization_id"],
+                            actor_issuer="https://odei-studio.internal",
+                            actor_subject="artifact-upload-reconciler",
+                            action="execution_artifact.upload_intent_swept",
+                            target_type="execution_artifact_upload_intent",
+                            target_id=intent["_id"], outcome="success",
+                            request_id=uuid4().hex,
+                            metadata={"run_id": intent["run_id"], "result": "orphan_blobs_removed"},
+                            session=session,
+                        )
                 result["swept"] += 1
             except Exception as error:  # noqa: BLE001 - quarantine without exposing storage details
                 logger.warning(
