@@ -4,9 +4,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
-from pymongo import ReturnDocument
-
 from odei_api.services.project_lifecycle import begin_project_deletion
+
+from pymongo import ReturnDocument
 
 
 PROJECT_DELETION_PHASES = (
