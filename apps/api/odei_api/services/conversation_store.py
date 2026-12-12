@@ -156,12 +156,12 @@ class MongoConversationStore:
             )
             query = {"organization_id": organization_id, "project_id": project_id}
             rows = await self._collection.find(
-                query, {"_id": 1}, session=session,
-            ).sort("_id", 1).limit(limit).to_list(length=limit)
-            ids = [row["_id"] for row in rows]
+                query, {"conversation_id": 1}, session=session,
+            ).sort("conversation_id", 1).limit(limit).to_list(length=limit)
+            ids = [row["conversation_id"] for row in rows]
             if ids:
                 result = await self._collection.delete_many(
-                    {**query, "_id": {"$in": ids}}, session=session,
+                    {**query, "conversation_id": {"$in": ids}}, session=session,
                 )
                 deleted_count = result.deleted_count
             remaining = await self._collection.count_documents(query, session=session)
