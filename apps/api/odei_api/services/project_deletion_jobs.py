@@ -1,10 +1,4 @@
-"""Durable, tenant-scoped project-deletion job state and worker leases.
-
-This store is deliberately not wired to a public endpoint or worker yet. The
-caller must authenticate the identity and supply the matching owner audit event
-in the same Mongo transaction that commits the project tombstone and job record. Cleanup
-must not begin until the companion barrier and drain phases are acknowledged.
-"""
+"""Durable, tenant-scoped project-deletion job state and worker leases."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -15,6 +9,11 @@ from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import begin_project_deletion
 
+
+# This store is deliberately not wired to an endpoint or worker. The caller
+# must authenticate the identity and bind the audit event to the owner, tenant
+# and project in the same transaction as the tombstone and job record. Cleanup
+# must not begin until companion barrier and drain phases are acknowledged.
 
 PROJECT_DELETION_PHASES = (
     "drain_execution_runs",
