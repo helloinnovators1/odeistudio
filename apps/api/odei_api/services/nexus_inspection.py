@@ -31,9 +31,11 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
+    CreateProjectTaskRequest,
     NexusChatRequest,
     _append_nexus_chat_audit,
     _authorize_project,
+    create_project_task,
 )
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal, sha256_text
 from odei_api.services.repository_intelligence import _require_current_index
@@ -473,6 +475,71 @@ async def inspect_attached_project_excerpts(
                 schema=definition["parameters"],
                 handler=lambda arguments, name=tool_name: tools.execute(name, arguments),
                 description=definition["description"],
+                approval_required=False,
+            ))
+        if payload.mode == "agent":
+            event_loop = asyncio.get_running_loop()
+            created_task_plans: list[dict] = []
+            attached_context = "\\n\\n".join(
+                f"File: {item['path']}\\n{item['content']}"
+                for item in payload.workspace_files
+            )[:12_000]
+
+            def create_execution_plan(arguments: dict) -> str:
+                if set(arguments) != {"task"} or not isinstance(arguments["task"], str):
+                    raise ValueError("create_nexus_execution_plan requires only a task string.")
+                goal = arguments["task"].strip()
+                if not goal or len(goal) > 8_000:
+                    raise ValueError("The proposed task goal must contain 1 to 8,000 characters.")
+                if created_task_plans:
+                    raise ValueError("Only one durable task plan may be created per Agent request.")
+                task_payload = CreateProjectTaskRequest(
+                    task=goal,
+                    project_context=attached_context,
+                    cloud_model_consent=True,
+                    cloud_repository_context_consent=payload.cloud_repository_context_consent,
+                    model_id=payload.model_id,
+                )
+                future = asyncio.run_coroutine_threadsafe(
+                    create_project_task(
+                        task_payload, request,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        principal=principal,
+                    ),
+                    event_loop,
+                )
+                try:
+                    task_plan = future.result(timeout=120)
+                except HTTPException as exc:
+                    detail = exc.detail
+                    message = detail.get("message", "The durable task plan could not be created.") if isinstance(detail, dict) else "The durable task plan could not be created."
+                    raise ValueError(message) from exc
+                created_task_plans.append(task_plan)
+                return json.dumps({
+                    "task_id": task_plan["task_id"],
+                    "status": task_plan["status"],
+                    "version": task_plan["version"],
+                    "plan": task_plan["plan"],
+                    "plan_steps": task_plan["plan_steps"],
+                    "awaiting_project_owner_approval": True,
+                    "execution_started": False,
+                }, ensure_ascii=False, separators=(",", ":"))
+
+            governed_tools.register(ToolDefinition(
+                name="create_nexus_execution_plan",
+                capability="task.plan",
+                schema={
+                    "type": "object",
+                    "properties": {"task": {"type": "string", "minLength": 1, "maxLength": 8_000}},
+                    "required": ["task"],
+                    "additionalProperties": False,
+                },
+                handler=create_execution_plan,
+                description=(
+                    "Create one durable dependency-aware NEXUS task plan for a user-requested implementation. "
+                    "The task is persisted awaiting project-owner approval; this tool never starts execution."
+                ),
                 approval_required=False,
             ))
         if indexed_tools is not None:
