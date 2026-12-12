@@ -199,7 +199,7 @@ class IndexedRepositoryTools:
         if name == "list_indexed_repository_files":
             if arguments:
                 raise IndexedRepositoryToolError("list_indexed_repository_files takes no arguments.")
-            files: dict[str, int] = {}
+            files: dict[str, int] = {path: 0 for path in self._file_hashes}
             for path, _line in self._chunks:
                 files[path] = files.get(path, 0) + 1
             visible = []
