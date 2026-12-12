@@ -138,6 +138,7 @@ class MongoPatchProposalStore:
         files: list[dict[str, Any]], proposal_id: str | None = None,
         source_run_id: str | None = None, source_kind: str | None = None,
         source_artifact_id: str | None = None, source_snapshot_sha256: str | None = None,
+        proposal_source: str = "cloud_model",
     ) -> dict[str, Any]:
         source_values = (source_kind, source_artifact_id, source_snapshot_sha256)
         if source_run_id is None:
@@ -164,6 +165,7 @@ class MongoPatchProposalStore:
             "source_kind": source_kind,
             "source_artifact_id": source_artifact_id,
             "source_snapshot_sha256": source_snapshot_sha256,
+            "proposal_source": proposal_source,
             "status": "pending",
             "version": 0,
             "created_at": now,
@@ -271,6 +273,7 @@ def _proposal_summary(item: dict[str, Any]) -> dict[str, Any]:
         "source_run_id": item.get("source_run_id"),
         "source_kind": item.get("source_kind"),
         "source_snapshot_sha256": item.get("source_snapshot_sha256"),
+        "proposal_source": item.get("proposal_source", "cloud_model"),
     }
 
 
@@ -389,6 +392,7 @@ async def create_patch_proposal(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             title=payload.title, files=files, proposal_id=proposal_id,
+            proposal_source=payload.proposal_source,
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "Patch proposal storage is temporarily unavailable."}) from exc
