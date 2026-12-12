@@ -841,3 +841,113 @@ async def test_execution_dispatch_gate_blocks_unready_runs_until_dependency_rele
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_execution_dispatch_gate_propagates_success_and_failure_atomically():
+    """Completed predecessors release dependents; failed ones cancel descendants."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_propagation_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    organization_id, project_id = "org-dispatch-propagation", "project-dispatch-propagation"
+
+    async def create_run(run_id: str):
+        return await runs.create(ExecutionRun(
+            id=run_id, organization_id=organization_id, project_id=project_id,
+            task_id=f"task-{run_id}", requester_issuer="https://identity.example.test/",
+            requester_subject="owner", profile_id="python-tests",
+            snapshot_sha256="b" * 64, arguments=(),
+        ))
+
+    async def gate(run_id: str, predecessors: list[str]):
+        await database["execution_runs"].update_one(
+            {"_id": run_id, "organization_id": organization_id},
+            {"$set": {"dispatch_gate": {
+                "group_id": "dispatch-propagation",
+                "depends_on_run_ids": predecessors,
+                "state": "blocked",
+            }}},
+        )
+
+    async def complete(run_id: str, worker_id: str, outcome: ExecutionRunStatus):
+        claimed = await runs.claim_next(worker_id=worker_id, lease_seconds=30)
+        assert claimed is not None and claimed.id == run_id
+        await runs.mark_running(
+            organization_id=organization_id, run_id=run_id,
+            worker_id=worker_id, lease_token=claimed.lease_token,
+        )
+        return await runs.finish(
+            organization_id=organization_id, run_id=run_id,
+            worker_id=worker_id, lease_token=claimed.lease_token,
+            outcome=outcome,
+        )
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        for run_id in (
+            "success-predecessor", "success-dependent",
+            "failure-predecessor", "failure-dependent", "failure-grandchild",
+        ):
+            await create_run(run_id)
+        await gate("success-dependent", ["success-predecessor"])
+        await gate("failure-dependent", ["failure-predecessor"])
+        await gate("failure-grandchild", ["failure-dependent"])
+
+        completed = await complete(
+            "success-predecessor", "dispatch-success-worker",
+            ExecutionRunStatus.COMPLETED,
+        )
+        assert completed.status is ExecutionRunStatus.COMPLETED
+        released = await database["execution_runs"].find_one({"_id": "success-dependent"})
+        assert released["status"] == ExecutionRunStatus.QUEUED.value
+        assert released["dispatch_gate"]["state"] == "ready"
+        release_event = await database["execution_run_events"].find_one({
+            "run_id": "success-dependent",
+            "type": "execution.dispatch_gate.released",
+        })
+        assert release_event is not None
+        await complete(
+            "success-dependent", "dispatch-dependent-worker",
+            ExecutionRunStatus.COMPLETED,
+        )
+
+        failed = await complete(
+            "failure-predecessor", "dispatch-failure-worker",
+            ExecutionRunStatus.FAILED,
+        )
+        assert failed.status is ExecutionRunStatus.FAILED
+        dependent = await database["execution_runs"].find_one({"_id": "failure-dependent"})
+        grandchild = await database["execution_runs"].find_one({"_id": "failure-grandchild"})
+        assert dependent["status"] == ExecutionRunStatus.CANCELLED.value
+        assert dependent["dispatch_gate"]["state"] == "failed"
+        assert dependent["cancel_requested"] is True
+        assert grandchild["status"] == ExecutionRunStatus.CANCELLED.value
+        assert grandchild["dispatch_gate"]["state"] == "failed"
+        assert grandchild["cancel_requested"] is True
+        assert await runs.claim_next(
+            worker_id="dispatch-no-failed-descendants", lease_seconds=30,
+        ) is None
+        blocked_events = await database["execution_run_events"].count_documents({
+            "type": "execution.dependency_blocked",
+            "run_id": {"$in": ["failure-dependent", "failure-grandchild"]},
+        })
+        assert blocked_events == 2
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
