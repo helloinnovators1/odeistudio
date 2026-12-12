@@ -285,8 +285,15 @@ class ExecutionWorker:
                 if self.step_supervisor is not None:
                     try:
                         await self.step_supervisor.reconcile_once(limit=25)
-                    except (PyMongoError, OSError, RuntimeError, ValueError, TypeError) as exc:
-                        logger.warning("NEXUS step reconciliation pass failed (%s)", type(exc).__name__)
+                    except Exception as exc:
+                        # A malformed task or unexpected verifier/adapter failure must
+                        # not take the entire execution fleet offline. The durable task
+                        # remains recoverable on the next pass; log the exception class
+                        # without leaking task content, prompts, paths or secrets.
+                        logger.exception(
+                            "NEXUS step reconciliation pass failed (%s)",
+                            type(exc).__name__,
+                        )
                 if now - last_cleanup >= 60:
                     await self.snapshots.delete_expired(limit=50)
                     await self.artifacts.delete_expired(limit=50)
