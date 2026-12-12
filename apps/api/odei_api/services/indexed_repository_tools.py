@@ -140,7 +140,7 @@ class IndexedRepositoryTools:
             if (
                 candidate is None or candidate.is_absolute() or not candidate.parts
                 or any(part in {"", ".", ".."} for part in candidate.parts)
-                or ":" in candidate.parts[0] or "\\\\" in path or "\\x00" in path
+                or ":" in candidate.parts[0] or "\\" in path or "\x00" in path
                 or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
             ):
                 raise IndexedRepositoryToolError("Indexed snapshot manifest contains an unsafe path or hash.")
@@ -156,7 +156,7 @@ class IndexedRepositoryTools:
         candidate = PurePosixPath(path)
         if candidate.is_absolute() or not candidate.parts or any(
             part in {"", ".", ".."} for part in candidate.parts
-        ) or ":" in candidate.parts[0] or "\\\\" in path or "\\x00" in path:
+        ) or ":" in candidate.parts[0] or "\\" in path or "\x00" in path:
             raise IndexedRepositoryToolError("Repository file path is unsafe.")
         target = self._snapshot_root.joinpath(*candidate.parts)
         try:
@@ -172,7 +172,7 @@ class IndexedRepositoryTools:
             raise IndexedRepositoryToolError("Repository file could not be read safely.") from exc
         if hashlib.sha256(raw).hexdigest() != self._file_hashes[path]:
             raise IndexedRepositoryToolError("Repository file hash no longer matches the indexed snapshot.")
-        if len(raw) > 1_000_000 or b"\\x00" in raw:
+        if len(raw) > 1_000_000 or b"\x00" in raw:
             raise IndexedRepositoryToolError("Repository file is binary or exceeds the inline file limit.")
         try:
             content = raw.decode("utf-8", errors="strict")
