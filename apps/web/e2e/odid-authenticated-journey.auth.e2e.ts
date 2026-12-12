@@ -93,6 +93,139 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     });
   });
 
+
+  const companionCors = {
+    "Access-Control-Allow-Origin": "http://127.0.0.1:3004",
+    "Access-Control-Allow-Headers": "authorization,content-type",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+  };
+  await page.route("http://127.0.0.1:8765/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: companionCors });
+      return;
+    }
+    const headers = { ...companionCors, "Content-Type": "application/json" };
+    if (url.pathname === "/health") {
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({ status: "ok" }) });
+    } else if (url.pathname === "/v1/pair" && request.method() === "POST") {
+      expect(JSON.parse(request.postData() ?? "{}")).toEqual({ code: "e2e-companion-code" });
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({
+        access_token: "companion-e2e-token", token_type: "Bearer", expires_in: 3600,
+        permissions: ["workspace:read", "patch:apply"],
+      }) });
+    } else if (url.pathname === "/v1/workspaces") {
+      expect(request.headers().authorization).toBe("Bearer companion-e2e-token");
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({
+        workspaces: [{ workspace_id: "workspace-e2e", name: "NEXUS E2E Workspace", access: "approval-gated" }],
+      }) });
+    } else if (url.pathname === "/v1/workspaces/workspace-e2e/files") {
+      expect(request.headers().authorization).toBe("Bearer companion-e2e-token");
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({
+        files: [{ path: "src/main.ts", size: 29 }],
+      }) });
+    } else if (url.pathname === "/v1/workspaces/workspace-e2e/file") {
+      expect(request.headers().authorization).toBe("Bearer companion-e2e-token");
+      expect(url.searchParams.get("path")).toBe("src/main.ts");
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({
+        content: "export const ready = false;",
+      }) });
+    } else {
+      await route.fulfill({ status: 404, headers, body: JSON.stringify({ detail: "Not found" }) });
+    }
+  });
+
+  await page.route("http://127.0.0.1:11434/api/tags", async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { "Access-Control-Allow-Origin": "http://127.0.0.1:3004", "Content-Type": "application/json" },
+      body: JSON.stringify({ models: [{ name: "qwen2.5-coder:7b" }] }),
+    });
+  });
+  let localAgentCalls = 0;
+  let cloudAgentRequests = 0;
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === "https://api.example.test" && url.pathname.includes("/nexus/chat")) cloudAgentRequests += 1;
+  });
+  await page.route("http://127.0.0.1:11434/api/chat", async (route) => {
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: {
+        "Access-Control-Allow-Origin": "http://127.0.0.1:3004",
+        "Access-Control-Allow-Headers": "content-type",
+        "Access-Control-Allow-Methods": "POST,OPTIONS",
+      } });
+      return;
+    }
+    localAgentCalls += 1;
+    const requestBody = route.request().postDataJSON() as {
+      model?: string; stream?: boolean; tools?: Array<{ function?: { name?: string } }>;
+    };
+    expect(requestBody.model).toBe("qwen2.5-coder:7b");
+    expect(requestBody.stream).toBe(false);
+    expect(requestBody.tools?.some((tool) => tool.function?.name === "propose_workspace_changes")).toBe(true);
+    const message = localAgentCalls === 1
+      ? {
+          role: "assistant", content: "",
+          tool_calls: [{
+            function: {
+              name: "propose_workspace_changes",
+              arguments: {
+                title: "Improve main module",
+                changes: { "src/main.ts": "export const ready = true;" },
+              },
+            },
+          }],
+        }
+      : { role: "assistant", content: "Created one pending review-only proposal." };
+    await route.fulfill({
+      status: 200,
+      headers: { "Access-Control-Allow-Origin": "http://127.0.0.1:3004", "Content-Type": "application/json" },
+      body: JSON.stringify({ message }),
+    });
+  });
+
+  const proposalUrl = "https://api.example.test/api/v1/organizations/org-e2e/projects/project-e2e/nexus/patch-proposals";
+  const proposalSummary = {
+    proposal_id: "proposal-local-e2e", title: "Improve main module", status: "pending",
+    version: 0, file_count: 1, created_at: "2026-12-12T00:00:00+00:00",
+    updated_at: "2026-12-12T00:00:00+00:00", proposal_source: "local_model",
+  };
+  const proposalFile = {
+    path: "src/main.ts", operation: "update", base_sha256: "a".repeat(64),
+    result_sha256: "b".repeat(64), content: "export const ready = true;",
+    unified_diff: "@@ -1 +1 @@\\n-export const ready = false;\\n+export const ready = true;",
+  };
+  await page.route(proposalUrl, async (route) => {
+    const request = route.request();
+    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
+    if (request.method() === "POST") {
+      const payload = request.postDataJSON() as Record<string, unknown>;
+      expect(payload.cloud_model_consent).toBe(false);
+      expect(payload.local_model_consent).toBe(true);
+      expect(payload.proposal_source).toBe("local_model");
+      expect(payload.mode).toBe("agent");
+      expect(payload.base_files).toEqual({ "src/main.ts": "export const ready = false;" });
+      expect(payload.changes).toEqual({ "src/main.ts": "export const ready = true;" });
+      expect((payload.expected_base_hashes as Record<string, string>)["src/main.ts"]).toMatch(/^[0-9a-f]{64}$/);
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({
+        ...proposalSummary, files: [proposalFile], total_content_bytes: 29, total_diff_bytes: 80,
+        application_enabled: false, proposal_source: "local_model",
+      }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        proposals: [proposalSummary], limit: 30, can_decide: true,
+      }) });
+    }
+  });
+  await page.route(proposalUrl + "/proposal-local-e2e", async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      ...proposalSummary, files: [proposalFile], can_decide: true, application_enabled: false,
+    }) });
+  });
+
   await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index/search**`, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
@@ -141,4 +274,35 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(citation).toContainText("SHA-256 " + "a".repeat(64));
   await expect(citation).toContainText("Snapshot snapshot-e2e");
   await expect(citation).toContainText("Revision 7");
+
+  // Pair a loopback companion, select a real workspace file, and exercise the
+  // authenticated local Ollama Agent -> server-side review-only proposal path.
+  await page.getByRole("button", { name: "Connect local companion" }).click();
+  await expect(page.getByLabel("One-time pairing code")).toBeVisible();
+  await page.getByLabel("One-time pairing code").fill("e2e-companion-code");
+  await page.getByRole("button", { name: "Pair device" }).click();
+  await page.locator("#workspace-select").selectOption("workspace-e2e");
+  const workspaceFile = page.locator('[data-tree-path="src/main.ts"]');
+  await expect(workspaceFile).toBeVisible();
+  await workspaceFile.click();
+  await page.getByLabel("Attach active file excerpt: src/main.ts").check();
+
+  await page.getByRole("combobox", { name: "Agent mode" }).selectOption("agent");
+  await page.getByLabel("Use local Ollama for Agent mode").check();
+  await page.getByRole("button", { name: "Connect / refresh" }).click();
+  await expect(page.getByLabel("Local Agent model")).toHaveValue("qwen2.5-coder:7b");
+  await page.getByLabel(/I explicitly consent to sending locally generated diffs/).check();
+  await page.getByLabel(/I consent to sending this request/).check();
+  await page.getByRole("textbox", { name: "NEXUS message" }).fill("Propose a safe update to src/main.ts.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  const review = page.getByRole("region", { name: "NEXUS patch proposal review" });
+  await expect(review).toBeVisible();
+  await expect(review).toContainText("Improve main module");
+  await expect(review).toContainText("Proposal origin: local Ollama Agent");
+  await expect(review).toContainText("pending");
+  await expect(review.getByRole("button", { name: "Approve proposal" })).toBeVisible();
+  await expect(page.locator(".nexus-local-agent-timeline")).toContainText("review-only proposal tool");
+  expect(localAgentCalls).toBe(2);
+  expect(cloudAgentRequests).toBe(0);
 });
