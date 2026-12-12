@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -34,7 +35,7 @@ class IndexedRepositoryTools:
             raise IndexedRepositoryToolError("Repository index revision is invalid.")
         if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 128:
             raise IndexedRepositoryToolError("Repository snapshot identity is invalid.")
-        if not isinstance(snapshot_sha256, str) or len(snapshot_sha256) != 64:
+        if not isinstance(snapshot_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot_sha256):
             raise IndexedRepositoryToolError("Repository snapshot hash is invalid.")
         self._revision = revision
         self._snapshot_id = snapshot_id
@@ -47,15 +48,17 @@ class IndexedRepositoryTools:
             path, line_start, value = item.get("path"), item.get("line_start"), item.get("text")
             digest = item.get("sha256")
             if (
-                not isinstance(path, str) or not path or len(path) > 1_024 or "\\\\" in path
+                not isinstance(path, str) or not path or len(path) > 1_024 or "\\\\" in path or "\\x00" in path
                 or not isinstance(value, str) or not value or len(value) > _MAX_TEXT
                 or isinstance(line_start, bool) or not isinstance(line_start, int) or line_start < 1
-                or not isinstance(digest, str) or len(digest) != 64
-                or item.get("revision") != revision or item.get("snapshot_id") != snapshot_id
+                or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                or isinstance(item.get("revision"), bool) or item.get("revision") != revision
+                or item.get("snapshot_id") != snapshot_id
             ):
                 raise IndexedRepositoryToolError("Repository index chunk provenance is invalid.")
             candidate = PurePosixPath(path)
-            if candidate.is_absolute() or not candidate.parts or any(part in {"", ".", ".."} for part in candidate.parts):
+            if candidate.is_absolute() or not candidate.parts or any(part in {"", ".", ".."} for part in candidate.parts)
+                or ":" in candidate.parts[0]:
                 raise IndexedRepositoryToolError("Repository index contains an unsafe relative path.")
             canonical = candidate.as_posix()
             key = (canonical, line_start)
