@@ -1,4 +1,7 @@
 """Authenticated NEXUS inspection uses the governed registry and durable audit sink."""
+import hashlib
+import io
+import zipfile
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +10,7 @@ from fastapi.testclient import TestClient
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.tasks import TaskStepStatus
+from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
 
 class FakeAuditStore:
@@ -70,6 +74,7 @@ def inspection_state(monkeypatch):
         "execution_artifact_store": getattr(app.state, "execution_artifact_store", None),
         "task_store": getattr(app.state, "task_store", None),
         "repository_index_store": getattr(app.state, "repository_index_store", None),
+        "workspace_snapshot_store": getattr(app.state, "workspace_snapshot_store", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
@@ -702,6 +707,10 @@ def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
 
 
 class FakeIndexedRepositoryStore:
+    async def get_active_file_hashes(self, **_kwargs):
+        content = "def require_project_access():\\n    verify_tenant_membership()\\n"
+        return {"src/auth.py": hashlib.sha256(content.encode("utf-8")).hexdigest()}
+
     async def get_active_chunks(self, **_kwargs):
         return [{
             "path": "src/auth.py",
@@ -711,6 +720,15 @@ class FakeIndexedRepositoryStore:
             "revision": 3,
             "snapshot_id": "snapshot-3",
         }]
+
+
+class FakeSnapshotStore:
+    def __init__(self, archive, digest):
+        self.archive = archive
+        self.digest = digest
+
+    async def get_archive_for_tenant(self, **_kwargs):
+        return ({"sha256": self.digest, "archive_bytes": len(self.archive)}, self.archive)
 
 
 class FakeIndexedResponses:
@@ -731,6 +749,16 @@ class FakeIndexedResponses:
                 )],
                 output_text="",
             )
+        if self.calls == 2:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call",
+                    name="read_indexed_repository_file",
+                    arguments='{"path":"src/auth.py"}',
+                    call_id="indexed_file_1",
+                )],
+                output_text="",
+            )
         return SimpleNamespace(
             output=[SimpleNamespace(type="message")],
             output_text="The indexed repository enforces tenant membership in src/auth.py.",
@@ -742,11 +770,21 @@ def test_agent_can_search_current_index_without_attached_files_after_explicit_co
 ):
     audit = inspection_state
     app.state.repository_index_store = FakeIndexedRepositoryStore()
+    source = "def require_project_access():\\n    verify_tenant_membership()\\n"
+    archive_stream = io.BytesIO()
+    with zipfile.ZipFile(archive_stream, "w", compression=zipfile.ZIP_DEFLATED) as archive_file:
+        archive_file.writestr("src/auth.py", source)
+    archive_bytes = archive_stream.getvalue()
+    manifest_root = tmp_path / "manifest-root"
+    manifest_root.mkdir()
+    manifest = WorkspaceSnapshotIngestor(manifest_root).ingest(archive_bytes)
+    app.state.workspace_snapshot_store = FakeSnapshotStore(archive_bytes, manifest.sha256)
+
     async def current_index(*_args, **_kwargs):
         return {
             "revision": 3,
             "snapshot_id": "snapshot-3",
-            "snapshot_sha256": "b" * 64,
+            "snapshot_sha256": manifest.sha256,
         }
 
     monkeypatch.setattr(
@@ -768,7 +806,7 @@ def test_agent_can_search_current_index_without_attached_files_after_explicit_co
         json=payload,
     )
     assert response.status_code == 200, response.text
-    assert response.json()["tool_names"] == ["search_indexed_repository"]
+    assert response.json()["tool_names"] == ["search_indexed_repository", "read_indexed_repository_file"]
     assert "tenant membership" in response.json()["answer"]
     assert any(
         event["action"] == "nexus.repository_context.attach"
