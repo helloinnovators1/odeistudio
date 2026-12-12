@@ -120,6 +120,36 @@ async def inspect_attached_project_excerpts(
                 "code": "REPOSITORY_INDEX_EMPTY",
                 "message": "The current repository index contains no searchable source chunks.",
             })
+        repository_audit = getattr(request.app.state, "audit_event_store", None)
+        if repository_audit is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "AUDIT_STORE_UNAVAILABLE",
+                "message": "Repository context access cannot be audited.",
+            })
+        try:
+            await repository_audit.append(
+                organization_id=organization_id,
+                actor_issuer=principal.issuer,
+                actor_subject=principal.subject,
+                action="nexus.repository_context.attach",
+                target_type="repository_index",
+                target_id=index_state["snapshot_id"],
+                outcome="success",
+                request_id=uuid4().hex,
+                metadata={
+                    "project_id": project_id,
+                    "revision": index_state["revision"],
+                    "chunk_count": len(chunks),
+                    "snapshot_sha256": index_state["snapshot_sha256"],
+                    "cloud_repository_context_consent": True,
+                },
+            )
+        except Exception as exc:
+            logger.error("NEXUS repository context audit failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail={
+                "code": "AUDIT_STORE_UNAVAILABLE",
+                "message": "Repository context access could not be audited.",
+            }) from exc
 
     agent_task = payload.messages[-1]["content"]
     repair_fields = (
