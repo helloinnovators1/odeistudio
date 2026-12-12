@@ -292,6 +292,37 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
 
+  let indexedAgentRequestSeen = false;
+  const agentConversationUrl = `${api}/api/v1/organizations/org-e2e/projects/project-e2e/nexus/conversations`;
+  await page.route(agentConversationUrl, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    expect(route.request().method()).toBe("POST");
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    const now = "2026-12-12T00:00:00Z";
+    await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      conversation_id: "indexed-agent-e2e", organization_id: "org-e2e",
+      project_id: "project-e2e", title: String(payload.title), messages: [],
+      version: 0, created_at: now, updated_at: now,
+    }) });
+  });
+  await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/nexus/chat/inspect`, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    expect(route.request().method()).toBe("POST");
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    expect(payload.mode).toBe("agent");
+    expect(payload.workspace_files).toEqual([]);
+    expect(payload.cloud_model_consent).toBe(true);
+    expect(payload.cloud_repository_context_consent).toBe(true);
+    expect(payload.conversation_id).toBe("indexed-agent-e2e");
+    indexedAgentRequestSeen = true;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      answer: "I searched the current indexed project and found the tenant authorization boundary.",
+      model: "cloud-e2e", read_only: true, tools_executed: 2,
+      tool_names: ["search_indexed_repository", "read_indexed_repository_chunk"],
+      conversation_persisted: true, conversation_id: "indexed-agent-e2e",
+    }) });
+  });
+
   await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index/search**`, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
@@ -669,6 +700,18 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(page.locator(".nexus-local-agent-timeline")).toContainText("review-only proposal tool");
   expect(localAgentCalls).toBe(2);
   expect(cloudAgentRequests).toBe(0);
+
+  // Exercise cloud Agent mode with no manually attached files. The current
+  // indexed snapshot is supplied only after a separate repository-context consent.
+  await page.getByLabel("Use local Ollama for Agent mode").uncheck();
+  await page.getByLabel("Attach active file excerpt: src/main.ts").uncheck();
+  await repositorySearch.getByLabel(/I explicitly consent to sending this project's indexed source chunks/).check();
+  await page.getByLabel(/I consent to sending this request/).check();
+  await page.getByRole("textbox", { name: "NEXUS message" }).fill("Inspect the project authorization boundary using the repository index.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(/I searched the current indexed project and found the tenant authorization boundary/)).toBeVisible();
+  await expect.poll(() => indexedAgentRequestSeen).toBe(true);
+  expect(cloudAgentRequests).toBe(1);
 
   // Exercise the cloud-planned task approval boundary and the separately
   // consented, server-profile-selected execution dispatch.
