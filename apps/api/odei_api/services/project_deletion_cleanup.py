@@ -91,6 +91,7 @@ class MongoProjectDeletionCleanupStore:
         ):
             raise ValueError("project resource reconciliation scope is invalid")
         now = datetime.now(timezone.utc)
+        collection_names = set(await self._database.list_collection_names())
         async with self._client.start_session() as session, await session.start_transaction():
             project = await self._projects.find_one(
                 {
@@ -106,7 +107,6 @@ class MongoProjectDeletionCleanupStore:
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session, allow_deleting=True,
             )
-            collection_names = set(await self._database.list_collection_names())
             excluded = {
                 "projects", "project_deletion_jobs", "audit_events",
                 "workspace_snapshot_upload_intents",
