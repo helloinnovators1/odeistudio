@@ -282,7 +282,7 @@ export async function refreshNexusRepositoryIndex(
   ) {
     throw new NexusRepositorySearchError("NEXUS returned incomplete repository index refresh evidence.", response.status);
   }
-  return { ...state, stale: false, update: update as NexusRepositoryIndexRefreshResult["update"] };
+  return { ...state, indexed: true, stale: false, update: update as NexusRepositoryIndexRefreshResult["update"] };
 }
 
 
