@@ -483,6 +483,121 @@ class MongoExecutionArtifactStore:
             deleted += removed.deleted_count
         return deleted
 
+    async def reconcile_upload_intents(
+        self, *, limit: int = 100,
+        organization_id: str | None = None, project_id: str | None = None,
+        stale_after_seconds: int = UPLOAD_LEASE_SECONDS,
+    ) -> dict[str, int]:
+        """Recover stale artifact uploads and sweep their known GridFS IDs/chunks."""
+        if (
+            isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500
+            or isinstance(stale_after_seconds, bool)
+            or not isinstance(stale_after_seconds, int)
+            or not 60 <= stale_after_seconds <= 3600
+            or (organization_id is None) != (project_id is None)
+        ):
+            raise ValueError("execution artifact upload reconciliation arguments are invalid")
+        if organization_id is not None and (
+            not isinstance(organization_id, str) or not organization_id
+            or organization_id != organization_id.strip()
+            or not isinstance(project_id, str) or not project_id
+            or project_id != project_id.strip()
+        ):
+            raise ValueError("execution artifact tenant scope is invalid")
+        now = datetime.now(timezone.utc)
+        cutoff = now - timedelta(seconds=stale_after_seconds)
+        query: dict[str, Any] = {
+            "$or": [
+                {"state": "deleting"},
+                {"state": "pending", "lease_expires_at": {"$lte": now}},
+                {"state": "pending", "lease_expires_at": {"$exists": False}},
+                {"state": "reconciling", "updated_at": {"$lte": cutoff}},
+            ],
+        }
+        if organization_id is not None and project_id is not None:
+            query.update({
+                "organization_id": organization_id, "project_id": project_id,
+            })
+        rows = await self._upload_intents.find(query).sort("updated_at", 1).limit(limit).to_list(
+            length=limit,
+        )
+        result = {"committed": 0, "swept": 0, "quarantined": 0, "skipped": 0}
+        for intent in rows:
+            identity = {
+                "organization_id": intent["organization_id"],
+                "project_id": intent["project_id"],
+                "task_id": intent["task_id"],
+                "run_id": intent["run_id"],
+            }
+            metadata = await self._metadata.find_one(identity)
+            if (
+                metadata is not None
+                and metadata.get("stdout_blob_id") == intent.get("stdout_blob_id")
+                and metadata.get("stderr_blob_id") == intent.get("stderr_blob_id")
+            ):
+                await self._upload_intents.update_one(
+                    {"_id": intent["_id"], "state": {"$in": ["pending", "reconciling"]}},
+                    {"$set": {
+                        "state": "committed", "updated_at": now, "committed_at": now,
+                    }, "$unset": {"lease_expires_at": ""}},
+                )
+                result["committed"] += 1
+                continue
+            claim_filter = {
+                "_id": intent["_id"],
+                "$or": [
+                    {"state": "deleting"},
+                    {"state": "pending", "lease_expires_at": {"$lte": now}},
+                    {"state": "pending", "lease_expires_at": {"$exists": False}},
+                    {"state": "reconciling", "updated_at": {"$lte": cutoff}},
+                ],
+            }
+            claimed = await self._upload_intents.update_one(
+                claim_filter,
+                {"$set": {"state": "deleting", "updated_at": now, "last_cleanup_at": now}},
+            )
+            if claimed.modified_count != 1:
+                result["skipped"] += 1
+                continue
+            try:
+                for bucket, chunks, blob_id in (
+                    (self._stdout, self._stdout_chunks, intent["stdout_blob_id"]),
+                    (self._stderr, self._stderr_chunks, intent["stderr_blob_id"]),
+                ):
+                    try:
+                        await bucket.delete(blob_id)
+                    except NoFile:
+                        await chunks.delete_many({"files_id": blob_id})
+                await self._upload_intents.update_one(
+                    {"_id": intent["_id"], "state": "deleting"},
+                    {"$set": {
+                        "state": "deleting", "updated_at": now,
+                        "cleanup_completed_at": now,
+                    }, "$unset": {"lease_expires_at": ""}},
+                )
+                await self._audit.append(
+                    organization_id=intent["organization_id"],
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="artifact-upload-reconciler",
+                    action="execution_artifact.upload_intent_swept",
+                    target_type="execution_artifact_upload_intent",
+                    target_id=intent["_id"], outcome="success",
+                    request_id=uuid4().hex,
+                    metadata={"run_id": intent["run_id"], "result": "orphan_blobs_removed"},
+                )
+                result["swept"] += 1
+            except Exception as error:  # noqa: BLE001 - quarantine without exposing storage details
+                await self._upload_intents.update_one(
+                    {"_id": intent["_id"], "state": "deleting"},
+                    {"$set": {
+                        "state": "quarantined",
+                        "error_code": type(error).__name__,
+                        "updated_at": datetime.now(timezone.utc),
+                    }},
+                )
+                result["quarantined"] += 1
+        return result
+
     async def delete_project_blobs_for_deletion(
         self, *, organization_id: str, project_id: str, limit: int = 100,
         after_run_id: str | None = None, run_scan_complete: bool = False,
