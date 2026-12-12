@@ -324,7 +324,7 @@ export async function createNexusPatchProposalFromExecution(
 export interface NexusLocalPatchProposalInput {
   title: string;
   baseFiles: Record<string, string>;
-  changes: Record<string, string | null>;
+  changes: Record<string, string>;
   localModelStorageConsent: boolean;
 }
 
@@ -361,8 +361,15 @@ export async function createLocalNexusPatchProposal(
   if (!input.title.trim() || input.title.length > 160 || paths.length < 1 || paths.length > 20) {
     throw new TypeError("A title and between 1 and 20 proposed file changes are required.");
   }
-  if (Object.keys(input.baseFiles).some((path) => !Object.prototype.hasOwnProperty.call(input.changes, path))) {
-    throw new TypeError("Base snapshots may contain only changed paths.");
+  if (Object.keys(input.baseFiles).length !== paths.length ||
+      paths.some((path) => !Object.prototype.hasOwnProperty.call(input.baseFiles, path))) {
+    throw new TypeError("Local proposals may modify existing files only; every changed path requires a current base file.");
+  }
+  for (const path of paths) {
+    if (typeof input.baseFiles[path] !== "string" || typeof input.changes[path] !== "string" ||
+        input.baseFiles[path].length > 8_000 || input.changes[path].length > 8_000) {
+      throw new TypeError("Local proposal base files and changes must be bounded text.");
+    }
   }
   if (!globalThis.crypto?.subtle) {
     throw new Error("Secure SHA-256 support is unavailable; local patch proposal upload is disabled.");
