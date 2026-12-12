@@ -192,6 +192,13 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     });
   });
 
+  await page.route("https://api.example.test/api/v1/organizations/org-e2e/projects/project-e2e/nexus/models", async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      models: [{ id: "cloud-e2e", label: "Cloud E2E", provider: "test", model: "cloud-e2e", is_default: true }],
+    }) });
+  });
+
   const proposalUrl = "https://api.example.test/api/v1/organizations/org-e2e/projects/project-e2e/nexus/patch-proposals";
   const proposalSummary = {
     proposal_id: "proposal-local-e2e", title: "Improve main module", status: "pending",
@@ -203,6 +210,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     result_sha256: "b".repeat(64), content: "export const ready = true;",
     unified_diff: "@@ -1 +1 @@\\n-export const ready = false;\\n+export const ready = true;",
   };
+  let localProposalCreated = false;
   await page.route(proposalUrl, async (route) => {
     const request = route.request();
     expect(request.headers().authorization).toBe("Bearer e2e-access-token");
@@ -215,13 +223,14 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
       expect(payload.base_files).toEqual({ "src/main.ts": "export const ready = false;" });
       expect(payload.changes).toEqual({ "src/main.ts": "export const ready = true;" });
       expect((payload.expected_base_hashes as Record<string, string>)["src/main.ts"]).toMatch(/^[0-9a-f]{64}$/);
+      localProposalCreated = true;
       await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify({
         ...proposalSummary, files: [proposalFile], total_content_bytes: 29, total_diff_bytes: 80,
         application_enabled: false, proposal_source: "local_model",
       }) });
     } else {
       await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
-        proposals: [proposalSummary], limit: 30, can_decide: true,
+        proposals: localProposalCreated ? [proposalSummary] : [], limit: 30, can_decide: true,
       }) });
     }
   });
