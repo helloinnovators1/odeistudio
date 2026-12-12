@@ -255,6 +255,7 @@ export default function NexusChatPanel({
   const [repositoryIndexBusy, setRepositoryIndexBusy] = useState(false);
   const [repositoryIndexError, setRepositoryIndexError] = useState("");
   const [repositoryEmbeddingConsent, setRepositoryEmbeddingConsent] = useState(false);
+  const [repositoryAgentContextConsent, setRepositoryAgentContextConsent] = useState(false);
   const repositoryIndexAbortRef = useRef<AbortController | null>(null);
   const [repositorySemanticQuery, setRepositorySemanticQuery] = useState("");
   const [repositorySemanticResults, setRepositorySemanticResults] = useState<NexusRepositorySemanticResponse | null>(null);
@@ -307,6 +308,7 @@ export default function NexusChatPanel({
     setRepositoryIndexError("");
     setRepositoryIndexBusy(false);
     setRepositoryEmbeddingConsent(false);
+    setRepositoryAgentContextConsent(false);
     if (!access?.accessToken || !config.apiBaseUrl || !organizationId || !projectId || demoMode) {
       return () => repositoryIndexAbortRef.current?.abort();
     }
@@ -2545,9 +2547,12 @@ export default function NexusChatPanel({
         return;
       }
     }
-    if ((mode === "agent" || useAttachedTools) && excerpt.length === 0) {
+    const useIndexedRepositoryContext = mode === "agent" &&
+      repositoryAgentContextConsent && repositoryIndexState?.indexed === true &&
+      repositoryIndexState.stale === false && !useLocalModelForAgent;
+    if ((mode === "agent" || useAttachedTools) && excerpt.length === 0 && !useIndexedRepositoryContext) {
       setSending(false);
-      setChatError("Agent inspection requires at least one explicitly selected file excerpt.");
+      setChatError("Attach file excerpts or explicitly consent to the current indexed repository context before starting Agent mode.");
       return;
     }
     const next: TranscriptMessage[] = [
@@ -2558,7 +2563,7 @@ export default function NexusChatPanel({
     setDraft("");
     setConsent(false);
     setChatError("");
-    const isInspection = (mode === "agent" || useAttachedTools) && excerpt.length > 0;
+    const isInspection = (mode === "agent" || useAttachedTools) && (excerpt.length > 0 || useIndexedRepositoryContext);
     setInspectionRunning(isInspection);
     try {
       let activeConversationId = conversationId;
@@ -2578,6 +2583,7 @@ export default function NexusChatPanel({
           messages: next.map(({ role, content: text }) => ({ role, content: text })),
           workspaceFiles: excerpt,
           cloudModelConsent: true,
+          ...(useIndexedRepositoryContext ? { cloudRepositoryContextConsent: true as const } : {}),
           mode: "agent",
           modelId: selectedModelId || undefined,
           ...(repairContext ? {
@@ -2587,6 +2593,7 @@ export default function NexusChatPanel({
           } : {}),
           signal: controller.signal,
         });
+        if (useIndexedRepositoryContext) setRepositoryAgentContextConsent(false);
         setMessages((current) => [...current, {
           id: "inspect-" + newMessageId(), role: "assistant" as const, content: inspected.answer, mode: "agent" as const,
         }].slice(-20));
@@ -2929,6 +2936,12 @@ export default function NexusChatPanel({
                     disabled={repositoryIndexBusy || conversationBusy}
                     onChange={(event) => setRepositoryEmbeddingConsent(event.target.checked)} />
                   I explicitly consent to sending eligible repository text chunks to the configured cloud embedding provider to build this project's searchable index.
+                </label>
+                <label className="nexus-consent-row">
+                  <input type="checkbox" checked={repositoryAgentContextConsent}
+                    disabled={!repositoryIndexState?.indexed || repositoryIndexState.stale || repositoryIndexBusy || conversationBusy || useLocalModelForAgent}
+                    onChange={(event) => setRepositoryAgentContextConsent(event.target.checked)} />
+                  I explicitly consent to sending this project's indexed source chunks to the cloud Agent so it can search and read repository context without manually attaching files.
                 </label>
                 <button type="button" disabled={!repositoryEmbeddingConsent || repositoryIndexBusy || conversationBusy}
                   onClick={() => void refreshProjectRepositoryIndex()}>
