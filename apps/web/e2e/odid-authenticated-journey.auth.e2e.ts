@@ -389,6 +389,34 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
   });
 
+  // Match execution dispatch explicitly as well. The broad task wildcard also
+  // handles events and run reads, but the authenticated browser journey must
+  // prove the exact POST contract and return a deterministic queued run.
+  await page.route(taskRoot + "/executions", async (route) => {
+    const request = route.request();
+    expect(request.method()).toBe("POST");
+    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
+    executionRequestBody = request.postDataJSON() as Record<string, unknown>;
+    currentTask = {
+      ...currentTask, status: "executing", version: 2,
+      plan_steps: [{ ...taskStep, status: "running", attempts: 1,
+        execution_id: "run-local-e2e", idempotency_key: "task-local-e2e:verify_tests:attempt-1",
+        updated_at: "2026-12-11T00:02:00+00:00" }],
+      updated_at: "2026-12-11T00:02:00+00:00",
+    };
+    await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      run_id: "run-local-e2e", status: "queued", task_id: "task-local-e2e",
+      profile_id: "python-tests", plan_step_id: "verify_tests",
+      idempotency_key: "task-local-e2e:verify_tests:attempt-1",
+      snapshot: {
+        snapshot_id: "snapshot-local-e2e", organization_id: "org-e2e", project_id: "project-e2e",
+        task_id: "task-local-e2e", sha256: "c".repeat(64), file_count: 1,
+        total_bytes: 29, archive_bytes: 512, created_at: "2026-12-11T00:02:00+00:00",
+        expires_at: "2026-12-12T00:02:00+00:00",
+      },
+    }) });
+  });
+
   await page.addInitScript(() => {
     const originalQuery = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = ((descriptor: PermissionDescriptor) => {
