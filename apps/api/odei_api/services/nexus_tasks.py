@@ -29,6 +29,7 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.nexus_chat import NexusChatError, run_nexus_chat, stream_nexus_chat
 from odei_api.services.planning import PlanningError, create_task_plan
 from odei_api.services.project_access import require_project_access
+from odei_api.services.repository_intelligence import _require_current_index
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
@@ -320,19 +321,30 @@ async def create_project_task(
         # credential formats again at the final cloud-model boundary.
         project_context = redact_secrets(payload.project_context[:12_000])
         planning_task = redact_secrets(payload.task)
+        repository_context_chunks = 0
+        repository_index_revision = None
         repository_index = getattr(request.app.state, "repository_index_store", None)
-        if repository_index is not None:
+        if payload.cloud_repository_context_consent is True:
+            if repository_index is None:
+                raise HTTPException(status_code=503, detail={
+                    "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
+                    "message": "Repository intelligence storage is not configured.",
+                })
             try:
-                index_state = await repository_index.get_state(
+                index_state = await _require_current_index(
+                    request, repository_index,
                     organization_id=organization_id, project_id=project_id,
                 )
-                if index_state is not None:
-                    chunks = await repository_index.get_active_chunks(
-                        organization_id=organization_id, project_id=project_id, limit=500,
-                    )
-                    indexed_context = _select_repository_context(planning_task, chunks)
-                    if indexed_context:
-                        project_context = (project_context + "\n\n" + indexed_context)[:24_000]
+                chunks = await repository_index.get_active_chunks(
+                    organization_id=organization_id, project_id=project_id, limit=500,
+                )
+                repository_context_chunks = len(chunks)
+                repository_index_revision = index_state["revision"]
+                indexed_context = _select_repository_context(planning_task, chunks)
+                if indexed_context:
+                    project_context = (project_context + "\n\n" + indexed_context)[:24_000]
+            except HTTPException:
+                raise
             except PyMongoError as exc:
                 raise HTTPException(status_code=503, detail={
                     "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
@@ -351,7 +363,14 @@ async def create_project_task(
             plan=plan.text, plan_steps=plan.steps,
             audit_event=_task_audit_event(
                 principal, organization_id, task_id, "nexus.task.create",
-                {"project_id": project_id, "model": plan.model, "status": TaskStatus.AWAITING_APPROVAL.value},
+                {
+                    "project_id": project_id,
+                    "model": plan.model,
+                    "status": TaskStatus.AWAITING_APPROVAL.value,
+                    "cloud_repository_context_consent": payload.cloud_repository_context_consent,
+                    "repository_index_revision": repository_index_revision,
+                    "repository_context_chunk_count": repository_context_chunks,
+                },
             ),
         )
     except ModelConfigurationError as exc:
