@@ -17,13 +17,12 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
-from odei_api.services.indexed_repository_tools import IndexedRepositoryTools, IndexedRepositoryToolError
-from odei_api.services.repository_intelligence import _require_current_index
 from odei_api.services.governed_tool_registry import (
     GovernedToolAuditError,
     GovernedToolRegistry,
     ToolDefinition,
 )
+from odei_api.services.indexed_repository_tools import IndexedRepositoryToolError, IndexedRepositoryTools
 from odei_api.services.mcp_gateway import McpGatewayError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
@@ -34,14 +33,15 @@ from odei_api.services.nexus_tasks import (
     _authorize_project,
 )
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal, sha256_text
+from odei_api.services.repository_intelligence import _require_current_index
 from odei_api.services.secret_redaction import redact_secrets
-from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
-from odei_api.services.workspace_snapshot_store import SnapshotStoreError
 from odei_api.services.selected_excerpt_tools import (
     SelectedExcerptToolError,
     SelectedExcerptTools,
 )
 from odei_api.services.tasks import TaskStatus
+from odei_api.services.workspace_snapshot_store import SnapshotStoreError
+from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 
 logger = logging.getLogger(__name__)
 _MAX_REPAIR_ITERATIONS = 3
