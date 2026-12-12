@@ -53,6 +53,7 @@ from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
 from odei_api.services.projects import router as projects_router
+from odei_api.services.project_deletion_jobs import MongoProjectDeletionJobStore
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 from odei_api.services.repository_intelligence import router as repository_intelligence_router
 from odei_api.services.repository_merge_approvals import MongoRepositoryMergeApprovalStore
@@ -105,6 +106,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.project_deletion_job_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -130,6 +132,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             incident_store = MongoMadIncidentStore(application.state.mongo_database["mad_incidents"])
             await incident_store.initialize()
             application.state.mad_incident_store = incident_store
+            deletion_job_store = MongoProjectDeletionJobStore(
+                application.state.mongo_database["project_deletion_jobs"],
+                client,
+                application.state.mongo_database["projects"],
+                audit_store,
+            )
+            await deletion_job_store.initialize()
+            application.state.project_deletion_job_store = deletion_job_store
             await application.state.mongo_database["projects"].create_index(
                 [("organization_id", 1), ("project_id", 1)], unique=True
             )
@@ -216,6 +226,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         else:
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
+            application.state.project_deletion_job_store = None
             application.state.task_store = None
             application.state.conversation_store = None
             application.state.patch_proposal_store = None
