@@ -290,7 +290,7 @@ class ExecutionWorker:
                         # not take the entire execution fleet offline. The durable task
                         # remains recoverable on the next pass; log the exception class
                         # without leaking task content, prompts, paths or secrets.
-                        logger.exception(
+                        logger.error(
                             "NEXUS step reconciliation pass failed (%s)",
                             type(exc).__name__,
                         )
