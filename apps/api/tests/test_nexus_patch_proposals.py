@@ -61,6 +61,7 @@ class FakePatchStore:
             "source_kind": values.get("source_kind"),
             "source_artifact_id": values.get("source_artifact_id"),
             "source_snapshot_sha256": values.get("source_snapshot_sha256"),
+            "proposal_source": values.get("proposal_source", "cloud_model"),
             "status": "pending",
             "version": 0,
             "created_at": datetime.now(timezone.utc),
@@ -239,6 +240,7 @@ def test_local_model_patch_proposal_requires_separate_local_storage_consent(patc
     assert audit.events[0]["metadata"]["proposal_source"] == "local_model"
     assert audit.events[1]["metadata"]["proposal_source"] == "local_model"
     assert next(iter(store.documents.values()))["status"] == "pending"
+    assert next(iter(store.documents.values()))["proposal_source"] == "local_model"
 
     # Cloud consent cannot be reused as local-model server-storage consent.
     payload["local_model_consent"] = False
