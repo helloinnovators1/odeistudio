@@ -162,7 +162,10 @@ class FakeTransaction:
         return self
 
     async def __aexit__(self, exc_type, exc, traceback):
-        if exc_type is None and self.client.fail_after_commit:
+        if (
+            exc_type is None and self.client.fail_after_commit
+            and self.client.transaction_count == self.client.fail_after_commit_on
+        ):
             raise RuntimeError("injected lost commit acknowledgement")
         return False
 
@@ -178,13 +181,19 @@ class FakeSession:
         return False
 
     async def start_transaction(self):
+        self.client.transaction_count += 1
         return FakeTransaction(self.client)
 
 
 class FakeClient:
-    def __init__(self, *, fail_before_transaction=False, fail_after_commit=False):
+    def __init__(
+        self, *, fail_before_transaction=False, fail_after_commit=False,
+        fail_after_commit_on=1,
+    ):
         self.fail_before_transaction = fail_before_transaction
         self.fail_after_commit = fail_after_commit
+        self.fail_after_commit_on = fail_after_commit_on
+        self.transaction_count = 0
 
     def start_session(self):
         return FakeSession(self)
@@ -213,6 +222,22 @@ class FakeCollection:
         self.row = dict(document)
         return SimpleNamespace(inserted_id=document["_id"])
 
+    async def update_one(self, query, update, **_kwargs):
+        if self.row is None or any(
+            self.row.get(key) != value
+            for key, value in query.items()
+            if not isinstance(value, dict)
+        ):
+            return SimpleNamespace(matched_count=0, modified_count=0)
+        for key, value in query.items():
+            if isinstance(value, dict) and "$gt" in value:
+                if self.row.get(key) is None or self.row[key] <= value["$gt"]:
+                    return SimpleNamespace(matched_count=0, modified_count=0)
+        self.row.update(update.get("$set", {}))
+        for key in update.get("$unset", {}):
+            self.row.pop(key, None)
+        return SimpleNamespace(matched_count=1, modified_count=1)
+
     async def delete_one(self, query, **_kwargs):
         if self.row and all(self.row.get(key) == value for key, value in query.items()):
             self.row = None
@@ -230,6 +255,7 @@ class FakeDatabase:
         self.client = client
         self.collections = {
             "execution_artifacts": FakeCollection(client=client),
+            "execution_artifact_upload_intents": FakeCollection(client=client),
             "execution_runs": FakeCollection(client=client),
             "projects": FakeProjects(),
             "audit_events": FakeCollection(client=client),
@@ -251,6 +277,11 @@ class FakeBucket:
 
     async def upload_from_stream(self, filename, stream, metadata):
         blob_id = f"{self.name}-{len(self.blobs) + 1}"
+        return await self.upload_from_stream_with_id(
+            blob_id, filename, stream, metadata,
+        )
+
+    async def upload_from_stream_with_id(self, blob_id, filename, stream, metadata):
         self.blobs[blob_id] = {
             "filename": filename,
             "content": stream.read(),
@@ -260,6 +291,9 @@ class FakeBucket:
 
     async def delete(self, blob_id):
         self.deleted.append(blob_id)
+        if blob_id not in self.blobs:
+            from gridfs.errors import NoFile
+            raise NoFile(blob_id)
         self.blobs.pop(blob_id, None)
 
     async def open_download_stream(self, blob_id):
@@ -356,7 +390,7 @@ async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bo
 
 @pytest.mark.asyncio
 async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_but_ack_was_lost(monkeypatch):
-    client = FakeClient(fail_after_commit=True)
+    client = FakeClient(fail_after_commit=True, fail_after_commit_on=2)
     database = FakeDatabase(client)
     database["execution_runs"].row = {
         "_id": "run", "organization_id": "org", "project_id": "project",
