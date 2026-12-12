@@ -280,6 +280,45 @@ describe("local NEXUS Agent tools", () => {
     expect(toolReply.content).toContain("application_enabled");
   });
 
+  it("limits each local Agent request to one review proposal", async () => {
+    const call = {
+      function: {
+        name: "propose_workspace_changes",
+        arguments: { title: "One proposal", changes: { "src/main.ts": "changed" } },
+      },
+    };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "", tool_calls: [call] },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "", tool_calls: [call] },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "One proposal is ready for review." },
+      }), { status: 200 }));
+    const onProposeChanges = vi.fn().mockResolvedValue({
+      proposal_id: "proposal-once", title: "One proposal",
+    });
+    const result = await runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Propose a change." }],
+      workspaceFiles: [],
+      availableWorkspaceFiles: [{ path: "src/main.ts", size: 10 }],
+      readWorkspaceFile: vi.fn().mockResolvedValue("before"),
+      localModelStorageConsent: true,
+      onProposeChanges,
+    }, fetcher);
+    expect(onProposeChanges).toHaveBeenCalledOnce();
+    expect(result.proposal_ids).toEqual(["proposal-once"]);
+    const thirdRequest = JSON.parse(String(fetcher.mock.calls[2][1]?.body));
+    const failedProposalReply = thirdRequest.messages.find((item: { role: string; tool_name?: string }) =>
+      item.role === "tool" && item.tool_name === "propose_workspace_changes" &&
+      item.content?.includes("Only one review proposal"));
+    expect(failedProposalReply).toBeDefined();
+  });
+
   it("does not expose local proposal tools when the explicit storage consent is absent", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       message: {
