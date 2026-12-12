@@ -288,6 +288,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     version: 0, created_at: "2026-12-11T00:00:00+00:00", updated_at: "2026-12-11T00:00:00+00:00",
   };
   let executionRequestBody: Record<string, unknown> | null = null;
+  let taskApprovalRequestSeen = false;
   const executionRun = {
     run_id: "run-local-e2e", organization_id: "org-e2e", project_id: "project-e2e",
     task_id: "task-local-e2e", profile_id: "python-tests", snapshot_sha256: "c".repeat(64),
@@ -314,6 +315,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     const request = route.request();
     const path = new URL(request.url()).pathname.slice(taskRoot.length);
     if (path === "/approve" && request.method() === "POST") {
+      taskApprovalRequestSeen = true;
       const payload = request.postDataJSON() as Record<string, unknown>;
       expect(payload.expected_version).toBe(0);
       currentTask = { ...currentTask, status: "approved", version: 1, updated_at: "2026-12-11T00:01:00+00:00" };
@@ -463,7 +465,8 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(taskPlan).toContainText("awaiting approval");
   await expect(taskPlan).toContainText("Run the project tests");
   await taskPlan.getByRole("button", { name: "Approve plan" }).click();
-  await expect(taskPlan).toContainText("approved");
+  await expect.poll(() => taskApprovalRequestSeen).toBe(true);
+  await expect(taskPlan.locator(".nexus-task-heading span")).toHaveText("approved");
   await expect(taskPlan).toContainText("local files are visible to the paired companion");
   const uploadConsent = page.getByLabel("I explicitly authorize uploading a filtered snapshot of this selected workspace to ODEI for this task.");
   const executionConsent = page.getByLabel("I explicitly authorize running the selected server-approved command profile against that snapshot in an isolated sandbox.");
