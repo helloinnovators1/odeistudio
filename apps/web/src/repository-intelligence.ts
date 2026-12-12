@@ -79,6 +79,8 @@ function safeError(payload: Record<string, unknown>, status: number): NexusRepos
     WORKSPACE_SNAPSHOT_NOT_FOUND: "Upload an authorized workspace snapshot before indexing this project.",
     MODEL_NOT_CONFIGURED: "The repository embedding provider is not configured.",
     CLOUD_EMBEDDING_CONSENT_REQUIRED: "Explicit cloud embedding consent is required before indexing repository content.",
+    CLOUD_MODEL_CONSENT_REQUIRED: "Explicit cloud model consent is required before semantic repository search.",
+    SEMANTIC_SEARCH_UNAVAILABLE: "Semantic repository search is temporarily unavailable.",
     REPOSITORY_STORE_UNAVAILABLE: "Repository search is temporarily unavailable.",
     PROJECT_STORE_UNAVAILABLE: "Project authorization is temporarily unavailable.",
   };
@@ -281,4 +283,82 @@ export async function refreshNexusRepositoryIndex(
     throw new NexusRepositorySearchError("NEXUS returned incomplete repository index refresh evidence.", response.status);
   }
   return { ...state, stale: false, update: update as NexusRepositoryIndexRefreshResult["update"] };
+}
+
+
+export interface NexusRepositorySemanticResult {
+  path: string;
+  line_start: number;
+  snippet: string;
+  score: number;
+  sha256: string;
+  revision: number;
+  snapshot_id: string;
+}
+
+export interface NexusRepositorySemanticResponse {
+  results: NexusRepositorySemanticResult[];
+  limit: number;
+  embedding_model: string;
+}
+
+/** Semantic retrieval sends the query to the configured cloud embedding provider only after explicit consent. */
+export async function searchNexusRepositorySemantically(
+  apiBaseUrl: string,
+  organizationId: string,
+  projectId: string,
+  accessToken: string,
+  query: string,
+  cloudModelConsent: boolean,
+  limit = 10,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<NexusRepositorySemanticResponse> {
+  if (cloudModelConsent !== true) throw new TypeError("Explicit cloud model consent is required.");
+  const token = accessToken.trim();
+  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  if (typeof query !== "string" || !query.trim() || query.trim().length > 512) {
+    throw new TypeError("Semantic repository query must contain 1 to 512 characters.");
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    throw new TypeError("Semantic repository search limit must be between 1 and 50.");
+  }
+  const url = new URL(`${repositoryIndexUrl(apiBaseUrl, organizationId, projectId)}/semantic-search`);
+  const response = await fetcher(url.toString(), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ query: query.trim(), cloud_model_consent: true, limit }),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal,
+  });
+  const payload = parsePayload(await response.text(), response.status);
+  if (!response.ok) throw safeError(payload, response.status);
+  if (
+    payload.limit !== limit || typeof payload.embedding_model !== "string" ||
+    !payload.embedding_model || !Array.isArray(payload.results) || payload.results.length > limit ||
+    !payload.results.every((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+      const row = item as Record<string, unknown>;
+      return typeof row.path === "string" && row.path.length > 0 && row.path.length <= 1_024 &&
+        !row.path.startsWith("/") && !row.path.includes("\\\\") &&
+        !row.path.split("/").some((part) => !part || part === "." || part === "..") &&
+        Number.isSafeInteger(row.line_start) && (row.line_start as number) > 0 &&
+        typeof row.snippet === "string" && row.snippet.length <= 500 &&
+        typeof row.score === "number" && Number.isFinite(row.score) && row.score >= -1 && row.score <= 1 &&
+        typeof row.sha256 === "string" && /^[a-f0-9]{64}$/.test(row.sha256) &&
+        Number.isSafeInteger(row.revision) && (row.revision as number) > 0 &&
+        typeof row.snapshot_id === "string" && row.snapshot_id.length > 0 && row.snapshot_id.length <= 128;
+    })
+  ) {
+    throw new NexusRepositorySearchError("NEXUS returned incomplete semantic repository provenance.", response.status);
+  }
+  return payload as unknown as NexusRepositorySemanticResponse;
 }
