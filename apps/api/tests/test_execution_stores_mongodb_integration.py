@@ -884,6 +884,10 @@ async def test_execution_dispatch_gate_propagates_success_and_failure_atomically
             organization_id=organization_id, run_id=run_id,
             worker_id=worker_id, lease_token=claimed.lease_token,
         )
+        await runs.mark_collecting(
+            organization_id=organization_id, run_id=run_id,
+            worker_id=worker_id, lease_token=claimed.lease_token,
+        )
         return await runs.finish(
             organization_id=organization_id, run_id=run_id,
             worker_id=worker_id, lease_token=claimed.lease_token,
