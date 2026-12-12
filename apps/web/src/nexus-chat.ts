@@ -224,15 +224,6 @@ export async function sendNexusChat(
   }
 
   const proposal = payload.patch_proposal;
-  const taskPlan = payload.task_plan;
-  const taskPlanIsValid = taskPlan === undefined || taskPlan === null || (
-    typeof taskPlan === "object" && !Array.isArray(taskPlan) &&
-    typeof (taskPlan as Record<string, unknown>).task_id === "string" &&
-    typeof (taskPlan as Record<string, unknown>).status === "string" &&
-    typeof (taskPlan as Record<string, unknown>).version === "number" &&
-    Number.isInteger((taskPlan as Record<string, unknown>).version) &&
-    Array.isArray((taskPlan as Record<string, unknown>).plan_steps)
-  );
   const proposalIsValid = proposal === undefined || proposal === null || (
     typeof proposal === "object" && !Array.isArray(proposal) &&
     typeof (proposal as Record<string, unknown>).proposal_id === "string" &&
@@ -730,6 +721,15 @@ export async function sendNexusChatInspection(
     "create_nexus_execution_plan",
   ]);
   const proposal = payload.patch_proposal;
+  const taskPlan = payload.task_plan;
+  const taskPlanIsValid = taskPlan === undefined || taskPlan === null || (
+    typeof taskPlan === "object" && !Array.isArray(taskPlan) &&
+    typeof (taskPlan as Record<string, unknown>).task_id === "string" &&
+    typeof (taskPlan as Record<string, unknown>).status === "string" &&
+    typeof (taskPlan as Record<string, unknown>).version === "number" &&
+    Number.isInteger((taskPlan as Record<string, unknown>).version) &&
+    Array.isArray((taskPlan as Record<string, unknown>).plan_steps)
+  );
   const proposalIsValid = proposal === undefined || proposal === null || (
     typeof proposal === "object" && !Array.isArray(proposal) &&
     typeof (proposal as Record<string, unknown>).proposal_id === "string" &&
