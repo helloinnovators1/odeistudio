@@ -607,7 +607,9 @@ class MongoExecutionArtifactStore:
             if claimed.modified_count != 1:
                 result["skipped"] += 1
                 continue
+            stage = "claim"
             try:
+                stage = "delete_gridfs_blobs"
                 for bucket, chunks, blob_id in (
                     (self._stdout, self._stdout_chunks, intent["stdout_blob_id"]),
                     (self._stderr, self._stderr_chunks, intent["stderr_blob_id"]),
@@ -616,6 +618,7 @@ class MongoExecutionArtifactStore:
                         await bucket.delete(blob_id)
                     except NoFile:
                         await chunks.delete_many({"files_id": blob_id})
+                stage = "commit_cleanup_audit"
                 async with self._client.start_session() as session, await session.start_transaction():
                     updated = await self._upload_intents.update_one(
                         {
@@ -650,8 +653,8 @@ class MongoExecutionArtifactStore:
                 result["swept"] += 1
             except Exception as error:  # noqa: BLE001 - quarantine without exposing storage details
                 logger.warning(
-                    "Execution artifact upload intent quarantined (%s)",
-                    type(error).__name__,
+                    "Execution artifact upload intent quarantined at %s (%s)",
+                    stage, type(error).__name__,
                 )
                 await self._upload_intents.update_one(
                     {
