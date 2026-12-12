@@ -244,6 +244,9 @@ class FakeCollection:
             return SimpleNamespace(deleted_count=1)
         return SimpleNamespace(deleted_count=0)
 
+    async def delete_many(self, *_args, **_kwargs):
+        return SimpleNamespace(deleted_count=0)
+
 
 class FakeProjects:
     async def update_one(self, *_args, **_kwargs):
