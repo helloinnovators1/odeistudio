@@ -423,6 +423,12 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     store = MongoExecutionArtifactStore(database)
     await store.initialize()
 
+    buckets["execution_stdout"].before_upload = lambda: assert_intent_pending(
+        database["execution_artifact_upload_intents"].row,
+    )
+    buckets["execution_stderr"].before_upload = lambda: assert_intent_pending(
+        database["execution_artifact_upload_intents"].row,
+    )
     result = await store.put(
         organization_id="org", project_id="project", task_id="task", run_id="run",
         worker_id="worker-test", lease_token="a" * 32,
@@ -435,12 +441,6 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     assert metadata is not None
     assert metadata["stdout_blob_id"] in buckets["execution_stdout"].blobs
     assert metadata["stderr_blob_id"] in buckets["execution_stderr"].blobs
-    buckets["execution_stdout"].before_upload = lambda: assert_intent_pending(
-        database["execution_artifact_upload_intents"].row,
-    )
-    buckets["execution_stderr"].before_upload = lambda: assert_intent_pending(
-        database["execution_artifact_upload_intents"].row,
-    )
     assert buckets["execution_stdout"].blobs[metadata["stdout_blob_id"]]["metadata"] == {
         "organization_id": "org", "project_id": "project", "task_id": "task",
         "run_id": "run", "intent_id": database["execution_artifact_upload_intents"].row["_id"],
