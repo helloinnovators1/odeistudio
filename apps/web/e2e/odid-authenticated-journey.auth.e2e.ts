@@ -250,6 +250,31 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
 
+  let repositoryRefreshRequestSeen = false;
+  const repositoryIndexState = {
+    indexed: true, stale: false, organization_id: "org-e2e", project_id: "project-e2e",
+    revision: 7, snapshot_id: "snapshot-e2e", snapshot_sha256: "b".repeat(64),
+    indexed_at: "2026-12-12T00:00:00Z", expires_at: "2026-12-13T00:00:00Z",
+    file_count: 42, total_bytes: 12345, symbol_count: 20, reference_count: 30,
+    import_count: 15, chunk_count: 50, embedding_model: "text-embedding-3-small",
+    chunk_limit_reached: false, analysis_truncated: false,
+  };
+  await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index`, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(repositoryIndexState) });
+      return;
+    }
+    expect(route.request().method()).toBe("POST");
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    expect(payload.cloud_embedding_consent).toBe(true);
+    repositoryRefreshRequestSeen = true;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      ...repositoryIndexState,
+      update: { changed: 4, unchanged: 38, removed: 1, skipped: 2, total_bytes: 12345 },
+    }) });
+  });
+
   await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index/search**`, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
@@ -565,6 +590,11 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   expect(projectAuthorization).toBe("Bearer e2e-access-token");
   const repositorySearch = page.getByRole("region", { name: "Project repository search" });
   await expect(repositorySearch).toBeVisible();
+  await expect(repositorySearch).toContainText("42 files");
+  await repositorySearch.getByLabel(/I explicitly consent to sending eligible repository text chunks/).check();
+  await repositorySearch.getByRole("button", { name: "Refresh repository index" }).click();
+  await expect.poll(() => repositoryRefreshRequestSeen).toBe(true);
+  await expect(repositorySearch).toContainText("revision 7");
   await repositorySearch.getByRole("searchbox", { name: "SEARCH PROJECT REPOSITORY" }).fill("needle");
   await repositorySearch.getByRole("button", { name: "Search index" }).click();
   const citation = repositorySearch.locator(".nexus-repository-search-result");
