@@ -283,7 +283,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await page.addInitScript(() => {
     const originalQuery = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = ((descriptor: PermissionDescriptor) => {
-      if ("name" in descriptor && descriptor.name === "loopback-network") {
+      if (String(descriptor.name) === "loopback-network") {
         return Promise.resolve({ state: "granted" } as PermissionStatus);
       }
       return originalQuery(descriptor);
