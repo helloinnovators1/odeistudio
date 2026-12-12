@@ -475,9 +475,17 @@ async def inspect_attached_project_excerpts(
         if indexed_tools is not None:
             for definition in indexed_tools.schemas():
                 tool_name = definition["name"]
+                capability = (
+                    "patch.propose" if tool_name == "propose_indexed_repository_file_change"
+                    else "workspace.read"
+                )
+                if capability == "patch.propose" and not NexusCapabilityPolicy.allows(
+                    payload.mode, "patch.propose",
+                ):
+                    continue
                 governed_tools.register(ToolDefinition(
                     name=tool_name,
-                    capability="workspace.read",
+                    capability=capability,
                     schema=definition["parameters"],
                     handler=lambda arguments, name=tool_name: indexed_tools.execute(name, arguments),
                     description=definition["description"],
@@ -594,7 +602,9 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=502, detail={"code": "NEXUS_INSPECTION_UNAVAILABLE", "message": "NEXUS inspection is temporarily unavailable."}) from exc
 
     patch_proposal = None
-    proposed_changes = tools.proposed_changes
+    proposed_changes = dict(tools.proposed_changes)
+    if indexed_tools is not None:
+        proposed_changes.update(indexed_tools.proposed_changes)
     if proposed_changes:
         try:
             NexusCapabilityPolicy.require(payload.mode, "patch.propose")
@@ -610,7 +620,9 @@ async def inspect_attached_project_excerpts(
         if proposal_store is None:
             raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "Patch proposal storage is not configured."})
         try:
-            base_files = tools.proposal_base_files
+            base_files = dict(tools.proposal_base_files)
+            if indexed_tools is not None:
+                base_files.update(indexed_tools.proposal_base_files)
             expected_hashes = {path: sha256_text(content) for path, content in base_files.items()}
             proposal = build_patch_proposal(base_files, proposed_changes, expected_hashes)
         except PatchProposalError as exc:
