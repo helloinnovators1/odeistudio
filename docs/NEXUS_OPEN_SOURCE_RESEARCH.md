@@ -128,3 +128,38 @@ The operationalisation tracker in `docs/NEXUS_CHAT_OPERATIONALIZATION.md` remain
 **Do not adopt:** multiple competing orchestration engines or independent task stores. No upstream component may bypass ODEI identity, tenant/project authorization, owner approvals, execution policy, audit, immutable snapshots, companion apply, or recovery guarantees.
 
 **Implementation principle:** reuse patterns and narrowly selected components; keep ODEI as the product, policy authority, durable system of record, and unified autonomous workflow.
+
+## Product workflow benchmarks: Cursor Agent and Claude Code
+
+These are product/workflow benchmarks, not open-source codebases to copy. Their current official documentation helps define the expected user experience and agent harness.
+
+### Cursor Agent benchmark
+
+- Official engineering guidance: https://cursor.com/blog/agent-best-practices
+- Architectural lesson: an agent harness combines instructions, tools, and a selected model; tools include file editing, codebase search, terminal execution and related capabilities.
+- UX lessons: show work and diffs while the agent is running; let the user stop/redirect work; provide a separate review pass that inspects proposed edits; iterate against tests and code quality.
+- NEXUS acceptance implications: live event stream, inspectable tool timeline, reviewable diffs, stop/cancel, explicit review/fix workflow, repository-aware context, test-driven iteration and model-aware routing.
+
+### Claude Code benchmark
+
+- How it works: https://code.claude.com/docs/en/how-claude-code-works
+- Official autonomy guidance: https://www.anthropic.com/news/enabling-claude-code-to-work-more-autonomously
+- Workflow lessons: project files and instructions, terminal access, Git state, persistent/resumable sessions, checkpoints, permission modes, MCP integrations, skills, subagents, hooks and background tasks.
+- NEXUS acceptance implications: project-level agent instructions; resumable sessions; durable file checkpoints and Git-aware recovery; configurable permission modes; scoped specialist agents; lifecycle hooks for formatting/tests/reviews; background task visibility and cancellation.
+- Security caution: hooks and shell integrations can execute powerful commands. NEXUS must enforce server-side capability allowlists, isolated workers and approval policy rather than treating a user-facing permission mode as a security boundary.
+
+### Combined parity checklist
+
+NEXUS should be evaluated against these workflows, not just model response quality:
+
+1. Understand a real repository using instructions, search, symbols, dependencies and relevant file context.
+2. Plan multi-file work with dependencies and explicit acceptance criteria.
+3. Edit through reviewable diffs while exposing tool activity and streaming output.
+4. Run terminal, build, test, Git, browser and deployment actions through typed governed tools.
+5. Stop, redirect, resume and recover sessions without losing state or duplicating side effects.
+6. Review changes independently, find issues, repair within a bounded budget and rerun acceptance.
+7. Delegate scoped specialist work and coordinate background tasks with cancellation and result aggregation.
+8. Preserve checkpoints, provenance, audit evidence, cost limits and explicit approval boundaries.
+9. Support local-first and cloud model choices without silent privacy-boundary changes.
+
+Cursor and Claude Code establish a useful workflow benchmark; OpenHands provides a particularly relevant open-source implementation reference. ODEI should implement equivalent user-visible capability through its own governed architecture rather than imitate proprietary internals.
