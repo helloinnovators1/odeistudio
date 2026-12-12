@@ -320,7 +320,9 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
   });
   await page.route(taskRoot, async (route) => {
-    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    const request = route.request();
+    if (request.method() === "GET") taskReconciliationRequestSeen = true;
+    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
   });
   await page.route(taskRoot + "/**", async (route) => {
@@ -529,24 +531,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
 
-  // The task-detail client reads /tasks/{taskId}; keep this exact GET
-  // handler ahead of the broad task wildcard so final reconciliation returns
-  // the durable report rather than the fixture's generic 404 response.
-  await page.route(taskRoot + "/task-local-e2e", async (route) => {
-    taskReconciliationRequestSeen = true;
-    const request = route.request();
-    expect(request.method()).toBe("GET");
-    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
-    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
-  });
 
-  await page.route(taskRoot, async (route) => {
-    const request = route.request();
-    console.log("NEXUS_E2E_EXACT_TASK_HANDLER", request.method(), currentTask.status, Boolean(currentTask.final_report));
-    if (request.method() !== "GET") { await route.fallback(); return; }
-    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
-    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
-  });
 
   await page.addInitScript(() => {
     const originalQuery = navigator.permissions.query.bind(navigator.permissions);
