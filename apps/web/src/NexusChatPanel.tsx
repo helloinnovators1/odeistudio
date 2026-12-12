@@ -2847,6 +2847,7 @@ export default function NexusChatPanel({
               setUseLocalModelForAgent(event.target.checked);
               setLocalProposalStorageConsent(false);
               setConsent(false);
+              setLocalHistoryReady(false);
               setMessages([]);
               setLocalAgentActivity([]);
             }} />
