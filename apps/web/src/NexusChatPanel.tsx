@@ -2255,6 +2255,10 @@ export default function NexusChatPanel({
         setChatError("Pair the authenticated project workspace before enabling local proposal uploads.");
         return;
       }
+      const accessToken = access.accessToken;
+      const activeApiBaseUrl = config.apiBaseUrl;
+      const activeOrganizationId = organizationId;
+      const activeProjectId = projectId;
       const controller = new AbortController();
       abortRef.current = controller;
       setSending(true);
@@ -2303,17 +2307,17 @@ export default function NexusChatPanel({
                 baseFiles[path] = current;
               }
               const created = await createLocalNexusPatchProposal(
-                config.apiBaseUrl, organizationId, projectId, access.accessToken,
+                activeApiBaseUrl, activeOrganizationId, activeProjectId, accessToken,
                 { title, baseFiles, changes, localModelStorageConsent: true },
                 fetch, controller.signal,
               );
               const detail = await getNexusPatchProposal(
-                config.apiBaseUrl, organizationId, projectId, access.accessToken, created.proposal_id,
+                activeApiBaseUrl, activeOrganizationId, activeProjectId, accessToken, created.proposal_id,
                 fetch, controller.signal,
               );
               setSelectedPatch(detail);
               const listed = await listNexusPatchProposals(
-                config.apiBaseUrl, organizationId, projectId, access.accessToken,
+                activeApiBaseUrl, activeOrganizationId, activeProjectId, accessToken,
                 fetch, controller.signal,
               );
               setPatchProposals(listed.proposals);
@@ -2986,7 +2990,7 @@ export default function NexusChatPanel({
               {localAgentActivity.map((activity) => (
                 <li key={activity.call_number + "-" + activity.status}>
                   <span>#{activity.call_number} · {activity.tool_name.replaceAll("_", " ")}</span>
-                  <small>{activity.status === "started" ? "Running" : activity.status === "completed" ? "Completed" : "Failed"} · read-only local tool</small>
+                  <small>{activity.status === "started" ? "Running" : activity.status === "completed" ? "Completed" : "Failed"} · {activity.tool_name === "propose_workspace_changes" ? "review-only proposal tool" : "read-only local tool"}</small>
                 </li>
               ))}
             </ol>
