@@ -380,6 +380,18 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }
     await route.fallback();
   });
+  // Keep the owner-approval route explicit: this security boundary must be
+  // intercepted independently of the wildcard task/execution route matcher.
+  await page.route(taskRoot + "/approve", async (route) => {
+    const request = route.request();
+    taskApprovalRequestSeen = true;
+    expect(request.method()).toBe("POST");
+    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
+    const payload = request.postDataJSON() as Record<string, unknown>;
+    expect(payload.expected_version).toBe(0);
+    currentTask = { ...currentTask, status: "approved", version: 1, updated_at: "2026-12-11T00:01:00+00:00" };
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
+  });
 
   await page.addInitScript(() => {
     const originalQuery = navigator.permissions.query.bind(navigator.permissions);
