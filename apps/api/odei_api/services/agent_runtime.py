@@ -271,6 +271,6 @@ def run_nexus_agent(
         history.extend(output_items)
         history.extend(outputs)
         rounds += 1
-        request_number = rounds + 2
+        request_number = rounds + 1
         emit_event("agent.provider.requested", request_number=request_number)
         response = request_provider_response(request_number=request_number, provider_input=history)
