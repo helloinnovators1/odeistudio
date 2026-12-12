@@ -463,7 +463,7 @@ def test_task_planning_uses_only_current_index_after_explicit_repository_consent
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks",
         json={
-            "task": "Inspect project authorization",
+            "task": "Inspect require_project_access verify_tenant_membership",
             "cloud_model_consent": True,
             "cloud_repository_context_consent": True,
         },
