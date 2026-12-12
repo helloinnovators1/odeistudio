@@ -52,11 +52,26 @@ describe("NEXUS task transport", () => {
       task: "Add robust tests",
       project_context: "Selected file excerpt",
       cloud_model_consent: true,
+      cloud_repository_context_consent: false,
       model_id: "fast",
     });
     expect(init?.credentials).toBe("omit");
     expect(init?.cache).toBe("no-store");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("sends repository context to the task planner only after explicit consent", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(task()), { status: 200 }),
+    );
+    await createNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "Find the authentication boundary", "", undefined, fetcher, "fast", true,
+    );
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
+      cloud_model_consent: true,
+      cloud_repository_context_consent: true,
+    });
   });
 
   it("persists autonomous continuation consent with task-version concurrency", async () => {
