@@ -231,9 +231,14 @@ class FakeCollection:
         ):
             return SimpleNamespace(matched_count=0, modified_count=0)
         for key, value in query.items():
-            if isinstance(value, dict) and "$gt" in value:
-                if self.row.get(key) is None or self.row[key] <= value["$gt"]:
-                    return SimpleNamespace(matched_count=0, modified_count=0)
+            if (
+                isinstance(value, dict) and "$gt" in value
+                and (
+                    self.row.get(key) is None
+                    or self.row[key] <= value["$gt"]
+                )
+            ):
+                return SimpleNamespace(matched_count=0, modified_count=0)
         self.row.update(update.get("$set", {}))
         for key in update.get("$unset", {}):
             self.row.pop(key, None)
