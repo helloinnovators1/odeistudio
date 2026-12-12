@@ -1,6 +1,7 @@
 """Bounded tenant-scoped cleanup adapters for project deletion."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
