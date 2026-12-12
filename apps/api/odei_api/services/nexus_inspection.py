@@ -477,9 +477,9 @@ async def inspect_attached_project_excerpts(
                 description=definition["description"],
                 approval_required=False,
             ))
+        created_task_plans: list[dict] = []
         if payload.mode == "agent":
             event_loop = asyncio.get_running_loop()
-            created_task_plans: list[dict] = []
             attached_context = "\\n\\n".join(
                 f"File: {item['path']}\\n{item['content']}"
                 for item in payload.workspace_files
@@ -831,6 +831,7 @@ async def inspect_attached_project_excerpts(
         "tools_executed": result.tool_calls, "tool_names": list(result.tool_names),
         "conversation_persisted": True, "conversation_id": conversation_id,
         "patch_proposal": patch_proposal,
+        "task_plan": created_task_plans[0] if created_task_plans else None,
         "repair_iteration": repair_iteration,
         "max_repair_iterations": _MAX_REPAIR_ITERATIONS if repair_iteration is not None else None,
     }
