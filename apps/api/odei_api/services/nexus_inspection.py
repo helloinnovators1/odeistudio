@@ -141,7 +141,7 @@ async def inspect_attached_project_excerpts(
             )
         except HTTPException:
             raise
-        except (PyMongoError, IndexedRepositoryToolError, KeyError, ValueError) as exc:
+        except (PyMongoError, SnapshotStoreError, IndexedRepositoryToolError, KeyError, ValueError) as exc:
             raise HTTPException(status_code=503, detail={
                 "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
                 "message": "The current indexed repository context could not be loaded safely.",
