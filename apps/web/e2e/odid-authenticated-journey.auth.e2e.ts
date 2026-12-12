@@ -355,7 +355,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
           expires_at: "2026-12-12T00:02:00+00:00",
         },
       }) });
-    } else if (path === "/run-local-e2e" && request.method() === "GET") {
+    } else if (path === "/executions/run-local-e2e" && request.method() === "GET") {
       if (workerCompletionEnabled) {
         currentTask = {
           ...currentTask, status: "review_ready", version: 3,
@@ -382,18 +382,18 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
       } else {
         await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(executionRun) });
       }
-    } else if (path === "/run-local-e2e/events" && request.method() === "GET") {
+    } else if (path === "/executions/run-local-e2e/events" && request.method() === "GET") {
       await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
         events: [], has_more: false, next_after_version: -1,
       }) });
-    } else if (path === "/run-local-e2e/artifacts" && request.method() === "GET") {
+    } else if (path === "/executions/run-local-e2e/artifacts" && request.method() === "GET") {
       await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
         artifact_id: "artifact-local-e2e", run_id: "run-local-e2e", exit_code: 0,
         duration_ms: 1200, timed_out: false, stdout_truncated: false, stderr_truncated: false,
         stdout_bytes: 25, stderr_bytes: 0, created_at: "2026-12-12T00:03:00+00:00",
         stdout: "1 passed; all tests passed", stderr: "", workspace_changes_status: "unchanged",
       }) });
-    } else if (path === "/run-local-e2e/diagnostics" && request.method() === "GET") {
+    } else if (path === "/executions/run-local-e2e/diagnostics" && request.method() === "GET") {
       await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
         run_id: "run-local-e2e", category: "succeeded", summary: "All project tests passed.",
         exit_code: 0, duration_ms: 1200, timed_out: false,
