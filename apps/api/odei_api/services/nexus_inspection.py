@@ -536,7 +536,13 @@ async def inspect_attached_project_excerpts(
 
         if indexed_tools is not None and indexed_snapshot_archive is not None:
             with TemporaryDirectory(prefix="nexus-agent-snapshot-") as snapshot_root:
-                ingestor = WorkspaceSnapshotIngestor(snapshot_root)
+                ingestor = WorkspaceSnapshotIngestor(
+                    snapshot_root,
+                    max_files=5_000,
+                    max_file_bytes=1_000_000,
+                    max_total_bytes=64 * 1024 * 1024,
+                    max_compression_ratio=50,
+                )
                 try:
                     extracted = await run_in_threadpool(ingestor.ingest, indexed_snapshot_archive)
                 except SnapshotError as exc:
