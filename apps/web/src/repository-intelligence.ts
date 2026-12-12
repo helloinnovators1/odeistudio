@@ -224,7 +224,7 @@ export async function getNexusRepositoryIndexState(
   signal?: AbortSignal,
 ): Promise<NexusRepositoryIndexState> {
   const token = accessToken.trim();
-  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
   }
   const response = await fetcher(repositoryIndexUrl(apiBaseUrl, organizationId, projectId), {
@@ -254,7 +254,7 @@ export async function refreshNexusRepositoryIndex(
     throw new TypeError("Explicit cloud embedding consent is required.");
   }
   const token = accessToken.trim();
-  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
   }
   const response = await fetcher(repositoryIndexUrl(apiBaseUrl, organizationId, projectId), {
@@ -316,7 +316,7 @@ export async function searchNexusRepositorySemantically(
 ): Promise<NexusRepositorySemanticResponse> {
   if (cloudModelConsent !== true) throw new TypeError("Explicit cloud model consent is required.");
   const token = accessToken.trim();
-  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
   }
   if (typeof query !== "string" || !query.trim() || query.trim().length > 512) {
@@ -348,7 +348,7 @@ export async function searchNexusRepositorySemantically(
       if (!item || typeof item !== "object" || Array.isArray(item)) return false;
       const row = item as Record<string, unknown>;
       return typeof row.path === "string" && row.path.length > 0 && row.path.length <= 1_024 &&
-        !row.path.startsWith("/") && !row.path.includes("\\\\") &&
+        !row.path.startsWith("/") && !row.path.includes("\\") &&
         !row.path.split("/").some((part) => !part || part === "." || part === "..") &&
         Number.isSafeInteger(row.line_start) && (row.line_start as number) > 0 &&
         typeof row.snippet === "string" && row.snippet.length <= 500 &&
