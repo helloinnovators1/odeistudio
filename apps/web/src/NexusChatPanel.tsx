@@ -2945,7 +2945,7 @@ export default function NexusChatPanel({
                   <input type="checkbox" checked={repositoryAgentContextConsent}
                     disabled={!repositoryIndexState?.indexed || repositoryIndexState.stale || repositoryIndexBusy || conversationBusy}
                     onChange={(event) => setRepositoryAgentContextConsent(event.target.checked)} />
-                  I explicitly consent to sending this project's indexed source chunks to cloud NEXUS for Agent inspection or task planning.
+                  I explicitly consent to sending this project's indexed source chunks and any requested eligible source files to cloud NEXUS for Agent inspection or task planning.
                 </label>
                 <button type="button" disabled={!repositoryEmbeddingConsent || repositoryIndexBusy || conversationBusy}
                   onClick={() => void refreshProjectRepositoryIndex()}>
