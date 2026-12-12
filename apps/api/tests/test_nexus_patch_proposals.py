@@ -220,6 +220,44 @@ def test_patch_proposal_rejects_stale_base_hash_and_missing_consent(patch_state)
     assert response.status_code == 422
 
 
+def test_local_model_patch_proposal_requires_separate_local_storage_consent(patch_state):
+    _, audit, store = patch_state
+    client = TestClient(app)
+    payload = _payload()
+    payload["cloud_model_consent"] = False
+    payload["local_model_consent"] = True
+    payload["proposal_source"] = "local_model"
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/patch-proposals",
+        json=payload,
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["status"] == "pending"
+    assert body["application_enabled"] is False
+    assert body["proposal_source"] == "local_model"
+    assert audit.events[0]["metadata"]["proposal_source"] == "local_model"
+    assert audit.events[1]["metadata"]["proposal_source"] == "local_model"
+    assert next(iter(store.documents.values()))["status"] == "pending"
+
+    # Cloud consent cannot be reused as local-model server-storage consent.
+    payload["local_model_consent"] = False
+    payload["cloud_model_consent"] = True
+    denied = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/patch-proposals",
+        json=payload,
+    )
+    assert denied.status_code == 422
+
+    # Neither consent is not sufficient for either proposal source.
+    payload["cloud_model_consent"] = False
+    denied = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/patch-proposals",
+        json=payload,
+    )
+    assert denied.status_code == 422
+
+
 def test_patch_proposal_secret_is_redacted_before_persistence(patch_state):
     _, _, store = patch_state
     client = TestClient(app)
