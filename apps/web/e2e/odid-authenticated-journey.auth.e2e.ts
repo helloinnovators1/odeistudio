@@ -311,11 +311,13 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
   });
   await page.route(taskRoot + "/**", async (route) => {
-    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     const request = route.request();
     const path = new URL(request.url()).pathname.slice(taskRoot.length);
+    // Mark the approval request before assertions so an auth/header mismatch
+    // fails at its actual boundary instead of appearing as a missing request.
+    if (path === "/approve" && request.method() === "POST") taskApprovalRequestSeen = true;
+    expect(request.headers().authorization).toBe("Bearer e2e-access-token");
     if (path === "/approve" && request.method() === "POST") {
-      taskApprovalRequestSeen = true;
       const payload = request.postDataJSON() as Record<string, unknown>;
       expect(payload.expected_version).toBe(0);
       currentTask = { ...currentTask, status: "approved", version: 1, updated_at: "2026-12-11T00:01:00+00:00" };
