@@ -858,15 +858,24 @@ export default function NexusChatPanel({
         );
         if (!active) return;
         setExecutionRun(updated);
-        const eventPage = await listNexusExecutionEvents(
-          apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
-          accessToken, executionEventVersionRef.current, fetch, controller.signal,
-        );
+        // Event history is supplementary to run state. A transient event-page
+        // failure must never prevent a terminal run from retrieving its durable
+        // artifacts, diagnostics, and reconciled task report.
+        let eventPage: { events: NexusExecutionEvent[]; next_after_version: number } | null = null;
+        try {
+          eventPage = await listNexusExecutionEvents(
+            apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
+            accessToken, executionEventVersionRef.current, fetch, controller.signal,
+          );
+        } catch {
+          // Keep polling the authoritative run resource and continue terminal
+          // reconciliation even when the optional event timeline is unavailable.
+        }
         if (!active) return;
-        if (eventPage.events.length > 0) {
+        if (eventPage && eventPage.events.length > 0) {
           setExecutionEvents((current) => {
             const known = new Set(current.map((event) => event.event_id));
-            return [...current, ...eventPage.events.filter((event) => !known.has(event.event_id))]
+            return [...current, ...eventPage!.events.filter((event) => !known.has(event.event_id))]
               .sort((left, right) => left.version - right.version).slice(-100);
           });
           executionEventVersionRef.current = Math.max(
