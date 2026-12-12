@@ -508,10 +508,23 @@ class MongoExecutionArtifactStore:
         cutoff = now - timedelta(seconds=stale_after_seconds)
         query: dict[str, Any] = {
             "$or": [
-                {"state": "deleting", "cleanup_completed_at": {"$exists": False}},
+                {
+                    "state": "deleting", "cleanup_completed_at": {"$exists": False},
+                    "$or": [
+                        {"cleanup_lease_expires_at": {"$lte": now}},
+                        {"cleanup_lease_expires_at": {"$exists": False}},
+                    ],
+                },
                 {"state": "pending", "lease_expires_at": {"$lte": now}},
                 {"state": "pending", "lease_expires_at": {"$exists": False}},
-                {"state": "reconciling", "updated_at": {"$lte": cutoff}},
+                {
+                    "state": "reconciling",
+                    "$or": [
+                        {"cleanup_lease_expires_at": {"$lte": now}},
+                        {"cleanup_lease_expires_at": {"$exists": False},
+                         "updated_at": {"$lte": cutoff}},
+                    ],
+                },
             ],
         }
         if organization_id is not None and project_id is not None:
@@ -536,25 +549,49 @@ class MongoExecutionArtifactStore:
                 and metadata.get("stderr_blob_id") == intent.get("stderr_blob_id")
             ):
                 await self._upload_intents.update_one(
-                    {"_id": intent["_id"], "state": {"$in": ["pending", "reconciling"]}},
+                    {"_id": intent["_id"], "state": {"$in": ["pending", "reconciling", "deleting"]}},
                     {"$set": {
                         "state": "committed", "updated_at": now, "committed_at": now,
-                    }, "$unset": {"lease_expires_at": ""}},
+                    }, "$unset": {
+                        "lease_expires_at": "",
+                        "cleanup_lease_token": "",
+                        "cleanup_lease_expires_at": "",
+                        "cleanup_completed_at": "",
+                    }},
                 )
                 result["committed"] += 1
                 continue
-            claim_filter = {
-                "_id": intent["_id"],
-                "$or": [
-                    {"state": "deleting", "cleanup_completed_at": {"$exists": False}},
-                    {"state": "pending", "lease_expires_at": {"$lte": now}},
-                    {"state": "pending", "lease_expires_at": {"$exists": False}},
-                    {"state": "reconciling", "updated_at": {"$lte": cutoff}},
-                ],
-            }
+            cleanup_token = uuid4().hex
             claimed = await self._upload_intents.update_one(
-                claim_filter,
-                {"$set": {"state": "deleting", "updated_at": now, "last_cleanup_at": now}},
+                {
+                    "_id": intent["_id"],
+                    "$or": [
+                        {
+                            "state": "deleting",
+                            "cleanup_completed_at": {"$exists": False},
+                            "$or": [
+                                {"cleanup_lease_expires_at": {"$lte": now}},
+                                {"cleanup_lease_expires_at": {"$exists": False}},
+                            ],
+                        },
+                        {"state": "pending", "lease_expires_at": {"$lte": now}},
+                        {"state": "pending", "lease_expires_at": {"$exists": False}},
+                        {
+                            "state": "reconciling",
+                            "$or": [
+                                {"cleanup_lease_expires_at": {"$lte": now}},
+                                {"cleanup_lease_expires_at": {"$exists": False},
+                                 "updated_at": {"$lte": cutoff}},
+                            ],
+                        },
+                    ],
+                },
+                {"$set": {
+                    "state": "reconciling",
+                    "cleanup_lease_token": cleanup_token,
+                    "cleanup_lease_expires_at": now + timedelta(seconds=stale_after_seconds),
+                    "updated_at": now,
+                }},
             )
             if claimed.modified_count != 1:
                 result["skipped"] += 1
@@ -569,11 +606,18 @@ class MongoExecutionArtifactStore:
                     except NoFile:
                         await chunks.delete_many({"files_id": blob_id})
                 await self._upload_intents.update_one(
-                    {"_id": intent["_id"], "state": "deleting"},
+                    {
+                        "_id": intent["_id"], "state": "reconciling",
+                        "cleanup_lease_token": cleanup_token,
+                    },
                     {"$set": {
                         "state": "deleting", "updated_at": now,
                         "cleanup_completed_at": now,
-                    }, "$unset": {"lease_expires_at": ""}},
+                    }, "$unset": {
+                        "lease_expires_at": "",
+                        "cleanup_lease_token": "",
+                        "cleanup_lease_expires_at": "",
+                    }},
                 )
                 await self._audit.append(
                     organization_id=intent["organization_id"],
@@ -588,11 +632,17 @@ class MongoExecutionArtifactStore:
                 result["swept"] += 1
             except Exception as error:  # noqa: BLE001 - quarantine without exposing storage details
                 await self._upload_intents.update_one(
-                    {"_id": intent["_id"], "state": "deleting"},
+                    {
+                        "_id": intent["_id"], "state": "reconciling",
+                        "cleanup_lease_token": cleanup_token,
+                    },
                     {"$set": {
                         "state": "quarantined",
                         "error_code": type(error).__name__,
                         "updated_at": datetime.now(timezone.utc),
+                    }, "$unset": {
+                        "cleanup_lease_token": "",
+                        "cleanup_lease_expires_at": "",
                     }},
                 )
                 result["quarantined"] += 1
