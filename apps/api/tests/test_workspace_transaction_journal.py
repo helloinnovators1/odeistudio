@@ -532,3 +532,48 @@ def test_rollback_metrics_limit_is_bounded(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     with pytest.raises(ValueError, match="limit"):
         journal.rollback_metrics("a" * 64, limit=501)
+
+
+def test_terminal_receipt_finalization_is_idempotent_for_exact_retry(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "a" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    receipt = {"applied": ["main.py"], "rollback_required": False}
+
+    journal.finish(transaction_id, state="committed", receipt=receipt)
+    # Repeating the exact terminal write after an ambiguous response is a no-op.
+    journal.finish(transaction_id, state="committed", receipt=receipt)
+
+    assert journal.pending(root_key) == []
+    assert journal.receipt(root_key, transaction_id) == {
+        "transaction_id": transaction_id,
+        "state": "committed",
+        "receipt": receipt,
+    }
+
+
+def test_terminal_receipt_finalization_rejects_conflicting_retry(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        transaction_id, state="committed",
+        receipt={"applied": ["main.py"]},
+    )
+
+    with pytest.raises(WorkspaceJournalError, match="different outcome"):
+        journal.finish(
+            transaction_id, state="recovered",
+            receipt={"restored": ["main.py"]},
+        )
+    with pytest.raises(WorkspaceJournalError, match="different outcome"):
+        journal.finish(
+            transaction_id, state="committed",
+            receipt={"applied": []},
+        )
+
+    assert journal.receipt(root_key, transaction_id)["state"] == "committed"
