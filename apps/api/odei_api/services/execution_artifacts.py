@@ -695,6 +695,10 @@ class MongoExecutionArtifactStore:
             or not isinstance(run_scan_complete, bool)
         ):
             raise ValueError("project artifact blob cleanup arguments are invalid")
+        await self.reconcile_upload_intents(
+            limit=min(limit, 500), organization_id=organization_id,
+            project_id=project_id,
+        )
         base_run_query = {"organization_id": organization_id, "project_id": project_id}
         project_queries = {
             "stdout": {
