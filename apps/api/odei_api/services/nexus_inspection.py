@@ -480,8 +480,8 @@ async def inspect_attached_project_excerpts(
         created_task_plans: list[dict] = []
         if payload.mode == "agent":
             event_loop = asyncio.get_running_loop()
-            attached_context = "\\n\\n".join(
-                f"File: {item['path']}\\n{item['content']}"
+            attached_context = "\n\n".join(
+                f"File: {item['path']}\n{item['content']}"
                 for item in payload.workspace_files
             )[:12_000]
 
@@ -511,6 +511,9 @@ async def inspect_attached_project_excerpts(
                 )
                 try:
                     task_plan = future.result(timeout=120)
+                except TimeoutError as exc:
+                    future.cancel()
+                    raise ValueError("NEXUS task planning exceeded its bounded tool time budget.") from exc
                 except HTTPException as exc:
                     detail = exc.detail
                     message = detail.get("message", "The durable task plan could not be created.") if isinstance(detail, dict) else "The durable task plan could not be created."
