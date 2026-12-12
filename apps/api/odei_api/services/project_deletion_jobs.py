@@ -9,11 +9,6 @@ from pymongo import ReturnDocument
 from odei_api.services.project_lifecycle import begin_project_deletion
 
 
-# This store is deliberately not wired to an endpoint or worker. The caller
-# must authenticate the identity and bind the audit event to the owner, tenant
-# and project in the same transaction as the tombstone and job record. Cleanup
-# must not begin until companion barrier and drain phases are acknowledged.
-
 PROJECT_DELETION_PHASES = (
     "drain_execution_runs",
     "drain_parallel_jobs",
