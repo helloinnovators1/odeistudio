@@ -244,8 +244,14 @@ class MongoProjectDeletionJobStore:
         self, *, job_id: str, organization_id: str, project_id: str,
         worker_id: str, lease_token: str, reconciliation_receipt: dict[str, Any],
     ) -> bool:
-        if not isinstance(reconciliation_receipt, dict) or not reconciliation_receipt:
-            raise ValueError("a non-empty resource reconciliation receipt is required")
+        if (
+            not isinstance(reconciliation_receipt, dict)
+            or type(reconciliation_receipt.get("remaining_resources")) is not int
+            or reconciliation_receipt["remaining_resources"] != 0
+            or not isinstance(reconciliation_receipt.get("audit_receipt"), str)
+            or not reconciliation_receipt["audit_receipt"].strip()
+        ):
+            raise ValueError("a zero-resource reconciliation and audit receipt are required")
         now = datetime.now(timezone.utc)
         result = await self._jobs.update_one(
             {
