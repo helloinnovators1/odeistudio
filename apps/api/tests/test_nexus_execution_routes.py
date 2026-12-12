@@ -16,7 +16,13 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.execution_profiles import load_execution_profiles
 from odei_api.services.execution_runs import ExecutionRunStatus
 from odei_api.services.github_app import VerifiedGitHubRepository
-from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key
+from odei_api.services.tasks import (
+    TaskRecord,
+    TaskStatus,
+    TaskStep,
+    TaskStepStatus,
+    identity_owner_key,
+)
 
 
 class FakeSession:
@@ -123,11 +129,25 @@ class Audit:
 class Tasks:
     def __init__(self, task):
         self.task = task
+        self.repair_iterations = 0
 
     async def get(self, *, organization_id, task_id):
         if self.task and self.task.organization_id == organization_id and self.task.id == task_id:
             return self.task
         return None
+
+    async def prepare_step_repair(
+        self, *, step_id, expected_version, max_iterations, **_values,
+    ):
+        if self.repair_iterations >= max_iterations:
+            return None
+        from odei_api.services.tasks import TaskStepStatus, transition_task_step
+        updated = transition_task_step(
+            self.task, step_id, TaskStepStatus.READY, expected_version=expected_version,
+        )
+        self.repair_iterations += 1
+        self.task = updated
+        return updated, self.repair_iterations
 
 
 class Snapshots:
@@ -248,6 +268,12 @@ class Runs:
             return self.run
         return None
 
+    async def get_by_idempotency_key(self, *, organization_id, idempotency_key):
+        if (self.run and self.run.organization_id == organization_id
+                and self.run.idempotency_key == idempotency_key):
+            return self.run
+        return None
+
     async def list_for_project(self, **values):
         self.history_query = values
         if self.run is None:
@@ -291,7 +317,7 @@ def execution_state():
         key: getattr(app.state, key, None)
         for key in ("mongo_database", "mongo_client", "audit_event_store", "task_store",
                     "execution_run_store", "workspace_snapshot_store",
-                    "execution_profile_registry", "execution_artifact_store",
+                    "execution_profile_registry", "nexus_tool_router", "execution_artifact_store",
                     "github_app_client", "repository_merge_approval_store")
     }
     previous_overrides = dict(app.dependency_overrides)
@@ -317,6 +343,7 @@ def execution_state():
     app.state.execution_profile_registry = load_execution_profiles(Settings(
         execution_profiles_json='[{"name":"python-tests","image":"registry.example/odei/python@sha256:' + "a" * 64 + '","command":["python","-m","pytest"]}]'
     ))
+    app.state.nexus_tool_router = SimpleNamespace(resolve=lambda capability_id: "python-tests")
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="task-owner", issuer="https://identity.example/",
     )
@@ -674,3 +701,268 @@ def test_execution_diagnostics_hide_cross_task_artifacts(execution_state):
         f"/api/v1/organizations/org-1/projects/project-1/tasks/other-task/executions/{created['run_id']}/diagnostics"
     )
     assert response.status_code == 404
+
+
+
+def test_plan_step_execution_is_tenant_scoped_and_persists_dispatch_identity(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.READY, capability_id="workspace.inspect"),
+        TaskStep("test", "Test", "Run approved tests", ("inspect",),
+                 ("Tests passed",), TaskStepStatus.BLOCKED),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect"),
+    )
+    assert response.status_code == 200, response.text
+    assert runs.run.plan_step_id == "inspect"
+    assert runs.run.idempotency_key == "nexus:org-1:project-1:task-1:inspect:1"
+    assert response.json()["plan_step_id"] == "inspect"
+    assert response.json()["idempotency_key"] == runs.run.idempotency_key
+
+
+def test_plan_step_dispatch_uses_server_selected_next_ready_step(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    first = TaskStep(
+        "inspect", "Inspect", "Inspect the repository", (),
+        ("Repository inspected",), TaskStepStatus.READY,
+        capability_id="workspace.inspect",
+    )
+    second = TaskStep(
+        "test", "Test", "Run approved tests", (),
+        ("Tests passed",), TaskStepStatus.READY,
+        capability_id="tests.run",
+    )
+    tasks.task = replace(tasks.task, plan_steps=(first, second))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="test"),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "PLAN_STEP_NOT_NEXT_READY"
+    assert runs.created is None
+
+
+def test_plan_step_dispatch_replay_returns_existing_run_after_interruption(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    ready = TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                     ("Repository inspected",), TaskStepStatus.READY, capability_id="workspace.inspect")
+    tasks.task = replace(tasks.task, plan_steps=(ready,))
+    first = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect"),
+    )
+    assert first.status_code == 200, first.text
+    runs.run = replace(runs.run, status=ExecutionRunStatus.RUNNING)
+    running = replace(ready, status=TaskStepStatus.RUNNING, attempts=1)
+    tasks.task = replace(tasks.task, status=TaskStatus.EXECUTING, version=5, plan_steps=(running,))
+    replay = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect", expected_task_version=5),
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["run_id"] == first.json()["run_id"]
+    assert replay.json()["idempotent_replay"] is True
+    assert replay.json()["snapshot"] is None
+
+
+def test_plan_step_dispatch_rejects_dependencies_that_have_not_succeeded(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.BLOCKED, capability_id="workspace.inspect"),
+        TaskStep("test", "Test", "Run approved tests", ("inspect",),
+                 ("Tests passed",), TaskStepStatus.READY, capability_id="tests.run"),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="test"),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "PLAN_STEP_DEPENDENCIES_PENDING"
+    assert runs.created is None
+
+
+
+def test_plan_step_profile_cannot_override_server_capability_mapping(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.READY, capability_id="workspace.inspect"),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect", profile_id="unapproved-profile"),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "EXECUTION_PROFILE_CAPABILITY_MISMATCH"
+    assert runs.created is None
+
+
+def test_plan_step_without_typed_capability_is_not_executable(execution_state):
+    _database, _audit, tasks, _snapshots, runs = execution_state
+    tasks.task = replace(tasks.task, plan_steps=(
+        TaskStep("inspect", "Inspect", "Inspect the repository", (),
+                 ("Repository inspected",), TaskStepStatus.READY),
+    ))
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect"),
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "PLAN_STEP_CAPABILITY_REQUIRED"
+    assert runs.created is None
+
+
+
+def test_failed_plan_step_requires_explicit_consent_and_consumes_bounded_repair(execution_state):
+    _database, _audit, tasks, _snapshots, _runs = execution_state
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.FAILED, attempts=1,
+        execution_id="run-failed-1",
+        idempotency_key="nexus:org-1:project-1:task-1:inspect:1",
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(tasks.task, status=TaskStatus.REPAIRING, plan_steps=(failed,))
+    url = "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/steps/inspect/retry"
+    denied = TestClient(app).post(url, json={
+        "expected_task_version": 4, "repair_consent": False,
+    })
+    assert denied.status_code == 400
+    assert tasks.repair_iterations == 0
+
+    accepted = TestClient(app).post(url, json={
+        "expected_task_version": 4, "repair_consent": True,
+    })
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["repair_iteration"] == 1
+    step = tasks.task.plan_steps[0]
+    assert step.status is TaskStepStatus.READY
+    assert step.attempts == 1
+    assert step.execution_id is None
+    assert step.idempotency_key is None
+
+
+def test_failed_plan_step_repair_stops_at_the_task_budget(execution_state):
+    _database, _audit, tasks, _snapshots, _runs = execution_state
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.FAILED, attempts=2,
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(tasks.task, status=TaskStatus.REPAIRING, plan_steps=(failed,))
+    tasks.repair_iterations = 3
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/steps/inspect/retry",
+        json={"expected_task_version": 4, "repair_consent": True},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "REPAIR_BUDGET_EXHAUSTED"
+    assert tasks.task.plan_steps[0].status is TaskStepStatus.FAILED
+
+
+
+def test_approved_repair_dispatches_a_new_run_bound_to_a_fresh_snapshot(execution_state):
+    _database, _audit, tasks, snapshots, runs = execution_state
+    import io
+    import zipfile
+
+    def archive_for(content):
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED) as zipped:
+            zipped.writestr("src/main.py", content.encode("utf-8"))
+        return base64.b64encode(stream.getvalue()).decode("ascii")
+
+    async def store_snapshot(**values):
+        snapshot_id = f"snapshot-{len(snapshots.documents) + 1}"
+        item = {
+            "snapshot_id": snapshot_id,
+            "organization_id": values["organization_id"],
+            "project_id": values["project_id"], "task_id": values["task_id"],
+            "sha256": values["sha256"], "file_count": values["file_count"],
+            "total_bytes": values["total_bytes"],
+            "archive_bytes": len(values["archive"]),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+        }
+        snapshots.documents[snapshot_id] = item
+        return item
+
+    snapshots.put = store_snapshot
+    ready = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.READY,
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(tasks.task, plan_steps=(ready,))
+    client = TestClient(app)
+    first = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(plan_step_id="inspect", snapshot_zip_base64=archive_for("print('before')\n")),
+    )
+    assert first.status_code == 200, first.text
+    first_run = runs.run
+    first_snapshot = snapshots.documents[first_run.snapshot_id]
+
+    # Model the failed first attempt after the worker/verifier handoff.
+    failed = replace(
+        ready, status=TaskStepStatus.FAILED, attempts=1,
+        execution_id=first_run.id, idempotency_key=first_run.idempotency_key,
+    )
+    tasks.task = replace(
+        tasks.task, status=TaskStatus.REPAIRING, version=6,
+        plan_steps=(failed,),
+    )
+    prepared = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/steps/inspect/retry",
+        json={"expected_task_version": 6, "repair_consent": True},
+    )
+    assert prepared.status_code == 200, prepared.text
+    assert prepared.json()["repair_iteration"] == 1
+
+    second = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(
+            plan_step_id="inspect",
+            expected_task_version=prepared.json()["version"],
+            snapshot_zip_base64=archive_for("print('after-approved-patch')\n"),
+        ),
+    )
+    assert second.status_code == 200, second.text
+    second_run = runs.run
+    second_snapshot = snapshots.documents[second_run.snapshot_id]
+
+    assert second_run.id != first_run.id
+    assert second_run.idempotency_key != first_run.idempotency_key
+    assert second_snapshot["snapshot_id"] != first_snapshot["snapshot_id"]
+    assert second_snapshot["sha256"] != first_snapshot["sha256"]
+    assert second_run.snapshot_id == second_snapshot["snapshot_id"]
+    assert second_run.snapshot_sha256 == second_snapshot["sha256"]
+
+
+
+def test_review_ready_task_is_server_side_execution_terminal(execution_state):
+    _database, _audit, tasks, snapshots, runs = execution_state
+    succeeded = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (),
+        ("Repository inspected",), TaskStepStatus.SUCCEEDED,
+        attempts=1, verified_criteria=("Repository inspected",),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+        execution_id="run-verified",
+        idempotency_key="nexus:org-1:project-1:task-1:inspect:1",
+        capability_id="workspace.inspect",
+    )
+    tasks.task = replace(
+        tasks.task, status=TaskStatus.REVIEW_READY, plan_steps=(succeeded,),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/executions",
+        json=payload(),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "TASK_APPROVAL_REQUIRED"
+    assert runs.created is None
+    assert snapshots.documents == {}

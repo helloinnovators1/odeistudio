@@ -106,6 +106,28 @@ class MongoWorkspaceSnapshotStore:
             sort=[("created_at", -1)],
         )
 
+    async def get_archive_for_tenant(
+        self, *, organization_id: str, project_id: str, snapshot_id: str,
+    ) -> tuple[dict[str, Any], bytes] | None:
+        """Read one unexpired snapshot archive only within its authorized tenant/project."""
+        document = await self._metadata.find_one({
+            "_id": snapshot_id,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "state": "available",
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        if document is None:
+            return None
+        try:
+            stream = await self._bucket.open_download_stream(document["blob_id"])
+            archive = await stream.read()
+        except NoFile as exc:
+            raise SnapshotStoreError("Snapshot blob is missing") from exc
+        if len(archive) != document["archive_bytes"]:
+            raise SnapshotStoreError("Snapshot blob size does not match metadata")
+        return document, archive
+
     async def get_archive_for_worker(self, *, snapshot_id: str) -> tuple[dict[str, Any], bytes] | None:
         document = await self._metadata.find_one({
             "_id": snapshot_id, "state": "available",

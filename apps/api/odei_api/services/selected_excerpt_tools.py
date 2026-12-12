@@ -21,8 +21,9 @@ class SelectedExcerptToolError(ValueError):
 class SelectedExcerptTools:
     """Expose list/read/search only over excerpts explicitly attached by the user."""
 
-    def __init__(self, workspace_files: list[dict[str, str]]) -> None:
-        if not isinstance(workspace_files, list) or not 1 <= len(workspace_files) <= MAX_EXCERPTS:
+    def __init__(self, workspace_files: list[dict[str, str]], *, allow_empty: bool = False) -> None:
+        minimum = 0 if allow_empty else 1
+        if not isinstance(workspace_files, list) or not minimum <= len(workspace_files) <= MAX_EXCERPTS:
             raise SelectedExcerptToolError("Attach between one and five file excerpts before enabling inspection")
         self._files: dict[str, dict[str, str]] = {}
         self._base_files: dict[str, str] = {}

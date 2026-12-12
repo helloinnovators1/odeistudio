@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -7,9 +8,11 @@ from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.task_store import MongoTaskStore
 from odei_api.services.tasks import (
     InvalidTaskTransition,
+    TaskFinalReport,
     TaskRecord,
     TaskStatus,
     TaskStep,
+    TaskStepReport,
     TaskStepStatus,
 )
 
@@ -90,9 +93,13 @@ class FakeCollection:
         return FakeCursor(rows)
 
     async def find_one(self, query, session=None):
-        document = self.documents.get(query["_id"])
-        if document and document["organization_id"] == query["organization_id"]:
-            return deepcopy(document)
+        if "_id" in query:
+            candidates = [self.documents.get(query["_id"])]
+        else:
+            candidates = list(self.documents.values())
+        for document in candidates:
+            if document and all(document.get(key) == value for key, value in query.items()):
+                return deepcopy(document)
         return None
 
     async def find_one_and_update(self, query, update, return_document=None, session=None):
@@ -126,6 +133,7 @@ class FakeProjectCollection(FakeCollection):
         self.documents["project-1"] = {
             "organization_id": "org-1", "project_id": "project-1",
             "status": "active", "lifecycle_write_seq": 0,
+            "owner_issuer": "issuer", "owner_subject": "owner-1",
         }
 
     async def update_one(self, query, update, session=None):
@@ -165,6 +173,60 @@ def make_store(events_collection=None, audit_collection=None):
     return MongoTaskStore(
         tasks, events, client, audit_store=audit_store, projects=projects,
     ), tasks, events
+
+
+@pytest.mark.asyncio
+async def test_task_store_persists_and_revokes_continuation_consent_atomically():
+    from odei_api.services.tasks import TaskStep, TaskStepStatus
+
+    store, tasks, events = make_store()
+    await store.initialize()
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id="owner-1", goal="Execute plan", status=TaskStatus.CREATED,
+        plan_steps=(TaskStep(
+            "verify", "Verify", "Run checks", (), ("Checks pass",), TaskStepStatus.READY,
+        ),),
+    )
+    planned = await store.create_planned(task, plan="Run checks", plan_steps=task.plan_steps)
+    approved = await store.transition(
+        organization_id="org-1", task_id="task-1", next_status=TaskStatus.APPROVED,
+        expected_version=planned.version, actor_id="owner-1",
+    )
+    enabled = await store.set_autonomous_continuation(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        expected_version=approved.version, enabled=True,
+        workspace_upload_consent=True, execution_consent=True,
+        actor_id='["issuer","owner-1"]',
+        audit_event={"organization_id": "org-1", "actor_issuer": "https://identity.example/",
+                     "actor_subject": "owner-1", "action": "nexus.task.autonomous_continuation.enable",
+                     "target_type": "nexus_task", "target_id": "task-1", "outcome": "success",
+                     "request_id": "request-1", "metadata": {}},
+    )
+    assert enabled.autonomous_continuation_enabled is True
+    assert enabled.autonomous_continuation_granted_by == '["issuer","owner-1"]'
+    assert enabled.autonomous_continuation_granted_at is not None
+    assert tasks.documents["task-1"]["autonomous_continuation_enabled"] is True
+    enabled_events = [row for row in events.documents.values()
+                      if row.get("type") == "task.autonomous_continuation.enabled"]
+    assert len(enabled_events) == 1
+    assert enabled_events[0]["version"] == enabled.version
+    revoked = await store.set_autonomous_continuation(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        expected_version=enabled.version, enabled=False,
+        workspace_upload_consent=False, execution_consent=False,
+        actor_id='["issuer","owner-1"]',
+        audit_event={"organization_id": "org-1", "actor_issuer": "https://identity.example/",
+                     "actor_subject": "owner-1", "action": "nexus.task.autonomous_continuation.revoke",
+                     "target_type": "nexus_task", "target_id": "task-1", "outcome": "success",
+                     "request_id": "request-2", "metadata": {}},
+    )
+    assert revoked.autonomous_continuation_enabled is False
+    assert revoked.autonomous_continuation_granted_by == '["issuer","owner-1"]'
+    assert revoked.autonomous_continuation_revoked_at is not None
+    assert revoked.autonomous_continuation_workspace_upload_consent is False
+    assert revoked.autonomous_continuation_execution_consent is False
+    assert tasks.documents["task-1"]["autonomous_continuation_enabled"] is False
 
 
 @pytest.mark.asyncio
@@ -406,51 +468,81 @@ async def test_task_approval_and_cancellation_emit_semantic_event_types(
 
 
 @pytest.mark.asyncio
-async def test_repair_iterations_are_atomic_audited_and_bounded_per_task():
-    store, tasks, _events = make_store()
-    await store.initialize()
-    await store.create(make_task())
-    audit_event = {
-        "organization_id": "org-1", "actor_issuer": "https://identity.example/",
-        "actor_subject": "user-1", "action": "nexus.execution.repair_context.read",
-        "target_type": "nexus_execution_run", "target_id": "run-1",
-        "outcome": "success", "request_id": "repair-1",
-        "metadata": {"project_id": "project-1", "task_id": "task-1", "repair_iteration": 1},
-    }
-    for expected in (1, 2, 3):
-        iteration = await store.consume_repair_iteration(
-            organization_id="org-1", project_id="project-1", task_id="task-1",
-            max_iterations=3, audit_event={**audit_event, "request_id": "repair-" + str(expected)},
-        )
-        assert iteration == expected
-    assert await store.consume_repair_iteration(
+async def test_prepare_step_repair_atomically_rearms_step_consumes_budget_and_audits():
+    store, tasks, events = make_store()
+    await store.create_planned(make_task(), plan="Inspect and repair")
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (), ("Repository inspected",),
+        TaskStepStatus.FAILED, attempts=1, execution_id="run-failed-1",
+        idempotency_key="nexus:org-1:project-1:task-1:inspect:1",
+        capability_id="workspace.inspect", evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
+    tasks.documents["task-1"]["status"] = TaskStatus.REPAIRING.value
+    tasks.documents["task-1"]["plan_steps"] = [store._step_document(failed)]
+    prepared = await store.prepare_step_repair(
         organization_id="org-1", project_id="project-1", task_id="task-1",
-        max_iterations=3, audit_event={**audit_event, "request_id": "repair-4"},
-    ) is None
-    raw = await tasks.find_one({"_id": "task-1", "organization_id": "org-1"})
-    assert raw["repair_iterations"] == 3
-    assert len(store._audit_store._collection.documents) == 3
+        step_id="inspect", expected_version=3, actor_id="user-1",
+        max_iterations=3, audit_event=audit_event(),
+    )
+    assert prepared is not None
+    task, iteration = prepared
+    assert iteration == 1
+    assert task.version == 4
+    assert task.repair_iterations == 1
+    step = task.plan_steps[0]
+    assert step.status is TaskStepStatus.READY
+    assert step.attempts == 1
+    assert step.execution_id is None
+    assert step.idempotency_key is None
+    assert step.evidence_refs == ()
+    assert tasks.documents["task-1"]["repair_iterations"] == 1
+    assert list(events.documents.values())[-1]["type"] == "task.step.repair.prepared"
+    audit_rows = list(store._audit_store._collection.documents.values())
+    assert audit_rows[-1]["metadata"]["repair_iteration"] == 1
 
 
 @pytest.mark.asyncio
-async def test_repair_iteration_rolls_back_when_audit_fails():
-    store, tasks, _events = make_store(audit_collection=FailingEventCollection())
-    await store.create(make_task())
-    audit_event = {
-        "organization_id": "org-1", "actor_issuer": "https://identity.example/",
-        "actor_subject": "user-1", "action": "nexus.execution.repair_context.read",
-        "target_type": "nexus_execution_run", "target_id": "run-1",
-        "outcome": "success", "request_id": "repair-1", "metadata": {},
-    }
-    with pytest.raises(RuntimeError, match="event store unavailable"):
-        await store.consume_repair_iteration(
+async def test_prepare_step_repair_rolls_back_when_audit_fails():
+    store, tasks, events = make_store(audit_collection=FailingAuditCollection())
+    await store.create_planned(make_task(), plan="Inspect and repair")
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (), ("Repository inspected",),
+        TaskStepStatus.FAILED, attempts=1, capability_id="workspace.inspect",
+    )
+    tasks.documents["task-1"]["status"] = TaskStatus.REPAIRING.value
+    tasks.documents["task-1"]["plan_steps"] = [store._step_document(failed)]
+    original_events = deepcopy(events.documents)
+    with pytest.raises(RuntimeError, match="audit store unavailable"):
+        await store.prepare_step_repair(
             organization_id="org-1", project_id="project-1", task_id="task-1",
-            max_iterations=3, audit_event=audit_event,
+            step_id="inspect", expected_version=3, actor_id="user-1",
+            max_iterations=3, audit_event=audit_event(),
         )
-    raw = await tasks.find_one({"_id": "task-1", "organization_id": "org-1"})
-    assert raw.get("repair_iterations", 0) == 0
+    assert tasks.documents["task-1"]["version"] == 3
+    assert tasks.documents["task-1"].get("repair_iterations", 0) == 0
+    assert tasks.documents["task-1"]["plan_steps"][0]["status"] == "failed"
+    assert events.documents == original_events
 
 
+@pytest.mark.asyncio
+async def test_prepare_step_repair_does_not_change_step_when_budget_exhausted():
+    store, tasks, _events = make_store()
+    await store.create_planned(make_task(), plan="Inspect and repair")
+    failed = TaskStep(
+        "inspect", "Inspect", "Inspect repository", (), ("Repository inspected",),
+        TaskStepStatus.FAILED, attempts=1, capability_id="workspace.inspect",
+    )
+    tasks.documents["task-1"]["status"] = TaskStatus.REPAIRING.value
+    tasks.documents["task-1"]["plan_steps"] = [store._step_document(failed)]
+    tasks.documents["task-1"]["repair_iterations"] = 3
+    prepared = await store.prepare_step_repair(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="inspect", expected_version=3, actor_id="user-1",
+        max_iterations=3, audit_event=audit_event(),
+    )
+    assert prepared is None
+    assert tasks.documents["task-1"]["plan_steps"][0]["status"] == "failed"
+    assert tasks.documents["task-1"]["version"] == 3
 
 
 def test_task_store_requires_project_lifecycle_collection():
@@ -496,8 +588,16 @@ async def test_structured_plan_steps_persist_and_release_dependents_atomically()
         step_id="inspect", next_status=TaskStepStatus.SUCCEEDED,
         expected_version=executing.version + 2, actor_id="worker-1", output_summary="Inspection passed",
         verified_criteria=("Relevant files are identified",),
+        evidence_refs=("test://inspection/verified",),
     )
     assert completed.plan_steps[0].output_summary == "Inspection passed"
+    assert completed.plan_steps[0].evidence_refs == ("test://inspection/verified",)
+    assert tasks.documents["task-1"]["plan_steps"][0]["evidence_refs"] == ["test://inspection/verified"]
+    correlated = replace(completed.plan_steps[0], execution_id="run-correlated-1",
+                          idempotency_key="nexus:org-1:project-1:task-1:inspect:1")
+    tasks.documents["task-1"]["plan_steps"][0] = store._step_document(correlated)
+    restored = store._to_record(tasks.documents["task-1"])
+    assert restored.plan_steps[0].execution_id == "run-correlated-1"
     assert completed.plan_steps[1].status is TaskStepStatus.READY
     step_events = [row for row in events.documents.values() if row["type"] == "task.step.status_changed"]
     assert [row["version"] for row in step_events] == [executing.version + 1, executing.version + 2, executing.version + 3]
@@ -536,5 +636,103 @@ async def test_terminal_task_transition_persists_plan_step_cancellation_atomical
     assert [step["status"] for step in raw["plan_steps"]] == [
         "cancelled", "cancelled",
     ]
+    assert cancelled.final_report is not None
+    assert cancelled.final_report.outcome == "cancelled"
+    assert len(cancelled.final_report.unresolved_criteria) == 2
+    assert raw["final_report"]["outcome"] == "cancelled"
     assert raw["version"] == executing.version + 1
     assert len(events.documents) == 7
+
+
+def test_final_report_document_round_trips_all_step_evidence():
+    from datetime import datetime, timezone
+
+    report = TaskFinalReport(
+        outcome="review_ready", summary="All plan steps passed.",
+        generated_at=datetime.now(timezone.utc),
+        steps=(TaskStepReport(
+            id="verify", title="Run tests", status="succeeded", attempts=1,
+            verified_criteria=("All tests pass",),
+            evidence_refs=("execution-artifact://artifact-1/stdout",),
+            output_summary="4 passed",
+        ),),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
+    document = MongoTaskStore._final_report_document(report)
+    document["generated_at"] = report.generated_at.replace(tzinfo=None)  # PyMongo default UTC decoding
+    restored = MongoTaskStore._to_record({
+        "_id": "task-1", "organization_id": "org-1", "project_id": "project-1",
+        "owner_id": "owner-1", "goal": "Verify", "status": "review_ready",
+        "version": 7, "plan_steps": [], "final_report": document,
+    })
+    assert restored.final_report == report
+
+
+@pytest.mark.asyncio
+async def test_step_verification_and_review_ready_status_commit_in_one_transaction():
+    store, tasks, events = make_store()
+    steps = (
+        TaskStep(
+            "verify", "Verify", "Run the approved verification profile", (),
+            ("All tests pass",), TaskStepStatus.READY,
+        ),
+    )
+    await store.create_planned(make_task(), plan="Verify changes", plan_steps=steps)
+    approved = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.APPROVED, expected_version=3,
+    )
+    executing = await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.EXECUTING, expected_version=approved.version,
+    )
+    started = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="verify", next_status=TaskStepStatus.RUNNING,
+        expected_version=executing.version, actor_id="worker-1",
+    )
+    validating = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="verify", next_status=TaskStepStatus.VALIDATING,
+        expected_version=started.version, actor_id="worker-1",
+    )
+    from datetime import datetime, timezone
+
+    report = TaskFinalReport(
+        outcome="review_ready", summary="All plan steps passed.",
+        generated_at=datetime.now(timezone.utc),
+        steps=(TaskStepReport(
+            id="verify", title="Verify", status="succeeded", attempts=1,
+            verified_criteria=("All tests pass",),
+            evidence_refs=("execution-artifact://artifact-1/stdout",),
+            output_summary="4 passed",
+        ),),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
+    reviewed = await store.transition_step(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        step_id="verify", next_status=TaskStepStatus.SUCCEEDED,
+        expected_version=validating.version, actor_id="worker-1",
+        verified_criteria=("All tests pass",),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+        next_task_status=TaskStatus.REVIEW_READY, final_report=report,
+    )
+    persisted = tasks.documents["task-1"]
+    assert reviewed.status is TaskStatus.REVIEW_READY
+    assert reviewed.plan_steps[0].status is TaskStepStatus.SUCCEEDED
+    assert persisted["status"] == TaskStatus.REVIEW_READY.value
+    assert persisted["version"] == reviewed.version
+    assert reviewed.final_report == report
+    assert persisted["final_report"]["summary"] == report.summary
+    reconciliation_events = [
+        row for row in events.documents.values()
+        if row["type"] == "task.step.reconciled"
+    ]
+    assert len(reconciliation_events) == 1
+    assert reconciliation_events[0]["version"] == reviewed.version
+    with pytest.raises(InvalidTaskTransition, match="not allowed"):
+        await store.transition(
+            organization_id="org-1", task_id="task-1",
+            next_status=TaskStatus.EXECUTING, expected_version=reviewed.version,
+        )
+    assert tasks.documents["task-1"]["final_report"]["outcome"] == "review_ready"

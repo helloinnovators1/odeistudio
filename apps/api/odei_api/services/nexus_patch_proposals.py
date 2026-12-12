@@ -48,12 +48,26 @@ class PatchProposalRequest(BaseModel):
     changes: dict[StrictStr, StrictStr | None] = Field(min_length=1, max_length=MAX_PATCH_FILES)
     expected_base_hashes: dict[StrictStr, StrictStr | None] = Field(max_length=MAX_PATCH_FILES)
     cloud_model_consent: StrictBool
+    local_model_consent: StrictBool = False
+    proposal_source: StrictStr = "cloud_model"
     mode: StrictStr = Field(min_length=1, max_length=16)
 
     @model_validator(mode="after")
     def validate_budgets(self):
-        if not self.cloud_model_consent:
-            raise ValueError("Explicit cloud-model consent is required")
+        if self.proposal_source == "cloud_model":
+            if not self.cloud_model_consent or self.local_model_consent:
+                raise ValueError("Cloud proposals require cloud consent only")
+        elif self.proposal_source == "local_model":
+            if not self.local_model_consent or self.cloud_model_consent:
+                raise ValueError("Local proposals require separate local-model server-storage consent only")
+            if self.mode != "agent":
+                raise ValueError("Local-model proposals are available only from Agent mode")
+            if set(self.base_files) != set(self.changes) or any(
+                value is None for value in self.expected_base_hashes.values()
+            ):
+                raise ValueError("Local-model proposals may modify existing files only and require a base hash for every path")
+        else:
+            raise ValueError("Unsupported patch proposal source")
         if set(self.expected_base_hashes) != set(self.changes):
             raise ValueError("Every changed path requires exactly one expected base hash")
         if not set(self.base_files).issubset(self.changes):
@@ -116,12 +130,34 @@ class MongoPatchProposalStore:
         await self.collection.create_index([
             ("organization_id", 1), ("project_id", 1), ("status", 1), ("updated_at", -1),
         ])
+        await self.collection.create_index(
+            [("organization_id", 1), ("project_id", 1), ("source_run_id", 1), ("source_kind", 1)],
+            unique=True, partialFilterExpression={
+                "source_run_id": {"$type": "string"},
+                "source_kind": {"$type": "string"},
+            },
+        )
 
     async def create(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, title: str,
         files: list[dict[str, Any]], proposal_id: str | None = None,
+        source_run_id: str | None = None, source_kind: str | None = None,
+        source_artifact_id: str | None = None, source_snapshot_sha256: str | None = None,
+        proposal_source: str = "cloud_model",
     ) -> dict[str, Any]:
+        source_values = (source_kind, source_artifact_id, source_snapshot_sha256)
+        if source_run_id is None:
+            if any(value is not None for value in source_values):
+                raise ValueError("proposal source metadata requires a source run")
+        elif (
+            not isinstance(source_run_id, str) or not source_run_id.strip() or len(source_run_id) > 128
+            or source_kind not in {"worker_diff", "agent_repair"}
+            or not isinstance(source_artifact_id, str) or not source_artifact_id.strip() or len(source_artifact_id) > 128
+            or not isinstance(source_snapshot_sha256, str) or len(source_snapshot_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in source_snapshot_sha256)
+        ):
+            raise ValueError("proposal source metadata is invalid")
         now = datetime.now(timezone.utc)
         document = {
             "proposal_id": proposal_id or uuid4().hex,
@@ -131,6 +167,11 @@ class MongoPatchProposalStore:
             "owner_subject": owner_subject,
             "title": redact_secrets(title.strip())[:160],
             "files": files,
+            "source_run_id": source_run_id,
+            "source_kind": source_kind,
+            "source_artifact_id": source_artifact_id,
+            "source_snapshot_sha256": source_snapshot_sha256,
+            "proposal_source": proposal_source,
             "status": "pending",
             "version": 0,
             "created_at": now,
@@ -148,6 +189,18 @@ class MongoPatchProposalStore:
             )
             await self.collection.insert_one(document, session=session)
         return document
+
+    async def get_by_source_run(
+        self, *, organization_id: str, project_id: str, source_run_id: str,
+        source_kind: str | None = None,
+    ) -> dict[str, Any] | None:
+        query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "source_run_id": source_run_id,
+        }
+        if source_kind is not None:
+            query["source_kind"] = source_kind
+        return await self.collection.find_one(query)
 
     async def list_for_project(
         self, *, organization_id: str, project_id: str,
@@ -223,6 +276,10 @@ def _proposal_summary(item: dict[str, Any]) -> dict[str, Any]:
         "file_count": len(item["files"]),
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
+        "source_run_id": item.get("source_run_id"),
+        "source_kind": item.get("source_kind"),
+        "source_snapshot_sha256": item.get("source_snapshot_sha256"),
+        "proposal_source": item.get("proposal_source", "cloud_model"),
     }
 
 
@@ -231,7 +288,8 @@ async def _audit_proposal(
     proposal_id: str, action: str, outcome: str,
     *, project_id: str, file_count: int = 0, version: int | None = None,
     proposal_count: int = 0, decision: str | None = None,
-    mode: str | None = None,
+    mode: str | None = None, source_run_id: str | None = None,
+    proposal_source: str | None = None,
 ) -> None:
     audit = getattr(request.app.state, "audit_event_store", None)
     if audit is None:
@@ -245,6 +303,10 @@ async def _audit_proposal(
         metadata["decision"] = decision
     if mode is not None:
         metadata["mode"] = mode
+    if proposal_source is not None:
+        metadata["proposal_source"] = proposal_source
+    if source_run_id is not None:
+        metadata["source_run_id"] = source_run_id
     try:
         await audit.append(
             organization_id=organization_id,
@@ -329,20 +391,21 @@ async def create_patch_proposal(
     await _audit_proposal(
         request, principal, organization_id, proposal_id,
         "nexus.patch_proposal.create", "started",
-        project_id=project_id, file_count=len(files), mode=payload.mode,
+        project_id=project_id, file_count=len(files), mode=payload.mode, proposal_source=payload.proposal_source,
     )
     try:
         created = await store.create(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             title=payload.title, files=files, proposal_id=proposal_id,
+            proposal_source=payload.proposal_source,
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "Patch proposal storage is temporarily unavailable."}) from exc
     await _audit_proposal(
         request, principal, organization_id, created["proposal_id"],
         "nexus.patch_proposal.create", "success",
-        project_id=project_id, file_count=len(files), version=0, mode=payload.mode,
+        project_id=project_id, file_count=len(files), version=0, mode=payload.mode, proposal_source=payload.proposal_source,
     )
     return {
         "proposal_id": created["proposal_id"],
@@ -353,7 +416,116 @@ async def create_patch_proposal(
         "total_content_bytes": proposal.total_content_bytes,
         "total_diff_bytes": proposal.total_diff_bytes,
         "application_enabled": False,
+        "proposal_source": payload.proposal_source,
     }
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/patch-proposals/from-execution/{{task_id}}/{{run_id}}",
+    status_code=status.HTTP_201_CREATED,
+    tags=["nexus"],
+)
+async def create_patch_proposal_from_execution(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    run_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Create an idempotent review-only proposal from a completed worker artifact."""
+    if any(value != value.strip() for value in (organization_id, project_id, task_id, run_id)):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID", "message": "Resource identifier is invalid."})
+    try:
+        NexusCapabilityPolicy.require("agent", "patch.propose")
+    except NexusCapabilityDenied as exc:
+        raise HTTPException(status_code=403, detail={"code": "NEXUS_MODE_CAPABILITY_DENIED", "message": "Agent mode is required to create a worker-change proposal."}) from exc
+    _, store = await _project_and_store(request, organization_id, project_id, principal)
+    artifact_store = getattr(request.app.state, "execution_artifact_store", None)
+    run_store = getattr(request.app.state, "execution_run_store", None)
+    if artifact_store is None or run_store is None:
+        raise HTTPException(status_code=503, detail={"code": "EXECUTION_ARTIFACTS_UNAVAILABLE", "message": "Execution artifact retrieval is not configured."})
+    try:
+        run = await run_store.get(organization_id=organization_id, run_id=run_id)
+        if (
+            run is None or run.project_id != project_id or run.task_id != task_id
+            or getattr(run.status, "value", run.status) not in {"completed", "failed"}
+        ):
+            raise HTTPException(status_code=404, detail={"code": "EXECUTION_RUN_NOT_FOUND", "message": "Terminal execution run was not found."})
+        artifact = await artifact_store.get_for_tenant(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, run_id=run_id, include_workspace_changes=True,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "EXECUTION_ARTIFACTS_UNAVAILABLE", "message": "Execution artifact retrieval is temporarily unavailable."}) from exc
+    if artifact is None:
+        raise HTTPException(status_code=404, detail={"code": "EXECUTION_ARTIFACT_NOT_FOUND", "message": "Execution artifact was not found."})
+    changes = artifact.get("workspace_changes")
+    if (
+        artifact.get("workspace_changes_status") != "ready"
+        or not isinstance(changes, dict)
+        or changes.get("status") != "ready"
+        or changes.get("snapshot_sha256") != run.snapshot_sha256
+    ):
+        raise HTTPException(status_code=409, detail={"code": "EXECUTION_CHANGES_NOT_REVIEWABLE", "message": "This execution has no safe, reviewable workspace changes. The artifact may be unchanged, redacted, or outside the supported review limits."})
+    try:
+        proposal = build_patch_proposal(
+            changes["base_files"], changes["changes"], changes["expected_base_hashes"],
+        )
+    except (KeyError, TypeError, PatchProposalError) as exc:
+        raise HTTPException(status_code=422, detail={"code": "EXECUTION_CHANGES_INVALID", "message": "Stored workspace changes failed proposal validation."}) from exc
+    if not proposal.files:
+        raise HTTPException(status_code=409, detail={"code": "EXECUTION_HAS_NO_CHANGES", "message": "The execution did not change any reviewable files."})
+    existing = await store.get_by_source_run(
+        organization_id=organization_id, project_id=project_id, source_run_id=run_id,
+        source_kind="worker_diff",
+    )
+    if existing is not None:
+        return {**_proposal_summary(existing), "already_exists": True, "application_enabled": False}
+    files = [
+        {
+            "path": item.path, "operation": item.operation,
+            "base_sha256": item.base_sha256, "result_sha256": item.result_sha256,
+            "content": item.content, "unified_diff": redact_secrets(item.unified_diff),
+        }
+        for item in proposal.files
+    ]
+    proposal_id = uuid4().hex
+    await _audit_proposal(
+        request, principal, organization_id, proposal_id,
+        "nexus.patch_proposal.create_from_execution", "started",
+        project_id=project_id, file_count=len(files), source_run_id=run_id,
+    )
+    try:
+        created = await store.create(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            title=f"Worker changes from run {run_id[:8]}",
+            files=files, proposal_id=proposal_id,
+            source_run_id=run_id, source_kind="worker_diff",
+            source_artifact_id=artifact["artifact_id"],
+            source_snapshot_sha256=run.snapshot_sha256,
+        )
+    except PyMongoError as exc:
+        raced = await store.get_by_source_run(
+            organization_id=organization_id, project_id=project_id, source_run_id=run_id,
+            source_kind="worker_diff",
+        )
+        if raced is not None:
+            return {**_proposal_summary(raced), "already_exists": True, "application_enabled": False}
+        raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "Patch proposal storage is temporarily unavailable."}) from exc
+    await _audit_proposal(
+        request, principal, organization_id, created["proposal_id"],
+        "nexus.patch_proposal.create_from_execution", "success",
+        project_id=project_id, file_count=len(files), version=0, source_run_id=run_id,
+    )
+    return {
+        **_proposal_summary(created), "files": created["files"],
+        "total_content_bytes": proposal.total_content_bytes,
+        "total_diff_bytes": proposal.total_diff_bytes,
+        "already_exists": False, "application_enabled": False,
+    }
+
 
 
 @router.get(

@@ -134,6 +134,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run browser end-to-end tests
         run: npm run test:e2e
+      - name: Run authenticated ODID and NEXUS Agent browser acceptance tests
+        run: npm run test:e2e:auth
 
   production-smoke-script:
     runs-on: ubuntu-latest

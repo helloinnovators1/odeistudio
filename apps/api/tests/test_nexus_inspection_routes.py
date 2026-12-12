@@ -1,4 +1,7 @@
 """Authenticated NEXUS inspection uses the governed registry and durable audit sink."""
+import hashlib
+import io
+import zipfile
 from types import SimpleNamespace
 
 import pytest
@@ -6,6 +9,8 @@ from fastapi.testclient import TestClient
 
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.tasks import TaskStepStatus
+from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
 
 class FakeAuditStore:
@@ -68,6 +73,8 @@ def inspection_state(monkeypatch):
         "execution_run_store": getattr(app.state, "execution_run_store", None),
         "execution_artifact_store": getattr(app.state, "execution_artifact_store", None),
         "task_store": getattr(app.state, "task_store", None),
+        "repository_index_store": getattr(app.state, "repository_index_store", None),
+        "workspace_snapshot_store": getattr(app.state, "workspace_snapshot_store", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
@@ -163,23 +170,17 @@ class FakeExecutionRunStore:
         return self.run
 
 
-
-
-class FakeRepairBudgetStore:
-    def __init__(self, audit):
-        self.audit = audit
-        self.iterations = 0
-
-    async def consume_repair_iteration(
-        self, *, organization_id, project_id, task_id, max_iterations, audit_event,
-    ):
-        if self.iterations >= max_iterations:
-            return None
-        self.iterations += 1
-        event = dict(audit_event)
-        event["metadata"] = {**event.get("metadata", {}), "repair_iteration": self.iterations}
-        await self.audit.append(**event)
-        return self.iterations
+def make_repair_task(
+    *, status="repairing", repair_iterations=0, step_status=TaskStepStatus.FAILED,
+):
+    return SimpleNamespace(
+        id="task-1", status=status, repair_iterations=repair_iterations,
+        plan_steps=(SimpleNamespace(
+            id="verify", title="Verify build", status=step_status,
+            acceptance_criteria=("Build succeeds",),
+            execution_id="run-1", idempotency_key="idem-1",
+        ),),
+    )
 
 
 class FakeExecutionArtifactStore:
@@ -198,15 +199,16 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    app.state.task_store = FakeRepairBudgetStore(audit)
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task(),
+        )
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -243,7 +245,6 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
 
 def test_execution_repair_context_requires_explicit_consent(inspection_state):
@@ -261,21 +262,20 @@ def test_execution_repair_context_requires_explicit_consent(inspection_state):
 
 
 
-def test_execution_repair_context_stops_after_three_audited_iterations(
+def test_execution_repair_proposals_do_not_consume_applied_repair_budget(
     inspection_state, monkeypatch,
 ):
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    app.state.task_store = FakeRepairBudgetStore(audit)
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
 
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection._authorize_execution_resource",
@@ -294,27 +294,105 @@ def test_execution_repair_context_stops_after_three_audited_iterations(
     })
     try:
         client = TestClient(app)
-        for expected in (1, 2, 3):
+        for expected in (1, 1, 1):
             response = client.post(
                 "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
                 json=payload,
             )
             assert response.status_code == 200, response.text
             assert response.json()["repair_iteration"] == expected
-        provider_calls = fake_client.responses.calls
-        blocked = client.post(
-            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
-            json=payload,
-        )
-        assert blocked.status_code == 409
-        assert blocked.json()["detail"]["code"] == "EXECUTION_REPAIR_LIMIT_REACHED"
-        assert fake_client.responses.calls == provider_calls
         repair_events = [event for event in audit.events if event["action"] == "nexus.execution.repair_context.read"]
-        assert [event["metadata"]["repair_iteration"] for event in repair_events] == [1, 2, 3]
+        assert [event["metadata"]["repair_iteration"] for event in repair_events] == [1, 1, 1]
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
+
+def test_execution_repair_proposal_is_blocked_when_applied_budget_is_exhausted(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
+    ))
+    app.state.execution_artifact_store = FakeExecutionArtifactStore()
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"},
+            make_repair_task(repair_iterations=3),
+        )
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "EXECUTION_REPAIR_LIMIT_REACHED"
+        assert fake_client.responses.calls == 0
+        assert not any(event["action"] == "nexus.execution.repair_context.read" for event in audit.events)
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+
+
+def test_stale_failed_run_cannot_generate_repair_after_step_was_rearmed(
+    inspection_state, monkeypatch,
+):
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
+    ))
+    app.state.execution_artifact_store = FakeExecutionArtifactStore()
+    async def authorize_execution(*_args, **_kwargs):
+        return (None, {"owner_issuer": "https://identity.example.test/"},
+                make_repair_task(step_status=TaskStepStatus.READY))
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "EXECUTION_NOT_CURRENT_FAILED_STEP"
+        assert fake_client.responses.calls == 0
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+
 
 def test_missing_conversation_does_not_consume_execution_repair_iteration(
     inspection_state, monkeypatch,
@@ -322,16 +400,14 @@ def test_missing_conversation_does_not_consume_execution_repair_iteration(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    budget = FakeRepairBudgetStore(audit)
-    app.state.task_store = budget
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
 
     async def missing_conversation(**_kwargs):
         return None
@@ -356,7 +432,6 @@ def test_missing_conversation_does_not_consume_execution_repair_iteration(
         )
         assert response.status_code == 404
         assert response.json()["detail"]["code"] == "CONVERSATION_NOT_FOUND"
-        assert budget.iterations == 0
         assert not any(
             event["action"] == "nexus.execution.repair_context.read"
             for event in audit.events
@@ -364,7 +439,6 @@ def test_missing_conversation_does_not_consume_execution_repair_iteration(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
 def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     inspection_state, monkeypatch,
@@ -374,16 +448,14 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    budget = FakeRepairBudgetStore(audit)
-    app.state.task_store = budget
 
     async def authorize_execution(*_args, **_kwargs):
-        return (None, {"owner_issuer": "https://identity.example.test/"}, SimpleNamespace(id="task-1", status="repairing"))
+        return (None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task())
 
     def unavailable_model(_model_id=None):
         raise ModelConfigurationError("model provider is not configured")
@@ -409,7 +481,6 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
         )
         assert response.status_code == 503
         assert response.json()["detail"]["code"] == "MODEL_NOT_CONFIGURED"
-        assert budget.iterations == 0
         assert not any(
             event["action"] == "nexus.execution.repair_context.read"
             for event in audit.events
@@ -417,7 +488,6 @@ def test_unconfigured_model_does_not_consume_execution_repair_iteration(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
 def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     inspection_state, monkeypatch,
@@ -425,18 +495,16 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     audit = inspection_state
     previous_run_store = getattr(app.state, "execution_run_store", None)
     previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
-    previous_task_store = getattr(app.state, "task_store", None)
     app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
         project_id="project-1", task_id="task-1", status="failed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
     ))
     app.state.execution_artifact_store = FakeExecutionArtifactStore()
-    budget = FakeRepairBudgetStore(audit)
-    app.state.task_store = budget
 
     async def authorize_execution(*_args, **_kwargs):
         return (
             None, {"owner_issuer": "https://identity.example.test/"},
-            SimpleNamespace(id="task-1", status="cancelled"),
+            make_repair_task(status="cancelled"),
         )
 
     monkeypatch.setattr(
@@ -456,7 +524,6 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
         )
         assert response.status_code == 409
         assert response.json()["detail"]["code"] == "TASK_NOT_REPAIRABLE"
-        assert budget.iterations == 0
         assert not any(
             event["action"] == "nexus.execution.repair_context.read"
             for event in audit.events
@@ -464,5 +531,482 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
     finally:
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
-        app.state.task_store = previous_task_store
 
+
+
+
+def test_completed_run_with_failed_acceptance_verification_can_prepare_repair_context(
+    inspection_state, monkeypatch,
+):
+    from types import SimpleNamespace
+
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="completed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
+    ))
+
+    class CompletedVerificationFailureArtifactStore:
+        async def get_for_tenant(self, **_kwargs):
+            return {
+                "exit_code": 0, "duration_ms": 1200, "timed_out": False,
+                "stdout": "FAILED acceptance: Build succeeded but acceptance output is missing",
+                "stderr": "",
+            }
+
+    app.state.execution_artifact_store = CompletedVerificationFailureArtifactStore()
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task(),
+        )
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 200, response.text
+        first_input = fake_client.responses.requests[0]["input"][-1]["content"]
+        assert "ACCEPTANCE_VERIFICATION_FAILED" in first_input
+        assert "Build succeeded but acceptance output is missing" in first_input
+        repair_audit = next(
+            event for event in audit.events
+            if event["action"] == "nexus.execution.repair_context.read"
+        )
+        assert repair_audit["metadata"]["category"] == "verification_failed"
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+
+
+
+def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
+    inspection_state, monkeypatch,
+):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    audit = inspection_state
+    previous_run_store = getattr(app.state, "execution_run_store", None)
+    previous_artifact_store = getattr(app.state, "execution_artifact_store", None)
+    previous_proposal_store = getattr(app.state, "patch_proposal_store", None)
+    app.state.execution_run_store = FakeExecutionRunStore(SimpleNamespace(
+        project_id="project-1", task_id="task-1", status="completed",
+        id="run-1", plan_step_id="verify", idempotency_key="idem-1",
+        snapshot_sha256="a" * 64,
+    ))
+
+    class RepairArtifactStore:
+        async def get_for_tenant(self, **_kwargs):
+            return {
+                "artifact_id": "artifact-1",
+                "exit_code": 0, "duration_ms": 1200, "timed_out": False,
+                "stdout": "FAILED acceptance: Build succeeded but acceptance output is missing",
+                "stderr": "",
+            }
+
+    class ProposalStore:
+        async def get_by_source_run(self, **_kwargs):
+            return None
+
+        async def create(self, **values):
+            now = datetime.now(timezone.utc)
+            return {
+                **values, "status": "pending", "version": 0,
+                "created_at": now, "updated_at": now,
+            }
+
+    class RepairResponses:
+        def __init__(self):
+            self.calls = 0
+            self.requests = []
+
+        def create(self, **kwargs):
+            self.requests.append(kwargs)
+            self.calls += 1
+            if self.calls == 1:
+                return SimpleNamespace(output=[SimpleNamespace(
+                    type="function_call", name="read_attached_excerpt",
+                    arguments='{"path":"src/main.py"}', call_id="read-1",
+                )], output_text="")
+            if self.calls == 2:
+                return SimpleNamespace(output=[SimpleNamespace(
+                    type="function_call", name="propose_attached_file_change",
+                    arguments="{\"path\":\"src/main.py\",\"content\":\"print(\\\"ODEI Studio\\\")\"}",
+                    call_id="propose-1",
+                )], output_text="")
+            return SimpleNamespace(output=[SimpleNamespace(type="message")],
+                                   output_text="Prepared a bounded repair proposal.")
+
+    class RepairClient:
+        def __init__(self):
+            self.responses = RepairResponses()
+
+    app.state.execution_artifact_store = RepairArtifactStore()
+    app.state.patch_proposal_store = ProposalStore()
+
+    async def authorize_execution(*_args, **_kwargs):
+        return (
+            None, {"owner_issuer": "https://identity.example.test/"}, make_repair_task(),
+        )
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._authorize_execution_resource",
+        authorize_execution,
+    )
+    fake_client = RepairClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload["messages"][-1]["content"] = "Repair the failed build using the attached source and prepare a review-only patch."
+    payload.update({
+        "execution_repair_task_id": "task-1",
+        "execution_repair_run_id": "run-1",
+        "execution_repair_consent": True,
+    })
+    try:
+        response = TestClient(app).post(
+            "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+            json=payload,
+        )
+        assert response.status_code == 200, response.text
+        proposal = response.json()["patch_proposal"]
+        assert proposal["source_run_id"] == "run-1"
+        assert proposal["source_kind"] == "agent_repair"
+        assert proposal["source_snapshot_sha256"] == "a" * 64
+        assert proposal["application_enabled"] is False
+        create_event = next(
+            event for event in audit.events
+            if event["action"] == "nexus.patch_proposal.create"
+        )
+        assert create_event["metadata"]["source_run_id"] == "run-1"
+    finally:
+        app.state.execution_run_store = previous_run_store
+        app.state.execution_artifact_store = previous_artifact_store
+        app.state.patch_proposal_store = previous_proposal_store
+
+
+class FakeIndexedRepositoryStore:
+    async def get_active_file_hashes(self, **_kwargs):
+        content = "def require_project_access():\\n    verify_tenant_membership()\\n"
+        return {"src/auth.py": hashlib.sha256(content.encode("utf-8")).hexdigest()}
+
+    async def get_active_chunks(self, **_kwargs):
+        return [{
+            "path": "src/auth.py",
+            "line_start": 12,
+            "text": "def require_project_access():\\n    verify_tenant_membership()\\n",
+            "sha256": "a" * 64,
+            "revision": 3,
+            "snapshot_id": "snapshot-3",
+        }]
+
+
+class FakeSnapshotStore:
+    def __init__(self, archive, digest):
+        self.archive = archive
+        self.digest = digest
+
+    async def get_archive_for_tenant(self, **_kwargs):
+        return ({"sha256": self.digest, "archive_bytes": len(self.archive)}, self.archive)
+
+
+class FakeIndexedResponses:
+    def __init__(self):
+        self.calls = 0
+        self.requests = []
+
+    def create(self, **kwargs):
+        self.requests.append(kwargs)
+        self.calls += 1
+        if self.calls == 1:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call",
+                    name="search_indexed_repository",
+                    arguments='{"query":"verify_tenant_membership"}',
+                    call_id="indexed_search_1",
+                )],
+                output_text="",
+            )
+        if self.calls == 2:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call",
+                    name="read_indexed_repository_file",
+                    arguments='{"path":"src/auth.py"}',
+                    call_id="indexed_file_1",
+                )],
+                output_text="",
+            )
+        return SimpleNamespace(
+            output=[SimpleNamespace(type="message")],
+            output_text="The indexed repository enforces tenant membership in src/auth.py.",
+        )
+
+
+def test_agent_can_search_and_read_current_index_without_attached_files_after_explicit_consent(
+    inspection_state, monkeypatch, tmp_path,
+):
+    audit = inspection_state
+    app.state.repository_index_store = FakeIndexedRepositoryStore()
+    source = "def require_project_access():\\n    verify_tenant_membership()\\n"
+    archive_stream = io.BytesIO()
+    with zipfile.ZipFile(archive_stream, "w", compression=zipfile.ZIP_DEFLATED) as archive_file:
+        archive_file.writestr("src/auth.py", source)
+    archive_bytes = archive_stream.getvalue()
+    manifest_root = tmp_path / "manifest-root"
+    manifest_root.mkdir()
+    manifest = WorkspaceSnapshotIngestor(manifest_root).ingest(archive_bytes)
+    app.state.workspace_snapshot_store = FakeSnapshotStore(archive_bytes, manifest.sha256)
+
+    async def current_index(*_args, **_kwargs):
+        return {
+            "revision": 3,
+            "snapshot_id": "snapshot-3",
+            "snapshot_sha256": manifest.sha256,
+        }
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._require_current_index",
+        current_index,
+    )
+    fake_client = SimpleNamespace(responses=FakeIndexedResponses())
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = {
+        **_payload(),
+        "workspace_files": [],
+        "cloud_repository_context_consent": True,
+    }
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=payload,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["tool_names"] == ["search_indexed_repository", "read_indexed_repository_file"]
+    assert "tenant membership" in response.json()["answer"]
+    assert any(
+        event["action"] == "nexus.repository_context.attach"
+        and event["target_id"] == "snapshot-3"
+        and event["metadata"]["revision"] == 3
+        for event in audit.events
+    )
+    request_tools = fake_client.responses.requests[0]["tools"]
+    assert "search_indexed_repository" in {item["name"] for item in request_tools}
+    assert "run_shell" not in {item["name"] for item in request_tools}
+
+
+class FakeIndexedProposalStore:
+    async def create(self, **values):
+        now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+        return {
+            **values,
+            "status": "pending",
+            "version": 0,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+
+class FakeIndexedProposalResponses:
+    def __init__(self):
+        self.calls = 0
+
+    def create(self, **_kwargs):
+        self.calls += 1
+        if self.calls == 1:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call", name="read_indexed_repository_file",
+                    arguments='{"path":"src/auth.py"}', call_id="read_for_patch",
+                )],
+                output_text="",
+            )
+        if self.calls == 2:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call", name="propose_indexed_repository_file_change",
+                    arguments='{"path":"src/auth.py","content":"def require_project_access():\\\\n    return verify_tenant_membership()\\\\n"}',
+                    call_id="propose_indexed_patch",
+                )],
+                output_text="",
+            )
+        return SimpleNamespace(
+            output=[SimpleNamespace(type="message")],
+            output_text="I prepared a review-only proposal for src/auth.py.",
+        )
+
+
+def test_agent_can_propose_review_only_change_from_indexed_snapshot_file(
+    inspection_state, monkeypatch, tmp_path,
+):
+    audit = inspection_state
+    app.state.repository_index_store = FakeIndexedRepositoryStore()
+    source = "def require_project_access():\\n    verify_tenant_membership()\\n"
+    archive_stream = io.BytesIO()
+    with zipfile.ZipFile(archive_stream, "w", compression=zipfile.ZIP_DEFLATED) as archive_file:
+        archive_file.writestr("src/auth.py", source)
+    archive_bytes = archive_stream.getvalue()
+    manifest_root = tmp_path / "proposal-manifest-root"
+    manifest_root.mkdir()
+    manifest = WorkspaceSnapshotIngestor(manifest_root).ingest(archive_bytes)
+    app.state.workspace_snapshot_store = FakeSnapshotStore(archive_bytes, manifest.sha256)
+    app.state.patch_proposal_store = FakeIndexedProposalStore()
+
+    async def current_index(*_args, **_kwargs):
+        return {
+            "revision": 3, "snapshot_id": "snapshot-3",
+            "snapshot_sha256": manifest.sha256,
+        }
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._require_current_index",
+        current_index,
+    )
+    fake_client = SimpleNamespace(responses=FakeIndexedProposalResponses())
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json={
+            **_payload(),
+            "workspace_files": [],
+            "cloud_repository_context_consent": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    proposal = response.json()["patch_proposal"]
+    assert proposal["status"] == "pending"
+    assert proposal["file_count"] == 1
+    assert proposal["application_enabled"] is False
+    assert proposal["can_decide"] is True
+    assert any(event["action"] == "nexus.patch_proposal.create" for event in audit.events)
+    assert "I prepared a review-only proposal" in response.json()["answer"]
+
+
+class FakeTaskPlanResponses:
+    def __init__(self):
+        self.calls = 0
+        self.requests = []
+
+    def create(self, **kwargs):
+        self.requests.append(kwargs)
+        self.calls += 1
+        if self.calls == 1:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call",
+                    name="create_nexus_execution_plan",
+                    arguments='{"task":"Implement the project authorization hardening described in the request"}',
+                    call_id="create_plan_1",
+                )],
+                output_text="",
+            )
+        return SimpleNamespace(
+            output=[SimpleNamespace(type="message")],
+            output_text="I created a durable plan and it is awaiting owner approval.",
+        )
+
+
+def test_agent_creates_durable_approval_gated_task_plan_in_chat(
+    inspection_state, monkeypatch,
+):
+    captured = []
+
+    async def create_plan(payload, request, *, organization_id, project_id, principal):
+        captured.append({
+            "payload": payload,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "principal": principal,
+        })
+        return {
+            "task_id": "task-agent-plan-1",
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "owner_id": "owner-1",
+            "goal": payload.task,
+            "status": "awaiting_approval",
+            "plan": "Inspect authorization, implement the fix, and verify it.",
+            "plan_steps": [{
+                "id": "inspect", "capability_id": "workspace.inspect",
+                "title": "Inspect authorization", "description": "Inspect relevant code",
+                "depends_on": [], "acceptance_criteria": ["Authorization boundary is verified"],
+                "status": "ready", "attempts": 0, "output_summary": None,
+                "verified_criteria": [], "evidence_refs": [],
+                "execution_id": None, "idempotency_key": "plan-1",
+                "updated_at": None,
+            }],
+            "final_report": None, "repair_iterations": 0,
+            "autonomous_continuation": {
+                "enabled": False, "granted_at": None, "revoked_at": None,
+                "workspace_upload_consent": False, "execution_consent": False,
+            },
+            "version": 0, "created_at": "2026-12-12T00:00:00Z",
+            "updated_at": "2026-12-12T00:00:00Z",
+        }
+
+    monkeypatch.setattr("odei_api.services.nexus_inspection.create_project_task", create_plan)
+    fake_client = SimpleNamespace(responses=FakeTaskPlanResponses())
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 200, response.text
+    task_plan = response.json()["task_plan"]
+    assert task_plan["task_id"] == "task-agent-plan-1"
+    assert task_plan["status"] == "awaiting_approval"
+    assert task_plan["version"] == 0
+    assert captured[0]["payload"].cloud_model_consent is True
+    assert captured[0]["payload"].cloud_repository_context_consent is False
+    assert "src/main.py" in captured[0]["payload"].project_context
+    assert "create_nexus_execution_plan" in response.json()["tool_names"]
+    assert "awaiting_project_owner_approval" in str(fake_client.responses.requests[0]["tools"])
+    assert "execution_started" in str(fake_client.responses.requests[0]["tools"])
+
+
+def test_agent_rejects_indexed_context_without_explicit_repository_consent(
+    inspection_state, monkeypatch,
+):
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = {**_payload(), "workspace_files": []}
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=payload,
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "ATTACHED_EXCERPT_REQUIRED"
+    assert fake_client.responses.calls == 0

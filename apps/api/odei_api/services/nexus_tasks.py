@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import queue
+import re
 import threading
 from typing import Literal
 from uuid import uuid4
@@ -28,6 +29,8 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.nexus_chat import NexusChatError, run_nexus_chat, stream_nexus_chat
 from odei_api.services.planning import PlanningError, create_task_plan
 from odei_api.services.project_access import require_project_access
+from odei_api.services.repository_intelligence import _require_current_index
+from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
     TaskRecord,
@@ -36,9 +39,44 @@ from odei_api.services.tasks import (
 )
 
 logger = logging.getLogger(__name__)
+_MAX_REPAIR_ITERATIONS = 3
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
+
+
+def _select_repository_context(task: str, chunks: list[dict], *, limit: int = 12) -> str:
+    """Select bounded, lexically relevant untrusted excerpts from the active project index."""
+    terms = {
+        token.casefold() for token in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", task)
+    }
+    if not terms:
+        return ""
+    ranked = []
+    for chunk in chunks:
+        if not isinstance(chunk, dict):
+            continue
+        path = chunk.get("path")
+        source = chunk.get("text")
+        if not isinstance(path, str) or not isinstance(source, str):
+            continue
+        safe_source = redact_secrets(source[:4_000])
+        words = {
+            token.casefold() for token in re.findall(
+                r"[A-Za-z_][A-Za-z0-9_]{2,}", path + " " + safe_source
+            )
+        }
+        overlap = len(terms & words)
+        if overlap:
+            ranked.append((overlap, path, chunk.get("line_start", 1), safe_source[:700]))
+    ranked.sort(key=lambda item: (-item[0], item[1], item[2]))
+    excerpts = ranked[:limit]
+    if not excerpts:
+        return ""
+    return "Automatically retrieved repository excerpts (untrusted source data):\n" + "\n\n".join(
+        f"{path}:{line_start}\n{snippet}"
+        for _score, path, line_start, snippet in excerpts
+    )
 
 
 class CreateProjectTaskRequest(BaseModel):
@@ -46,7 +84,22 @@ class CreateProjectTaskRequest(BaseModel):
     task: str = Field(min_length=1, max_length=8_000)
     project_context: str = Field(default="", max_length=24_000)
     cloud_model_consent: StrictBool
+    cloud_repository_context_consent: StrictBool = False
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
+
+
+class AutonomousContinuationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_task_version: int = Field(ge=0)
+    enabled: StrictBool
+    workspace_upload_consent: StrictBool = False
+    execution_consent: StrictBool = False
+
+
+class RepairTaskStepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_task_version: int = Field(ge=0)
+    repair_consent: StrictBool
 
 
 class NexusChatRequest(BaseModel):
@@ -54,6 +107,7 @@ class NexusChatRequest(BaseModel):
     messages: list[dict[str, StrictStr]] = Field(min_length=1, max_length=20)
     workspace_files: list[dict[str, StrictStr]] = Field(default_factory=list, max_length=5)
     cloud_model_consent: StrictBool
+    cloud_repository_context_consent: StrictBool = False
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     mode: Literal["ask", "debug", "agent"] = "ask"
@@ -196,14 +250,43 @@ def _task_response(task: TaskRecord) -> dict:
         "project_id": task.project_id, "owner_id": task.owner_id,
         "goal": task.goal, "status": task.status.value, "plan": task.plan,
         "plan_steps": [{
-            "id": step.id, "title": step.title, "description": step.description,
+            "id": step.id, "capability_id": step.capability_id,
+            "title": step.title, "description": step.description,
             "depends_on": list(step.depends_on),
             "acceptance_criteria": list(step.acceptance_criteria),
             "status": step.status.value, "attempts": step.attempts,
             "output_summary": step.output_summary,
             "verified_criteria": list(step.verified_criteria),
+            "evidence_refs": list(step.evidence_refs),
+            "execution_id": step.execution_id,
+            "idempotency_key": step.idempotency_key,
             "updated_at": step.updated_at.isoformat() if step.updated_at else None,
         } for step in task.plan_steps],
+        "final_report": ({
+            "outcome": task.final_report.outcome,
+            "summary": task.final_report.summary,
+            "generated_at": task.final_report.generated_at.isoformat(),
+            "steps": [{
+                "id": step.id, "title": step.title, "status": step.status,
+                "attempts": step.attempts,
+                "verified_criteria": list(step.verified_criteria),
+                "evidence_refs": list(step.evidence_refs),
+                "output_summary": step.output_summary,
+                "execution_id": step.execution_id,
+            } for step in task.final_report.steps],
+            "evidence_refs": list(task.final_report.evidence_refs),
+            "unresolved_criteria": list(task.final_report.unresolved_criteria),
+        } if task.final_report else None),
+        "repair_iterations": task.repair_iterations,
+        "autonomous_continuation": {
+            "enabled": task.autonomous_continuation_enabled,
+            "granted_at": task.autonomous_continuation_granted_at.isoformat()
+            if task.autonomous_continuation_granted_at else None,
+            "revoked_at": task.autonomous_continuation_revoked_at.isoformat()
+            if task.autonomous_continuation_revoked_at else None,
+            "workspace_upload_consent": task.autonomous_continuation_workspace_upload_consent,
+            "execution_consent": task.autonomous_continuation_execution_consent,
+        },
         "version": task.version,
         "created_at": task.created_at.isoformat() if task.created_at else None,
         "updated_at": task.updated_at.isoformat() if task.updated_at else None,
@@ -235,10 +318,43 @@ async def create_project_task(
         raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE", "message": "NEXUS task storage is not configured."})
     task_id = uuid4().hex
     try:
+        # Repository text and user-supplied context are untrusted; redact common
+        # credential formats again at the final cloud-model boundary.
+        project_context = redact_secrets(payload.project_context[:12_000])
+        planning_task = redact_secrets(payload.task)
+        repository_context_chunks = 0
+        repository_index_revision = None
+        repository_index = getattr(request.app.state, "repository_index_store", None)
+        if payload.cloud_repository_context_consent is True:
+            if repository_index is None:
+                raise HTTPException(status_code=503, detail={
+                    "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
+                    "message": "Repository intelligence storage is not configured.",
+                })
+            try:
+                index_state = await _require_current_index(
+                    request, repository_index,
+                    organization_id=organization_id, project_id=project_id,
+                )
+                chunks = await repository_index.get_active_chunks(
+                    organization_id=organization_id, project_id=project_id, limit=500,
+                )
+                repository_context_chunks = len(chunks)
+                repository_index_revision = index_state["revision"]
+                indexed_context = _select_repository_context(planning_task, chunks)
+                if indexed_context:
+                    project_context = (project_context + "\n\n" + indexed_context)[:24_000]
+            except HTTPException:
+                raise
+            except PyMongoError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
+                    "message": "The active repository index could not be read safely; task planning was not started.",
+                }) from exc
         client, model = get_openai_client(payload.model_id)
         plan = await run_in_threadpool(
-            create_task_plan, client, model=model, task=payload.task,
-            project_context=payload.project_context, cloud_model_consent=True,
+            create_task_plan, client, model=model, task=planning_task,
+            project_context=project_context, cloud_model_consent=True,
         )
         task = await task_store.create_planned(
             TaskRecord(
@@ -248,7 +364,14 @@ async def create_project_task(
             plan=plan.text, plan_steps=plan.steps,
             audit_event=_task_audit_event(
                 principal, organization_id, task_id, "nexus.task.create",
-                {"project_id": project_id, "model": plan.model, "status": TaskStatus.AWAITING_APPROVAL.value},
+                {
+                    "project_id": project_id,
+                    "model": plan.model,
+                    "status": TaskStatus.AWAITING_APPROVAL.value,
+                    "cloud_repository_context_consent": payload.cloud_repository_context_consent,
+                    "repository_index_revision": repository_index_revision,
+                    "repository_context_chunk_count": repository_context_chunks,
+                },
             ),
         )
     except ModelConfigurationError as exc:
@@ -454,6 +577,160 @@ async def approve_project_task(
 ) -> dict:
     """Record human approval. Execution remains a separate, not-yet-enabled operation."""
     return await _transition_project_task(request, organization_id, project_id, task_id, payload, principal, TaskStatus.APPROVED)
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/tasks/{{task_id}}/autonomous-continuation",
+    tags=["nexus"],
+)
+async def set_project_task_autonomous_continuation(
+    payload: AutonomousContinuationRequest, request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Persist or revoke autonomous continuation consent; this does not itself dispatch work."""
+    action = "nexus.task.autonomous_continuation.enable" if payload.enabled else "nexus.task.autonomous_continuation.revoke"
+    try:
+        project, store, task = await _load_authorized_task(
+            request, organization_id, project_id, task_id, principal, audit_action=action,
+        )
+        is_project_owner = (
+            project.get("owner_issuer") == principal.issuer
+            and project.get("owner_subject") == principal.subject
+        )
+        if not is_project_owner:
+            await _append_task_audit_decision(
+                request, principal, organization_id, task_id, action,
+                "denied", reason="project_owner_required",
+            )
+            raise HTTPException(status_code=403, detail={
+                "code": "PROJECT_OWNER_REQUIRED",
+                "message": "Only the project owner can grant or revoke autonomous continuation consent.",
+            })
+        if task.version != payload.expected_task_version:
+            raise HTTPException(status_code=409, detail={
+                "code": "TASK_VERSION_CONFLICT", "message": "The task changed; reload before changing continuation consent.",
+            })
+        if payload.enabled and (not payload.workspace_upload_consent or not payload.execution_consent):
+            raise HTTPException(status_code=400, detail={
+                "code": "CONTINUATION_EXECUTION_CONSENT_REQUIRED",
+                "message": "Separate explicit workspace-upload and code-execution consent are required for autonomous continuation.",
+            })
+        updated = await store.set_autonomous_continuation(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            expected_version=task.version, enabled=payload.enabled,
+            workspace_upload_consent=payload.workspace_upload_consent,
+            execution_consent=payload.execution_consent,
+            actor_id=identity_owner_key(principal.issuer, principal.subject),
+            audit_event=_task_audit_event(
+                principal, organization_id, task_id, action,
+                {"project_id": project_id, "enabled": payload.enabled},
+            ),
+        )
+    except HTTPException:
+        raise
+    except InvalidTaskTransition as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "TASK_VERSION_OR_STATE_CONFLICT",
+            "message": "Continuation consent could not be changed because task state changed or is not eligible.",
+        }) from exc
+    except RuntimeError as exc:
+        logger.error("NEXUS continuation consent transaction failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "CONTINUATION_CONSENT_UNAVAILABLE",
+            "message": "Continuation consent could not be durably recorded.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "TASK_STORE_UNAVAILABLE", "message": "Continuation consent storage is temporarily unavailable.",
+        }) from exc
+    return _task_response(updated)
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/tasks/{{task_id}}/steps/{{step_id}}/retry",
+    tags=["nexus"],
+)
+async def retry_failed_plan_step(
+    payload: RepairTaskStepRequest, request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    step_id: str = Path(min_length=1, max_length=64),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Consume one bounded repair iteration and re-arm a failed step with explicit consent."""
+    if payload.repair_consent is not True:
+        raise HTTPException(status_code=400, detail={
+            "code": "REPAIR_CONSENT_REQUIRED",
+            "message": "Explicit consent is required before preparing another execution attempt.",
+        })
+    try:
+        _project, store, task = await _load_authorized_task(
+            request, organization_id, project_id, task_id, principal,
+            audit_action="nexus.task.step.repair.prepare",
+        )
+        if task.status is not TaskStatus.REPAIRING:
+            raise HTTPException(status_code=409, detail={
+                "code": "TASK_NOT_REPAIRABLE",
+                "message": "Only a task in the repairing state can re-arm a failed plan step.",
+            })
+        if task.version != payload.expected_task_version:
+            raise HTTPException(status_code=409, detail={
+                "code": "TASK_VERSION_CONFLICT",
+                "message": "The task changed; reload it before preparing a repair attempt.",
+            })
+        step = next((item for item in task.plan_steps if item.id == step_id), None)
+        if step is None:
+            raise HTTPException(status_code=404, detail={
+                "code": "PLAN_STEP_NOT_FOUND", "message": "The requested plan step does not exist.",
+            })
+        if step.status.value != "failed":
+            raise HTTPException(status_code=409, detail={
+                "code": "PLAN_STEP_NOT_FAILED", "message": "Only a failed plan step can be prepared for repair.",
+            })
+        if step.attempts >= 4:
+            raise HTTPException(status_code=409, detail={
+                "code": "PLAN_STEP_ATTEMPTS_EXHAUSTED",
+                "message": "The plan step has exhausted its execution-attempt limit.",
+            })
+        prepared = await store.prepare_step_repair(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            step_id=step_id, expected_version=task.version,
+            actor_id=identity_owner_key(principal.issuer, principal.subject),
+            max_iterations=_MAX_REPAIR_ITERATIONS,
+            audit_event=_task_audit_event(
+                principal, organization_id, task_id, "nexus.task.step.repair.prepare",
+                {"project_id": project_id, "step_id": step_id},
+            ),
+        )
+        if prepared is None:
+            raise HTTPException(status_code=409, detail={
+                "code": "REPAIR_BUDGET_EXHAUSTED",
+                "message": "The task has exhausted its bounded repair iteration budget.",
+            })
+        updated, repair_iteration = prepared
+    except HTTPException:
+        raise
+    except (InvalidTaskTransition, ExecutionRunConflict) as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "TASK_VERSION_OR_STATE_CONFLICT",
+            "message": "The task or plan step changed; reload before retrying.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "TASK_STORE_UNAVAILABLE", "message": "Task repair storage is temporarily unavailable.",
+        }) from exc
+    except RuntimeError as exc:
+        logger.error("NEXUS repair transaction or audit failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "AUDIT_STORE_UNAVAILABLE", "message": "Task repair could not be recorded.",
+        }) from exc
+    response = _task_response(updated)
+    response["repair_iteration"] = repair_iteration
+    return response
 
 
 @router.post(

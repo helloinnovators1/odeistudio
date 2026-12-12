@@ -10,6 +10,10 @@ export interface NexusPatchProposalSummary {
   file_count: number;
   created_at: string;
   updated_at: string;
+  source_run_id?: string | null;
+  source_kind?: "worker_diff" | "agent_repair" | null;
+  source_snapshot_sha256?: string | null;
+  proposal_source?: "cloud_model" | "local_model";
 }
 
 export interface NexusPatchProposalFile {
@@ -55,7 +59,14 @@ function validateSummary(value: unknown): NexusPatchProposalSummary {
     !["pending", "approved", "rejected"].includes(String(item.status)) ||
     typeof item.version !== "number" || !Number.isInteger(item.version) || item.version < 0 ||
     typeof item.file_count !== "number" || !Number.isInteger(item.file_count) || item.file_count < 1 || item.file_count > 20 ||
-    typeof item.created_at !== "string" || typeof item.updated_at !== "string"
+    typeof item.created_at !== "string" || typeof item.updated_at !== "string" ||
+    (item.source_run_id !== undefined && item.source_run_id !== null
+      && (typeof item.source_run_id !== "string" || item.source_run_id.length > 128)) ||
+    (item.source_kind !== undefined && item.source_kind !== null
+      && !["worker_diff", "agent_repair"].includes(String(item.source_kind))) ||
+    (item.source_snapshot_sha256 !== undefined && item.source_snapshot_sha256 !== null
+      && (typeof item.source_snapshot_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(item.source_snapshot_sha256))) ||
+    (item.proposal_source !== undefined && !["cloud_model", "local_model"].includes(String(item.proposal_source)))
   ) throw new NexusChatTransportError("NEXUS returned an invalid patch proposal contract.", 200);
   return item as unknown as NexusPatchProposalSummary;
 }
@@ -144,6 +155,9 @@ async function request(
       ? payload.detail as Record<string, unknown> : payload;
     const code = typeof detail.code === "string" ? detail.code : undefined;
     const messages: Record<string, string> = {
+      EXECUTION_CHANGES_NOT_REVIEWABLE: "This run has no safe, reviewable text changes to propose.",
+      EXECUTION_RUN_NOT_FOUND: "The completed execution run was not found in this project.",
+      EXECUTION_ARTIFACT_NOT_FOUND: "The stored execution artifact is unavailable.",
       PROJECT_OWNER_REQUIRED: "Only the project owner can approve or reject this proposal.",
       PATCH_PROPOSAL_VERSION_CONFLICT: "The proposal changed. Reload it before deciding.",
       PATCH_PROPOSAL_NOT_FOUND: "Patch proposal was not found or is not visible to this identity.",
@@ -281,3 +295,122 @@ export async function createNexusPatchApplyCapability(
   }
   return payload as unknown as NexusPatchApplyCapability;
 }
+
+
+export async function createNexusPatchProposalFromExecution(
+  apiBaseUrl: string,
+  organizationId: string,
+  projectId: string,
+  accessToken: string,
+  taskId: string,
+  runId: string,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<{ proposal: NexusPatchProposalSummary; already_exists: boolean }> {
+  const task = taskId.trim();
+  const run = runId.trim();
+  if (!task || task.length > 128 || !run || run.length > 128) {
+    throw new TypeError("A valid task and execution run are required.");
+  }
+  const payload = await request(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    "/from-execution/" + encodeURIComponent(task) + "/" + encodeURIComponent(run),
+    "POST", {}, fetcher, signal,
+  );
+  if (typeof payload.already_exists !== "boolean" || payload.application_enabled !== false) {
+    throw new NexusChatTransportError("NEXUS returned an invalid worker proposal contract.", 200);
+  }
+  return { proposal: validateSummary(payload), already_exists: payload.already_exists };
+}
+
+export interface NexusLocalPatchProposalInput {
+  title: string;
+  baseFiles: Record<string, string>;
+  changes: Record<string, string>;
+  localModelStorageConsent: boolean;
+}
+
+export interface NexusLocalPatchProposalCreated {
+  proposal_id: string;
+  title: string;
+  status: "pending";
+  version: 0;
+  files: NexusPatchProposalFile[];
+  total_content_bytes: number;
+  total_diff_bytes: number;
+  application_enabled: false;
+  proposal_source: "local_model";
+}
+
+/**
+ * Upload a local-model-authored diff only after a separate, explicit user
+ * consent to store that local output on the authenticated ODEI server.
+ * Cloud-model consent is deliberately false and is never reused here.
+ */
+export async function createLocalNexusPatchProposal(
+  apiBaseUrl: string,
+  organizationId: string,
+  projectId: string,
+  accessToken: string,
+  input: NexusLocalPatchProposalInput,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<NexusLocalPatchProposalCreated> {
+  if (input.localModelStorageConsent !== true) {
+    throw new TypeError("Explicit consent to send local-model output to ODEI for review is required.");
+  }
+  const paths = Object.keys(input.changes);
+  if (!input.title.trim() || input.title.length > 160 || paths.length < 1 || paths.length > 20) {
+    throw new TypeError("A title and between 1 and 20 proposed file changes are required.");
+  }
+  if (Object.keys(input.baseFiles).length !== paths.length ||
+      paths.some((path) => !Object.prototype.hasOwnProperty.call(input.baseFiles, path))) {
+    throw new TypeError("Local proposals may modify existing files only; every changed path requires a current base file.");
+  }
+  for (const path of paths) {
+    if (typeof input.baseFiles[path] !== "string" || typeof input.changes[path] !== "string" ||
+        input.baseFiles[path].length > 8_000 || input.changes[path].length > 8_000) {
+      throw new TypeError("Local proposal base files and changes must be bounded text.");
+    }
+  }
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Secure SHA-256 support is unavailable; local patch proposal upload is disabled.");
+  }
+  const expectedBaseHashes: Record<string, string | null> = {};
+  for (const path of paths) {
+    if (Object.prototype.hasOwnProperty.call(input.baseFiles, path)) {
+      const bytes = new TextEncoder().encode(input.baseFiles[path]);
+      const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+      expectedBaseHashes[path] = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+    } else {
+      expectedBaseHashes[path] = null;
+    }
+  }
+  const payload = await request(
+    apiBaseUrl, organizationId, projectId, accessToken, "", "POST",
+    {
+      title: input.title,
+      base_files: input.baseFiles,
+      changes: input.changes,
+      expected_base_hashes: expectedBaseHashes,
+      cloud_model_consent: false,
+      local_model_consent: true,
+      proposal_source: "local_model",
+      mode: "agent",
+    },
+    fetcher, signal,
+  );
+  if (
+    typeof payload.proposal_id !== "string" || !payload.proposal_id ||
+    payload.status !== "pending" || payload.version !== 0 ||
+    !Array.isArray(payload.files) || payload.files.length !== paths.length ||
+    payload.application_enabled !== false || payload.proposal_source !== "local_model" ||
+    typeof payload.total_content_bytes !== "number" || typeof payload.total_diff_bytes !== "number"
+  ) {
+    throw new NexusChatTransportError("NEXUS returned an invalid local patch proposal contract.", 200);
+  }
+  return payload as unknown as NexusLocalPatchProposalCreated;
+}
+

@@ -4,14 +4,14 @@
 
 The current NEXUS continuation branch adds a real device-local Ollama chat path for desktop demo/testing, an explicitly bounded six-tool read-only local Agent loop, IndexedDB local conversation recovery, and a visible in-session local Agent tool-activity timeline. Local demo Plan/Debug remain model-response-only and do not grant cloud task/execution permissions.
 
-Authenticated NEXUS task planning now includes only explicitly selected context files (including an unsaved active editor buffer), with a tested 24,000-character task-context cap. In desktop authenticated mode, the panel can use the fixed Electron workspace bridge for local metadata and reads; in browser mode, it continues to require the paired companion. Full workspace snapshot upload remains gated by separate workspace-upload and code-execution consent plus an explicit confirmation. No file-write or shell capability is added to the local demo Agent.
+Authenticated NEXUS task planning now includes only explicitly selected context files (including an unsaved active editor buffer), with a tested 24,000-character task-context cap. In desktop authenticated mode, the panel can use the fixed Electron workspace bridge for local metadata and reads; in browser mode, it continues to require the paired companion. Full workspace snapshot upload remains gated by affirmative workspace-upload and code-execution consent. An optional task-scoped autonomous-plan consent can authorize repeated filtered snapshots and approved-profile runs for the remaining steps; it pauses at failure and owner-review boundaries. No file-write or shell capability is added to the local demo Agent.
 
-These changes are being validated in draft PR #202. Its exact-head API CI, Security Scanning and Linux/Windows/macOS packaging must complete before acceptance; the branch is not merged or deployed. Windows 10 build 18362 device acceptance and a live Ollama run remain separate gates.
+The NEXUS structured-step, worker-diff and autonomous-continuation integration is being validated in draft PR #208 (based on the local-runtime work in PR #202). Exact-head API CI, Security Scanning and Linux/Windows/macOS packaging must complete before acceptance; PR #208 is not merged or deployed. Windows 10 build 18362 device acceptance and a live Ollama run remain separate gates.
 
 
 **Verified repository status — 2026-11-23:** Main commit `7178564cf6bc0db4d8e642ca313f13f85def6d2e` includes the ODID Authorization Code + PKCE browser foundation, authenticated organization/project discovery, explicit cloud-model consent, streamed chat and browser cancellation, owner-scoped durable conversations, bounded inspection, durable task planning/approval, persisted patch proposals and owner decisions, signed one-file local-companion apply, and the NEXUS isolated-execution vertical slice (approved profiles, filtered workspace snapshots, durable runs/events/leases, worker integration, cancellation, artifacts and project history). PR #74 (MAC/MAD governance), PR #81 (Vite subpath build correction), PR #83 (production-readiness/host-routing documentation) and PR #85 (explicit multi-file context picker) are merged. PR #85 lets users select up to five individual companion files, uses the unsaved active editor buffer, excludes sensitive paths, enforces 8,000 characters per file and 40,000 aggregate context, propagates cancellation to companion reads, and retains explicit cloud consent. Its exact-head API CI passed all six jobs (108 web unit tests, five Chromium smoke tests, Windows/Ubuntu Python matrix and MongoDB integration); Security Scanning passed all four jobs. Post-merge mainline API CI [45119049000](https://github.com/helloinnovators1/odeistudio/actions/runs/45119049000) and Security Scanning [45119048998](https://github.com/helloinnovators1/odeistudio/actions/runs/45119048998) passed all four jobs.
 
-Context selection is not repository indexing: whole-repository exact/semantic/symbol/dependency retrieval remains unimplemented. Patch proposals can represent multiple files, but local companion application remains single-file; durable multi-file transaction journal, rollback and crash recovery are not implemented. Task approval remains separate from execution. The execution vertical slice exists, but the fully integrated model-controlled terminal/tool loop and automatic test-and-repair cycle are not complete. Real ODID issuer/client/callback/scopes/audience/JWKS/CORS, production database/key management, concrete secret/provider adapters, hardened worker fleet, authenticated browser accessibility/visual regression, physical Windows 10 build 18362.1256 acceptance and staging/production drills remain external gates. Issues #63 and #64 remain open. No production deployment is claimed.
+Context selection is not repository indexing: whole-repository exact/semantic/symbol/dependency retrieval remains unimplemented. Patch proposals can represent multiple files, and the paired companion supports multi-file apply through a private SQLite write-ahead journal, bounded before-images, hash-guarded rollback and startup recovery. Cross-platform fault-injected crash/restart acceptance and recovery-receipt verification remain open. Task approval remains separate from execution. The execution vertical slice exists, but the fully integrated model-controlled terminal/tool loop and automatic test-and-repair cycle are not complete. Real ODID issuer/client/callback/scopes/audience/JWKS/CORS, production database/key management, concrete secret/provider adapters, hardened worker fleet, authenticated browser accessibility/visual regression, physical Windows 10 build 18362.1256 acceptance and staging/production drills remain external gates. Issues #63 and #64 remain open. No production deployment is claimed.
 ## 1. Product responsibility
 
 NEXUS Chat is the conversational control plane for a selected Studio project. It accepts developer intent, establishes trusted project context, explains what it can do, routes eligible requests to approved capabilities, and reports evidence-backed outcomes.
@@ -26,11 +26,11 @@ It is not itself an authorization boundary. Every server operation must independ
 | Inspect | Ask NEXUS to inspect selected files | Read/list/literal-search only within explicitly attached, bounded excerpts |
 | Plan | Ask for an implementation or remediation plan | Create tenant/project-scoped plan and task records; approval records intent but does not execute |
 | Propose | Request code changes | Create persisted, reviewable patch proposals with hashes and diffs |
-| Apply | Approve a reviewed proposal | One-file signed, challenge-bound companion apply; no multi-file transaction or rollback |
+| Apply | Approve a reviewed proposal | Multi-file signed, challenge-bound companion apply with durable write-ahead journal, before-images and hash-guarded recovery; cross-platform crash/restart acceptance remains open |
 | Execute | Run an approved task against an immutable filtered workspace snapshot | Implemented vertical slice: server-approved profile, separate upload/execution consent, durable run lifecycle, worker/sandbox integration, cancellation and bounded artifacts; production hardened worker acceptance remains open |
 | Delegate | Assign work to specialist/background agents | Not implemented as a complete product workflow; requires scoped agent jobs, checkpoints, policy, cancellation and observability |
 
-Apply is shown only for an approved one-file proposal when the paired companion advertises the apply capability. Execute is available only through the approved task/profile flow and requires explicit workspace-upload and code-execution consent; production use remains gated on hardened worker infrastructure and recovery acceptance. Delegate remains unavailable until the scoped agent orchestration workflow exists. Real ODID/API/model configuration and local Windows 10 build 18362 acceptance remain external gates.
+Apply is shown only for an approved proposal when the paired companion advertises the apply capability. Multi-file writes use the companion's durable transaction journal and require fresh owner approval plus a challenge-bound local apply. Execute is available only through the approved task/profile flow and requires explicit workspace-upload and code-execution consent; optional task-scoped autonomous continuation is bounded to verified no-change steps and pauses for review whenever worker changes exist. Production use remains gated on hardened worker infrastructure and cross-platform recovery acceptance. Delegate remains unavailable until the scoped agent orchestration workflow exists. Real ODID/API/model configuration and local Windows 10 build 18362 acceptance remain external gates.
 
 ## 3. Request lifecycle
 
@@ -133,70 +133,74 @@ Production still requires an explicit retention/deletion/export policy, verified
 
 ## 8. Delivery sequence and acceptance gates
 
+The current NEXUS work is split across two dependent, unmerged draft pull requests. Branch implementation and CI evidence below must not be described as functionality already shipped on `main`.
+
 ### Gate 0 — external production prerequisites (open)
-- Configure the real ODID public client, issuer/discovery, exact redirect URI, scopes/resource, access-token profile and refresh/revocation contract.
-- Configure API issuer/audience/JWKS/client allowlist and exact HTTPS CORS origins.
-- Provision production MongoDB replica-set topology and verify encryption, backup and restore.
-- Configure server-side model credentials and approved hosting.
-- Install the local companion and validate pairing/apply on the user's Windows 10 build 18362 machine. No local desktop scan or real browser-to-companion staging test has yet been performed.
+- Configure and verify the real ODID public client, issuer/discovery, exact redirect URI, scopes/resource, API issuer/audience/JWKS/client allowlist, token refresh/revocation and exact HTTPS CORS origins.
+- Provision a production MongoDB replica set and verify encryption-at-rest, managed keys, retention/deletion/export, backup and restore.
+- Select and deploy a dedicated ODEI API and worker host; configure server-side model credentials, digest-pinned execution profiles and capability-to-profile mappings. The static Vercel frontend is not the API or worker.
+- Install and validate the local companion on the target Windows 10 build 18362 device, and perform real browser-to-companion staging tests.
+- Run live Ollama and cloud-provider acceptance against the intended deployment.
 
-### Gate 1 — authenticated chat (code implemented; real-provider E2E open)
-- Provider-neutral PKCE login/callback, in-memory token handling, server-authorized organization/project selection, active composer, explicit consent, transcript and bounded request transport are implemented.
-- Acceptance still requires a real ODID staging login and an authorized user completing a project-scoped conversation with production-like issuer/JWKS/CORS settings.
+### Gate 1 — local and authenticated chat (implementation in PR #202; external acceptance open)
+- Device-local Ollama model discovery and chat, bounded read-only local Agent tools, local Agent activity events, local IndexedDB conversation persistence and reload recovery are implemented in PR #202.
+- Authenticated cloud chat, project-scoped durable conversation history, explicit consent, and authenticated local-Ollama Agent proposal handoff are implemented across the current PR #202/#208 branch stack.
+- Exact-head API CI, security scans, API container build and Linux/Windows/macOS packaging passed for the current PR #202 head. PR #202 remains draft and unmerged.
+- Live Ollama, real ODID staging, Windows 10 build 18362 device validation, production provider and deployment acceptance remain open.
 
-### Gate 2 — streaming and durable history (code implemented; production data controls open)
-- Separate SSE response transport, incremental rendering, browser cancellation, durable owner-scoped conversation APIs and optimistic versioning are implemented.
-- Verify production retention, deletion/export, encryption-at-rest, backups and recovery before production use. Provider cancellation remains best-effort.
+### Gate 2 — structured plans, approvals and execution orchestration (implementation in PR #208; external acceptance open)
+- Structured dependency-aware plan steps, measurable acceptance criteria, server-owned capability routing, project-owner approval, task versioning and stable idempotency are implemented.
+- The authenticated Chat Panel can dispatch the server-selected next ready step. Workspace upload and code execution remain separate explicit consents; a filtered immutable snapshot is created for each dispatch.
+- The standalone worker reconciles completed runs against tenant-scoped GridFS artifacts, verifies supported test/build/lint criteria, persists a durable task report and atomically transitions task/step state.
+- Task-scoped continuation is persisted and project-owner controlled. It only dispatches supported no-change steps after artifact-backed verification, with fresh immutable snapshots. Failures, unsupported criteria and workspace changes stop continuation.
+- The PR #208 authenticated ODID/NEXUS browser journey, Python matrix, MongoDB integration, production smoke, API container build, CodeQL, secret scanning, dependency audits and Linux/Windows/macOS packaging passed on commit `ff3930f1cfbd516e94e75bae5a62f314e3777ea6`. PR #208 remains draft, unmerged and based on PR #202.
 
-### Gate 3 — inspection and planning (bounded implementation)
-- Strict list/read/literal-search tools operate only over explicitly attached file excerpts. Tenant/project authorization, secret redaction, tool-call bounds and audit metadata are enforced.
-- Project-scoped task planning and approval records exist; approval does not execute a task.
-- PR #85 is merged: users can explicitly select up to five companion files with sensitive-path exclusions, strict context budgets and cancellation. Whole-repository indexing, semantic/symbol/dependency retrieval, automatic citations and the complete integrated agent execution loop remain open. Whole-repository indexing, semantic/symbol/dependency retrieval, automatic citations and the complete integrated agent execution loop remain open.
+### Gate 3 — review-only changes, companion apply and repair (implementation in PR #208; recovery acceptance open)
+- Local Ollama Agent can create a consent-gated, authenticated, review-only proposal for bounded edits to existing files; the local model cannot write files, run commands or apply changes.
+- Completed worker changes can be captured as a tenant/task/run/snapshot-bound review-only proposal. Model repair proposals and worker diffs retain distinct provenance.
+- Owner approval, fresh companion challenge, live base-hash verification and journaled companion application remain separate authority gates. A repair retry consumes budget only when a reviewed/applied change is re-armed; the retry uses a fresh immutable snapshot.
+- The companion includes a durable SQLite write-ahead journal, bounded before-images, workspace leases and hash-guarded startup recovery. Fault-injected crash/restart acceptance and explicit recovery-receipt verification across supported Windows/macOS/Linux environments remain open.
 
-### Gate 4 — proposals, approval and local apply (single-file implementation)
-- Persisted patch proposals, diff review, project-owner approve/reject decisions, signed apply capabilities and challenge-bound one-file companion application are implemented.
-- Apply is gated by explicit local write opt-in, a paired companion with pinned public key, fresh challenge, approved proposal version and live base hash.
-- Multi-file transactional application, durable rollback/recovery journal and crash-recovery acceptance remain open.
+### Gate 4 — full autonomous coding-agent parity (partially implemented; not complete)
+- Implemented: local read-only Agent tools, authenticated review-only proposal tool, cloud task planning, structured dependency orchestration, approved-profile worker execution, artifact-backed verification, bounded repair handoff and consent-gated no-change continuation.
+- Still open: a general model-directed coding loop that can coordinate typed repository/terminal/browser/Git tools, safely edit source through reviewable diffs, preserve work across multiple steps, run tests/builds, diagnose failures, propose/apply reviewed repairs and repeat verification as one coherent durable workflow.
+- Whole-repository background indexing with semantic/symbol/dependency retrieval and automatic citations remains incomplete. Current repository search/context capabilities must not be presented as complete whole-repository indexing.
+- Specialist subagents, independent worktrees, parallel task delegation, background-agent lifecycle, NEXUS CLI and full Agents Window integration remain incomplete.
+- Live stdout/stderr streaming and interactive terminal steering are not implemented as a complete NEXUS workflow; durable event history and post-run artifact retrieval are not equivalent to live streaming.
+- Acceptance requires every tool invocation to be typed, allowlisted, server-authorized, scoped, audited, cancellable, recoverable and attributable; model output must never supply executable commands or bypass approval.
 
-### Gate 5 — isolated execution (vertical slice implemented; production acceptance open)
-- Main contains approved-profile execution, filtered workspace snapshots, durable runs/events/leases, worker/sandbox integration, cancellation and bounded artifacts/history.
-- Still required: a hardened hostile-code isolation boundary, production worker deployment, integrated agent command/test tools, cancellation/cleanup and crash/recovery drills, plus staging tenant-isolation acceptance.
-- Acceptance: escape, exfiltration, resource exhaustion, cross-project access and crash-recovery tests pass on the production-equivalent worker boundary.
-
-### Gate 6 — agent orchestration (not implemented as a complete product)
-- Add agent assignment, independent workspaces/branches, task dependencies, checkpoints, recovery, human approval and attribution.
-- Connect Agents Window, CLI and background/cloud agent services.
-- Acceptance: every delegated action is scoped, attributable, observable, cancellable and reviewable.
+### Gate 5 — production isolation and operational acceptance (open)
+- The execution vertical slice and deterministic sandbox adapter tests do not establish a production-grade hostile-code boundary.
+- Deploy a hardened worker fleet with digest-pinned profiles, resource/network/filesystem/process limits, cancellation cleanup, tenant isolation, monitoring and incident recovery.
+- Complete production-equivalent escape, exfiltration, resource-exhaustion, cross-project access, concurrency, lease-expiry and crash/restart drills.
+- Verify production secrets/KMS, database backups/restores, retention/deletion, provider terms, audit integrity, cost limits and rollback procedures.
 
 ## 9. Current repository evidence
 
-Implemented on main:
-- Configurable ODID Authorization Code + PKCE browser foundation and callback; access token remains in memory. Real ODID issuer/client/redirect/resource/scope values and refresh/revocation behavior are not configured or staging-verified.
-- Server-authorized organization discovery and project selection, project-scoped authentication and membership checks.
-- Active NEXUS composer, explicit per-request cloud consent, message validation, send, transcript, error states and cancellation.
-- Separate SSE endpoint with incremental response rendering. Provider-side cancellation is best-effort.
-- Durable MongoDB conversations with owner/tenant/project isolation, bounded history, optimistic versions and audit events. Production retention and encryption-at-rest configuration remain external.
-- Bounded attached-excerpt inspection tools: list, read and literal search only over explicitly attached excerpts; no arbitrary workspace root or full-workspace access.
-- Task planning and owner approval records; approval does not execute tasks.
-- Persisted multi-file patch proposals and unified diff review, project-owner approve/reject decisions and short-lived signed apply-capability issuance.
-- One-file local companion apply, independently verifying the Ed25519 capability, challenge, pairing session, proposal/workspace/content binding and live base hash. POSIX and Windows paths use handle-relative atomic replacement; Windows uses FileRenameInformationEx POSIX semantics. The companion reports whether directory-metadata durability was confirmed.
-- CI on the merged PR #24 source head passed Windows/Ubuntu Python 3.10/3.12, MongoDB replica-set integration, web tests/build, CodeQL, secret scanning, pip-audit and npm audit.
+### Merged on main
+- ODID Authorization Code + PKCE browser foundation, server-authorized organization/project selection, explicit cloud consent, streaming chat, durable owner/tenant/project-scoped conversations and bounded attached-excerpt inspection.
+- Persisted patch proposals and owner decisions, signed challenge-bound companion apply foundations, approved-profile execution vertical slice, durable runs/events/leases, cancellation and bounded artifacts.
+- These mainline capabilities do not imply that the newer local Ollama runtime or structured NEXUS worker-supervisor integration has shipped.
 
-Not implemented or not verified:
-- Actual ODID provider registration, token refresh/revocation, real issuer/JWKS staging verification and production environment configuration.
-- Whole-workspace NEXUS repository tools or background indexing; inspection is limited to attached excerpts.
-- Multi-file atomic patch transactions, durable rollback journal, crash recovery and apply across nested new-directory creation.
-- Isolated terminal, command execution, build/test execution, package installation and execution artifacts.
-- Agents Window orchestration, NEXUS CLI, cloud/background agents and MAC/MAD execution.
-- Local companion installation, desktop-folder scan, Windows 10 build 18362 validation and real browser-to-companion staging E2E.
-- Production deployment, production MongoDB, model-provider secrets and hosting/CORS configuration.
+### Implemented and CI-verified on draft PR #202 (not merged)
+- Real device-local Ollama chat and bounded read-only Agent tools; constrained Electron IPC transport; local conversation IndexedDB persistence and reload recovery; explicit workspace context; local activity timeline.
+- Exact-head API CI, security scans, API container build and Linux/Windows/macOS packaging passed. Live Ollama and Windows 10 build 18362 acceptance remain outstanding.
 
-No local tests or build were run from the user's Windows machine in this hosted repository session. GitHub Actions results verify the merged source head only; they do not establish local installation, ODID staging, production infrastructure or deployment.
+### Implemented and CI-verified on draft PR #208 (not merged; depends on PR #202)
+- Structured dependency-aware plans and typed capabilities; server-selected digest-pinned profile routing; atomic task/step/run reconciliation; durable artifact-backed verification reports; bounded repair accounting and retry; process-isolated MongoDB worker-supervisor recovery tests.
+- Worker-side continuation after successful no-change verification with fresh snapshots and owner consent; local Ollama proposal handoff; worker-diff proposal handoff; authenticated browser acceptance of ODID, project context, local Agent proposal, plan approval and execution dispatch.
+- Exact-head API CI, MongoDB integration, production smoke, API container build, CodeQL, secret scanning, dependency audits and Linux/Windows/macOS packaging passed for commit `ff3930f1cfbd516e94e75bae5a62f314e3777ea6`.
+- These tests include deterministic mocked providers and sandbox adapters. They do not replace live-provider, target-device, production-worker or production-deployment acceptance.
 
-## 10. Release rule
+### Not implemented or not verified
+- General model-directed, multi-step coding loop with integrated typed terminal/build/test/browser/Git tools and live output streaming.
+- Whole-repository background indexing, semantic/symbol/dependency retrieval and automatic source citations.
+- Specialist/background agents, parallel worktrees, delegated task orchestration, NEXUS CLI and full Agents Window integration.
+- Cross-platform fault-injected companion crash/restart drills and verified recovery receipts.
+- Real ODID issuer/JWKS staging, live Ollama, cloud-provider staging and Windows 10 build 18362 target-device acceptance.
+- Production API/worker deployment, hardened OCI isolation, production MongoDB/KMS/secrets, retention/restore, monitoring and operational rollback drills.
 
-A capability is “implemented” only when its code, authorization boundary, tests, documentation and CI evidence exist. A design, UI control, mock response or provider configuration placeholder does not count. Do not merge to `main`, deploy, or enable destructive capabilities without the applicable review and release authorization.
-
+No local tests or build were run on the user's Windows machine in this hosted repository session. GitHub Actions verify only the exact source commit and test environment. Mocked provider journeys, deterministic sandbox adapters and CI MongoDB replica-set tests are not proof of live provider, target-device or production infrastructure acceptance.
 
 ## Historical implementation notes
 
@@ -325,3 +329,140 @@ The authenticated inspection route computes the base SHA-256 from the submitted 
 - The companion binds the challenge to the current pairing-session token and workspace, consumes it once, independently validates the issuer/audience/key ID/expiry/resource claims/patch digest/challenge, and rejects capability replay. Companion restart clears outstanding challenges.
 - The companion rechecks the current base hash and uses a handle-relative atomic one-file operation. The Studio reloads the file and Explorer after success. When the companion has no pinned public key configuration, it stays read-only and does not advertise `patch:apply`.
 - Multi-file proposals remain reviewable but are not applicable through this first release. Durable rollback/recovery, multi-file transactions, shell/test execution and Windows 10 build 18362 validation remain outstanding. The code is in PR #24 and is not merged or deployed; signed capability issuance was merged separately in PR #22.
+
+## NEXUS plan-step execution and artifact reconciliation — in review (2026-12-11)
+
+Implementation branch: `feat/nexus-plan-step-orchestrator`, tracked by PR #208. This work is not merged or production-deployed.
+
+- Structured plan steps carry server-validated capability IDs. The authenticated execution API resolves each capability through the deployment-owned capability/profile map; the browser cannot select a different profile for a structured plan step.
+- The existing approved execution-run queue atomically binds the plan step to the task, immutable snapshot, execution run ID and idempotency key. The existing worker lease and recovery machinery remains the only command-execution path.
+- The worker now runs a bounded reconciliation pass. It locates validating steps, verifies tenant/project/task/step/idempotency correlation with the completed run, retrieves the stored GridFS artifact, and consumes the actual stdout/stderr plus exit/timeout/truncation metadata.
+- Passing machine-checkable test/build/lint criteria are stored with artifact references. A task whose steps all pass advances to review-ready. A failed or unsupported criterion is not guessed successful; it is recorded as failed and the task enters the existing bounded repair state.
+- The Chat Panel can dispatch the next dependency-ready step without choosing a profile, refreshes task state after worker completion, and exposes the explicit bounded-retry endpoint for failed steps. Upload and execution consent remain explicit for each dispatch.
+- Repair-budget consumption, step re-arming, version increment, lifecycle event and audit record are committed together. Repository context, task text and indexed excerpts are redacted at the cloud-planning boundary.
+
+Current limits:
+- Automatic acceptance is intentionally narrow. Test steps require a recognized passing test summary; build/lint steps require a successful exit from their deployment-owned profile and matching criteria. Workspace-inspection and repository-review criteria still need dedicated human-review/verifier handling and are not auto-accepted.
+- Task-scoped continuation consent is persisted by a project-owner-only API operation. The MongoDB transaction binds the grant/revocation to the task version, records a lifecycle event and audit record, and the task response exposes the enabled state and consent timestamps. The grant requires separate explicit workspace-upload and code-execution consent, and is accepted only for an approved/executing/repairing structured task. It is revoked at REVIEW_READY, repair/failure, cancellation and terminal task outcomes, including worker-originated state transitions. The Chat Panel restores the saved consent state and sends explicit grant/revocation requests.
+- The standalone worker now performs browser-independent continuation. It dispatches only server-selected dependency-ready local checks (`tests.run`, `build.run`, `lint.run`) after artifact-backed verification, and only when the prior run's stored workspace-change artifact proves the workspace is unchanged and bound to the exact snapshot digest, output is complete/successful, run and snapshot provenance match the tenant/task, the deployment-owned capability maps to an approved profile, and the durable project-owner grant plus both consent flags remain active. The worker deployment must populate `EXECUTION_PROFILES_JSON` with digest-pinned profiles and `NEXUS_CAPABILITY_PROFILES_JSON` with the `tests.run`, `build.run`, and/or `lint.run` mappings; absent mappings fail closed. Repository publication and human-review capabilities are deliberately excluded from background continuation and require a separate owner-controlled dispatch. The worker revalidates the archive manifest and copies the exact unchanged archive into a new immutable snapshot record for the next run; it never guesses or reuses a stale snapshot after workspace changes. Task-version CAS, stable step idempotency, and atomic run/task enqueue prevent duplicate dispatch. The worker also scans persisted READY tasks on startup, recovering the crash window between successful verification and next-run enqueue.
+- Any failed/unsupported verification, changed/redacted/unavailable diff, missing artifact/snapshot, stale owner grant, or exhausted attempt budget stops automatic dispatch. Changes require a review-only proposal, owner approval, local companion apply, and a new snapshot from the companion before the task can be re-armed. The worker does not auto-apply patches or infer new workspace content. A live MongoDB worker-restart acceptance test covers resuming an owner-consented READY step and creating a fresh immutable snapshot; exact-head CI is still required before this behavior is considered verified.
+- The worker's profiles are fixed deployment-owned commands. This does not yet provide a general model-directed coding loop that edits files, persists workspace diffs between steps, repairs source code, reruns tests and creates a final patch without user intervention.
+- Windows 10 build 18362, live Ollama, authenticated cloud Agent, full restart/fault-injection acceptance and production deployment remain outstanding.
+
+Do not describe NEXUS as a fully autonomous coding agent until the remaining limits above are implemented and the end-to-end acceptance suite passes.
+
+### Crash-safe artifact reconciliation follow-up
+
+The supervisor's previous two-transaction sequence (step verification followed by task-state transition) left a crash window: a step could become FAILED while the parent task remained EXECUTING, or all steps could become SUCCEEDED while the task never reached REVIEW_READY. The supervisor queried only VALIDATING steps, so those intermediate states could become stranded.
+
+The task store now supports an optional parent-task outcome in the same transaction as a step transition. The supervisor uses this path to commit:
+- the step's verified criteria, artifact references and diagnostic;
+- the parent task's transition to REPAIRING when acceptance fails, or REVIEW_READY when every step passes;
+- one versioned lifecycle event and the audit record.
+
+The event is emitted at the final committed task version. This removes the step/task crash window for supervisor reconciliation. A dedicated persistence test covers the successful atomic REVIEW_READY transition; existing supervisor tests cover success and failed acceptance. CI is pending for this follow-up.
+
+### Durable task-level verification report and artifact access
+
+The final verified plan step now creates a typed `TaskFinalReport` containing:
+- outcome, bounded summary and UTC generation timestamp;
+- each plan step's identity, status, attempt count, verified criteria, diagnostic summary and execution-run correlation;
+- deduplicated artifact evidence references and unresolved criteria.
+
+The report is persisted in the same MongoDB transaction as the final step transition to `REVIEW_READY`, is round-tripped by the task store, and is returned by the task API. The NEXUS Chat Panel validates and renders the report and can retrieve the underlying stored stdout/stderr artifacts through the existing tenant-authorized execution-artifact endpoint.
+
+This report is a durable record of the configured checks that passed; it is not a claim that every possible semantic acceptance criterion has been independently verified. Unsupported criteria continue to fail closed and require review/repair. CI is pending for this change.
+
+### Repair-budget accounting correction
+
+Review-only repair proposal generation no longer consumes a task repair iteration. The proposal endpoint checks the durable task counter and records an audited proposal-context read; the counter is incremented exactly once, atomically with failed-step re-arming after the owner reviews/applies the proposed change. The task API exposes the applied-attempt count, and the Chat Panel distinguishes a proposed attempt from an applied retry. This prevents one repair cycle from consuming two of the three allowed iterations.
+
+Terminal outcomes are also captured: task-store failure, cancellation and approval-expiry transitions persist a final report with verified versus unresolved criteria. Execution-run cancellation paths use the same report builder so cancelling through an active/queued run does not bypass the durable task report. A `REVIEW_READY` task cannot silently re-enter execution with already-succeeded steps; a new approved task/plan is required for another execution cycle, preserving the report as the final evidence for that reviewed attempt.
+
+When either the task-wide applied-repair budget or the per-step execution-attempt ceiling is exhausted, a subsequent failed worker result transitions the task to `FAILED` and persists its terminal report in the same transaction. This avoids leaving an un-retryable task stranded in `REPAIRING`.
+
+The per-step execution ceiling is four total runs: the initial execution plus up to three owner-approved repair retries. The task-wide repair counter is charged once at each re-arm; worker lease retries remain a separate bounded counter.
+
+The production execution route now consumes the orchestrator's `next_ready_step` selector and `step_idempotency_key` helper. It rejects a caller-selected ready step when an earlier dependency-ready step is the server-selected next step, while preserving idempotent replay for a step already running. Default dispatch remains one step at a time. Optional task-scoped autonomous plan consent enables verified no-change auto-advancement with a fresh snapshot per step, and can resume a bounded retry after owner-approved changes are applied and consent is renewed; unsafe diffs and unsupported criteria remain stop conditions.
+
+
+### Worker workspace diff handoff — implementation in CI (2026-12-11)
+
+The worker now captures a bounded text diff against the exact immutable snapshot before deleting its temporary workspace. The capture helper rejects credential paths, traversal, symlinks/special files, binary/non-UTF-8 changes, nested file additions unsupported by the proposal applier, and changes outside its file/byte budgets.
+
+- The worker persists the change record in a dedicated GridFS bucket. Artifact metadata binds it to organization, project, task and run; the payload carries the source snapshot digest.
+- Tenant-scoped artifact retrieval returns the change record only through the matching organization/project/task/run query. Artifact retention removes the change blob with the stdout/stderr blobs.
+- Secret redaction is applied before persistence. If redaction would alter file content and invalidate base hashes, the payload is reduced to non-content metadata and marked `redacted_unreviewable`; it is never offered as a patch.
+- A new authenticated API creates one idempotent, review-only patch proposal from a completed run. It verifies the run's tenant/project/task, completion state and exact snapshot digest, and binds the proposal to the source run, artifact and snapshot. A unique partial index prevents duplicate proposals for one run.
+- The NEXUS Chat Panel exposes the explicit “Create review proposal from worker changes” action and loads the resulting proposal into the existing owner-review UI. It does not apply the change.
+
+Remaining integration limits:
+- Owner approval and a fresh companion challenge are still required before local application.
+- The companion already uses a private SQLite write-ahead journal with FULL synchronous durability, bounded before-images, root-identity binding, cross-process workspace leases, and hash-guarded startup recovery. Remaining acceptance is fault-injected process-crash/restart testing across supported Windows/macOS/Linux environments and explicit recovery-receipt verification.
+- After successful apply, the Chat Panel refreshes the companion file inventory. The user must renew autonomous-plan consent; NEXUS then creates a fresh immutable snapshot before re-arming the next dependency-ready step or bounded retry. Stale worker snapshots must never be reused.
+- Ordinary execution-artifact reads expose only the workspace-change status. Full source diffs remain server-side and are retrieved only by the explicit proposal-creation endpoint.
+- The current implementation is on PR #208 and remains unmerged. API, security, container and desktop exact-head CI must pass before it can be treated as verified.
+
+
+### Acceptance-verification repair handoff — implementation in CI (2026-12-11)
+
+A worker process may exit successfully while its plan step fails artifact-backed acceptance verification. The repair-context endpoint and Chat Panel now distinguish this state from a successful plan step:
+
+- A repair context is accepted only for the task's current failed step, with matching run ID and idempotency key, and a terminal worker run. A completed worker run is repairable only when the orchestrator has marked its correlated plan step failed.
+- The diagnostic context explicitly labels this outcome `verification_failed` and includes the bounded failed-step title and acceptance criteria. Raw worker output is supplied only through the tenant-authorized artifact read and is treated as untrusted input.
+- Model-generated repair proposals carry `source_kind=agent_repair`, source run, source artifact and immutable snapshot digest. Worker-captured changes use the distinct `source_kind=worker_diff`; both are tenant/project scoped and idempotent per source run and kind.
+- A unique source index prevents a retry of the same model repair request from creating duplicate review records. Proposal storage validates the full provenance tuple; an incomplete or malformed source tuple is rejected.
+- The UI presents the repair action for completed runs only when the associated plan step is actually failed. The durable companion transaction receipt must be confirmed before the UI treats a repair as applied and eligible for bounded retry.
+
+Neither source type grants apply authority. A proposal remains review-only until the project owner approves it and a fresh companion challenge is issued; the companion verifies the current base hashes and applies through its durable journal. A successful worker exit without a passing acceptance result is not treated as task success.
+
+
+
+### Terminal-run and missing-artifact reconciliation hardening (2026-12-11)
+
+The step supervisor no longer leaves a validating step untouched when its correlated execution run has reached a terminal failure, cancellation, or expiry. It records the failed step, diagnostic and audit event atomically with the parent task moving to bounded repair, or to FAILED with a durable terminal report when the task repair budget or step-attempt ceiling is exhausted. Tenant/project/task/step/idempotency correlation is checked before this transition.
+
+A completed run without its matching tenant-scoped artifact is now treated as an integrity failure rather than silently skipped. The worker persists the artifact before marking the run completed, so absence of that artifact means acceptance evidence is unavailable and must fail closed. Regression tests cover terminal worker outcomes and missing artifacts. Exact-head CI is required before treating this hardening as verified.
+
+A validating step whose tenant-scoped execution-run lookup returns no record is also failed closed as an execution-provenance integrity failure. The supervisor records the missing run ID in its audit metadata and routes the task through the same bounded repair/final-report policy. This prevents orphaned VALIDATING steps from remaining indefinitely in EXECUTING. A regression test covers this case.
+
+The supervisor also fails closed when a run exists in the same tenant but its project/task/step/idempotency correlation does not match the validating step. This is recorded as a provenance mismatch rather than silently leaving the task stuck. The diagnostic is intentionally generic and does not expose unrelated task details. A regression test covers mismatched project correlation.
+
+### Authenticated local Ollama Agent proposal hand-off (2026-12-11)
+
+The authenticated Chat Panel can now select Ollama on loopback specifically for Agent mode while retaining the existing cloud-provider workflow for other modes. Local Agent prompts, selected excerpts and device-local conversation history remain on the device. Conversations are namespaced per project, can be restored from a saved local-conversation selector, and support starting a new device-local thread. Switching away from local Agent mode clears the visible local transcript before cloud-provider use so local history is not accidentally forwarded. The local model receives only bounded read-only workspace tools by default.
+
+A separate, unchecked project-scoped consent controls proposal storage. When enabled for an authenticated project, the local Agent receives a narrowly scoped `propose_workspace_changes` tool. It can propose bounded text modifications to existing files in the selected workspace only. The client rereads each current base file, computes SHA-256 hashes, and submits the diff and base files to the authenticated project API with `cloud_model_consent=false`, `local_model_consent=true`, and `proposal_source=local_model`. The API rejects cross-use of cloud consent, records proposal origin in the durable record and audit metadata, and returns a pending review-only proposal.
+
+The tool is not registered unless the user explicitly enables the separate storage consent for the current authenticated project session. Consent is reset when the project, organization, or access-token session changes and after each send. At most one review proposal can be created per local Agent request. The local model cannot create files, delete files, write to the workspace, run commands, or apply a proposal. The existing owner review, approval, fresh companion challenge, hash checks and journaled companion apply remain separate gates. Local demo mode remains device-only and never fabricates project identity or calls this authenticated proposal API.
+
+Automated coverage was added for consent gating, omitted tool registration without consent, proposal creation through the local Agent tool loop, client-side base hashing, review-only response validation, one-proposal-per-request limits, and persisted/audited proposal origin. An authenticated browser journey now pairs a mocked loopback companion, selects a workspace file, connects a mocked Ollama endpoint, submits a locally generated proposal, and verifies that it remains pending owner review without calling the cloud Agent endpoint. API CI runs this journey through `npm run test:e2e:auth`; the authenticated local-Agent proposal journey passed in API CI run #5896. This deterministic mocked-provider journey does not replace live Ollama/device acceptance. These changes are on PR #208.
+
+
+
+### Consent-gated indexed repository tools in the cloud Agent (2026-12-12)
+
+The authenticated cloud Agent can now be invoked with the current project repository index instead of requiring at least one manually attached excerpt. This path is available only when the caller sends `cloud_repository_context_consent=true` in addition to ordinary cloud-model consent. The API verifies that the index revision still points to the newest immutable workspace snapshot, loads at most 500 chunks (with a 2 MB aggregate text budget), redacts secrets again, and records a tenant/project-scoped audit event before invoking the model. A missing, expired, stale, empty, or unauditable index fails closed.
+
+The Agent receives three typed, read-only repository tools: list indexed files, search indexed chunks by literal phrase, and read an exact chunk by relative path and starting line. Returned evidence carries the index revision, snapshot ID, snapshot SHA-256, source file SHA-256 and line coordinates. Paths and chunk provenance are validated at the tool boundary. Indexed source text is explicitly treated as untrusted data by the agent runtime. The API also retrieves the exact tenant-scoped immutable snapshot archive and re-extracts it with the existing ZIP safety policy before exposing two additional tools: read an eligible full text file and propose a replacement for an existing indexed file. Full-file reads are limited to 10,000 characters, require a matching indexed SHA-256, and cannot escape the verified snapshot root. Indexed-file proposals are limited to five files and 40,000 combined replacement characters, and pass through the existing patch-path validator and patch-proposal builder. They remain review-only; project-owner approval, a fresh companion challenge, current base-hash verification and journaled apply remain separate gates. The Agent still receives no shell execution, arbitrary filesystem access, direct file writes, or deployment authority.
+
+Task planning previously selected index chunks whenever an index happened to exist. That implicit repository-context transfer has been removed: task planning now includes indexed chunks only when the separate `cloud_repository_context_consent` flag is true, verifies freshness against the latest immutable snapshot, and records consent, revision and chunk count in task-creation audit metadata. The Chat Panel uses the same explicit repository-context consent control for Agent inspection and Plan mode. Default is false.
+
+Regression coverage was added for indexed tool path/provenance checks, Agent-only index retrieval with explicit consent, refusal without consent, and task-planner repository-context consent/freshness. Frontend transport tests cover the indexed-only Agent request contract and the Plan consent flag. Exact-head API CI, authenticated browser acceptance, CodeQL and desktop packaging are still required before this increment can be marked verified. The 500-chunk bound is an initial retrieval ceiling, not a claim that every repository file or symbol is fully indexed or available in one Agent request.
+
+
+The indexed-snapshot Agent now supports full-file read and review-only proposal tools for eligible existing files. The server retrieves the archive using tenant/project/snapshot-scoped GridFS lookup, verifies the archive metadata digest, safely extracts it into a temporary directory using `WorkspaceSnapshotIngestor`, verifies the extracted manifest digest against the active index, and binds file reads to the index's per-file SHA-256 manifest. Full-file reads are limited to 10,000 characters; files larger than this require a manually attached bounded excerpt or a future range-aware edit workflow. `propose_indexed_repository_file_change` can prepare replacements for up to five eligible files with a 40,000-character aggregate proposal budget. It cannot create/delete files or apply changes. Proposals merge into the existing review-only patch-proposal pipeline and retain owner approval and companion hash/journal gates.
+
+Additional tests cover tenant-scoped snapshot archive retrieval, exact-snapshot file reads, changed-file-hash rejection, indexed file listing, and review-only proposal capture without modifying the source file. The authenticated browser test and exact-head API/security/desktop workflows remain the acceptance gate for this increment.
+
+
+### Exact-head CI acceptance update — 2026-12-12
+
+For PR #208 head `5626ec1109f98ca6be6a4d2f86eb8aa436ea2b83`, all 23 reported GitHub check-runs completed successfully:
+
+- API CI: web tests/build, MongoDB integration, production smoke, desktop security, and Ubuntu/Windows Python 3.10/3.12 matrices passed.
+- API container build and smoke passed.
+- Security: secret scanning, CodeQL Python/TypeScript, and Python/Web/Desktop dependency audits passed.
+- Desktop packaging: Linux, Windows and macOS passed. Release asset publishing was skipped by workflow configuration.
+
+This is CI acceptance for the PR head only. It does not substitute for live Ollama/provider acceptance, Windows 10 build 18362 device testing, authenticated cloud Agent lifecycle testing against configured production-like services, companion crash/restart fault injection, or independent review. PR #208 remains draft and unmerged; its base PR #202 also remains draft and unmerged pending its separate external acceptance gates. No production-readiness claim is made.

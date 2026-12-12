@@ -51,6 +51,7 @@ from odei_api.services.nexus_privacy_preferences import MongoNexusPrivacyPrefere
 from odei_api.services.nexus_privacy_preferences import router as nexus_privacy_preferences_router
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
+from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
@@ -93,6 +94,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.jwks_cache = None
     application.state.jwks_lock = asyncio.Lock()
     application.state.execution_profile_registry = load_execution_profiles(settings)
+    application.state.nexus_tool_router = (
+        NexusToolRouter(
+            registry=application.state.execution_profile_registry,
+            mappings=parse_capability_profile_map(settings.nexus_capability_profiles_json),
+        ) if application.state.execution_profile_registry is not None
+        and settings.nexus_capability_profiles_json.strip() else None
+    )
     try:
         if settings.mongodb_uri is not None and settings.mongodb_uri.get_secret_value():
             client, database_name = create_mongo_client(settings)

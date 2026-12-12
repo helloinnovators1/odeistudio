@@ -10,8 +10,10 @@ from odei_api.services.execution_runs import (
     ExecutionRunStatus,
     MongoExecutionRunStore,
     _cancel_unfinished_plan_steps,
+    _terminal_task_report,
     validate_execution_request,
 )
+from odei_api.services.tasks import TaskStatus
 
 
 def make_run(**overrides):
@@ -120,7 +122,63 @@ def test_execution_cancellation_persists_only_unfinished_plan_steps_as_cancelled
     ]
 
 
+def test_execution_cancellation_builds_durable_terminal_task_report():
+    now = datetime.now(timezone.utc)
+    task = {
+        "_id": "task-1", "organization_id": "org-1", "project_id": "project-1",
+        "owner_id": "owner-1", "goal": "Implement change", "status": "executing",
+        "version": 4, "plan_steps": [{
+            "id": "verify", "title": "Run tests", "description": "Verify changes",
+            "depends_on": [], "acceptance_criteria": ["All tests pass"],
+            "status": "ready", "attempts": 0,
+        }],
+    }
+    cancelled_steps = _cancel_unfinished_plan_steps(task["plan_steps"], now)
+    report = _terminal_task_report(task, TaskStatus.CANCELLED, cancelled_steps, now)
+    assert report is not None
+    assert report["outcome"] == "cancelled"
+    assert report["steps"][0]["status"] == "cancelled"
+    assert report["unresolved_criteria"] == ["verify: All tests pass"]
+
+
+def test_execution_failure_builds_durable_report_after_repair_budget_exhaustion():
+    now = datetime.now(timezone.utc)
+    task = {
+        "_id": "task-1", "organization_id": "org-1", "project_id": "project-1",
+        "owner_id": "owner-1", "goal": "Implement change", "status": "executing",
+        "version": 4, "repair_iterations": 3, "plan_steps": [{
+            "id": "verify", "title": "Run tests", "description": "Verify changes",
+            "depends_on": [], "acceptance_criteria": ["All tests pass"],
+            "status": "failed", "attempts": 3,
+        }],
+    }
+    report = _terminal_task_report(task, TaskStatus.FAILED, task["plan_steps"], now)
+    assert report is not None
+    assert report["outcome"] == "failed"
+    assert report["steps"][0]["attempts"] == 3
+    assert report["unresolved_criteria"] == ["verify: All tests pass"]
+
+
+def test_legacy_task_cancellation_without_goal_or_steps_is_safe():
+    now = datetime.now(timezone.utc)
+    task = {
+        "_id": "legacy-task", "organization_id": "org-1",
+        "project_id": "project-1", "status": "executing",
+    }
+    assert _terminal_task_report(task, TaskStatus.CANCELLED, [], now) is None
+
+
 @pytest.mark.parametrize("steps", ["malformed", [None], [{"id": "bad"}]])
 def test_execution_cancellation_rejects_malformed_plan_step_documents(steps):
     with pytest.raises(ExecutionRunConflict, match="malformed"):
         _cancel_unfinished_plan_steps(steps, datetime.now(timezone.utc))
+
+
+def test_plan_step_run_requires_durable_idempotency_and_round_trips():
+    with pytest.raises(ValueError, match="idempotency key"):
+        make_run(plan_step_id="inspect")
+    run = make_run(plan_step_id="inspect", idempotency_key="nexus:org-1:project-1:task-1:inspect:1")
+    document = MongoExecutionRunStore._document(run, datetime.now(timezone.utc))
+    restored = MongoExecutionRunStore._from_document(document)
+    assert restored.plan_step_id == "inspect"
+    assert restored.idempotency_key == "nexus:org-1:project-1:task-1:inspect:1"

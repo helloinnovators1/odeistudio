@@ -1,9 +1,10 @@
-"""Authenticated NEXUS inspection and review-only patch generation over attached excerpts."""
+"""Authenticated NEXUS Agent inspection over attached files or a consented indexed snapshot."""
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -21,22 +22,31 @@ from odei_api.services.governed_tool_registry import (
     GovernedToolRegistry,
     ToolDefinition,
 )
+from odei_api.services.indexed_repository_tools import (
+    IndexedRepositoryToolError,
+    IndexedRepositoryTools,
+)
 from odei_api.services.mcp_gateway import McpGatewayError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
+    CreateProjectTaskRequest,
     NexusChatRequest,
     _append_nexus_chat_audit,
     _authorize_project,
+    create_project_task,
 )
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal, sha256_text
+from odei_api.services.repository_intelligence import _require_current_index
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.selected_excerpt_tools import (
     SelectedExcerptToolError,
     SelectedExcerptTools,
 )
 from odei_api.services.tasks import TaskStatus
+from odei_api.services.workspace_snapshot_store import SnapshotStoreError
+from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 
 logger = logging.getLogger(__name__)
 _MAX_REPAIR_ITERATIONS = 3
@@ -56,7 +66,7 @@ async def inspect_attached_project_excerpts(
     project_id: str = Path(min_length=1, max_length=128),
     principal: Principal = principal_dependency,
 ) -> dict:
-    """Run bounded tools against attached excerpts and persist review-only proposals."""
+    """Run bounded tools against attached/indexed project files and persist review-only proposals."""
     if organization_id != organization_id.strip() or project_id != project_id.strip():
         raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID", "message": "Resource identifier is invalid."})
     try:
@@ -67,12 +77,15 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
     if payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Read-only inspection requires a saved conversation."})
-    if not payload.workspace_files:
-        raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach at least one file excerpt before enabling inspection."})
+    if not payload.workspace_files and payload.cloud_repository_context_consent is not True:
+        raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach file excerpts or explicitly consent to use the current indexed repository context."})
     if not payload.messages or payload.messages[-1].get("role") != "user":
         raise HTTPException(status_code=422, detail={"code": "INVALID_CHAT_HISTORY", "message": "The final conversation message must be from the user."})
     try:
-        tools = SelectedExcerptTools(payload.workspace_files)
+        tools = SelectedExcerptTools(
+            payload.workspace_files,
+            allow_empty=payload.cloud_repository_context_consent is True,
+        )
     except SelectedExcerptToolError as exc:
         raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
 
@@ -80,6 +93,99 @@ async def inspect_attached_project_excerpts(
         project = await _authorize_project(request, organization_id, project_id, principal)
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
+
+    indexed_tools = None
+    indexed_snapshot_archive = None
+    indexed_file_hashes = None
+    index_state = None
+    if payload.cloud_repository_context_consent is True:
+        repository_store = getattr(request.app.state, "repository_index_store", None)
+        if repository_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "REPOSITORY_STORE_UNAVAILABLE",
+                "message": "Repository intelligence storage is not configured.",
+            })
+        try:
+            index_state = await _require_current_index(
+                request, repository_store,
+                organization_id=organization_id, project_id=project_id,
+            )
+            chunks = await repository_store.get_active_chunks(
+                organization_id=organization_id, project_id=project_id, limit=500,
+            )
+            snapshot_store = getattr(request.app.state, "workspace_snapshot_store", None)
+            if snapshot_store is None:
+                raise HTTPException(status_code=503, detail={
+                    "code": "SNAPSHOT_STORE_UNAVAILABLE",
+                    "message": "The immutable workspace snapshot store is unavailable.",
+                })
+            snapshot_result = await snapshot_store.get_archive_for_tenant(
+                organization_id=organization_id,
+                project_id=project_id,
+                snapshot_id=index_state["snapshot_id"],
+            )
+            if snapshot_result is None:
+                raise HTTPException(status_code=409, detail={
+                    "code": "REPOSITORY_INDEX_STALE",
+                    "message": "The indexed immutable workspace snapshot is no longer available.",
+                })
+            snapshot_metadata, indexed_snapshot_archive = snapshot_result
+            if snapshot_metadata.get("sha256") != index_state["snapshot_sha256"]:
+                raise HTTPException(status_code=409, detail={
+                    "code": "REPOSITORY_SNAPSHOT_INTEGRITY_FAILURE",
+                    "message": "The indexed workspace snapshot digest does not match its archive metadata.",
+                })
+            indexed_file_hashes = await repository_store.get_active_file_hashes(
+                organization_id=organization_id, project_id=project_id,
+            )
+            indexed_tools = IndexedRepositoryTools(
+                chunks,
+                revision=index_state["revision"],
+                snapshot_id=index_state["snapshot_id"],
+                snapshot_sha256=index_state["snapshot_sha256"],
+            )
+        except HTTPException:
+            raise
+        except (PyMongoError, SnapshotStoreError, IndexedRepositoryToolError, KeyError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail={
+                "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
+                "message": "The current indexed repository context could not be loaded safely.",
+            }) from exc
+        if not chunks:
+            raise HTTPException(status_code=409, detail={
+                "code": "REPOSITORY_INDEX_EMPTY",
+                "message": "The current repository index contains no searchable source chunks.",
+            })
+        repository_audit = getattr(request.app.state, "audit_event_store", None)
+        if repository_audit is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "AUDIT_STORE_UNAVAILABLE",
+                "message": "Repository context access cannot be audited.",
+            })
+        try:
+            await repository_audit.append(
+                organization_id=organization_id,
+                actor_issuer=principal.issuer,
+                actor_subject=principal.subject,
+                action="nexus.repository_context.attach",
+                target_type="repository_index",
+                target_id=index_state["snapshot_id"],
+                outcome="success",
+                request_id=uuid4().hex,
+                metadata={
+                    "project_id": project_id,
+                    "revision": index_state["revision"],
+                    "chunk_count": len(chunks),
+                    "snapshot_sha256": index_state["snapshot_sha256"],
+                    "cloud_repository_context_consent": True,
+                },
+            )
+        except Exception as exc:
+            logger.error("NEXUS repository context audit failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail={
+                "code": "AUDIT_STORE_UNAVAILABLE",
+                "message": "Repository context access could not be audited.",
+            }) from exc
 
     agent_task = payload.messages[-1]["content"]
     repair_fields = (
@@ -89,7 +195,7 @@ async def inspect_attached_project_excerpts(
     )
     repair_requested = any(value is not None and value is not False for value in repair_fields)
     repair_iteration = None
-    repair_budget_store = None
+    repair_iterations_used = 0
     repair_audit_event = None
     repair_report = None
     if repair_requested:
@@ -117,6 +223,12 @@ async def inspect_attached_project_excerpts(
                 "code": "TASK_NOT_REPAIRABLE",
                 "message": "Only a task in the repairing state can use failed execution diagnostics.",
             })
+        repair_iterations_used = _authorized_task.repair_iterations
+        if repair_iterations_used >= _MAX_REPAIR_ITERATIONS:
+            raise HTTPException(status_code=409, detail={
+                "code": "EXECUTION_REPAIR_LIMIT_REACHED",
+                "message": "This task has reached its three applied-repair limit. Create a new approved task to continue.",
+            })
         runs = getattr(request.app.state, "execution_run_store", None)
         artifacts = getattr(request.app.state, "execution_artifact_store", None)
         if runs is None or artifacts is None:
@@ -137,10 +249,21 @@ async def inspect_attached_project_excerpts(
                     "code": "EXECUTION_NOT_FOUND",
                     "message": "The referenced execution run was not found for this task.",
                 })
-            if getattr(run.status, "value", run.status) != "failed":
+            run_status = getattr(run.status, "value", run.status)
+            if run_status not in {"failed", "completed"}:
                 raise HTTPException(status_code=409, detail={
                     "code": "EXECUTION_NOT_FAILED",
-                    "message": "Only a failed execution can be used to prepare a repair proposal.",
+                    "message": "Only a terminal execution with a failed plan step can be used to prepare a repair proposal.",
+                })
+            failed_step_id = getattr(run, "plan_step_id", None)
+            failed_step = next((step for step in _authorized_task.plan_steps
+                                if step.id == failed_step_id), None)
+            if (failed_step is None or failed_step.status.value != "failed"
+                    or failed_step.execution_id != run.id
+                    or failed_step.idempotency_key != run.idempotency_key):
+                raise HTTPException(status_code=409, detail={
+                    "code": "EXECUTION_NOT_CURRENT_FAILED_STEP",
+                    "message": "The failed execution is not the current failed run for a repairable plan step.",
                 })
             artifact = await artifacts.get_for_tenant(
                 organization_id=organization_id, project_id=project_id,
@@ -153,6 +276,30 @@ async def inspect_attached_project_excerpts(
                     "message": "The failed execution artifacts are not available.",
                 })
             report = build_execution_diagnostics(artifact)
+            if run_status == "completed":
+                report["category"] = "verification_failed"
+                report["summary"] = (
+                    "The worker command completed, but artifact-backed acceptance verification "
+                    "marked this plan step as failed."
+                )
+                report["next_step"] = (
+                    "Review the failed acceptance criteria, compare the proposed changes with the "
+                    "stored snapshot, and prepare a bounded repair proposal."
+                )
+                report["signals"] = list(dict.fromkeys([
+                    *report["signals"], "ACCEPTANCE_VERIFICATION_FAILED",
+                ]))[:8]
+            elif report["category"] == "succeeded":
+                report["category"] = "failed"
+                report["summary"] = "The worker marked this execution failed despite a zero exit code."
+                report["next_step"] = "Review the failed worker lifecycle and stored artifacts before retrying."
+            report["failed_step"] = {
+                "step_id": failed_step.id,
+                "title": redact_secrets(failed_step.title)[:200],
+                "acceptance_criteria": [
+                    redact_secrets(item)[:300] for item in failed_step.acceptance_criteria[:8]
+                ],
+            }
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={
                 "code": "EXECUTION_STORAGE_UNAVAILABLE",
@@ -163,13 +310,9 @@ async def inspect_attached_project_excerpts(
                 "code": "EXECUTION_DIAGNOSTICS_INVALID",
                 "message": "The stored execution result could not be safely analyzed.",
             }) from exc
-        if report["category"] == "succeeded":
-            raise HTTPException(status_code=409, detail={
-                "code": "EXECUTION_NOT_FAILED",
-                "message": "A successful execution cannot start a repair proposal.",
-            })
+
         preflight_envelope = {
-            "repair_iteration": _MAX_REPAIR_ITERATIONS,
+            "repair_iteration": repair_iterations_used + 1,
             "max_repair_iterations": _MAX_REPAIR_ITERATIONS,
             "diagnostics": report,
         }
@@ -182,12 +325,6 @@ async def inspect_attached_project_excerpts(
             raise HTTPException(status_code=422, detail={
                 "code": "EXECUTION_REPAIR_CONTEXT_TOO_LARGE",
                 "message": "The repair request and bounded diagnostics exceed the NEXUS context limit.",
-            })
-        repair_budget_store = getattr(request.app.state, "task_store", None)
-        if repair_budget_store is None or not callable(getattr(repair_budget_store, "consume_repair_iteration", None)):
-            raise HTTPException(status_code=503, detail={
-                "code": "EXECUTION_REPAIR_BUDGET_UNAVAILABLE",
-                "message": "The durable repair iteration budget is not configured.",
             })
         repair_report = report
         repair_audit_event = {
@@ -203,6 +340,7 @@ async def inspect_attached_project_excerpts(
                 "project_id": project_id,
                 "task_id": payload.execution_repair_task_id,
                 "category": report["category"],
+                "repair_iteration": repair_iterations_used + 1,
                 "evidence_count": len(report["evidence"]),
                 "explicit_consent": True,
                 "proposal_only": True,
@@ -339,6 +477,93 @@ async def inspect_attached_project_excerpts(
                 description=definition["description"],
                 approval_required=False,
             ))
+        created_task_plans: list[dict] = []
+        if payload.mode == "agent":
+            event_loop = asyncio.get_running_loop()
+            attached_context = "\n\n".join(
+                f"File: {item['path']}\n{item['content']}"
+                for item in payload.workspace_files
+            )[:12_000]
+
+            def create_execution_plan(arguments: dict) -> str:
+                if set(arguments) != {"task"} or not isinstance(arguments["task"], str):
+                    raise ValueError("create_nexus_execution_plan requires only a task string.")
+                goal = arguments["task"].strip()
+                if not goal or len(goal) > 8_000:
+                    raise ValueError("The proposed task goal must contain 1 to 8,000 characters.")
+                if created_task_plans:
+                    raise ValueError("Only one durable task plan may be created per Agent request.")
+                task_payload = CreateProjectTaskRequest(
+                    task=goal,
+                    project_context=attached_context,
+                    cloud_model_consent=True,
+                    cloud_repository_context_consent=payload.cloud_repository_context_consent,
+                    model_id=payload.model_id,
+                )
+                future = asyncio.run_coroutine_threadsafe(
+                    create_project_task(
+                        task_payload, request,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        principal=principal,
+                    ),
+                    event_loop,
+                )
+                try:
+                    task_plan = future.result(timeout=120)
+                except TimeoutError as exc:
+                    future.cancel()
+                    raise ValueError("NEXUS task planning exceeded its bounded tool time budget.") from exc
+                except HTTPException as exc:
+                    detail = exc.detail
+                    message = detail.get("message", "The durable task plan could not be created.") if isinstance(detail, dict) else "The durable task plan could not be created."
+                    raise ValueError(message) from exc
+                created_task_plans.append(task_plan)
+                return json.dumps({
+                    "task_id": task_plan["task_id"],
+                    "status": task_plan["status"],
+                    "version": task_plan["version"],
+                    "plan": task_plan["plan"],
+                    "plan_steps": task_plan["plan_steps"],
+                    "awaiting_project_owner_approval": True,
+                    "execution_started": False,
+                }, ensure_ascii=False, separators=(",", ":"))
+
+            governed_tools.register(ToolDefinition(
+                name="create_nexus_execution_plan",
+                capability="task.plan",
+                schema={
+                    "type": "object",
+                    "properties": {"task": {"type": "string", "minLength": 1, "maxLength": 8_000}},
+                    "required": ["task"],
+                    "additionalProperties": False,
+                },
+                handler=create_execution_plan,
+                description=(
+                    "Create one durable dependency-aware NEXUS task plan for a user-requested implementation. "
+                    "The task is persisted awaiting project-owner approval; the tool result reports awaiting_project_owner_approval and execution_started false; this tool never starts execution."
+                ),
+                approval_required=False,
+            ))
+        if indexed_tools is not None:
+            for definition in indexed_tools.schemas():
+                tool_name = definition["name"]
+                capability = (
+                    "patch.propose" if tool_name == "propose_indexed_repository_file_change"
+                    else "workspace.read"
+                )
+                if capability == "patch.propose" and not NexusCapabilityPolicy.allows(
+                    payload.mode, "patch.propose",
+                ):
+                    continue
+                governed_tools.register(ToolDefinition(
+                    name=tool_name,
+                    capability=capability,
+                    schema=definition["parameters"],
+                    handler=lambda arguments, name=tool_name: indexed_tools.execute(name, arguments),
+                    description=definition["description"],
+                    approval_required=False,
+                ))
         mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
         if mcp_gateway is not None and mcp_gateway.configured:
             for definition in await run_in_threadpool(mcp_gateway.agent_tools):
@@ -350,26 +575,18 @@ async def inspect_attached_project_excerpts(
                     description=definition["description"],
                     approval_required=False,
                 ))
-        # Charge the bounded repair attempt only after conversation, provider,
-        # audit-store and configured MCP prerequisites have all succeeded.
+        # A proposal is review-only and does not consume an applied repair attempt.
+        # The task store consumes exactly one iteration when the owner re-arms the
+        # failed step after reviewing/applying the proposal.
         if repair_requested:
             try:
-                repair_iteration = await repair_budget_store.consume_repair_iteration(
-                    organization_id=organization_id, project_id=project_id,
-                    task_id=payload.execution_repair_task_id,
-                    max_iterations=_MAX_REPAIR_ITERATIONS,
-                    audit_event=repair_audit_event,
-                )
+                await audit_store.append(**repair_audit_event)
             except Exception as exc:
                 raise HTTPException(status_code=503, detail={
                     "code": "AUDIT_STORE_UNAVAILABLE",
-                    "message": "Repair context could not be durably audited with its iteration budget.",
+                    "message": "Repair-context access could not be durably audited.",
                 }) from exc
-            if repair_iteration is None:
-                raise HTTPException(status_code=409, detail={
-                    "code": "EXECUTION_REPAIR_LIMIT_REACHED",
-                    "message": "This task has reached its three-iteration repair limit. Create a new approved task to continue.",
-                })
+            repair_iteration = repair_iterations_used + 1
             repair_envelope = {
                 "repair_iteration": repair_iteration,
                 "max_repair_iterations": _MAX_REPAIR_ITERATIONS,
@@ -387,13 +604,43 @@ async def inspect_attached_project_excerpts(
                 })
             agent_task += diagnostic_context
 
-        result = await run_in_threadpool(
-            run_nexus_agent, client, model=model,
-            task=agent_task, workspace_tools=tools,
-            cloud_model_consent=True, prior_messages=prior_messages,
-            mode=payload.mode, event_sink=persist_runtime_event,
-            governed_registry=governed_tools,
-        )
+        if indexed_tools is not None and indexed_snapshot_archive is not None:
+            with TemporaryDirectory(prefix="nexus-agent-snapshot-") as snapshot_root:
+                ingestor = WorkspaceSnapshotIngestor(
+                    snapshot_root,
+                    max_files=5_000,
+                    max_file_bytes=1_000_000,
+                    max_total_bytes=64 * 1024 * 1024,
+                    max_compression_ratio=50,
+                )
+                try:
+                    extracted = await run_in_threadpool(ingestor.ingest, indexed_snapshot_archive)
+                except SnapshotError as exc:
+                    raise HTTPException(status_code=409, detail={
+                        "code": "REPOSITORY_SNAPSHOT_INTEGRITY_FAILURE",
+                        "message": "The indexed workspace snapshot failed safe archive validation.",
+                    }) from exc
+                if extracted.sha256 != index_state["snapshot_sha256"]:
+                    raise HTTPException(status_code=409, detail={
+                        "code": "REPOSITORY_SNAPSHOT_INTEGRITY_FAILURE",
+                        "message": "The extracted workspace snapshot does not match the indexed immutable digest.",
+                    })
+                indexed_tools.bind_snapshot(extracted.path, indexed_file_hashes or {})
+                result = await run_in_threadpool(
+                    run_nexus_agent, client, model=model,
+                    task=agent_task, workspace_tools=tools,
+                    cloud_model_consent=True, prior_messages=prior_messages,
+                    mode=payload.mode, event_sink=persist_runtime_event,
+                    governed_registry=governed_tools,
+                )
+        else:
+            result = await run_in_threadpool(
+                run_nexus_agent, client, model=model,
+                task=agent_task, workspace_tools=tools,
+                cloud_model_consent=True, prior_messages=prior_messages,
+                mode=payload.mode, event_sink=persist_runtime_event,
+                governed_registry=governed_tools,
+            )
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
@@ -440,7 +687,15 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=502, detail={"code": "NEXUS_INSPECTION_UNAVAILABLE", "message": "NEXUS inspection is temporarily unavailable."}) from exc
 
     patch_proposal = None
-    proposed_changes = tools.proposed_changes
+    proposed_changes = dict(tools.proposed_changes)
+    if indexed_tools is not None:
+        indexed_changes = indexed_tools.proposed_changes
+        if set(proposed_changes).intersection(indexed_changes):
+            raise HTTPException(status_code=409, detail={
+                "code": "DUPLICATE_PROPOSAL_PATH",
+                "message": "NEXUS proposed conflicting changes for the same path from different workspace snapshots.",
+            })
+        proposed_changes.update(indexed_changes)
     if proposed_changes:
         try:
             NexusCapabilityPolicy.require(payload.mode, "patch.propose")
@@ -456,7 +711,9 @@ async def inspect_attached_project_excerpts(
         if proposal_store is None:
             raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "Patch proposal storage is not configured."})
         try:
-            base_files = tools.proposal_base_files
+            base_files = dict(tools.proposal_base_files)
+            if indexed_tools is not None:
+                base_files.update(indexed_tools.proposal_base_files)
             expected_hashes = {path: sha256_text(content) for path, content in base_files.items()}
             proposal = build_patch_proposal(base_files, proposed_changes, expected_hashes)
         except PatchProposalError as exc:
@@ -472,30 +729,74 @@ async def inspect_attached_project_excerpts(
             }
             for item in proposal.files
         ]
-        await _audit_proposal(
-            request, principal, organization_id, proposal_id,
-            "nexus.patch_proposal.create", "started",
-            project_id=project_id, file_count=len(proposal_files), mode=payload.mode,
-        )
-        try:
-            created_proposal = await proposal_store.create(
-                organization_id=organization_id, project_id=project_id,
-                owner_issuer=principal.issuer, owner_subject=principal.subject,
-                title=title, files=proposal_files, proposal_id=proposal_id,
+        existing_proposal = None
+        if repair_requested:
+            try:
+                existing_proposal = await proposal_store.get_by_source_run(
+                    organization_id=organization_id, project_id=project_id,
+                    source_run_id=payload.execution_repair_run_id,
+                    source_kind="agent_repair",
+                )
+            except PyMongoError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                    "message": "NEXUS could not check for an existing repair proposal.",
+                }) from exc
+        if existing_proposal is not None:
+            created_proposal = existing_proposal
+        else:
+            await _audit_proposal(
+                request, principal, organization_id, proposal_id,
+                "nexus.patch_proposal.create", "started",
+                project_id=project_id, file_count=len(proposal_files), mode=payload.mode,
+                source_run_id=payload.execution_repair_run_id if repair_requested else None,
             )
-        except PyMongoError as exc:
-            raise HTTPException(status_code=503, detail={"code": "PATCH_PROPOSAL_STORE_UNAVAILABLE", "message": "NEXUS could not persist the generated patch proposal."}) from exc
-        await _audit_proposal(
-            request, principal, organization_id, proposal_id,
-            "nexus.patch_proposal.create", "success",
-            project_id=project_id, file_count=len(proposal_files), version=0, mode=payload.mode,
-        )
+            try:
+                created_proposal = await proposal_store.create(
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    title=title, files=proposal_files, proposal_id=proposal_id,
+                    source_run_id=payload.execution_repair_run_id if repair_requested else None,
+                    source_kind="agent_repair" if repair_requested else None,
+                    source_artifact_id=artifact["artifact_id"] if repair_requested else None,
+                    source_snapshot_sha256=run.snapshot_sha256 if repair_requested else None,
+                )
+            except PyMongoError as exc:
+                if repair_requested:
+                    try:
+                        created_proposal = await proposal_store.get_by_source_run(
+                            organization_id=organization_id, project_id=project_id,
+                            source_run_id=payload.execution_repair_run_id,
+                            source_kind="agent_repair",
+                        )
+                    except PyMongoError as lookup_error:
+                        raise HTTPException(status_code=503, detail={
+                            "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                            "message": "NEXUS could not verify repair proposal persistence.",
+                        }) from lookup_error
+                    if created_proposal is None:
+                        raise HTTPException(status_code=503, detail={
+                            "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                            "message": "NEXUS could not persist the generated patch proposal.",
+                        }) from exc
+                else:
+                    raise HTTPException(status_code=503, detail={
+                        "code": "PATCH_PROPOSAL_STORE_UNAVAILABLE",
+                        "message": "NEXUS could not persist the generated patch proposal.",
+                    }) from exc
+            if existing_proposal is None and created_proposal is not None:
+                await _audit_proposal(
+                    request, principal, organization_id, created_proposal["proposal_id"],
+                    "nexus.patch_proposal.create", "success",
+                    project_id=project_id, file_count=len(proposal_files), version=0, mode=payload.mode,
+                    source_run_id=payload.execution_repair_run_id if repair_requested else None,
+                )
         patch_proposal = {
             "proposal_id": created_proposal["proposal_id"],
             "title": created_proposal["title"],
             "status": created_proposal["status"],
             "version": created_proposal["version"],
-            "file_count": len(proposal_files),
+            "file_count": len(created_proposal.get("files", proposal_files)),
             "created_at": created_proposal["created_at"].isoformat(),
             "updated_at": created_proposal["updated_at"].isoformat(),
             "can_decide": (
@@ -503,6 +804,9 @@ async def inspect_attached_project_excerpts(
                 and project.get("owner_subject") == principal.subject
             ),
             "application_enabled": False,
+            "source_run_id": created_proposal.get("source_run_id"),
+            "source_kind": created_proposal.get("source_kind"),
+            "source_snapshot_sha256": created_proposal.get("source_snapshot_sha256"),
         }
 
     try:
@@ -530,6 +834,7 @@ async def inspect_attached_project_excerpts(
         "tools_executed": result.tool_calls, "tool_names": list(result.tool_names),
         "conversation_persisted": True, "conversation_id": conversation_id,
         "patch_proposal": patch_proposal,
+        "task_plan": created_task_plans[0] if created_task_plans else None,
         "repair_iteration": repair_iteration,
         "max_repair_iterations": _MAX_REPAIR_ITERATIONS if repair_iteration is not None else None,
     }

@@ -12,6 +12,8 @@ from uuid import uuid4
 from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.task_store import MongoTaskStore
+from odei_api.services.tasks import TaskStatus, build_task_final_report, identity_owner_key
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$")
 _PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -46,6 +48,27 @@ _TRANSITIONS = {
     ExecutionRunStatus.COMPLETED: set(), ExecutionRunStatus.FAILED: set(),
     ExecutionRunStatus.CANCELLED: set(), ExecutionRunStatus.EXPIRED: set(),
 }
+
+def _terminal_task_report(
+    task: Mapping[str, Any], status: TaskStatus,
+    plan_steps: list[dict[str, Any]], now: datetime,
+) -> dict[str, Any] | None:
+    """Build the same durable terminal report used by the task lifecycle store."""
+    document = dict(task)
+    # Older task records may predate owner/goal fields; terminal cancellation and
+    # expiry reporting must remain recoverable for those durable records.
+    document.setdefault("owner_id", "system")
+    if not isinstance(document.get("goal"), str) or not document["goal"].strip():
+        document["goal"] = "Legacy task"
+    document["status"] = status.value
+    document["plan_steps"] = plan_steps
+    document["final_report"] = None
+    record = MongoTaskStore._to_record(document)
+    report = build_task_final_report(status, record.plan_steps, generated_at=now)
+    if report is None:
+        return None
+    return MongoTaskStore._final_report_document(report)
+
 
 def _cancel_unfinished_plan_steps(steps: Any, now: datetime) -> list[dict[str, Any]]:
     """Mirror task cancellation semantics when execution-run code finalizes a task."""
@@ -102,6 +125,8 @@ class ExecutionRun:
     snapshot_sha256: str
     arguments: tuple[str, ...]
     snapshot_id: str | None = None
+    idempotency_key: str | None = None
+    plan_step_id: str | None = None
     status: ExecutionRunStatus = ExecutionRunStatus.QUEUED
     version: int = 0
     attempts: int = 0
@@ -141,6 +166,19 @@ class ExecutionRun:
         validate_execution_request(profile_id=self.profile_id,
                                    snapshot_sha256=self.snapshot_sha256,
                                    arguments=self.arguments)
+        if self.idempotency_key is not None and (
+            not isinstance(self.idempotency_key, str) or not self.idempotency_key.strip()
+            or len(self.idempotency_key) > 256
+            or any(ord(char) < 32 or ord(char) == 127 for char in self.idempotency_key)
+        ):
+            raise ValueError("idempotency_key must be a bounded non-empty string")
+        if self.plan_step_id is not None and (
+            not isinstance(self.plan_step_id, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.plan_step_id)
+        ):
+            raise ValueError("plan_step_id is invalid")
+        if self.plan_step_id is not None and self.idempotency_key is None:
+            raise ValueError("plan-step execution requires an idempotency key")
         repository_fields = (
             self.repository_binding_version, self.repository_id, self.repository_node_id,
             self.repository_installation_id, self.repository_owner, self.repository_name,
@@ -214,6 +252,10 @@ class MongoExecutionRunStore:
             [("organization_id", 1), ("active_task_id", 1)], unique=True,
             partialFilterExpression={"active_task_id": {"$exists": True}},
         )
+        await self._runs.create_index(
+            [("organization_id", 1), ("idempotency_key", 1)], unique=True,
+            partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        )
         await self._events.create_index([("organization_id", 1), ("run_id", 1), ("version", 1)], unique=True)
 
     async def _audit_in_transaction(self, event: Mapping[str, Any] | None, session: Any) -> None:
@@ -229,7 +271,10 @@ class MongoExecutionRunStore:
                 "project_id": run.project_id, "task_id": run.task_id,
                 "requester_issuer": run.requester_issuer, "requester_subject": run.requester_subject,
                 "profile_id": run.profile_id, "snapshot_sha256": run.snapshot_sha256,
-                "snapshot_id": run.snapshot_id, "arguments": list(run.arguments), "status": run.status.value,
+                "snapshot_id": run.snapshot_id, "arguments": list(run.arguments),
+                **({"idempotency_key": run.idempotency_key, "plan_step_id": run.plan_step_id}
+                   if run.idempotency_key is not None else {}),
+                "status": run.status.value,
                 "version": run.version, "attempts": run.attempts, "max_attempts": run.max_attempts,
                 "worker_id": None, "lease_token": None, "lease_expires_at": None,
                 "cancel_requested": False, "active_task_id": run.task_id,
@@ -269,8 +314,10 @@ class MongoExecutionRunStore:
     async def create_approved_task_run(
         self, run: ExecutionRun, *, tasks: Any, task_events: Any,
         expected_task_version: int, audit_event: Mapping[str, Any],
+        require_autonomous_continuation: bool = False,
+        dispatch_actor_id: str | None = None,
     ) -> ExecutionRun:
-        """Atomically consume an approved or repairable task and enqueue exactly one run."""
+        """Atomically consume an approved/repairable task or owner-consented continuation."""
         if run.status is not ExecutionRunStatus.QUEUED or run.version != 0 or run.attempts != 0:
             raise ValueError("new execution runs must begin queued at version and attempt zero")
         if not run.snapshot_id:
@@ -283,37 +330,120 @@ class MongoExecutionRunStore:
                     self._projects, organization_id=run.organization_id,
                     project_id=run.project_id, session=session,
                 )
+            if run.idempotency_key is not None:
+                existing = await self._runs.find_one({
+                    "organization_id": run.organization_id,
+                    "idempotency_key": run.idempotency_key,
+                }, session=session)
+                if existing is not None:
+                    same_request = all((
+                        existing.get(field) == expected for field, expected in (
+                            ("project_id", run.project_id), ("task_id", run.task_id),
+                            ("requester_issuer", run.requester_issuer),
+                            ("requester_subject", run.requester_subject),
+                            ("profile_id", run.profile_id),
+                            ("snapshot_sha256", run.snapshot_sha256),
+                            ("snapshot_id", run.snapshot_id),
+                            ("plan_step_id", run.plan_step_id),
+                        )
+                    ))
+                    if not same_request:
+                        raise ExecutionRunConflict(
+                            "idempotency key is already bound to a different execution request"
+                        )
+                    return self._from_document(existing)
+            allowed_task_statuses = ["approved", "repairing"]
+            if run.plan_step_id is not None:
+                allowed_task_statuses.append("executing")
             task = await tasks.find_one({
                 "_id": run.task_id, "organization_id": run.organization_id,
-                "project_id": run.project_id, "status": {"$in": ["approved", "repairing"]},
+                "project_id": run.project_id, "status": {"$in": allowed_task_statuses},
                 "version": expected_task_version,
             }, session=session)
             if task is None:
-                raise ExecutionRunConflict("task is not approved or repairable, or its version has changed")
+                raise ExecutionRunConflict("task is not approved, repairable, or eligible for this step, or its version changed")
             prior_status = task["status"]
+            if require_autonomous_continuation:
+                grant_by = task.get("autonomous_continuation_granted_by")
+                grant_at = task.get("autonomous_continuation_granted_at")
+                if (task.get("autonomous_continuation_enabled") is not True
+                        or not isinstance(grant_by, str) or not grant_by
+                        or grant_at is None or task.get("autonomous_continuation_revoked_at") is not None
+                        or task.get("autonomous_continuation_workspace_upload_consent") is not True
+                        or task.get("autonomous_continuation_execution_consent") is not True
+                        or prior_status != "executing"):
+                    raise ExecutionRunConflict("durable project-owner continuation consent is not active")
+                project = await self._projects.find_one({
+                    "organization_id": run.organization_id, "project_id": run.project_id,
+                }, session=session)
+                owner_issuer = project.get("owner_issuer") if project else None
+                owner_subject = project.get("owner_subject") if project else None
+                if (not isinstance(owner_issuer, str) or not owner_issuer.strip()
+                        or not isinstance(owner_subject, str) or not owner_subject.strip()
+                        or identity_owner_key(owner_issuer, owner_subject) != grant_by):
+                    raise ExecutionRunConflict("project ownership changed after continuation consent was granted")
+            updated_steps = task.get("plan_steps", [])
+            if run.plan_step_id is not None:
+                if not isinstance(updated_steps, list) or not updated_steps:
+                    raise ExecutionRunConflict("plan-step execution requires a structured task plan")
+                step_by_id = {item.get("id"): item for item in updated_steps if isinstance(item, Mapping)}
+                step = step_by_id.get(run.plan_step_id)
+                if step is None or step.get("status") != "ready":
+                    raise ExecutionRunConflict("plan step is not ready for execution")
+                dependencies = step.get("depends_on", [])
+                if not isinstance(dependencies, list) or any(
+                    dep not in step_by_id or step_by_id[dep].get("status") != "succeeded"
+                    for dep in dependencies
+                ):
+                    raise ExecutionRunConflict("plan-step dependencies have not all succeeded")
+                attempts = step.get("attempts", 0)
+                if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts >= 4:
+                    raise ExecutionRunConflict("plan-step attempt budget is exhausted")
+                step["status"] = "running"
+                step["attempts"] = attempts + 1
+                step["execution_id"] = run.id
+                step["idempotency_key"] = run.idempotency_key
+                step["updated_at"] = now
+            elif prior_status == "executing":
+                raise ExecutionRunConflict("an executing task requires a correlated plan-step dispatch")
             changed = await tasks.update_one({
                 "_id": run.task_id, "organization_id": run.organization_id,
                 "project_id": run.project_id, "status": prior_status,
                 "version": expected_task_version,
-            }, {"$set": {"status": "executing", "updated_at": now},
+            }, {"$set": {"status": "executing", "plan_steps": updated_steps, "updated_at": now},
                 "$inc": {"version": 1}}, session=session)
             if changed.modified_count != 1:
                 raise ExecutionRunConflict("task changed concurrently before execution")
             await task_events.insert_one({
                 "event_id": str(uuid4()), "organization_id": run.organization_id,
                 "project_id": run.project_id, "task_id": run.task_id,
-                "actor_id": run.requester_subject,
-                "type": "task.execution.started" if prior_status == "approved" else "task.repair.execution.started",
+                "actor_id": dispatch_actor_id or run.requester_subject,
+                "type": ("task.step.execution.started" if run.plan_step_id is not None
+                         else "task.execution.started" if prior_status == "approved"
+                         else "task.repair.execution.started"),
+                "step_id": run.plan_step_id,
                 "from_status": prior_status, "to_status": "executing",
                 "version": expected_task_version + 1, "occurred_at": now,
             }, session=session)
             await self._runs.insert_one(document, session=session)
             await self._events.insert_one(_event(
                 run, event_type="execution.queued", version=0,
-                actor_id=run.requester_subject, task_version=expected_task_version + 1,
+                actor_id=dispatch_actor_id or run.requester_subject, task_version=expected_task_version + 1,
             ), session=session)
             await self._audit_in_transaction(audit_event, session)
         return self._from_document(document)
+
+    async def get_by_idempotency_key(
+        self, *, organization_id: str, idempotency_key: str,
+    ) -> ExecutionRun | None:
+        """Resolve a prior dispatch by its tenant-scoped durable idempotency key."""
+        _identifier(organization_id, "organization_id")
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 256:
+            raise ValueError("idempotency_key is invalid")
+        row = await self._runs.find_one({
+            "organization_id": organization_id, "idempotency_key": idempotency_key,
+        })
+        return self._from_document(row) if row else None
 
     async def get_active_for_task(
         self, *, organization_id: str, project_id: str, task_id: str,
@@ -441,11 +571,38 @@ class MongoExecutionRunStore:
                         "project_id": run.project_id, "status": "executing",
                     }, session=session)
                     if task is not None:
+                        task_set = {"updated_at": now}
+                        step_id = run.plan_step_id
+                        step = None
+                        if step_id is not None:
+                            steps = task.get("plan_steps", [])
+                            step = next((item for item in steps if item.get("id") == step_id), None)
+                            if (step is None or step.get("execution_id") != run.id
+                                    or step.get("idempotency_key") != run.idempotency_key
+                                    or step.get("status") != "running"):
+                                raise ExecutionRunConflict("exhausted plan-step correlation changed before recovery")
+                            step["status"] = "failed"
+                            step["updated_at"] = now
+                            task_set["plan_steps"] = steps
+                        terminal_failure = (
+                            task.get("repair_iterations", 0) >= 3
+                            or (step is not None and step.get("attempts", 0) >= 4)
+                        )
+                        task_set["status"] = "failed" if terminal_failure else "repairing"
+                        if task_set["status"] in {"failed", "repairing"} and task.get("autonomous_continuation_enabled"):
+                            task_set["autonomous_continuation_enabled"] = False
+                            task_set["autonomous_continuation_revoked_at"] = now
+                            task_set["autonomous_continuation_workspace_upload_consent"] = False
+                            task_set["autonomous_continuation_execution_consent"] = False
+                        if terminal_failure:
+                            task_set["final_report"] = _terminal_task_report(
+                                task, TaskStatus.FAILED,
+                                task_set.get("plan_steps", task.get("plan_steps", [])), now,
+                            )
                         task_updated = await tasks.find_one_and_update(
                             {"_id": task["_id"], "organization_id": run.organization_id,
                              "version": task["version"], "status": "executing"},
-                            {"$set": {"status": "repairing", "updated_at": now},
-                             "$inc": {"version": 1}},
+                            {"$set": task_set, "$inc": {"version": 1}},
                             return_document=ReturnDocument.AFTER, session=session,
                         )
                         if task_updated is None:
@@ -453,8 +610,10 @@ class MongoExecutionRunStore:
                         await task_events.insert_one({
                             "event_id": str(uuid4()), "organization_id": run.organization_id,
                             "project_id": run.project_id, "task_id": run.task_id,
-                            "actor_id": actor_id, "type": "task.status_changed",
-                            "from_status": "executing", "to_status": "repairing",
+                            "actor_id": actor_id,
+                            "type": "task.step.execution.exhausted" if step_id is not None else "task.status_changed",
+                            "step_id": step_id,
+                            "from_status": "executing", "to_status": task_set["status"],
                             "version": task_updated["version"], "occurred_at": now,
                         }, session=session)
                 await self._audit_in_transaction({
@@ -647,15 +806,54 @@ class MongoExecutionRunStore:
                     ExecutionRunStatus.FAILED: "repairing",
                     ExecutionRunStatus.CANCELLED: "cancelled",
                 }[next_status]
+                if updated.get("plan_step_id") is not None:
+                    target_task_status = (
+                        "executing" if next_status is ExecutionRunStatus.COMPLETED
+                        else "repairing" if next_status is ExecutionRunStatus.FAILED
+                        else "cancelled"
+                    )
                 task = await task_collection.find_one({
                     "_id": updated["task_id"], "organization_id": organization_id,
                     "project_id": updated["project_id"], "status": "executing",
                 }, session=session)
                 if task is not None:
+                    step_id = updated.get("plan_step_id")
+                    if next_status is ExecutionRunStatus.FAILED:
+                        failed_step = next((item for item in task.get("plan_steps", [])
+                                            if item.get("id") == step_id), None) if step_id else None
+                        if task.get("repair_iterations", 0) >= 3 or (failed_step and failed_step.get("attempts", 0) >= 4):
+                            target_task_status = "failed"
                     task_set = {"status": target_task_status, "updated_at": now}
+                    if step_id is not None:
+                        steps = task.get("plan_steps", [])
+                        step = next((item for item in steps if item.get("id") == step_id), None)
+                        if (step is None or step.get("execution_id") != run_id
+                                or step.get("idempotency_key") != updated.get("idempotency_key")
+                                or step.get("status") != "running"):
+                            raise ExecutionRunConflict("plan-step execution correlation changed before worker finalization")
+                        step["status"] = (
+                            "validating" if next_status is ExecutionRunStatus.COMPLETED
+                            else "failed" if next_status is ExecutionRunStatus.FAILED
+                            else "cancelled"
+                        )
+                        step["updated_at"] = now
+                        task_set["plan_steps"] = steps
+                    if target_task_status in {"cancelled", "failed", "repairing"} and task.get("autonomous_continuation_enabled"):
+                        task_set["autonomous_continuation_enabled"] = False
+                        task_set["autonomous_continuation_revoked_at"] = now
+                        task_set["autonomous_continuation_workspace_upload_consent"] = False
+                        task_set["autonomous_continuation_execution_consent"] = False
                     if target_task_status == "cancelled":
                         task_set["plan_steps"] = _cancel_unfinished_plan_steps(
                             task.get("plan_steps", []), now
+                        )
+                        task_set["final_report"] = _terminal_task_report(
+                            task, TaskStatus.CANCELLED, task_set["plan_steps"], now,
+                        )
+                    elif target_task_status == "failed":
+                        task_set["final_report"] = _terminal_task_report(
+                            task, TaskStatus.FAILED,
+                            task_set.get("plan_steps", task.get("plan_steps", [])), now,
                         )
                     task_updated = await task_collection.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
@@ -668,7 +866,9 @@ class MongoExecutionRunStore:
                     await task_events.insert_one({
                         "event_id": str(uuid4()), "organization_id": organization_id,
                         "project_id": updated["project_id"], "task_id": updated["task_id"],
-                        "actor_id": worker_id, "type": "task.status_changed",
+                        "actor_id": worker_id,
+                        "type": "task.step.execution.finished" if step_id is not None else "task.status_changed",
+                        "step_id": step_id,
                         "from_status": "executing", "to_status": target_task_status,
                         "version": task_updated["version"], "occurred_at": now,
                     }, session=session)
@@ -722,6 +922,14 @@ class MongoExecutionRunStore:
                         "status": "cancelled", "updated_at": now,
                         "plan_steps": _cancel_unfinished_plan_steps(task.get("plan_steps", []), now),
                     }
+                    if task.get("autonomous_continuation_enabled"):
+                        task_set["autonomous_continuation_enabled"] = False
+                        task_set["autonomous_continuation_revoked_at"] = now
+                        task_set["autonomous_continuation_workspace_upload_consent"] = False
+                        task_set["autonomous_continuation_execution_consent"] = False
+                    task_set["final_report"] = _terminal_task_report(
+                        task, TaskStatus.CANCELLED, task_set["plan_steps"], now,
+                    )
                     task_updated = await tasks.find_one_and_update(
                         {"_id": task["_id"], "organization_id": organization_id,
                          "version": task["version"], "status": "executing"},
@@ -757,6 +965,7 @@ class MongoExecutionRunStore:
             requester_issuer=row["requester_issuer"], requester_subject=row["requester_subject"],
             profile_id=row["profile_id"], snapshot_sha256=row["snapshot_sha256"],
             arguments=tuple(row["arguments"]), snapshot_id=row.get("snapshot_id"),
+            idempotency_key=row.get("idempotency_key"), plan_step_id=row.get("plan_step_id"),
             status=ExecutionRunStatus(row["status"]),
             version=row["version"], attempts=row["attempts"], max_attempts=row["max_attempts"],
             worker_id=row.get("worker_id"), lease_token=row.get("lease_token"),
