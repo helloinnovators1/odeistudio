@@ -16,6 +16,8 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
+from odei_api.services.indexed_repository_tools import IndexedRepositoryTools, IndexedRepositoryToolError
+from odei_api.services.repository_intelligence import _require_current_index
 from odei_api.services.governed_tool_registry import (
     GovernedToolAuditError,
     GovernedToolRegistry,
@@ -67,12 +69,15 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
     if payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Read-only inspection requires a saved conversation."})
-    if not payload.workspace_files:
-        raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach at least one file excerpt before enabling inspection."})
+    if not payload.workspace_files and payload.cloud_repository_context_consent is not True:
+        raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach file excerpts or explicitly consent to use the current indexed repository context."})
     if not payload.messages or payload.messages[-1].get("role") != "user":
         raise HTTPException(status_code=422, detail={"code": "INVALID_CHAT_HISTORY", "message": "The final conversation message must be from the user."})
     try:
-        tools = SelectedExcerptTools(payload.workspace_files)
+        tools = SelectedExcerptTools(
+            payload.workspace_files,
+            allow_empty=payload.cloud_repository_context_consent is True,
+        )
     except SelectedExcerptToolError as exc:
         raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
 
@@ -80,6 +85,41 @@ async def inspect_attached_project_excerpts(
         project = await _authorize_project(request, organization_id, project_id, principal)
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
+
+    indexed_tools = None
+    if payload.cloud_repository_context_consent is True:
+        repository_store = getattr(request.app.state, "repository_index_store", None)
+        if repository_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "REPOSITORY_STORE_UNAVAILABLE",
+                "message": "Repository intelligence storage is not configured.",
+            })
+        try:
+            index_state = await _require_current_index(
+                request, repository_store,
+                organization_id=organization_id, project_id=project_id,
+            )
+            chunks = await repository_store.get_active_chunks(
+                organization_id=organization_id, project_id=project_id, limit=500,
+            )
+            indexed_tools = IndexedRepositoryTools(
+                chunks,
+                revision=index_state["revision"],
+                snapshot_id=index_state["snapshot_id"],
+                snapshot_sha256=index_state["snapshot_sha256"],
+            )
+        except HTTPException:
+            raise
+        except (PyMongoError, IndexedRepositoryToolError, KeyError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail={
+                "code": "REPOSITORY_CONTEXT_UNAVAILABLE",
+                "message": "The current indexed repository context could not be loaded safely.",
+            }) from exc
+        if not chunks:
+            raise HTTPException(status_code=409, detail={
+                "code": "REPOSITORY_INDEX_EMPTY",
+                "message": "The current repository index contains no searchable source chunks.",
+            })
 
     agent_task = payload.messages[-1]["content"]
     repair_fields = (
@@ -371,6 +411,17 @@ async def inspect_attached_project_excerpts(
                 description=definition["description"],
                 approval_required=False,
             ))
+        if indexed_tools is not None:
+            for definition in indexed_tools.schemas():
+                tool_name = definition["name"]
+                governed_tools.register(ToolDefinition(
+                    name=tool_name,
+                    capability="workspace.read",
+                    schema=definition["parameters"],
+                    handler=lambda arguments, name=tool_name: indexed_tools.execute(name, arguments),
+                    description=definition["description"],
+                    approval_required=False,
+                ))
         mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
         if mcp_gateway is not None and mcp_gateway.configured:
             for definition in await run_in_threadpool(mcp_gateway.agent_tools):
