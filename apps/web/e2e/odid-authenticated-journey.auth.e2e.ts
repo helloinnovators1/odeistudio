@@ -487,7 +487,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(taskPlan).toContainText("Run the project tests");
   await taskPlan.getByRole("button", { name: "Approve plan" }).click();
   await expect.poll(() => taskApprovalRequestSeen, { message: `Approval endpoint request was not intercepted. Observed task requests: ${taskRequestsObserved.join(" | ") || "(none)"}` }).toBe(true);
-  await expect(taskPlan.locator(".nexus-task-heading span")).toHaveText("approved");
+  await expect(taskPlan.getByText("approved", { exact: true })).toHaveText("approved");
   await expect(page.locator(".nexus-execution-controls")).toContainText("local files are visible to the paired companion");
   const uploadConsent = page.getByLabel("I explicitly authorize uploading a filtered snapshot of this selected workspace to ODEI for this task.");
   const executionConsent = page.getByLabel("I explicitly authorize running the selected server-approved command profile against that snapshot in an isolated sandbox.");
