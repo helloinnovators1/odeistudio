@@ -765,8 +765,8 @@ class FakeIndexedResponses:
         )
 
 
-def test_agent_can_search_current_index_without_attached_files_after_explicit_consent(
-    inspection_state, monkeypatch,
+def test_agent_can_search_and_read_current_index_without_attached_files_after_explicit_consent(
+    inspection_state, monkeypatch, tmp_path,
 ):
     audit = inspection_state
     app.state.repository_index_store = FakeIndexedRepositoryStore()
