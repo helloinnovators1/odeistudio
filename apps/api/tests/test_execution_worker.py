@@ -58,18 +58,30 @@ class Snapshots:
     def __init__(self, metadata, archive):
         self.metadata = metadata
         self.archive = archive
+        self.cleanup_calls = 0
 
     async def get_archive_for_worker(self, **_kwargs):
         return self.metadata, self.archive
+
+    async def delete_expired(self, **_kwargs):
+        self.cleanup_calls += 1
 
 
 class Artifacts:
     def __init__(self):
         self.values = None
+        self.reconcile_calls = 0
+        self.cleanup_calls = 0
 
     async def put(self, **values):
         self.values = values
         return {"run_id": values["run_id"]}
+
+    async def reconcile_upload_intents(self, **_kwargs):
+        self.reconcile_calls += 1
+
+    async def delete_expired(self, **_kwargs):
+        self.cleanup_calls += 1
 
 
 class Heartbeats:
@@ -306,3 +318,20 @@ async def test_worker_stops_running_sandbox_when_deletion_revokes_heartbeat(tmp_
     assert runs.finished["outcome"] is ExecutionRunStatus.CANCELLED
     assert artifacts.values is None
     assert list(workspace_root.iterdir()) == []
+
+@pytest.mark.asyncio
+async def test_worker_cleanup_reconciles_upload_intents_before_expiring_artifacts(tmp_path):
+    archive = make_archive()
+    snapshots = Snapshots({"sha256": "a" * 64}, archive)
+    artifacts = Artifacts()
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=object(), snapshots=snapshots,
+        artifacts=artifacts, registry=Registry(), sandbox=Sandbox(),
+        workspace_root=tmp_path, tasks=object(), task_events=object(),
+    )
+
+    await worker.cleanup_once()
+
+    assert artifacts.reconcile_calls == 1
+    assert snapshots.cleanup_calls == 1
+    assert artifacts.cleanup_calls == 1
