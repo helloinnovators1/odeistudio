@@ -146,7 +146,7 @@ class MongoConversationStore:
                 },
                 session=session,
             )
-            if project is None:
+            if project is None or project.get("status") != "deleting":
                 raise ConversationStoreError(
                     "conversation cleanup requires a committed project tombstone"
                 )
