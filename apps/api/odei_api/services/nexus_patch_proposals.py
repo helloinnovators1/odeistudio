@@ -48,12 +48,20 @@ class PatchProposalRequest(BaseModel):
     changes: dict[StrictStr, StrictStr | None] = Field(min_length=1, max_length=MAX_PATCH_FILES)
     expected_base_hashes: dict[StrictStr, StrictStr | None] = Field(max_length=MAX_PATCH_FILES)
     cloud_model_consent: StrictBool
+    local_model_consent: StrictBool = False
+    proposal_source: StrictStr = "cloud_model"
     mode: StrictStr = Field(min_length=1, max_length=16)
 
     @model_validator(mode="after")
     def validate_budgets(self):
-        if not self.cloud_model_consent:
-            raise ValueError("Explicit cloud-model consent is required")
+        if self.proposal_source == "cloud_model":
+            if not self.cloud_model_consent or self.local_model_consent:
+                raise ValueError("Cloud proposals require cloud consent only")
+        elif self.proposal_source == "local_model":
+            if not self.local_model_consent or self.cloud_model_consent:
+                raise ValueError("Local proposals require separate local-model server-storage consent only")
+        else:
+            raise ValueError("Unsupported patch proposal source")
         if set(self.expected_base_hashes) != set(self.changes):
             raise ValueError("Every changed path requires exactly one expected base hash")
         if not set(self.base_files).issubset(self.changes):
@@ -272,6 +280,7 @@ async def _audit_proposal(
     *, project_id: str, file_count: int = 0, version: int | None = None,
     proposal_count: int = 0, decision: str | None = None,
     mode: str | None = None, source_run_id: str | None = None,
+    proposal_source: str | None = None,
 ) -> None:
     audit = getattr(request.app.state, "audit_event_store", None)
     if audit is None:
@@ -285,6 +294,8 @@ async def _audit_proposal(
         metadata["decision"] = decision
     if mode is not None:
         metadata["mode"] = mode
+    if proposal_source is not None:
+        metadata["proposal_source"] = proposal_source
     if source_run_id is not None:
         metadata["source_run_id"] = source_run_id
     try:
@@ -371,7 +382,7 @@ async def create_patch_proposal(
     await _audit_proposal(
         request, principal, organization_id, proposal_id,
         "nexus.patch_proposal.create", "started",
-        project_id=project_id, file_count=len(files), mode=payload.mode,
+        project_id=project_id, file_count=len(files), mode=payload.mode, proposal_source=payload.proposal_source,
     )
     try:
         created = await store.create(
@@ -384,7 +395,7 @@ async def create_patch_proposal(
     await _audit_proposal(
         request, principal, organization_id, created["proposal_id"],
         "nexus.patch_proposal.create", "success",
-        project_id=project_id, file_count=len(files), version=0, mode=payload.mode,
+        project_id=project_id, file_count=len(files), version=0, mode=payload.mode, proposal_source=payload.proposal_source,
     )
     return {
         "proposal_id": created["proposal_id"],
@@ -395,6 +406,7 @@ async def create_patch_proposal(
         "total_content_bytes": proposal.total_content_bytes,
         "total_diff_bytes": proposal.total_diff_bytes,
         "application_enabled": False,
+        "proposal_source": payload.proposal_source,
     }
 
 
