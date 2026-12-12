@@ -160,3 +160,79 @@ class MongoRepositoryMergeApprovalStore:
         if updated is None:
             raise RepositoryMergeApprovalConflict("Merge approval is no longer consuming")
         return updated
+
+
+    async def delete_project_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        audit_store: Any, limit: int = 100,
+    ) -> dict[str, int | bool]:
+        """Purge merge approvals in bounded batches after active merges have drained."""
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or not isinstance(project_id, str) or not project_id
+            or audit_store is None
+            or isinstance(limit, bool) or not isinstance(limit, int)
+            or not 1 <= limit <= 500
+        ):
+            raise ValueError("project merge-approval cleanup arguments are invalid")
+        if self._client is None or self._projects is None:
+            raise RuntimeError("merge-approval cleanup requires transactional lifecycle storage")
+        deleted_count = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": "deleting",
+                },
+                session=session,
+            )
+            if project is None:
+                raise RepositoryMergeApprovalConflict(
+                    "merge-approval cleanup requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            query = {"organization_id": organization_id, "project_id": project_id}
+            active_consuming = await self._approvals.count_documents(
+                {**query, "status": "consuming"}, session=session,
+            )
+            if active_consuming:
+                remaining = await self._approvals.count_documents(query, session=session)
+                return {
+                    "deleted": 0,
+                    "remaining": remaining,
+                    "active_consuming": active_consuming,
+                    "complete": False,
+                }
+            rows = await self._approvals.find(
+                query, {"_id": 1}, session=session,
+            ).sort("_id", 1).limit(limit).to_list(length=limit)
+            ids = [row["_id"] for row in rows]
+            if ids:
+                result = await self._approvals.delete_many(
+                    {**query, "_id": {"$in": ids}}, session=session,
+                )
+                deleted_count = result.deleted_count
+            remaining = await self._approvals.count_documents(query, session=session)
+            if deleted_count:
+                await audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.merge_approval_purge_batch",
+                    target_type="project", target_id=project_id,
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={
+                        "deleted": deleted_count, "remaining": remaining, "limit": limit,
+                    },
+                    session=session,
+                )
+        return {
+            "deleted": deleted_count,
+            "remaining": remaining,
+            "active_consuming": 0,
+            "complete": remaining == 0,
+        }
