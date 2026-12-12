@@ -2283,7 +2283,7 @@ export default function NexusChatPanel({
           throw new Error("Local Agent mode requires an explicitly selected project workspace or attached file.");
         }
         const next: TranscriptMessage[] = [
-          ...messages, { id: newMessageId(), role: "user", content, mode },
+          ...messages, { id: newMessageId(), role: "user" as const, content, mode },
         ].slice(-20);
         localTranscript = next;
         setMessages(next);
