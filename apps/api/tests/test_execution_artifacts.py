@@ -505,10 +505,11 @@ async def test_put_rejects_stale_collecting_worker_lease_before_creating_intent(
         )
 
     assert database["execution_artifacts"].row is None
+    assert database["execution_artifact_upload_intents"].row is None
     assert buckets["execution_stdout"].blobs == {}
     assert buckets["execution_stderr"].blobs == {}
-    assert buckets["execution_stdout"].deleted == ["stdout-1"]
-    assert buckets["execution_stderr"].deleted == ["stderr-1"]
+    assert buckets["execution_stdout"].deleted == []
+    assert buckets["execution_stderr"].deleted == []
 
 
 @pytest.mark.asyncio
