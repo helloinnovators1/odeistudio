@@ -742,13 +742,16 @@ def test_agent_can_search_current_index_without_attached_files_after_explicit_co
 ):
     audit = inspection_state
     app.state.repository_index_store = FakeIndexedRepositoryStore()
-    monkeypatch.setattr(
-        "odei_api.services.nexus_inspection._require_current_index",
-        lambda *_args, **_kwargs: {
+    async def current_index(*_args, **_kwargs):
+        return {
             "revision": 3,
             "snapshot_id": "snapshot-3",
             "snapshot_sha256": "b" * 64,
-        },
+        }
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._require_current_index",
+        current_index,
     )
     fake_client = SimpleNamespace(responses=FakeIndexedResponses())
     monkeypatch.setattr(
