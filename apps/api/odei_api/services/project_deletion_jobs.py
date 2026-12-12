@@ -1,8 +1,8 @@
 """Durable, tenant-scoped project-deletion job state and worker leases.
 
 This store is deliberately not wired to a public endpoint or worker yet. The
-caller must perform owner authorization and supply the audit event in the same
-Mongo transaction that commits the project tombstone and job record. Cleanup
+caller must authenticate the identity and supply the matching owner audit event
+in the same Mongo transaction that commits the project tombstone and job record. Cleanup
 must not begin until the companion barrier and drain phases are acknowledged.
 """
 from __future__ import annotations
@@ -74,8 +74,15 @@ class MongoProjectDeletionJobStore:
             or not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128
             or idempotency_key != idempotency_key.strip()
             or not isinstance(audit_event, dict) or session is None
+            or audit_event.get("organization_id") != organization_id
+            or audit_event.get("actor_issuer") != owner_issuer
+            or audit_event.get("actor_subject") != owner_subject
+            or audit_event.get("action") != "project.deletion.request"
+            or audit_event.get("target_type") != "project"
+            or audit_event.get("target_id") != project_id
+            or audit_event.get("outcome") != "success"
         ):
-            raise ValueError("project deletion request arguments are invalid")
+            raise ValueError("project deletion request arguments or audit binding are invalid")
         existing = await self._jobs.find_one(
             {"organization_id": organization_id, "project_id": project_id},
             session=session,
