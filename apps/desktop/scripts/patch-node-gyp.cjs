@@ -49,7 +49,14 @@ function patchNodeGypInstallFile(filePath) {
     throw new Error(`node-gyp install.js was not found: ${filePath}`);
   }
   let source = fs.readFileSync(filePath, "utf8");
-  if (source.includes("tar v8 consumes input streams via its options object")) return false;
+  // node-gyp >=13.2 handles tar v8 natively. Its install.js uses the
+  // iterator-backed input API and no longer matches the legacy patch below.
+  // Treat that upstream implementation as already fixed rather than failing
+  // postinstall on an expected, safer upstream layout.
+  if (
+    source.includes("tar v8 consumes input streams via its options object") ||
+    source.includes("input: source.iterator({ destroyOnReturn: false })")
+  ) return false;
   if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
     throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
   }
