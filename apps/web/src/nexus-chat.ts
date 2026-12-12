@@ -16,6 +16,7 @@ export interface NexusChatRequest {
   messages: NexusChatMessage[];
   workspaceFiles?: NexusWorkspaceExcerpt[];
   cloudModelConsent: true;
+  cloudRepositoryContextConsent?: true;
   signal?: AbortSignal;
   conversationId?: string;
   modelId?: string;
@@ -490,6 +491,7 @@ export async function sendNexusChatStream(
         messages: request.messages,
         workspace_files: workspaceFiles,
         cloud_model_consent: true,
+        cloud_repository_context_consent: request.cloudRepositoryContextConsent === true,
         conversation_id: conversationId,
         mode: request.mode ?? "ask",
         ...(request.modelId ? { model_id: request.modelId } : {}),
@@ -639,8 +641,9 @@ export async function sendNexusChatInspection(
     throw new TypeError("A bounded conversation ending in a user message is required.");
   }
   const workspaceFiles = request.workspaceFiles ?? [];
-  if (!Array.isArray(workspaceFiles) || workspaceFiles.length < 1 || workspaceFiles.length > 5) {
-    throw new TypeError("Attach between one and five file excerpts before enabling inspection.");
+  if (!Array.isArray(workspaceFiles) || workspaceFiles.length > 5 ||
+      (workspaceFiles.length < 1 && request.cloudRepositoryContextConsent !== true)) {
+    throw new TypeError("Attach file excerpts or explicitly consent to the indexed repository context.");
   }
   let total = 0;
   for (const message of request.messages) {
@@ -711,6 +714,7 @@ export async function sendNexusChatInspection(
   const allowedTools = new Set([
     "list_attached_excerpts", "read_attached_excerpt", "search_attached_excerpts",
     "propose_attached_file_change",
+    "list_indexed_repository_files", "search_indexed_repository", "read_indexed_repository_chunk",
   ]);
   const proposal = payload.patch_proposal;
   const proposalIsValid = proposal === undefined || proposal === null || (
