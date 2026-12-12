@@ -146,16 +146,21 @@ class IndexedRepositoryTools:
                 lines = chunk["text"].splitlines()
                 for offset, line in enumerate(lines):
                     if query.casefold() in line.casefold():
-                        matches.append({
+                        match = {
                             "path": chunk["path"],
                             "line": chunk["line_start"] + offset,
                             "snippet": redact_secrets(line[:400]),
                             "sha256": chunk["sha256"],
                             "revision": chunk["revision"],
                             "snapshot_id": chunk["snapshot_id"],
-                        })
-                        if len(matches) >= _MAX_RESULTS:
+                        }
+                        candidate = matches + [match]
+                        if (
+                            len(candidate) > _MAX_RESULTS
+                            or len(self._encode({**provenance, "matches": candidate, "truncated": False})) > 12_000
+                        ):
                             return self._encode({**provenance, "matches": matches, "truncated": True})
+                        matches = candidate
             return self._encode({**provenance, "matches": matches, "truncated": False})
         if name == "read_indexed_repository_chunk":
             if set(arguments) != {"path", "line_start"}:
