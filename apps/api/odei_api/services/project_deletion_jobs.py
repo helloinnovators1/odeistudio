@@ -1,4 +1,5 @@
 """Durable, tenant-scoped project-deletion job state and worker leases."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
