@@ -156,6 +156,13 @@ class MongoExecutionArtifactStore:
                     )
         try:
             stdout_file = await self._stdout_files.find_one({"_id": stdout_id})
+            if (
+                stdout_file is not None
+                and stdout_file.get("metadata", {}).get("intent_id") != intent["_id"]
+            ):
+                raise ExecutionArtifactStoreError(
+                    "Execution stdout blob ID is owned by another upload intent"
+                )
             if stdout_file is None:
                 await self._stdout_chunks.delete_many({"files_id": stdout_id})
                 await self._upload_with_lease(
@@ -171,6 +178,13 @@ class MongoExecutionArtifactStore:
                     ),
                 )
             stderr_file = await self._stderr_files.find_one({"_id": stderr_id})
+            if (
+                stderr_file is not None
+                and stderr_file.get("metadata", {}).get("intent_id") != intent["_id"]
+            ):
+                raise ExecutionArtifactStoreError(
+                    "Execution stderr blob ID is owned by another upload intent"
+                )
             if stderr_file is None:
                 await self._stderr_chunks.delete_many({"files_id": stderr_id})
                 await self._upload_with_lease(
