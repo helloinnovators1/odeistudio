@@ -125,15 +125,6 @@ class MongoProjectDeletionCleanupStore:
                         "metadata.organization_id": organization_id,
                         "metadata.project_id": project_id,
                     }
-                elif name in {
-                    "workspace_snapshot_upload_intents",
-                    "execution_artifact_upload_intents",
-                }:
-                    query = {
-                        "organization_id": organization_id,
-                        "project_id": project_id,
-                        "state": {"$in": ["pending", "reconciling", "quarantined"]},
-                    }
                 else:
                     query = {
                         "organization_id": organization_id,
