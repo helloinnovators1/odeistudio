@@ -278,6 +278,8 @@ def test_project_deletion_phases_cover_all_project_owned_data_classes():
         "await_companion_barrier",
         "cleanup_snapshots",
         "cleanup_execution_artifacts",
+        "cleanup_parallel_jobs",
+        "cleanup_execution_runs",
         "cleanup_repository_index",
         "cleanup_merge_approvals",
         "cleanup_patch_proposals",
