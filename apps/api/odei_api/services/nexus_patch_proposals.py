@@ -60,6 +60,8 @@ class PatchProposalRequest(BaseModel):
         elif self.proposal_source == "local_model":
             if not self.local_model_consent or self.cloud_model_consent:
                 raise ValueError("Local proposals require separate local-model server-storage consent only")
+            if self.mode != "agent":
+                raise ValueError("Local-model proposals are available only from Agent mode")
         else:
             raise ValueError("Unsupported patch proposal source")
         if set(self.expected_base_hashes) != set(self.changes):
