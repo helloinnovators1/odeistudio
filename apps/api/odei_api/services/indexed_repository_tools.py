@@ -118,9 +118,23 @@ class IndexedRepositoryTools:
             files: dict[str, int] = {}
             for path, _line in self._chunks:
                 files[path] = files.get(path, 0) + 1
-            return self._encode({**provenance, "files": [
-                {"path": path, "indexed_chunks": count} for path, count in sorted(files.items())
-            ], "chunk_count": len(self._chunks), "truncated": len(self._chunks) >= _MAX_CHUNKS})
+            visible = []
+            truncated = len(self._chunks) >= _MAX_CHUNKS
+            for path, count in sorted(files.items()):
+                candidate = visible + [{"path": path, "indexed_chunks": count}]
+                response = {
+                    **provenance, "files": candidate,
+                    "chunk_count": len(self._chunks), "truncated": truncated,
+                }
+                if len(self._encode(response)) > 12_000:
+                    truncated = True
+                    break
+                visible = candidate
+            return self._encode({
+                **provenance, "files": visible,
+                "chunk_count": len(self._chunks),
+                "truncated": truncated or len(visible) < len(files),
+            })
         if name == "search_indexed_repository":
             if set(arguments) != {"query"} or not isinstance(arguments["query"], str):
                 raise IndexedRepositoryToolError("search_indexed_repository requires only a string query.")
