@@ -3009,6 +3009,9 @@ export default function NexusChatPanel({
               <span>{selectedPatch.status}</span>
             </div>
             <p>{selectedPatch.title}</p>
+            {selectedPatch.proposal_source && (
+              <small>Proposal origin: {selectedPatch.proposal_source === "local_model" ? "local Ollama Agent" : "cloud model / governed worker"}</small>
+            )}
             {selectedPatch.files.map((file) => (
               <details key={file.path} className="nexus-patch-file">
                 <summary>{file.operation.toUpperCase()} · {file.path}</summary>
