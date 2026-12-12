@@ -541,7 +541,7 @@ async def inspect_attached_project_excerpts(
                 handler=create_execution_plan,
                 description=(
                     "Create one durable dependency-aware NEXUS task plan for a user-requested implementation. "
-                    "The task is persisted awaiting project-owner approval; this tool never starts execution."
+                    "The task is persisted awaiting project-owner approval; the tool result reports awaiting_project_owner_approval and execution_started false; this tool never starts execution."
                 ),
                 approval_required=False,
             ))
