@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -34,6 +35,8 @@ from odei_api.services.nexus_tasks import (
 )
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal, sha256_text
 from odei_api.services.secret_redaction import redact_secrets
+from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
+from odei_api.services.workspace_snapshot_store import SnapshotStoreError
 from odei_api.services.selected_excerpt_tools import (
     SelectedExcerptToolError,
     SelectedExcerptTools,
@@ -87,6 +90,9 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
 
     indexed_tools = None
+    indexed_snapshot_archive = None
+    indexed_file_hashes = None
+    index_state = None
     if payload.cloud_repository_context_consent is True:
         repository_store = getattr(request.app.state, "repository_index_store", None)
         if repository_store is None:
@@ -101,6 +107,31 @@ async def inspect_attached_project_excerpts(
             )
             chunks = await repository_store.get_active_chunks(
                 organization_id=organization_id, project_id=project_id, limit=500,
+            )
+            snapshot_store = getattr(request.app.state, "workspace_snapshot_store", None)
+            if snapshot_store is None:
+                raise HTTPException(status_code=503, detail={
+                    "code": "SNAPSHOT_STORE_UNAVAILABLE",
+                    "message": "The immutable workspace snapshot store is unavailable.",
+                })
+            snapshot_result = await snapshot_store.get_archive_for_tenant(
+                organization_id=organization_id,
+                project_id=project_id,
+                snapshot_id=index_state["snapshot_id"],
+            )
+            if snapshot_result is None:
+                raise HTTPException(status_code=409, detail={
+                    "code": "REPOSITORY_INDEX_STALE",
+                    "message": "The indexed immutable workspace snapshot is no longer available.",
+                })
+            snapshot_metadata, indexed_snapshot_archive = snapshot_result
+            if snapshot_metadata.get("sha256") != index_state["snapshot_sha256"]:
+                raise HTTPException(status_code=409, detail={
+                    "code": "REPOSITORY_SNAPSHOT_INTEGRITY_FAILURE",
+                    "message": "The indexed workspace snapshot digest does not match its archive metadata.",
+                })
+            indexed_file_hashes = await repository_store.get_active_file_hashes(
+                organization_id=organization_id, project_id=project_id,
             )
             indexed_tools = IndexedRepositoryTools(
                 chunks,
@@ -492,13 +523,31 @@ async def inspect_attached_project_excerpts(
                 })
             agent_task += diagnostic_context
 
-        result = await run_in_threadpool(
-            run_nexus_agent, client, model=model,
-            task=agent_task, workspace_tools=tools,
-            cloud_model_consent=True, prior_messages=prior_messages,
-            mode=payload.mode, event_sink=persist_runtime_event,
-            governed_registry=governed_tools,
-        )
+        if indexed_tools is not None and indexed_snapshot_archive is not None:
+            with TemporaryDirectory(prefix="nexus-agent-snapshot-") as snapshot_root:
+                ingestor = WorkspaceSnapshotIngestor(snapshot_root)
+                extracted = await run_in_threadpool(ingestor.ingest, indexed_snapshot_archive)
+                if extracted.sha256 != index_state["snapshot_sha256"]:
+                    raise HTTPException(status_code=409, detail={
+                        "code": "REPOSITORY_SNAPSHOT_INTEGRITY_FAILURE",
+                        "message": "The extracted workspace snapshot does not match the indexed immutable digest.",
+                    })
+                indexed_tools.bind_snapshot(extracted.path, indexed_file_hashes or {})
+                result = await run_in_threadpool(
+                    run_nexus_agent, client, model=model,
+                    task=agent_task, workspace_tools=tools,
+                    cloud_model_consent=True, prior_messages=prior_messages,
+                    mode=payload.mode, event_sink=persist_runtime_event,
+                    governed_registry=governed_tools,
+                )
+        else:
+            result = await run_in_threadpool(
+                run_nexus_agent, client, model=model,
+                task=agent_task, workspace_tools=tools,
+                cloud_model_consent=True, prior_messages=prior_messages,
+                mode=payload.mode, event_sink=persist_runtime_event,
+                governed_registry=governed_tools,
+            )
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
