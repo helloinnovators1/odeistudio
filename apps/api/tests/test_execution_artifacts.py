@@ -612,10 +612,7 @@ async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(m
     intents = Mock()
     intents.find = Mock(return_value=_Cursor([intent]))
     intents.update_one = AsyncMock(
-        side_effect=[
-            SimpleNamespace(modified_count=1, matched_count=1),
-            SimpleNamespace(modified_count=1, matched_count=1),
-        ]
+        return_value=SimpleNamespace(modified_count=1, matched_count=1),
     )
     metadata = Mock()
     metadata.find_one = AsyncMock(return_value=None)
