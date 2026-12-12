@@ -2529,11 +2529,17 @@ export default function NexusChatPanel({
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
     ...selectedContextPaths,
   ]).size;
+  // A transient empty companion inventory must not hide the workspace file
+  // list already captured when the workspace was paired/selected.
+  const pairedWorkspaceFiles = workspaceContext
+    ? (companionWorkspaceFiles && companionWorkspaceFiles.length > 0
+      ? companionWorkspaceFiles : workspaceContext.files)
+    : [];
   const sourceContextFiles = workspaceContext
-    ? companionWorkspaceFiles ?? workspaceContext.files
+    ? pairedWorkspaceFiles
     : isDesktopHost ? desktopContextFiles : [];
   const executionWorkspaceFiles = workspaceContext
-    ? companionWorkspaceFiles ?? workspaceContext.files
+    ? pairedWorkspaceFiles
     : isDesktopHost ? desktopContextFiles : [];
   const executionVerificationFailed = Boolean(
     executionRun && taskPlan?.task_id === executionRun.task_id
