@@ -494,6 +494,36 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
       await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(executionRun) });
     }
   });
+  // Keep terminal-run evidence endpoints explicit as well. This makes the
+  // completion path observable and prevents generic task wildcard routing
+  // from masking artifact/diagnostic retrieval in the authenticated journey.
+  await page.route(taskRoot + "/executions/run-local-e2e/events", async (route) => {
+    expect(route.request().method()).toBe("GET");
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      events: [], has_more: false, next_after_version: -1,
+    }) });
+  });
+  await page.route(taskRoot + "/executions/run-local-e2e/artifacts", async (route) => {
+    expect(route.request().method()).toBe("GET");
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      artifact_id: "artifact-local-e2e", run_id: "run-local-e2e", exit_code: 0,
+      duration_ms: 1200, timed_out: false, stdout_truncated: false, stderr_truncated: false,
+      stdout_bytes: 25, stderr_bytes: 0, created_at: "2026-12-12T00:03:00+00:00",
+      stdout: "1 passed; all tests passed", stderr: "", workspace_changes_status: "unchanged",
+    }) });
+  });
+  await page.route(taskRoot + "/executions/run-local-e2e/diagnostics", async (route) => {
+    expect(route.request().method()).toBe("GET");
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      run_id: "run-local-e2e", category: "succeeded", summary: "All project tests passed.",
+      exit_code: 0, duration_ms: 1200, timed_out: false,
+      signals: [], evidence: ["pytest: 1 passed"], next_step: "Ready for owner review.",
+    }) });
+  });
+
   // The task-detail client reads /tasks/{taskId}; keep this exact GET
   // handler ahead of the broad task wildcard so final reconciliation returns
   // the durable report rather than the fixture's generic 404 response.
