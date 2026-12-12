@@ -14,7 +14,7 @@ _MAX_CHUNKS = 500
 _MAX_QUERY = 200
 _MAX_RESULTS = 20
 _MAX_TEXT = 8_000
-_MAX_INLINE_FILE_CHARS = 12_000
+_MAX_INLINE_FILE_CHARS = 10_000
 _MAX_PROPOSAL_FILES = 5
 _MAX_PROPOSAL_CHARS = 40_000
 
@@ -251,12 +251,15 @@ class IndexedRepositoryTools:
                 raise IndexedRepositoryToolError("read_indexed_repository_file requires only a string path.")
             path = arguments["path"]
             content = self._read_snapshot_file(path)
-            return self._encode({
+            encoded = self._encode({
                 **provenance, "path": path,
                 "sha256": self._file_hashes[path],
                 "content": redact_secrets(content),
                 "read_only": True,
             })
+            if len(encoded) > 12_000:
+                raise IndexedRepositoryToolError("Repository file exceeds the safe inline tool-response budget.")
+            return encoded
         if name == "propose_indexed_repository_file_change":
             if set(arguments) != {"path", "content"} or not isinstance(arguments["path"], str) or not isinstance(arguments["content"], str):
                 raise IndexedRepositoryToolError("propose_indexed_repository_file_change requires path and content.")
