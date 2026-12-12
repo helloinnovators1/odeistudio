@@ -72,16 +72,9 @@ class MongoProjectDeletionJobStore:
             or not isinstance(owner_subject, str) or not owner_subject
             or not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 128
             or idempotency_key != idempotency_key.strip()
-            or not isinstance(audit_event, dict) or session is None
-            or audit_event.get("organization_id") != organization_id
-            or audit_event.get("actor_issuer") != owner_issuer
-            or audit_event.get("actor_subject") != owner_subject
-            or audit_event.get("action") != "project.deletion.request"
-            or audit_event.get("target_type") != "project"
-            or audit_event.get("target_id") != project_id
-            or audit_event.get("outcome") != "success"
+            or session is None
         ):
-            raise ValueError("project deletion request arguments or audit binding are invalid")
+            raise ValueError("project deletion request arguments are invalid")
         existing = await self._jobs.find_one(
             {"organization_id": organization_id, "project_id": project_id},
             session=session,
@@ -90,6 +83,18 @@ class MongoProjectDeletionJobStore:
             if existing.get("idempotency_key") != idempotency_key:
                 raise ProjectDeletionJobConflict("project deletion is already requested")
             return existing
+
+        if (
+            not isinstance(audit_event, dict)
+            or audit_event.get("organization_id") != organization_id
+            or audit_event.get("actor_issuer") != owner_issuer
+            or audit_event.get("actor_subject") != owner_subject
+            or audit_event.get("action") != "project.deletion.request"
+            or audit_event.get("target_type") != "project"
+            or audit_event.get("target_id") != project_id
+            or audit_event.get("outcome") != "success"
+        ):
+            raise ValueError("project deletion audit event is not bound to the verified owner")
 
         project = await self._projects.find_one(
             {"organization_id": organization_id, "project_id": project_id,
