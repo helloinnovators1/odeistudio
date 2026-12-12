@@ -192,6 +192,15 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     });
   });
 
+  await page.route("https://api.example.test/api/v1/organizations/org-e2e/nexus/privacy-preferences", async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      preferences: { share_chats: false, share_coding_sessions: false, share_code_snippets: false },
+      version: 0, collection_active: false, collection_status: "disabled",
+      notice_version: "2026-12-10", updated_at: null, saved: false,
+    }) });
+  });
+
   await page.route("https://api.example.test/api/v1/organizations/org-e2e/projects/project-e2e/nexus/models", async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
