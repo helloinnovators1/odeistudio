@@ -321,6 +321,8 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
     projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
     runs = Mock()
     runs.count_documents = AsyncMock(return_value=2)
+    intents = Mock()
+    intents.count_documents = AsyncMock(side_effect=[0, 0])
     stdout_files = Mock()
     stdout_files.count_documents = AsyncMock(return_value=3)
     stderr_files = Mock()
@@ -329,7 +331,7 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
     database.client = client
     database.__getitem__.side_effect = {
         "execution_artifacts": Mock(),
-        "execution_artifact_upload_intents": Mock(),
+        "execution_artifact_upload_intents": intents,
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -544,6 +546,8 @@ async def test_project_artifact_cleanup_finds_legacy_blobs_by_project_run_cursor
     runs = Mock()
     runs.count_documents = AsyncMock(side_effect=[0, 0])
     runs.find = Mock(return_value=_Cursor([{"_id": "run-1"}]))
+    intents = Mock()
+    intents.count_documents = AsyncMock(side_effect=[0, 0])
     stdout_files = Mock()
     stdout_files.find = Mock(return_value=_Cursor([{"_id": "stdout-old"}]))
     stdout_files.count_documents = AsyncMock(return_value=0)
