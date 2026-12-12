@@ -170,6 +170,7 @@ async def test_completion_rejects_receipt_without_audit_evidence():
 @pytest.mark.asyncio
 async def test_request_rejects_audit_event_not_bound_to_owner_and_project():
     store, collection = _store()
+    store._projects.find_one = AsyncMock()
 
     with pytest.raises(ValueError):
         await store.request_in_transaction(
@@ -238,6 +239,7 @@ async def test_request_atomically_tombstones_project_persists_job_and_audit():
 @pytest.mark.asyncio
 async def test_request_is_idempotent_for_same_key_and_rejects_different_key():
     store, collection = _store()
+    store._projects.find_one = AsyncMock()
     existing = {
         "_id": "job-1", "idempotency_key": "request-key-123",
         "requested_by_issuer": "https://identity.example",
