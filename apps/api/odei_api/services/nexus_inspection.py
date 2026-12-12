@@ -534,7 +534,13 @@ async def inspect_attached_project_excerpts(
         if indexed_tools is not None and indexed_snapshot_archive is not None:
             with TemporaryDirectory(prefix="nexus-agent-snapshot-") as snapshot_root:
                 ingestor = WorkspaceSnapshotIngestor(snapshot_root)
-                extracted = await run_in_threadpool(ingestor.ingest, indexed_snapshot_archive)
+                try:
+                    extracted = await run_in_threadpool(ingestor.ingest, indexed_snapshot_archive)
+                except SnapshotError as exc:
+                    raise HTTPException(status_code=409, detail={
+                        "code": "REPOSITORY_SNAPSHOT_INTEGRITY_FAILURE",
+                        "message": "The indexed workspace snapshot failed safe archive validation.",
+                    }) from exc
                 if extracted.sha256 != index_state["snapshot_sha256"]:
                     raise HTTPException(status_code=409, detail={
                         "code": "REPOSITORY_SNAPSHOT_INTEGRITY_FAILURE",
