@@ -289,6 +289,13 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   };
   let executionRequestBody: Record<string, unknown> | null = null;
   let taskApprovalRequestSeen = false;
+  const taskRequestsObserved: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (url.includes("/api/v1/organizations/org-e2e/projects/project-e2e/tasks/task-local-e2e")) {
+      taskRequestsObserved.push(`${request.method()} ${new URL(url).pathname}`);
+    }
+  });
   const executionRun = {
     run_id: "run-local-e2e", organization_id: "org-e2e", project_id: "project-e2e",
     task_id: "task-local-e2e", profile_id: "python-tests", snapshot_sha256: "c".repeat(64),
@@ -467,7 +474,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(taskPlan).toContainText("awaiting approval");
   await expect(taskPlan).toContainText("Run the project tests");
   await taskPlan.getByRole("button", { name: "Approve plan" }).click();
-  await expect.poll(() => taskApprovalRequestSeen).toBe(true);
+  await expect.poll(() => taskApprovalRequestSeen, { message: `Approval endpoint request was not intercepted. Observed task requests: ${taskRequestsObserved.join(" | ") || "(none)"}` }).toBe(true);
   await expect(taskPlan.locator(".nexus-task-heading span")).toHaveText("approved");
   await expect(page.locator(".nexus-execution-controls")).toContainText("local files are visible to the paired companion");
   const uploadConsent = page.getByLabel("I explicitly authorize uploading a filtered snapshot of this selected workspace to ODEI for this task.");
