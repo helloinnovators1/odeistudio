@@ -587,3 +587,63 @@ async def test_project_artifact_cleanup_finds_legacy_blobs_by_project_run_cursor
     assert query["metadata.organization_id"] == "org"
     assert {"metadata.run_id": {"$in": ["run-1"]}} in query["$or"]
     buckets["execution_stdout"].delete.assert_awaited_once_with("stdout-old")
+
+
+@pytest.mark.asyncio
+async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(monkeypatch):
+    from gridfs.errors import NoFile
+
+    old = datetime.now(timezone.utc) - timedelta(minutes=10)
+    intent = {
+        "_id": "intent-1", "organization_id": "org", "project_id": "project",
+        "task_id": "task", "run_id": "run", "stdout_blob_id": "stdout-id",
+        "stderr_blob_id": "stderr-id", "state": "pending",
+        "lease_expires_at": old, "updated_at": old,
+    }
+    intents = Mock()
+    intents.find = Mock(return_value=_Cursor([intent]))
+    intents.update_one = AsyncMock(
+        side_effect=[
+            SimpleNamespace(modified_count=1),
+            SimpleNamespace(modified_count=1),
+        ]
+    )
+    metadata = Mock()
+    metadata.find_one = AsyncMock(return_value=None)
+    audit = Mock()
+    audit.append = AsyncMock()
+    stdout_chunks = Mock()
+    stdout_chunks.delete_many = AsyncMock()
+    stderr_chunks = Mock()
+    stderr_chunks.delete_many = AsyncMock()
+    database = MagicMock()
+    database.__getitem__.side_effect = {
+        "execution_artifacts": metadata,
+        "execution_artifact_upload_intents": intents,
+        "execution_runs": Mock(),
+        "projects": Mock(),
+        "audit_events": audit,
+        "execution_stdout.files": Mock(),
+        "execution_stdout.chunks": stdout_chunks,
+        "execution_stderr.files": Mock(),
+        "execution_stderr.chunks": stderr_chunks,
+    }.__getitem__
+    stdout = SimpleNamespace(delete=AsyncMock(side_effect=NoFile("stdout-id")))
+    stderr = SimpleNamespace(delete=AsyncMock())
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: {
+            "execution_stdout": stdout, "execution_stderr": stderr,
+        }[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    result = await store.reconcile_upload_intents(limit=10)
+
+    assert result == {"committed": 0, "swept": 1, "quarantined": 0, "skipped": 0}
+    stdout.delete.assert_awaited_once_with("stdout-id")
+    stdout_chunks.delete_many.assert_awaited_once_with({"files_id": "stdout-id"})
+    stderr.delete.assert_awaited_once_with("stderr-id")
+    stderr_chunks.delete_many.assert_not_awaited()
+    assert intents.update_one.await_count == 2
+    audit.append.assert_awaited_once()
