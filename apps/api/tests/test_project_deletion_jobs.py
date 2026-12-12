@@ -88,6 +88,11 @@ async def test_advance_rejects_skipped_or_reversed_phases():
             worker_id="worker-a", lease_token="opaque-token",
             expected_phase=PROJECT_DELETION_PHASES[0],
             next_phase=PROJECT_DELETION_PHASES[2],
+            phase_receipt={
+                "organization_id": "org", "project_id": "project", "job_id": "job-1",
+                "phase": PROJECT_DELETION_PHASES[0], "complete": True,
+                "active_remaining": 0,
+            },
         )
 
     collection.find_one_and_update.assert_not_awaited()
@@ -104,6 +109,10 @@ async def test_advance_rejects_a_stale_or_replaced_worker_lease():
             worker_id="worker-a", lease_token="old-token",
             expected_phase="drain_execution_runs",
             next_phase="drain_parallel_jobs",
+            phase_receipt={
+                "organization_id": "org", "project_id": "project", "job_id": "job-1",
+                "phase": "drain_execution_runs", "complete": True, "active_remaining": 0,
+            },
         )
 
 
@@ -114,7 +123,10 @@ async def test_completion_is_only_possible_after_reconciliation_phase():
     completed = await store.complete(
         job_id="job-1", organization_id="org", project_id="project",
         worker_id="worker-a", lease_token="opaque-token",
-        reconciliation_receipt={"remaining_resources": 0, "audit_receipt": "receipt-1"},
+        reconciliation_receipt={
+            "remaining_resources": 0, "audit_receipt": "receipt-1",
+            "project_record_deleted": True,
+        },
     )
 
     assert completed is True
