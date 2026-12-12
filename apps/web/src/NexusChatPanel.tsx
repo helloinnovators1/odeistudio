@@ -13,7 +13,13 @@ import { createNexusConversation, deleteNexusConversation, getNexusConversation,
 import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
-import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
+import {
+  getNexusRepositoryIndexState,
+  refreshNexusRepositoryIndex,
+  searchNexusRepository,
+  type NexusRepositoryIndexState,
+  type NexusRepositorySearchResponse,
+} from "./repository-intelligence";
 import {
   cancelNexusExecution,
   createNexusExecution,
@@ -243,6 +249,11 @@ export default function NexusChatPanel({
   const [repositorySearchBusy, setRepositorySearchBusy] = useState(false);
   const [repositorySearchError, setRepositorySearchError] = useState("");
   const repositorySearchAbortRef = useRef<AbortController | null>(null);
+  const [repositoryIndexState, setRepositoryIndexState] = useState<NexusRepositoryIndexState | null>(null);
+  const [repositoryIndexBusy, setRepositoryIndexBusy] = useState(false);
+  const [repositoryIndexError, setRepositoryIndexError] = useState("");
+  const [repositoryEmbeddingConsent, setRepositoryEmbeddingConsent] = useState(false);
+  const repositoryIndexAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
   useEffect(() => { setLocalProposalStorageConsent(false); }, [organizationId, projectId, access?.accessToken]);
   useEffect(() => {
@@ -275,8 +286,35 @@ export default function NexusChatPanel({
     setRepositorySearchResults(null);
     setRepositorySearchError("");
     setRepositorySearchBusy(false);
-    return () => repositorySearchAbortRef.current?.abort();
-  }, [access?.accessToken, organizationId, projectId]);
+    repositoryIndexAbortRef.current?.abort();
+    repositoryIndexAbortRef.current = null;
+    setRepositoryIndexState(null);
+    setRepositoryIndexError("");
+    setRepositoryIndexBusy(false);
+    setRepositoryEmbeddingConsent(false);
+    if (!access?.accessToken || !config.apiBaseUrl || !organizationId || !projectId || demoMode) {
+      return () => repositoryIndexAbortRef.current?.abort();
+    }
+    const controller = new AbortController();
+    repositoryIndexAbortRef.current = controller;
+    let active = true;
+    setRepositoryIndexBusy(true);
+    void getNexusRepositoryIndexState(
+      config.apiBaseUrl, organizationId, projectId, access.accessToken, fetch, controller.signal,
+    ).then((state) => {
+      if (active) setRepositoryIndexState(state);
+    }).catch((cause) => {
+      if (active && !controller.signal.aborted) setRepositoryIndexError(errorMessage(cause));
+    }).finally(() => {
+      if (active) setRepositoryIndexBusy(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+      if (repositoryIndexAbortRef.current === controller) repositoryIndexAbortRef.current = null;
+      repositorySearchAbortRef.current?.abort();
+    };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, demoMode]);
   const [contextSearch, setContextSearch] = useState("");
   const [useAttachedTools, setUseAttachedTools] = useState(false);
   const [mode, setMode] = useState<"ask" | "plan" | "agent" | "debug">(initialMode);
@@ -2054,6 +2092,43 @@ export default function NexusChatPanel({
     }
   }
 
+  async function refreshProjectRepositoryIndex() {
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
+    if (!repositoryEmbeddingConsent) {
+      setRepositoryIndexError("Confirm cloud embedding consent before indexing repository content.");
+      return;
+    }
+    repositoryIndexAbortRef.current?.abort();
+    const controller = new AbortController();
+    repositoryIndexAbortRef.current = controller;
+    const requestedOrganization = organizationId;
+    const requestedProject = projectId;
+    const requestedToken = access.accessToken;
+    setRepositoryIndexBusy(true);
+    setRepositoryIndexError("");
+    try {
+      const state = await refreshNexusRepositoryIndex(
+        config.apiBaseUrl, requestedOrganization, requestedProject,
+        requestedToken, true, fetch, controller.signal,
+      );
+      if (!controller.signal.aborted &&
+          organizationId === requestedOrganization && projectId === requestedProject &&
+          access?.accessToken === requestedToken) {
+        setRepositoryIndexState(state);
+        setRepositorySearchResults(null);
+        setRepositoryEmbeddingConsent(false);
+        setNotice("Repository index refreshed from the latest immutable workspace snapshot.");
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setRepositoryIndexError(errorMessage(cause));
+    } finally {
+      if (repositoryIndexAbortRef.current === controller) {
+        repositoryIndexAbortRef.current = null;
+        setRepositoryIndexBusy(false);
+      }
+    }
+  }
+
   async function submitWorkspaceSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!workspaceContext) return;
@@ -2776,6 +2851,34 @@ export default function NexusChatPanel({
           {selectedProject && <p className="nexus-selected-project">Project: <strong>{selectedProject.name}</strong></p>}
           {selectedProject && (
             <section className="nexus-repository-search" aria-label="Project repository search">
+              <div className="nexus-repository-index-status" aria-live="polite">
+                <strong>Repository intelligence</strong>
+                {repositoryIndexBusy && <p className="nexus-muted">Checking or refreshing the project index…</p>}
+                {!repositoryIndexBusy && repositoryIndexState?.indexed && (
+                  <p className="nexus-muted">
+                    {repositoryIndexState.stale ? "Index is stale · refresh required" : "Index current"}
+                    {" · "}{repositoryIndexState.file_count} files · {repositoryIndexState.symbol_count ?? 0} symbols
+                    {" · "}{repositoryIndexState.chunk_count} semantic chunks · revision {repositoryIndexState.revision}
+                  </p>
+                )}
+                {!repositoryIndexBusy && repositoryIndexState && !repositoryIndexState.indexed && (
+                  <p className="nexus-muted">This project has no repository index yet. Upload a workspace snapshot, then build the index.</p>
+                )}
+                {repositoryIndexState?.analysis_truncated && (
+                  <p className="nexus-muted">Indexing limits were reached; some repository analysis may be incomplete.</p>
+                )}
+                <label className="nexus-consent-row">
+                  <input type="checkbox" checked={repositoryEmbeddingConsent}
+                    disabled={repositoryIndexBusy || conversationBusy}
+                    onChange={(event) => setRepositoryEmbeddingConsent(event.target.checked)} />
+                  I explicitly consent to sending eligible repository text chunks to the configured cloud embedding provider to build this project's searchable index.
+                </label>
+                <button type="button" disabled={!repositoryEmbeddingConsent || repositoryIndexBusy || conversationBusy}
+                  onClick={() => void refreshProjectRepositoryIndex()}>
+                  {repositoryIndexBusy ? "Indexing…" : repositoryIndexState?.indexed ? "Refresh repository index" : "Build repository index"}
+                </button>
+                {repositoryIndexError && <p className="nexus-error" role="alert">{repositoryIndexError}</p>}
+              </div>
               <form className="nexus-workspace-search" onSubmit={(event) => void submitRepositorySearch(event)}>
                 <label htmlFor="nexus-repository-search">SEARCH PROJECT REPOSITORY</label>
                 <div className="nexus-workspace-search-row">
