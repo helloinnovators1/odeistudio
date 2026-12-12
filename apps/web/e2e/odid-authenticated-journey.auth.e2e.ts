@@ -2,10 +2,12 @@ import { expect, test } from "@playwright/test";
 
 const issuer = "https://identity.example.test";
 const api = "https://api.example.test";
+const apiCors = { "Access-Control-Allow-Origin": "http://127.0.0.1:3004" };
 
 test("ODID PKCE browser journey authenticates and loads tenant-scoped projects", async ({ page }) => {
   await page.route(`${issuer}/.well-known/openid-configuration`, (route) => route.fulfill({
     status: 200,
+    headers: apiCors,
     contentType: "application/json",
     body: JSON.stringify({
       issuer,
@@ -39,6 +41,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     expect(body.get("code_verifier")).toMatch(/^[A-Za-z0-9_-]{43,128}$/);
     await route.fulfill({
       status: 200,
+      headers: apiCors,
       contentType: "application/json",
       body: JSON.stringify({
         access_token: "e2e-access-token",
@@ -53,6 +56,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
       status: 200,
+      headers: apiCors,
       contentType: "application/json",
       body: JSON.stringify({
         organizations: [{ organization_id: "org-e2e", role: "owner" }],
@@ -65,6 +69,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
       status: 200,
+      headers: apiCors,
       contentType: "application/json",
       body: JSON.stringify({
         projects: [{
@@ -88,6 +93,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     expect(projectAuthorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
       status: 200,
+      headers: apiCors,
       contentType: "application/json",
       body: JSON.stringify({ conversations: [], proposals: [], limit: 100 }),
     });
@@ -209,19 +215,19 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
       expect(payload.base_files).toEqual({ "src/main.ts": "export const ready = false;" });
       expect(payload.changes).toEqual({ "src/main.ts": "export const ready = true;" });
       expect((payload.expected_base_hashes as Record<string, string>)["src/main.ts"]).toMatch(/^[0-9a-f]{64}$/);
-      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({
+      await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify({
         ...proposalSummary, files: [proposalFile], total_content_bytes: 29, total_diff_bytes: 80,
         application_enabled: false, proposal_source: "local_model",
       }) });
     } else {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
         proposals: [proposalSummary], limit: 30, can_decide: true,
       }) });
     }
   });
   await page.route(proposalUrl + "/proposal-local-e2e", async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
       ...proposalSummary, files: [proposalFile], can_decide: true, application_enabled: false,
     }) });
   });
@@ -230,6 +236,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
       status: 200,
+      headers: apiCors,
       contentType: "application/json",
       body: JSON.stringify({
         revision: 7,
@@ -241,6 +248,18 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
         }],
       }),
     });
+  });
+
+  await page.route("https://api.example.test/**", async (route) => {
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: {
+        ...apiCors,
+        "Access-Control-Allow-Headers": "authorization,content-type",
+        "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      } });
+      return;
+    }
+    await route.fallback();
   });
 
   await page.goto("/");
