@@ -5,6 +5,7 @@ caller must perform owner authorization and supply the audit event in the same
 Mongo transaction that commits the project tombstone and job record. Cleanup
 must not begin until the companion barrier and drain phases are acknowledged.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
