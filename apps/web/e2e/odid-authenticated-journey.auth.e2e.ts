@@ -724,6 +724,9 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await page.getByLabel("NEXUS mode", { exact: true }).selectOption("ask");
   await expect(page.getByLabel("NEXUS model", { exact: true })).toHaveValue("cloud-e2e");
   await page.getByLabel(/I consent to sending this request/).check();
+  // Re-select the file excerpt for this separate planning request. The earlier
+  // Agent request consumed its own consent; context must never carry over silently.
+  await page.getByLabel("Attach active file excerpt: src/main.ts").check();
   await page.getByRole("textbox", { name: "NEXUS message" }).fill("Run the project tests and verify the result.");
   await page.getByRole("button", { name: "Plan task" }).click();
   const taskPlan = page.getByRole("region", { name: "NEXUS task plan" });
