@@ -767,3 +767,77 @@ async def test_worker_claim_skips_and_cancels_queued_runs_for_tombstoned_project
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_execution_dispatch_gate_blocks_unready_runs_until_dependency_release():
+    """A worker must never lease a blocked or failed dependent execution run."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_integration_{uuid4().hex}"
+    database = client[database_name]
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        projects=database["projects"],
+    )
+    organization_id, project_id = "org-dispatch-gate", "project-dispatch-gate"
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+        })
+        await runs.initialize()
+        for run_id, state, predecessor_ids in (
+            ("run-ready", "ready", []),
+            ("run-blocked", "blocked", ["run-predecessor"]),
+            ("run-failed", "failed", ["run-failed-predecessor"]),
+        ):
+            await runs.create(ExecutionRun(
+                id=run_id, organization_id=organization_id, project_id=project_id,
+                task_id=f"task-{run_id}", requester_issuer="https://identity.example.test/",
+                requester_subject="owner", profile_id="python-tests",
+                snapshot_sha256="a" * 64, arguments=(),
+            ))
+            await database["execution_runs"].update_one(
+                {"_id": run_id, "organization_id": organization_id},
+                {"$set": {"dispatch_gate": {
+                    "group_id": "dispatch-gate-integration",
+                    "depends_on_run_ids": predecessor_ids,
+                    "state": state,
+                }}},
+            )
+
+        claimed = await runs.claim_next(worker_id="dispatch-gate-worker", lease_seconds=30)
+        assert claimed is not None
+        assert claimed.id == "run-ready"
+
+        # No runnable work remains while the dependent predecessor is incomplete.
+        assert await runs.claim_next(
+            worker_id="dispatch-gate-worker-2", lease_seconds=30,
+        ) is None
+        blocked = await database["execution_runs"].find_one({"_id": "run-blocked"})
+        failed = await database["execution_runs"].find_one({"_id": "run-failed"})
+        assert blocked["status"] == ExecutionRunStatus.QUEUED.value
+        assert failed["status"] == ExecutionRunStatus.QUEUED.value
+
+        # The only path to eligibility is an explicit server-side gate release.
+        await database["execution_runs"].update_one(
+            {"_id": "run-blocked", "organization_id": organization_id},
+            {"$set": {"dispatch_gate.state": "ready"}},
+        )
+        released = await runs.claim_next(
+            worker_id="dispatch-gate-worker-3", lease_seconds=30,
+        )
+        assert released is not None
+        assert released.id == "run-blocked"
+        assert await runs.claim_next(
+            worker_id="dispatch-gate-worker-4", lease_seconds=30,
+        ) is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
