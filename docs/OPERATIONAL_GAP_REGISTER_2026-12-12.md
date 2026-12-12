@@ -15,9 +15,24 @@ The following open PR heads were inspected on 2026-12-12. Their required CI/secu
 | [#202](https://github.com/helloinnovators1/odeistudio/pull/202) | NEXUS local AI runtime | main | 02dd4f436fbec244fb60547fef7890092c847352 | Open; squash auto-merge enabled |
 | [#205](https://github.com/helloinnovators1/odeistudio/pull/205) | Architecture documentation | main | 85267436bf504063f4b538b51b90b0c8a6713f58 | Open; squash auto-merge enabled |
 | [#207](https://github.com/helloinnovators1/odeistudio/pull/207) | Desktop local checkout/build runner | feat/nexus-real-local-demo-runtime | ca24e755a67c6b10d73fc01c166a708c508c628e | Open; stacked on #202 |
-| [#208](https://github.com/helloinnovators1/odeistudio/pull/208) | Dependency-aware plan-step orchestration | feat/nexus-real-local-demo-runtime | 25340335d6d5b29eebd42331e30aa27680deb3fe | Open; stacked on #202 |
+| [#208](https://github.com/helloinnovators1/odeistudio/pull/208) | Dependency-aware plan-step orchestration | feat/nexus-real-local-demo-runtime | 25340335d6d5b29eebd42331e30aa27680deb3fe | Open; stacked on #202 |\n| [#209](https://github.com/helloinnovators1/odeistudio/pull/209) | Operational gap register, DOMPurify 3.5.1 override, node-gyp tar v8 patcher compatibility and regression test | main | bb2a6fdda21dc528df987e48686de9a539afd728 | Open; squash auto-merge enabled; exact-head checks mostly passed, Windows packaging still running at last poll |
 
 Independent review collections for #187, #190, #192, #202 and #205 were empty at inspection. Do not bypass branch protection or manufacture an approval. PR #207 and #208 must not be retargeted to main before their runtime foundation is integrated and their exact-head checks are rerun against the new base.
+
+
+
+## Latest hosting and PR verification (2026-12-12)
+
+A read-only inspection of the connected Vercel team confirmed:
+
+- The ODEI Studio project is odeistudio (prj_NWP3i6HFCJb7UKpbyy79lWOPqnUd) and is linked to helloinnovators1/odeistudio.
+- Its latest production deployment is READY, but it is built from main commit aceae134b7eb5acfeaa826aab2ecffd886bc4d06 (before PRs #187, #190, #192, #202, #205 and #209 were merged). This proves the frontend deployment exists; it does not prove the newer agent runtime is deployed.
+- The deployment aliases include odeistudio.vercel.app. The configured base path remains /odeistudio/.
+- Environment metadata (decrypted values deliberately not requested) currently shows only MONGODB_URI, MONGODB_DATABASE=odei_studio, VITE_ODID_REDIRECT_URI, and VITE_BASE_PATH. The sensitive MongoDB value remains unread.
+- No VITE_ODEI_API_BASE_URL, VITE_ODID_ISSUER, VITE_ODID_CLIENT_ID, VITE_ODID_API_RESOURCE, or VITE_ODID_SCOPES variables were present in the visible project environment inventory. No API hostname or ODID registration details are to be inferred.
+- The API container and execution worker are not evidenced as deployed by this Vercel frontend project. The dedicated API and worker hosting/health/identity gates remain open.
+
+PR #209 exact head bb2a6fdda21dc528df987e48686de9a539afd728 now has successful web, Python, desktop dependency audits, secret scanning, CodeQL, MongoDB integration, desktop security, production smoke, Ubuntu tests, Windows Python tests, Linux packaging and macOS packaging. Windows packaging was still in progress at the last exact-head poll. The previous failed Linux packaging run was superseded by the corrected passing run. No independent PR reviews were present for the open PRs at the last review-collection check.
 
 ## Completion sequence
 
