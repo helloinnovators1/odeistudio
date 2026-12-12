@@ -491,7 +491,6 @@ export async function sendNexusChatStream(
         messages: request.messages,
         workspace_files: workspaceFiles,
         cloud_model_consent: true,
-        cloud_repository_context_consent: request.cloudRepositoryContextConsent === true,
         conversation_id: conversationId,
         mode: request.mode ?? "ask",
         ...(request.modelId ? { model_id: request.modelId } : {}),
