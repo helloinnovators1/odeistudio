@@ -313,7 +313,7 @@ describe("local NEXUS Agent tools", () => {
     expect(onProposeChanges).toHaveBeenCalledOnce();
     expect(result.proposal_ids).toEqual(["proposal-once"]);
     const thirdRequest = JSON.parse(String(fetcher.mock.calls[2][1]?.body));
-    const failedProposalReply = thirdRequest.messages.find((item: { role: string; tool_name?: string }) =>
+    const failedProposalReply = thirdRequest.messages.find((item: { role: string; tool_name?: string; content?: string }) =>
       item.role === "tool" && item.tool_name === "propose_workspace_changes" &&
       item.content?.includes("Only one review proposal"));
     expect(failedProposalReply).toBeDefined();
