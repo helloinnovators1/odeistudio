@@ -735,7 +735,13 @@ class MongoExecutionArtifactStore:
             active_uploads = await self._upload_intents.count_documents(
                 {
                     **base_run_query,
-                    "state": {"$in": ["pending", "reconciling"]},
+                    "$or": [
+                        {"state": {"$in": ["pending", "reconciling"]}},
+                        {
+                            "state": "deleting",
+                            "cleanup_completed_at": {"$exists": False},
+                        },
+                    ],
                 },
                 session=session,
             )
