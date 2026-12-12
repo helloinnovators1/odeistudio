@@ -24,7 +24,7 @@ def _store():
 
 
 @pytest.mark.asyncio
-async def test_project_deletion_job_store_initializes_unique_tenant_project_and_idempotency_indexes():
+async def test_job_store_initializes_unique_tenant_project_and_idempotency_indexes():
     store, collection = _store()
 
     await store.initialize()
@@ -123,14 +123,14 @@ async def test_completion_is_only_possible_after_reconciliation_phase():
 
 
 @pytest.mark.asyncio
-async def test_completion_rejects_empty_reconciliation_receipt():
+async def test_completion_rejects_incomplete_reconciliation_receipt():
     store, collection = _store()
 
     with pytest.raises(ValueError):
         await store.complete(
             job_id="job-1", organization_id="org", project_id="project",
             worker_id="worker-a", lease_token="opaque-token",
-            reconciliation_receipt={},
+            reconciliation_receipt={"remaining_resources": 2, "audit_receipt": "receipt-1"},
         )
 
     collection.update_one.assert_not_awaited()
@@ -151,3 +151,17 @@ async def test_retry_releases_lease_without_discarding_phase_checkpoint():
     assert update["$set"]["status"] == "queued"
     assert update["$set"]["lease_token"] is None
     assert "$unset" not in update
+
+
+@pytest.mark.asyncio
+async def test_completion_rejects_receipt_without_audit_evidence():
+    store, collection = _store()
+
+    with pytest.raises(ValueError):
+        await store.complete(
+            job_id="job-1", organization_id="org", project_id="project",
+            worker_id="worker-a", lease_token="opaque-token",
+            reconciliation_receipt={"remaining_resources": 0},
+        )
+
+    collection.update_one.assert_not_awaited()
