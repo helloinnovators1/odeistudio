@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import zipfile
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from odei_api.execution_worker import ExecutionWorker
-from odei_api.services.execution_runs import ExecutionRun, ExecutionRunStatus
+from odei_api.services.execution_runs import ExecutionRun, ExecutionRunConflict, ExecutionRunStatus
 from odei_api.services.execution_sandbox import SandboxResult
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
@@ -148,6 +150,8 @@ async def test_worker_verifies_snapshot_runs_sandbox_and_persists_result(tmp_pat
     assert runs.finished["outcome"] is ExecutionRunStatus.COMPLETED
     assert runs.finished["tasks"] is worker.tasks
     assert artifacts.values["stdout"] == "passed"
+    assert artifacts.values["worker_id"] == "worker-test"
+    assert artifacts.values["lease_token"] == "a" * 32
     assert heartbeats.values[0] == {"worker_id": "worker-test", "status": "busy", "active_run_id": "run-1"}
     assert heartbeats.values[-1] == {"worker_id": "worker-test", "status": "idle", "active_run_id": None}
     assert list(workspace_root.iterdir()) == []
@@ -233,5 +237,72 @@ async def test_worker_fails_closed_when_snapshot_digest_does_not_match(tmp_path)
     )
     assert await worker.run_once() is True
     assert runs.finished["outcome"] is ExecutionRunStatus.FAILED
+    assert artifacts.values is None
+    assert list(workspace_root.iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_worker_stops_running_sandbox_when_deletion_revokes_heartbeat(tmp_path):
+    archive = make_archive()
+    digest_root = tmp_path / "digest"
+    digest_root.mkdir()
+    digest = WorkspaceSnapshotIngestor(digest_root).ingest(archive).sha256
+    for child in digest_root.iterdir():
+        if child.is_dir():
+            import shutil
+            shutil.rmtree(child)
+    workspace_root = tmp_path / "worker"
+    workspace_root.mkdir()
+    run = make_run(digest)
+
+    class CancellationRuns(Runs):
+        def __init__(self, current):
+            super().__init__(current)
+            self.heartbeat_called = asyncio.Event()
+            self.cancel_requested = False
+
+        async def heartbeat(self, **_kwargs):
+            self.heartbeat_called.set()
+            if self.cancel_requested:
+                raise ExecutionRunConflict("worker lease was cancelled")
+            return datetime.now(timezone.utc)
+
+        async def get(self, **_kwargs):
+            return replace(self.run, cancel_requested=self.cancel_requested)
+
+    class BlockingSandbox:
+        def __init__(self):
+            self.started = asyncio.Event()
+            self.cancelled = asyncio.Event()
+
+        async def run(self, profile, workspace, *, arguments):
+            self.started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                self.cancelled.set()
+                raise
+
+    runs = CancellationRuns(run)
+    sandbox = BlockingSandbox()
+    artifacts = Artifacts()
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=runs,
+        snapshots=Snapshots({
+            "organization_id": "org-1", "project_id": "project-1",
+            "task_id": "task-1", "sha256": digest,
+        }, archive),
+        artifacts=artifacts, registry=Registry(), sandbox=sandbox,
+        workspace_root=workspace_root, tasks=object(), task_events=object(),
+    )
+
+    worker_task = asyncio.create_task(worker.run_once())
+    await asyncio.wait_for(sandbox.started.wait(), timeout=1)
+    runs.cancel_requested = True
+    await asyncio.wait_for(runs.heartbeat_called.wait(), timeout=7)
+    await asyncio.wait_for(worker_task, timeout=1)
+
+    assert sandbox.cancelled.is_set()
+    assert runs.finished["outcome"] is ExecutionRunStatus.CANCELLED
     assert artifacts.values is None
     assert list(workspace_root.iterdir()) == []

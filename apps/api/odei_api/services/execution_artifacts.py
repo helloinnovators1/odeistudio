@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
@@ -10,6 +11,7 @@ from uuid import uuid4
 from gridfs.asynchronous import AsyncGridFSBucket
 from gridfs.errors import NoFile
 
+from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
 
@@ -30,6 +32,9 @@ class MongoExecutionArtifactStore:
         self._client = database.client
         self._stdout = AsyncGridFSBucket(database, bucket_name="execution_stdout")
         self._stderr = AsyncGridFSBucket(database, bucket_name="execution_stderr")
+        self._stdout_files = database["execution_stdout.files"]
+        self._stderr_files = database["execution_stderr.files"]
+        self._audit = MongoAuditEventStore(database["audit_events"])
 
     async def initialize(self) -> None:
         await self._metadata.create_index(
@@ -40,9 +45,16 @@ class MongoExecutionArtifactStore:
 
     async def put(
         self, *, organization_id: str, project_id: str, task_id: str,
-        run_id: str, exit_code: int, duration_ms: int, timed_out: bool,
+        run_id: str, worker_id: str, lease_token: str,
+        exit_code: int, duration_ms: int, timed_out: bool,
         stdout: str, stderr: str, stdout_truncated: bool, stderr_truncated: bool,
     ) -> dict[str, Any]:
+        if (
+            not isinstance(worker_id, str) or not worker_id.strip()
+            or not isinstance(lease_token, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", lease_token)
+        ):
+            raise ValueError("execution artifact worker lease is invalid")
         if not isinstance(stdout, str) or not isinstance(stderr, str):
             raise TypeError("execution output must be text")
         if len(stdout.encode("utf-8")) > 1_048_576 or len(stderr.encode("utf-8")) > 1_048_576:
@@ -85,6 +97,23 @@ class MongoExecutionArtifactStore:
                     self._projects, organization_id=organization_id,
                     project_id=project_id, session=session, allow_deleting=True,
                 )
+                # Artifact persistence is a drain-only exception to the
+                # project tombstone fence. Prove that this exact worker still
+                # owns a live lease for this exact run in the collecting phase.
+                active_run = await self._runs.find_one(
+                    {
+                        "_id": run_id, "organization_id": organization_id,
+                        "project_id": project_id, "task_id": task_id,
+                        "worker_id": worker_id, "lease_token": lease_token,
+                        "status": "collecting",
+                        "lease_expires_at": {"$gt": datetime.now(timezone.utc)},
+                    },
+                    session=session,
+                )
+                if active_run is None:
+                    raise ExecutionArtifactStoreError(
+                        "Execution artifacts require the current collecting worker lease"
+                    )
                 await self._metadata.insert_one(document, session=session)
             return self.public_metadata(document)
         except Exception as error:
@@ -142,7 +171,82 @@ class MongoExecutionArtifactStore:
             "stderr": stderr.decode("utf-8", errors="replace"),
         }
 
-    async def delete_expired(self, *, retention_days: int = 30, limit: int = 100) -> int:
+    async def mark_project_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Mark a bounded batch of inactive-run artifacts for project tombstone cleanup."""
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or organization_id != organization_id.strip() or len(organization_id) > 128
+            or not isinstance(project_id, str) or not project_id
+            or project_id != project_id.strip() or len(project_id) > 128
+            or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000
+        ):
+            raise ValueError("artifact deletion arguments are invalid")
+        now = datetime.now(timezone.utc)
+        marked_count = 0
+        active_references = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "status": "deleting"},
+                session=session,
+            )
+            if project is None:
+                raise ExecutionArtifactStoreError(
+                    "artifact deletion requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            rows = await self._metadata.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "state": {"$ne": "deleting"},
+            }, session=session).sort("created_at", 1).limit(limit).to_list(length=limit)
+            for row in rows:
+                active_run = await self._runs.find_one(
+                    {"organization_id": organization_id, "project_id": project_id,
+                     "_id": row["run_id"],
+                     "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                    session=session,
+                )
+                if active_run is not None:
+                    active_references += 1
+                    continue
+                result = await self._metadata.update_one(
+                    {"_id": row["_id"], "organization_id": organization_id,
+                     "project_id": project_id, "state": {"$ne": "deleting"}},
+                    {"$set": {"state": "deleting", "deleting_at": now}},
+                    session=session,
+                )
+                marked_count += result.modified_count
+            remaining = await self._metadata.count_documents({
+                "organization_id": organization_id, "project_id": project_id,
+                "state": {"$ne": "deleting"},
+            }, session=session)
+            await self._audit.append(
+                organization_id=organization_id,
+                actor_issuer="https://odei-studio.internal",
+                actor_subject="project-deletion-worker",
+                action="project.deletion.execution_artifact_mark",
+                target_type="execution_artifact_set", target_id=project_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={
+                    "marked": marked_count, "active_references": active_references,
+                    "remaining": remaining,
+                }, session=session,
+            )
+        return {
+            "marked": marked_count,
+            "active_references": active_references,
+            "remaining": remaining,
+        }
+
+    async def delete_expired(
+        self, *, retention_days: int = 30, limit: int = 100,
+        organization_id: str | None = None, project_id: str | None = None,
+    ) -> int:
         """Mark expired artifacts before deleting blobs so interrupted cleanup is resumable.
 
         The project fence serializes retention with project tombstoning and every
@@ -151,11 +255,14 @@ class MongoExecutionArtifactStore:
         """
         if not 1 <= retention_days <= 365 or not 1 <= limit <= 1000:
             raise ValueError("artifact retention policy is invalid")
+        if (organization_id is None) != (project_id is None):
+            raise ValueError("organization and project filters must be supplied together")
         cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
         now = datetime.now(timezone.utc)
-        cursor = self._metadata.find({
-            "$or": [{"created_at": {"$lte": cutoff}}, {"state": "deleting"}]
-        }).sort("created_at", 1).limit(limit)
+        query = {"$or": [{"created_at": {"$lte": cutoff}}, {"state": "deleting"}]}
+        if organization_id is not None and project_id is not None:
+            query.update({"organization_id": organization_id, "project_id": project_id})
+        cursor = self._metadata.find(query).sort("created_at", 1).limit(limit)
         rows = await cursor.to_list(length=limit)
         deleted = 0
         for row in rows:
@@ -210,6 +317,65 @@ class MongoExecutionArtifactStore:
             })
             deleted += removed.deleted_count
         return deleted
+
+    async def delete_project_blobs_for_deletion(
+        self, *, organization_id: str, project_id: str, limit: int = 100,
+    ) -> dict[str, int]:
+        """Sweep orphaned execution GridFS files after the project run drain."""
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or organization_id != organization_id.strip() or len(organization_id) > 128
+            or not isinstance(project_id, str) or not project_id
+            or project_id != project_id.strip() or len(project_id) > 128
+            or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000
+        ):
+            raise ValueError("project artifact blob cleanup arguments are invalid")
+        queries = {
+            "stdout": {"metadata.organization_id": organization_id, "metadata.project_id": project_id},
+            "stderr": {"metadata.organization_id": organization_id, "metadata.project_id": project_id},
+        }
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {"organization_id": organization_id, "project_id": project_id},
+                session=session,
+            )
+            if project is None or project.get("status") != "deleting":
+                raise ExecutionArtifactStoreError("artifact blob cleanup requires a committed project tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            active_runs = await self._runs.count_documents(
+                {"organization_id": organization_id, "project_id": project_id,
+                 "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                session=session,
+            )
+            if active_runs:
+                stdout_remaining = await self._stdout_files.count_documents(queries["stdout"])
+                stderr_remaining = await self._stderr_files.count_documents(queries["stderr"])
+                return {
+                    "active_runs_remaining": active_runs,
+                    "stdout_deleted": 0, "stderr_deleted": 0,
+                    "stdout_remaining": stdout_remaining,
+                    "stderr_remaining": stderr_remaining,
+                }
+        deleted = {"stdout_deleted": 0, "stderr_deleted": 0}
+        remaining = {}
+        for name, bucket, files in (
+            ("stdout", self._stdout, self._stdout_files),
+            ("stderr", self._stderr, self._stderr_files),
+        ):
+            query = queries[name]
+            rows = await files.find(query, {"_id": 1}).limit(limit).to_list(length=limit)
+            for row in rows:
+                try:
+                    await bucket.delete(row["_id"])
+                except NoFile:
+                    pass
+                else:
+                    deleted[f"{name}_deleted"] += 1
+            remaining[f"{name}_remaining"] = await files.count_documents(query)
+        return {**deleted, **remaining, "active_runs_remaining": 0}
 
     @staticmethod
     def public_metadata(document: dict[str, Any]) -> dict[str, Any]:

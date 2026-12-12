@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+from pymongo.errors import PyMongoError
 
 from odei_api.services.repository_analysis import analyze_repository
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
@@ -165,3 +169,150 @@ def test_cross_file_reference_analysis_has_a_repository_wide_cap():
     result = analyze_repository(files)
     assert len(result["references"]) == 50_000
     assert result["analysis_truncated"] is True
+
+class Transaction:
+    def __init__(self):
+        self.failed = False
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, _exc, _tb):
+        self.failed = exc_type is not None
+        return False
+
+
+class Session:
+    def __init__(self):
+        self.transaction = None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, _exc_type, _exc, _tb):
+        return False
+
+    async def start_transaction(self):
+        self.transaction = Transaction()
+        return self.transaction
+
+
+class Client:
+    def __init__(self):
+        self.session = None
+
+    def start_session(self):
+        self.session = Session()
+        return self.session
+
+
+class DeletionCollection:
+    def __init__(self, client, name):
+        self.client = client
+        self.name = name
+        self.sessions = []
+
+    async def update_one(self, _query, _update, *, session):
+        self.sessions.append(session)
+        return SimpleNamespace(matched_count=1)
+
+    async def delete_one(self, _query, *, session):
+        self.sessions.append(session)
+        return SimpleNamespace(deleted_count=1)
+
+    async def delete_many(self, _query, *, session):
+        self.sessions.append(session)
+        return SimpleNamespace(deleted_count=2)
+
+
+class DeletionDatabase:
+    def __init__(self):
+        self.client = Client()
+        self.collections = {
+            name: DeletionCollection(self.client, name)
+            for name in (
+                "projects", "repository_index_state", "repository_index_files",
+                "repository_index_symbols", "repository_index_references",
+                "repository_index_imports", "repository_index_chunks",
+                "execution_runs", "nexus_parallel_jobs",
+                "nexus_repository_merge_approvals",
+            )
+        }
+
+    def __getitem__(self, key):
+        return self.collections[key]
+
+
+class TransactionalAudit:
+    def __init__(self, *, fail=False):
+        self.fail = fail
+        self.session = None
+        self.event = None
+
+    async def append(self, **event):
+        self.session = event.pop("session")
+        self.event = event
+        if self.fail:
+            raise PyMongoError("audit insert failed")
+
+
+@pytest.mark.asyncio
+async def test_repository_index_delete_commits_audit_in_same_transaction():
+    database = DeletionDatabase()
+    store = MongoRepositoryIndexStore(database)
+    audit = TransactionalAudit()
+    deleted = await store.delete_project_index(
+        organization_id="org-1", project_id="project-1",
+        audit_store=audit,
+        audit_event={
+            "organization_id": "org-1",
+            "actor_issuer": "https://identity.example/",
+            "actor_subject": "owner",
+            "action": "repository.index.delete",
+            "target_type": "project",
+            "target_id": "project-1",
+            "outcome": "success",
+            "request_id": "request-1",
+            "metadata": {"scope": "all_revisions"},
+        },
+    )
+    session = database.client.session
+    assert audit.session is session
+    assert audit.event["metadata"]["deleted_collections"] == deleted
+    touched_collections = (
+        "projects", "repository_index_state", "repository_index_files",
+        "repository_index_symbols", "repository_index_references",
+        "repository_index_imports", "repository_index_chunks",
+    )
+    assert all(
+        call_session is session
+        for name in touched_collections
+        for call_session in database.collections[name].sessions
+    )
+    assert session.transaction.failed is False
+
+
+@pytest.mark.asyncio
+async def test_repository_index_delete_aborts_when_audit_insert_fails():
+    database = DeletionDatabase()
+    store = MongoRepositoryIndexStore(database)
+    audit = TransactionalAudit(fail=True)
+    with pytest.raises(PyMongoError, match="audit insert failed"):
+        await store.delete_project_index(
+            organization_id="org-1", project_id="project-1",
+            audit_store=audit,
+            audit_event={
+                "organization_id": "org-1",
+                "actor_issuer": "https://identity.example/",
+                "actor_subject": "owner",
+                "action": "repository.index.delete",
+                "target_type": "project",
+                "target_id": "project-1",
+                "outcome": "success",
+                "request_id": "request-2",
+                "metadata": {"scope": "all_revisions"},
+            },
+        )
+    assert audit.session is database.client.session
+    assert database.client.session.transaction.failed is True
+
