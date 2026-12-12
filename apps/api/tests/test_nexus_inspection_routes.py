@@ -865,7 +865,7 @@ def test_agent_can_propose_review_only_change_from_indexed_snapshot_file(
 ):
     audit = inspection_state
     app.state.repository_index_store = FakeIndexedRepositoryStore()
-    source = "def require_project_access():\\\\n    verify_tenant_membership()\\\\n"
+    source = "def require_project_access():\\n    verify_tenant_membership()\\n"
     archive_stream = io.BytesIO()
     with zipfile.ZipFile(archive_stream, "w", compression=zipfile.ZIP_DEFLATED) as archive_file:
         archive_file.writestr("src/auth.py", source)
