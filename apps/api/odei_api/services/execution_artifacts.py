@@ -324,52 +324,108 @@ class MongoExecutionArtifactStore:
 
     async def delete_project_blobs_for_deletion(
         self, *, organization_id: str, project_id: str, limit: int = 100,
-    ) -> dict[str, int]:
-        """Sweep orphaned execution GridFS files after the project run drain."""
+        after_run_id: str | None = None, run_scan_complete: bool = False,
+    ) -> dict[str, Any]:
+        """Sweep project and legacy run-scoped GridFS files with a durable run cursor."""
         if (
             not isinstance(organization_id, str) or not organization_id
             or organization_id != organization_id.strip() or len(organization_id) > 128
             or not isinstance(project_id, str) or not project_id
             or project_id != project_id.strip() or len(project_id) > 128
             or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000
+            or (after_run_id is not None and (
+                not isinstance(after_run_id, str) or not after_run_id
+                or after_run_id != after_run_id.strip() or len(after_run_id) > 128
+            ))
+            or not isinstance(run_scan_complete, bool)
         ):
             raise ValueError("project artifact blob cleanup arguments are invalid")
-        queries = {
-            "stdout": {"metadata.organization_id": organization_id, "metadata.project_id": project_id},
-            "stderr": {"metadata.organization_id": organization_id, "metadata.project_id": project_id},
+        base_run_query = {"organization_id": organization_id, "project_id": project_id}
+        project_queries = {
+            "stdout": {
+                "metadata.organization_id": organization_id,
+                "metadata.project_id": project_id,
+            },
+            "stderr": {
+                "metadata.organization_id": organization_id,
+                "metadata.project_id": project_id,
+            },
         }
+        run_ids: list[str] = []
+        more_runs = False
         async with self._client.start_session() as session, await session.start_transaction():
             project = await self._projects.find_one(
                 {"organization_id": organization_id, "project_id": project_id},
                 session=session,
             )
             if project is None or project.get("status") != "deleting":
-                raise ExecutionArtifactStoreError("artifact blob cleanup requires a committed project tombstone")
+                raise ExecutionArtifactStoreError(
+                    "artifact blob cleanup requires a committed project tombstone"
+                )
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=project_id, session=session, allow_deleting=True,
             )
             active_runs = await self._runs.count_documents(
-                {"organization_id": organization_id, "project_id": project_id,
-                 "status": {"$in": ["queued", "leased", "running", "collecting"]}},
+                {
+                    **base_run_query,
+                    "status": {"$in": ["queued", "leased", "running", "collecting"]},
+                },
                 session=session,
             )
             if active_runs:
-                stdout_remaining = await self._stdout_files.count_documents(queries["stdout"])
-                stderr_remaining = await self._stderr_files.count_documents(queries["stderr"])
+                stdout_remaining = await self._stdout_files.count_documents(
+                    project_queries["stdout"]
+                )
+                stderr_remaining = await self._stderr_files.count_documents(
+                    project_queries["stderr"]
+                )
                 return {
                     "active_runs_remaining": active_runs,
                     "stdout_deleted": 0, "stderr_deleted": 0,
                     "stdout_remaining": stdout_remaining,
                     "stderr_remaining": stderr_remaining,
+                    "next_run_id": after_run_id,
+                    "run_scan_complete": run_scan_complete,
+                    "complete": False,
                 }
+            if not run_scan_complete:
+                run_query = dict(base_run_query)
+                if after_run_id is not None:
+                    run_query["_id"] = {"$gt": after_run_id}
+                run_rows = await self._runs.find(
+                    run_query, {"_id": 1}, session=session,
+                ).sort("_id", 1).limit(limit).to_list(length=limit)
+                run_ids = [str(row["_id"]) for row in run_rows]
+                cursor_id = run_ids[-1] if run_ids else after_run_id
+                more_query = dict(base_run_query)
+                if cursor_id is not None:
+                    more_query["_id"] = {"$gt": cursor_id}
+                more_runs = await self._runs.count_documents(more_query, session=session) > 0
         deleted = {"stdout_deleted": 0, "stderr_deleted": 0}
-        remaining = {}
+        remaining: dict[str, int] = {}
+        legacy_remaining = 0
+        project_remaining = 0
         for name, bucket, files in (
             ("stdout", self._stdout, self._stdout_files),
             ("stderr", self._stderr, self._stderr_files),
         ):
-            query = queries[name]
+            project_query = project_queries[name]
+            if run_ids:
+                legacy_query = {
+                    "metadata.organization_id": organization_id,
+                    "metadata.run_id": {"$in": run_ids},
+                }
+                query = {
+                    "metadata.organization_id": organization_id,
+                    "$or": [
+                        {"metadata.project_id": project_id},
+                        {"metadata.run_id": {"$in": run_ids}},
+                    ],
+                }
+            else:
+                legacy_query = None
+                query = project_query
             rows = await files.find(query, {"_id": 1}).limit(limit).to_list(length=limit)
             for row in rows:
                 try:
@@ -379,7 +435,32 @@ class MongoExecutionArtifactStore:
                 else:
                     deleted[f"{name}_deleted"] += 1
             remaining[f"{name}_remaining"] = await files.count_documents(query)
-        return {**deleted, **remaining, "active_runs_remaining": 0}
+            project_remaining += await files.count_documents(project_query)
+            if legacy_query is not None:
+                legacy_remaining += await files.count_documents(legacy_query)
+        if run_scan_complete:
+            next_run_id = after_run_id
+            scan_complete = True
+        elif legacy_remaining:
+            next_run_id = after_run_id
+            scan_complete = False
+        elif more_runs:
+            next_run_id = run_ids[-1] if run_ids else after_run_id
+            scan_complete = False
+        else:
+            next_run_id = run_ids[-1] if run_ids else after_run_id
+            scan_complete = True
+        complete = scan_complete and project_remaining == 0 and legacy_remaining == 0
+        return {
+            **deleted,
+            **remaining,
+            "active_runs_remaining": 0,
+            "legacy_blobs_remaining": legacy_remaining,
+            "project_blobs_remaining": project_remaining,
+            "next_run_id": next_run_id,
+            "run_scan_complete": scan_complete,
+            "complete": complete,
+        }
 
     @staticmethod
     def public_metadata(document: dict[str, Any]) -> dict[str, Any]:
