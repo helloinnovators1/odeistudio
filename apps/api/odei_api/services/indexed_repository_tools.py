@@ -270,7 +270,7 @@ class IndexedRepositoryTools:
             if (
                 len(self._proposed_changes) >= _MAX_PROPOSAL_FILES
                 or len(content) > _MAX_INLINE_FILE_CHARS
-                or "\\x00" in content
+                or "\x00" in content
             ):
                 raise IndexedRepositoryToolError("Indexed file proposal exceeds its file or content limit.")
             try:
