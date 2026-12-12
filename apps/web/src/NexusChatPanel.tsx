@@ -264,6 +264,7 @@ export default function NexusChatPanel({
   const [repositorySearchError, setRepositorySearchError] = useState("");
   const repositorySearchAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
+  useEffect(() => { setLocalProposalStorageConsent(false); }, [organizationId, projectId, access?.accessToken]);
   useEffect(() => {
     repositorySearchAbortRef.current?.abort();
     repositorySearchAbortRef.current = null;
@@ -2250,7 +2251,7 @@ export default function NexusChatPanel({
     }
     if (useLocalModelForAgent && mode === "agent") {
       if (!access || !organizationId || !projectId || !config.apiBaseUrl ||
-          !localModelId || !consent || !content || sending || conversationBusy) return;
+          !localModelId || !localHistoryReady || !consent || !content || sending || conversationBusy) return;
       if (localProposalStorageConsent && !isDesktopHost && !workspaceContext) {
         setChatError("Pair the authenticated project workspace before enabling local proposal uploads.");
         return;
@@ -3591,7 +3592,8 @@ export default function NexusChatPanel({
                 rows={3}
                 maxLength={8_000}
                 value={draft}
-                disabled={sending || taskBusy || conversationBusy || !consent}
+                disabled={sending || taskBusy || conversationBusy || !consent ||
+                  (useLocalModelForAgent && mode === "agent" && (!localHistoryReady || !localModelId))}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -3604,7 +3606,9 @@ export default function NexusChatPanel({
                 <span>{demoMode ? "Local Ollama · device-only history" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
                   ? <button type="button" onClick={() => abortRef.current?.abort()}>{inspectionRunning ? "Cancel inspection" : "Stop"}</button>
-                  : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy || (demoMode && !localHistoryReady)}>
+                  : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy ||
+                    (demoMode && !localHistoryReady) ||
+                    (useLocalModelForAgent && mode === "agent" && (!localHistoryReady || !localModelId))}>
                     {demoMode || mode !== "plan" ? "Send" : "Create plan"}
                   </button>}
                 {!demoMode && mode !== "plan" && (
