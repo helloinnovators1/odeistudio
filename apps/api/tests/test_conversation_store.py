@@ -111,12 +111,13 @@ class Collection:
         return None
 
     async def delete_many(self, query, **kwargs):
-        ids = set(query["_id"]["$in"])
+        id_field = "_id" if "_id" in query else "conversation_id"
+        ids = set(query[id_field]["$in"])
         matches = [
             key for key, row in self.documents.items()
-            if key in ids and all(
+            if row.get(id_field, key) in ids and all(
                 row.get(field) == value
-                for field, value in query.items() if field != "_id"
+                for field, value in query.items() if field != id_field
             )
         ]
         session = kwargs.get("session")
