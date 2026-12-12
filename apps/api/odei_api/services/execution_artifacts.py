@@ -649,6 +649,10 @@ class MongoExecutionArtifactStore:
                     )
                 result["swept"] += 1
             except Exception as error:  # noqa: BLE001 - quarantine without exposing storage details
+                logger.warning(
+                    "Execution artifact upload intent quarantined (%s)",
+                    type(error).__name__,
+                )
                 await self._upload_intents.update_one(
                     {
                         "_id": intent["_id"], "state": "reconciling",
