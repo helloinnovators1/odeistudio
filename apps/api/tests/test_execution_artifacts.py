@@ -316,6 +316,9 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
         "stderr_deleted": 0,
         "stdout_remaining": 3,
         "stderr_remaining": 4,
+        "next_run_id": None,
+        "run_scan_complete": False,
+        "complete": False,
     }
     buckets["execution_stdout"].delete.assert_not_awaited()
     buckets["execution_stderr"].delete.assert_not_awaited()
