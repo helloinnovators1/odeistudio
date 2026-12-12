@@ -27,8 +27,35 @@ class FakeClient:
 
 
 class FakeProjects:
+    async def find_one(self, *_args, **_kwargs):
+        return {"status": "deleting"}
+
     async def update_one(self, *_args, **_kwargs):
         return SimpleNamespace(matched_count=1)
+
+
+class FakeCursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def sort(self, field, direction):
+        self.rows.sort(key=lambda row: row[field], reverse=direction < 0)
+        return self
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
+class FakeAudit:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
 
 
 class Collection:
@@ -47,6 +74,32 @@ class Collection:
         ):
             raise DuplicateKeyError("one approval per run")
         self.documents[document["_id"]] = dict(document)
+
+    def find(self, query, _projection=None, **_kwargs):
+        rows = [
+            dict(row) for row in self.documents.values()
+            if all(row.get(key) == value for key, value in query.items())
+        ]
+        return FakeCursor(rows)
+
+    async def count_documents(self, query, **_kwargs):
+        return sum(
+            1 for row in self.documents.values()
+            if all(row.get(key) == value for key, value in query.items())
+        )
+
+    async def delete_many(self, query, **_kwargs):
+        ids = set(query["_id"]["$in"])
+        matches = [
+            key for key, row in self.documents.items()
+            if key in ids and all(
+                row.get(field) == value
+                for field, value in query.items() if field != "_id"
+            )
+        ]
+        for key in matches:
+            self.documents.pop(key, None)
+        return SimpleNamespace(deleted_count=len(matches))
 
     async def find_one_and_update(self, query, update, **_kwargs):
         row = self.documents.get(query["_id"])
@@ -153,3 +206,62 @@ async def test_failed_approval_is_terminal_and_not_reusable():
     )
     assert failed["status"] == "failed"
     assert failed["merge_commit_sha"] is None
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_merge_approval_cleanup_waits_for_consuming_merge():
+    collection = Collection()
+    store = MongoRepositoryMergeApprovalStore(collection, FakeClient(), FakeProjects())
+    audit = FakeAudit()
+    approval = await store.create(**approval_values())
+    await store.consume(
+        approval_id=approval["approval_id"], organization_id="org-1",
+        project_id="project-1", task_id="task-1", run_id="run-1",
+        actor_issuer="https://identity.example/", actor_subject="project-owner",
+    )
+
+    blocked = await store.delete_project_for_deletion(
+        organization_id="org-1", project_id="project-1",
+        audit_store=audit, limit=10,
+    )
+
+    assert blocked == {
+        "deleted": 0, "remaining": 1, "active_consuming": 1, "complete": False,
+    }
+    assert len(collection.documents) == 1
+
+    await store.finish(
+        approval_id=approval["approval_id"], organization_id="org-1",
+        project_id="project-1", status="consumed", merge_commit_sha="e" * 40,
+    )
+    cleaned = await store.delete_project_for_deletion(
+        organization_id="org-1", project_id="project-1",
+        audit_store=audit, limit=10,
+    )
+
+    assert cleaned == {
+        "deleted": 1, "remaining": 0, "active_consuming": 0, "complete": True,
+    }
+    assert collection.documents == {}
+    assert audit.events[0]["action"] == "project.deletion.merge_approval_purge_batch"
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_merge_approval_cleanup_is_bounded():
+    collection = Collection()
+    store = MongoRepositoryMergeApprovalStore(collection, FakeClient(), FakeProjects())
+    audit = FakeAudit()
+    first_values = approval_values()
+    second_values = {**approval_values(), "run_id": "run-2"}
+    await store.create(**first_values)
+    await store.create(**second_values)
+
+    result = await store.delete_project_for_deletion(
+        organization_id="org-1", project_id="project-1",
+        audit_store=audit, limit=1,
+    )
+
+    assert result == {
+        "deleted": 1, "remaining": 1, "active_consuming": 0, "complete": False,
+    }
+    assert len(collection.documents) == 1
