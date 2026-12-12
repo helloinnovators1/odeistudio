@@ -124,9 +124,21 @@ class MongoExecutionArtifactStore:
                 raise ExecutionArtifactStoreError(
                     "Execution artifacts require the current collecting worker lease"
                 )
-            if await self._upload_intents.find_one(identity, session=session) is None:
+            existing_intent = await self._upload_intents.find_one(identity, session=session)
+            if existing_intent is None:
                 await self._upload_intents.insert_one(intent, session=session)
             else:
+                if (
+                    existing_intent.get("state") != "pending"
+                    or existing_intent.get("lease_expires_at") is None
+                    or existing_intent["lease_expires_at"] <= now
+                ):
+                    raise ExecutionArtifactStoreError(
+                        "Execution artifact upload intent is being reconciled"
+                    )
+                intent = existing_intent
+                stdout_id = intent["stdout_blob_id"]
+                stderr_id = intent["stderr_blob_id"]
                 renewed = await self._upload_intents.update_one(
                     {
                         "_id": intent["_id"], "state": "pending",
@@ -143,30 +155,36 @@ class MongoExecutionArtifactStore:
                         "Execution artifact upload intent lease was lost"
                     )
         try:
-            await self._upload_with_lease(
-                intent_id=intent["_id"], organization_id=organization_id,
-                project_id=project_id, task_id=task_id, run_id=run_id,
-                worker_id=worker_id, lease_token=lease_token,
-                upload=lambda: self._stdout.upload_from_stream_with_id(
-                    stdout_id, f"{run_id}-stdout.txt",
-                    io.BytesIO(safe_stdout.encode("utf-8")),
-                    metadata={
-                        **identity, "intent_id": intent["_id"], "stream": "stdout",
-                    },
-                ),
-            )
-            await self._upload_with_lease(
-                intent_id=intent["_id"], organization_id=organization_id,
-                project_id=project_id, task_id=task_id, run_id=run_id,
-                worker_id=worker_id, lease_token=lease_token,
-                upload=lambda: self._stderr.upload_from_stream_with_id(
-                    stderr_id, f"{run_id}-stderr.txt",
-                    io.BytesIO(safe_stderr.encode("utf-8")),
-                    metadata={
-                        **identity, "intent_id": intent["_id"], "stream": "stderr",
-                    },
-                ),
-            )
+            stdout_file = await self._stdout_files.find_one({"_id": stdout_id})
+            if stdout_file is None:
+                await self._stdout_chunks.delete_many({"files_id": stdout_id})
+                await self._upload_with_lease(
+                    intent_id=intent["_id"], organization_id=organization_id,
+                    project_id=project_id, task_id=task_id, run_id=run_id,
+                    worker_id=worker_id, lease_token=lease_token,
+                    upload=lambda: self._stdout.upload_from_stream_with_id(
+                        stdout_id, f"{run_id}-stdout.txt",
+                        io.BytesIO(safe_stdout.encode("utf-8")),
+                        metadata={
+                            **identity, "intent_id": intent["_id"], "stream": "stdout",
+                        },
+                    ),
+                )
+            stderr_file = await self._stderr_files.find_one({"_id": stderr_id})
+            if stderr_file is None:
+                await self._stderr_chunks.delete_many({"files_id": stderr_id})
+                await self._upload_with_lease(
+                    intent_id=intent["_id"], organization_id=organization_id,
+                    project_id=project_id, task_id=task_id, run_id=run_id,
+                    worker_id=worker_id, lease_token=lease_token,
+                    upload=lambda: self._stderr.upload_from_stream_with_id(
+                        stderr_id, f"{run_id}-stderr.txt",
+                        io.BytesIO(safe_stderr.encode("utf-8")),
+                        metadata={
+                            **identity, "intent_id": intent["_id"], "stream": "stderr",
+                        },
+                    ),
+                )
             document = {
                 "_id": uuid4().hex, **identity,
                 "stdout_blob_id": stdout_id, "stderr_blob_id": stderr_id,
