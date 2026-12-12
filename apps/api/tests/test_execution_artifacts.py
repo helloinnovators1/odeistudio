@@ -713,5 +713,9 @@ async def test_project_artifact_blob_cleanup_blocks_pending_and_quarantined_uplo
     assert result["active_uploads_remaining"] == 1
     assert result["quarantined_uploads_remaining"] == 0
     assert result["complete"] is False
+    active_query = intents.count_documents.await_args_list[0].args[0]
+    assert {
+        "state": "deleting", "cleanup_completed_at": {"$exists": False},
+    } in active_query["$or"]
     buckets["execution_stdout"].delete.assert_not_awaited()
     buckets["execution_stderr"].delete.assert_not_awaited()
