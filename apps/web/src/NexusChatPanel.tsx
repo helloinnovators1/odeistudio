@@ -2039,10 +2039,13 @@ export default function NexusChatPanel({
           capability: capability.capability, files,
         },
       );
-      const durable = result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
+      const durableJournal = result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
         && Boolean(result.transaction_id) && result.files.length > 0
         && result.files.every((file) => file.durability_confirmed);
-      if (durable && selectedPatch.source_run_id) {
+      const atomicFallback = result.transaction_semantics === "per-file-atomic-with-compensating-rollback"
+        && result.files.length > 0
+        && result.files.every((file) => file.durability_confirmed);
+      if (durableJournal && selectedPatch.source_run_id) {
         appliedProposalRunRef.current = selectedPatch.source_run_id;
       }
       if (workspaceContext) {
@@ -2058,15 +2061,17 @@ export default function NexusChatPanel({
       const inventoryNote = inventoryRefreshFailed
         ? " The companion file inventory could not be refreshed; refresh it before the next execution."
         : " A fresh inventory is loaded; capture a new snapshot before the next plan step.";
-      if (!durable) {
-        setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.${inventoryNote}`);
-      } else if (durable) {
+      if (durableJournal) {
         setNotice(
           `Applied all ${result.files.length} approved file operation(s). Durable write-ahead transaction ${result.transaction_id} was committed. If the companion exits during a future apply, pending recovery is performed when this workspace is reopened.${inventoryNote}`,
         );
+      } else if (atomicFallback) {
+        setNotice(
+          `Applied all ${result.files.length} approved file operation(s) using per-file atomic writes and compensating rollback. No multi-file crash-recovery journal receipt was returned; inspect the workspace before continuing.${inventoryNote}`,
+        );
       } else {
         setNotice(
-          `Applied all ${result.files.length} approved file operation(s) using per-file atomic writes and compensating rollback. A durable journal receipt was not returned; inspect the workspace before continuing.${inventoryNote}`,
+          `NEXUS reports that the patch was applied, but one or more file durability confirmations are missing. Inspect the workspace and recover before continuing.${inventoryNote}`,
         );
       }
     } catch (cause) {
