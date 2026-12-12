@@ -457,6 +457,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(taskPlan).toContainText("Run the project tests");
   await taskPlan.getByRole("button", { name: "Approve plan" }).click();
   await expect(taskPlan).toContainText("approved");
+  await expect(taskPlan).toContainText("local files are visible to the paired companion");
   const uploadConsent = page.getByLabel("I explicitly authorize uploading a filtered snapshot of this selected workspace to ODEI for this task.");
   const executionConsent = page.getByLabel("I explicitly authorize running the selected server-approved command profile against that snapshot in an isolated sandbox.");
   const runStep = taskPlan.getByRole("button", { name: "Run next ready plan step" });
