@@ -416,8 +416,15 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await page.getByRole("button", { name: "Connect local companion" }).click();
   await expect(page.getByLabel("One-time pairing code")).toBeVisible();
   await page.getByLabel("One-time pairing code").fill("e2e-companion-code");
+  const workspaceInventoryResponse = page.waitForResponse((response) =>
+    response.url() === "http://127.0.0.1:8765/v1/workspaces/workspace-e2e/files"
+      && response.status() === 200,
+  );
   await page.getByRole("button", { name: "Pair device" }).click();
   await page.locator("#workspace-select").selectOption("workspace-e2e");
+  const inventoryResponse = await workspaceInventoryResponse;
+  const inventory = await inventoryResponse.json() as { files?: Array<{ path: string }> };
+  expect(inventory.files?.some((file) => file.path === "src/main.ts")).toBe(true);
   const workspaceFile = page.locator('[data-tree-path="src/main.ts"]');
   await expect(workspaceFile).toBeVisible();
   await workspaceFile.click();
