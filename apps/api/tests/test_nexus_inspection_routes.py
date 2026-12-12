@@ -819,6 +819,96 @@ def test_agent_can_search_current_index_without_attached_files_after_explicit_co
     assert "run_shell" not in {item["name"] for item in request_tools}
 
 
+class FakeIndexedProposalStore:
+    async def create(self, **values):
+        now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+        return {
+            **values,
+            "status": "pending",
+            "version": 0,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+
+class FakeIndexedProposalResponses:
+    def __init__(self):
+        self.calls = 0
+
+    def create(self, **_kwargs):
+        self.calls += 1
+        if self.calls == 1:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call", name="read_indexed_repository_file",
+                    arguments='{"path":"src/auth.py"}', call_id="read_for_patch",
+                )],
+                output_text="",
+            )
+        if self.calls == 2:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call", name="propose_indexed_repository_file_change",
+                    arguments='{"path":"src/auth.py","content":"def require_project_access():\\\\n    return verify_tenant_membership()\\\\n"}',
+                    call_id="propose_indexed_patch",
+                )],
+                output_text="",
+            )
+        return SimpleNamespace(
+            output=[SimpleNamespace(type="message")],
+            output_text="I prepared a review-only proposal for src/auth.py.",
+        )
+
+
+def test_agent_can_propose_review_only_change_from_indexed_snapshot_file(
+    inspection_state, monkeypatch, tmp_path,
+):
+    audit = inspection_state
+    app.state.repository_index_store = FakeIndexedRepositoryStore()
+    source = "def require_project_access():\\\\n    verify_tenant_membership()\\\\n"
+    archive_stream = io.BytesIO()
+    with zipfile.ZipFile(archive_stream, "w", compression=zipfile.ZIP_DEFLATED) as archive_file:
+        archive_file.writestr("src/auth.py", source)
+    archive_bytes = archive_stream.getvalue()
+    manifest_root = tmp_path / "proposal-manifest-root"
+    manifest_root.mkdir()
+    manifest = WorkspaceSnapshotIngestor(manifest_root).ingest(archive_bytes)
+    app.state.workspace_snapshot_store = FakeSnapshotStore(archive_bytes, manifest.sha256)
+    app.state.patch_proposal_store = FakeIndexedProposalStore()
+
+    async def current_index(*_args, **_kwargs):
+        return {
+            "revision": 3, "snapshot_id": "snapshot-3",
+            "snapshot_sha256": manifest.sha256,
+        }
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._require_current_index",
+        current_index,
+    )
+    fake_client = SimpleNamespace(responses=FakeIndexedProposalResponses())
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json={
+            **_payload(),
+            "workspace_files": [],
+            "cloud_repository_context_consent": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    proposal = response.json()["patch_proposal"]
+    assert proposal["status"] == "pending"
+    assert proposal["file_count"] == 1
+    assert proposal["application_enabled"] is False
+    assert proposal["can_decide"] is True
+    assert any(event["action"] == "nexus.patch_proposal.create" for event in audit.events)
+    assert "I prepared a review-only proposal" in response.json()["answer"]
+
+
 def test_agent_rejects_indexed_context_without_explicit_repository_consent(
     inspection_state, monkeypatch,
 ):
