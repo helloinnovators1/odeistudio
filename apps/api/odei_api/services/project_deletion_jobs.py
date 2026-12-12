@@ -80,7 +80,11 @@ class MongoProjectDeletionJobStore:
             session=session,
         )
         if existing is not None:
-            if existing.get("idempotency_key") != idempotency_key:
+            if (
+                existing.get("idempotency_key") != idempotency_key
+                or existing.get("requested_by_issuer") != owner_issuer
+                or existing.get("requested_by_subject") != owner_subject
+            ):
                 raise ProjectDeletionJobConflict("project deletion is already requested")
             return existing
 
