@@ -267,8 +267,16 @@ class IndexedRepositoryTools:
                 raise IndexedRepositoryToolError("Only patch-eligible relative repository paths may be proposed.") from exc
             if path in self._proposed_changes:
                 raise IndexedRepositoryToolError("A proposal already exists for this indexed file.")
-            if len(self._proposed_changes) >= _MAX_PROPOSAL_FILES or len(content) > _MAX_INLINE_FILE_CHARS:
+            if (
+                len(self._proposed_changes) >= _MAX_PROPOSAL_FILES
+                or len(content) > _MAX_INLINE_FILE_CHARS
+                or "\\x00" in content
+            ):
                 raise IndexedRepositoryToolError("Indexed file proposal exceeds its file or content limit.")
+            try:
+                content.encode("utf-8", errors="strict")
+            except UnicodeEncodeError as exc:
+                raise IndexedRepositoryToolError("Indexed file proposal must be valid UTF-8 text.") from exc
             base = self._read_snapshot_file(path)
             redacted = redact_secrets(content)
             if redacted == redact_secrets(base):
