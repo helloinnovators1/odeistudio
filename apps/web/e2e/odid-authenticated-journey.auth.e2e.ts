@@ -275,6 +275,23 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
 
+  let repositorySemanticSearchSeen = false;
+  await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index/semantic-search`, async (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    expect(payload.cloud_model_consent).toBe(true);
+    expect(payload.query).toBe("Where is project authorization enforced?");
+    repositorySemanticSearchSeen = true;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      limit: 10, embedding_model: "text-embedding-3-small",
+      results: [{
+        path: "src/auth.ts", line_start: 40, snippet: "requireProjectAccess()",
+        score: 0.92, sha256: "a".repeat(64), revision: 7, snapshot_id: "snapshot-e2e",
+      }],
+    }) });
+  });
+
   await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index/search**`, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
@@ -603,6 +620,15 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(citation).toContainText("SHA-256 " + "a".repeat(64));
   await expect(citation).toContainText("Snapshot snapshot-e2e");
   await expect(citation).toContainText("Revision 7");
+
+  const semanticSearch = repositorySearch.getByRole("searchbox", { name: "SEMANTIC REPOSITORY SEARCH" });
+  await semanticSearch.fill("Where is project authorization enforced?");
+  await repositorySearch.getByLabel(/I explicitly consent to sending this search query/).check();
+  await repositorySearch.getByRole("button", { name: "Semantic search" }).click();
+  await expect.poll(() => repositorySemanticSearchSeen).toBe(true);
+  const semanticCitation = repositorySearch.locator(".nexus-repository-search-result").filter({ hasText: "score 0.920" });
+  await expect(semanticCitation).toContainText("src/auth.ts:40");
+  await expect(semanticCitation).toContainText("Snapshot snapshot-e2e");
 
   // Pair a loopback companion, select a real workspace file, and exercise the
   // authenticated local Ollama Agent -> server-side review-only proposal path.
