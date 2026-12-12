@@ -422,17 +422,25 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     assert metadata["stdout_blob_id"] in buckets["execution_stdout"].blobs
     assert metadata["stderr_blob_id"] in buckets["execution_stderr"].blobs
     assert buckets["execution_stdout"].blobs[metadata["stdout_blob_id"]]["metadata"] == {
-        "organization_id": "org", "project_id": "project", "run_id": "run",
+        "organization_id": "org", "project_id": "project", "task_id": "task",
+        "run_id": "run", "intent_id": database["execution_artifact_upload_intents"].row["_id"],
+        "stream": "stdout",
     }
     assert buckets["execution_stderr"].blobs[metadata["stderr_blob_id"]]["metadata"] == {
-        "organization_id": "org", "project_id": "project", "run_id": "run",
+        "organization_id": "org", "project_id": "project", "task_id": "task",
+        "run_id": "run", "intent_id": database["execution_artifact_upload_intents"].row["_id"],
+        "stream": "stderr",
     }
+    intent = database["execution_artifact_upload_intents"].row
+    assert intent["state"] == "committed"
+    assert intent["stdout_blob_id"] == metadata["stdout_blob_id"]
+    assert intent["stderr_blob_id"] == metadata["stderr_blob_id"]
     assert buckets["execution_stdout"].deleted == []
     assert buckets["execution_stderr"].deleted == []
 
 
 @pytest.mark.asyncio
-async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkeypatch):
+async def test_put_does_not_upload_when_intent_transaction_never_starts(monkeypatch):
     client = FakeClient(fail_before_transaction=True)
     database = FakeDatabase(client)
     database["execution_runs"].row = {
@@ -461,13 +469,14 @@ async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkey
         )
 
     assert database["execution_artifacts"].row is None
+    assert database["execution_artifact_upload_intents"].row is None
     assert buckets["execution_stdout"].blobs == {}
     assert buckets["execution_stderr"].blobs == {}
-    assert buckets["execution_stdout"].deleted == ["stdout-1"]
-    assert buckets["execution_stderr"].deleted == ["stderr-1"]
+    assert buckets["execution_stdout"].deleted == []
+    assert buckets["execution_stderr"].deleted == []
 
 @pytest.mark.asyncio
-async def test_put_rejects_stale_collecting_worker_lease_and_cleans_blobs(monkeypatch):
+async def test_put_rejects_stale_collecting_worker_lease_before_creating_intent(monkeypatch):
     client = FakeClient()
     database = FakeDatabase(client)
     database["execution_runs"].row = {
