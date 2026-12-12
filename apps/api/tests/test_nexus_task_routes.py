@@ -225,7 +225,7 @@ class TaskStore:
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store")
+        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "repository_index_store")
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
@@ -400,6 +400,79 @@ def test_project_task_is_persisted_for_approval_and_audited(route_state, monkeyp
     assert audit.events[0]["action"] == "nexus.task.create"
     assert audit.events[0]["outcome"] == "success"
     assert "Add tests" not in str(audit.events)
+
+
+def test_task_planning_does_not_read_repository_index_without_separate_consent(route_state, monkeypatch):
+    _, audit, _, _ = route_state
+
+    class ForbiddenIndex:
+        async def get_state(self, **_kwargs):
+            raise AssertionError("repository index must not be read without explicit consent")
+
+    app.state.repository_index_store = ForbiddenIndex()
+    monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", lambda model_id=None: (object(), "model"))
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.create_task_plan",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            text="Inspect and verify", model="model",
+            steps=(TaskStep("inspect", "Inspect", "Inspect project", (),
+                            ("Relevant code is identified",), TaskStepStatus.READY),),
+        ),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks",
+        json={"task": "Inspect the project", "cloud_model_consent": True},
+    )
+    assert response.status_code == 200, response.text
+    assert audit.events[-1]["metadata"]["cloud_repository_context_consent"] is False
+    assert audit.events[-1]["metadata"]["repository_index_revision"] is None
+    assert audit.events[-1]["metadata"]["repository_context_chunk_count"] == 0
+
+
+def test_task_planning_uses_only_current_index_after_explicit_repository_consent(route_state, monkeypatch):
+    _, audit, _, _ = route_state
+
+    class IndexStore:
+        async def get_active_chunks(self, **_kwargs):
+            return [{
+                "path": "src/auth.py", "line_start": 10,
+                "text": "def require_project_access(): verify_tenant_membership()",
+            }]
+
+    app.state.repository_index_store = IndexStore()
+
+    async def current_index(*_args, **_kwargs):
+        return {
+            "revision": 8, "snapshot_id": "snapshot-8",
+            "snapshot_sha256": "a" * 64,
+        }
+
+    monkeypatch.setattr("odei_api.services.nexus_tasks._require_current_index", current_index)
+    monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", lambda model_id=None: (object(), "model"))
+    planning_calls = []
+
+    def plan(*_args, **kwargs):
+        planning_calls.append(kwargs)
+        return SimpleNamespace(
+            text="Inspect auth and run tests", model="model",
+            steps=(TaskStep("inspect", "Inspect", "Inspect auth", (),
+                            ("Authorization boundary is identified",), TaskStepStatus.READY),),
+        )
+
+    monkeypatch.setattr("odei_api.services.nexus_tasks.create_task_plan", plan)
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks",
+        json={
+            "task": "Inspect project authorization",
+            "cloud_model_consent": True,
+            "cloud_repository_context_consent": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert "require_project_access" in planning_calls[0]["project_context"]
+    assert audit.events[-1]["metadata"]["cloud_repository_context_consent"] is True
+    assert audit.events[-1]["metadata"]["repository_index_revision"] == 8
+    assert audit.events[-1]["metadata"]["repository_context_chunk_count"] == 1
 
 
 def test_approval_records_approval_without_starting_execution(route_state, monkeypatch):
