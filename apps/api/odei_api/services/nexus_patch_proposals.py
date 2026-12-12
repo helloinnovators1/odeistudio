@@ -62,6 +62,10 @@ class PatchProposalRequest(BaseModel):
                 raise ValueError("Local proposals require separate local-model server-storage consent only")
             if self.mode != "agent":
                 raise ValueError("Local-model proposals are available only from Agent mode")
+            if set(self.base_files) != set(self.changes) or any(
+                value is None for value in self.expected_base_hashes.values()
+            ):
+                raise ValueError("Local-model proposals may modify existing files only and require a base hash for every path")
         else:
             raise ValueError("Unsupported patch proposal source")
         if set(self.expected_base_hashes) != set(self.changes):
