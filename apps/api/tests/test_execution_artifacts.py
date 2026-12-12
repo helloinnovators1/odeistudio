@@ -617,7 +617,7 @@ async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(m
     metadata = Mock()
     metadata.find_one = AsyncMock(return_value=None)
     audit = Mock()
-    audit.append = AsyncMock()
+    audit.insert_one = AsyncMock()
     stdout_chunks = Mock()
     stdout_chunks.delete_many = AsyncMock()
     stderr_chunks = Mock()
@@ -653,7 +653,7 @@ async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(m
     stderr.delete.assert_awaited_once_with("stderr-id")
     stderr_chunks.delete_many.assert_not_awaited()
     assert intents.update_one.await_count == 2
-    audit.append.assert_awaited_once()
+    audit.insert_one.assert_awaited_once()
 
 
 @pytest.mark.asyncio
