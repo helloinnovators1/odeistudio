@@ -1,6 +1,7 @@
 """Durable, bounded, secret-redacted execution result storage."""
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import re
@@ -16,6 +17,8 @@ from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
 
 logger = logging.getLogger(__name__)
+UPLOAD_LEASE_SECONDS = 300
+UPLOAD_HEARTBEAT_SECONDS = 30
 
 
 class ExecutionArtifactStoreError(RuntimeError):
@@ -27,6 +30,7 @@ class MongoExecutionArtifactStore:
 
     def __init__(self, database: Any):
         self._metadata = database["execution_artifacts"]
+        self._upload_intents = database["execution_artifact_upload_intents"]
         self._runs = database["execution_runs"]
         self._projects = database["projects"]
         self._client = database.client
@@ -34,6 +38,8 @@ class MongoExecutionArtifactStore:
         self._stderr = AsyncGridFSBucket(database, bucket_name="execution_stderr")
         self._stdout_files = database["execution_stdout.files"]
         self._stderr_files = database["execution_stderr.files"]
+        self._stdout_chunks = database["execution_stdout.chunks"]
+        self._stderr_chunks = database["execution_stderr.chunks"]
         self._audit = MongoAuditEventStore(database["audit_events"])
 
     async def initialize(self) -> None:
@@ -42,6 +48,12 @@ class MongoExecutionArtifactStore:
             unique=True,
         )
         await self._metadata.create_index([("created_at", -1)])
+        await self._upload_intents.create_index(
+            [("organization_id", 1), ("project_id", 1), ("task_id", 1), ("run_id", 1)],
+            unique=True,
+        )
+        await self._upload_intents.create_index([("state", 1), ("lease_expires_at", 1)])
+        await self._upload_intents.create_index([("state", 1), ("updated_at", 1)])
 
     async def put(
         self, *, organization_id: str, project_id: str, task_id: str,
@@ -61,35 +73,102 @@ class MongoExecutionArtifactStore:
             raise ValueError("execution output exceeds its storage limit")
         if not 0 <= duration_ms <= 600_000:
             raise ValueError("execution duration is invalid")
-        existing = await self._metadata.find_one({
+        identity = {
             "organization_id": organization_id, "project_id": project_id,
             "task_id": task_id, "run_id": run_id,
-        })
+        }
+        existing = await self._metadata.find_one(identity)
         if existing is not None:
             return self.public_metadata(existing)
+        now = datetime.now(timezone.utc)
+        intent = await self._upload_intents.find_one(identity)
+        if intent is not None and (
+            intent.get("state") != "pending"
+            or intent.get("lease_expires_at") is None
+            or intent["lease_expires_at"] <= now
+        ):
+            raise ExecutionArtifactStoreError(
+                "Execution artifact upload intent is being reconciled"
+            )
+        if intent is None:
+            intent = {
+                "_id": uuid4().hex,
+                **identity,
+                "stdout_blob_id": uuid4().hex,
+                "stderr_blob_id": uuid4().hex,
+                "state": "pending",
+                "created_at": now,
+                "updated_at": now,
+                "lease_expires_at": now + timedelta(seconds=UPLOAD_LEASE_SECONDS),
+            }
+        stdout_id = intent["stdout_blob_id"]
+        stderr_id = intent["stderr_blob_id"]
         safe_stdout = redact_secrets(stdout)
         safe_stderr = redact_secrets(stderr)
-        stdout_id = await self._stdout.upload_from_stream(
-            f"{run_id}-stdout.txt", io.BytesIO(safe_stdout.encode("utf-8")),
-            metadata={
-                "organization_id": organization_id,
-                "project_id": project_id,
-                "run_id": run_id,
-            },
-        )
-        stderr_id = None
-        try:
-            stderr_id = await self._stderr.upload_from_stream(
-                f"{run_id}-stderr.txt", io.BytesIO(safe_stderr.encode("utf-8")),
-                metadata={
-                    "organization_id": organization_id,
-                    "project_id": project_id,
-                    "run_id": run_id,
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            active_run = await self._runs.find_one(
+                {
+                    "_id": run_id, "organization_id": organization_id,
+                    "project_id": project_id, "task_id": task_id,
+                    "worker_id": worker_id, "lease_token": lease_token,
+                    "status": "collecting",
+                    "lease_expires_at": {"$gt": now},
                 },
+                session=session,
+            )
+            if active_run is None:
+                raise ExecutionArtifactStoreError(
+                    "Execution artifacts require the current collecting worker lease"
+                )
+            if await self._upload_intents.find_one(identity, session=session) is None:
+                await self._upload_intents.insert_one(intent, session=session)
+            else:
+                renewed = await self._upload_intents.update_one(
+                    {
+                        "_id": intent["_id"], "state": "pending",
+                        "lease_expires_at": {"$gt": now},
+                    },
+                    {"$set": {
+                        "updated_at": now,
+                        "lease_expires_at": now + timedelta(seconds=UPLOAD_LEASE_SECONDS),
+                    }},
+                    session=session,
+                )
+                if renewed.matched_count != 1:
+                    raise ExecutionArtifactStoreError(
+                        "Execution artifact upload intent lease was lost"
+                    )
+        try:
+            await self._upload_with_lease(
+                intent_id=intent["_id"], organization_id=organization_id,
+                project_id=project_id, task_id=task_id, run_id=run_id,
+                worker_id=worker_id, lease_token=lease_token,
+                upload=lambda: self._stdout.upload_from_stream_with_id(
+                    stdout_id, f"{run_id}-stdout.txt",
+                    io.BytesIO(safe_stdout.encode("utf-8")),
+                    metadata={
+                        **identity, "intent_id": intent["_id"], "stream": "stdout",
+                    },
+                ),
+            )
+            await self._upload_with_lease(
+                intent_id=intent["_id"], organization_id=organization_id,
+                project_id=project_id, task_id=task_id, run_id=run_id,
+                worker_id=worker_id, lease_token=lease_token,
+                upload=lambda: self._stderr.upload_from_stream_with_id(
+                    stderr_id, f"{run_id}-stderr.txt",
+                    io.BytesIO(safe_stderr.encode("utf-8")),
+                    metadata={
+                        **identity, "intent_id": intent["_id"], "stream": "stderr",
+                    },
+                ),
             )
             document = {
-                "_id": uuid4().hex, "organization_id": organization_id,
-                "project_id": project_id, "task_id": task_id, "run_id": run_id,
+                "_id": uuid4().hex, **identity,
                 "stdout_blob_id": stdout_id, "stderr_blob_id": stderr_id,
                 "exit_code": exit_code, "duration_ms": duration_ms,
                 "timed_out": bool(timed_out),
@@ -105,9 +184,6 @@ class MongoExecutionArtifactStore:
                     self._projects, organization_id=organization_id,
                     project_id=project_id, session=session, allow_deleting=True,
                 )
-                # Artifact persistence is a drain-only exception to the
-                # project tombstone fence. Prove that this exact worker still
-                # owns a live lease for this exact run in the collecting phase.
                 active_run = await self._runs.find_one(
                     {
                         "_id": run_id, "organization_id": organization_id,
@@ -122,17 +198,27 @@ class MongoExecutionArtifactStore:
                     raise ExecutionArtifactStoreError(
                         "Execution artifacts require the current collecting worker lease"
                     )
+                claimed = await self._upload_intents.update_one(
+                    {
+                        "_id": intent["_id"], "state": "pending",
+                        "lease_expires_at": {"$gt": datetime.now(timezone.utc)},
+                    },
+                    {"$set": {
+                        "state": "committed",
+                        "updated_at": datetime.now(timezone.utc),
+                        "committed_at": datetime.now(timezone.utc),
+                    }, "$unset": {"lease_expires_at": ""}},
+                    session=session,
+                )
+                if claimed.matched_count != 1:
+                    raise ExecutionArtifactStoreError(
+                        "Execution artifact upload intent was claimed for recovery"
+                    )
                 await self._metadata.insert_one(document, session=session)
             return self.public_metadata(document)
         except Exception as error:
-            # A transaction can commit on MongoDB while its acknowledgement is
-            # lost to the client. Never delete blobs until the metadata outcome is
-            # known: doing so could turn a committed artifact into a broken record.
             try:
-                persisted = await self._metadata.find_one({
-                    "organization_id": organization_id, "project_id": project_id,
-                    "task_id": task_id, "run_id": run_id,
-                })
+                persisted = await self._metadata.find_one(identity)
             except Exception as recovery_error:  # noqa: BLE001 - preserve data on an unknown commit outcome
                 logger.warning(
                     "Execution artifact commit outcome is unknown (%s); preserving GridFS blobs",
@@ -145,17 +231,70 @@ class MongoExecutionArtifactStore:
                 and persisted.get("stderr_blob_id") == stderr_id
             ):
                 return self.public_metadata(persisted)
-            try:
-                await self._stdout.delete(stdout_id)
-                if stderr_id is not None:
-                    await self._stderr.delete(stderr_id)
-            except NoFile:
-                pass
-            except Exception as cleanup_error:  # noqa: BLE001 - preserve the original storage failure
-                logger.warning(
-                    "Uncommitted execution artifact blob cleanup failed (%s)",
-                    type(cleanup_error).__name__,
-                )
+            # The durable intent owns both caller-assigned GridFS IDs. A restart
+            # reconciler will remove partial files and orphan chunks safely.
+            raise
+
+    async def _renew_upload_lease(
+        self, *, intent_id: str, organization_id: str, project_id: str,
+        task_id: str, run_id: str, worker_id: str, lease_token: str,
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            active_run = await self._runs.find_one(
+                {
+                    "_id": run_id, "organization_id": organization_id,
+                    "project_id": project_id, "task_id": task_id,
+                    "worker_id": worker_id, "lease_token": lease_token,
+                    "status": "collecting", "lease_expires_at": {"$gt": now},
+                },
+                session=session,
+            )
+            if active_run is None:
+                raise ExecutionArtifactStoreError("Execution artifact worker lease was lost")
+            renewed = await self._upload_intents.update_one(
+                {
+                    "_id": intent_id, "state": "pending",
+                    "lease_expires_at": {"$gt": now},
+                },
+                {"$set": {
+                    "updated_at": now,
+                    "lease_expires_at": now + timedelta(seconds=UPLOAD_LEASE_SECONDS),
+                }},
+                session=session,
+            )
+            if renewed.matched_count != 1:
+                raise ExecutionArtifactStoreError("Execution artifact upload intent lease was lost")
+
+    async def _upload_with_lease(
+        self, *, intent_id: str, organization_id: str, project_id: str,
+        task_id: str, run_id: str, worker_id: str, lease_token: str, upload: Any,
+    ) -> None:
+        task = asyncio.create_task(upload())
+        try:
+            while True:
+                try:
+                    await asyncio.wait_for(
+                        asyncio.shield(task), timeout=UPLOAD_HEARTBEAT_SECONDS,
+                    )
+                    return
+                except asyncio.TimeoutError:
+                    await self._renew_upload_lease(
+                        intent_id=intent_id, organization_id=organization_id,
+                        project_id=project_id, task_id=task_id, run_id=run_id,
+                        worker_id=worker_id, lease_token=lease_token,
+                    )
+        except BaseException:
+            if not task.done():
+                task.cancel()
+                try:
+                    await task
+                except BaseException:
+                    pass
             raise
 
     async def get_for_tenant(
