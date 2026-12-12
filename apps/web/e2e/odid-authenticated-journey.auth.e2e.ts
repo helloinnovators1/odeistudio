@@ -447,6 +447,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   // Exercise the cloud-planned task approval boundary and the separately
   // consented, server-profile-selected execution dispatch.
   await page.getByLabel("NEXUS mode", { exact: true }).selectOption("ask");
+  await expect(page.getByLabel("NEXUS model", { exact: true })).toHaveValue("cloud-e2e");
   await page.getByLabel(/I consent to sending this request/).check();
   await page.getByRole("textbox", { name: "NEXUS message" }).fill("Run the project tests and verify the result.");
   await page.getByRole("button", { name: "Plan task" }).click();
