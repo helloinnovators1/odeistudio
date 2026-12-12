@@ -333,7 +333,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await workspaceFile.click();
   await page.getByLabel("Attach active file excerpt: src/main.ts").check();
 
-  await page.getByRole("combobox", { name: "NEXUS mode" }).selectOption("agent");
+  await page.getByLabel("NEXUS mode", { exact: true }).selectOption("agent");
   await page.getByLabel("Use local Ollama for Agent mode").check();
   await expect(page.getByRole("button", { name: "New local Agent conversation" })).toBeEnabled();
   await page.getByRole("button", { name: "Connect / refresh" }).click();
