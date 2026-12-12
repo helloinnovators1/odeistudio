@@ -69,6 +69,7 @@ def inspection_state(monkeypatch):
         "execution_run_store": getattr(app.state, "execution_run_store", None),
         "execution_artifact_store": getattr(app.state, "execution_artifact_store", None),
         "task_store": getattr(app.state, "task_store", None),
+        "repository_index_store": getattr(app.state, "repository_index_store", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
@@ -698,3 +699,98 @@ def test_model_repair_proposal_is_bound_to_failed_execution_provenance(
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
         app.state.patch_proposal_store = previous_proposal_store
+
+
+class FakeIndexedRepositoryStore:
+    async def get_active_chunks(self, **_kwargs):
+        return [{
+            "path": "src/auth.py",
+            "line_start": 12,
+            "text": "def require_project_access():\\n    verify_tenant_membership()\\n",
+            "sha256": "a" * 64,
+            "revision": 3,
+            "snapshot_id": "snapshot-3",
+        }]
+
+
+class FakeIndexedResponses:
+    def __init__(self):
+        self.calls = 0
+        self.requests = []
+
+    def create(self, **kwargs):
+        self.requests.append(kwargs)
+        self.calls += 1
+        if self.calls == 1:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call",
+                    name="search_indexed_repository",
+                    arguments='{"query":"verify_tenant_membership"}',
+                    call_id="indexed_search_1",
+                )],
+                output_text="",
+            )
+        return SimpleNamespace(
+            output=[SimpleNamespace(type="message")],
+            output_text="The indexed repository enforces tenant membership in src/auth.py.",
+        )
+
+
+def test_agent_can_search_current_index_without_attached_files_after_explicit_consent(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    app.state.repository_index_store = FakeIndexedRepositoryStore()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection._require_current_index",
+        lambda *_args, **_kwargs: {
+            "revision": 3,
+            "snapshot_id": "snapshot-3",
+            "snapshot_sha256": "b" * 64,
+        },
+    )
+    fake_client = SimpleNamespace(responses=FakeIndexedResponses())
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = {
+        **_payload(),
+        "workspace_files": [],
+        "cloud_repository_context_consent": True,
+    }
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=payload,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["tool_names"] == ["search_indexed_repository"]
+    assert "tenant membership" in response.json()["answer"]
+    assert any(
+        event["action"] == "nexus.repository_context.attach"
+        and event["target_id"] == "snapshot-3"
+        and event["metadata"]["revision"] == 3
+        for event in audit.events
+    )
+    request_tools = fake_client.responses.requests[0]["tools"]
+    assert "search_indexed_repository" in {item["name"] for item in request_tools}
+    assert "run_shell" not in {item["name"] for item in request_tools}
+
+
+def test_agent_rejects_indexed_context_without_explicit_repository_consent(
+    inspection_state, monkeypatch,
+):
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = {**_payload(), "workspace_files": []}
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=payload,
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "ATTACHED_EXCERPT_REQUIRED"
+    assert fake_client.responses.calls == 0
