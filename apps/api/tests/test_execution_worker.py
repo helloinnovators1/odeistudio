@@ -291,3 +291,39 @@ async def test_worker_reconciles_persisted_steps_before_claiming_new_execution(t
     assert heartbeats.values[-1] == {
         "worker_id": "worker-recovery", "status": "stopping",
     }
+
+
+@pytest.mark.asyncio
+async def test_unexpected_reconciliation_error_does_not_stop_execution_worker(tmp_path):
+    class WorkerRuns:
+        async def expire_exhausted(self, **_kwargs):
+            return 0
+
+    class CleanupStore:
+        async def delete_expired(self, **_kwargs):
+            return 0
+
+    class BrokenSupervisor:
+        async def reconcile_once(self, **_kwargs):
+            raise AssertionError("unexpected verifier adapter failure")
+
+    workspace_root = tmp_path / "worker-resilience"
+    workspace_root.mkdir()
+    worker = ExecutionWorker(
+        worker_id="worker-resilience", runs=WorkerRuns(),
+        snapshots=CleanupStore(), artifacts=CleanupStore(),
+        registry=Registry(), sandbox=Sandbox(), workspace_root=workspace_root,
+        tasks=object(), task_events=object(), step_supervisor=BrokenSupervisor(),
+    )
+    claimed = False
+
+    async def stop_after_reconciliation():
+        nonlocal claimed
+        claimed = True
+        raise StopWorkerLoop()
+
+    worker.run_once = stop_after_reconciliation
+    with pytest.raises(StopWorkerLoop):
+        await worker.serve(idle_seconds=0)
+
+    assert claimed is True
