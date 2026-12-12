@@ -36,6 +36,7 @@ import {
 } from "./nexus-executions";
 import {
   approveNexusPatchProposal,
+  createLocalNexusPatchProposal,
   createNexusPatchApplyCapability,
   createNexusPatchProposalFromExecution,
   getNexusPatchProposal,
@@ -116,6 +117,8 @@ export default function NexusChatPanel({
   const [localModelId, setLocalModelId] = useState("");
   const [localModelBusy, setLocalModelBusy] = useState(false);
   const [localModelError, setLocalModelError] = useState("");
+  const [useLocalModelForAgent, setUseLocalModelForAgent] = useState(false);
+  const [localProposalStorageConsent, setLocalProposalStorageConsent] = useState(false);
   const [localHistoryReady, setLocalHistoryReady] = useState(false);
   const [localConversations, setLocalConversations] = useState<NexusLocalConversationSummary[]>([]);
   const [localConversationId, setLocalConversationId] = useState("local-demo");
@@ -2224,6 +2227,107 @@ export default function NexusChatPanel({
       }
       return;
     }
+    if (useLocalModelForAgent && mode === "agent") {
+      if (!access || !organizationId || !projectId || !config.apiBaseUrl ||
+          !localModelId || !consent || !content || sending || conversationBusy) return;
+      if (localProposalStorageConsent && !isDesktopHost && !workspaceContext) {
+        setChatError("Pair the authenticated project workspace before enabling local proposal uploads.");
+        return;
+      }
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setSending(true);
+      setLocalAgentActivity([]);
+      setChatError("");
+      const requestedPaths = [...new Set([
+        ...(attachActiveFile && activeFile ? [activeFile.path] : []),
+        ...selectedContextPaths,
+      ])];
+      const readProjectWorkspaceFile = async (path: string, signal?: AbortSignal) => {
+        if (window.odeiDesktop) return window.odeiDesktop.workspace.readFile(path);
+        if (!workspaceContext) throw new Error("Pair the local companion before reading project workspace files.");
+        return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+      };
+      let localTranscript: TranscriptMessage[] | null = null;
+      try {
+        const excerpt = requestedPaths.length
+          ? await loadNexusWorkspaceExcerpts(requestedPaths, readProjectWorkspaceFile, activeFile, controller.signal)
+          : [];
+        const availableWorkspaceFiles = isDesktopHost ? desktopContextFiles : workspaceContext?.files ?? [];
+        if (excerpt.length === 0 && availableWorkspaceFiles.length === 0) {
+          throw new Error("Local Agent mode requires an explicitly selected project workspace or attached file.");
+        }
+        const next: TranscriptMessage[] = [
+          ...messages, { id: newMessageId(), role: "user", content, mode },
+        ].slice(-20);
+        localTranscript = next;
+        setMessages(next);
+        setDraft("");
+        setConsent(false);
+        setLocalProposalStorageConsent(false);
+        const agent = await runLocalNexusAgent({
+          baseUrl: localModelBaseUrl,
+          model: localModelId,
+          messages: next.map(({ role, content: text }) => ({ role, content: text })),
+          workspaceFiles: excerpt,
+          availableWorkspaceFiles,
+          readWorkspaceFile: readProjectWorkspaceFile,
+          localModelStorageConsent: localProposalStorageConsent,
+          ...(localProposalStorageConsent ? {
+            onProposeChanges: async (title: string, changes: Record<string, string>) => {
+              const baseFiles: Record<string, string> = {};
+              for (const path of Object.keys(changes)) {
+                const current = await readProjectWorkspaceFile(path, controller.signal);
+                if (current.length > 8_000) throw new Error("A proposed base file exceeds the 8,000-character safety limit.");
+                baseFiles[path] = current;
+              }
+              const created = await createLocalNexusPatchProposal(
+                config.apiBaseUrl, organizationId, projectId, access.accessToken,
+                { title, baseFiles, changes, localModelStorageConsent: true },
+                fetch, controller.signal,
+              );
+              const detail = await getNexusPatchProposal(
+                config.apiBaseUrl, organizationId, projectId, access.accessToken, created.proposal_id,
+                fetch, controller.signal,
+              );
+              setSelectedPatch(detail);
+              const listed = await listNexusPatchProposals(
+                config.apiBaseUrl, organizationId, projectId, access.accessToken,
+                fetch, controller.signal,
+              );
+              setPatchProposals(listed.proposals);
+              return { proposal_id: created.proposal_id, title: created.title };
+            },
+          } : {}),
+          onToolActivity: (activity) => setLocalAgentActivity((current) => [...current, activity]),
+          signal: controller.signal,
+        });
+        const completed = [...next, {
+          id: "local-agent-" + newMessageId(), role: "assistant" as const,
+          content: agent.answer, mode,
+        }].slice(-20);
+        setMessages(completed);
+        const historyId = "local-project-" + projectId;
+        setLocalConversationId(historyId);
+        await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "agent" } as NexusLocalMessage)), historyId);
+        setLocalConversations(await listLocalNexusConversations());
+        setNotice(
+          "Authenticated local Agent completed " + agent.tool_calls + " tool call(s)." +
+          (agent.proposal_ids.length
+            ? " Created " + agent.proposal_ids.length + " pending review-only proposal(s)."
+            : " No proposal was uploaded.") +
+          " No workspace files were changed.",
+        );
+      } catch (cause) {
+        if (!controller.signal.aborted) setChatError(errorMessage(cause));
+        setNotice(controller.signal.aborted ? "Local Agent request cancelled." : "Local Agent request did not complete.");
+        if (localTranscript) setMessages(localTranscript);
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        setSending(false);
+      }
+      return;
+    }
     if (mode === "plan") { void planTask(); return; }
     if (!access || !projectId || !consent || !content || sending || conversationBusy || !config.apiBaseUrl) return;
     if (content.length > 8_000) {
@@ -2690,6 +2794,45 @@ export default function NexusChatPanel({
       )}
 
       <div className="nexus-transcript" role="log" aria-label="Conversation" aria-live="polite">
+      {!demoMode && access && projectId && (
+        <section className="nexus-demo-banner" aria-label="Authenticated local Agent provider">
+          <strong>LOCAL OLLAMA AGENT</strong>
+          <span>Optional local model for Agent mode. Chat stays on this device. A separate consent below is required before any locally generated proposal is sent to this authenticated ODEI project for owner review.</span>
+          <label className="nexus-attach-toggle">
+            <input type="checkbox" checked={useLocalModelForAgent} disabled={sending || localModelBusy}
+              onChange={(event) => { setUseLocalModelForAgent(event.target.checked); setLocalProposalStorageConsent(false); setConsent(false); }} />
+            Use local Ollama for Agent mode
+          </label>
+          {useLocalModelForAgent && (
+            <>
+              <div className="nexus-local-model-row">
+                <input aria-label="Local Ollama URL" value={localModelBaseUrl} disabled={localModelBusy || sending}
+                  onChange={(event) => setLocalModelBaseUrl(event.target.value)} />
+                <button type="button" onClick={() => void connectLocalModel()} disabled={localModelBusy || sending}>
+                  {localModelBusy ? "Connecting…" : "Connect / refresh"}
+                </button>
+              </div>
+              {localModels.length > 0 && (
+                <label>LOCAL MODEL
+                  <select aria-label="Local Agent model" value={localModelId} disabled={sending}
+                    onChange={(event) => setLocalModelId(event.target.value)}>
+                    {localModels.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}
+              {mode === "agent" && (
+                <label className="nexus-attach-toggle">
+                  <input type="checkbox" checked={localProposalStorageConsent}
+                    onChange={(event) => setLocalProposalStorageConsent(event.target.checked)}
+                    disabled={sending || !access || !organizationId || !projectId || !config.apiBaseUrl} />
+                  I explicitly consent to sending locally generated diffs and their current base files to this ODEI project server for review-only storage. This does not authorize applying changes.
+                </label>
+              )}
+            </>
+          )}
+        </section>
+      )}
       {demoMode && <section className="nexus-demo-banner" aria-label="Local AI demo connection"><strong>LOCAL AI DEMO</strong><span>Connect to Ollama running on this computer. Model requests stay on loopback; Agent can inspect the selected workspace through bounded read-only tools.</span><div className="nexus-local-model-row"><input aria-label="Local Ollama URL" value={localModelBaseUrl} disabled={localModelBusy || sending} onChange={(event) => setLocalModelBaseUrl(event.target.value)} /><button type="button" onClick={() => void connectLocalModel()} disabled={localModelBusy || sending}>{localModelBusy ? "Connecting…" : "Connect / refresh"}</button></div>{localModels.length > 0 && <label>LOCAL MODEL<select aria-label="Local model" value={localModelId} disabled={sending} onChange={(event) => setLocalModelId(event.target.value)}>{localModels.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}{localConversations.length > 0 && <label>SAVED CONVERSATIONS<select aria-label="Saved local conversations" value={localConversationId} disabled={sending || !localHistoryReady} onChange={(event) => void selectLocalConversation(event.target.value)}>{localConversations.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.message_count} messages</option>)}</select></label>}<small>{localHistoryReady ? "Saved conversations stay on this browser/device." : "Loading local conversation history…"}</small>{localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}</section>}
       {access && macOpen && (
         <section className="mac-environment-panel" aria-label="MAC environment governance">
@@ -3410,7 +3553,9 @@ export default function NexusChatPanel({
             </p>}
             <label className="nexus-consent">
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-              {demoMode ? `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} selected file excerpt(s)` : ""} to the local Ollama model on this device only.` : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
+              {demoMode || (useLocalModelForAgent && mode === "agent")
+                ? `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} selected file excerpt(s)` : ""} to the local Ollama model on this device only.`
+                : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
             </label>
             <form className="chat-composer" onSubmit={(event) => void submitMessage(event)}>
               <textarea
