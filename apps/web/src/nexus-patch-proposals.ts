@@ -320,3 +320,88 @@ export async function createNexusPatchProposalFromExecution(
   }
   return { proposal: validateSummary(payload), already_exists: payload.already_exists };
 }
+
+export interface NexusLocalPatchProposalInput {
+  title: string;
+  baseFiles: Record<string, string>;
+  changes: Record<string, string | null>;
+  localModelStorageConsent: boolean;
+}
+
+export interface NexusLocalPatchProposalCreated {
+  proposal_id: string;
+  title: string;
+  status: "pending";
+  version: 0;
+  files: NexusPatchProposalFile[];
+  total_content_bytes: number;
+  total_diff_bytes: number;
+  application_enabled: false;
+  proposal_source: "local_model";
+}
+
+/**
+ * Upload a local-model-authored diff only after a separate, explicit user
+ * consent to store that local output on the authenticated ODEI server.
+ * Cloud-model consent is deliberately false and is never reused here.
+ */
+export async function createLocalNexusPatchProposal(
+  apiBaseUrl: string,
+  organizationId: string,
+  projectId: string,
+  accessToken: string,
+  input: NexusLocalPatchProposalInput,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<NexusLocalPatchProposalCreated> {
+  if (input.localModelStorageConsent !== true) {
+    throw new TypeError("Explicit consent to send local-model output to ODEI for review is required.");
+  }
+  const paths = Object.keys(input.changes);
+  if (!input.title.trim() || input.title.length > 160 || paths.length < 1 || paths.length > 20) {
+    throw new TypeError("A title and between 1 and 20 proposed file changes are required.");
+  }
+  if (Object.keys(input.baseFiles).some((path) => !Object.prototype.hasOwnProperty.call(input.changes, path))) {
+    throw new TypeError("Base snapshots may contain only changed paths.");
+  }
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Secure SHA-256 support is unavailable; local patch proposal upload is disabled.");
+  }
+  const expectedBaseHashes: Record<string, string | null> = {};
+  for (const path of paths) {
+    if (Object.prototype.hasOwnProperty.call(input.baseFiles, path)) {
+      const bytes = new TextEncoder().encode(input.baseFiles[path]);
+      const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+      expectedBaseHashes[path] = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+    } else {
+      expectedBaseHashes[path] = null;
+    }
+  }
+  const payload = await request(
+    apiBaseUrl, organizationId, projectId, accessToken, "", "POST",
+    {
+      title: input.title,
+      base_files: input.baseFiles,
+      changes: input.changes,
+      expected_base_hashes: expectedBaseHashes,
+      cloud_model_consent: false,
+      local_model_consent: true,
+      proposal_source: "local_model",
+      mode: "agent",
+    },
+    fetcher, signal,
+  );
+  if (
+    typeof payload.proposal_id !== "string" || !payload.proposal_id ||
+    payload.status !== "pending" || payload.version !== 0 ||
+    !Array.isArray(payload.files) || payload.files.length !== paths.length ||
+    payload.application_enabled !== false || payload.proposal_source !== "local_model" ||
+    typeof payload.total_content_bytes !== "number" || typeof payload.total_diff_bytes !== "number"
+  ) {
+    throw new NexusChatTransportError("NEXUS returned an invalid local patch proposal contract.", 200);
+  }
+  return payload as unknown as NexusLocalPatchProposalCreated;
+}
+
