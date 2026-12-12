@@ -242,6 +242,15 @@ def test_local_model_patch_proposal_requires_separate_local_storage_consent(patc
     assert next(iter(store.documents.values()))["status"] == "pending"
     assert next(iter(store.documents.values()))["proposal_source"] == "local_model"
 
+    # Local-model proposal creation is restricted to Agent mode.
+    payload["mode"] = "ask"
+    denied_mode = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/patch-proposals",
+        json=payload,
+    )
+    assert denied_mode.status_code == 422
+    payload["mode"] = "agent"
+
     # Cloud consent cannot be reused as local-model server-storage consent.
     payload["local_model_consent"] = False
     payload["cloud_model_consent"] = True
