@@ -12,7 +12,6 @@ from typing import Any
 from uuid import uuid4
 
 from pymongo import ReturnDocument
-from pymongo.errors import DuplicateKeyError
 
 from odei_api.services.project_lifecycle import begin_project_deletion
 
@@ -220,7 +219,10 @@ class MongoProjectDeletionJobStore:
         self, *, job_id: str, organization_id: str, project_id: str,
         worker_id: str, lease_token: str, error_code: str,
     ) -> bool:
-        if not isinstance(error_code, str) or not error_code.isascii() or not error_code.isupper() or not 1 <= len(error_code) <= 64:
+        if (
+            not isinstance(error_code, str) or not error_code.isascii()
+            or not error_code.isupper() or not 1 <= len(error_code) <= 64
+        ):
             raise ValueError("project deletion error code is invalid")
         now = datetime.now(timezone.utc)
         result = await self._jobs.update_one(
