@@ -290,6 +290,9 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   let executionRequestBody: Record<string, unknown> | null = null;
   let workerCompletionEnabled = false;
   let taskApprovalRequestSeen = false;
+  let artifactsRequestSeen = false;
+  let diagnosticsRequestSeen = false;
+  let taskReconciliationRequestSeen = false;
   const taskRequestsObserved: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
@@ -505,6 +508,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
   await page.route(taskRoot + "/executions/run-local-e2e/artifacts", async (route) => {
+    artifactsRequestSeen = true;
     expect(route.request().method()).toBe("GET");
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
@@ -515,6 +519,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
   await page.route(taskRoot + "/executions/run-local-e2e/diagnostics", async (route) => {
+    diagnosticsRequestSeen = true;
     expect(route.request().method()).toBe("GET");
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
@@ -528,6 +533,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   // handler ahead of the broad task wildcard so final reconciliation returns
   // the durable report rather than the fixture's generic 404 response.
   await page.route(taskRoot + "/task-local-e2e", async (route) => {
+    taskReconciliationRequestSeen = true;
     const request = route.request();
     expect(request.method()).toBe("GET");
     expect(request.headers().authorization).toBe("Bearer e2e-access-token");
@@ -674,4 +680,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(page.locator(".nexus-execution-result")).toContainText("COMPLETED");
   await expect(page.locator(".nexus-execution-result")).toContainText("1 passed; all tests passed");
   await expect(page.getByRole("region", { name: "Execution diagnostics" })).toContainText("All project tests passed.");
+  expect(artifactsRequestSeen, "terminal artifacts must be retrieved").toBe(true);
+  expect(diagnosticsRequestSeen, "terminal diagnostics must be retrieved").toBe(true);
+  expect(taskReconciliationRequestSeen, "durable task detail must be reconciled").toBe(true);
 });
