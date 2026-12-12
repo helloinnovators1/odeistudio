@@ -268,6 +268,96 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     });
   });
 
+  const taskBase = "https://api.example.test/api/v1/organizations/org-e2e/projects/project-e2e/tasks";
+  const taskRoot = taskBase + "/task-local-e2e";
+  const taskStep = {
+    id: "verify_tests", capability_id: "tests.run", execution_id: null, idempotency_key: null,
+    evidence_refs: [], title: "Run the project tests", description: "Run the approved test suite and verify its result.",
+    depends_on: [], acceptance_criteria: ["All project tests pass."], verified_criteria: [],
+    status: "ready", attempts: 0, output_summary: null, updated_at: null,
+  };
+  let currentTask = {
+    task_id: "task-local-e2e", organization_id: "org-e2e", project_id: "project-e2e",
+    owner_id: "owner-e2e", goal: "Run the project tests safely.", status: "awaiting_approval",
+    plan: "1. Run the project test suite. 2. Verify the stored test result.",
+    plan_steps: [taskStep], final_report: null, repair_iterations: 0,
+    autonomous_continuation: {
+      enabled: false, granted_at: null, revoked_at: null,
+      workspace_upload_consent: false, execution_consent: false,
+    },
+    version: 0, created_at: "2026-12-11T00:00:00+00:00", updated_at: "2026-12-11T00:00:00+00:00",
+  };
+  let executionRequestBody: Record<string, unknown> | null = null;
+  const executionRun = {
+    run_id: "run-local-e2e", organization_id: "org-e2e", project_id: "project-e2e",
+    task_id: "task-local-e2e", profile_id: "python-tests", snapshot_sha256: "c".repeat(64),
+    status: "queued", version: 0, attempts: 0, max_attempts: 3, cancel_requested: false,
+    created_at: "2026-12-11T00:00:00+00:00", updated_at: "2026-12-11T00:00:00+00:00",
+    repository_review: null, repository_merge_available: false, repository_merge_approval: null,
+  };
+  await page.route(taskBase, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    expect(route.request().method()).toBe("POST");
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    expect(payload.cloud_model_consent).toBe(true);
+    expect(payload.model_id).toBe("cloud-e2e");
+    expect(String(payload.project_context)).toContain("src/main.ts");
+    currentTask = { ...currentTask, goal: String(payload.task) };
+    await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
+  });
+  await page.route(taskRoot, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
+  });
+  await page.route(taskRoot + "/**", async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    const request = route.request();
+    const path = new URL(request.url()).pathname.slice(taskRoot.length);
+    if (path === "/approve" && request.method() === "POST") {
+      const payload = request.postDataJSON() as Record<string, unknown>;
+      expect(payload.expected_version).toBe(0);
+      currentTask = { ...currentTask, status: "approved", version: 1, updated_at: "2026-12-11T00:01:00+00:00" };
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(currentTask) });
+    } else if (path === "/events" && request.method() === "GET") {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({ events: [] }) });
+    } else if (path === "/executions" && request.method() === "POST") {
+      executionRequestBody = request.postDataJSON() as Record<string, unknown>;
+      expect(executionRequestBody.plan_step_id).toBe("verify_tests");
+      expect(executionRequestBody.expected_task_version).toBe(1);
+      expect(executionRequestBody.workspace_upload_consent).toBe(true);
+      expect(executionRequestBody.execution_consent).toBe(true);
+      expect(executionRequestBody.repository_publish_consent).toBe(false);
+      expect(typeof executionRequestBody.snapshot_zip_base64).toBe("string");
+      expect(executionRequestBody.profile_id).toBeUndefined();
+      currentTask = {
+        ...currentTask, status: "executing", version: 2,
+        plan_steps: [{ ...taskStep, status: "running", attempts: 1,
+          execution_id: "run-local-e2e", idempotency_key: "task-local-e2e:verify_tests:attempt-1",
+          updated_at: "2026-12-11T00:02:00+00:00" }],
+        updated_at: "2026-12-11T00:02:00+00:00",
+      };
+      await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+        run_id: "run-local-e2e", status: "queued", task_id: "task-local-e2e",
+        profile_id: "python-tests", plan_step_id: "verify_tests",
+        idempotency_key: "task-local-e2e:verify_tests:attempt-1",
+        snapshot: {
+          snapshot_id: "snapshot-local-e2e", organization_id: "org-e2e", project_id: "project-e2e",
+          task_id: "task-local-e2e", sha256: "c".repeat(64), file_count: 1,
+          total_bytes: 29, archive_bytes: 512, created_at: "2026-12-11T00:02:00+00:00",
+          expires_at: "2026-12-12T00:02:00+00:00",
+        },
+      }) });
+    } else if (path === "/run-local-e2e" && request.method() === "GET") {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(executionRun) });
+    } else if (path === "/run-local-e2e/events" && request.method() === "GET") {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+        events: [], has_more: false, next_after_version: -1,
+      }) });
+    } else {
+      await route.fulfill({ status: 404, headers: apiCors, contentType: "application/json", body: JSON.stringify({ detail: "Not found" }) });
+    }
+  });
+
   await page.route("https://api.example.test/**", async (route) => {
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers: {
@@ -353,4 +443,34 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(page.locator(".nexus-local-agent-timeline")).toContainText("review-only proposal tool");
   expect(localAgentCalls).toBe(2);
   expect(cloudAgentRequests).toBe(0);
+
+  // Exercise the cloud-planned task approval boundary and the separately
+  // consented, server-profile-selected execution dispatch.
+  await page.getByLabel("NEXUS mode", { exact: true }).selectOption("ask");
+  await page.getByLabel(/I consent to sending this request/).check();
+  await page.getByRole("textbox", { name: "NEXUS message" }).fill("Run the project tests and verify the result.");
+  await page.getByRole("button", { name: "Plan task" }).click();
+  const taskPlan = page.getByRole("region", { name: "NEXUS task plan" });
+  await expect(taskPlan).toBeVisible();
+  await expect(taskPlan).toContainText("awaiting approval");
+  await expect(taskPlan).toContainText("Run the project tests");
+  await taskPlan.getByRole("button", { name: "Approve plan" }).click();
+  await expect(taskPlan).toContainText("approved");
+  const uploadConsent = page.getByLabel("I explicitly authorize uploading a filtered snapshot of this selected workspace to ODEI for this task.");
+  const executionConsent = page.getByLabel("I explicitly authorize running the selected server-approved command profile against that snapshot in an isolated sandbox.");
+  const runStep = taskPlan.getByRole("button", { name: "Run next ready plan step" });
+  await expect(runStep).toBeDisabled();
+  await uploadConsent.check();
+  await executionConsent.check();
+  await expect(runStep).toBeEnabled();
+  await runStep.click();
+  const executionResult = page.locator(".nexus-execution-result");
+  await expect(executionResult).toContainText("QUEUED");
+  await expect(executionResult).toContainText("python-tests");
+  expect(executionRequestBody).not.toBeNull();
+  expect(executionRequestBody?.plan_step_id).toBe("verify_tests");
+  expect(executionRequestBody?.expected_task_version).toBe(1);
+  expect(executionRequestBody?.workspace_upload_consent).toBe(true);
+  expect(executionRequestBody?.execution_consent).toBe(true);
+  expect(executionRequestBody?.repository_publish_consent).toBe(false);
 });
