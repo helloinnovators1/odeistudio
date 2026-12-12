@@ -237,7 +237,11 @@ async def test_request_atomically_tombstones_project_persists_job_and_audit():
 @pytest.mark.asyncio
 async def test_request_is_idempotent_for_same_key_and_rejects_different_key():
     store, collection = _store()
-    existing = {"_id": "job-1", "idempotency_key": "request-key-123"}
+    existing = {
+        "_id": "job-1", "idempotency_key": "request-key-123",
+        "requested_by_issuer": "https://identity.example",
+        "requested_by_subject": "owner-1",
+    }
     collection.find_one.return_value = existing
 
     result = await store.request_in_transaction(
