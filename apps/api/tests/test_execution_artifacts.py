@@ -129,6 +129,7 @@ async def test_artifact_retention_does_not_delete_blobs_for_active_run(monkeypat
     database = MagicMock()
     database.__getitem__.side_effect = {
         "execution_artifacts": metadata,
+        "execution_artifact_upload_intents": Mock(),
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -361,6 +362,8 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
 
     assert result == {
         "active_runs_remaining": 2,
+        "active_uploads_remaining": 0,
+        "quarantined_uploads_remaining": 0,
         "stdout_deleted": 0,
         "stderr_deleted": 0,
         "stdout_remaining": 3,
@@ -563,6 +566,7 @@ async def test_project_artifact_cleanup_finds_legacy_blobs_by_project_run_cursor
     database.client = client
     database.__getitem__.side_effect = {
         "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": intents,
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -609,8 +613,8 @@ async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(m
     intents.find = Mock(return_value=_Cursor([intent]))
     intents.update_one = AsyncMock(
         side_effect=[
-            SimpleNamespace(modified_count=1),
-            SimpleNamespace(modified_count=1),
+            SimpleNamespace(modified_count=1, matched_count=1),
+            SimpleNamespace(modified_count=1, matched_count=1),
         ]
     )
     metadata = Mock()
