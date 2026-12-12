@@ -454,3 +454,15 @@ Regression coverage was added for indexed tool path/provenance checks, Agent-onl
 The indexed-snapshot Agent now supports full-file read and review-only proposal tools for eligible existing files. The server retrieves the archive using tenant/project/snapshot-scoped GridFS lookup, verifies the archive metadata digest, safely extracts it into a temporary directory using `WorkspaceSnapshotIngestor`, verifies the extracted manifest digest against the active index, and binds file reads to the index's per-file SHA-256 manifest. Full-file reads are limited to 10,000 characters; files larger than this require a manually attached bounded excerpt or a future range-aware edit workflow. `propose_indexed_repository_file_change` can prepare replacements for up to five eligible files with a 40,000-character aggregate proposal budget. It cannot create/delete files or apply changes. Proposals merge into the existing review-only patch-proposal pipeline and retain owner approval and companion hash/journal gates.
 
 Additional tests cover tenant-scoped snapshot archive retrieval, exact-snapshot file reads, changed-file-hash rejection, indexed file listing, and review-only proposal capture without modifying the source file. The authenticated browser test and exact-head API/security/desktop workflows remain the acceptance gate for this increment.
+
+
+### Exact-head CI acceptance update — 2026-12-12
+
+For PR #208 head `5626ec1109f98ca6be6a4d2f86eb8aa436ea2b83`, all 23 reported GitHub check-runs completed successfully:
+
+- API CI: web tests/build, MongoDB integration, production smoke, desktop security, and Ubuntu/Windows Python 3.10/3.12 matrices passed.
+- API container build and smoke passed.
+- Security: secret scanning, CodeQL Python/TypeScript, and Python/Web/Desktop dependency audits passed.
+- Desktop packaging: Linux, Windows and macOS passed. Release asset publishing was skipped by workflow configuration.
+
+This is CI acceptance for the PR head only. It does not substitute for live Ollama/provider acceptance, Windows 10 build 18362 device testing, authenticated cloud Agent lifecycle testing against configured production-like services, companion crash/restart fault injection, or independent review. PR #208 remains draft and unmerged; its base PR #202 also remains draft and unmerged pending its separate external acceptance gates. No production-readiness claim is made.
