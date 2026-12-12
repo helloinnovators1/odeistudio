@@ -76,6 +76,9 @@ function safeError(payload: Record<string, unknown>, status: number): NexusRepos
     PROJECT_NOT_FOUND: "The selected project is unavailable.",
     REPOSITORY_INDEX_NOT_FOUND: "This project does not have a repository index yet.",
     REPOSITORY_INDEX_STALE: "The repository index is stale. Refresh it before searching.",
+    WORKSPACE_SNAPSHOT_NOT_FOUND: "Upload an authorized workspace snapshot before indexing this project.",
+    MODEL_NOT_CONFIGURED: "The repository embedding provider is not configured.",
+    CLOUD_EMBEDDING_CONSENT_REQUIRED: "Explicit cloud embedding consent is required before indexing repository content.",
     REPOSITORY_STORE_UNAVAILABLE: "Repository search is temporarily unavailable.",
     PROJECT_STORE_UNAVAILABLE: "Project authorization is temporarily unavailable.",
   };
@@ -150,4 +153,132 @@ export async function searchNexusRepository(
     throw new NexusRepositorySearchError("NEXUS returned incomplete or invalid repository provenance.", response.status);
   }
   return payload as unknown as NexusRepositorySearchResponse;
+}
+
+
+export interface NexusRepositoryIndexState {
+  indexed: boolean;
+  stale: boolean;
+  organization_id?: string;
+  project_id?: string;
+  revision?: number;
+  snapshot_id?: string;
+  snapshot_sha256?: string;
+  indexed_at?: string;
+  expires_at?: string;
+  file_count?: number;
+  total_bytes?: number;
+  symbol_count?: number;
+  reference_count?: number;
+  import_count?: number;
+  chunk_count?: number;
+  embedding_model?: string;
+  chunk_limit_reached?: boolean;
+  analysis_truncated?: boolean;
+}
+
+export interface NexusRepositoryIndexRefreshResult extends NexusRepositoryIndexState {
+  indexed: true;
+  update: {
+    changed: number;
+    unchanged: number;
+    removed: number;
+    skipped: number;
+    total_bytes: number;
+  };
+}
+
+function repositoryIndexUrl(apiBaseUrl: string, organizationId: string, projectId: string): string {
+  const organization = safeIdentifier(organizationId, "Organization ID");
+  const project = safeIdentifier(projectId, "Project ID");
+  return `${apiBase(apiBaseUrl)}/api/v1/organizations/${encodeURIComponent(organization)}/projects/${encodeURIComponent(project)}/repository-index`;
+}
+
+function validateIndexState(payload: Record<string, unknown>, status: number): NexusRepositoryIndexState {
+  if (typeof payload.indexed !== "boolean" || typeof payload.stale !== "boolean") {
+    throw new NexusRepositorySearchError("NEXUS returned an invalid repository index state.", status);
+  }
+  if (payload.indexed) {
+    if (
+      !Number.isSafeInteger(payload.revision) || (payload.revision as number) < 1 ||
+      typeof payload.snapshot_id !== "string" || !payload.snapshot_id ||
+      typeof payload.snapshot_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(payload.snapshot_sha256) ||
+      !Number.isSafeInteger(payload.file_count) || (payload.file_count as number) < 0 ||
+      !Number.isSafeInteger(payload.chunk_count) || (payload.chunk_count as number) < 0
+    ) {
+      throw new NexusRepositorySearchError("NEXUS returned incomplete repository index provenance.", status);
+    }
+  }
+  return payload as unknown as NexusRepositoryIndexState;
+}
+
+/** Read authenticated index freshness and provenance for the selected project. */
+export async function getNexusRepositoryIndexState(
+  apiBaseUrl: string,
+  organizationId: string,
+  projectId: string,
+  accessToken: string,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<NexusRepositoryIndexState> {
+  const token = accessToken.trim();
+  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  const response = await fetcher(repositoryIndexUrl(apiBaseUrl, organizationId, projectId), {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal,
+  });
+  const payload = parsePayload(await response.text(), response.status);
+  if (!response.ok) throw safeError(payload, response.status);
+  return validateIndexState(payload, response.status);
+}
+
+/** Build or refresh the durable index from the latest immutable workspace snapshot. */
+export async function refreshNexusRepositoryIndex(
+  apiBaseUrl: string,
+  organizationId: string,
+  projectId: string,
+  accessToken: string,
+  cloudEmbeddingConsent: boolean,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<NexusRepositoryIndexRefreshResult> {
+  if (cloudEmbeddingConsent !== true) {
+    throw new TypeError("Explicit cloud embedding consent is required.");
+  }
+  const token = accessToken.trim();
+  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  const response = await fetcher(repositoryIndexUrl(apiBaseUrl, organizationId, projectId), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ cloud_embedding_consent: true }),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal,
+  });
+  const payload = parsePayload(await response.text(), response.status);
+  if (!response.ok) throw safeError(payload, response.status);
+  const state = validateIndexState({ ...payload, stale: false }, response.status);
+  const update = payload.update;
+  if (
+    !state.indexed || !update || typeof update !== "object" || Array.isArray(update) ||
+    !["changed", "unchanged", "removed", "skipped", "total_bytes"].every((key) =>
+      Number.isSafeInteger((update as Record<string, unknown>)[key]) &&
+      ((update as Record<string, number>)[key] >= 0))
+  ) {
+    throw new NexusRepositorySearchError("NEXUS returned incomplete repository index refresh evidence.", response.status);
+  }
+  return { ...state, stale: false, update: update as NexusRepositoryIndexRefreshResult["update"] };
 }
