@@ -587,6 +587,9 @@ async def test_project_artifact_cleanup_finds_legacy_blobs_by_project_run_cursor
         lambda _database, bucket_name: buckets[bucket_name],
     )
     store = MongoExecutionArtifactStore(database)
+    store.reconcile_upload_intents = AsyncMock(
+        return_value={"committed": 0, "swept": 0, "quarantined": 0, "skipped": 0},
+    )
 
     result = await store.delete_project_blobs_for_deletion(
         organization_id="org", project_id="project", limit=10,
@@ -698,6 +701,9 @@ async def test_project_artifact_blob_cleanup_blocks_pending_and_quarantined_uplo
         lambda _database, bucket_name: buckets[bucket_name],
     )
     store = MongoExecutionArtifactStore(database)
+    store.reconcile_upload_intents = AsyncMock(
+        return_value={"committed": 0, "swept": 0, "quarantined": 0, "skipped": 0},
+    )
 
     result = await store.delete_project_blobs_for_deletion(
         organization_id="org", project_id="project", limit=10,
