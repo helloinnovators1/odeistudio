@@ -302,7 +302,7 @@ describe("NEXUS chat transport", () => {
   it("requires explicit attached excerpts before repository inspection", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(sendNexusChatInspection({ ...base, conversationId: "chat-one" }, fetcher))
-      .rejects.toThrow("Attach between one and five");
+      .rejects.toThrow("Attach file excerpts or explicitly consent");
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("allows HTTP only for loopback development endpoints", async () => {
