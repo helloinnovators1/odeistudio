@@ -774,6 +774,9 @@ export async function runLocalNexusAgent(
               !args || typeof args !== "object" || Array.isArray(args)) {
             throw new Error("Local proposal submission is not authorized for this request.");
           }
+          if (proposalIds.length >= 1) {
+            throw new Error("Only one review proposal may be created per local Agent request.");
+          }
           const proposal = args as Record<string, unknown>;
           if (Object.keys(proposal).some((key) => !["title", "changes"].includes(key)) ||
               typeof proposal.title !== "string" || !proposal.title.trim() ||
