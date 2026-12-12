@@ -103,7 +103,7 @@ test("node-gyp versions with upstream tar v8 handling are accepted unchanged", (
       ")"
     ].join("\\n"));
     assert.equal(patchNodeGypInstallFile(fixture), false);
-    assert.match(fs.readFileSync(fixture, "utf8"), /finished\\(source\\.resume\\(\\)\\)/);
+    assert.ok(fs.readFileSync(fixture, "utf8").includes("await finished(source.resume())"));
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
