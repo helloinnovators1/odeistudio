@@ -285,7 +285,7 @@ class ExecutionWorker:
                 if self.step_supervisor is not None:
                     try:
                         await self.step_supervisor.reconcile_once(limit=25)
-                    except Exception as exc:
+                    except Exception as exc:  # noqa: BLE001 - isolate reconciler faults without killing the worker loop
                         # A malformed task or unexpected verifier/adapter failure must
                         # not take the entire execution fleet offline. The durable task
                         # remains recoverable on the next pass; log the exception class
