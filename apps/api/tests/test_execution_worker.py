@@ -288,8 +288,6 @@ async def test_worker_reconciles_persisted_steps_before_claiming_new_execution(t
 
     assert supervisor.calls == [{"limit": 25}]
     assert claimed is True
-    assert "AssertionError" in caplog.text
-    assert "sensitive-provider-token-must-not-be-logged" not in caplog.text
     assert heartbeats.values[-1] == {
         "worker_id": "worker-recovery", "status": "stopping",
     }
@@ -329,3 +327,5 @@ async def test_unexpected_reconciliation_error_does_not_stop_execution_worker(tm
         await worker.serve(idle_seconds=0)
 
     assert claimed is True
+    assert "AssertionError" in caplog.text
+    assert "sensitive-provider-token-must-not-be-logged" not in caplog.text
