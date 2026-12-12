@@ -355,6 +355,9 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
         lambda _database, bucket_name: buckets[bucket_name],
     )
     store = MongoExecutionArtifactStore(database)
+    store.reconcile_upload_intents = AsyncMock(
+        return_value={"committed": 0, "swept": 0, "quarantined": 0, "skipped": 0},
+    )
 
     result = await store.delete_project_blobs_for_deletion(
         organization_id="org", project_id="project", limit=10,
