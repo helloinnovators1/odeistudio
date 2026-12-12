@@ -508,7 +508,7 @@ class MongoExecutionArtifactStore:
         cutoff = now - timedelta(seconds=stale_after_seconds)
         query: dict[str, Any] = {
             "$or": [
-                {"state": "deleting"},
+                {"state": "deleting", "cleanup_completed_at": {"$exists": False}},
                 {"state": "pending", "lease_expires_at": {"$lte": now}},
                 {"state": "pending", "lease_expires_at": {"$exists": False}},
                 {"state": "reconciling", "updated_at": {"$lte": cutoff}},
@@ -546,7 +546,7 @@ class MongoExecutionArtifactStore:
             claim_filter = {
                 "_id": intent["_id"],
                 "$or": [
-                    {"state": "deleting"},
+                    {"state": "deleting", "cleanup_completed_at": {"$exists": False}},
                     {"state": "pending", "lease_expires_at": {"$lte": now}},
                     {"state": "pending", "lease_expires_at": {"$exists": False}},
                     {"state": "reconciling", "updated_at": {"$lte": cutoff}},
