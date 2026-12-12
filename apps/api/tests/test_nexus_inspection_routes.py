@@ -909,6 +909,91 @@ def test_agent_can_propose_review_only_change_from_indexed_snapshot_file(
     assert "I prepared a review-only proposal" in response.json()["answer"]
 
 
+class FakeTaskPlanResponses:
+    def __init__(self):
+        self.calls = 0
+        self.requests = []
+
+    def create(self, **kwargs):
+        self.requests.append(kwargs)
+        self.calls += 1
+        if self.calls == 1:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call",
+                    name="create_nexus_execution_plan",
+                    arguments='{"task":"Implement the project authorization hardening described in the request"}',
+                    call_id="create_plan_1",
+                )],
+                output_text="",
+            )
+        return SimpleNamespace(
+            output=[SimpleNamespace(type="message")],
+            output_text="I created a durable plan and it is awaiting owner approval.",
+        )
+
+
+def test_agent_creates_durable_approval_gated_task_plan_in_chat(
+    inspection_state, monkeypatch,
+):
+    captured = []
+
+    async def create_plan(payload, request, *, organization_id, project_id, principal):
+        captured.append({
+            "payload": payload,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "principal": principal,
+        })
+        return {
+            "task_id": "task-agent-plan-1",
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "owner_id": "owner-1",
+            "goal": payload.task,
+            "status": "awaiting_approval",
+            "plan": "Inspect authorization, implement the fix, and verify it.",
+            "plan_steps": [{
+                "id": "inspect", "capability_id": "workspace.inspect",
+                "title": "Inspect authorization", "description": "Inspect relevant code",
+                "depends_on": [], "acceptance_criteria": ["Authorization boundary is verified"],
+                "status": "ready", "attempts": 0, "output_summary": None,
+                "verified_criteria": [], "evidence_refs": [],
+                "execution_id": None, "idempotency_key": "plan-1",
+                "updated_at": None,
+            }],
+            "final_report": None, "repair_iterations": 0,
+            "autonomous_continuation": {
+                "enabled": False, "granted_at": None, "revoked_at": None,
+                "workspace_upload_consent": False, "execution_consent": False,
+            },
+            "version": 0, "created_at": "2026-12-12T00:00:00Z",
+            "updated_at": "2026-12-12T00:00:00Z",
+        }
+
+    monkeypatch.setattr("odei_api.services.nexus_inspection.create_project_task", create_plan)
+    fake_client = SimpleNamespace(responses=FakeTaskPlanResponses())
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 200, response.text
+    task_plan = response.json()["task_plan"]
+    assert task_plan["task_id"] == "task-agent-plan-1"
+    assert task_plan["status"] == "awaiting_approval"
+    assert task_plan["version"] == 0
+    assert captured[0]["payload"].cloud_model_consent is True
+    assert captured[0]["payload"].cloud_repository_context_consent is False
+    assert "src/main.py" in captured[0]["payload"].project_context
+    assert "create_nexus_execution_plan" in response.json()["tool_names"]
+    assert "awaiting_project_owner_approval" in str(fake_client.responses.requests[0]["tools"])
+    assert "execution_started" in str(fake_client.responses.requests[0]["tools"])
+
+
 def test_agent_rejects_indexed_context_without_explicit_repository_consent(
     inspection_state, monkeypatch,
 ):
