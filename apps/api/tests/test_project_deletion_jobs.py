@@ -188,7 +188,8 @@ async def test_request_rejects_audit_event_not_bound_to_owner_and_project():
             session=object(),
         )
 
-    collection.find_one.assert_not_awaited()
+    collection.find_one.assert_awaited_once()
+    store._projects.find_one.assert_not_awaited()
 
 
 @pytest.mark.asyncio
