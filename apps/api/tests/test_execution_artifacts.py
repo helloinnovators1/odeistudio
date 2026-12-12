@@ -463,3 +463,56 @@ async def test_put_rejects_stale_collecting_worker_lease_and_cleans_blobs(monkey
     assert buckets["execution_stderr"].blobs == {}
     assert buckets["execution_stdout"].deleted == ["stdout-1"]
     assert buckets["execution_stderr"].deleted == ["stderr-1"]
+
+
+@pytest.mark.asyncio
+async def test_project_artifact_cleanup_finds_legacy_blobs_by_project_run_cursor(monkeypatch):
+    client = Mock()
+    client.start_session = Mock(return_value=_Session())
+    projects = Mock()
+    projects.find_one = AsyncMock(return_value={
+        "organization_id": "org", "project_id": "project", "status": "deleting",
+    })
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
+    runs = Mock()
+    runs.count_documents = AsyncMock(side_effect=[0, 0])
+    runs.find = Mock(return_value=_Cursor([{"_id": "run-1"}]))
+    stdout_files = Mock()
+    stdout_files.find = Mock(return_value=_Cursor([{"_id": "stdout-old"}]))
+    stdout_files.count_documents = AsyncMock(return_value=0)
+    stderr_files = Mock()
+    stderr_files.find = Mock(return_value=_Cursor([]))
+    stderr_files.count_documents = AsyncMock(return_value=0)
+    database = MagicMock()
+    database.client = client
+    database.__getitem__.side_effect = {
+        "execution_artifacts": Mock(),
+        "execution_runs": runs,
+        "projects": projects,
+        "audit_events": Mock(),
+        "execution_stdout.files": stdout_files,
+        "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": stderr_files,
+        "execution_stderr.chunks": Mock(),
+    }.__getitem__
+    buckets = {
+        "execution_stdout": SimpleNamespace(delete=AsyncMock()),
+        "execution_stderr": SimpleNamespace(delete=AsyncMock()),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result["complete"] is True
+    assert result["run_scan_complete"] is True
+    assert result["next_run_id"] == "run-1"
+    query = stdout_files.find.call_args.args[0]
+    assert query["metadata.organization_id"] == "org"
+    assert {"metadata.run_id": {"$in": ["run-1"]}} in query["$or"]
+    buckets["execution_stdout"].delete.assert_awaited_once_with("stdout-old")
