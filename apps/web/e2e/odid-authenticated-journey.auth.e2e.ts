@@ -332,14 +332,10 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     } else if (path === "/events" && request.method() === "GET") {
       await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({ events: [] }) });
     } else if (path === "/executions" && request.method() === "POST") {
+      // Fulfil the deterministic execution fixture first. Assertions run after
+      // the UI receives the response, avoiding unresolved requests when a
+      // request-contract assertion fails.
       executionRequestBody = request.postDataJSON() as Record<string, unknown>;
-      expect(executionRequestBody.plan_step_id).toBe("verify_tests");
-      expect(executionRequestBody.expected_task_version).toBe(1);
-      expect(executionRequestBody.workspace_upload_consent).toBe(true);
-      expect(executionRequestBody.execution_consent).toBe(true);
-      expect(executionRequestBody.repository_publish_consent).toBe(false);
-      expect(typeof executionRequestBody.snapshot_zip_base64).toBe("string");
-      expect(executionRequestBody.profile_id).toBeUndefined();
       currentTask = {
         ...currentTask, status: "executing", version: 2,
         plan_steps: [{ ...taskStep, status: "running", attempts: 1,
@@ -502,6 +498,12 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(executionResult).toContainText("python-tests");
   expect(executionRequestBody).not.toBeNull();
   expect(executionRequestBody?.plan_step_id).toBe("verify_tests");
+  expect(executionRequestBody?.expected_task_version).toBe(1);
+  expect(executionRequestBody?.workspace_upload_consent).toBe(true);
+  expect(executionRequestBody?.execution_consent).toBe(true);
+  expect(executionRequestBody?.repository_publish_consent).toBe(false);
+  expect(typeof executionRequestBody?.snapshot_zip_base64).toBe("string");
+  expect(executionRequestBody?.profile_id).toBeUndefined();
   expect(executionRequestBody?.expected_task_version).toBe(1);
   expect(executionRequestBody?.workspace_upload_consent).toBe(true);
   expect(executionRequestBody?.execution_consent).toBe(true);
