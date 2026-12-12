@@ -265,3 +265,23 @@ async def test_request_is_idempotent_for_same_key_and_rejects_different_key():
             idempotency_key="different-key-456",
             audit_event={}, session=object(),
         )
+
+
+def test_project_deletion_phases_cover_all_project_owned_data_classes():
+    assert PROJECT_DELETION_PHASES == (
+        "drain_execution_runs",
+        "drain_parallel_jobs",
+        "await_companion_barrier",
+        "cleanup_snapshots",
+        "cleanup_execution_artifacts",
+        "cleanup_repository_index",
+        "cleanup_merge_approvals",
+        "cleanup_patch_proposals",
+        "cleanup_conversations",
+        "cleanup_tasks",
+        "cleanup_repository_binding",
+        "cleanup_project_memberships",
+        "cleanup_project_record",
+        "reconcile_resources",
+        "finalize",
+    )
