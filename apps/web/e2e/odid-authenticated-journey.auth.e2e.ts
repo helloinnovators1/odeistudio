@@ -288,6 +288,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     version: 0, created_at: "2026-12-11T00:00:00+00:00", updated_at: "2026-12-11T00:00:00+00:00",
   };
   let executionRequestBody: Record<string, unknown> | null = null;
+  let workerCompletionEnabled = false;
   let taskApprovalRequestSeen = false;
   const taskRequestsObserved: string[] = [];
   page.on("request", (request) => {
@@ -355,10 +356,48 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
         },
       }) });
     } else if (path === "/run-local-e2e" && request.method() === "GET") {
-      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(executionRun) });
+      if (workerCompletionEnabled) {
+        currentTask = {
+          ...currentTask, status: "review_ready", version: 3,
+          plan_steps: [{ ...taskStep, status: "succeeded", attempts: 1,
+            execution_id: "run-local-e2e", idempotency_key: "task-local-e2e:verify_tests:attempt-1",
+            verified_criteria: ["All project tests pass."],
+            evidence_refs: ["run-local-e2e:stdout"], output_summary: "All project tests passed.",
+            updated_at: "2026-12-12T00:03:00+00:00" }],
+          final_report: {
+            outcome: "review_ready", summary: "All configured verification criteria passed.",
+            generated_at: "2026-12-12T00:03:00+00:00",
+            steps: [{ id: "verify_tests", title: "Run the project tests", status: "succeeded",
+              attempts: 1, verified_criteria: ["All project tests pass."],
+              evidence_refs: ["run-local-e2e:stdout"], output_summary: "All project tests passed.",
+              execution_id: "run-local-e2e" }],
+            evidence_refs: ["run-local-e2e:stdout"], unresolved_criteria: [],
+          },
+          updated_at: "2026-12-12T00:03:00+00:00",
+        };
+        await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+          ...executionRun, status: "completed", version: 1,
+          updated_at: "2026-12-12T00:03:00+00:00",
+        }) });
+      } else {
+        await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify(executionRun) });
+      }
     } else if (path === "/run-local-e2e/events" && request.method() === "GET") {
       await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
         events: [], has_more: false, next_after_version: -1,
+      }) });
+    } else if (path === "/run-local-e2e/artifacts" && request.method() === "GET") {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+        artifact_id: "artifact-local-e2e", run_id: "run-local-e2e", exit_code: 0,
+        duration_ms: 1200, timed_out: false, stdout_truncated: false, stderr_truncated: false,
+        stdout_bytes: 25, stderr_bytes: 0, created_at: "2026-12-12T00:03:00+00:00",
+        stdout: "1 passed; all tests passed", stderr: "", workspace_changes_status: "unchanged",
+      }) });
+    } else if (path === "/run-local-e2e/diagnostics" && request.method() === "GET") {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+        run_id: "run-local-e2e", category: "succeeded", summary: "All project tests passed.",
+        exit_code: 0, duration_ms: 1200, timed_out: false,
+        signals: [], evidence: ["pytest: 1 passed"], next_step: "Ready for owner review.",
       }) });
     } else {
       await route.fulfill({ status: 404, headers: apiCors, contentType: "application/json", body: JSON.stringify({ detail: "Not found" }) });
@@ -536,4 +575,16 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   expect(executionRequestBody?.workspace_upload_consent).toBe(true);
   expect(executionRequestBody?.execution_consent).toBe(true);
   expect(executionRequestBody?.repository_publish_consent).toBe(false);
+
+  // Advance the deterministic worker fixture only after the queued dispatch
+  // has been asserted. The panel must retrieve terminal artifacts/diagnostics,
+  // refresh the durable task, and render its artifact-backed final report.
+  workerCompletionEnabled = true;
+  const verificationReport = page.getByRole("region", { name: "Durable task final report" });
+  await expect(verificationReport).toContainText("review ready", { timeout: 15_000 });
+  await expect(verificationReport).toContainText("All configured verification criteria passed.");
+  await expect(verificationReport).toContainText("All project tests pass.");
+  await expect(page.locator(".nexus-execution-result")).toContainText("COMPLETED");
+  await expect(page.locator(".nexus-execution-result")).toContainText("1 passed; all tests passed");
+  await expect(page.getByRole("region", { name: "Execution diagnostics" })).toContainText("All project tests passed.");
 });
