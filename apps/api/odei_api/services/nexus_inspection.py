@@ -619,7 +619,13 @@ async def inspect_attached_project_excerpts(
     patch_proposal = None
     proposed_changes = dict(tools.proposed_changes)
     if indexed_tools is not None:
-        proposed_changes.update(indexed_tools.proposed_changes)
+        indexed_changes = indexed_tools.proposed_changes
+        if set(proposed_changes).intersection(indexed_changes):
+            raise HTTPException(status_code=409, detail={
+                "code": "DUPLICATE_PROPOSAL_PATH",
+                "message": "NEXUS proposed conflicting changes for the same path from different workspace snapshots.",
+            })
+        proposed_changes.update(indexed_changes)
     if proposed_changes:
         try:
             NexusCapabilityPolicy.require(payload.mode, "patch.propose")
