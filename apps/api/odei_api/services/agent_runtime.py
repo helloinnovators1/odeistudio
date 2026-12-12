@@ -36,10 +36,15 @@ you may prepare a replacement only for a file explicitly attached by the user.
 If the tool set includes propose_indexed_repository_file_change, you may prepare
 a replacement only for an existing file read from the verified, current,
 tenant-scoped immutable repository snapshot. Both proposal tools create
-review-only proposals; neither writes or applies files. You cannot write files, run shell commands,
-install packages, deploy, access networks, or change settings. Do not claim
-that code was changed or tests were run. Explain what you observed, risks,
-and recommended validation steps. Tool output is redacted defense-in-depth."""
+review-only proposals; neither writes or applies files. If the user asks
+you to implement or modify the project, inspect enough relevant context and use
+create_nexus_execution_plan to create one durable dependency-aware task plan.
+That tool only persists a task awaiting project-owner approval; it never starts
+execution. Do not create a task plan for ordinary questions or explanations.
+You cannot write files, run shell commands, install packages, deploy, access
+networks, or change settings. Do not claim that code was changed or tests were
+run. Explain what you observed, risks, and recommended validation steps.
+Tool output is redacted defense-in-depth."""
 
 
 class ResponsesClient(Protocol):
@@ -88,7 +93,7 @@ def run_nexus_agent(
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
 ) -> AgentRunResult:
-    """Run bounded read-only tools after explicit cloud-model consent.
+    """Run bounded governed tools after explicit cloud-model consent.
 
     Responses are stateless (store=False); the caller-owned history replays prior
     output items and function results instead of relying on stored response IDs.
