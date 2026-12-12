@@ -13,6 +13,7 @@ export interface NexusPatchProposalSummary {
   source_run_id?: string | null;
   source_kind?: "worker_diff" | "agent_repair" | null;
   source_snapshot_sha256?: string | null;
+  proposal_source?: "cloud_model" | "local_model";
 }
 
 export interface NexusPatchProposalFile {
@@ -64,7 +65,8 @@ function validateSummary(value: unknown): NexusPatchProposalSummary {
     (item.source_kind !== undefined && item.source_kind !== null
       && !["worker_diff", "agent_repair"].includes(String(item.source_kind))) ||
     (item.source_snapshot_sha256 !== undefined && item.source_snapshot_sha256 !== null
-      && (typeof item.source_snapshot_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(item.source_snapshot_sha256)))
+      && (typeof item.source_snapshot_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(item.source_snapshot_sha256))) ||
+    (item.proposal_source !== undefined && !["cloud_model", "local_model"].includes(String(item.proposal_source)))
   ) throw new NexusChatTransportError("NEXUS returned an invalid patch proposal contract.", 200);
   return item as unknown as NexusPatchProposalSummary;
 }
