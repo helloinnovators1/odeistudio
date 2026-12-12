@@ -351,12 +351,12 @@ class MongoTaskStore:
             )
             if active_tasks == 0:
                 event_rows = await self._events.find(
-                    query, {"_id": 1}, session=session,
-                ).sort("_id", 1).limit(limit).to_list(length=limit)
-                event_ids = [row["_id"] for row in event_rows]
+                    query, {"event_id": 1}, session=session,
+                ).sort("event_id", 1).limit(limit).to_list(length=limit)
+                event_ids = [row["event_id"] for row in event_rows]
                 if event_ids:
                     result = await self._events.delete_many(
-                        {**query, "_id": {"$in": event_ids}}, session=session,
+                        {**query, "event_id": {"$in": event_ids}}, session=session,
                     )
                     deleted_events = result.deleted_count
             events_remaining = await self._events.count_documents(query, session=session)
