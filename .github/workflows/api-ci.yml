@@ -9,6 +9,7 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "scripts/**"
+      - "docs/WORKSPACE_SNAPSHOTS.md"
       - ".github/workflows/api-ci.yml"
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "scripts/**"
+      - "docs/WORKSPACE_SNAPSHOTS.md"
       - ".github/workflows/api-ci.yml"
   workflow_dispatch:
 
