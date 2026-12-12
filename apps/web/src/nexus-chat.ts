@@ -675,6 +675,7 @@ export async function sendNexusChatInspection(
         messages: request.messages,
         workspace_files: workspaceFiles,
         cloud_model_consent: true,
+        cloud_repository_context_consent: request.cloudRepositoryContextConsent === true,
         conversation_id: conversationId,
         mode: "agent",
         ...(request.modelId ? { model_id: request.modelId } : {}),
