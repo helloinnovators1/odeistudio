@@ -163,3 +163,12 @@
 
 .nexus-plan-steps{display:grid;gap:10px;margin:12px 0;padding-left:22px}.nexus-plan-steps>li{padding:9px;border:1px solid #394655;border-radius:6px;background:#111923}.nexus-plan-steps>li>p{font-size:11px;color:#d2dce8;line-height:1.5;overflow-wrap:anywhere}.nexus-plan-steps ul{display:grid;gap:4px;margin:7px 0;padding-left:18px;color:#aebdce;font-size:10px}.nexus-plan-steps small{display:block;margin-top:5px}
 .nexus-task-activity-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;color:#b9c8db;font-size:10px}.nexus-task-events{display:grid;gap:5px;margin:8px 0;padding:0;list-style:none}.nexus-task-events li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px;border-left:2px solid #52667d;background:#111923;font-size:10px;color:#cbd6e3}.nexus-task-events li small{margin-left:auto;color:#8797aa}
+
+
+/* Repository intelligence lifecycle and explicit cloud-processing consent. */
+.nexus-repository-index-status{display:grid;gap:7px;margin:0 0 9px;padding:9px;border:1px solid #394656;border-radius:6px;background:#151c25;color:#c6d5e2;font-size:9px}
+.nexus-repository-index-status>strong{font-size:10px}
+.nexus-repository-index-status>button{justify-self:start;padding:6px 9px;font-size:9px}
+.nexus-consent-row{display:flex!important;align-items:flex-start;gap:7px;margin:4px 0;color:#aebbc9!important;font-size:9px!important;line-height:1.5;font-weight:400!important;letter-spacing:normal!important}
+.nexus-consent-row input{flex:0 0 auto;width:13px;height:13px;margin:1px 0 0;accent-color:#9de5c1}
+.nexus-repository-search .nexus-workspace-search{margin-top:8px}

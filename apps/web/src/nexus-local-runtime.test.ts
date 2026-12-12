@@ -233,6 +233,115 @@ describe("local NEXUS Agent tools", () => {
     expect(JSON.stringify(secondRequest.tools)).not.toMatch(/shell|terminal|execute_command/i);
   });
 
+  it("exposes local proposal submission only with separate consent and creates a review-only proposal", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: {
+          role: "assistant", content: "",
+          tool_calls: [{
+            function: {
+              name: "propose_workspace_changes",
+              arguments: {
+                title: "Improve main module",
+                changes: { "src/main.ts": "export const ready = true;" },
+              },
+            },
+          }],
+        },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "I created a pending review proposal." },
+      }), { status: 200 }));
+    const onProposeChanges = vi.fn().mockResolvedValue({
+      proposal_id: "proposal-local-1", title: "Improve main module",
+    });
+    const result = await runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "qwen2.5-coder:7b",
+      messages: [{ role: "user", content: "Propose a fix to main.ts." }],
+      workspaceFiles: [],
+      availableWorkspaceFiles: [{ path: "src/main.ts", size: 64 }],
+      readWorkspaceFile: vi.fn().mockResolvedValue("export const ready = false;"),
+      localModelStorageConsent: true,
+      onProposeChanges,
+    }, fetcher);
+    expect(result.proposal_ids).toEqual(["proposal-local-1"]);
+    expect(result.tool_names).toContain("propose_workspace_changes");
+    expect(onProposeChanges).toHaveBeenCalledWith(
+      "Improve main module", { "src/main.ts": "export const ready = true;" },
+    );
+    const firstRequest = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(firstRequest.tools.some((tool: { function?: { name?: string } }) =>
+      tool.function?.name === "propose_workspace_changes")).toBe(true);
+    const secondRequest = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    const toolReply = secondRequest.messages.find((item: { role: string; tool_name?: string }) =>
+      item.role === "tool" && item.tool_name === "propose_workspace_changes");
+    expect(toolReply.content).toContain("pending_owner_review");
+    expect(toolReply.content).toContain("application_enabled");
+  });
+
+  it("limits each local Agent request to one review proposal", async () => {
+    const call = {
+      function: {
+        name: "propose_workspace_changes",
+        arguments: { title: "One proposal", changes: { "src/main.ts": "changed" } },
+      },
+    };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "", tool_calls: [call] },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "", tool_calls: [call] },
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        message: { role: "assistant", content: "One proposal is ready for review." },
+      }), { status: 200 }));
+    const onProposeChanges = vi.fn().mockResolvedValue({
+      proposal_id: "proposal-once", title: "One proposal",
+    });
+    const result = await runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Propose a change." }],
+      workspaceFiles: [],
+      availableWorkspaceFiles: [{ path: "src/main.ts", size: 10 }],
+      readWorkspaceFile: vi.fn().mockResolvedValue("before"),
+      localModelStorageConsent: true,
+      onProposeChanges,
+    }, fetcher);
+    expect(onProposeChanges).toHaveBeenCalledOnce();
+    expect(result.proposal_ids).toEqual(["proposal-once"]);
+    const thirdRequest = JSON.parse(String(fetcher.mock.calls[2][1]?.body));
+    const failedProposalReply = thirdRequest.messages.find((item: { role: string; tool_name?: string; content?: string }) =>
+      item.role === "tool" && item.tool_name === "propose_workspace_changes" &&
+      item.content?.includes("Only one review proposal"));
+    expect(failedProposalReply).toBeDefined();
+  });
+
+  it("does not expose local proposal tools when the explicit storage consent is absent", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      message: {
+        role: "assistant", content: "",
+        tool_calls: [{
+          function: {
+            name: "propose_workspace_changes",
+            arguments: { title: "No consent", changes: { "src/main.ts": "changed" } },
+          },
+        }],
+      },
+    }), { status: 200 }));
+    await expect(runLocalNexusAgent({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "model",
+      messages: [{ role: "user", content: "Propose a change." }],
+      workspaceFiles: [{ path: "src/main.ts", content: "base" }],
+    }, fetcher)).rejects.toThrow("unregistered tool");
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.tools.some((tool: { function?: { name?: string } }) =>
+      tool.function?.name === "propose_workspace_changes")).toBe(false);
+  });
+
   it("lets local Agent read only files in the explicitly selected workspace index", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({

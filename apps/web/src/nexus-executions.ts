@@ -32,8 +32,11 @@ export interface NexusExecutionRun {
   repository_merge_approval?: NexusRepositoryMergeApprovalState | null;
 }
 export interface NexusExecutionCreateResponse {
-  run_id: string; status: "queued"; task_id: string; profile_id: string;
-  snapshot: NexusExecutionSnapshot;
+  run_id: string; status: NexusExecutionStatus; task_id: string; profile_id: string;
+  snapshot: NexusExecutionSnapshot | null;
+  plan_step_id?: string | null;
+  idempotency_key?: string | null;
+  idempotent_replay?: boolean;
   repository_binding_version?: number | null;
   repository_base_sha?: string | null;
   repository_publish_consent?: boolean;
@@ -72,6 +75,8 @@ export interface NexusExecutionArtifacts {
   timed_out: boolean; stdout_truncated: boolean; stderr_truncated: boolean;
   stdout_bytes: number; stderr_bytes: number; created_at: string;
   stdout: string; stderr: string;
+  workspace_changes_status:
+    | "ready" | "unchanged" | "unavailable" | "redacted_unreviewable" | "not_captured";
 }
 
 type Fetcher = typeof fetch;
@@ -179,13 +184,14 @@ export async function listNexusExecutionProfiles(
 export async function createNexusExecution(
   baseUrl: string, organizationId: string, projectId: string, taskId: string,
   accessToken: string,
-  values: { profileId: string; expectedTaskVersion: number; snapshotZipBase64: string; repositoryPublishConsent?: boolean },
+  values: { profileId?: string; planStepId?: string; expectedTaskVersion: number; snapshotZipBase64: string; repositoryPublishConsent?: boolean },
   fetcher: Fetcher = fetch, signal?: AbortSignal,
 ): Promise<NexusExecutionCreateResponse> {
   const response = await request<NexusExecutionCreateResponse>(
     route(baseUrl, organizationId, projectId, taskId), accessToken,
     { method: "POST", fetcher, signal, body: {
       profile_id: values.profileId,
+      plan_step_id: values.planStepId,
       mode: "agent",
       expected_task_version: values.expectedTaskVersion,
       workspace_upload_consent: true,
@@ -194,8 +200,10 @@ export async function createNexusExecution(
       snapshot_zip_base64: values.snapshotZipBase64,
     } },
   );
-  if (response.status !== "queued" || typeof response.run_id !== "string"
-    || response.task_id !== taskId || response.snapshot?.sha256 == null) {
+  if (typeof response.run_id !== "string"
+    || response.task_id !== taskId
+    || (response.idempotent_replay !== true && (response.status !== "queued" || response.snapshot?.sha256 == null))
+    || (response.idempotent_replay === true && response.snapshot !== null)) {
     throw new Error("Execution API returned an invalid run creation response.");
   }
   return response;

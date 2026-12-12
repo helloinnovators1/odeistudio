@@ -22,6 +22,7 @@ from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.execution_runs import ExecutionRun, ExecutionRunConflict, ExecutionRunStatus
 from odei_api.services.github_app import GitHubAppNotConfigured, GitHubRepositoryVerificationError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
+from odei_api.services.nexus_orchestrator import next_ready_step, step_idempotency_key
 from odei_api.services.project_access import require_project_access
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.repository_merge_approvals import RepositoryMergeApprovalConflict
@@ -165,12 +166,13 @@ def _expected_worker_pull_request(run: ExecutionRun) -> dict:
 
 class CreateExecutionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile_id: StrictStr = Field(min_length=1, max_length=64)
+    profile_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     mode: StrictStr = Field(min_length=1, max_length=16)
     expected_task_version: int = Field(ge=0)
     workspace_upload_consent: StrictBool
     execution_consent: StrictBool
     repository_publish_consent: StrictBool = False
+    plan_step_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     snapshot_zip_base64: StrictStr = Field(min_length=1, max_length=_MAX_BASE64_CHARS)
 
 
@@ -430,7 +432,66 @@ async def create_execution(
     if payload.workspace_upload_consent is not True or payload.execution_consent is not True:
         raise HTTPException(status_code=400, detail={"code": "EXECUTION_CONSENT_REQUIRED", "message": "Separate explicit workspace-upload and code-execution consent are required."})
     database, _project, task = await _authorize_execution_resource(request, organization_id, project_id, task_id, principal)
-    if task.status not in {TaskStatus.APPROVED, TaskStatus.REPAIRING}:
+    runs = getattr(request.app.state, "execution_run_store", None)
+    if runs is None:
+        raise HTTPException(status_code=503, detail={"code": "EXECUTION_STORAGE_UNAVAILABLE", "message": "Durable execution storage is not configured."})
+    step = None
+    idempotency_key = None
+    selected_profile_id = payload.profile_id
+    if payload.plan_step_id is not None:
+        step = next((item for item in task.plan_steps if item.id == payload.plan_step_id), None)
+        if step is None:
+            raise HTTPException(status_code=404, detail={"code": "PLAN_STEP_NOT_FOUND", "message": "The requested plan step does not exist."})
+        if step.capability_id is None:
+            raise HTTPException(status_code=422, detail={"code": "PLAN_STEP_CAPABILITY_REQUIRED", "message": "The plan step has no typed, allow-listed capability."})
+        tool_router = getattr(request.app.state, "nexus_tool_router", None)
+        if tool_router is None:
+            raise HTTPException(status_code=503, detail={"code": "NEXUS_CAPABILITY_ROUTER_UNAVAILABLE", "message": "No deployment-owned capability-to-profile mapping is configured."})
+        try:
+            selected_profile_id = tool_router.resolve(step.capability_id)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=403, detail={"code": "NEXUS_CAPABILITY_NOT_ALLOWED", "message": "This plan-step capability is not mapped to an approved execution profile."}) from exc
+        if payload.profile_id is not None and payload.profile_id != selected_profile_id:
+            raise HTTPException(status_code=403, detail={"code": "EXECUTION_PROFILE_CAPABILITY_MISMATCH", "message": "The requested profile does not match the server-authorized capability mapping."})
+        idempotency_key = (
+            f"nexus:{organization_id}:{project_id}:{task_id}:{step.id}:{step.attempts}"
+            if step.status.value == "running" else step_idempotency_key(task, step)
+        )
+        existing = await runs.get_by_idempotency_key(organization_id=organization_id, idempotency_key=idempotency_key)
+        if existing is not None:
+            if (existing.project_id != project_id or existing.task_id != task_id
+                    or existing.requester_issuer != principal.issuer
+                    or existing.requester_subject != principal.subject
+                    or existing.profile_id != selected_profile_id or existing.plan_step_id != step.id):
+                raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_KEY_CONFLICT", "message": "The plan-step dispatch key is bound to a different execution."})
+            try:
+                replay_archive = base64.b64decode(payload.snapshot_zip_base64, validate=True)
+                replay_digest, _replay_files, _replay_bytes = await run_in_threadpool(_validate_archive, replay_archive)
+            except (binascii.Error, ValueError, SnapshotError) as exc:
+                raise HTTPException(status_code=422, detail={"code": "INVALID_REPLAY_SNAPSHOT", "message": "The replayed workspace snapshot is invalid."}) from exc
+            if replay_digest != existing.snapshot_sha256:
+                raise HTTPException(status_code=409, detail={"code": "IDEMPOTENCY_SNAPSHOT_CONFLICT", "message": "A plan-step retry must use the exact immutable snapshot already bound to its execution."})
+            return {
+                "run_id": existing.id, "status": existing.status.value, "task_id": task_id,
+                "snapshot": None, "profile_id": existing.profile_id,
+                "plan_step_id": existing.plan_step_id, "idempotent_replay": True,
+                "repository_binding_version": existing.repository_binding_version,
+                "repository_base_sha": existing.repository_base_sha,
+                "repository_publish_consent": payload.repository_publish_consent,
+            }
+        if step.status.value != "ready":
+            raise HTTPException(status_code=409, detail={"code": "PLAN_STEP_NOT_READY", "message": "The plan step is not ready for a new dispatch."})
+        by_id = {item.id: item for item in task.plan_steps}
+        if any(by_id[dependency].status.value != "succeeded" for dependency in step.depends_on):
+            raise HTTPException(status_code=409, detail={"code": "PLAN_STEP_DEPENDENCIES_PENDING", "message": "All plan-step dependencies must succeed before dispatch."})
+        selected_ready_step = next_ready_step(task)
+        if selected_ready_step is None or selected_ready_step.id != step.id:
+            raise HTTPException(status_code=409, detail={
+                "code": "PLAN_STEP_NOT_NEXT_READY",
+                "message": "Dispatch the next dependency-ready plan step in the server-selected order.",
+            })
+    if task.status not in ({TaskStatus.APPROVED, TaskStatus.REPAIRING, TaskStatus.EXECUTING}
+                           if payload.plan_step_id is not None else {TaskStatus.APPROVED, TaskStatus.REPAIRING}):
         raise HTTPException(status_code=409, detail={
             "code": "TASK_APPROVAL_REQUIRED",
             "message": "The project owner must approve the initial task, or a failed task must be in its repair state, before execution.",
@@ -440,8 +501,10 @@ async def create_execution(
     registry = getattr(request.app.state, "execution_profile_registry", None)
     if registry is None:
         raise HTTPException(status_code=503, detail={"code": "EXECUTION_PROFILES_UNAVAILABLE", "message": "No approved execution profiles are configured."})
+    if selected_profile_id is None:
+        raise HTTPException(status_code=422, detail={"code": "EXECUTION_PROFILE_REQUIRED", "message": "Select an approved execution profile or dispatch a typed plan step."})
     try:
-        registry.get(payload.profile_id)
+        registry.get(selected_profile_id)
     except Exception as exc:
         raise HTTPException(status_code=422, detail={"code": "EXECUTION_PROFILE_NOT_ALLOWED", "message": "The requested execution profile is not approved."}) from exc
     try:
@@ -455,7 +518,6 @@ async def create_execution(
     except SnapshotError as exc:
         raise HTTPException(status_code=422, detail={"code": "UNSAFE_WORKSPACE_SNAPSHOT", "message": "The workspace archive did not pass snapshot safety checks."}) from exc
     snapshots = getattr(request.app.state, "workspace_snapshot_store", None)
-    runs = getattr(request.app.state, "execution_run_store", None)
     if snapshots is None or runs is None:
         raise HTTPException(status_code=503, detail={"code": "EXECUTION_STORAGE_UNAVAILABLE", "message": "Durable execution storage is not configured."})
     run_id = uuid4().hex
@@ -526,8 +588,9 @@ async def create_execution(
         run = ExecutionRun(
             id=run_id, organization_id=organization_id, project_id=project_id,
             task_id=task_id, requester_issuer=principal.issuer,
-            requester_subject=principal.subject, profile_id=payload.profile_id,
+            requester_subject=principal.subject, profile_id=selected_profile_id,
             snapshot_sha256=digest, arguments=(), snapshot_id=snapshot["snapshot_id"],
+            idempotency_key=idempotency_key, plan_step_id=payload.plan_step_id,
             **repository_fields,
         )
         await runs.create_approved_task_run(
@@ -535,7 +598,7 @@ async def create_execution(
             expected_task_version=payload.expected_task_version,
             audit_event=_audit_event(principal, organization_id, run_id,
                 "nexus.execution.create", {"project_id": project_id, "task_id": task_id,
-                "profile_id": payload.profile_id, "mode": payload.mode,
+                "profile_id": selected_profile_id, "mode": payload.mode,
                 "snapshot_id": snapshot["snapshot_id"],
                 "snapshot_file_count": file_count, "snapshot_bytes": total_bytes,
                 "repository_binding_version": run.repository_binding_version,
@@ -560,10 +623,12 @@ async def create_execution(
         raise
     return {
         "run_id": run_id, "status": "queued", "task_id": task_id,
-        "snapshot": snapshot, "profile_id": payload.profile_id,
+        "snapshot": snapshot, "profile_id": selected_profile_id,
         "repository_binding_version": run.repository_binding_version,
         "repository_base_sha": run.repository_base_sha,
         "repository_publish_consent": payload.repository_publish_consent,
+        "plan_step_id": run.plan_step_id,
+        "idempotency_key": run.idempotency_key,
     }
 
 

@@ -130,6 +130,7 @@ describe("signed companion patch application", () => {
       proposal_id: "proposal-1",
       proposal_version: 2,
       applied: true,
+      transaction_id: null,
       transaction_semantics: "per-file-atomic-with-compensating-rollback",
       rollback_required: false,
       files: [
@@ -169,6 +170,36 @@ describe("signed companion patch application", () => {
         { path: "README.md", operation: "create" },
       ],
     });
+  });
+
+  it("accepts a durable write-ahead journal transaction receipt", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      workspace_id: "workspace-1",
+      proposal_id: "proposal-1",
+      proposal_version: 2,
+      applied: true,
+      transaction_id: "transaction-123",
+      transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
+      rollback_required: false,
+      files: [{
+        path: "main.py", operation: "update",
+        result_sha256: "b".repeat(64), applied: true, durability_confirmed: true,
+      }],
+    }), { status: 200 }));
+    const file = {
+      path: "main.py", operation: "update" as const,
+      base_sha256: "a".repeat(64), result_sha256: "b".repeat(64),
+      content: "updated", unified_diff: "",
+    };
+    const result = await applyApprovedWorkspacePatch(
+      "local-session", "workspace-1", {
+        organizationId: "org-1", projectId: "project-1",
+        proposalId: "proposal-1", proposalVersion: 2,
+        challenge: "C".repeat(43), capability: "signed-capability", files: [file],
+      }, fetchMock,
+    );
+    expect(result.transaction_id).toBe("transaction-123");
+    expect(result.transaction_semantics).toBe("durable-write-ahead-journal-with-crash-recovery");
   });
 
   it("surfaces paths that need manual recovery after incomplete batch rollback", async () => {

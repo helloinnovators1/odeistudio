@@ -6,6 +6,7 @@ The deployment must use a replica set or sharded cluster that supports transacti
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -16,10 +17,13 @@ from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tasks import (
     InvalidTaskTransition,
+    TaskFinalReport,
     TaskRecord,
     TaskStatus,
     TaskStep,
+    TaskStepReport,
     TaskStepStatus,
+    identity_owner_key,
     transition_task,
     transition_task_step,
 )
@@ -63,48 +67,83 @@ class MongoTaskStore:
 
 
 
-    async def consume_repair_iteration(
+    async def prepare_step_repair(
         self, *, organization_id: str, project_id: str, task_id: str,
+        step_id: str, expected_version: int, actor_id: str,
         max_iterations: int, audit_event: Mapping[str, Any],
-    ) -> int | None:
-        """Atomically consume one task-scoped repair iteration and its audit event."""
+    ) -> tuple[TaskRecord, int] | None:
+        """Atomically re-arm one failed step and consume its task repair budget."""
+        if not actor_id.strip():
+            raise ValueError("actor_id is required")
         if isinstance(max_iterations, bool) or not isinstance(max_iterations, int):
             raise TypeError("repair iteration ceiling must be an integer")
         if not 1 <= max_iterations <= 3:
             raise ValueError("repair iteration ceiling must be between one and three")
         if not isinstance(audit_event, Mapping):
-            raise TypeError("repair iteration audit event must be a mapping")
+            raise TypeError("repair audit event must be a mapping")
         now = datetime.now(timezone.utc)
-        query = {
-            "_id": task_id, "organization_id": organization_id,
-            "project_id": project_id,
-            "$or": [
-                {"repair_iterations": {"$lt": max_iterations}},
-                {"repair_iterations": {"$exists": False}},
-            ],
-        }
-        update = {
-            "$inc": {"repair_iterations": 1},
-            "$set": {"repair_iteration_updated_at": now},
-        }
         async with self._client.start_session() as session, await session.start_transaction():
-            if self._projects is not None:
-                await fence_project_write(
-                    self._projects, organization_id=organization_id,
-                    project_id=project_id, session=session,
-                )
-            updated = await self._collection.find_one_and_update(
-                query, update, return_document=ReturnDocument.AFTER, session=session,
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
             )
-            if updated is None:
+            raw = await self._collection.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": TaskStatus.REPAIRING.value,
+                "version": expected_version,
+            }, session=session)
+            if raw is None:
+                raise InvalidTaskTransition("Task version or repair state changed; reload before retrying")
+            current = self._to_record(raw)
+            step = next((item for item in current.plan_steps if item.id == step_id), None)
+            if step is None:
+                raise KeyError("Task step not found")
+            if step.status is not TaskStepStatus.FAILED:
+                raise InvalidTaskTransition("Only a failed plan step can be prepared for repair")
+            if step.attempts >= 4:
+                raise InvalidTaskTransition("Plan-step attempt limit reached")
+            iteration = raw.get("repair_iterations", 0)
+            if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
+                raise InvalidTaskTransition("Stored repair iteration counter is invalid")
+            if iteration >= max_iterations:
                 return None
-            repair_iteration = int(updated["repair_iterations"])
+            updated = transition_task_step(
+                current, step_id, TaskStepStatus.READY,
+                expected_version=expected_version,
+            )
+            changed = await self._collection.find_one_and_update({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": TaskStatus.REPAIRING.value,
+                "version": expected_version,
+                "$or": [
+                    {"repair_iterations": {"$lt": max_iterations}},
+                    {"repair_iterations": {"$exists": False}},
+                ],
+            }, {
+                "$set": {
+                    "plan_steps": [self._step_document(item) for item in updated.plan_steps],
+                    "updated_at": now, "repair_iteration_updated_at": now,
+                },
+                "$inc": {"version": 1, "repair_iterations": 1},
+            }, return_document=ReturnDocument.AFTER, session=session)
+            if changed is None:
+                raise InvalidTaskTransition("Task changed concurrently while preparing repair")
+            repair_iteration = int(changed["repair_iterations"])
+            previous = next(item for item in current.plan_steps if item.id == step_id)
             event = dict(audit_event)
             metadata = dict(event.get("metadata") or {})
             metadata["repair_iteration"] = repair_iteration
             event["metadata"] = metadata
+            await self._events.insert_one({
+                "event_id": str(uuid4()), "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
+                "type": "task.step.repair.prepared", "step_id": step_id,
+                "from_status": previous.status.value, "to_status": TaskStepStatus.READY.value,
+                "repair_iteration": repair_iteration,
+                "version": updated.version, "occurred_at": now,
+            }, session=session)
             await self._append_audit_in_transaction(event, session)
-        return repair_iteration
+        return self._to_record(changed), repair_iteration
 
     async def create(
         self, task: TaskRecord, *, audit_event: Mapping[str, Any] | None = None
@@ -119,6 +158,13 @@ class MongoTaskStore:
             "status": task.status.value,
             "plan": task.plan,
             "plan_steps": [self._step_document(x) for x in task.plan_steps],
+            "repair_iterations": task.repair_iterations,
+            "autonomous_continuation_enabled": task.autonomous_continuation_enabled,
+            "autonomous_continuation_granted_by": task.autonomous_continuation_granted_by,
+            "autonomous_continuation_granted_at": task.autonomous_continuation_granted_at,
+            "autonomous_continuation_revoked_at": task.autonomous_continuation_revoked_at,
+            "autonomous_continuation_workspace_upload_consent": task.autonomous_continuation_workspace_upload_consent,
+            "autonomous_continuation_execution_consent": task.autonomous_continuation_execution_consent,
             "version": task.version,
             "created_at": now,
             "updated_at": now,
@@ -188,6 +234,13 @@ class MongoTaskStore:
             "project_id": planned.project_id, "owner_id": planned.owner_id,
             "goal": planned.goal, "status": planned.status.value, "plan": planned.plan,
             "plan_steps": [self._step_document(x) for x in plan_steps],
+            "repair_iterations": planned.repair_iterations,
+            "autonomous_continuation_enabled": planned.autonomous_continuation_enabled,
+            "autonomous_continuation_granted_by": planned.autonomous_continuation_granted_by,
+            "autonomous_continuation_granted_at": planned.autonomous_continuation_granted_at,
+            "autonomous_continuation_revoked_at": planned.autonomous_continuation_revoked_at,
+            "autonomous_continuation_workspace_upload_consent": planned.autonomous_continuation_workspace_upload_consent,
+            "autonomous_continuation_execution_consent": planned.autonomous_continuation_execution_consent,
             "version": planned.version, "created_at": planned.created_at,
             "updated_at": planned.updated_at,
         }
@@ -289,6 +342,11 @@ class MongoTaskStore:
                         "status": updated.status.value,
                         "plan": updated.plan,
                         "plan_steps": [self._step_document(step) for step in updated.plan_steps],
+                        "final_report": self._final_report_document(updated.final_report),
+                        "autonomous_continuation_enabled": updated.autonomous_continuation_enabled,
+                        "autonomous_continuation_revoked_at": updated.autonomous_continuation_revoked_at,
+                        "autonomous_continuation_workspace_upload_consent": updated.autonomous_continuation_workspace_upload_consent,
+                        "autonomous_continuation_execution_consent": updated.autonomous_continuation_execution_consent,
                         "updated_at": occurred_at,
                     },
                     "$inc": {"version": 1},
@@ -304,14 +362,85 @@ class MongoTaskStore:
             await self._append_audit_in_transaction(audit_event, session)
         return self._to_record(document)
 
+    async def set_autonomous_continuation(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        expected_version: int, enabled: bool, actor_id: str,
+        workspace_upload_consent: bool, execution_consent: bool,
+        audit_event: Mapping[str, Any],
+    ) -> TaskRecord:
+        """Persist/revoke task continuation consent with CAS, event and audit in one transaction."""
+        if (not isinstance(enabled, bool) or not actor_id.strip()
+                or not isinstance(workspace_upload_consent, bool)
+                or not isinstance(execution_consent, bool)):
+            raise ValueError("continuation consent flags and actor identity are required")
+        if enabled and (not workspace_upload_consent or not execution_consent):
+            raise InvalidTaskTransition("both workspace-upload and code-execution consent are required")
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            project = await self._projects.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+            }, session=session)
+            owner_issuer = project.get("owner_issuer") if project else None
+            owner_subject = project.get("owner_subject") if project else None
+            if (not isinstance(owner_issuer, str) or not owner_issuer.strip()
+                    or not isinstance(owner_subject, str) or not owner_subject.strip()
+                    or identity_owner_key(owner_issuer, owner_subject) != actor_id):
+                raise InvalidTaskTransition("Only the current project owner may change continuation consent")
+            current_doc = await self._collection.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, session=session)
+            if current_doc is None:
+                raise InvalidTaskTransition("Task version conflict; reload before retrying")
+            current = self._to_record(current_doc)
+            if enabled and (
+                current.status not in {TaskStatus.APPROVED, TaskStatus.EXECUTING, TaskStatus.REPAIRING}
+                or not current.plan_steps
+            ):
+                raise InvalidTaskTransition("Continuation consent requires an approved task with a structured plan")
+            grant_by = actor_id if enabled else current.autonomous_continuation_granted_by
+            grant_at = now if enabled else current.autonomous_continuation_granted_at
+            revoked_at = None if enabled else now
+            changed = await self._collection.find_one_and_update({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_version,
+            }, {"$set": {
+                "autonomous_continuation_enabled": enabled,
+                "autonomous_continuation_granted_by": grant_by,
+                "autonomous_continuation_granted_at": grant_at,
+                "autonomous_continuation_revoked_at": revoked_at,
+                "autonomous_continuation_workspace_upload_consent": enabled and workspace_upload_consent,
+                "autonomous_continuation_execution_consent": enabled and execution_consent,
+                "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if changed is None:
+                raise InvalidTaskTransition("Task changed concurrently; reload before retrying")
+            await self._events.insert_one({
+                "event_id": str(uuid4()), "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
+                "type": "task.autonomous_continuation.enabled" if enabled else "task.autonomous_continuation.revoked",
+                "version": changed["version"], "occurred_at": now,
+            }, session=session)
+            await self._append_audit_in_transaction(audit_event, session)
+        return self._to_record(changed)
+
     async def transition_step(
         self, *, organization_id: str, project_id: str, task_id: str,
         step_id: str, next_status: TaskStepStatus, expected_version: int,
         actor_id: str, output_summary: str | None = None,
         verified_criteria: tuple[str, ...] | None = None,
+        evidence_refs: tuple[str, ...] | None = None,
+        execution_id: str | None = None,
+        idempotency_key: str | None = None,
+        next_task_status: TaskStatus | None = None,
+        final_report: TaskFinalReport | None = None,
         audit_event: Mapping[str, Any] | None = None,
     ) -> TaskRecord:
-        """Atomically persist a guarded step transition and its durable event."""
+        """Atomically persist a guarded step transition, optional task outcome, and events."""
         if not actor_id.strip():
             raise ValueError("actor_id is required")
         async with self._client.start_session() as session, await session.start_transaction():
@@ -329,16 +458,34 @@ class MongoTaskStore:
             updated = transition_task_step(
                 current, step_id, next_status, expected_version=expected_version,
                 output_summary=redact_secrets(output_summary) if output_summary is not None else None,
-                verified_criteria=verified_criteria,
+                verified_criteria=verified_criteria, evidence_refs=evidence_refs,
+                execution_id=execution_id, idempotency_key=idempotency_key,
             )
+            if next_task_status is not None:
+                updated = transition_task(
+                    updated, next_task_status, expected_version=updated.version,
+                )
+            if final_report is not None:
+                if next_task_status is not TaskStatus.REVIEW_READY:
+                    raise InvalidTaskTransition("A successful final report requires REVIEW_READY task state")
+                if any(step.status is not TaskStepStatus.SUCCEEDED for step in updated.plan_steps):
+                    raise InvalidTaskTransition("A final report requires every plan step to succeed")
+                updated = replace(updated, final_report=final_report)
             now = updated.updated_at or datetime.now(timezone.utc)
             changed = await self._collection.find_one_and_update({
                 "_id": task_id, "organization_id": organization_id,
                 "project_id": project_id, "version": expected_version,
             }, {"$set": {
                 "plan_steps": [self._step_document(step) for step in updated.plan_steps],
+                "status": updated.status.value,
+                "final_report": self._final_report_document(updated.final_report),
+                "autonomous_continuation_enabled": updated.autonomous_continuation_enabled,
+                "autonomous_continuation_revoked_at": updated.autonomous_continuation_revoked_at,
+                "autonomous_continuation_workspace_upload_consent": updated.autonomous_continuation_workspace_upload_consent,
+                "autonomous_continuation_execution_consent": updated.autonomous_continuation_execution_consent,
                 "updated_at": now,
-            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            }, "$inc": {"version": updated.version - current.version}},
+                return_document=ReturnDocument.AFTER, session=session)
             if changed is None:
                 raise InvalidTaskTransition("Task changed concurrently; reload before retrying")
             previous_steps = {step.id: step for step in current.plan_steps}
@@ -350,25 +497,54 @@ class MongoTaskStore:
             await self._events.insert_one({
                 "event_id": str(uuid4()), "organization_id": organization_id,
                 "project_id": project_id, "task_id": task_id, "actor_id": actor_id,
-                "type": "task.step.status_changed", "step_id": step_id,
-                "released_step_ids": released_step_ids,
+                "type": "task.step.reconciled" if next_task_status is not None else "task.step.status_changed",
+                "step_id": step_id, "released_step_ids": released_step_ids,
                 "from_status": previous_steps[step_id].status.value,
-                "to_status": next_status.value, "version": updated.version,
+                "to_status": next_status.value,
+                "task_status": updated.status.value, "version": updated.version,
                 "occurred_at": now,
             }, session=session)
             await self._append_audit_in_transaction(audit_event, session)
         return self._to_record(changed)
 
     @staticmethod
+    def _final_report_document(report: TaskFinalReport | None) -> dict[str, Any] | None:
+        if report is None:
+            return None
+        return {
+            "outcome": report.outcome, "summary": report.summary,
+            "generated_at": report.generated_at,
+            "steps": [{
+                "id": step.id, "title": step.title, "status": step.status,
+                "attempts": step.attempts,
+                "verified_criteria": list(step.verified_criteria),
+                "evidence_refs": list(step.evidence_refs),
+                "output_summary": step.output_summary,
+                "execution_id": step.execution_id,
+            } for step in report.steps],
+            "evidence_refs": list(report.evidence_refs),
+            "unresolved_criteria": list(report.unresolved_criteria),
+        }
+
+    @staticmethod
     def _step_document(step: TaskStep) -> dict[str, Any]:
         return {
-            "id": step.id, "title": step.title, "description": step.description,
+            "id": step.id, "capability_id": step.capability_id,
+            "title": step.title, "description": step.description,
             "depends_on": list(step.depends_on),
             "acceptance_criteria": list(step.acceptance_criteria),
             "status": step.status.value, "attempts": step.attempts,
             "output_summary": step.output_summary,
-            "verified_criteria": list(step.verified_criteria), "updated_at": step.updated_at,
+            "verified_criteria": list(step.verified_criteria),
+            "evidence_refs": list(step.evidence_refs), "execution_id": step.execution_id,
+            "idempotency_key": step.idempotency_key, "updated_at": step.updated_at,
         }
+
+    @staticmethod
+    def _utc_datetime(value: Any) -> datetime:
+        if not isinstance(value, datetime):
+            raise TypeError("stored task report timestamp is invalid")
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
     @staticmethod
     def _to_record(document: dict[str, Any]) -> TaskRecord:
@@ -381,10 +557,18 @@ class MongoTaskStore:
             status=TaskStatus(document["status"]),
             plan=document.get("plan"),
             version=document.get("version", 0),
+            repair_iterations=document.get("repair_iterations", 0),
+            autonomous_continuation_enabled=document.get("autonomous_continuation_enabled", False),
+            autonomous_continuation_granted_by=document.get("autonomous_continuation_granted_by"),
+            autonomous_continuation_granted_at=document.get("autonomous_continuation_granted_at"),
+            autonomous_continuation_revoked_at=document.get("autonomous_continuation_revoked_at"),
+            autonomous_continuation_workspace_upload_consent=document.get("autonomous_continuation_workspace_upload_consent", False),
+            autonomous_continuation_execution_consent=document.get("autonomous_continuation_execution_consent", False),
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
             plan_steps=tuple(TaskStep(
-                id=item["id"], title=item["title"], description=item["description"],
+                id=item["id"], capability_id=item.get("capability_id"),
+                title=item["title"], description=item["description"],
                 depends_on=tuple(item.get("depends_on", [])),
                 acceptance_criteria=tuple(item.get("acceptance_criteria", [])),
                 status=TaskStepStatus(item.get("status", "blocked")),
@@ -392,5 +576,23 @@ class MongoTaskStore:
                 output_summary=item.get("output_summary"),
                 updated_at=item.get("updated_at"),
                 verified_criteria=tuple(item.get("verified_criteria", [])),
+                evidence_refs=tuple(item.get("evidence_refs", [])),
+                execution_id=item.get("execution_id"),
+                idempotency_key=item.get("idempotency_key"),
             ) for item in document.get("plan_steps", [])),
+            final_report=(TaskFinalReport(
+                outcome=document["final_report"]["outcome"],
+                summary=document["final_report"]["summary"],
+                generated_at=MongoTaskStore._utc_datetime(document["final_report"]["generated_at"]),
+                steps=tuple(TaskStepReport(
+                    id=item["id"], title=item["title"], status=item["status"],
+                    attempts=item["attempts"],
+                    verified_criteria=tuple(item.get("verified_criteria", [])),
+                    evidence_refs=tuple(item.get("evidence_refs", [])),
+                    output_summary=item.get("output_summary"),
+                    execution_id=item.get("execution_id"),
+                ) for item in document["final_report"].get("steps", [])),
+                evidence_refs=tuple(document["final_report"].get("evidence_refs", [])),
+                unresolved_criteria=tuple(document["final_report"].get("unresolved_criteria", [])),
+            ) if isinstance(document.get("final_report"), dict) else None),
         )

@@ -30,6 +30,10 @@ from odei_api.services.execution_runs import (
 from odei_api.services.execution_sandbox import ContainerSandbox
 from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
+from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
+from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
+from odei_api.services.task_store import MongoTaskStore
+from odei_api.services.workspace_changes import WorkspaceChangeError, capture_workspace_changes
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
@@ -47,7 +51,7 @@ def _create_execution_run_store(database, client, audit):
 class ExecutionWorker:
     """Lease-supervised worker that verifies immutable snapshots before sandbox execution."""
 
-    def __init__(self, *, worker_id, runs, snapshots, artifacts, registry, sandbox, workspace_root, tasks, task_events, heartbeats=None, github_app=None, repository_bindings=None):
+    def __init__(self, *, worker_id, runs, snapshots, artifacts, registry, sandbox, workspace_root, tasks, task_events, heartbeats=None, github_app=None, repository_bindings=None, step_supervisor=None):
         self.worker_id = worker_id
         self.runs = runs
         self.snapshots = snapshots
@@ -60,6 +64,7 @@ class ExecutionWorker:
         self.heartbeats = heartbeats
         self.github_app = github_app
         self.repository_bindings = repository_bindings
+        self.step_supervisor = step_supervisor
 
     async def _publish_heartbeat(self, *, status: str, active_run_id: str | None = None) -> None:
         if self.heartbeats is None:
@@ -152,6 +157,19 @@ class ExecutionWorker:
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            try:
+                workspace_changes = capture_workspace_changes(archive, workspace)
+                workspace_changes["snapshot_sha256"] = run.snapshot_sha256
+            except (WorkspaceChangeError, OSError):
+                # Preserve an explicit non-reviewable result rather than silently
+                # dropping worker changes or storing unsafe source content.
+                workspace_changes = {
+                    "status": "unavailable",
+                    "reason_code": "unsafe_or_unrepresentable",
+                    "changed_file_count": None,
+                    "content_bytes": None,
+                    "snapshot_sha256": run.snapshot_sha256,
+                }
             await self.artifacts.put(
                 organization_id=run.organization_id, project_id=run.project_id,
                 task_id=run.task_id, run_id=run.id, exit_code=result.exit_code,
@@ -159,6 +177,7 @@ class ExecutionWorker:
                 stdout=result.stdout, stderr=result.stderr,
                 stdout_truncated=result.stdout_truncated,
                 stderr_truncated=result.stderr_truncated,
+                workspace_changes=workspace_changes,
             )
             current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
             outcome = (
@@ -263,6 +282,18 @@ class ExecutionWorker:
                     last_heartbeat = now
                 await self.runs.expire_exhausted(actor_id=self.worker_id, limit=50,
                                                  tasks=self.tasks, task_events=self.task_events)
+                if self.step_supervisor is not None:
+                    try:
+                        await self.step_supervisor.reconcile_once(limit=25)
+                    except Exception as exc:  # noqa: BLE001 - isolate reconciler faults without killing the worker loop
+                        # A malformed task or unexpected verifier/adapter failure must
+                        # not take the entire execution fleet offline. The durable task
+                        # remains recoverable on the next pass; log the exception class
+                        # without leaking task content, prompts, paths or secrets.
+                        logger.error(
+                            "NEXUS step reconciliation pass failed (%s)",
+                            type(exc).__name__,
+                        )
                 if now - last_cleanup >= 60:
                     await self.snapshots.delete_expired(limit=50)
                     await self.artifacts.delete_expired(limit=50)
@@ -312,13 +343,28 @@ async def _main() -> None:
         runtime_path=settings.execution_runtime_path,
         workspace_root=workspace_root,
     )
+    task_store = MongoTaskStore(
+        database["tasks"], database["task_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    await task_store.initialize()
     worker_id = settings.execution_worker_id or ("worker-" + uuid.uuid4().hex)
+    tool_router = NexusToolRouter(
+        registry=registry,
+        mappings=parse_capability_profile_map(settings.nexus_capability_profiles_json),
+    )
+    step_supervisor = NexusStepSupervisor(
+        tasks=database["tasks"], task_store=task_store, runs=runs,
+        artifacts=artifacts, worker_id=worker_id, snapshots=snapshots,
+        registry=registry, tool_router=tool_router, task_events=database["task_events"],
+    )
     worker = ExecutionWorker(
         worker_id=worker_id, runs=runs, snapshots=snapshots, artifacts=artifacts,
         registry=registry, sandbox=sandbox, workspace_root=workspace_root,
         tasks=database["tasks"], task_events=database["task_events"],
         heartbeats=heartbeats, github_app=github_app,
         repository_bindings=database["nexus_repository_bindings"],
+        step_supervisor=step_supervisor,
     )
     try:
         await worker.serve()

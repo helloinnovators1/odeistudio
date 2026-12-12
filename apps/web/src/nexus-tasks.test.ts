@@ -6,6 +6,8 @@ import {
   createNexusTask,
   getNexusTask,
   listNexusTaskEvents,
+  retryNexusTaskStep,
+  setNexusTaskAutonomousContinuation,
 } from "./nexus-tasks";
 
 const base = {
@@ -50,11 +52,48 @@ describe("NEXUS task transport", () => {
       task: "Add robust tests",
       project_context: "Selected file excerpt",
       cloud_model_consent: true,
+      cloud_repository_context_consent: false,
       model_id: "fast",
     });
     expect(init?.credentials).toBe("omit");
     expect(init?.cache).toBe("no-store");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("sends repository context to the task planner only after explicit consent", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(task()), { status: 200 }),
+    );
+    await createNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "Find the authentication boundary", "", undefined, fetcher, "fast", true,
+    );
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
+      cloud_model_consent: true,
+      cloud_repository_context_consent: true,
+    });
+  });
+
+  it("persists autonomous continuation consent with task-version concurrency", async () => {
+    const enabledTask = { ...task("approved"), autonomous_continuation: {
+      enabled: true, granted_at: "2026-12-11T12:00:00Z", revoked_at: null,
+      workspace_upload_consent: true, execution_consent: true,
+    } };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(enabledTask), { status: 200 }),
+    );
+    const updated = await setNexusTaskAutonomousContinuation(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", 2, true, fetcher,
+    );
+    expect(updated.autonomous_continuation?.enabled).toBe(true);
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe(
+      "https://api.example.test/api/v1/organizations/org-a/projects/project-a/tasks/task-one/autonomous-continuation",
+    );
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+      expected_task_version: 2, enabled: true,
+      workspace_upload_consent: true, execution_consent: true,
+    });
   });
 
   it("loads and approves tasks using optimistic versions", async () => {
@@ -71,6 +110,28 @@ describe("NEXUS task transport", () => {
     expect(approved.status).toBe("approved");
     expect(fetcher.mock.calls[1][1]?.method).toBe("POST");
     expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ expected_version: 1 });
+  });
+
+  it("loads a durable artifact-backed final report from the task record", async () => {
+    const reported = {
+      ...task("review_ready"),
+      final_report: {
+        outcome: "review_ready", summary: "All plan steps passed.",
+        generated_at: "2026-12-11T10:00:00Z",
+        steps: [{ id: "verify", title: "Run tests", status: "succeeded", attempts: 1,
+          verified_criteria: ["All tests pass"],
+          evidence_refs: ["execution-artifact://artifact-1/stdout"], output_summary: "4 passed", execution_id: "run-verify-1" }],
+        evidence_refs: ["execution-artifact://artifact-1/stdout"], unresolved_criteria: [],
+      },
+    };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(reported), { status: 200 }));
+    const loaded = await getNexusTask(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, "task-one", fetcher,
+    );
+    expect(loaded.final_report?.outcome).toBe("review_ready");
+    expect(loaded.final_report?.steps[0].verified_criteria).toEqual(["All tests pass"]);
+    expect(loaded.final_report?.evidence_refs).toEqual(["execution-artifact://artifact-1/stdout"]);
+    expect(loaded.final_report?.steps[0].execution_id).toBe("run-verify-1");
   });
 
   it("cancels tasks and maps owner-only approval failures safely", async () => {
@@ -128,4 +189,21 @@ describe("NEXUS task transport", () => {
     expect(events[0]?.step_id).toBe("inspect");
     expect(String(fetcher.mock.calls[0]?.[0])).toContain("after_version=3&limit=100");
     expect(fetcher.mock.calls[0]?.[1]?.credentials).toBe("omit");
+  });
+
+
+  it("prepares a failed plan step for a bounded retry with explicit consent", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(task("repairing")), { status: 200 }),
+    );
+    await retryNexusTaskStep(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-one", "inspect", 5, fetcher,
+    );
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe(
+      "https://api.example.test/api/v1/organizations/org-a/projects/project-a/tasks/task-one/steps/inspect/retry",
+    );
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+      expected_task_version: 5, repair_consent: true,
+    });
   });

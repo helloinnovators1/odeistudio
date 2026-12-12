@@ -9,10 +9,13 @@ from fastapi.testclient import TestClient
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.conversation_store import ConversationStoreError
+from odei_api.services.nexus_tasks import _task_response
 from odei_api.services.tasks import (
+    TaskFinalReport,
     TaskRecord,
     TaskStatus,
     TaskStep,
+    TaskStepReport,
     TaskStepStatus,
     identity_owner_key,
     transition_task,
@@ -125,7 +128,7 @@ class PatchProposalStore:
     def __init__(self):
         self.documents = {}
 
-    async def create(self, *, organization_id, project_id, owner_issuer, owner_subject, title, files, proposal_id=None):
+    async def create(self, *, organization_id, project_id, owner_issuer, owner_subject, title, files, proposal_id=None, source_run_id=None, source_kind=None, source_artifact_id=None, source_snapshot_sha256=None):
         now = datetime.now(timezone.utc)
         item = {
             "proposal_id": proposal_id or uuid4().hex,
@@ -135,6 +138,10 @@ class PatchProposalStore:
             "owner_subject": owner_subject,
             "title": title,
             "files": files,
+            "source_run_id": source_run_id,
+            "source_kind": source_kind,
+            "source_artifact_id": source_artifact_id,
+            "source_snapshot_sha256": source_snapshot_sha256,
             "status": "pending",
             "version": 0,
             "created_at": now,
@@ -163,6 +170,29 @@ class TaskStore:
         if audit_event is not None:
             await self.audit.append(**audit_event)
         return current
+
+    async def set_autonomous_continuation(self, *, organization_id, project_id, task_id, expected_version, enabled, actor_id, workspace_upload_consent, execution_consent, audit_event):
+        current = await self.get(organization_id=organization_id, task_id=task_id)
+        if current is None or current.project_id != project_id or current.version != expected_version:
+            from odei_api.services.tasks import InvalidTaskTransition
+            raise InvalidTaskTransition("Task version conflict")
+        if enabled and (current.status not in {TaskStatus.APPROVED, TaskStatus.EXECUTING} or not current.plan_steps):
+            from odei_api.services.tasks import InvalidTaskTransition
+            raise InvalidTaskTransition("Task is not eligible")
+        now = datetime.now(timezone.utc)
+        updated = replace(
+            current, autonomous_continuation_enabled=enabled,
+            autonomous_continuation_granted_by=actor_id if enabled else current.autonomous_continuation_granted_by,
+            autonomous_continuation_granted_at=now if enabled else current.autonomous_continuation_granted_at,
+            autonomous_continuation_revoked_at=None if enabled else now,
+            autonomous_continuation_workspace_upload_consent=enabled and workspace_upload_consent,
+            autonomous_continuation_execution_consent=enabled and execution_consent,
+            version=current.version + 1, updated_at=now,
+        )
+        self.tasks[task_id] = updated
+        if audit_event is not None:
+            await self.audit.append(**audit_event)
+        return updated
 
     async def list_events(self, *, organization_id, task_id, after_version=-1, limit=50):
         task = await self.get(organization_id=organization_id, task_id=task_id)
@@ -195,7 +225,7 @@ class TaskStore:
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store")
+        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "repository_index_store")
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
@@ -257,6 +287,68 @@ def test_project_model_catalog_does_not_disclose_models_without_project_access(r
     assert audit.events[-1]["outcome"] == "denied"
 
 
+def test_task_continuation_consent_is_project_owner_controlled_and_revocable(route_state):
+    _, audit, tasks, _ = route_state
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id=identity_owner_key("https://identity.example/", "user-1"),
+        goal="Run a verified plan", status=TaskStatus.APPROVED, plan="Run checks", version=4,
+        plan_steps=(TaskStep(
+            "verify", "Verify", "Run tests", (), ("Tests pass",), TaskStepStatus.READY,
+        ),),
+    )
+    tasks.tasks[task.id] = task
+    client = TestClient(app)
+    url = "/api/v1/organizations/org-1/projects/project-1/tasks/task-1/autonomous-continuation"
+    missing_consents = client.post(url, json={"expected_task_version": 4, "enabled": True})
+    assert missing_consents.status_code == 400
+    assert missing_consents.json()["detail"]["code"] == "CONTINUATION_EXECUTION_CONSENT_REQUIRED"
+    enabled = client.post(url, json={"expected_task_version": 4, "enabled": True,
+                                     "workspace_upload_consent": True, "execution_consent": True})
+    assert enabled.status_code == 200
+    assert enabled.json()["autonomous_continuation"]["enabled"] is True
+    assert enabled.json()["autonomous_continuation"]["granted_at"] is not None
+    assert enabled.json()["autonomous_continuation"]["workspace_upload_consent"] is True
+    assert enabled.json()["autonomous_continuation"]["execution_consent"] is True
+    assert audit.events[-1]["action"] == "nexus.task.autonomous_continuation.enable"
+    revoked = client.post(url, json={"expected_task_version": 5, "enabled": False})
+    assert revoked.status_code == 200
+    assert revoked.json()["autonomous_continuation"]["enabled"] is False
+    assert revoked.json()["autonomous_continuation"]["revoked_at"] is not None
+    assert audit.events[-1]["action"] == "nexus.task.autonomous_continuation.revoke"
+
+
+def test_task_response_exposes_durable_final_report_and_run_correlation():
+    step = TaskStep(
+        id="verify", title="Run tests", description="Run approved tests",
+        acceptance_criteria=("All tests pass",), status=TaskStepStatus.SUCCEEDED,
+        attempts=1, verified_criteria=("All tests pass",),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+        execution_id="run-verify-1", idempotency_key="idem-verify-1",
+    )
+    report = TaskFinalReport(
+        outcome="review_ready", summary="All plan steps passed.",
+        generated_at=datetime.now(timezone.utc),
+        steps=(TaskStepReport(
+            id="verify", title="Run tests", status="succeeded", attempts=1,
+            verified_criteria=("All tests pass",),
+            evidence_refs=("execution-artifact://artifact-1/stdout",),
+            output_summary="4 passed", execution_id="run-verify-1",
+        ),),
+        evidence_refs=("execution-artifact://artifact-1/stdout",),
+    )
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id=identity_owner_key("https://identity.example/", "user-1"),
+        goal="Verify changes", status=TaskStatus.REVIEW_READY,
+        plan="Run tests", version=8, plan_steps=(step,), final_report=report,
+    )
+    body = _task_response(task)
+    assert body["final_report"]["outcome"] == "review_ready"
+    assert body["final_report"]["steps"][0]["execution_id"] == "run-verify-1"
+    assert body["final_report"]["evidence_refs"] == ["execution-artifact://artifact-1/stdout"]
+
+
 def test_project_task_requires_cloud_consent(route_state):
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/tasks",
@@ -302,10 +394,85 @@ def test_project_task_is_persisted_for_approval_and_audited(route_state, monkeyp
     assert body["version"] == 3
     assert body["plan"] == "Inspect, implement, verify"
     assert body["plan_steps"][0]["id"] == "inspect"
+    assert body["repair_iterations"] == 0
+    assert body["final_report"] is None
     assert tasks.tasks[body["task_id"]].status is TaskStatus.AWAITING_APPROVAL
     assert audit.events[0]["action"] == "nexus.task.create"
     assert audit.events[0]["outcome"] == "success"
     assert "Add tests" not in str(audit.events)
+
+
+def test_task_planning_does_not_read_repository_index_without_separate_consent(route_state, monkeypatch):
+    _, audit, _, _ = route_state
+
+    class ForbiddenIndex:
+        async def get_state(self, **_kwargs):
+            raise AssertionError("repository index must not be read without explicit consent")
+
+    app.state.repository_index_store = ForbiddenIndex()
+    monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", lambda model_id=None: (object(), "model"))
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.create_task_plan",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            text="Inspect and verify", model="model",
+            steps=(TaskStep("inspect", "Inspect", "Inspect project", (),
+                            ("Relevant code is identified",), TaskStepStatus.READY),),
+        ),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks",
+        json={"task": "Inspect the project", "cloud_model_consent": True},
+    )
+    assert response.status_code == 200, response.text
+    assert audit.events[-1]["metadata"]["cloud_repository_context_consent"] is False
+    assert audit.events[-1]["metadata"]["repository_index_revision"] is None
+    assert audit.events[-1]["metadata"]["repository_context_chunk_count"] == 0
+
+
+def test_task_planning_uses_only_current_index_after_explicit_repository_consent(route_state, monkeypatch):
+    _, audit, _, _ = route_state
+
+    class IndexStore:
+        async def get_active_chunks(self, **_kwargs):
+            return [{
+                "path": "src/auth.py", "line_start": 10,
+                "text": "def require_project_access(): verify_tenant_membership()",
+            }]
+
+    app.state.repository_index_store = IndexStore()
+
+    async def current_index(*_args, **_kwargs):
+        return {
+            "revision": 8, "snapshot_id": "snapshot-8",
+            "snapshot_sha256": "a" * 64,
+        }
+
+    monkeypatch.setattr("odei_api.services.nexus_tasks._require_current_index", current_index)
+    monkeypatch.setattr("odei_api.services.nexus_tasks.get_openai_client", lambda model_id=None: (object(), "model"))
+    planning_calls = []
+
+    def plan(*_args, **kwargs):
+        planning_calls.append(kwargs)
+        return SimpleNamespace(
+            text="Inspect auth and run tests", model="model",
+            steps=(TaskStep("inspect", "Inspect", "Inspect auth", (),
+                            ("Authorization boundary is identified",), TaskStepStatus.READY),),
+        )
+
+    monkeypatch.setattr("odei_api.services.nexus_tasks.create_task_plan", plan)
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/tasks",
+        json={
+            "task": "Inspect require_project_access verify_tenant_membership",
+            "cloud_model_consent": True,
+            "cloud_repository_context_consent": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert "require_project_access" in planning_calls[0]["project_context"]
+    assert audit.events[-1]["metadata"]["cloud_repository_context_consent"] is True
+    assert audit.events[-1]["metadata"]["repository_index_revision"] == 8
+    assert audit.events[-1]["metadata"]["repository_context_chunk_count"] == 1
 
 
 def test_approval_records_approval_without_starting_execution(route_state, monkeypatch):
