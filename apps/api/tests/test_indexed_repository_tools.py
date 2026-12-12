@@ -83,10 +83,13 @@ def test_indexed_repository_tools_reject_wrong_revision_and_oversized_context():
         )
     with pytest.raises(IndexedRepositoryToolError, match="budget"):
         IndexedRepositoryTools(
-            [{
-                "path": "src/main.py", "line_start": 1, "text": "x" * 8_000,
-                "sha256": "a" * 64, "revision": 4, "snapshot_id": "snapshot-4",
-            }] * 251,
+            [
+                {
+                    "path": "src/main.py", "line_start": line_start, "text": "x" * 8_000,
+                    "sha256": "a" * 64, "revision": 4, "snapshot_id": "snapshot-4",
+                }
+                for line_start in range(1, 252)
+            ],
             revision=4, snapshot_id="snapshot-4", snapshot_sha256="c" * 64,
         )
 
