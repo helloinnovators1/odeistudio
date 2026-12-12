@@ -649,7 +649,18 @@ class MongoExecutionArtifactStore:
                 },
                 session=session,
             )
-            if active_runs:
+            active_uploads = await self._upload_intents.count_documents(
+                {
+                    **base_run_query,
+                    "state": {"$in": ["pending", "reconciling"]},
+                },
+                session=session,
+            )
+            quarantined_uploads = await self._upload_intents.count_documents(
+                {**base_run_query, "state": "quarantined"},
+                session=session,
+            )
+            if active_runs or active_uploads or quarantined_uploads:
                 stdout_remaining = await self._stdout_files.count_documents(
                     project_queries["stdout"]
                 )
@@ -658,6 +669,8 @@ class MongoExecutionArtifactStore:
                 )
                 return {
                     "active_runs_remaining": active_runs,
+                    "active_uploads_remaining": active_uploads,
+                    "quarantined_uploads_remaining": quarantined_uploads,
                     "stdout_deleted": 0, "stderr_deleted": 0,
                     "stdout_remaining": stdout_remaining,
                     "stderr_remaining": stderr_remaining,
@@ -731,6 +744,8 @@ class MongoExecutionArtifactStore:
             **deleted,
             **remaining,
             "active_runs_remaining": 0,
+            "active_uploads_remaining": 0,
+            "quarantined_uploads_remaining": 0,
             "legacy_blobs_remaining": legacy_remaining,
             "project_blobs_remaining": project_remaining,
             "next_run_id": next_run_id,
