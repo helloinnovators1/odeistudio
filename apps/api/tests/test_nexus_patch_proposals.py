@@ -251,6 +251,20 @@ def test_local_model_patch_proposal_requires_separate_local_storage_consent(patc
     assert denied_mode.status_code == 422
     payload["mode"] = "agent"
 
+    # The server independently rejects local-model creation of new files,
+    # even if a caller bypasses the browser client's existing-file guard.
+    original_changes = payload["changes"]
+    original_hashes = payload["expected_base_hashes"]
+    payload["changes"] = {"new.ts": "export const created = true;"}
+    payload["expected_base_hashes"] = {"new.ts": None}
+    denied_new_file = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/patch-proposals",
+        json=payload,
+    )
+    assert denied_new_file.status_code == 422
+    payload["changes"] = original_changes
+    payload["expected_base_hashes"] = original_hashes
+
     # Cloud consent cannot be reused as local-model server-storage consent.
     payload["local_model_consent"] = False
     payload["cloud_model_consent"] = True
