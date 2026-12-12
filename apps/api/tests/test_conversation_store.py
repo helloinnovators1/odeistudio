@@ -540,6 +540,9 @@ async def test_project_deletion_conversation_cleanup_requires_tombstone():
         async def find_one(self, *_args, **_kwargs):
             return {"status": "active"}
 
+        async def update_one(self, *_args, **_kwargs):
+            return type("Result", (), {"matched_count": 1})()
+
     store._projects = ActiveProject()
 
     with pytest.raises(ValueError, match="tombstone"):
