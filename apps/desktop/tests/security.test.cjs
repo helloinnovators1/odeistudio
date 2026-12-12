@@ -83,3 +83,44 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("node-gyp 13.2 native tar v8 iterator implementation is left unchanged", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
+  const fixture = path.join(directory, "install.js");
+  const source = [
+    "const { pipeline } = require('node:stream/promises')",
+    "const extraction = tar.extract({",
+    "  input: source.iterator({ destroyOnReturn: false }),",
+    "  cwd: tarExtractDir",
+    "})",
+  ].join("\n");
+  try {
+    fs.writeFileSync(fixture, source);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), source);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("node-gyp compatibility patch fails closed on unknown upstream layouts", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-unknown-"));
+  const fixture = path.join(directory, "install.js");
+  try {
+    fs.writeFileSync(fixture, "const unexpected = true;\n");
+    assert.throws(
+      () => patchNodeGypInstallFile(fixture),
+      /Unsupported node-gyp install\.js layout/,
+    );
+    assert.equal(fs.readFileSync(fixture, "utf8"), "const unexpected = true;\n");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
