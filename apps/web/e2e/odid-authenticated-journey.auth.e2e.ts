@@ -296,6 +296,12 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   const agentConversationUrl = `${api}/api/v1/organizations/org-e2e/projects/project-e2e/nexus/conversations`;
   await page.route(agentConversationUrl, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+        conversations: [], limit: 30,
+      }) });
+      return;
+    }
     expect(route.request().method()).toBe("POST");
     const payload = route.request().postDataJSON() as Record<string, unknown>;
     const now = "2026-12-12T00:00:00Z";
