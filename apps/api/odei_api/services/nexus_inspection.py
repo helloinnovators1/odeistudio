@@ -1,4 +1,4 @@
-"""Authenticated NEXUS inspection and review-only patch generation over attached excerpts."""
+"""Authenticated NEXUS Agent inspection over attached files or a consented indexed snapshot."""
 from __future__ import annotations
 
 import asyncio
@@ -61,7 +61,7 @@ async def inspect_attached_project_excerpts(
     project_id: str = Path(min_length=1, max_length=128),
     principal: Principal = principal_dependency,
 ) -> dict:
-    """Run bounded tools against attached excerpts and persist review-only proposals."""
+    """Run bounded tools against attached/indexed project files and persist review-only proposals."""
     if organization_id != organization_id.strip() or project_id != project_id.strip():
         raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID", "message": "Resource identifier is invalid."})
     try:
