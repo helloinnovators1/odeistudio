@@ -17,7 +17,9 @@ import {
   getNexusRepositoryIndexState,
   refreshNexusRepositoryIndex,
   searchNexusRepository,
+  searchNexusRepositorySemantically,
   type NexusRepositoryIndexState,
+  type NexusRepositorySemanticResponse,
   type NexusRepositorySearchResponse,
 } from "./repository-intelligence";
 import {
@@ -254,6 +256,12 @@ export default function NexusChatPanel({
   const [repositoryIndexError, setRepositoryIndexError] = useState("");
   const [repositoryEmbeddingConsent, setRepositoryEmbeddingConsent] = useState(false);
   const repositoryIndexAbortRef = useRef<AbortController | null>(null);
+  const [repositorySemanticQuery, setRepositorySemanticQuery] = useState("");
+  const [repositorySemanticResults, setRepositorySemanticResults] = useState<NexusRepositorySemanticResponse | null>(null);
+  const [repositorySemanticBusy, setRepositorySemanticBusy] = useState(false);
+  const [repositorySemanticError, setRepositorySemanticError] = useState("");
+  const [repositorySemanticConsent, setRepositorySemanticConsent] = useState(false);
+  const repositorySemanticAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
   useEffect(() => { setLocalProposalStorageConsent(false); }, [organizationId, projectId, access?.accessToken]);
   useEffect(() => {
@@ -288,6 +296,13 @@ export default function NexusChatPanel({
     setRepositorySearchBusy(false);
     repositoryIndexAbortRef.current?.abort();
     repositoryIndexAbortRef.current = null;
+    repositorySemanticAbortRef.current?.abort();
+    repositorySemanticAbortRef.current = null;
+    setRepositorySemanticQuery("");
+    setRepositorySemanticResults(null);
+    setRepositorySemanticError("");
+    setRepositorySemanticBusy(false);
+    setRepositorySemanticConsent(false);
     setRepositoryIndexState(null);
     setRepositoryIndexError("");
     setRepositoryIndexBusy(false);
@@ -2055,6 +2070,48 @@ export default function NexusChatPanel({
     }
   }
 
+  async function submitRepositorySemanticSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
+    if (!repositorySemanticConsent) {
+      setRepositorySemanticError("Confirm cloud model consent before semantic search.");
+      return;
+    }
+    const query = repositorySemanticQuery.trim();
+    if (!query) {
+      setRepositorySemanticError("Enter a semantic repository question.");
+      return;
+    }
+    repositorySemanticAbortRef.current?.abort();
+    const controller = new AbortController();
+    repositorySemanticAbortRef.current = controller;
+    const requestedOrganization = organizationId;
+    const requestedProject = projectId;
+    const requestedToken = access.accessToken;
+    setRepositorySemanticBusy(true);
+    setRepositorySemanticError("");
+    setRepositorySemanticResults(null);
+    try {
+      const result = await searchNexusRepositorySemantically(
+        config.apiBaseUrl, requestedOrganization, requestedProject,
+        requestedToken, query, true, 10, fetch, controller.signal,
+      );
+      if (!controller.signal.aborted &&
+          organizationId === requestedOrganization && projectId === requestedProject &&
+          access?.accessToken === requestedToken) {
+        setRepositorySemanticResults(result);
+        setRepositorySemanticConsent(false);
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setRepositorySemanticError(errorMessage(cause));
+    } finally {
+      if (repositorySemanticAbortRef.current === controller) {
+        repositorySemanticAbortRef.current = null;
+        setRepositorySemanticBusy(false);
+      }
+    }
+  }
+
   async function submitRepositorySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
@@ -2891,6 +2948,39 @@ export default function NexusChatPanel({
                   </button>
                 </div>
                 <p className="nexus-muted">Authenticated exact search of this project's current index. Results include source hash, index revision and immutable snapshot provenance.</p>
+              </form>
+              <form className="nexus-workspace-search" onSubmit={(event) => void submitRepositorySemanticSearch(event)}>
+                <label htmlFor="nexus-repository-semantic-search">SEMANTIC REPOSITORY SEARCH</label>
+                <div className="nexus-workspace-search-row">
+                  <input id="nexus-repository-semantic-search" type="search" value={repositorySemanticQuery}
+                    maxLength={512} disabled={repositorySemanticBusy || conversationBusy || !repositoryIndexState?.indexed || repositoryIndexState.stale}
+                    placeholder="Ask a question about the indexed code…" 
+                    onChange={(event) => setRepositorySemanticQuery(event.target.value)} />
+                  <button type="submit" disabled={repositorySemanticBusy || conversationBusy || !repositoryIndexState?.indexed || repositoryIndexState.stale || !repositorySemanticQuery.trim() || !repositorySemanticConsent}>
+                    {repositorySemanticBusy ? "Searching…" : "Semantic search"}
+                  </button>
+                </div>
+                <label className="nexus-consent-row">
+                  <input type="checkbox" checked={repositorySemanticConsent}
+                    disabled={repositorySemanticBusy || conversationBusy}
+                    onChange={(event) => setRepositorySemanticConsent(event.target.checked)} />
+                  I explicitly consent to sending this search query to the configured cloud embedding provider.
+                </label>
+                <p className="nexus-muted">Semantic search compares your question with indexed code chunks. Each result includes its source hash and snapshot provenance.</p>
+                {repositorySemanticError && <p className="nexus-error" role="alert">{repositorySemanticError}</p>}
+                {repositorySemanticResults && (
+                  <div className="nexus-repository-search-results" aria-live="polite">
+                    <p className="nexus-muted">{repositorySemanticResults.results.length} semantic matches · {repositorySemanticResults.embedding_model}</p>
+                    {repositorySemanticResults.results.map((result, index) => (
+                      <article className="nexus-repository-search-result" key={result.path + ":" + result.line_start + ":" + index}>
+                        <strong>{result.path}:{result.line_start} · score {result.score.toFixed(3)}</strong>
+                        <pre>{result.snippet}</pre>
+                        <small>SHA-256 {result.sha256} · Snapshot {result.snapshot_id} · Revision {result.revision}</small>
+                      </article>
+                    ))}
+                    {repositorySemanticResults.results.length === 0 && <p className="nexus-muted">No semantically related indexed code chunks.</p>}
+                  </div>
+                )}
               </form>
               {repositorySearchError && <p className="nexus-error" role="alert">{repositorySearchError}</p>}
               {repositorySearchResults && (
