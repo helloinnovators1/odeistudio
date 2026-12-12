@@ -181,7 +181,10 @@ class MongoProjectDeletionJobStore:
         self, *, job_id: str, organization_id: str, project_id: str,
         worker_id: str, lease_token: str, lease_seconds: int = 60,
     ) -> bool:
-        if not 10 <= lease_seconds <= 300:
+        if (
+            isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int)
+            or not 10 <= lease_seconds <= 300
+        ):
             raise ValueError("project deletion worker lease duration is invalid")
         now = datetime.now(timezone.utc)
         result = await self._jobs.update_one(
