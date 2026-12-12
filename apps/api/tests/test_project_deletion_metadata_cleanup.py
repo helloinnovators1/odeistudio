@@ -86,3 +86,56 @@ async def test_repository_binding_cleanup_requires_committed_tombstone():
 
     projects.update_one.assert_not_awaited()
     audit.append.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_project_resource_reconciliation_counts_tenant_records_and_global_orphans():
+    projects = MagicMock()
+    projects.find_one = AsyncMock(return_value={"status": "deleting"})
+    projects.update_one = AsyncMock(return_value=SimpleNamespace(matched_count=1))
+    memberships = MagicMock()
+    memberships.count_documents = AsyncMock(return_value=1)
+    stdout_files = MagicMock()
+    stdout_files.count_documents = AsyncMock(return_value=0)
+    snapshot_intents = MagicMock()
+    snapshot_intents.count_documents = AsyncMock(return_value=0)
+    artifact_intents = MagicMock()
+    artifact_intents.count_documents = AsyncMock(return_value=0)
+    orphan_chunks = MagicMock()
+    orphan_chunks.aggregate = MagicMock(
+        return_value=FakeCursor([{"orphan_count": 2}])
+    )
+    audit = MagicMock()
+    audit.append = AsyncMock()
+    names = [
+        "projects", "project_memberships", "execution_stdout.files",
+        "execution_stdout.chunks", "workspace_snapshot_upload_intents",
+        "execution_artifact_upload_intents", "project_deletion_jobs", "audit_events",
+    ]
+    database = MagicMock()
+    database.list_collection_names = AsyncMock(return_value=names)
+    database.__getitem__.side_effect = {
+        "projects": projects,
+        "project_memberships": memberships,
+        "nexus_repository_bindings": MagicMock(),
+        "execution_stdout.files": stdout_files,
+        "execution_stdout.chunks": orphan_chunks,
+        "workspace_snapshot_upload_intents": snapshot_intents,
+        "execution_artifact_upload_intents": artifact_intents,
+        "project_deletion_jobs": MagicMock(),
+        "audit_events": MagicMock(),
+    }.__getitem__
+    client = SimpleNamespace(start_session=lambda: FakeSession())
+    store = MongoProjectDeletionCleanupStore(database, client, audit)
+
+    receipt = await store.reconcile_project_resources(
+        organization_id="org", project_id="project",
+    )
+
+    assert receipt["resource_counts"] == {"project_memberships": 1}
+    assert receipt["global_orphan_chunk_counts"] == {
+        "execution_stdout.chunks": 2,
+    }
+    assert receipt["remaining_resources"] == 3
+    assert receipt["complete"] is False
+    audit.append.assert_awaited_once()

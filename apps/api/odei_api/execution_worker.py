@@ -299,6 +299,12 @@ class ExecutionWorker:
                 shutil.rmtree(workspace, ignore_errors=True)
             await self._publish_heartbeat(status="idle")
 
+    async def cleanup_once(self) -> None:
+        """Reconcile artifact upload intents before pruning expired run artifacts."""
+        await self.artifacts.reconcile_upload_intents(limit=50)
+        await self.snapshots.delete_expired(limit=50)
+        await self.artifacts.delete_expired(limit=50)
+
     async def serve(self, *, idle_seconds: float = 1.0) -> None:
         last_cleanup = 0.0
         last_heartbeat = 0.0
@@ -312,8 +318,10 @@ class ExecutionWorker:
                 await self.runs.expire_exhausted(actor_id=self.worker_id, limit=50,
                                                  tasks=self.tasks, task_events=self.task_events)
                 if now - last_cleanup >= 60:
-                    await self.snapshots.delete_expired(limit=50)
-                    await self.artifacts.delete_expired(limit=50)
+                    try:
+                        await self.cleanup_once()
+                    except Exception as exc:  # noqa: BLE001 - keep lease supervision alive on cleanup faults
+                        logger.warning("Worker cleanup failed (%s)", type(exc).__name__)
                     last_cleanup = now
                 worked = await self.run_once()
                 if not worked:
