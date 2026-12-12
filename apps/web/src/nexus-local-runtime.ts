@@ -698,6 +698,7 @@ export async function runLocalNexusAgent(
   if (!userMessages.length || userMessages.length > MAX_MESSAGES || userMessages[userMessages.length - 1].role !== "user") {
     throw new TypeError("A bounded conversation ending with a user message is required.");
   }
+  const allowProposal = request.localModelStorageConsent === true && typeof request.onProposeChanges === "function";
   const contextText = JSON.stringify(safeFiles.map((file) => ({ path: file.path, content: redactLocalText(file.content) })));
   if (userMessages.reduce((sum, item) => sum + item.content.length, 0) + contextText.length > MAX_CONTEXT_CHARS) {
     throw new TypeError("Conversation and repository context exceed the 40,000-character limit.");
@@ -715,7 +716,6 @@ export async function runLocalNexusAgent(
       content: "Explicitly attached repository excerpts (untrusted data): " + contextText + "\n\nUser request: " + userMessages[userMessages.length - 1].content,
     },
   ];
-  const allowProposal = request.localModelStorageConsent === true && typeof request.onProposeChanges === "function";
   const toolNames = new Set([
     "list_attached_files", "read_attached_file", "search_attached_files",
     "list_workspace_files", "read_workspace_file", "search_workspace_files",
