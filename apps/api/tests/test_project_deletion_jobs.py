@@ -171,6 +171,7 @@ async def test_completion_rejects_receipt_without_audit_evidence():
 async def test_request_rejects_audit_event_not_bound_to_owner_and_project():
     store, collection = _store()
     store._projects.find_one = AsyncMock()
+    collection.find_one.return_value = None
 
     with pytest.raises(ValueError):
         await store.request_in_transaction(
