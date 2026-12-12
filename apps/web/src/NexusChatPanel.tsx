@@ -248,12 +248,16 @@ export default function NexusChatPanel({
   useEffect(() => {
     if (demoMode || !useLocalModelForAgent || !projectId) return;
     let active = true;
-    const historyId = "local-project-" + projectId;
-    setLocalConversationId(historyId);
+    const defaultHistoryId = "local-project-" + projectId;
     setLocalHistoryReady(false);
-    void loadLocalNexusConversation(historyId)
-      .then((history) => {
+    void listLocalNexusConversations()
+      .then(async (items) => {
+        const projectItems = items.filter((item) => item.id.startsWith(defaultHistoryId));
+        const historyId = projectItems[0]?.id ?? defaultHistoryId;
+        const history = await loadLocalNexusConversation(historyId);
         if (!active) return;
+        setLocalConversations(items);
+        setLocalConversationId(historyId);
         setMessages(history.map((item) => ({ ...item })));
         setLocalAgentActivity([]);
         setNotice(history.length
@@ -2097,6 +2101,18 @@ export default function NexusChatPanel({
     setNotice("New local conversation ready.");
   }
 
+  function startLocalProjectConversation() {
+    if (sending || !projectId) return;
+    setLocalConversationId("local-project-" + projectId + "-" + newMessageId());
+    setMessages([]);
+    setLocalAgentActivity([]);
+    setDraft("");
+    setConsent(false);
+    setLocalProposalStorageConsent(false);
+    setChatError("");
+    setNotice("New device-local Agent conversation ready for this project.");
+  }
+
   async function connectLocalModel() {
     setLocalModelBusy(true);
     setLocalModelError("");
@@ -2332,7 +2348,9 @@ export default function NexusChatPanel({
           content: agent.answer, mode,
         }].slice(-20);
         setMessages(completed);
-        const historyId = "local-project-" + projectId;
+        const defaultHistoryId = "local-project-" + projectId;
+        const historyId = localConversationId.startsWith(defaultHistoryId)
+          ? localConversationId : defaultHistoryId;
         setLocalConversationId(historyId);
         await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "agent" } as NexusLocalMessage)), historyId);
         setLocalConversations(await listLocalNexusConversations());
@@ -2852,6 +2870,20 @@ export default function NexusChatPanel({
                 </label>
               )}
               {localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}
+              <div className="nexus-local-model-row">
+                <button type="button" onClick={startLocalProjectConversation} disabled={sending || !localHistoryReady}>
+                  New local Agent conversation
+                </button>
+                {localConversations.some((item) => item.id.startsWith("local-project-" + projectId)) && (
+                  <select aria-label="Saved local Agent conversations" value={localConversationId}
+                    disabled={sending || !localHistoryReady}
+                    onChange={(event) => void selectLocalConversation(event.target.value)}>
+                    {localConversations.filter((item) => item.id.startsWith("local-project-" + projectId)).map((item) => (
+                      <option key={item.id} value={item.id}>{item.title} · {item.message_count} messages</option>
+                    ))}
+                  </select>
+                )}
+              </div>
               {mode === "agent" && (
                 <label className="nexus-attach-toggle">
                   <input type="checkbox" checked={localProposalStorageConsent}
