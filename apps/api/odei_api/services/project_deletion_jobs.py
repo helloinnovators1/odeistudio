@@ -9,7 +9,6 @@ from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import begin_project_deletion
 
-
 PROJECT_DELETION_PHASES = (
     "drain_execution_runs",
     "drain_parallel_jobs",
