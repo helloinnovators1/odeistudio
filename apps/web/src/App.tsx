@@ -4,11 +4,13 @@ import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
+import MADRollbackMetrics from "./MADRollbackMetrics";
 import {
   connectToCompanion,
   disconnectFromCompanion,
   listWorkspaces,
   listWorkspaceFiles,
+  openWorkspaceEventStream,
   pairWithCompanion,
   previewWorkspacePatch,
   readWorkspaceFile,
@@ -540,6 +542,72 @@ export default function App() {
     if (isIDEWindow && window.odeiDesktop) void selectNativeWorkspace();
   }, []);
 
+  useEffect(() => {
+    if (!token || !workspace || workspace === "native-desktop") return;
+    let disposed = false;
+    let stream: EventSource | null = null;
+    let reconnectTimer: number | undefined;
+    let refreshInFlight = false;
+    let refreshQueued = false;
+
+    const refreshTree = async () => {
+      if (refreshInFlight) {
+        refreshQueued = true;
+        return;
+      }
+      refreshInFlight = true;
+      try {
+        const nextFiles = await listWorkspaceFiles(token, workspace);
+        if (!disposed) setFiles(nextFiles);
+      } catch (cause) {
+        if (!disposed) setError(cause instanceof Error ? cause.message : "Workspace tree refresh failed.");
+      } finally {
+        refreshInFlight = false;
+        if (refreshQueued && !disposed) {
+          refreshQueued = false;
+          void refreshTree();
+        }
+      }
+    };
+
+    const connectStream = async () => {
+      try {
+        const source = await openWorkspaceEventStream(token, workspace);
+        if (disposed) {
+          source.close();
+          return;
+        }
+        stream = source;
+        source.onmessage = (messageEvent) => {
+          try {
+            const event = JSON.parse(messageEvent.data) as { label?: unknown };
+            if (event?.label === "FILE_TREE_REFRESH") void refreshTree();
+          } catch {
+            // Ignore malformed frames; the server emits only bounded JSON metadata.
+          }
+        };
+        source.onerror = () => {
+          source.close();
+          if (disposed) return;
+          setMessage("Workspace event stream reconnecting; Explorer remains available.");
+          reconnectTimer = window.setTimeout(() => void connectStream(), 1500);
+        };
+      } catch (cause) {
+        if (!disposed) {
+          setError(cause instanceof Error ? cause.message : "Workspace event stream could not be opened.");
+          reconnectTimer = window.setTimeout(() => void connectStream(), 3000);
+        }
+      }
+    };
+
+    void connectStream();
+    return () => {
+      disposed = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      stream?.close();
+    };
+  }, [token, workspace]);
+
 
   async function updateNativeGitPath(path: string, action: "stage" | "unstage") {
     if (!window.odeiDesktop) return;
@@ -902,6 +970,7 @@ export default function App() {
       {macConsoleOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMacConsoleOpen(false); }}>
         <section className="settings-dialog mac-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mac-console-title">
           <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
+          {token && workspace && <MADRollbackMetrics token={token} workspaceId={workspace} />}
           <p className="settings-note">Platform administration · Access is verified by the MAC API for every operation. Only synthetic demo fixtures are managed here.</p>
           {token ? <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} /> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>

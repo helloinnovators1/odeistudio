@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import ctypes
 import hashlib
 import hmac
@@ -20,7 +21,7 @@ from collections.abc import Callable, Iterable, Mapping
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -53,6 +54,38 @@ from odei_api.services.workspace_transaction_journal import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class WorkspaceEventTicketManager:
+    """One-time, short-lived SSE tickets bound to a workspace and paired session."""
+
+    def __init__(self, *, ttl_seconds: int = 30, clock: Callable[[], float] = time.monotonic):
+        self.ttl_seconds = ttl_seconds
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._tickets: dict[str, tuple[float, str, str]] = {}
+
+    def issue(self, workspace_id: str, session_token: str) -> str:
+        ticket = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(ticket.encode("utf-8")).hexdigest()
+        with self._lock:
+            now = self._clock()
+            self._tickets = {key: value for key, value in self._tickets.items() if value[0] > now}
+            if len(self._tickets) >= 512:
+                self._tickets.pop(next(iter(self._tickets)), None)
+            self._tickets[digest] = (now + self.ttl_seconds, workspace_id, session_token)
+        return ticket
+
+    def consume(self, ticket: str, workspace_id: str) -> str | None:
+        if not isinstance(ticket, str) or not 32 <= len(ticket) <= 128:
+            return None
+        digest = hashlib.sha256(ticket.encode("utf-8")).hexdigest()
+        with self._lock:
+            item = self._tickets.pop(digest, None)
+        if item is None or self._clock() >= item[0] or item[1] != workspace_id:
+            return None
+        return item[2]
+
 
 DEFAULT_PORT = 8765
 DEFAULT_PAIRING_TTL_SECONDS = 300
@@ -349,6 +382,32 @@ def create_companion_app(
         redoc_url=None,
         openapi_url=None,
     )
+    from odei_api.services.workspace_file_watcher import (
+        WorkspaceEventHub,
+        WorkspaceObserverDaemon,
+    )
+
+    event_hub = WorkspaceEventHub()
+    event_tickets = WorkspaceEventTicketManager()
+    workspace_watchers: list[WorkspaceObserverDaemon] = []
+
+    @app.on_event("startup")
+    async def start_workspace_watchers():
+        loop = asyncio.get_running_loop()
+        for workspace_id in selected_workspace_ids:
+            try:
+                watcher = WorkspaceObserverDaemon(registry.watch_path(workspace_id))
+                watcher.start_watching(workspace_id=workspace_id, loop=loop, hub=event_hub)
+                workspace_watchers.append(watcher)
+            except (OSError, RuntimeError, ValueError, WorkspaceHandleError) as exc:
+                logger.warning("Workspace watcher unavailable for selected workspace (%s)", type(exc).__name__)
+
+    @app.on_event("shutdown")
+    async def stop_workspace_watchers():
+        for watcher in workspace_watchers:
+            watcher.stop_watching()
+        workspace_watchers.clear()
+
 
     @app.middleware("http")
     async def enforce_loopback_browser_boundary(request: Request, call_next):
@@ -546,6 +605,68 @@ def create_companion_app(
         if receipt is None:
             raise HTTPException(status_code=404, detail="Workspace transaction receipt was not found")
         return {"workspace_id": workspace_id, **receipt}
+
+    @app.post("/v1/workspaces/{workspace_id}/events-ticket")
+    async def issue_workspace_events_ticket(workspace_id: str, request: Request):
+        """Issue a one-time URL ticket so native EventSource needs no bearer query string."""
+        session_token = require_bearer(request)
+        require_selected_workspace(workspace_id)
+        return {"ticket": event_tickets.issue(workspace_id, session_token), "expires_in": event_tickets.ttl_seconds}
+
+    @app.get("/v1/workspaces/{workspace_id}/events")
+    async def stream_workspace_events(
+        workspace_id: str, request: Request,
+        ticket: str = Query(min_length=32, max_length=128),
+    ):
+        session_token = event_tickets.consume(ticket, workspace_id)
+        if session_token is None or not pairing.is_valid(session_token):
+            raise HTTPException(status_code=401, detail="Workspace event ticket is invalid or expired")
+        require_selected_workspace(workspace_id)
+        try:
+            queue = event_hub.subscribe(workspace_id)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=429, detail="Workspace event subscriber limit reached") from exc
+
+        async def event_stream():
+            try:
+                yield ": ODEI workspace event stream connected\n\n"
+                while not await request.is_disconnected():
+                    try:
+                        event = await asyncio.wait_for(queue.get(), timeout=15)
+                        yield "data: " + json.dumps(event, separators=(",", ":")) + "\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": keepalive\n\n"
+            finally:
+                event_hub.unsubscribe(workspace_id, queue)
+
+        return StreamingResponse(event_stream(), media_type="text/event-stream", headers={
+            "Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive",
+        })
+
+    @app.get("/v1/workspaces/{workspace_id}/rollback-metrics")
+    async def get_workspace_rollback_metrics(
+        workspace_id: str,
+        request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        """Return factual rollback telemetry from the durable journal; never synthetic samples."""
+        require_bearer(request)
+        require_selected_workspace(workspace_id)
+        try:
+            metrics = await run_in_threadpool(
+                registry.rollback_metrics, workspace_id, limit=limit
+            )
+        except WorkspaceNotFound as exc:
+            raise HTTPException(status_code=404, detail="The selected workspace is unavailable") from exc
+        except (ValueError, WorkspaceJournalError) as exc:
+            raise HTTPException(status_code=503, detail="Rollback telemetry is unavailable") from exc
+        if metrics is None:
+            return {
+                "workspace_id": workspace_id,
+                "available": False,
+                "reason": "The companion was started without a durable transaction journal.",
+            }
+        return {"workspace_id": workspace_id, "available": True, **metrics}
 
     @app.get("/v1/workspaces/{workspace_id}/files")
     async def list_workspace_files(workspace_id: str, request: Request):
