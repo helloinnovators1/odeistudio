@@ -51,3 +51,52 @@ def test_specialist_worker_only_dispatches_read_only_roles_and_tools():
         assert names <= set(_READ_TOOLS)
     finally:
         loop.close()
+
+
+class FakePinnedIndexStore:
+    def __init__(self):
+        self.calls = []
+
+    async def get_pinned_chunks(self, **kwargs):
+        self.calls.append(("chunks", kwargs))
+        return [{"path": "src/main.py", "content": "safe"}]
+
+    async def get_pinned_file_hashes(self, **kwargs):
+        self.calls.append(("files", kwargs))
+        return {"src/main.py": "a" * 64}
+
+    async def get_state(self, **kwargs):
+        raise AssertionError("specialist must not depend on the mutable active index pointer")
+
+
+def test_specialist_worker_loads_the_exact_pinned_index_after_active_pointer_changes():
+    index = FakePinnedIndexStore()
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=index, audit=None,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "index_revision": 7,
+        "index_revision_id": "revision-seven",
+        "snapshot_id": "snapshot-seven",
+        "snapshot_sha256": "b" * 64,
+    }
+
+    chunks, file_hashes = asyncio.run(worker._load_pinned_index_context(child))
+
+    assert chunks == [{"path": "src/main.py", "content": "safe"}]
+    assert file_hashes == {"src/main.py": "a" * 64}
+    expected_binding = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "revision": 7,
+        "revision_id": "revision-seven",
+        "snapshot_id": "snapshot-seven",
+        "snapshot_sha256": "b" * 64,
+    }
+    assert index.calls == [
+        ("chunks", {**expected_binding, "limit": 500}),
+        ("files", expected_binding),
+    ]
