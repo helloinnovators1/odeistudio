@@ -66,3 +66,13 @@ def test_specialist_spawn_accepts_explicit_local_model_selection():
     })
     assert payload.model_id == "local-ollama"
     assert payload.cloud_model_consent is False
+
+
+
+def test_specialist_spawn_model_selection_and_cloud_consent_are_required():
+    with pytest.raises(ValueError):
+        SpecialistSpawnRequest.model_validate({
+            "consent_id": "consent-1",
+            "role": "researcher",
+            "goal": "Review code",
+        })
