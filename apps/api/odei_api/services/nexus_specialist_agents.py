@@ -682,36 +682,104 @@ class MongoSpecialistAgentStore:
             raise ValueError("specialist terminal outcome is invalid")
         if result is not None:
             result = _safe_child_payload(result, "specialist result")
+        organization_id = _id(organization_id, "organization_id")
+        project_id = _id(project_id, "project_id")
+        child_agent_id = _id(child_agent_id, "child_agent_id")
+        worker_id = _id(worker_id, "worker_id")
         now = datetime.now(timezone.utc)
+        child_query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "child_agent_id": child_agent_id, "status": "running",
+            "worker_id": worker_id, "lease_token": lease_token,
+            "lease_expires_at": {"$gt": now}, "version": expected_version,
+        }
+        consent_revoked = False
+        row = None
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
-                self._projects, organization_id=_id(organization_id, "organization_id"),
-                project_id=_id(project_id, "project_id"), session=session,
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
             )
-            row = await self._agents.find_one_and_update(
-                {
-                    "organization_id": _id(organization_id, "organization_id"),
-                    "project_id": _id(project_id, "project_id"),
-                    "child_agent_id": _id(child_agent_id, "child_agent_id"),
-                    "status": "running", "worker_id": _id(worker_id, "worker_id"),
-                    "lease_token": lease_token, "lease_expires_at": {"$gt": now},
-                    "version": expected_version,
-                },
-                {"$set": {
-                    "status": outcome, "result": result, "updated_at": now,
-                    "lease_token": None, "lease_expires_at": None,
-                }, "$inc": {"version": 1}},
-                return_document=ReturnDocument.AFTER, session=session,
-            )
-            if row is None:
+            child = await self._agents.find_one(child_query, session=session)
+            if child is None:
                 raise SpecialistAgentConflict("specialist lease or version changed before finalization")
-            await self._events.insert_one({
-                "organization_id": organization_id, "project_id": project_id,
-                "parent_task_id": row["parent_task_id"], "child_agent_id": child_agent_id,
-                "version": row["version"], "event": f"specialist.{outcome}",
-                "worker_id": worker_id, "occurred_at": now,
+            parent = await self._tasks.find_one({
+                "_id": child["parent_task_id"], "organization_id": organization_id,
+                "project_id": project_id, "owner_id": child["spawned_by"],
+                "autonomous_continuation_enabled": True,
+                "autonomous_continuation_workspace_upload_consent": True,
+                "autonomous_continuation_execution_consent": True,
+                "autonomous_continuation_granted_by": {"$exists": True},
+                "autonomous_continuation_granted_at": {"$exists": True},
+                "$or": [
+                    {"autonomous_continuation_revoked_at": {"$exists": False}},
+                    {"autonomous_continuation_revoked_at": None},
+                ],
             }, session=session)
-            return row
+            project = await self._projects.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+            }, session=session)
+            if not _active_project_owner_consent(
+                parent, project, expected_task_owner=child["spawned_by"],
+                allow_finalizing_task=True,
+            ):
+                cancelled = await self._agents.find_one_and_update(
+                    child_query,
+                    {"$set": {
+                        "status": "cancelled", "cancelled_at": now,
+                        "cancelled_reason": "parent_consent_revoked",
+                        "lease_token": None, "lease_expires_at": None, "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if cancelled is None:
+                    raise SpecialistAgentConflict("specialist changed while final consent was enforced")
+                await self._cancel_bound_execution_run(
+                    child, actor_id=worker_id, reason="parent_consent_revoked",
+                    now=now, session=session,
+                )
+                await self._events.insert_one({
+                    "organization_id": organization_id, "project_id": project_id,
+                    "parent_task_id": child["parent_task_id"],
+                    "child_agent_id": child_agent_id,
+                    "version": cancelled["version"],
+                    "event": "specialist.cancelled_consent_revoked",
+                    "worker_id": worker_id, "occurred_at": now,
+                }, session=session)
+                await self._audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei.internal/workers",
+                    actor_subject=worker_id,
+                    action="nexus.specialist.consent_revoked",
+                    target_type="nexus_task", target_id=child["parent_task_id"],
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={
+                        "child_agent_id": child_agent_id,
+                        "phase": "finish", "reason": "parent_consent_revoked",
+                    },
+                    occurred_at=now, session=session,
+                )
+                consent_revoked = True
+            else:
+                row = await self._agents.find_one_and_update(
+                    child_query,
+                    {"$set": {
+                        "status": outcome, "result": result, "updated_at": now,
+                        "lease_token": None, "lease_expires_at": None,
+                    }, "$inc": {"version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session,
+                )
+                if row is None:
+                    raise SpecialistAgentConflict("specialist lease or version changed before finalization")
+                await self._events.insert_one({
+                    "organization_id": organization_id, "project_id": project_id,
+                    "parent_task_id": row["parent_task_id"], "child_agent_id": child_agent_id,
+                    "version": row["version"], "event": f"specialist.{outcome}",
+                    "worker_id": worker_id, "occurred_at": now,
+                }, session=session)
+        if consent_revoked:
+            raise SpecialistAgentConflict("parent continuation consent was revoked before specialist finalization")
+        return row
 
     async def cancel(
         self, *, organization_id: str, project_id: str, child_agent_id: str,
