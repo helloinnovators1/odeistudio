@@ -197,7 +197,7 @@ class SpecialistWorker:
                 approval_required=False,
             ))
         if (
-            child["role"] == "reviewer"
+            child["role"] in {"reviewer", "implementer"}
             and "execution.read" in child.get("capabilities", [])
             and self.execution_runs is not None
             and self.execution_artifacts is not None
@@ -315,8 +315,8 @@ class SpecialistWorker:
                 },
                 handler=list_task_execution_results,
                 description=(
-                    "List completed, failed or cancelled test-engineer runs for this same parent task "
-                    "and immutable snapshot, with bounded result metadata. Read-only."
+                    "List terminal test-engineer runs for this same parent task and immutable snapshot, "
+                    "with bounded result metadata. Read-only."
                 ),
                 approval_required=False,
             ))
