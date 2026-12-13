@@ -276,6 +276,40 @@ class MongoSpecialistAgentStore:
             }, session=session)
             return row
 
+    async def cancel(
+        self, *, organization_id: str, project_id: str, child_agent_id: str,
+        actor_id: str,
+    ) -> dict:
+        """Cancel queued/running child work and revoke its active lease token."""
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=_id(organization_id, "organization_id"),
+                project_id=_id(project_id, "project_id"), session=session,
+            )
+            row = await self._agents.find_one_and_update(
+                {
+                    "organization_id": organization_id, "project_id": project_id,
+                    "child_agent_id": _id(child_agent_id, "child_agent_id"),
+                    "status": {"$in": ["queued", "running"]},
+                },
+                {"$set": {
+                    "status": "cancelled", "cancelled_by": _id(actor_id, "actor_id"),
+                    "cancelled_at": now, "lease_token": None,
+                    "lease_expires_at": None, "updated_at": now,
+                }, "$inc": {"version": 1}},
+                return_document=ReturnDocument.AFTER, session=session,
+            )
+            if row is None:
+                raise SpecialistAgentConflict("specialist is missing or already terminal")
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": row["parent_task_id"], "child_agent_id": child_agent_id,
+                "version": row["version"], "event": "specialist.cancelled",
+                "actor_id": actor_id, "occurred_at": now,
+            }, session=session)
+            return row
+
     async def get(self, *, organization_id: str, project_id: str, child_agent_id: str) -> dict | None:
         return await self._agents.find_one({
             "organization_id": _id(organization_id, "organization_id"),
