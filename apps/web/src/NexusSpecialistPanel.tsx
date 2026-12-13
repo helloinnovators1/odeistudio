@@ -334,7 +334,7 @@ export function NexusSpecialistPanel({
         setNotice(
           `Spawned ${created.length} test-engineer child agent(s) for approved runs. The isolated worker will claim each when its dependency gate is ready.`,
         );
-      } else {else {
+      } else {
         const consent = await requestJson<{ consent_id: string }>(
           `${base}/consent`, accessToken, "POST",
           {
