@@ -2068,7 +2068,7 @@ export default function NexusChatPanel({
       }
       const inventoryNote = inventoryRefreshFailed
         ? " The companion file inventory could not be refreshed; refresh it before the next execution."
-        : " A fresh inventory is loaded; capture a new snapshot before the next plan step.";
+        : " A fresh inventory is loaded. Before a retry or next plan step, renew task-scoped continuation consent; NEXUS will capture a new immutable snapshot.";
       if (durableJournal) {
         setNotice(
           `Applied all ${result.files.length} approved file operation(s). Durable write-ahead transaction ${result.transaction_id} was committed. If the companion exits during a future apply, pending recovery is performed when this workspace is reopened.${inventoryNote}`,
@@ -3318,7 +3318,7 @@ export default function NexusChatPanel({
             ) : selectedPatch.status === "approved" && !workspaceContext ? (
               <p className="nexus-task-safety">Pair the local companion and select the target workspace before applying this approved change.</p>
             ) : null}
-            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. Each file write is atomic; failed batches attempt reverse-order compensation. Crash-safe journal recovery is still pending.</p>
+            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. When supported by the paired companion, a durable write-ahead journal records before-images before the first write and enables crash recovery. Otherwise, the companion reports per-file atomic writes with compensating rollback. The apply receipt below identifies which guarantee was actually confirmed.</p>
             {selectedPatch.source_run_id && (
               <small>Source execution: {selectedPatch.source_run_id}
                 {selectedPatch.source_kind ? " · " + (selectedPatch.source_kind === "agent_repair" ? "Agent repair" : "Worker diff") : ""}
