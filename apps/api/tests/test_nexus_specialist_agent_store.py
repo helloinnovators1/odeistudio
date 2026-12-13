@@ -114,3 +114,107 @@ def test_specialist_binding_rejects_already_claimed_child():
         _validate_execution_run_binding(
             child, _approved_run(), '["https://issuer.example","subject-123"]',
         )
+
+
+
+class _AsyncContext:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+
+class _Session(_AsyncContext):
+    def start_transaction(self):
+        return _AsyncContext()
+
+
+class _Client:
+    def start_session(self):
+        return _Session()
+
+
+class _Collection:
+    def __init__(self, row=None):
+        self.row = row
+        self.updates = []
+        self.inserts = []
+
+    async def find_one(self, query, *args, **kwargs):
+        return self.row
+
+    async def update_one(self, query, update, *args, **kwargs):
+        self.updates.append((query, update))
+        return type("UpdateResult", (), {"matched_count": 1, "modified_count": 1})()
+
+    async def insert_one(self, document, *args, **kwargs):
+        self.inserts.append(document)
+
+
+class _AuditStore:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
+
+
+@pytest.mark.asyncio
+async def test_specialist_binding_atomically_links_only_existing_owner_approved_run():
+    from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+
+    owner_key = '["https://issuer.example","subject-123"]'
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    child = {
+        "_id": "child-1", "child_agent_id": "child-1",
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "parent-task", "spawned_by": owner_key,
+        "role": "investigator", "capabilities": ["workspace.inspect"],
+        "grant_version": 1, "status": "queued", "version": 0,
+        "execution_run_id": None,
+    }
+    run = {
+        "_id": "run-1", "organization_id": "org-1", "project_id": "project-1",
+        "task_id": "parent-task", "requester_issuer": "https://issuer.example",
+        "requester_subject": "subject-123", "status": "queued", "version": 0,
+        "snapshot_id": "snapshot-1", "plan_step_id": "verify",
+    }
+    parent = {
+        "_id": "parent-task", "organization_id": "org-1", "project_id": "project-1",
+        "owner_id": owner_key, "status": "executing",
+        "autonomous_continuation_enabled": True,
+        "autonomous_continuation_workspace_upload_consent": True,
+        "autonomous_continuation_execution_consent": True,
+        "autonomous_continuation_granted_by": owner_key,
+        "autonomous_continuation_granted_at": now,
+        "autonomous_continuation_revoked_at": None,
+    }
+    project = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://issuer.example", "owner_subject": "subject-123",
+    }
+    agents, events = _Collection(child), _Collection()
+    runs, run_events = _Collection(run), _Collection()
+    projects, tasks, audit = _Collection(project), _Collection(parent), _AuditStore()
+    store = MongoSpecialistAgentStore(
+        agents, events, _Client(), projects, tasks, audit, runs, run_events,
+    )
+    result = await store.bind_approved_execution_run(
+        organization_id="org-1", project_id="project-1",
+        child_agent_id="child-1", execution_run_id="run-1",
+        actor_id=owner_key,
+        audit_event={
+            "organization_id": "org-1", "actor_issuer": "https://issuer.example",
+            "actor_subject": "subject-123", "action": "nexus.specialist.execution.bind",
+            "target_type": "nexus_task", "target_id": "run-1",
+            "outcome": "success", "request_id": "request-1",
+        },
+    )
+    assert result["execution_run_id"] == "run-1"
+    assert result["version"] == 1
+    assert agents.updates[0][1]["$set"]["execution_run_id"] == "run-1"
+    assert runs.updates[0][1]["$set"]["specialist_agent_id"] == "child-1"
+    assert events.inserts[0]["event"] == "specialist.execution_bound"
+    assert run_events.inserts[0]["type"] == "execution.specialist.bound"
+    assert audit.events[0]["action"] == "nexus.specialist.execution.bind"
