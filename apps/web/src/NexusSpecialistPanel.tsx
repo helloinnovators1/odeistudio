@@ -223,7 +223,7 @@ export function NexusSpecialistPanel({
         I explicitly approve sending this task goal and pinned repository context to the selected cloud model, if it is a remote provider.
       </label>
       <div className="nexus-specialist-actions">
-        <button type="button" className="nexus-primary-button" onClick={() => void spawnSpecialist()}
+        <button type="button" className="nexus-secondary-button" onClick={() => void spawnSpecialist()}
           disabled={!canDispatch || busy || models.length === 0}>
           {busy ? "Working…" : "Spawn specialist"}
         </button>
