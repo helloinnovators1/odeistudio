@@ -355,6 +355,7 @@ class MongoSpecialistAgentStore:
             candidate = await self._agents.find_one(
                 {
                     "status": {"$in": ["queued", "running"]},
+                    "execution_run_id": {"$type": "string"},
                     "attempt": {"$lt": 4},
                     "$or": [
                         {"status": "queued"},
@@ -415,6 +416,7 @@ class MongoSpecialistAgentStore:
                 {
                     "_id": candidate["_id"], "status": candidate["status"],
                     "version": candidate["version"], "attempt": {"$lt": 4},
+                    "execution_run_id": candidate["execution_run_id"],
                     "$or": [
                         {"status": "queued"},
                         {"status": "running", "lease_expires_at": {"$lte": now}},
