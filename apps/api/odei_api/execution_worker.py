@@ -45,6 +45,7 @@ def _create_execution_run_store(database, client, audit):
     return MongoExecutionRunStore(
         database["execution_runs"], database["execution_run_events"], client,
         audit_store=audit, projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
     )
 
 
