@@ -695,6 +695,10 @@ class MongoSpecialistAgentStore:
                         "version": failed["version"], "event": "specialist.failed",
                         "reason": "lease_retry_limit", "occurred_at": now,
                     }, session=session)
+                    await self._request_bound_run_cancel(
+                        row, actor_id=worker_id, reason="specialist_lease_retry_limit",
+                        now=now, session=session,
+                    )
         candidate_query: dict[str, Any] = {
             "$or": [
                 {"status": "queued"},
@@ -771,6 +775,10 @@ class MongoSpecialistAgentStore:
                             "reason": "parent_or_consent_inactive",
                             "occurred_at": now,
                         }, session=session)
+                        await self._request_bound_run_cancel(
+                            candidate, actor_id=worker_id,
+                            reason="parent_or_consent_inactive", now=now, session=session,
+                        )
                     continue
                 claimed = await self._agents.find_one_and_update({
                     "_id": candidate["_id"], "version": candidate["version"],
