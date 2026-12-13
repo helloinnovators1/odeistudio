@@ -56,7 +56,7 @@ router = APIRouter()
 principal_dependency = Depends(get_current_principal)
 
 
-async def _run_agent_with_disconnect(request: Request, **kwargs):
+async def _run_agent_with_disconnect(request: Request, client, **kwargs):
     """Propagate HTTP client disconnects into the bounded agent tool loop.
 
     Provider requests already in flight remain bounded by the configured provider
@@ -73,7 +73,7 @@ async def _run_agent_with_disconnect(request: Request, **kwargs):
             await asyncio.sleep(0.25)
 
     agent = asyncio.create_task(run_in_threadpool(
-        run_nexus_agent, **kwargs, cancel_check=cancellation.is_set,
+        run_nexus_agent, client, **kwargs, cancel_check=cancellation.is_set,
     ))
     watcher = asyncio.create_task(watch_disconnect())
     try:
