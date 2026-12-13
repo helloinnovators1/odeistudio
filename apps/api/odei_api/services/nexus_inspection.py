@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -14,7 +15,12 @@ from starlette.concurrency import run_in_threadpool
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, get_openai_client
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import (
+    AgentAuditError,
+    AgentRunCancelled,
+    AgentRuntimeError,
+    run_nexus_agent,
+)
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.governed_tool_registry import (
@@ -53,6 +59,34 @@ _MAX_REPAIR_ITERATIONS = 3
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
+
+
+async def _run_agent_with_disconnect(request: Request, client, **kwargs):
+    """Propagate HTTP client disconnects into the bounded agent tool loop.
+
+    Provider requests already in flight remain bounded by the configured provider
+    timeout; cancellation is observed immediately before the next tool/provider
+    operation and prevents subsequent governed side effects.
+    """
+    cancellation = threading.Event()
+
+    async def watch_disconnect() -> None:
+        while not cancellation.is_set():
+            if await request.is_disconnected():
+                cancellation.set()
+                return
+            await asyncio.sleep(0.25)
+
+    agent = asyncio.create_task(run_in_threadpool(
+        run_nexus_agent, client, **kwargs, cancel_check=cancellation.is_set,
+    ))
+    watcher = asyncio.create_task(watch_disconnect())
+    try:
+        return await agent
+    finally:
+        cancellation.set()
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
 
 
 @router.post(
@@ -626,16 +660,16 @@ async def inspect_attached_project_excerpts(
                         "message": "The extracted workspace snapshot does not match the indexed immutable digest.",
                     })
                 indexed_tools.bind_snapshot(extracted.path, indexed_file_hashes or {})
-                result = await run_in_threadpool(
-                    run_nexus_agent, client, model=model,
+                result = await _run_agent_with_disconnect(
+                    request, client=client, model=model,
                     task=agent_task, workspace_tools=tools,
                     cloud_model_consent=True, prior_messages=prior_messages,
                     mode=payload.mode, event_sink=persist_runtime_event,
                     governed_registry=governed_tools,
                 )
         else:
-            result = await run_in_threadpool(
-                run_nexus_agent, client, model=model,
+            result = await _run_agent_with_disconnect(
+                request, client=client, model=model,
                 task=agent_task, workspace_tools=tools,
                 cloud_model_consent=True, prior_messages=prior_messages,
                 mode=payload.mode, event_sink=persist_runtime_event,
@@ -667,6 +701,16 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=503, detail={
             "code": "AUDIT_STORE_UNAVAILABLE",
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
+        }) from exc
+    except AgentRunCancelled as exc:
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="failure", message_count=message_count,
+            file_count=len(payload.workspace_files), mode=payload.mode,
+        )
+        raise HTTPException(status_code=499, detail={
+            "code": "NEXUS_AGENT_CANCELLED",
+            "message": "The client disconnected; NEXUS stopped before starting another tool or provider operation.",
         }) from exc
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
         await _append_nexus_chat_audit(

@@ -1,6 +1,8 @@
 """Authenticated NEXUS inspection uses the governed registry and durable audit sink."""
 import hashlib
 import io
+import threading
+import time
 import zipfile
 from types import SimpleNamespace
 
@@ -99,6 +101,38 @@ def inspection_state(monkeypatch):
         app.dependency_overrides.pop(get_current_principal, None)
         for key, value in previous.items():
             setattr(app.state, key, value)
+
+
+@pytest.mark.asyncio
+async def test_agent_runtime_cancellation_observes_http_client_disconnect(monkeypatch):
+    from odei_api.services import nexus_inspection
+    from odei_api.services.agent_runtime import AgentRunCancelled
+
+    started = threading.Event()
+
+    def blocking_agent(_client, **kwargs):
+        started.set()
+        deadline = time.monotonic() + 2
+        while not kwargs["cancel_check"]():
+            if time.monotonic() >= deadline:
+                raise AssertionError("disconnect was not propagated to the agent runtime")
+            time.sleep(0.01)
+        raise AgentRunCancelled("client disconnected")
+
+    class DisconnectingRequest:
+        def __init__(self):
+            self.checks = 0
+
+        async def is_disconnected(self):
+            self.checks += 1
+            return self.checks >= 2
+
+    monkeypatch.setattr(nexus_inspection, "run_nexus_agent", blocking_agent)
+    request = DisconnectingRequest()
+    with pytest.raises(AgentRunCancelled, match="client disconnected"):
+        await nexus_inspection._run_agent_with_disconnect(request, object())
+    assert started.is_set()
+    assert request.checks >= 2
 
 
 def _payload():
