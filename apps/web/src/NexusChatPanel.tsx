@@ -55,6 +55,7 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
+import { NexusSpecialistPanel } from "./NexusSpecialistPanel";
 import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalAgentActivity, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
 import { formatNexusTaskContext, isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
@@ -3641,6 +3642,17 @@ export default function NexusChatPanel({
             )}
             <p className="nexus-task-safety">Execution is limited to the server-approved profile and immutable snapshot. Results require validation and review; successful sandbox exit does not automatically complete the task.</p>
             <small>Task ID: {taskPlan.task_id} · Version {taskPlan.version}</small>
+            {!demoMode && access?.accessToken && config.apiBaseUrl && organizationId && projectId && (
+              <NexusSpecialistPanel
+                apiBaseUrl={config.apiBaseUrl}
+                organizationId={organizationId}
+                projectId={projectId}
+                accessToken={access.accessToken}
+                task={taskPlan}
+                models={availableModels}
+                selectedModelId={selectedModelId}
+              />
+            )}
           </section>
         )}
         {access && projectId && (
