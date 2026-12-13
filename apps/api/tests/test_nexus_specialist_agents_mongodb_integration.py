@@ -1,0 +1,192 @@
+"""Real MongoDB integration tests for immutable specialist snapshot binding."""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+from pymongo import AsyncMongoClient
+
+from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.nexus_specialist_agents import (
+    MongoSpecialistAgentStore,
+    SpecialistAgentError,
+)
+from odei_api.services.tasks import identity_owner_key
+
+
+@pytest.mark.asyncio
+async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactionally():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_specialist_snapshot_test_{uuid4().hex}"
+    database = client[database_name]
+    organization_id = "org-specialist-integration"
+    project_id = f"project-{uuid4().hex}"
+    task_id = f"task-{uuid4().hex}"
+    owner_issuer = "https://identity.example.test/"
+    owner_subject = "specialist-owner"
+    owner_id = identity_owner_key(owner_issuer, owner_subject)
+    snapshot_id = f"snapshot-{uuid4().hex}"
+    snapshot_sha256 = "a" * 64
+    index_revision_id = f"revision-{uuid4().hex}"
+    now = datetime.now(timezone.utc)
+    audit = MongoAuditEventStore(database["audit_events"])
+    store = MongoSpecialistAgentStore(
+        consents=database["nexus_specialist_consents"],
+        agents=database["nexus_specialist_agents"],
+        events=database["nexus_specialist_agent_events"],
+        tasks=database["tasks"],
+        projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
+        index_state=database["repository_index_state"],
+        client=client,
+        audit_store=audit,
+    )
+
+    def audit_event(action: str) -> dict:
+        return {
+            "organization_id": organization_id,
+            "actor_issuer": owner_issuer,
+            "actor_subject": owner_subject,
+            "action": action,
+            "target_type": "project",
+            "target_id": project_id,
+            "outcome": "success",
+            "request_id": f"request-{uuid4().hex}",
+            "metadata": {},
+        }
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await audit.initialize()
+        await store.initialize()
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+            "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+        })
+        await database["tasks"].insert_one({
+            "_id": task_id,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "owner_id": owner_id,
+            "status": "approved",
+            "version": 4,
+        })
+        await database["workspace_snapshots"].insert_one({
+            "_id": snapshot_id,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "task_id": task_id,
+            "state": "available",
+            "sha256": snapshot_sha256,
+            "created_at": now,
+            "expires_at": now + timedelta(days=1),
+        })
+        await database["repository_index_state"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "revision": 7,
+            "revision_id": index_revision_id,
+            "snapshot_id": snapshot_id,
+            "snapshot_sha256": snapshot_sha256,
+            "expires_at": now + timedelta(days=1),
+        })
+
+        consent = await store.grant_consent(
+            organization_id=organization_id,
+            project_id=project_id,
+            task_id=task_id,
+            expected_task_version=4,
+            owner_issuer=owner_issuer,
+            owner_subject=owner_subject,
+            roles=("researcher",),
+            child_limit=1,
+            expires_at=now + timedelta(hours=1),
+            audit_event=audit_event("nexus.specialist.consent.granted"),
+        )
+
+        await database["repository_index_state"].update_one(
+            {"organization_id": organization_id, "project_id": project_id},
+            {"$set": {"revision": 8}},
+        )
+        with pytest.raises(SpecialistAgentError, match="current, unexpired repository index"):
+            await store.spawn(
+                organization_id=organization_id,
+                project_id=project_id,
+                task_id=task_id,
+                consent_id=consent["_id"],
+                owner_issuer=owner_issuer,
+                owner_subject=owner_subject,
+                role="researcher",
+                goal="Inspect the approved snapshot",
+                snapshot_id=snapshot_id,
+                snapshot_sha256=snapshot_sha256,
+                index_revision=7,
+                index_revision_id=index_revision_id,
+                audit_event=audit_event("nexus.specialist.spawned"),
+            )
+        unchanged_consent = await database["nexus_specialist_consents"].find_one(
+            {"_id": consent["_id"]},
+        )
+        assert unchanged_consent["children_spawned"] == 0
+        assert await database["nexus_specialist_agents"].count_documents({}) == 0
+
+        await database["repository_index_state"].update_one(
+            {"organization_id": organization_id, "project_id": project_id},
+            {"$set": {"revision": 7}},
+        )
+        child = await store.spawn(
+            organization_id=organization_id,
+            project_id=project_id,
+            task_id=task_id,
+            consent_id=consent["_id"],
+            owner_issuer=owner_issuer,
+            owner_subject=owner_subject,
+            role="researcher",
+            goal="Inspect the approved snapshot",
+            snapshot_id=snapshot_id,
+            snapshot_sha256=snapshot_sha256,
+            index_revision=7,
+            index_revision_id=index_revision_id,
+            audit_event=audit_event("nexus.specialist.spawned"),
+        )
+        assert child["status"] == "queued"
+        assert child["snapshot_id"] == snapshot_id
+        assert child["snapshot_sha256"] == snapshot_sha256
+        assert child["index_revision"] == 7
+        assert child["index_revision_id"] == index_revision_id
+
+        revoked = await store.revoke_consent(
+            organization_id=organization_id,
+            project_id=project_id,
+            task_id=task_id,
+            consent_id=consent["_id"],
+            owner_issuer=owner_issuer,
+            owner_subject=owner_subject,
+            audit_event=audit_event("nexus.specialist.consent.revoked"),
+        )
+        assert revoked["status"] == "revoked"
+        joined = await store.join(
+            organization_id=organization_id,
+            project_id=project_id,
+            task_id=task_id,
+        )
+        assert len(joined) == 1
+        assert joined[0]["status"] == "cancelled"
+        assert joined[0]["snapshot_id"] == snapshot_id
+        assert await database["audit_events"].count_documents({
+            "target_id": project_id,
+            "action": "nexus.specialist.spawned",
+        }) == 1
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
