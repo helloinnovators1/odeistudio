@@ -935,12 +935,12 @@ class MongoSpecialistAgentStore:
             current = await self._agents.find_one({
                 "child_id": child_id, "organization_id": organization_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "running", "cancel_requested": True if outcome == "cancelled" else {"$ne": True},
+                "status": "running", 
                 "lease_expires_at": {"$gt": now}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
-            if outcome != "cancelled" and not await self._authorization_active(current, session, now):
+            if current.get("cancel_requested") is not True and not await self._authorization_active(current, session, now):
                 raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
@@ -949,7 +949,7 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "cancel_requested": True if outcome == "cancelled" else {"$ne": True}, "lease_expires_at": {"$gt": now},
+                "cancel_requested": True if current.get("cancel_requested") is True else {"$ne": True}, "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "status": outcome, "output_summary": redact_secrets(output_summary),
                 "artifact_refs": list(dict.fromkeys(artifact_refs)),
