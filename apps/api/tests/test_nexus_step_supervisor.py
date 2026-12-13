@@ -54,6 +54,8 @@ def test_test_capability_requires_real_passing_test_summary_and_returns_artifact
 
 @pytest.mark.parametrize("output", [
     "0 passed in 0.01s",
+    "0 tests passed",
+    "no tests passed",
     "Test Suites: 0 passed, 0 total",
     "Tests: 0 passed, 0 total",
     "OK (0 tests)",
