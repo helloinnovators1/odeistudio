@@ -861,7 +861,7 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "cancel_requested": True if outcome == "cancelled" else {"$ne": True},
+                "cancel_requested": {"$ne": True},
                 "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "lease_expires_at": now + timedelta(seconds=lease_seconds),
