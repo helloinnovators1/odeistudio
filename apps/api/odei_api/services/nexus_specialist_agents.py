@@ -584,6 +584,7 @@ class MongoSpecialistAgentStore:
         self, *, worker_id: str, lease_seconds: int = 60,
         allowed_roles: tuple[str, ...] | None = None,
         require_pinned_context: bool = False,
+        require_execution_binding: bool = False,
     ) -> dict[str, Any] | None:
         """Lease one queued or abandoned child; each claim rotates its fencing token."""
         worker_id = _identifier(worker_id, "worker_id")
@@ -597,6 +598,8 @@ class MongoSpecialistAgentStore:
             raise ValueError("specialist worker role filter is invalid")
         if not isinstance(require_pinned_context, bool):
             raise TypeError("require_pinned_context must be boolean")
+        if not isinstance(require_execution_binding, bool):
+            raise TypeError("require_execution_binding must be boolean")
         now = datetime.now(timezone.utc)
         # Exhausted children become terminal instead of remaining stranded with an
         # expired lease forever. The version predicate fences concurrent recovery.
@@ -612,6 +615,8 @@ class MongoSpecialistAgentStore:
                 "index_revision": {"$exists": True}, "index_revision_id": {"$exists": True},
                 "model_id": {"$exists": True}, "cloud_model_consent": {"$exists": True},
             })
+        if require_execution_binding:
+            exhausted_query["execution_run_id"] = {"$type": "string"}
         exhausted = await self._agents.find(exhausted_query).limit(50).to_list(length=50)
         for row in exhausted:
             async with self._client.start_session() as session, await session.start_transaction():
@@ -652,6 +657,8 @@ class MongoSpecialistAgentStore:
                 "index_revision": {"$exists": True}, "index_revision_id": {"$exists": True},
                 "model_id": {"$exists": True}, "cloud_model_consent": {"$exists": True},
             })
+        if require_execution_binding:
+            candidate_query["execution_run_id"] = {"$type": "string"}
         candidates = await self._agents.find(candidate_query).sort("created_at", 1).limit(50).to_list(length=50)
         for candidate in candidates:
             async with self._client.start_session() as session, await session.start_transaction():
@@ -786,12 +793,13 @@ class MongoSpecialistAgentStore:
             current = await self._agents.find_one({
                 "child_id": child_id, "organization_id": organization_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "running", "cancel_requested": {"$ne": True},
+                "status": "running",
+                "cancel_requested": True if outcome == "cancelled" else {"$ne": True},
                 "lease_expires_at": {"$gt": now}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
-            if not await self._authorization_active(current, session, now):
+            if outcome != "cancelled" and not await self._authorization_active(current, session, now):
                 raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
@@ -860,7 +868,7 @@ class MongoSpecialistAgentStore:
         output_summary: str, artifact_refs: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Complete/fail a child only with its current lease and bounded provenance."""
-        if outcome not in {"completed", "failed"}:
+        if outcome not in {"completed", "failed", "cancelled"}:
             raise ValueError("specialist outcome must be completed or failed")
         if not isinstance(output_summary, str) or not output_summary.strip() or len(output_summary) > 4_000:
             raise ValueError("specialist output summary is invalid")
