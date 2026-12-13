@@ -1,7 +1,7 @@
 """Validation tests for durable NEXUS specialist-agent records."""
 import pytest
 
-from odei_api.services.nexus_specialist_agents import _actor_id, _grant, _id
+from odei_api.services.nexus_specialist_agents import _actor_id, _grant, _id, _safe_child_payload
 
 
 def test_specialist_grant_is_sorted_and_deduplicated_only_when_valid():
@@ -47,3 +47,12 @@ def test_canonical_identity_owner_key_is_accepted():
 def test_invalid_actor_identity_is_rejected(value):
     with pytest.raises(ValueError):
         _actor_id(value)
+
+
+
+def test_specialist_checkpoint_is_bounded_and_secret_fields_are_rejected():
+    assert _safe_child_payload({"summary": "safe"}, "checkpoint") == {"summary": "safe"}
+    with pytest.raises(ValueError):
+        _safe_child_payload({"api_token": "sensitive"}, "checkpoint")
+    with pytest.raises(ValueError):
+        _safe_child_payload({"bad": object()}, "checkpoint")
