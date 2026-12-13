@@ -159,6 +159,49 @@ async def spawn_specialist(
     }
 
 
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/consent/{{consent_id}}/revoke",
+    tags=["nexus"],
+)
+async def revoke_specialist_consent(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    consent_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Revoke owner consent and cancel queued children / fence active leases."""
+    try:
+        project = await _authorize_project(request, organization_id, project_id, principal)
+        _require_current_owner(project, principal)
+        store = getattr(request.app.state, "specialist_agent_store", None)
+        if store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+                "message": "Specialist-agent persistence is not configured.",
+            })
+        consent = await store.revoke_consent(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            consent_id=consent_id, owner_issuer=principal.issuer,
+            owner_subject=principal.subject,
+            audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.consent.revoked"),
+        )
+    except HTTPException:
+        raise
+    except SpecialistAgentError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "SPECIALIST_REVOCATION_REJECTED", "message": str(exc),
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist-agent consent could not be revoked.",
+        }) from exc
+    return {"consent_id": consent["_id"], "status": consent["status"]}
+
+
 @router.get(
     "/api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists",
     tags=["nexus"],
@@ -183,6 +226,15 @@ async def join_specialists(
         children = await store.join(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
         )
+        audit_store = getattr(request.app.state, "audit_event_store", None)
+        if audit_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "AUDIT_STORE_UNAVAILABLE",
+                "message": "Specialist-agent access audit storage is unavailable.",
+            })
+        await audit_store.append(**_audit_event(
+            principal, organization_id, project_id, "nexus.specialist.joined",
+        ))
     except HTTPException:
         raise
     except PyMongoError as exc:
