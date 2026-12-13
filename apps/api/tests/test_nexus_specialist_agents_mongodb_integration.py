@@ -353,3 +353,137 @@ async def test_pinned_index_revision_remains_readable_after_active_pointer_refre
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempotently():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_spec_exec_{uuid4().hex}"
+    database = client[database_name]
+    organization_id = "org-specialist-binding"
+    project_id = f"project-{uuid4().hex}"
+    task_id = f"task-{uuid4().hex}"
+    owner_issuer = "https://identity.example.test/"
+    owner_subject = "execution-owner"
+    owner_id = identity_owner_key(owner_issuer, owner_subject)
+    snapshot_id = f"snapshot-{uuid4().hex}"
+    snapshot_sha256 = "b" * 64
+    index_revision_id = f"revision-{uuid4().hex}"
+    child_id = None
+    run_id = f"run-{uuid4().hex}"
+    now = datetime.now(timezone.utc)
+    audit = MongoAuditEventStore(database["audit_events"])
+    store = MongoSpecialistAgentStore(
+        consents=database["nexus_specialist_consents"],
+        agents=database["nexus_specialist_agents"],
+        events=database["nexus_specialist_agent_events"],
+        tasks=database["tasks"],
+        projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
+        index_state=database["repository_index_state"],
+        client=client,
+        audit_store=audit,
+        execution_runs=database["execution_runs"],
+        execution_run_events=database["execution_run_events"],
+    )
+
+    def audit_event(action: str) -> dict:
+        return {
+            "organization_id": organization_id,
+            "actor_issuer": owner_issuer,
+            "actor_subject": owner_subject,
+            "action": action,
+            "target_type": "project",
+            "target_id": project_id,
+            "outcome": "success",
+            "request_id": f"request-{uuid4().hex}",
+            "metadata": {},
+        }
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await audit.initialize()
+        await store.initialize()
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "status": "active", "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+        })
+        await database["tasks"].insert_one({
+            "_id": task_id, "organization_id": organization_id,
+            "project_id": project_id, "owner_id": owner_id,
+            "status": "approved", "version": 2,
+        })
+        await database["workspace_snapshots"].insert_one({
+            "_id": snapshot_id, "organization_id": organization_id,
+            "project_id": project_id, "task_id": task_id,
+            "state": "available", "sha256": snapshot_sha256,
+            "created_at": now, "expires_at": now + timedelta(days=1),
+        })
+        await database["repository_index_state"].insert_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": 3, "revision_id": index_revision_id,
+            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "expires_at": now + timedelta(days=1),
+        })
+        consent = await store.grant_consent(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, expected_task_version=2,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            roles=("test_engineer",), child_limit=1,
+            expires_at=now + timedelta(hours=1),
+            audit_event=audit_event("nexus.specialist.consent.granted"),
+        )
+        child = await store.spawn(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, consent_id=consent["_id"],
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            role="test_engineer", goal="Run the already-approved test plan step.",
+            snapshot_id=snapshot_id, snapshot_sha256=snapshot_sha256,
+            index_revision=3, index_revision_id=index_revision_id,
+            model_id="test-runner",
+            audit_event=audit_event("nexus.specialist.spawned"),
+        )
+        child_id = child["child_id"]
+        await database["execution_runs"].insert_one({
+            "_id": run_id, "organization_id": organization_id,
+            "project_id": project_id, "task_id": task_id,
+            "requester_issuer": owner_issuer, "requester_subject": owner_subject,
+            "profile_id": "python-tests", "snapshot_id": snapshot_id,
+            "snapshot_sha256": snapshot_sha256, "plan_step_id": "tests-step",
+            "status": "queued", "version": 0, "attempts": 0,
+            "max_attempts": 3, "available_at": now,
+            "cancel_requested": False, "created_at": now, "updated_at": now,
+        })
+        bound = await store.bind_approved_execution_run(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, child_id=child_id, execution_run_id=run_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            audit_event=audit_event("nexus.specialist.execution_bound"),
+        )
+        assert bound["execution_run_id"] == run_id
+        assert bound["version"] == child["version"] + 1
+        stored_run = await database["execution_runs"].find_one({"_id": run_id})
+        assert stored_run["specialist_agent_id"] == child_id
+        assert stored_run["specialist_role"] == "test_engineer"
+        assert stored_run["specialist_capabilities"] == [
+            "build.run", "execution.run", "lint.run", "tests.run",
+        ]
+        retried = await store.bind_approved_execution_run(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, child_id=child_id, execution_run_id=run_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            audit_event=audit_event("nexus.specialist.execution_bound"),
+        )
+        assert retried["execution_run_id"] == run_id
+        assert retried["version"] == bound["version"]
+        assert await database["execution_run_events"].count_documents({
+            "run_id": run_id, "type": "execution.specialist.bound",
+        }) == 1
+    finally:
+        await client.drop_database(database_name)
+        await client.close()

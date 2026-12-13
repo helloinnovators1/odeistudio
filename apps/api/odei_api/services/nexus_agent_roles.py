@@ -18,6 +18,9 @@ _ROLE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
     "researcher": frozenset({"workspace.inspect", "workspace.read"}),
     "implementer": frozenset({"workspace.inspect", "workspace.read", "patch.propose"}),
     "reviewer": frozenset({"workspace.inspect", "workspace.read"}),
+    "test_engineer": frozenset({
+        "execution.run", "tests.run", "build.run", "lint.run",
+    }),
 }
 
 

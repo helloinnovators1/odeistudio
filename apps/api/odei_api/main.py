@@ -218,6 +218,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 index_state=application.state.mongo_database["repository_index_state"],
                 client=client,
                 audit_store=audit_store,
+                execution_runs=application.state.mongo_database["execution_runs"],
+                execution_run_events=application.state.mongo_database["execution_run_events"],
             )
             await specialist_agent_store.initialize()
             application.state.specialist_agent_store = specialist_agent_store
