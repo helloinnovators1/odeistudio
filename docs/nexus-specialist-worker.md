@@ -50,11 +50,23 @@ Never put model credentials, MongoDB credentials, provider URLs, or tool grants 
 
 ## Current execution boundary
 
-The worker claims `planner`, `researcher`, `implementer` and `reviewer` children. It verifies the child tenant/project/task binding, immutable snapshot manifest and digest, and the exact immutable repository-index revision pinned at spawn. Index revisions have separate expiring manifests; a changed active pointer does not redirect a child to newer content. Missing, expired or inconsistent pinned data fails closed.
+The standalone `odei-specialist-worker` claims `planner`, `researcher`, `implementer` and `reviewer` children. It verifies the child tenant/project/task binding, immutable snapshot manifest and digest, and the exact immutable repository-index revision pinned at spawn. Index revisions have separate expiring manifests; a changed active pointer does not redirect a child to newer content. Missing, expired or inconsistent pinned data fails closed.
 
 The child receives a server-generated identity and a role-ceiling governed registry. Researcher/reviewer children receive bounded repository list/search/read tools. Planner children receive those read tools plus `submit_specialist_plan`, which persists a bounded dependency-aware plan artifact in the child's durable checkpoint for owner review. Implementer children receive the same bounded read tools plus `propose_indexed_repository_file_change`; completed proposals are persisted idempotently as pending owner-review patch proposals using the exact pinned snapshot's base hashes. The NEXUS panel opens the created proposal in the existing owner review UI. Remote implementer models require explicit cloud repository-context consent. Loopback-local implementer models additionally require explicit consent to store the proposal on the ODEI server.
 
-No child receives shell access, execution tools, patch application, direct workspace writes, isolated worktree mutation, or merge-back authority. Proposal creation never applies code; the current project owner must separately review and approve a proposal, and a companion must independently verify the approved base hashes before any apply.
+### Test-engineer execution is a separate, narrowly bound path
+
+The `test_engineer` role is deliberately not claimed by `odei-specialist-worker`. It is dispatched by the trusted `odei-api` execution worker, which also owns the isolated sandbox lifecycle:
+
+1. The current project owner grants short-lived, task-scoped consent for the `test_engineer` role.
+2. The NEXUS panel may select only an existing queued execution run for the same task that has a plan-step ID, immutable snapshot binding and no existing specialist binding.
+3. The authenticated `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists/{child_id}/execution-run` route binds the child to that existing run. The store revalidates the current project owner, active consent, parent task, requester identity, task/project scope, queued state, plan-step correlation and exact snapshot ID/digest in one MongoDB transaction.
+4. The generic execution queue excludes bound runs. The execution worker claims the child only when its bound run's dependency gate is ready, then claims that exact run using the child lease and provenance. It accepts only configured profiles mapped to `tests.run`, `build.run` or `lint.run`.
+5. The execution worker renews both leases, verifies the immutable snapshot, runs the configured isolated sandbox profile, records artifacts/audit evidence and reconciles the child with the terminal run state. Consent revocation fences the child and requests cancellation of its bound run.
+
+Binding is correlation, not authorization to create or approve work: a child cannot create an execution run, choose an arbitrary command, approve a plan step, bypass dependency gates, or dispatch an unbound run. The generic execution worker cannot claim specialist-bound runs. The test engineer receives no general shell or workspace-write tool registry; execution is limited to an owner-approved run and server-configured profile allowlist. Cross-tenant/task/owner mismatches and snapshot mismatches fail closed.
+
+No specialist receives direct workspace-write, patch-apply, isolated-worktree mutation, merge-back or deployment authority. Proposal creation never applies code; the current project owner must separately review and approve a proposal, and a companion must independently verify the approved base hashes before any apply.
 
 Each child must have an explicit configured model ID. Remote provider routes require the current project owner to explicitly set cloud repository-context consent at spawn. Only compatible model endpoints on loopback are treated as local; remote HTTPS endpoints are treated as cloud routes.
 
