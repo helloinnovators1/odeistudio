@@ -109,7 +109,7 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
                 run, tasks=database["tasks"], task_events=database["task_events"],
                 expected_task_version=4, audit_event=audit_event,
             )
-        assert await database["tasks"].find_one({"_id": task_id})["status"] == "approved"
+        assert (await database["tasks"].find_one({"_id": task_id}))["status"] == "approved"
         assert await database["execution_runs"].count_documents({"task_id": task_id}) == 0
         await database["workspace_snapshots"].update_one(
             {"_id": snapshot["snapshot_id"]}, {"$set": {"state": "available"}},
