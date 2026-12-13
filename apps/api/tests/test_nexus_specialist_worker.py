@@ -2,7 +2,7 @@
 import asyncio
 
 import pytest
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.specialist_agent_worker import (
     _ALLOWED_ROLES,
@@ -607,3 +607,67 @@ def test_implementer_retry_rejects_existing_proposal_with_mismatched_owner_ident
             child, FakeIndexed(), {"version": 8}, asyncio.Lock(),
             requires_cloud_consent=True,
         ))
+
+
+
+def test_implementer_proposal_duplicate_key_race_reconciles_existing_artifact():
+    class FakeIndexed:
+        def __init__(self):
+            self.proposed_changes = {"src/main.py": "print('safe')\\n"}
+            self.proposal_base_files = {"src/main.py": "print('old')\\n"}
+
+    class FakeProposalStore:
+        def __init__(self):
+            self.lookups = 0
+
+        async def get_by_source_run(self, **kwargs):
+            self.lookups += 1
+            if self.lookups == 1:
+                return None
+            return {
+                "proposal_id": "proposal-race-winner",
+                "source_snapshot_sha256": "a" * 64,
+                "owner_issuer": "https://identity.example.test/",
+                "owner_subject": "nexus-specialist:child-race",
+                "proposal_source": "cloud_model",
+            }
+
+        async def create(self, **kwargs):
+            raise DuplicateKeyError("unique source-run index won by concurrent worker")
+
+    class FakeLeaseStore:
+        async def heartbeat(self, **kwargs):
+            return {"version": 9}
+
+    class FakeAudit:
+        async def append(self, **kwargs):
+            return None
+
+    worker = SpecialistWorker(
+        store=FakeLeaseStore(), snapshots=None, indexes=None, audit=FakeAudit(),
+        worker_id="test-worker", proposals=FakeProposalStore(),
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-race",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-race",
+        "parent_task_id": "task-1",
+        "role": "implementer",
+        "model_id": "remote",
+        "goal": "Prepare a safe patch proposal",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "artifact_refs": [],
+        "lease_token": "lease-token",
+    }
+
+    proposal_id = asyncio.run(worker._persist_implementer_proposal(
+        child, FakeIndexed(), {"version": 8}, asyncio.Lock(),
+        requires_cloud_consent=True,
+    ))
+
+    assert proposal_id == "proposal-race-winner"
+    assert child["artifact_refs"] == ["proposal-race-winner"]
