@@ -550,6 +550,28 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
             child_id=child_id,
         )
         assert final_child is not None and final_child["status"] == "cancelled"
+        await database["tasks"].update_one(
+            {"_id": task_id}, {"$set": {"specialist_children_spawned": 8}},
+        )
+        exhausted_consent = await store.grant_consent(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, expected_task_version=2,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            roles=("test_engineer",), child_limit=1,
+            expires_at=now + timedelta(hours=1),
+            audit_event=audit_event("nexus.specialist.consent.granted"),
+        )
+        with pytest.raises(SpecialistAgentError, match="eight-child"):
+            await store.spawn(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, consent_id=exhausted_consent["_id"],
+                owner_issuer=owner_issuer, owner_subject=owner_subject,
+                role="test_engineer", goal="Attempt to exceed the task specialist budget.",
+                snapshot_id=snapshot_id, snapshot_sha256=snapshot_sha256,
+                index_revision=3, index_revision_id=index_revision_id,
+                model_id="test-runner",
+                audit_event=audit_event("nexus.specialist.spawned"),
+            )
     finally:
         await client.drop_database(database_name)
         await client.close()
