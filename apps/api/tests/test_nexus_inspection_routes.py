@@ -110,7 +110,7 @@ async def test_agent_runtime_cancellation_observes_http_client_disconnect(monkey
 
     started = threading.Event()
 
-    def blocking_agent(**kwargs):
+    def blocking_agent(_client, **kwargs):
         started.set()
         deadline = time.monotonic() + 2
         while not kwargs["cancel_check"]():
