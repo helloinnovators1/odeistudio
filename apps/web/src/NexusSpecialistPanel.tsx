@@ -30,6 +30,14 @@ interface SpecialistLifecycleEvent {
   artifact_refs: string[];
 }
 
+interface SpecialistToolEvent {
+  action: string;
+  outcome: "started" | "success" | "failure" | "denied";
+  occurred_at: string;
+  tool_name: string;
+  arguments_sha256?: string;
+}
+
 interface SpecialistChild {
   child_id: string;
   plan_artifact: SpecialistPlanArtifact | null;
@@ -48,6 +56,7 @@ interface SpecialistChild {
   model_id: string | null;
   cloud_model_consent: boolean;
   events?: SpecialistLifecycleEvent[];
+  tool_events?: SpecialistToolEvent[];
   created_at: string;
   updated_at: string;
 }
@@ -350,7 +359,18 @@ export function NexusSpecialistPanel({
               <small>Model: {child.model_id ?? "legacy"} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
               {child.snapshot_sha256 && <small>Snapshot: {child.snapshot_sha256.slice(0, 16)}…</small>}
               {child.output_summary && <p>{child.output_summary}</p>}
-              {(child.events?.length ?? 0) > 0 && (
+              {(child.tool_events?.length ?? 0) > 0 && (
+                <ol className="nexus-specialist-events" aria-label={`${child.role} tool activity`}>
+                  {(child.tool_events ?? []).map((event, index) => (
+                    <li key={`${event.action}-${event.occurred_at}-${index}`}>
+                      <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleTimeString()}</time>
+                      <span>{event.tool_name} · {event.action.replace("nexus.tool.", "")}</span>
+                      <small>{event.outcome}</small>
+                    </li>
+                  ))}
+                </ol>
+              )}
+                            {(child.events?.length ?? 0) > 0 && (
                 <ol className="nexus-specialist-events" aria-label={`${child.role} lifecycle events`}>
                   {(child.events ?? []).map((event, index) => (
                     <li key={`${event.event}-${event.occurred_at}-${index}`}>
