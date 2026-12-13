@@ -505,3 +505,76 @@ async def test_one_execution_run_cannot_be_bound_to_two_parallel_groups_concurre
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_exhausted_predecessor_cancels_blocked_execution_descendants():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_exhaustion_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    organization_id, project_id = "org-gate-expiry", "project-gate-expiry"
+    issuer, subject = "https://identity.example.test/", "owner"
+    root_id, child_id = uuid4().hex, uuid4().hex
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        for run_id in (root_id, child_id):
+            await runs.create(ExecutionRun(
+                id=run_id, organization_id=organization_id, project_id=project_id,
+                task_id=f"task-{run_id}", requester_issuer=issuer, requester_subject=subject,
+                profile_id="python-tests", snapshot_sha256="7" * 64, arguments=(),
+            ))
+        await jobs.create_group(
+            organization_id=organization_id, project_id=project_id, group_id="expiry-workflow",
+            jobs=[
+                {"job_id": "expiry-root", "payload": {
+                    "execution_run_id": root_id,
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+                {"job_id": "expiry-child", "depends_on": ["expiry-root"], "payload": {
+                    "execution_run_id": child_id,
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+            ],
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "expiry-workflow", "nexus.parallel_jobs.create",
+            ),
+            execution_runs=database["execution_runs"],
+            execution_run_events=database["execution_run_events"],
+            requester_issuer=issuer, requester_subject=subject,
+        )
+        await database["execution_runs"].update_one(
+            {"_id": root_id, "organization_id": organization_id},
+            {"$set": {"attempts": 3}},
+        )
+        assert await runs.expire_exhausted(actor_id="expiry-worker", limit=10) == 1
+        root = await runs.get(organization_id=organization_id, run_id=root_id)
+        child = await runs.get(organization_id=organization_id, run_id=child_id)
+        assert root is not None and root.status is ExecutionRunStatus.FAILED
+        assert child is not None and child.status is ExecutionRunStatus.CANCELLED
+        stored_child = await database["execution_runs"].find_one({"_id": child_id})
+        assert stored_child["dispatch_gate"]["state"] == "failed"
+        assert stored_child["cancel_requested"] is True
+        assert await runs.claim_next(worker_id="worker-after-expiry") is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
