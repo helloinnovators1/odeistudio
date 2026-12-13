@@ -311,7 +311,7 @@ class SpecialistWorker:
                 name="list_task_execution_results",
                 capability="execution.read",
                 schema={
-                    "type": "object", "properties": {}, "additionalProperties": False,
+                    "type": "object", "properties": {}, "required": [], "additionalProperties": False,
                 },
                 handler=list_task_execution_results,
                 description=(
