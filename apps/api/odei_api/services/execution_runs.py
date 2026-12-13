@@ -574,6 +574,9 @@ class MongoExecutionRunStore:
         if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
         now = datetime.now(timezone.utc)
+        child_lease_expires_at = child.get("lease_expires_at") if isinstance(child, Mapping) else None
+        if isinstance(child_lease_expires_at, datetime) and child_lease_expires_at.tzinfo is None:
+            child_lease_expires_at = child_lease_expires_at.replace(tzinfo=timezone.utc)
         if (
             not isinstance(child, Mapping)
             or child.get("status") != "running"
@@ -581,7 +584,7 @@ class MongoExecutionRunStore:
             or not isinstance(child.get("lease_token"), str)
             or not child.get("lease_token")
             or not isinstance(child.get("lease_expires_at"), datetime)
-            or child.get("lease_expires_at") <= now
+            or child_lease_expires_at <= now
             or child.get("role") != "test_engineer"
             or "execution.run" not in child.get("capabilities", [])
             or not isinstance(child.get("execution_run_id"), str)
