@@ -585,11 +585,24 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
 
         supervisor = NexusStepSupervisor(
             tasks=restarted["tasks"], task_store=tasks, runs=runs,
-            artifacts=artifacts, worker_id="worker-after-restart",
+            artifacts=artifacts, worker_id="worker-after-restart-a",
             snapshots=snapshots, registry=ProfileRegistry(),
             tool_router=ToolRouter(), task_events=restarted["task_events"],
         )
-        assert await supervisor.reconcile_once() == 1
+        competing_supervisor = NexusStepSupervisor(
+            tasks=restarted["tasks"], task_store=tasks, runs=runs,
+            artifacts=artifacts, worker_id="worker-after-restart-b",
+            snapshots=snapshots, registry=ProfileRegistry(),
+            tool_router=ToolRouter(), task_events=restarted["task_events"],
+        )
+        # Two independently constructed supervisors race over the same durable
+        # READY step. The task-version/snapshot-claim transaction must allow only
+        # one dispatch; the loser must observe the optimistic fence and exit.
+        outcomes = await asyncio.gather(
+            supervisor.reconcile_once(),
+            competing_supervisor.reconcile_once(),
+        )
+        assert sum(outcomes) == 1
         resumed = await tasks.get(organization_id=organization_id, task_id=task_id)
         assert resumed is not None
         assert resumed.status is TaskStatus.EXECUTING
