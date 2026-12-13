@@ -121,15 +121,19 @@ class ExecutionWorker:
                 )
                 if current is not None and current.status in {
                     ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
-                    ExecutionRunStatus.CANCELLED,
+                    ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
                 }:
+                    child_outcome = (
+                        "failed" if current.status is ExecutionRunStatus.EXPIRED
+                        else current.status.value
+                    )
                     await self.specialist_store.finish(
                         organization_id=specialist_child["organization_id"],
                         project_id=specialist_child["project_id"],
                         child_agent_id=specialist_child["child_agent_id"],
                         worker_id=self.worker_id, lease_token=specialist_child["lease_token"],
                         expected_version=specialist_child["version"],
-                        outcome=current.status.value,
+                        outcome=child_outcome,
                         result={
                             "execution_run_id": current.id,
                             "execution_status": current.status.value,
