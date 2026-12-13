@@ -1356,7 +1356,7 @@ export default function NexusChatPanel({
       if (!controller.signal.aborted) setSpecialistError(errorMessage(cause));
     });
     return () => controller.abort();
-  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, taskPlan?.task_id, demoMode]);
+  }, [access, config.apiBaseUrl, organizationId, projectId, taskPlan?.task_id, demoMode]);
 
   async function refreshTaskHistory() {
     if (!access || !taskPlan || !config.apiBaseUrl || taskEventsBusy) return;
