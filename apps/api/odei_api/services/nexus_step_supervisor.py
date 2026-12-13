@@ -219,7 +219,7 @@ class NexusStepSupervisor:
         # "latest completed" choice that could discard one dependency's state.
         if len({source[1].snapshot_sha256 for source in verified_sources}) != 1:
             return False
-        _previous_step, previous_run, artifact = max(
+        _previous_step, previous_run, _artifact = max(
             verified_sources,
             key=lambda source: source[0].updated_at or datetime.min.replace(tzinfo=timezone.utc),
         )
