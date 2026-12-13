@@ -395,7 +395,7 @@ export function NexusSpecialistPanel({
         </button>
       </div>
       <p className="nexus-task-safety">
-        Planner children submit review-only plans; implementers prepare owner-review patch proposals; researchers inspect the pinned repository. Reviewers may also read secret-redacted test/build/lint evidence for this same task and immutable snapshot. Test engineers may execute only a pre-existing owner-approved plan-step run through the isolated sandbox. No arbitrary shell, model-created runs, direct workspace writes or automatic merge-back.
+        Planner children submit review-only plans; researchers inspect the pinned repository. Implementers may read secret-redacted test/build/lint evidence for this same task and immutable snapshot before proposing owner-review patches. Reviewers may read the same evidence to assess results. Test engineers may execute only a pre-existing owner-approved plan-step run through the isolated sandbox. No arbitrary shell, model-created runs, direct workspace writes or automatic merge-back.
       </p>
       <label>
         Specialist role
@@ -460,7 +460,7 @@ export function NexusSpecialistPanel({
         <label className="nexus-specialist-consent">
           <input type="checkbox" checked={cloudConsent} disabled={busy}
             onChange={(event) => setCloudConsent(event.target.checked)} />
-          I explicitly approve sending this task goal, pinned repository context{role === "reviewer" ? ", and same-task secret-redacted execution evidence" : ""} to the selected remote cloud model.
+          I explicitly approve sending this task goal, pinned repository context{role === "reviewer" || role === "implementer" ? ", and same-task secret-redacted execution evidence" : ""} to the selected remote cloud model.
         </label>
       ) : (
         <p className="nexus-task-safety">This model is configured as loopback-local. Repository context stays on the local model endpoint.</p>
