@@ -1,0 +1,146 @@
+"""Authenticated NEXUS specialist-agent spawn and listing API."""
+from __future__ import annotations
+
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pymongo.errors import DuplicateKeyError, PyMongoError
+
+from odei_api.config import get_settings
+from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
+from odei_api.services.nexus_capabilities import (
+    NexusCapabilityDenied, NexusCapabilityPolicy, derive_specialist_capabilities,
+)
+from odei_api.services.nexus_specialist_agents import SpecialistAgentConflict
+from odei_api.services.project_access import require_project_access
+from odei_api.services.tasks import identity_owner_key
+
+settings = get_settings()
+router = APIRouter()
+principal_dependency = Depends(get_current_principal)
+
+
+class SpawnSpecialistRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    child_agent_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    parent_task_id: StrictStr = Field(min_length=1, max_length=128)
+    role: StrictStr = Field(min_length=1, max_length=32)
+
+
+async def _authorized(request: Request, organization_id: str, project_id: str, principal: Principal):
+    database = getattr(request.app.state, "mongo_database", None)
+    store = getattr(request.app.state, "nexus_specialist_agent_store", None)
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if database is None or store is None or audit is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORAGE_UNAVAILABLE",
+            "message": "Specialist-agent storage and audit are not configured.",
+        })
+    await require_organization_membership(
+        database["organization_memberships"], principal=principal,
+        organization_id=organization_id,
+    )
+    project = await require_project_access(
+        database["projects"], database["project_memberships"],
+        organization_id=organization_id, project_id=project_id,
+        identity_issuer=principal.issuer, identity_subject=principal.subject,
+    )
+    return database, store, audit, project
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/specialists",
+    tags=["nexus-specialists"],
+)
+async def spawn_nexus_specialist(
+    payload: SpawnSpecialistRequest, request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    if organization_id != organization_id.strip() or project_id != project_id.strip():
+        raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID"})
+    database, store, audit, _project = await _authorized(
+        request, organization_id, project_id, principal,
+    )
+    actor_id = identity_owner_key(principal.issuer, principal.subject)
+    try:
+        parent_grant = NexusCapabilityPolicy.capabilities("agent")
+        child_grant = derive_specialist_capabilities(
+            payload.role, parent_capabilities=parent_grant, owner_consent=True,
+        )
+        child_id = payload.child_agent_id or uuid4().hex
+        audit_event = {
+            "organization_id": organization_id, "actor_issuer": principal.issuer,
+            "actor_subject": principal.subject, "action": "nexus.specialist.spawn",
+            "target_type": "nexus_task", "target_id": payload.parent_task_id,
+            "outcome": "success", "request_id": uuid4().hex,
+            "metadata": {"project_id": project_id},
+        }
+        child = await store.spawn(
+            organization_id=organization_id, project_id=project_id,
+            parent_task_id=payload.parent_task_id, child_agent_id=child_id,
+            role=payload.role, capabilities=child_grant, actor_id=actor_id,
+            owner_consent=True, audit_event=audit_event,
+        )
+    except NexusCapabilityDenied as exc:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_ROLE_NOT_AUTHORIZED",
+            "message": "The parent agent grant does not authorize this specialist role.",
+        }) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_OWNER_CONSENT_REQUIRED",
+            "message": "The parent task must be owned by this requester and have explicit execution continuation consent.",
+        }) from exc
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "SPECIALIST_ID_CONFLICT", "message": "The specialist identifier already exists.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist-agent state could not be durably recorded.",
+        }) from exc
+    return {
+        "child_agent_id": child["child_agent_id"], "parent_task_id": child["parent_task_id"],
+        "role": child["role"], "capabilities": child["capabilities"],
+        "status": child["status"], "version": child["version"],
+        "execution_run_id": None, "workspace_id": None,
+    }
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/specialists",
+    tags=["nexus-specialists"],
+)
+async def list_nexus_specialists(
+    request: Request,
+    parent_task_id: str = Path(min_length=1, max_length=128),
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    if organization_id != organization_id.strip() or project_id != project_id.strip():
+        raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID"})
+    _database, store, _audit, _project = await _authorized(
+        request, organization_id, project_id, principal,
+    )
+    try:
+        rows = await store.list_for_parent(
+            organization_id=organization_id, project_id=project_id,
+            parent_task_id=parent_task_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist-agent state could not be read.",
+        }) from exc
+    return {"specialists": [{
+        "child_agent_id": row["child_agent_id"], "parent_task_id": row["parent_task_id"],
+        "role": row["role"], "capabilities": row["capabilities"],
+        "status": row["status"], "version": row["version"],
+        "execution_run_id": row.get("execution_run_id"),
+        "workspace_id": row.get("workspace_id"),
+    } for row in rows]}
