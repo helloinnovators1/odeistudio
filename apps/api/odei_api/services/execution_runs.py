@@ -625,6 +625,10 @@ class MongoExecutionRunStore:
                         {
                             "status": ExecutionRunStatus.QUEUED.value,
                             "available_at": {"$lte": now},
+                            "$or": [
+                                {"dispatch_gate": {"$exists": False}},
+                                {"dispatch_gate.state": "ready"},
+                            ],
                         },
                         {
                             "status": {
