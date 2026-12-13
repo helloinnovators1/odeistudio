@@ -97,7 +97,7 @@ class MongoSpecialistAgentStore:
             "parent_task_id": parent_task_id, "role": role,
             "capabilities": grants, "grant_version": 1,
             "spawned_by": actor_id, "owner_consent": True,
-            "status": "queued", "version": 0,
+            "status": "queued", "version": 0, "attempt": 0,
             "execution_run_id": None, "workspace_id": None,
             "checkpoint": None, "result": None,
             "created_at": now, "updated_at": now,
@@ -142,10 +142,27 @@ class MongoSpecialistAgentStore:
         now = datetime.now(timezone.utc)
         token = uuid4().hex
         async with self._client.start_session() as session, await session.start_transaction():
-            row = await self._agents.find_one_and_update(
+            candidate = await self._agents.find_one(
                 {
                     "status": {"$in": ["queued", "running"]},
                     "attempt": {"$lt": 4},
+                    "$or": [
+                        {"status": "queued"},
+                        {"status": "running", "lease_expires_at": {"$lte": now}},
+                    ],
+                },
+                sort=[("created_at", 1)], session=session,
+            )
+            if candidate is None:
+                return None
+            await fence_project_write(
+                self._projects, organization_id=candidate["organization_id"],
+                project_id=candidate["project_id"], session=session,
+            )
+            row = await self._agents.find_one_and_update(
+                {
+                    "_id": candidate["_id"], "status": candidate["status"],
+                    "version": candidate["version"], "attempt": {"$lt": 4},
                     "$or": [
                         {"status": "queued"},
                         {"status": "running", "lease_expires_at": {"$lte": now}},
@@ -159,11 +176,10 @@ class MongoSpecialistAgentStore:
                     },
                     "$inc": {"version": 1, "attempt": 1},
                 },
-                sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
-                session=session,
+                return_document=ReturnDocument.AFTER, session=session,
             )
             if row is None:
-                return None
+                raise SpecialistAgentConflict("specialist was claimed concurrently")
             await self._events.insert_one({
                 "organization_id": row["organization_id"], "project_id": row["project_id"],
                 "parent_task_id": row["parent_task_id"], "child_agent_id": row["child_agent_id"],
