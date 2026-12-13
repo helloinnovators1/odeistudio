@@ -152,6 +152,7 @@ async def stream_project_chat(
         cancellation = threading.Event()
         loop = asyncio.get_running_loop()
         completed = False
+        failure_audited = False
         answer_parts: list[str] = []
 
         def publish(kind: str, value: str | None = None) -> None:
@@ -181,9 +182,6 @@ async def stream_project_chat(
         )
         try:
             while True:
-                if await request.is_disconnected():
-                    cancellation.set()
-                    return
                 try:
                     kind, value = await asyncio.wait_for(event_queue.get(), timeout=0.25)
                 except asyncio.TimeoutError:
@@ -201,6 +199,7 @@ async def stream_project_chat(
                         file_count=len(payload.workspace_files), mode=payload.mode,
                         model=model,
                     )
+                    failure_audited = True
                     yield _nexus_sse_event("error", {"message": "NEXUS could not complete the streamed response. The submitted user turn remains saved."})
                     return
                 if kind == "complete":
@@ -236,9 +235,19 @@ async def stream_project_chat(
         finally:
             if not completed:
                 cancellation.set()
-            # The provider stream has a hard 90-second request timeout. The
-            # worker observes cancellation between provider events and closes
-            # its stream context before returning.
+                if not failure_audited:
+                    try:
+                        await asyncio.shield(_append_nexus_chat_audit(
+                            request, principal, organization_id, project_id,
+                            outcome="failure", message_count=message_count,
+                            file_count=len(payload.workspace_files), mode=payload.mode,
+                            model=model,
+                        ))
+                    except Exception:  # noqa: BLE001 - disconnect cleanup must not mask stream termination
+                        pass
+            # StreamingResponse cancels this generator on client disconnect.
+            # The provider stream has a hard 90-second timeout and observes the
+            # cancellation event between provider events before closing its context.
 
     return StreamingResponse(
         event_stream(),
