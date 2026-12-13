@@ -1,4 +1,6 @@
 """Contract tests for authenticated NEXUS specialist-agent API routes."""
+from datetime import datetime, timezone
+
 import pytest
 from fastapi import HTTPException
 
@@ -8,6 +10,7 @@ from odei_api.services.nexus_specialist_api import (
     SpecialistSpawnRequest,
     _require_specialist_model_consent,
     _safe_plan_artifact,
+    _safe_specialist_event,
     router,
 )
 
@@ -172,3 +175,29 @@ def test_local_storage_consent_is_rejected_for_remote_model():
             cloud_model_consent=True, local_model_storage_consent=True,
         )
     assert error.value.status_code == 422
+
+
+
+def test_specialist_lifecycle_event_projection_is_bounded_and_validated():
+    occurred_at = datetime.now(timezone.utc)
+    event = _safe_specialist_event({
+        "event": "specialist.checkpoint.saved",
+        "occurred_at": occurred_at,
+        "reason": "x" * 200,
+        "attempt": True,
+        "checkpoint_sha256": "not-a-digest",
+        "artifact_refs": ["proposal-1", "", None, "proposal-2"],
+        "worker_id": "private-infrastructure-detail",
+        "tool_arguments": {"secret": "must-not-be-returned"},
+    })
+
+    assert event == {
+        "event": "specialist.checkpoint.saved",
+        "occurred_at": occurred_at.isoformat(),
+        "reason": "x" * 128,
+        "artifact_refs": ["proposal-1", "proposal-2"],
+    }
+    assert _safe_specialist_event({
+        "event": "specialist.completed",
+        "occurred_at": "not-a-datetime",
+    }) is None
