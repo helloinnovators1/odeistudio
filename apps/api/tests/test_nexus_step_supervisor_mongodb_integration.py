@@ -622,6 +622,61 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
         )
         assert fresh_snapshot is not None
         assert fresh_snapshot["sha256"] == record.sha256
+
+        # Continue beyond dispatch: a real worker claims the newly-created run,
+        # consumes the persisted snapshot, stores its artifact, and a supervisor
+        # verifies the dependent step. This closes the dispatch-only acceptance gap.
+        class SuccessfulSandbox:
+            async def run(self, profile, workspace, *, arguments):
+                assert Path(workspace, "README.md").read_bytes() == b"unchanged workspace"
+                assert arguments == ()
+                return SandboxResult(
+                    exit_code=0,
+                    stdout="================ 3 passed in 0.15s ================",
+                    stderr="",
+                    duration_ms=15,
+                    timed_out=False,
+                    stdout_truncated=False,
+                    stderr_truncated=False,
+                )
+
+        with tempfile.TemporaryDirectory(prefix="odei-nexus-resumed-worker-") as worker_directory:
+            worker = ExecutionWorker(
+                worker_id="worker-resumed-dependent-step",
+                runs=runs,
+                snapshots=snapshots,
+                artifacts=artifacts,
+                registry=ProfileRegistry(),
+                sandbox=SuccessfulSandbox(),
+                workspace_root=Path(worker_directory),
+                tasks=restarted["tasks"],
+                task_events=restarted["task_events"],
+            )
+            assert await worker.run_once() is True
+
+        completed = await runs.get(
+            organization_id=organization_id, run_id=dispatched.id,
+        )
+        assert completed is not None
+        assert completed.status is ExecutionRunStatus.COMPLETED
+        artifact = await artifacts.get_for_tenant(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, run_id=dispatched.id,
+        )
+        assert artifact is not None
+        assert artifact["exit_code"] == 0
+        validating = await tasks.get(
+            organization_id=organization_id, task_id=task_id,
+        )
+        assert validating is not None
+        assert next(item for item in validating.plan_steps if item.id == "next").status is TaskStepStatus.VALIDATING
+        assert await supervisor.reconcile_once() == 1
+        finalized = await tasks.get(
+            organization_id=organization_id, task_id=task_id,
+        )
+        assert finalized is not None
+        assert finalized.status is TaskStatus.REVIEW_READY
+        assert next(item for item in finalized.plan_steps if item.id == "next").status is TaskStepStatus.SUCCEEDED
     finally:
         if verification_client is not None:
             await verification_client.drop_database(database_name)
