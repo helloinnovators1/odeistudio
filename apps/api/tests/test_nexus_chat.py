@@ -140,7 +140,7 @@ def test_chat_stream_cancels_between_provider_events():
 
     def cancel_after_first_event():
         cancellation_checks["count"] += 1
-        return cancellation_checks["count"] >= 4
+        return cancellation_checks["count"] >= 3
 
     # The streaming redactor intentionally holds its final 160 characters
     # to detect credentials split across provider event boundaries.
@@ -159,7 +159,7 @@ def test_chat_stream_cancels_between_provider_events():
     assert next(chunks) == first_delta[:40]
     with pytest.raises(NexusChatError, match="cancelled"):
         next(chunks)
-    assert cancellation_checks["count"] == 4
+    assert cancellation_checks["count"] == 3
     assert len(client.responses.calls) == 1
 
 
