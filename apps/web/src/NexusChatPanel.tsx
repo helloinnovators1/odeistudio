@@ -11,6 +11,16 @@ import {
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
+import {
+  bindNexusSpecialistExecution,
+  cancelNexusSpecialist,
+  joinNexusSpecialist,
+  listNexusSpecialists,
+  spawnNexusSpecialist,
+  type NexusSpecialist,
+  type NexusSpecialistJoin,
+  type NexusSpecialistRole,
+} from "./nexus-specialists";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import {
@@ -361,6 +371,12 @@ export default function NexusChatPanel({
   const [macConfigText, setMacConfigText] = useState("{\n  \"replicas\": 2\n}");
   const [macChangeSummary, setMacChangeSummary] = useState("");
   const [taskPlan, setTaskPlan] = useState<NexusTask | null>(null);
+  const [specialists, setSpecialists] = useState<NexusSpecialist[]>([]);
+  const [specialistDetails, setSpecialistDetails] = useState<Record<string, NexusSpecialistJoin>>({});
+  const [specialistRole, setSpecialistRole] = useState<NexusSpecialistRole>("investigator");
+  const [specialistBusy, setSpecialistBusy] = useState(false);
+  const [specialistActionId, setSpecialistActionId] = useState<string | null>(null);
+  const [specialistError, setSpecialistError] = useState("");
   const [taskEvents, setTaskEvents] = useState<NexusTaskEvent[]>([]);
   const [taskEventsBusy, setTaskEventsBusy] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
