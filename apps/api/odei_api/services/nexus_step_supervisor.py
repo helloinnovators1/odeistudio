@@ -137,6 +137,24 @@ class NexusStepSupervisor:
             "metadata": metadata,
         }
 
+    async def _cleanup_uncommitted_snapshot(self, task: Any, snapshot_id: str) -> None:
+        """Best-effort cleanup; never hide the dispatch failure that triggered it.
+
+        A process crash can still interrupt cleanup, so the snapshot retention
+        sweeper remains the durable backstop for unreferenced snapshots.
+        """
+        try:
+            await self.snapshots.delete_for_tenant(
+                organization_id=task.organization_id,
+                project_id=task.project_id,
+                snapshot_id=snapshot_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "NEXUS uncommitted snapshot cleanup deferred to retention sweep (%s)",
+                type(exc).__name__,
+            )
+
     async def _dispatch_next_ready_step(self, task: Any) -> bool:
         """Resume only owner-consented no-change plans from their exact immutable snapshot."""
         if (
@@ -248,17 +266,11 @@ class NexusStepSupervisor:
                 },
             )
         except ExecutionRunConflict as exc:
-            await self.snapshots.delete_for_tenant(
-                organization_id=task.organization_id, project_id=task.project_id,
-                snapshot_id=snapshot["snapshot_id"],
-            )
+            await self._cleanup_uncommitted_snapshot(task, snapshot["snapshot_id"])
             logger.info("NEXUS autonomous continuation dispatch was fenced (%s)", type(exc).__name__)
             return False
         except Exception:
-            await self.snapshots.delete_for_tenant(
-                organization_id=task.organization_id, project_id=task.project_id,
-                snapshot_id=snapshot["snapshot_id"],
-            )
+            await self._cleanup_uncommitted_snapshot(task, snapshot["snapshot_id"])
             raise
         return True
 
