@@ -537,12 +537,20 @@ class SpecialistWorker:
         try:
             while not stop.is_set():
                 await self._publish_worker_heartbeat("idle")
-                child = await self.store.claim_next(
-                    worker_id=self.worker_id,
-                    lease_seconds=self.lease_seconds,
-                    allowed_roles=_ALLOWED_ROLES,
-                    require_pinned_context=True,
-                )
+                try:
+                    child = await self.store.claim_next(
+                        worker_id=self.worker_id,
+                        lease_seconds=self.lease_seconds,
+                        allowed_roles=_ALLOWED_ROLES,
+                        require_pinned_context=True,
+                    )
+                except PyMongoError as exc:
+                    logger.warning("Specialist worker claim polling failed (%s)", type(exc).__name__)
+                    try:
+                        await asyncio.wait_for(stop.wait(), timeout=2)
+                    except TimeoutError:
+                        pass
+                    continue
                 if child is None:
                     try:
                         await asyncio.wait_for(stop.wait(), timeout=2)
