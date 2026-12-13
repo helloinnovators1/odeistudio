@@ -480,8 +480,6 @@ async def test_worker_executes_only_bound_test_engineer_run_and_finalizes_child(
 
 @pytest.mark.asyncio
 async def test_specialist_worker_recovers_expired_execution_as_failed_child(tmp_path):
-    from datetime import timedelta
-
     workspace_root = tmp_path / "expired-specialist-worker"
     workspace_root.mkdir()
     run = make_run(
