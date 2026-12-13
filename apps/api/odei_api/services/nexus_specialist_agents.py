@@ -296,7 +296,8 @@ class MongoSpecialistAgentStore:
         self, *, organization_id: str, project_id: str, task_id: str,
         consent_id: str, owner_issuer: str, owner_subject: str,
         role: str, goal: str, snapshot_id: str, snapshot_sha256: str,
-        index_revision: int, index_revision_id: str, audit_event: dict[str, Any],
+        index_revision: int, index_revision_id: str, model_id: str = "default",
+        cloud_model_consent: bool = False, audit_event: dict[str, Any],
     ) -> dict[str, Any]:
         """Consume owner consent and create a server-identified, least-privilege child."""
         organization_id = _identifier(organization_id, "organization_id")
@@ -311,6 +312,10 @@ class MongoSpecialistAgentStore:
         )
         if not isinstance(goal, str) or not goal.strip() or len(goal) > 2_000:
             raise ValueError("specialist goal must contain 1 to 2,000 characters")
+        if not isinstance(model_id, str) or not _ID.fullmatch(model_id):
+            raise ValueError("specialist model selection is invalid")
+        if not isinstance(cloud_model_consent, bool):
+            raise ValueError("cloud model context consent must be boolean")
         owner_id = identity_owner_key(owner_issuer, owner_subject)
         now = datetime.now(timezone.utc)
         child_id = uuid4().hex
@@ -368,7 +373,8 @@ class MongoSpecialistAgentStore:
                 "parent_task_id": task_id, "consent_id": consent_id,
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "role": role, "capabilities": sorted(capabilities),
-                "goal": redact_secrets(goal),
+                "goal": redact_secrets(goal), "model_id": model_id,
+                "cloud_model_consent": cloud_model_consent,
                 "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
                 "index_revision": index_revision, "index_revision_id": index_revision_id,
                 "status": "queued", "version": 0, "attempt": 0, "max_attempts": 3,
@@ -390,6 +396,7 @@ class MongoSpecialistAgentStore:
                 "child_id": child_id, "role": role, "capabilities": sorted(capabilities),
                 "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
                 "index_revision": index_revision, "index_revision_id": index_revision_id,
+                "model_id": model_id, "cloud_model_consent": cloud_model_consent,
             }
             await self._audit.append(**event, session=session)
         return child
