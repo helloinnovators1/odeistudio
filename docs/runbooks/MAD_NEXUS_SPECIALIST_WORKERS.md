@@ -16,6 +16,20 @@ Heartbeats are written to `nexus_specialist_worker_heartbeats`. A worker is fres
 - `mad.nexus.specialist_worker_pool_unavailable` (critical): specialist children are queued/running and no specialist worker heartbeat is fresh.
 - `mad.nexus.specialist_worker_pool_degraded` (warning): specialist work is queued/running and at least one worker is stale or stopping while another worker remains fresh. No warning is raised for an idle queue.
 
+## Test-engineer execution path
+
+Test engineers do not run in the read-only specialist worker. The trusted execution worker claims only children that have been bound by the current project owner to an existing queued plan-step run. It verifies the child lease and exact run/tenant/task/snapshot binding, waits for the run dependency gate, and permits only server-configured test/build/lint profiles.
+
+For a queued test-engineer child that does not progress, inspect both worker pools:
+
+- Specialist child lifecycle and owner consent in the specialist panel/audit timeline.
+- Execution worker liveness in `execution_worker_heartbeats`, its process/container logs and restart history.
+- The bound run's dependency gate, availability time, cancellation state and terminal status.
+- `EXECUTION_PROFILES_JSON` and `NEXUS_CAPABILITY_PROFILES_JSON`; every permitted capability must map to an exact configured profile.
+- `EXECUTION_RUNTIME_PATH` and `EXECUTION_WORKSPACE_ROOT`; confirm the pinned OCI runtime is available and the workspace root is private, writable only by the worker, and not a symlink.
+
+Never manually create a run, mark a dependency gate ready, clear a cancellation flag, change a lease token, or modify the specialist/run binding to force progress.
+
 ## Triage
 
 1. Confirm the specialist worker service is deployed as a persistent process, not as an API request handler or serverless function.
