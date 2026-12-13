@@ -176,6 +176,7 @@ class MongoRepositoryIndexStore:
         )
         if state is None:
             raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
+        now = datetime.now(timezone.utc)
         cursor = self._files.find({
             "organization_id": organization_id, "project_id": project_id,
             "revision": revision, "revision_id": revision_id,
@@ -206,6 +207,7 @@ class MongoRepositoryIndexStore:
         )
         if state is None:
             raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
+        now = datetime.now(timezone.utc)
         cursor = self._chunks.find({
             "organization_id": organization_id, "project_id": project_id,
             "revision": revision, "revision_id": revision_id,
