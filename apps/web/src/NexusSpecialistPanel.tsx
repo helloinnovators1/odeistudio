@@ -11,7 +11,7 @@ interface SpecialistModel {
 
 interface SpecialistChild {
   child_id: string;
-  consent_id: string;
+  consent_id: string | null;
   consent_status: string;
   role: "researcher" | "reviewer" | string;
   capabilities: string[];
