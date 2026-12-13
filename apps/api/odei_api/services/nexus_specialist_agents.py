@@ -189,6 +189,47 @@ class MongoSpecialistAgentStore:
             [("organization_id", 1), ("child_agent_id", 1), ("version", 1)], unique=True
         )
 
+    async def _cancel_bound_execution_run(
+        self, child: Mapping[str, Any], *, actor_id: str, reason: str,
+        now: datetime, session: Any,
+    ) -> None:
+        run_id = child.get("execution_run_id")
+        if run_id is None:
+            return
+        if self._execution_runs is None or self._execution_run_events is None:
+            raise SpecialistAgentConflict("bound execution-run storage is unavailable")
+        run = await self._execution_runs.find_one({
+            "_id": run_id, "organization_id": child["organization_id"],
+            "project_id": child["project_id"], "task_id": child["parent_task_id"],
+            "specialist_agent_id": child["child_agent_id"],
+        }, session=session)
+        if run is None:
+            raise SpecialistAgentConflict("bound execution run is missing or no longer belongs to this specialist")
+        if run.get("status") not in {"queued", "leased", "running", "collecting"}:
+            return
+        changed = await self._execution_runs.update_one({
+            "_id": run_id, "version": run["version"], "status": run["status"],
+            "specialist_agent_id": child["child_agent_id"],
+        }, {
+            "$set": {
+                "status": "cancelled", "cancel_requested": True,
+                "cancel_requested_at": now, "cancel_reason": reason,
+                "worker_id": None, "lease_token": None,
+                "lease_expires_at": None, "updated_at": now,
+            },
+            "$inc": {"version": 1},
+        }, session=session)
+        if changed.modified_count != 1:
+            raise SpecialistAgentConflict("bound execution run changed while specialist cancellation was enforced")
+        await self._execution_run_events.insert_one({
+            "event_id": str(uuid4()), "organization_id": child["organization_id"],
+            "project_id": child["project_id"], "task_id": child["parent_task_id"],
+            "run_id": run_id, "actor_id": actor_id,
+            "type": "execution.specialist.cancelled", "version": run["version"] + 1,
+            "specialist_agent_id": child["child_agent_id"],
+            "reason": reason, "occurred_at": now,
+        }, session=session)
+
     async def spawn(
         self, *, organization_id: str, project_id: str, parent_task_id: str,
         child_agent_id: str, role: str, capabilities: tuple[str, ...] | frozenset[str],
