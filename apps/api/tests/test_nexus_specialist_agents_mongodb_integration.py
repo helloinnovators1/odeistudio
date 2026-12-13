@@ -11,6 +11,7 @@ from pymongo import AsyncMongoClient
 from pymongo.errors import PyMongoError
 
 from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.execution_runs import ExecutionRunStatus, MongoExecutionRunStore
 from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
@@ -453,8 +454,9 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
             "_id": run_id, "organization_id": organization_id,
             "project_id": project_id, "task_id": task_id,
             "requester_issuer": owner_issuer, "requester_subject": owner_subject,
-            "profile_id": "python-tests", "snapshot_id": snapshot_id,
-            "snapshot_sha256": snapshot_sha256, "plan_step_id": "tests-step",
+            "profile_id": "python-tests", "arguments": [],
+            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "plan_step_id": "tests-step", "idempotency_key": "tests-step-idempotency",
             "status": "queued", "version": 0, "attempts": 0,
             "max_attempts": 3, "available_at": now,
             "cancel_requested": False, "created_at": now, "updated_at": now,
@@ -484,6 +486,84 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
         assert await database["execution_run_events"].count_documents({
             "run_id": run_id, "type": "execution.specialist.bound",
         }) == 1
+        runs = MongoExecutionRunStore(
+            database["execution_runs"], database["execution_run_events"], client,
+            projects=database["projects"],
+        )
+        await runs.initialize()
+        assert await runs.claim_next(worker_id="generic-worker") is None
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate": {
+                "group_id": "specialist-gate", "depends_on_run_ids": ["run-predecessor"],
+                "state": "blocked",
+            }}},
+        )
+        assert await store.claim_next(
+            worker_id="test-engineer-worker",
+            allowed_roles=("test_engineer",),
+            require_pinned_context=True,
+            require_execution_binding=True,
+        ) is None
+        queued_child = await database["nexus_specialist_agents"].find_one({"child_id": child_id})
+        assert queued_child["status"] == "queued" and queued_child["attempt"] == 0
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate.state": "ready"}},
+        )
+        leased_child = await store.claim_next(
+            worker_id="test-engineer-worker",
+            allowed_roles=("test_engineer",),
+            require_pinned_context=True,
+            require_execution_binding=True,
+        )
+        assert leased_child is not None
+        assert leased_child["child_id"] == child_id
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate.state": "blocked"}},
+        )
+        assert await runs.claim_specialist_run(
+            child=leased_child, worker_id="test-engineer-worker",
+        ) is None
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate.state": "ready"}},
+        )
+        leased_run = await runs.claim_specialist_run(
+            child=leased_child, worker_id="test-engineer-worker",
+        )
+        assert leased_run is not None
+        assert leased_run.status is ExecutionRunStatus.LEASED
+        assert await runs.claim_next(worker_id="second-generic-worker") is None
+        await store.revoke_consent(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, consent_id=consent["_id"],
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+            audit_event=audit_event("nexus.specialist.consent.revoked"),
+        )
+        revoked_child = await store.get(
+            organization_id=organization_id, project_id=project_id,
+            child_id=child_id,
+        )
+        cancel_requested_run = await runs.get(
+            organization_id=organization_id, run_id=run_id,
+        )
+        assert revoked_child is not None and revoked_child["cancel_requested"] is True
+        assert cancel_requested_run is not None and cancel_requested_run.cancel_requested is True
+        cancelled_run = await runs.finish(
+            organization_id=organization_id, run_id=run_id,
+            worker_id="test-engineer-worker", lease_token=leased_run.lease_token,
+            outcome=ExecutionRunStatus.CANCELLED,
+        )
+        assert cancelled_run.status is ExecutionRunStatus.CANCELLED
+        await store.finish(
+            organization_id=organization_id, child_id=child_id,
+            worker_id="test-engineer-worker", lease_token=leased_child["lease_token"],
+            expected_version=revoked_child["version"], outcome="cancelled",
+            output_summary="Owner revoked specialist execution consent.",
+        )
+        final_child = await store.get(
+            organization_id=organization_id, project_id=project_id,
+            child_id=child_id,
+        )
+        assert final_child is not None and final_child["status"] == "cancelled"
     finally:
         await client.drop_database(database_name)
         await client.close()

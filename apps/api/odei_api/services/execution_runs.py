@@ -558,6 +558,123 @@ class MongoExecutionRunStore:
                 version=claimed.version, actor_id=worker_id, attempt=claimed.attempts), session=session)
         return claimed
 
+    async def claim_specialist_run(
+        self, *, child: Mapping[str, Any], worker_id: str, lease_seconds: int = 45,
+    ) -> ExecutionRun | None:
+        """Lease only the exact owner-approved run bound to a live test-engineer child."""
+        _identifier(worker_id, "worker_id")
+        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 300:
+            raise ValueError("lease_seconds must be between 5 and 300")
+        now = datetime.now(timezone.utc)
+        child_lease_expires_at = child.get("lease_expires_at") if isinstance(child, Mapping) else None
+        if isinstance(child_lease_expires_at, datetime) and child_lease_expires_at.tzinfo is None:
+            child_lease_expires_at = child_lease_expires_at.replace(tzinfo=timezone.utc)
+        if (
+            not isinstance(child, Mapping)
+            or child.get("status") != "running"
+            or child.get("worker_id") != worker_id
+            or not isinstance(child.get("lease_token"), str)
+            or not child.get("lease_token")
+            or not isinstance(child.get("lease_expires_at"), datetime)
+            or child_lease_expires_at <= now
+            or child.get("role") != "test_engineer"
+            or "execution.run" not in child.get("capabilities", [])
+            or not isinstance(child.get("execution_run_id"), str)
+        ):
+            raise ExecutionRunConflict("specialist child does not hold a live approved execution lease")
+        async with self._client.start_session() as session, await session.start_transaction():
+            candidate = await self._runs.find_one({
+                "_id": child["execution_run_id"],
+                "organization_id": child["organization_id"],
+                "project_id": child["project_id"],
+                "task_id": child["parent_task_id"],
+                "specialist_agent_id": child["child_id"],
+                "specialist_role": "test_engineer",
+                "specialist_capabilities": list(child["capabilities"]),
+                "snapshot_id": child["snapshot_id"],
+                "snapshot_sha256": child["snapshot_sha256"],
+                "plan_step_id": {"$type": "string"},
+            }, session=session)
+            if candidate is None:
+                raise ExecutionRunConflict("bound execution run no longer matches specialist provenance")
+            try:
+                run_owner = identity_owner_key(
+                    candidate["requester_issuer"], candidate["requester_subject"],
+                )
+                child_owner = identity_owner_key(
+                    child["owner_issuer"], child["owner_subject"],
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ExecutionRunConflict("bound execution requester identity is invalid") from exc
+            if run_owner != child_owner:
+                raise ExecutionRunConflict("bound execution requester no longer matches specialist owner")
+            row = await self._runs.find_one_and_update(
+                {
+                    "_id": child["execution_run_id"],
+                    "organization_id": child["organization_id"],
+                    "project_id": child["project_id"],
+                    "task_id": child["parent_task_id"],
+                    "version": candidate["version"],
+                    "requester_issuer": candidate["requester_issuer"],
+                    "requester_subject": candidate["requester_subject"],
+                    "specialist_agent_id": child["child_id"],
+                    "specialist_role": "test_engineer",
+                    "specialist_capabilities": list(child["capabilities"]),
+                    "snapshot_id": child["snapshot_id"],
+                    "snapshot_sha256": child["snapshot_sha256"],
+                    "plan_step_id": candidate["plan_step_id"],
+                    "cancel_requested": {"$ne": True},
+                    "$or": [
+                        {
+                            "status": ExecutionRunStatus.QUEUED.value,
+                            "available_at": {"$lte": now},
+                            "$or": [
+                                {"dispatch_gate": {"$exists": False}},
+                                {"dispatch_gate.state": "ready"},
+                            ],
+                        },
+                        {
+                            "status": {
+                                "$in": [
+                                    ExecutionRunStatus.LEASED.value,
+                                    ExecutionRunStatus.RUNNING.value,
+                                    ExecutionRunStatus.COLLECTING.value,
+                                ],
+                            },
+                            "lease_expires_at": {"$lte": now},
+                        },
+                    ],
+                    "$expr": {"$lt": ["$attempts", "$max_attempts"]},
+                },
+                {
+                    "$set": {
+                        "status": ExecutionRunStatus.LEASED.value,
+                        "worker_id": worker_id,
+                        "lease_token": uuid4().hex,
+                        "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                        "updated_at": now,
+                    },
+                    "$inc": {"version": 1, "attempts": 1},
+                },
+                return_document=ReturnDocument.AFTER,
+                session=session,
+            )
+            if row is None:
+                return None
+            if self._projects is not None:
+                await fence_project_write(
+                    self._projects, organization_id=row["organization_id"],
+                    project_id=row["project_id"], session=session,
+                )
+            claimed = self._from_document(row)
+            await self._events.insert_one(_event(
+                claimed, event_type="execution.specialist.leased",
+                version=claimed.version, actor_id=worker_id,
+                specialist_agent_id=child["child_id"],
+                specialist_role="test_engineer", attempt=claimed.attempts,
+            ), session=session)
+        return claimed
+
     async def expire_exhausted(self, *, actor_id: str, limit: int = 50,
                                tasks: Any | None = None, task_events: Any | None = None) -> int:
         """Fail runs whose queue or expired lease exhausted the bounded attempt budget."""
