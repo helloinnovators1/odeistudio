@@ -356,18 +356,13 @@ async def bind_specialist_execution_run(
                 "message": "Specialist-agent persistence is not configured.",
             })
         child = await store.bind_approved_execution_run(
-            organization_id=organization_id, project_id=project_id,
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
             child_id=child_id, execution_run_id=payload.execution_run_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             audit_event=_audit_event(
                 principal, organization_id, project_id, "nexus.specialist.execution_bound",
             ),
         )
-        if child.get("parent_task_id") != task_id:
-            raise HTTPException(status_code=404, detail={
-                "code": "SPECIALIST_CHILD_NOT_FOUND",
-                "message": "Specialist child does not belong to this parent task.",
-            })
     except HTTPException:
         raise
     except SpecialistAgentError as exc:
