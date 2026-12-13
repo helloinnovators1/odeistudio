@@ -27,7 +27,7 @@ def _registry(ceiling: frozenset[str]) -> GovernedToolRegistry:
 
 
 def test_specialist_profiles_are_server_defined_and_narrow() -> None:
-    assert specialist_roles() == ("planner", "researcher", "implementer", "reviewer")
+    assert specialist_roles() == ("planner", "researcher", "implementer", "reviewer", "test_engineer")
     assert specialist_capabilities("planner") == frozenset({
         "workspace.inspect", "workspace.read", "task.plan",
     })
@@ -36,6 +36,9 @@ def test_specialist_profiles_are_server_defined_and_narrow() -> None:
         "workspace.inspect", "workspace.read", "patch.propose",
     })
     assert specialist_capabilities("reviewer") == frozenset({"workspace.inspect", "workspace.read"})
+    assert specialist_capabilities("test_engineer") == frozenset({
+        "execution.run", "tests.run", "build.run", "lint.run",
+    })
 
 
 def test_unknown_role_fails_closed() -> None:
