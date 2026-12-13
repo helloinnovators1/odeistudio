@@ -303,3 +303,69 @@ async def test_cancelling_specialist_atomically_cancels_its_bound_execution_run(
     assert runs.updates[0][1]["$set"]["lease_token"] is None
     assert run_events.inserts[0]["type"] == "execution.specialist.cancelled"
     assert audit.events[0]["action"] == "nexus.specialist.cancel"
+
+
+
+def _finish_consent_fixtures(*, continuation_enabled=True):
+    owner_key = '["https://issuer.example","subject-123"]'
+    now = datetime.now(timezone.utc)
+    child = {
+        "_id": "child-1", "child_agent_id": "child-1",
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "parent-task", "spawned_by": owner_key,
+        "role": "investigator", "capabilities": ["workspace.inspect"],
+        "grant_version": 1, "status": "running", "version": 2,
+        "worker_id": "worker-1", "lease_token": "a" * 32,
+        "lease_expires_at": now + timedelta(seconds=60),
+        "execution_run_id": None,
+    }
+    parent = {
+        "owner_id": owner_key, "status": "validating",
+        "autonomous_continuation_enabled": continuation_enabled,
+        "autonomous_continuation_workspace_upload_consent": True,
+        "autonomous_continuation_execution_consent": True,
+        "autonomous_continuation_granted_by": owner_key,
+        "autonomous_continuation_granted_at": now,
+        "autonomous_continuation_revoked_at": None,
+    }
+    project = {"owner_issuer": "https://issuer.example", "owner_subject": "subject-123"}
+    return owner_key, child, parent, project
+
+
+@pytest.mark.asyncio
+async def test_specialist_finish_revalidates_consent_while_parent_task_is_validating():
+    from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+
+    owner_key, child, parent, project = _finish_consent_fixtures()
+    agents, events, audit = _Collection(child), _Collection(), _AuditStore()
+    store = MongoSpecialistAgentStore(
+        agents, events, _Client(), _Collection(project), _Collection(parent), audit,
+    )
+    result = await store.finish(
+        organization_id="org-1", project_id="project-1", child_agent_id="child-1",
+        worker_id="worker-1", lease_token="a" * 32, expected_version=2,
+        outcome="completed", result={"summary": "approved test profile completed"},
+    )
+    assert result["status"] == "completed"
+    assert result["result"]["summary"] == "approved test profile completed"
+    assert events.inserts[0]["event"] == "specialist.completed"
+
+
+@pytest.mark.asyncio
+async def test_specialist_finish_commits_cancellation_when_consent_was_revoked():
+    from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+
+    _owner_key, child, parent, project = _finish_consent_fixtures(continuation_enabled=False)
+    agents, events, audit = _Collection(child), _Collection(), _AuditStore()
+    store = MongoSpecialistAgentStore(
+        agents, events, _Client(), _Collection(project), _Collection(parent), audit,
+    )
+    with pytest.raises(SpecialistAgentConflict, match="consent was revoked"):
+        await store.finish(
+            organization_id="org-1", project_id="project-1", child_agent_id="child-1",
+            worker_id="worker-1", lease_token="a" * 32, expected_version=2,
+            outcome="completed", result={"summary": "must not commit"},
+        )
+    assert agents.row["status"] == "cancelled"
+    assert events.inserts[0]["event"] == "specialist.cancelled_consent_revoked"
+    assert audit.events[0]["action"] == "nexus.specialist.consent_revoked"
