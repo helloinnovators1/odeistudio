@@ -11,6 +11,7 @@ from pymongo import AsyncMongoClient
 from pymongo.errors import PyMongoError
 
 from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.execution_runs import ExecutionRunStatus, MongoExecutionRunStore
 from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
@@ -484,6 +485,26 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
         assert await database["execution_run_events"].count_documents({
             "run_id": run_id, "type": "execution.specialist.bound",
         }) == 1
+        runs = MongoExecutionRunStore(
+            database["execution_runs"], database["execution_run_events"], client,
+            projects=database["projects"],
+        )
+        await runs.initialize()
+        assert await runs.claim_next(worker_id="generic-worker") is None
+        leased_child = await store.claim_next(
+            worker_id="test-engineer-worker",
+            allowed_roles=("test_engineer",),
+            require_pinned_context=True,
+            require_execution_binding=True,
+        )
+        assert leased_child is not None
+        assert leased_child["child_id"] == child_id
+        leased_run = await runs.claim_specialist_run(
+            child=leased_child, worker_id="test-engineer-worker",
+        )
+        assert leased_run is not None
+        assert leased_run.status is ExecutionRunStatus.LEASED
+        assert await runs.claim_next(worker_id="second-generic-worker") is None
     finally:
         await client.drop_database(database_name)
         await client.close()
