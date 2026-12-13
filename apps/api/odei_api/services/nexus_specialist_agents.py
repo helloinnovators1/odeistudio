@@ -106,6 +106,29 @@ def _grant(role: str, capabilities: tuple[str, ...] | frozenset[str]) -> list[st
     return result
 
 
+def _validate_execution_run_binding(child: Mapping[str, Any], run: Mapping[str, Any], actor_id: str) -> None:
+    """Require an existing owner-requested queued run for this specialist's parent."""
+    if child.get("status") != "queued":
+        raise SpecialistAgentConflict("only an unclaimed queued specialist can be bound")
+    if (
+        run.get("status") != "queued"
+        or run.get("task_id") != child.get("parent_task_id")
+        or not isinstance(run.get("snapshot_id"), str) or not run.get("snapshot_id")
+        or not isinstance(run.get("plan_step_id"), str) or not run.get("plan_step_id")
+    ):
+        raise PermissionError(
+            "execution run must be a queued, snapshot-backed, approved plan-step run for this parent task"
+        )
+    issuer, subject = run.get("requester_issuer"), run.get("requester_subject")
+    if (
+        not isinstance(issuer, str) or not issuer.startswith("https://")
+        or not isinstance(subject, str) or not subject.strip()
+        or identity_owner_key(issuer, subject) != child.get("spawned_by")
+        or actor_id != child.get("spawned_by")
+    ):
+        raise PermissionError("only the parent task owner may bind their own approved execution run")
+
+
 class MongoSpecialistAgentStore:
     """Mongo persistence for child agents, lifecycle events and project fencing."""
 
@@ -238,18 +261,7 @@ class MongoSpecialistAgentStore:
                 return child
             if child.get("execution_run_id") is not None or run.get("specialist_agent_id") is not None:
                 raise SpecialistAgentConflict("specialist or execution run is already bound")
-            if child.get("status") != "queued":
-                raise SpecialistAgentConflict("only an unclaimed queued specialist can be bound")
-            if (
-                run.get("status") != "queued"
-                or run.get("task_id") != child.get("parent_task_id")
-                or not isinstance(run.get("snapshot_id"), str) or not run.get("snapshot_id")
-                or not isinstance(run.get("plan_step_id"), str) or not run.get("plan_step_id")
-            ):
-                raise PermissionError("execution run must be a queued, snapshot-backed, approved plan-step run for this parent task")
-            run_owner = identity_owner_key(run.get("requester_issuer", ""), run.get("requester_subject", ""))
-            if run_owner != child.get("spawned_by") or actor_id != child.get("spawned_by"):
-                raise PermissionError("only the parent task owner may bind their own approved execution run")
+            _validate_execution_run_binding(child, run, actor_id)
             parent = await self._tasks.find_one({
                 "_id": child["parent_task_id"], "organization_id": organization_id,
                 "project_id": project_id, "owner_id": child["spawned_by"],
