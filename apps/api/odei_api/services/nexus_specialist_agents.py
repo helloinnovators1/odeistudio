@@ -398,6 +398,9 @@ class MongoSpecialistAgentStore:
             event["metadata"] = {
                 **dict(event.get("metadata") or {}),
                 "child_id": child_id, "role": role, "capabilities": sorted(capabilities),
+                "model_id": model_id,
+                "cloud_model_consent": cloud_model_consent,
+                "local_model_storage_consent": local_model_storage_consent,
                 "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
                 "index_revision": index_revision, "index_revision_id": index_revision_id,
                 "model_id": model_id, "cloud_model_consent": cloud_model_consent,
