@@ -59,9 +59,9 @@ principal_dependency = Depends(get_current_principal)
 
 
 def _nexus_sse_event(name: str, payload: dict) -> str:
-    return "event: " + name + "\\ndata: " + json.dumps(
+    return "event: " + name + "\ndata: " + json.dumps(
         payload, ensure_ascii=False, separators=(",", ":")
-    ) + "\\n\\n"
+    ) + "\n\n"
 
 
 @router.post(
@@ -176,6 +176,9 @@ async def stream_project_chat(
                 publish("error")
 
         producer = asyncio.create_task(asyncio.to_thread(produce))
+        producer.add_done_callback(
+            lambda task: task.exception() if not task.cancelled() else None
+        )
         try:
             while True:
                 if await request.is_disconnected():
