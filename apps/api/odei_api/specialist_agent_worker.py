@@ -805,10 +805,19 @@ async def _main() -> None:
         database["nexus_patch_proposals"], client=client, projects=database["projects"],
     )
     await proposals.initialize()
+    execution_runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
+    )
+    await execution_runs.initialize()
+    execution_artifacts = MongoExecutionArtifactStore(database)
+    await execution_artifacts.initialize()
     worker = SpecialistWorker(
         store=store, snapshots=snapshots, indexes=indexes,
         audit=audit, worker_id=worker_id, proposals=proposals,
-        heartbeats=heartbeats,
+        heartbeats=heartbeats, execution_runs=execution_runs,
+        execution_artifacts=execution_artifacts,
     )
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
