@@ -294,3 +294,19 @@
   color: var(--nexus-text, #d7e0eb);
   overflow-wrap: anywhere;
 }
+
+
+.nexus-specialist-summary {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--nexus-border, #303846);
+  border-radius: 0.6rem;
+  background: var(--nexus-panel, rgba(18, 24, 34, 0.45));
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.nexus-specialist-summary span,
+.nexus-specialist-summary small {
+  color: var(--nexus-muted, #aab4c3);
+}
