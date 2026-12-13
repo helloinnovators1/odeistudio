@@ -189,6 +189,7 @@ class ExecutionWorker:
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            await self._heartbeat_specialist(specialist_child)
             sandbox_task = asyncio.create_task(
                 self.sandbox.run(profile, workspace, arguments=run.arguments)
             )
