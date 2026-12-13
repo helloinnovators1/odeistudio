@@ -349,6 +349,7 @@ async def test_specialist_finish_revalidates_consent_while_parent_task_is_valida
     assert result["status"] == "completed"
     assert result["result"]["summary"] == "approved test profile completed"
     assert events.inserts[0]["event"] == "specialist.completed"
+    assert audit.events[0]["action"] == "nexus.specialist.completed"
 
 
 @pytest.mark.asyncio
