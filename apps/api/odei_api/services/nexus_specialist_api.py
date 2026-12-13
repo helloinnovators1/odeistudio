@@ -167,6 +167,48 @@ def _safe_specialist_event(event: dict) -> dict | None:
     return result
 
 
+def _summarize_specialists(children: list[dict]) -> dict:
+    """Build a bounded parent-level view of all specialist child outcomes."""
+    statuses = ("queued", "running", "completed", "failed", "cancelled")
+    counts = {
+        status: sum(1 for child in children if child.get("status") == status)
+        for status in statuses
+    }
+    active = counts["queued"] + counts["running"]
+    terminal = len(children) > 0 and active == 0
+    if not children:
+        state = "idle"
+    elif active:
+        state = "running"
+    elif counts["failed"] or counts["cancelled"]:
+        state = "finished_with_issues"
+    else:
+        state = "completed"
+    outcomes = []
+    for child in children[:8]:
+        summary = child.get("output_summary")
+        refs = child.get("artifact_refs")
+        outcomes.append({
+            "child_id": child.get("child_id"),
+            "role": child.get("role"),
+            "status": child.get("status"),
+            "output_summary": summary[:4_000] if isinstance(summary, str) else None,
+            "artifact_refs": [
+                item[:128] for item in refs[:8]
+                if isinstance(item, str) and item
+            ] if isinstance(refs, list) else [],
+        })
+    return {
+        "state": state,
+        "total": len(children),
+        **counts,
+        "successful": counts["completed"],
+        "has_failures": bool(counts["failed"] or counts["cancelled"]),
+        "all_terminal": terminal,
+        "outcomes": outcomes,
+    }
+
+
 def _audit_event(principal: Principal, organization_id: str, project_id: str, action: str) -> dict:
     return {
         "organization_id": organization_id,
@@ -477,7 +519,7 @@ async def join_specialists(
             "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
             "message": "Specialist-agent status could not be loaded.",
         }) from exc
-    return {"children": [{
+    return {"summary": _summarize_specialists(children), "children": [{
         "child_id": item["child_id"], "consent_id": item.get("consent_id"),
         "consent_status": item.get("consent_status", "unavailable"), "role": item["role"],
         "capabilities": item["capabilities"], "status": item["status"],
