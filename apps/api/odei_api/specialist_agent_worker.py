@@ -121,6 +121,7 @@ class SpecialistWorker:
             request_id=uuid4().hex,
             metadata={
                 "parent_task_id": child["parent_task_id"],
+                "project_id": child["project_id"],
                 "role": child["role"],
                 "model_id": child["model_id"],
                 "cloud_model_consent": child.get("cloud_model_consent", False),
