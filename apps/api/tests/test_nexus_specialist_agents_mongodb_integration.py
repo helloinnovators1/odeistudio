@@ -491,6 +491,23 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
         )
         await runs.initialize()
         assert await runs.claim_next(worker_id="generic-worker") is None
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate": {
+                "group_id": "specialist-gate", "depends_on_run_ids": ["run-predecessor"],
+                "state": "blocked",
+            }}},
+        )
+        assert await store.claim_next(
+            worker_id="test-engineer-worker",
+            allowed_roles=("test_engineer",),
+            require_pinned_context=True,
+            require_execution_binding=True,
+        ) is None
+        queued_child = await database["nexus_specialist_agents"].find_one({"child_id": child_id})
+        assert queued_child["status"] == "queued" and queued_child["attempt"] == 0
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate.state": "ready"}},
+        )
         leased_child = await store.claim_next(
             worker_id="test-engineer-worker",
             allowed_roles=("test_engineer",),
@@ -500,10 +517,7 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
         assert leased_child is not None
         assert leased_child["child_id"] == child_id
         await database["execution_runs"].update_one(
-            {"_id": run_id}, {"$set": {"dispatch_gate": {
-                "group_id": "specialist-gate", "depends_on_run_ids": ["run-predecessor"],
-                "state": "blocked",
-            }}},
+            {"_id": run_id}, {"$set": {"dispatch_gate.state": "blocked"}},
         )
         assert await runs.claim_specialist_run(
             child=leased_child, worker_id="test-engineer-worker",
