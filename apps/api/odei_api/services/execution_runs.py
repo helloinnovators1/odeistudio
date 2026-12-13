@@ -556,9 +556,13 @@ class MongoExecutionRunStore:
             or child.get("worker_id") != worker_id
             or not isinstance(child.get("lease_token"), str)
             or not child.get("lease_token")
+            or not isinstance(child.get("lease_expires_at"), datetime)
+            or child.get("lease_expires_at") <= datetime.now(timezone.utc)
             or child.get("role") != "test_engineer"
             or "execution.run" not in child.get("capabilities", [])
             or not isinstance(child.get("execution_run_id"), str)
+            or not isinstance(child.get("plan_step_id"), str)
+            or not child.get("plan_step_id")
         ):
             raise ExecutionRunConflict("specialist child does not hold an approved execution lease")
         now, token = datetime.now(timezone.utc), uuid4().hex
