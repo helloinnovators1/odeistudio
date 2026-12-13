@@ -14,6 +14,7 @@ from odei_api.services.nexus_specialist_api import (
     _safe_plan_artifact,
     _safe_specialist_event,
     _safe_specialist_tool_event,
+    _summarize_specialists,
     router,
 )
 
@@ -294,3 +295,44 @@ def test_specialist_execution_binding_request_is_strict():
         SpecialistExecutionBindingRequest.model_validate({
             "execution_run_id": "run-approved-1", "approved": True,
         })
+
+
+def test_parent_specialist_summary_aggregates_terminal_and_active_outcomes():
+    summary = _summarize_specialists([
+        {
+            "child_id": "child-1", "role": "researcher", "status": "completed",
+            "output_summary": "Found relevant modules.", "artifact_refs": ["artifact-1"],
+        },
+        {
+            "child_id": "child-2", "role": "test_engineer", "status": "running",
+            "output_summary": None, "artifact_refs": [],
+        },
+        {
+            "child_id": "child-3", "role": "reviewer", "status": "failed",
+            "output_summary": "Stopped safely (ProviderError).", "artifact_refs": [],
+        },
+    ])
+
+    assert summary["state"] == "running"
+    assert summary["total"] == 3
+    assert summary["completed"] == 1
+    assert summary["running"] == 1
+    assert summary["failed"] == 1
+    assert summary["successful"] == 1
+    assert summary["has_failures"] is True
+    assert summary["all_terminal"] is False
+    assert summary["outcomes"][0]["artifact_refs"] == ["artifact-1"]
+
+
+def test_parent_specialist_summary_reports_empty_and_completed_groups():
+    assert _summarize_specialists([]) == {
+        "state": "idle", "total": 0, "queued": 0, "running": 0,
+        "completed": 0, "failed": 0, "cancelled": 0, "successful": 0,
+        "has_failures": False, "all_terminal": False, "outcomes": [],
+    }
+    completed = _summarize_specialists([
+        {"child_id": "child-1", "role": "planner", "status": "completed"},
+    ])
+    assert completed["state"] == "completed"
+    assert completed["all_terminal"] is True
+    assert completed["has_failures"] is False
