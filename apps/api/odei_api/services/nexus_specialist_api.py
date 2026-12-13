@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pymongo.errors import PyMongoError
 
 from odei_api.config import get_settings
@@ -34,7 +34,7 @@ class SpecialistSpawnRequest(BaseModel):
     role: Literal["planner", "researcher", "implementer", "reviewer"]
     goal: StrictStr = Field(min_length=1, max_length=2_000)
     model_id: StrictStr = Field(min_length=1, max_length=64)
-    cloud_model_consent: bool = False
+    cloud_model_consent: StrictBool = False
 
 
 def _require_current_owner(project: dict, principal: Principal) -> None:
@@ -296,6 +296,8 @@ async def join_specialists(
         "snapshot_sha256": item["snapshot_sha256"],
         "index_revision": item["index_revision"],
         "index_revision_id": item["index_revision_id"],
+        "model_id": item["model_id"],
+        "cloud_model_consent": item["cloud_model_consent"],
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}
