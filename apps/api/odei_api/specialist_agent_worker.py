@@ -342,11 +342,27 @@ class SpecialistWorker:
                 future = asyncio.run_coroutine_threadsafe(self._audit(child, event), loop)
                 future.result(timeout=15)
 
+            specialist_task = child["goal"]
+            if child["role"] == "planner":
+                specialist_task = (
+                    "You are a NEXUS planner specialist. Inspect the pinned repository using only your "
+                    "read tools, then call submit_specialist_plan with a bounded dependency-aware plan. "
+                    "The plan is a review-only artifact; do not execute commands or claim that work was done.\\n\\n"
+                    f"Owner goal: {child['goal']}"
+                )
+            elif child["role"] == "implementer":
+                specialist_task = (
+                    "You are a NEXUS implementer specialist. Inspect the pinned repository using only your "
+                    "read tools, then prepare one or more bounded replacements for existing files using "
+                    "propose_indexed_repository_file_change. You must submit at least one review-only patch "
+                    "proposal. Do not execute commands, apply changes, or claim files were written.\\n\\n"
+                    f"Owner goal: {child['goal']}"
+                )
             result = await asyncio.to_thread(
                 run_nexus_agent,
                 client,
                 model=model,
-                task=child["goal"],
+                task=specialist_task,
                 workspace_tools=None,
                 cloud_model_consent=child["cloud_model_consent"],
                 workspace_context_is_local=not requires_cloud_consent,
