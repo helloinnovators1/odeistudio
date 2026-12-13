@@ -124,6 +124,17 @@ def test_chat_stream_yields_incremental_secret_redacted_deltas():
     assert "tool_choice" not in call
 
 
+def test_chat_stream_checks_cancellation_before_starting_provider_request():
+    client = FakeStreamingClient([])
+    with pytest.raises(NexusChatError, match="cancelled"):
+        list(stream_nexus_chat(
+            client, model="test-model",
+            messages=[{"role": "user", "content": "Explain this source."}],
+            cancel_check=lambda: True,
+        ))
+    assert client.responses.calls == []
+
+
 def test_chat_stream_rejects_incomplete_provider_response():
     client = FakeStreamingClient([
         SimpleNamespace(type="response.output_text.delta", delta="Partial answer"),
