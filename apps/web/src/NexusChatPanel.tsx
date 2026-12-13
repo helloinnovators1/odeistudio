@@ -1332,7 +1332,7 @@ export default function NexusChatPanel({
         childAgentId, executionRun.run_id,
       );
       await refreshSpecialists();
-      setNotice("The specialist is bound to the existing approved run. The isolated execution worker will claim it under the specialist lease.");
+      setNotice("The specialist is bound to the existing approved run. A configured isolated execution worker can now claim it under the specialist lease; without a running worker, it remains queued.");
     } catch (cause) {
       setSpecialistError(errorMessage(cause));
     } finally {
