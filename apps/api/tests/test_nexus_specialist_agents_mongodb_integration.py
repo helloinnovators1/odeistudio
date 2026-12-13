@@ -165,6 +165,7 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         assert child["snapshot_sha256"] == snapshot_sha256
         assert child["index_revision"] == 7
         assert child["index_revision_id"] == index_revision_id
+        assert child["local_model_storage_consent"] is False
 
         claimed = await store.claim_next(
             worker_id="specialist-worker-a",
