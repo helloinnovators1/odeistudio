@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -70,12 +71,14 @@ def _canonical_checkpoint(value: dict[str, Any]) -> tuple[dict[str, Any], str]:
                 raise ValueError("specialist checkpoint array exceeds the item limit")
             for nested in item:
                 validate(nested, depth + 1)
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("specialist checkpoint contains a non-finite number")
         elif item is not None and not isinstance(item, (str, int, float, bool)):
             raise ValueError("specialist checkpoint contains a non-JSON value")
 
     validate(value)
     encoded = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
     ).encode("utf-8")
     if len(encoded) > _MAX_CHECKPOINT_BYTES:
         raise ValueError("specialist checkpoint exceeds the size limit")
@@ -157,8 +160,14 @@ class MongoSpecialistAgentStore:
                 "_id": task_id, "organization_id": organization_id,
                 "project_id": project_id, "version": expected_task_version,
             }, session=session)
-            if (project is None or task is None
-                    or identity_owner_key(project.get("owner_issuer", ""), project.get("owner_subject", "")) != owner_id
+            project_owner_issuer = project.get("owner_issuer") if project else None
+            project_owner_subject = project.get("owner_subject") if project else None
+            project_owner_matches = (
+                isinstance(project_owner_issuer, str) and project_owner_issuer.strip()
+                and isinstance(project_owner_subject, str) and project_owner_subject.strip()
+                and identity_owner_key(project_owner_issuer, project_owner_subject) == owner_id
+            )
+            if (not project_owner_matches or task is None
                     or task.get("owner_id") != owner_id
                     or task.get("status") not in _ACTIVE_PARENT_STATUSES):
                 raise SpecialistAgentError("only the current project owner may consent for an active approved task")
@@ -265,6 +274,36 @@ class MongoSpecialistAgentStore:
         if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
             raise ValueError("lease_seconds must be between five and 600")
         now = datetime.now(timezone.utc)
+        # Exhausted children become terminal instead of remaining stranded with an
+        # expired lease forever. The version predicate fences concurrent recovery.
+        exhausted = await self._agents.find({
+            "status": "running", "lease_expires_at": {"$lte": now},
+            "attempt": {"$gte": 3},
+        }).limit(50).to_list(length=50)
+        for row in exhausted:
+            async with self._client.start_session() as session, await session.start_transaction():
+                await fence_project_write(
+                    self._projects, organization_id=row["organization_id"],
+                    project_id=row["project_id"], session=session,
+                )
+                failed = await self._agents.find_one_and_update({
+                    "_id": row["_id"], "version": row["version"],
+                    "status": "running", "lease_expires_at": {"$lte": now},
+                    "attempt": {"$gte": 3},
+                }, {"$set": {
+                    "status": "failed", "worker_id": None, "lease_token": None,
+                    "lease_expires_at": None,
+                    "output_summary": "Specialist lease expired after the retry limit.",
+                    "updated_at": now,
+                }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+                if failed is not None:
+                    await self._events.insert_one({
+                        "organization_id": failed["organization_id"],
+                        "project_id": failed["project_id"],
+                        "task_id": failed["parent_task_id"], "child_id": failed["child_id"],
+                        "version": failed["version"], "event": "specialist.failed",
+                        "reason": "lease_retry_limit", "occurred_at": now,
+                    }, session=session)
         candidates = await self._agents.find({
             "$or": [
                 {"status": "queued"},
@@ -303,6 +342,45 @@ class MongoSpecialistAgentStore:
                 }, session=session)
             return claimed
         return None
+
+    async def heartbeat(
+        self, *, organization_id: str, child_id: str, worker_id: str,
+        lease_token: str, expected_version: int, lease_seconds: int = 60,
+    ) -> dict[str, Any]:
+        """Renew a live child lease without changing its fencing token."""
+        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be between five and 600")
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            current = await self._agents.find_one({
+                "child_id": child_id, "organization_id": organization_id,
+                "worker_id": worker_id, "lease_token": lease_token,
+                "status": "running", "lease_expires_at": {"$gt": now},
+                "version": expected_version,
+            }, session=session)
+            if current is None:
+                raise SpecialistAgentError("specialist lease expired or was superseded")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=current["project_id"], session=session,
+            )
+            updated = await self._agents.find_one_and_update({
+                "_id": current["_id"], "version": expected_version,
+                "lease_token": lease_token, "status": "running",
+                "lease_expires_at": {"$gt": now},
+            }, {"$set": {
+                "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if updated is None:
+                raise SpecialistAgentError("specialist heartbeat lost its lease race")
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": current["project_id"],
+                "task_id": current["parent_task_id"], "child_id": child_id,
+                "version": updated["version"], "event": "specialist.lease.renewed",
+                "occurred_at": now,
+            }, session=session)
+        return updated
 
     async def save_checkpoint(
         self, *, organization_id: str, child_id: str, worker_id: str,
