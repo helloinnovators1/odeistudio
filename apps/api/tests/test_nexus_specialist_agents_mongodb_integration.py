@@ -165,6 +165,38 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         assert child["index_revision"] == 7
         assert child["index_revision_id"] == index_revision_id
 
+        claimed = await store.claim_next(
+            worker_id="specialist-worker-a",
+            allowed_roles=("researcher",),
+            require_pinned_context=True,
+        )
+        assert claimed is not None
+        await database["projects"].update_one(
+            {"organization_id": organization_id, "project_id": project_id},
+            {"$set": {"owner_subject": "replacement-owner"}},
+        )
+        with pytest.raises(SpecialistAgentError, match="current-owner consent"):
+            await store.heartbeat(
+                organization_id=organization_id,
+                child_id=child["child_id"],
+                worker_id="specialist-worker-a",
+                lease_token=claimed["lease_token"],
+                expected_version=claimed["version"],
+            )
+        await database["nexus_specialist_agents"].update_one(
+            {"child_id": child["child_id"]},
+            {"$set": {"lease_expires_at": now - timedelta(seconds=1)}},
+        )
+        assert await store.claim_next(
+            worker_id="specialist-worker-b",
+            allowed_roles=("researcher",),
+            require_pinned_context=True,
+        ) is None
+        await database["projects"].update_one(
+            {"organization_id": organization_id, "project_id": project_id},
+            {"$set": {"owner_subject": owner_subject}},
+        )
+
         revoked = await store.revoke_consent(
             organization_id=organization_id,
             project_id=project_id,
