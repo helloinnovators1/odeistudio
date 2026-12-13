@@ -286,19 +286,63 @@ class MongoSpecialistAgentStore:
                 self._projects, organization_id=_id(organization_id, "organization_id"),
                 project_id=_id(project_id, "project_id"), session=session,
             )
+            child = await self._agents.find_one({
+                "organization_id": _id(organization_id, "organization_id"),
+                "project_id": _id(project_id, "project_id"),
+                "child_agent_id": _id(child_agent_id, "child_agent_id"),
+                "status": "running", "worker_id": _id(worker_id, "worker_id"),
+                "lease_token": lease_token, "lease_expires_at": {"$gt": now},
+            }, session=session)
+            if child is None:
+                raise SpecialistAgentConflict("specialist lease is no longer owned by this worker")
+            parent = await self._tasks.find_one({
+                "_id": child["parent_task_id"],
+                "organization_id": organization_id, "project_id": project_id,
+                "owner_id": child["spawned_by"],
+                "autonomous_continuation_enabled": True,
+                "autonomous_continuation_workspace_upload_consent": True,
+                "autonomous_continuation_execution_consent": True,
+            }, session=session)
+            if parent is None:
+                cancelled = await self._agents.update_one(
+                    {"_id": child["_id"], "version": child["version"],
+                     "lease_token": lease_token, "status": "running"},
+                    {"$set": {
+                        "status": "cancelled", "lease_token": None,
+                        "lease_expires_at": None, "cancel_reason": "parent_consent_revoked",
+                        "updated_at": now,
+                    }, "$inc": {"version": 1}},
+                    session=session,
+                )
+                if cancelled.modified_count != 1:
+                    raise SpecialistAgentConflict("specialist changed while consent revocation was enforced")
+                await self._events.insert_one({
+                    "organization_id": organization_id, "project_id": project_id,
+                    "parent_task_id": child["parent_task_id"], "child_agent_id": child_agent_id,
+                    "version": child["version"] + 1,
+                    "event": "specialist.cancelled_consent_revoked",
+                    "worker_id": worker_id, "occurred_at": now,
+                }, session=session)
+                await self._audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei.internal/workers",
+                    actor_subject=_id(worker_id, "worker_id"),
+                    action="nexus.specialist.consent_revoked",
+                    target_type="nexus_task", target_id=child["parent_task_id"],
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={"child_agent_id": child_agent_id},
+                    occurred_at=now, session=session,
+                )
+                raise SpecialistAgentConflict("parent consent was revoked; specialist execution was cancelled")
             result = await self._agents.update_one(
-                {
-                    "organization_id": _id(organization_id, "organization_id"),
-                    "project_id": _id(project_id, "project_id"),
-                    "child_agent_id": _id(child_agent_id, "child_agent_id"),
-                    "status": "running", "worker_id": _id(worker_id, "worker_id"),
-                    "lease_token": lease_token, "lease_expires_at": {"$gt": now},
-                },
+                {"_id": child["_id"], "version": child["version"],
+                 "lease_token": lease_token, "status": "running",
+                 "lease_expires_at": {"$gt": now}},
                 {"$set": {"lease_expires_at": expires, "updated_at": now}},
                 session=session,
             )
             if result.modified_count != 1:
-                raise SpecialistAgentConflict("specialist lease is no longer owned by this worker")
+                raise SpecialistAgentConflict("specialist lease changed during heartbeat")
         return expires
 
     async def save_checkpoint(
