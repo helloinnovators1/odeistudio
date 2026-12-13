@@ -32,7 +32,7 @@ docker run --restart unless-stopped --stop-timeout 150 \
   odei-nexus-specialist-worker:local
 ```
 
-The image runs as an unprivileged UID, exposes no HTTP listener, and receives SIGTERM for shutdown. One process claims and executes one child at a time; scale parallel capacity with multiple replicas using distinct worker IDs. The durable MongoDB lease is the cross-replica claim fence.
+The image runs as an unprivileged UID, exposes no HTTP listener, includes a MongoDB ping healthcheck, and receives SIGTERM for shutdown. The healthcheck verifies database reachability; MAD heartbeats separately verify that the worker loop is alive and polling. One process claims and executes one child at a time; scale parallel capacity with multiple replicas using distinct worker IDs. The durable MongoDB lease is the cross-replica claim fence.
 
 Required configuration:
 
