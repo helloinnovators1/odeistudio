@@ -32,9 +32,11 @@ Never put model credentials, MongoDB credentials, provider URLs, or tool grants 
 
 ## Current execution boundary
 
-The first worker release only claims `researcher` and `reviewer` children. It verifies the child tenant/project/task binding, immutable snapshot manifest and digest, and exact active repository-index revision before providing context to a model. If the index pointer has changed, the worker fails closed rather than substituting a newer revision.
+The worker claims `planner`, `researcher` and `reviewer` children. It verifies the child tenant/project/task binding, immutable snapshot manifest and digest, and the exact immutable repository-index revision pinned at spawn. Index revisions have separate expiring manifests; a changed active pointer does not redirect a child to newer content. Missing, expired or inconsistent pinned data fails closed.
 
-The child receives a server-generated identity and a governed registry containing only bounded repository list/search/read tools. It does not receive shell access, execution tools, patch proposal tools, direct workspace writes, isolated worktree mutation, or merge-back authority. Planner and implementer children remain queued until their dedicated safe workflows are implemented.
+The child receives a server-generated identity and a role-ceiling governed registry. Researcher/reviewer children receive bounded repository list/search/read tools. Planner children receive those read tools plus `submit_specialist_plan`, which persists a bounded dependency-aware plan artifact in the child's durable checkpoint for owner review. The plan tool does not modify the parent task, create execution runs, execute commands or write workspace files.
+
+No child receives shell access, execution tools, patch application, direct workspace writes, isolated worktree mutation, or merge-back authority. Implementer children remain queued until their dedicated proposal and owner-approval workflow is implemented.
 
 Each child must have an explicit configured model ID. Remote provider routes require the current project owner to explicitly set cloud repository-context consent at spawn. Only compatible model endpoints on loopback are treated as local; remote HTTPS endpoints are treated as cloud routes.
 
@@ -44,7 +46,7 @@ Each child must have an explicit configured model ID. Remote provider routes req
 - Heartbeat interval: 15 seconds.
 - A child is revalidated against its parent task, active consent, project owner, and task owner on claim and each lease renewal/checkpoint/completion.
 - Consent revocation, owner changes, task deactivation, or lease loss prevent further child progress.
-- A worker crash leaves the child lease to expire; the durable store fences the next claim and bounds retries.
+- A worker crash leaves the child lease to expire; the durable store fences the next claim and bounds retries. Planner artifacts are checkpointed under the same lease/version fence and survive worker restart for owner review.
 - Audit delivery is fail-closed. Child identity, role, selected model, snapshot provenance, tool names, and argument digests are attributed to append-only audit events.
 - Multiple worker processes may run concurrently with distinct worker IDs; MongoDB leases provide the claim fence.
 
