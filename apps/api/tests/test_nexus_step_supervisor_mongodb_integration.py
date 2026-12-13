@@ -73,11 +73,11 @@ async def test_completed_worker_is_verified_by_a_new_process_after_mongodb_resta
         audit = MongoAuditEventStore(database["audit_events"])
         tasks = MongoTaskStore(
             database["tasks"], database["task_events"], first_client,
-            audit_store=audit, projects=database["projects"],
+            audit_store=audit, projects=database["projects"], snapshots=database["workspace_snapshots"],
         )
         runs = MongoExecutionRunStore(
             database["execution_runs"], database["execution_run_events"],
-            first_client, audit_store=audit, projects=database["projects"],
+            first_client, audit_store=audit, projects=database["projects"], snapshots=database["workspace_snapshots"],
         )
         artifacts = MongoExecutionArtifactStore(database)
         await audit.initialize()
@@ -280,11 +280,11 @@ async def test_real_worker_persists_run_and_artifact_before_new_process_verifies
         audit = MongoAuditEventStore(database["audit_events"])
         tasks = MongoTaskStore(
             database["tasks"], database["task_events"], first_client,
-            audit_store=audit, projects=database["projects"],
+            audit_store=audit, projects=database["projects"], snapshots=database["workspace_snapshots"],
         )
         runs = MongoExecutionRunStore(
             database["execution_runs"], database["execution_run_events"],
-            first_client, audit_store=audit, projects=database["projects"],
+            first_client, audit_store=audit, projects=database["projects"], snapshots=database["workspace_snapshots"],
         )
         artifacts = MongoExecutionArtifactStore(database)
         snapshots = MongoWorkspaceSnapshotStore(database)
@@ -479,11 +479,11 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
             audit = MongoAuditEventStore(database["audit_events"])
             tasks = MongoTaskStore(
                 database["tasks"], database["task_events"], first_client,
-                audit_store=audit, projects=database["projects"],
+                audit_store=audit, projects=database["projects"], snapshots=database["workspace_snapshots"],
             )
             runs = MongoExecutionRunStore(
                 database["execution_runs"], database["execution_run_events"],
-                first_client, audit_store=audit, projects=database["projects"],
+                first_client, audit_store=audit, projects=database["projects"], snapshots=database["workspace_snapshots"],
             )
             snapshots = MongoWorkspaceSnapshotStore(database)
             artifacts = MongoExecutionArtifactStore(database)
@@ -557,11 +557,11 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
         audit = MongoAuditEventStore(restarted["audit_events"])
         tasks = MongoTaskStore(
             restarted["tasks"], restarted["task_events"], verification_client,
-            audit_store=audit, projects=restarted["projects"],
+            audit_store=audit, projects=restarted["projects"], snapshots=restarted["workspace_snapshots"],
         )
         runs = MongoExecutionRunStore(
             restarted["execution_runs"], restarted["execution_run_events"],
-            verification_client, audit_store=audit, projects=restarted["projects"],
+            verification_client, audit_store=audit, projects=restarted["projects"], snapshots=restarted["workspace_snapshots"],
         )
         snapshots = MongoWorkspaceSnapshotStore(restarted)
         artifacts = MongoExecutionArtifactStore(restarted)
