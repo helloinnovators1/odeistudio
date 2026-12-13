@@ -24,6 +24,7 @@ from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_runs import (
     ExecutionRun,
+    ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
@@ -585,11 +586,24 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
 
         supervisor = NexusStepSupervisor(
             tasks=restarted["tasks"], task_store=tasks, runs=runs,
-            artifacts=artifacts, worker_id="worker-after-restart",
+            artifacts=artifacts, worker_id="worker-after-restart-a",
             snapshots=snapshots, registry=ProfileRegistry(),
             tool_router=ToolRouter(), task_events=restarted["task_events"],
         )
-        assert await supervisor.reconcile_once() == 1
+        competing_supervisor = NexusStepSupervisor(
+            tasks=restarted["tasks"], task_store=tasks, runs=runs,
+            artifacts=artifacts, worker_id="worker-after-restart-b",
+            snapshots=snapshots, registry=ProfileRegistry(),
+            tool_router=ToolRouter(), task_events=restarted["task_events"],
+        )
+        # Two independently constructed supervisors race over the same durable
+        # READY step. The task-version/snapshot-claim transaction must allow only
+        # one dispatch; the loser must observe the optimistic fence and exit.
+        outcomes = await asyncio.gather(
+            supervisor.reconcile_once(),
+            competing_supervisor.reconcile_once(),
+        )
+        assert sum(outcomes) == 1
         resumed = await tasks.get(organization_id=organization_id, task_id=task_id)
         assert resumed is not None
         assert resumed.status is TaskStatus.EXECUTING
@@ -609,6 +623,61 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
         )
         assert fresh_snapshot is not None
         assert fresh_snapshot["sha256"] == record.sha256
+
+        # Continue beyond dispatch: a real worker claims the newly-created run,
+        # consumes the persisted snapshot, stores its artifact, and a supervisor
+        # verifies the dependent step. This closes the dispatch-only acceptance gap.
+        class SuccessfulSandbox:
+            async def run(self, profile, workspace, *, arguments):
+                assert Path(workspace, "README.md").read_bytes() == b"unchanged workspace"
+                assert arguments == ()
+                return SandboxResult(
+                    exit_code=0,
+                    stdout="================ 3 passed in 0.15s ================",
+                    stderr="",
+                    duration_ms=15,
+                    timed_out=False,
+                    stdout_truncated=False,
+                    stderr_truncated=False,
+                )
+
+        with tempfile.TemporaryDirectory(prefix="odei-nexus-resumed-worker-") as worker_directory:
+            worker = ExecutionWorker(
+                worker_id="worker-resumed-dependent-step",
+                runs=runs,
+                snapshots=snapshots,
+                artifacts=artifacts,
+                registry=ProfileRegistry(),
+                sandbox=SuccessfulSandbox(),
+                workspace_root=Path(worker_directory),
+                tasks=restarted["tasks"],
+                task_events=restarted["task_events"],
+            )
+            assert await worker.run_once() is True
+
+        completed = await runs.get(
+            organization_id=organization_id, run_id=dispatched.id,
+        )
+        assert completed is not None
+        assert completed.status is ExecutionRunStatus.COMPLETED
+        artifact = await artifacts.get_for_tenant(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, run_id=dispatched.id,
+        )
+        assert artifact is not None
+        assert artifact["exit_code"] == 0
+        validating = await tasks.get(
+            organization_id=organization_id, task_id=task_id,
+        )
+        assert validating is not None
+        assert next(item for item in validating.plan_steps if item.id == "next").status is TaskStepStatus.VALIDATING
+        assert await supervisor.reconcile_once() == 1
+        finalized = await tasks.get(
+            organization_id=organization_id, task_id=task_id,
+        )
+        assert finalized is not None
+        assert finalized.status is TaskStatus.REVIEW_READY
+        assert next(item for item in finalized.plan_steps if item.id == "next").status is TaskStepStatus.SUCCEEDED
     finally:
         if verification_client is not None:
             await verification_client.drop_database(database_name)
@@ -616,3 +685,82 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
         else:
             await first_client.drop_database(database_name)
             await first_client.close()
+
+@pytest.mark.asyncio
+async def test_expired_worker_lease_is_reclaimed_once_and_old_worker_is_fenced():
+    """A restarted worker can reclaim an expired lease; the former owner is fenced."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    database_name = f"odei_nexus_lease_{uuid4().hex}"
+    organization_id = "org-nexus-lease"
+    project_id = "project-nexus-lease"
+    run_id = uuid4().hex
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        database = client[database_name]
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+        })
+        audit = MongoAuditEventStore(database["audit_events"])
+        runs = MongoExecutionRunStore(
+            database["execution_runs"], database["execution_run_events"],
+            client, audit_store=audit, projects=database["projects"],
+            snapshots=database["workspace_snapshots"],
+        )
+        await audit.initialize()
+        await runs.initialize()
+        await runs.create(ExecutionRun(
+            id=run_id, organization_id=organization_id, project_id=project_id,
+            task_id=uuid4().hex,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="lease-owner", profile_id="python-tests",
+            snapshot_sha256="a" * 64, arguments=(),
+            idempotency_key=f"lease-{uuid4().hex}",
+        ))
+
+        first = await runs.claim_next(worker_id="worker-before-restart", lease_seconds=5)
+        assert first is not None and first.id == run_id
+        assert first.lease_token
+        old_token = first.lease_token
+
+        # Simulate elapsed wall-clock lease without sleeping in a CI job.
+        await database["execution_runs"].update_one(
+            {"_id": run_id, "organization_id": organization_id,
+             "lease_token": old_token},
+            {"$set": {"lease_expires_at": datetime(2000, 1, 1, tzinfo=timezone.utc)}},
+        )
+        reclaimed = await runs.claim_next(
+            worker_id="worker-after-restart", lease_seconds=5,
+        )
+        assert reclaimed is not None and reclaimed.id == run_id
+        assert reclaimed.worker_id == "worker-after-restart"
+        assert reclaimed.lease_token and reclaimed.lease_token != old_token
+        assert reclaimed.attempts == 2
+
+        with pytest.raises(ExecutionRunConflict):
+            await runs.heartbeat(
+                organization_id=organization_id, run_id=run_id,
+                worker_id="worker-before-restart", lease_token=old_token,
+                lease_seconds=5,
+            )
+        with pytest.raises(ExecutionRunConflict):
+            await runs.finish(
+                organization_id=organization_id, run_id=run_id,
+                worker_id="worker-before-restart", lease_token=old_token,
+                outcome=ExecutionRunStatus.FAILED,
+            )
+
+        # A third claimant cannot steal the newly renewed, unexpired lease.
+        assert await runs.claim_next(
+            worker_id="worker-third", lease_seconds=5,
+        ) is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+

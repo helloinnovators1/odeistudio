@@ -170,34 +170,59 @@ class NexusStepSupervisor:
             # Repository publication and human-review capabilities require a fresh
             # owner-controlled dispatch; task continuation consent is not publish consent.
             return False
-        completed = [item for item in task.plan_steps
-                     if item.status is TaskStepStatus.SUCCEEDED and item.execution_id]
-        if not completed:
+        completed = {
+            item.id: item for item in task.plan_steps
+            if item.status is TaskStepStatus.SUCCEEDED and item.execution_id
+        }
+        if step.depends_on:
+            # A DAG step must continue from its own dependency frontier, never
+            # from an unrelated step that happened to finish more recently.
+            if any(dependency_id not in completed for dependency_id in step.depends_on):
+                return False
+            source_steps = [completed[dependency_id] for dependency_id in step.depends_on]
+        else:
+            # Preserve sequential-plan behavior for steps without explicit edges.
+            if not completed:
+                return False
+            source_steps = [max(
+                completed.values(),
+                key=lambda item: item.updated_at or datetime.min.replace(tzinfo=timezone.utc),
+            )]
+
+        verified_sources = []
+        for source_step in source_steps:
+            source_run = await self.runs.get(
+                organization_id=task.organization_id, run_id=source_step.execution_id,
+            )
+            if (source_run is None or source_run.status is not ExecutionRunStatus.COMPLETED
+                    or source_run.project_id != task.project_id or source_run.task_id != task.id
+                    or source_run.plan_step_id != source_step.id
+                    or source_run.idempotency_key != source_step.idempotency_key
+                    or not source_run.snapshot_id):
+                return False
+            source_artifact = await self.artifacts.get_for_tenant(
+                organization_id=task.organization_id, project_id=task.project_id,
+                task_id=task.id, run_id=source_run.id, include_workspace_changes=True,
+            )
+            changes = source_artifact.get("workspace_changes") if source_artifact else None
+            if (source_artifact is None or source_artifact.get("run_id") != source_run.id
+                    or source_artifact.get("workspace_changes_status") != "unchanged"
+                    or not isinstance(changes, dict) or changes.get("status") != "unchanged"
+                    or changes.get("snapshot_sha256") != source_run.snapshot_sha256
+                    or source_artifact.get("stdout_truncated") or source_artifact.get("stderr_truncated")
+                    or source_artifact.get("timed_out") or source_artifact.get("exit_code") != 0):
+                return False
+            verified_sources.append((source_step, source_run, source_artifact))
+
+        # All direct dependencies must describe the same immutable workspace.
+        # Divergent snapshots require an explicit merge/review, not an arbitrary
+        # "latest completed" choice that could discard one dependency's state.
+        if len({source[1].snapshot_sha256 for source in verified_sources}) != 1:
             return False
-        previous_step = max(
-            completed, key=lambda item: item.updated_at or datetime.min.replace(tzinfo=timezone.utc),
+        _previous_step, previous_run, _artifact = max(
+            verified_sources,
+            key=lambda source: source[0].updated_at or datetime.min.replace(tzinfo=timezone.utc),
         )
-        previous_run = await self.runs.get(
-            organization_id=task.organization_id, run_id=previous_step.execution_id,
-        )
-        if (previous_run is None or previous_run.status is not ExecutionRunStatus.COMPLETED
-                or previous_run.project_id != task.project_id or previous_run.task_id != task.id
-                or previous_run.plan_step_id != previous_step.id
-                or previous_run.idempotency_key != previous_step.idempotency_key
-                or not previous_run.snapshot_id):
-            return False
-        artifact = await self.artifacts.get_for_tenant(
-            organization_id=task.organization_id, project_id=task.project_id,
-            task_id=task.id, run_id=previous_run.id, include_workspace_changes=True,
-        )
-        changes = artifact.get("workspace_changes") if artifact else None
-        if (artifact is None or artifact.get("run_id") != previous_run.id
-                or artifact.get("workspace_changes_status") != "unchanged"
-                or not isinstance(changes, dict) or changes.get("status") != "unchanged"
-                or changes.get("snapshot_sha256") != previous_run.snapshot_sha256
-                or artifact.get("stdout_truncated") or artifact.get("stderr_truncated")
-                or artifact.get("timed_out") or artifact.get("exit_code") != 0):
-            return False
         stored = await self.snapshots.get_archive_for_worker(snapshot_id=previous_run.snapshot_id)
         if stored is None:
             return False

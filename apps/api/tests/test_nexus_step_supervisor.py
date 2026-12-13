@@ -293,9 +293,10 @@ class ContinuationArtifacts:
     def __init__(self, snapshot_sha256):
         self.snapshot_sha256 = snapshot_sha256
 
-    async def get_for_tenant(self, **_kwargs):
+    async def get_for_tenant(self, **kwargs):
         return {
-            **make_artifact(), "workspace_changes_status": "unchanged",
+            **make_artifact(run_id=kwargs.get("run_id", "run-1")),
+            "workspace_changes_status": "unchanged",
             "workspace_changes": {"status": "unchanged", "changed_file_count": 0,
                                   "snapshot_sha256": self.snapshot_sha256},
         }
@@ -375,6 +376,142 @@ async def test_supervisor_resumes_owner_consented_ready_step_without_browser_ses
     )
     assert await blocked.reconcile_once() == 0
     assert blocked_runs.created == []
+
+
+@pytest.mark.asyncio
+async def test_supervisor_uses_ready_steps_direct_dependency_snapshot_not_latest_unrelated_step():
+    now = datetime.now(timezone.utc)
+    dependency = TaskStep(
+        id="dependency", title="Required dependency", description="Verified prerequisite",
+        acceptance_criteria=("Dependency checks pass",), capability_id="tests.run",
+        status=TaskStepStatus.SUCCEEDED, attempts=1,
+        verified_criteria=("Dependency checks pass",),
+        evidence_refs=("execution-artifact://dependency/stdout",),
+        execution_id="run-dependency", idempotency_key="idem-dependency",
+        updated_at=now,
+    )
+    unrelated = TaskStep(
+        id="unrelated", title="Unrelated branch", description="Independent branch",
+        acceptance_criteria=("Independent checks pass",), capability_id="tests.run",
+        status=TaskStepStatus.SUCCEEDED, attempts=1,
+        verified_criteria=("Independent checks pass",),
+        evidence_refs=("execution-artifact://unrelated/stdout",),
+        execution_id="run-unrelated", idempotency_key="idem-unrelated",
+        updated_at=now.replace(year=now.year + 1),
+    )
+    next_step = TaskStep(
+        id="next", title="Dependent step", description="Continue dependency branch",
+        depends_on=("dependency",), acceptance_criteria=("Next checks pass",),
+        capability_id="tests.run", status=TaskStepStatus.READY,
+    )
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id="owner-1", goal="Respect dependency provenance",
+        status=TaskStatus.EXECUTING, plan="DAG continuation", version=8,
+        plan_steps=(dependency, unrelated, next_step),
+        autonomous_continuation_enabled=True,
+        autonomous_continuation_granted_by='["https://identity.example","owner-1"]',
+        autonomous_continuation_granted_at=now,
+        autonomous_continuation_workspace_upload_consent=True,
+        autonomous_continuation_execution_consent=True,
+    )
+
+    class TrackingRuns(ContinuationRunsStore):
+        def __init__(self, digest):
+            super().__init__(digest)
+            self.requested_run_ids = []
+
+        async def get(self, *, run_id, **_kwargs):
+            self.requested_run_ids.append(run_id)
+            values = vars(self.previous).copy()
+            values.update(
+                id=run_id,
+                plan_step_id=run_id.removeprefix("run-"),
+                idempotency_key=f"idem-{run_id.removeprefix('run-')}",
+            )
+            return SimpleNamespace(**values)
+
+    snapshots = ContinuationSnapshots()
+    runs = TrackingRuns(snapshots.record.sha256)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=TaskStore(task), runs=runs,
+        artifacts=ContinuationArtifacts(snapshots.record.sha256),
+        worker_id="worker-dag", snapshots=snapshots,
+        registry=ContinuationRegistry(), tool_router=ContinuationRouter(),
+        task_events=object(),
+    )
+    assert await supervisor.reconcile_once() == 1
+    assert runs.requested_run_ids == ["run-dependency"]
+    assert len(runs.created) == 1
+    assert runs.created[0][0].plan_step_id == "next"
+
+
+@pytest.mark.asyncio
+async def test_supervisor_refuses_dependency_frontier_with_divergent_workspace_snapshots():
+    now = datetime.now(timezone.utc)
+    first = TaskStep(
+        id="first", title="First prerequisite", description="First branch",
+        acceptance_criteria=("First checks pass",), capability_id="tests.run",
+        status=TaskStepStatus.SUCCEEDED, attempts=1,
+        verified_criteria=("First checks pass",),
+        evidence_refs=("execution-artifact://first/stdout",),
+        execution_id="run-first", idempotency_key="idem-first", updated_at=now,
+    )
+    second = replace(
+        first, id="second", title="Second prerequisite",
+        execution_id="run-second", idempotency_key="idem-second",
+    )
+    next_step = TaskStep(
+        id="join", title="Join branches", description="Requires both branches",
+        depends_on=("first", "second"), acceptance_criteria=("Joined checks pass",),
+        capability_id="tests.run", status=TaskStepStatus.READY,
+    )
+    task = TaskRecord(
+        id="task-1", organization_id="org-1", project_id="project-1",
+        owner_id="owner-1", goal="Do not silently merge divergent workspaces",
+        status=TaskStatus.EXECUTING, plan="DAG join", version=9,
+        plan_steps=(first, second, next_step),
+        autonomous_continuation_enabled=True,
+        autonomous_continuation_granted_by='["https://identity.example","owner-1"]',
+        autonomous_continuation_granted_at=now,
+        autonomous_continuation_workspace_upload_consent=True,
+        autonomous_continuation_execution_consent=True,
+    )
+
+    class DivergentRuns(ContinuationRunsStore):
+        async def get(self, *, run_id, **_kwargs):
+            values = vars(self.previous).copy()
+            values.update(
+                id=run_id,
+                plan_step_id=run_id.removeprefix("run-"),
+                idempotency_key=f"idem-{run_id.removeprefix('run-')}",
+                snapshot_sha256=("a" * 64 if run_id == "run-first" else "b" * 64),
+                snapshot_id=f"snapshot-{run_id}",
+            )
+            return SimpleNamespace(**values)
+
+    class BranchArtifacts:
+        async def get_for_tenant(self, *, run_id, **_kwargs):
+            digest = "a" * 64 if run_id == "run-first" else "b" * 64
+            return {
+                **make_artifact(), "run_id": run_id,
+                "workspace_changes_status": "unchanged",
+                "workspace_changes": {"status": "unchanged", "changed_file_count": 0,
+                                      "snapshot_sha256": digest},
+            }
+
+    snapshots = ContinuationSnapshots()
+    runs = DivergentRuns(snapshots.record.sha256)
+    supervisor = NexusStepSupervisor(
+        tasks=TasksCollection([{"_id": task.id, "organization_id": task.organization_id}]),
+        task_store=TaskStore(task), runs=runs, artifacts=BranchArtifacts(),
+        worker_id="worker-dag", snapshots=snapshots,
+        registry=ContinuationRegistry(), tool_router=ContinuationRouter(),
+        task_events=object(),
+    )
+    assert await supervisor.reconcile_once() == 0
+    assert runs.created == []
 
 
 @pytest.mark.asyncio
