@@ -16,21 +16,36 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
+from openai import APIError
+from pymongo.errors import PyMongoError
+
 from odei_api.config import get_settings
 from odei_api.model_client import get_openai_client, model_route_requires_cloud_consent
 from odei_api.mongo_client import create_mongo_client
-from odei_api.services.agent_runtime import run_nexus_agent
+from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
 from odei_api.services.audit_store import MongoAuditEventStore
-from odei_api.services.governed_tool_registry import GovernedToolRegistry, ToolDefinition
+from odei_api.services.governed_tool_registry import (
+    GovernedToolError,
+    GovernedToolRegistry,
+    ToolDefinition,
+)
 from odei_api.services.indexed_repository_tools import IndexedRepositoryTools
 from odei_api.services.nexus_agent_roles import specialist_capabilities
 from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
 )
-from odei_api.services.repository_index_store import MongoRepositoryIndexStore
-from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
+from odei_api.services.repository_index_store import (
+    MongoRepositoryIndexStore,
+    RepositoryIndexStoreError,
+)
+from odei_api.services.workspace_snapshot_store import (
+    MongoWorkspaceSnapshotStore,
+    SnapshotStoreError,
+)
 from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
+from odei_api.services.indexed_repository_tools import IndexedRepositoryToolError
+from odei_api.model_client import ModelConfigurationError
 
 logger = logging.getLogger("odei.specialist.worker")
 _ALLOWED_ROLES = ("researcher", "reviewer")
@@ -233,7 +248,7 @@ class SpecialistWorker:
                         lease_seconds=self.lease_seconds,
                     )
                     lease["version"] = renewed["version"]
-                except Exception:
+                except (SpecialistAgentError, PyMongoError):
                     cancelled.set()
                     raise
 
@@ -243,7 +258,12 @@ class SpecialistWorker:
         try:
             summary = await self._execute(child, lease, cancelled)
             outcome = "completed"
-        except Exception as exc:
+        except (
+            AgentRuntimeError, APIError, GovernedToolError, IndexedRepositoryToolError,
+            KeyError, ModelConfigurationError, OSError, PyMongoError,
+            RepositoryIndexStoreError, SnapshotError, SnapshotStoreError,
+            SpecialistAgentError, TypeError, ValueError,
+        ) as exc:
             summary = f"Specialist stopped safely ({type(exc).__name__})."
             logger.warning("Specialist %s stopped (%s)", child["child_id"], type(exc).__name__)
         finally:
@@ -285,7 +305,9 @@ class SpecialistWorker:
                 continue
             try:
                 await self.process(child)
-            except Exception as exc:
+            except (
+                KeyError, OSError, PyMongoError, RuntimeError, TypeError, ValueError,
+            ) as exc:
                 logger.warning(
                     "Specialist %s exited without completion (%s)",
                     child.get("child_id", "unknown"), type(exc).__name__,
