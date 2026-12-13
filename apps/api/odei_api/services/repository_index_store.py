@@ -302,6 +302,10 @@ class MongoRepositoryIndexStore:
                         retire_at = now + timedelta(hours=1)
                         if isinstance(previous.get("expires_at"), datetime):
                             retire_at = min(retire_at, previous["expires_at"])
+                        previous_manifest = {
+                            key: value for key, value in previous.items()
+                            if key not in {"_id", "expires_at"}
+                        }
                         await self._revisions.update_one(
                             {
                                 "organization_id": organization_id,
@@ -310,7 +314,7 @@ class MongoRepositoryIndexStore:
                                 "revision_id": previous["revision_id"],
                             },
                             {
-                                "$setOnInsert": previous,
+                                "$setOnInsert": previous_manifest,
                                 "$set": {"expires_at": retire_at},
                             },
                             upsert=True,
