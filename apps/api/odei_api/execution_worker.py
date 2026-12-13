@@ -417,7 +417,16 @@ class ExecutionWorker:
                     await self.snapshots.delete_expired(limit=50)
                     await self.artifacts.delete_expired(limit=50)
                     last_cleanup = now
-                worked = await self.run_once()
+                specialist_child = None
+                if self.specialist_store is not None:
+                    specialist_child = await self.specialist_store.claim_next(
+                        worker_id=self.worker_id,
+                        lease_seconds=60,
+                        allowed_roles=("test_engineer",),
+                        require_pinned_context=True,
+                        require_execution_binding=True,
+                    )
+                worked = await self.run_once(specialist_child=specialist_child) if specialist_child else await self.run_once()
                 if not worked:
                     await asyncio.sleep(idle_seconds)
         finally:
@@ -467,6 +476,20 @@ async def _main() -> None:
         audit_store=audit, projects=database["projects"],
     )
     await task_store.initialize()
+    specialist_store = MongoSpecialistAgentStore(
+        consents=database["nexus_specialist_consents"],
+        agents=database["nexus_specialist_agents"],
+        events=database["nexus_specialist_agent_events"],
+        tasks=database["tasks"],
+        projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
+        index_state=database["repository_index_state"],
+        client=client,
+        audit_store=audit,
+        execution_runs=database["execution_runs"],
+        execution_run_events=database["execution_run_events"],
+    )
+    await specialist_store.initialize()
     worker_id = settings.execution_worker_id or ("worker-" + uuid.uuid4().hex)
     tool_router = NexusToolRouter(
         registry=registry,
@@ -484,6 +507,7 @@ async def _main() -> None:
         heartbeats=heartbeats, github_app=github_app,
         repository_bindings=database["nexus_repository_bindings"],
         step_supervisor=step_supervisor,
+        specialist_store=specialist_store,
     )
     try:
         await worker.serve()
