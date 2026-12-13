@@ -557,8 +557,9 @@ def test_planner_restart_recovers_saved_checkpoint_without_overwriting_or_rerunn
 
 def test_implementer_retry_rejects_existing_proposal_with_mismatched_owner_identity():
     class FakeIndexed:
-        proposed_changes = {"src/main.py": "print('safe')\\n"}
-        proposal_base_files = {"src/main.py": "print('old')\\n"}
+        def __init__(self):
+            self.proposed_changes = {"src/main.py": "print('safe')\\n"}
+            self.proposal_base_files = {"src/main.py": "print('old')\\n"}
 
     class FakeProposalStore:
         async def get_by_source_run(self, **kwargs):
