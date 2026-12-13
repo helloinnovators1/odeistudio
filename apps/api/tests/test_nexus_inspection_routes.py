@@ -126,6 +126,14 @@ def inspection_state(monkeypatch):
         "odei_api.services.nexus_inspection._authorize_project",
         authorize_project,
     )
+    # Patch the globals used by the registered endpoint function as well; the
+    # FastAPI app may retain a router function object from import time.
+    from odei_api.services import nexus_inspection
+    monkeypatch.setitem(
+        nexus_inspection.stream_project_chat.__globals__,
+        "_authorize_project",
+        authorize_project,
+    )
     try:
         yield audit
     finally:
