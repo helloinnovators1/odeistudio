@@ -11,6 +11,8 @@ interface SpecialistModel {
 
 interface SpecialistChild {
   child_id: string;
+  consent_id: string;
+  consent_status: string;
   role: "researcher" | "reviewer" | string;
   capabilities: string[];
   status: string;
@@ -95,7 +97,6 @@ export function NexusSpecialistPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [consentId, setConsentId] = useState("");
 
   const base = useMemo(
     () => specialistBase(apiBaseUrl, organizationId, projectId, task.task_id),
@@ -122,7 +123,6 @@ export function NexusSpecialistPanel({
 
   useEffect(() => {
     setGoal(task.goal.slice(0, 2_000));
-    setConsentId("");
     setCloudConsent(false);
     void refresh();
   }, [task.task_id, task.goal, refresh]);
@@ -148,7 +148,6 @@ export function NexusSpecialistPanel({
         },
       );
       if (!consent.consent_id) throw new Error("NEXUS did not return a specialist consent ID.");
-      setConsentId(consent.consent_id);
       const child = await requestJson<{ child_id: string; status: string }>(
         base, accessToken, "POST",
         {
@@ -168,7 +167,7 @@ export function NexusSpecialistPanel({
     }
   }
 
-  async function revokeConsent() {
+  async function revokeConsent(consentId: string) {
     if (!consentId || busy) return;
     setBusy(true);
     setError("");
@@ -179,7 +178,6 @@ export function NexusSpecialistPanel({
         accessToken, "POST",
       );
       setNotice("Specialist consent revoked. Queued children are cancelled and active leases are fenced.");
-      setConsentId("");
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Specialist consent could not be revoked.");
@@ -235,11 +233,6 @@ export function NexusSpecialistPanel({
           disabled={!canDispatch || busy || models.length === 0}>
           {busy ? "Working…" : "Spawn specialist"}
         </button>
-        {consentId && (
-          <button type="button" className="nexus-secondary-button" onClick={() => void revokeConsent()} disabled={busy}>
-            Revoke consent
-          </button>
-        )}
       </div>
       {!ACTIVE_TASK_STATUSES.has(task.status) && (
         <p className="nexus-task-safety">Approve the parent task plan before spawning a specialist.</p>
@@ -257,6 +250,12 @@ export function NexusSpecialistPanel({
               <small>Model: {child.model_id ?? "legacy"} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
               {child.snapshot_sha256 && <small>Snapshot: {child.snapshot_sha256.slice(0, 16)}…</small>}
               {child.output_summary && <p>{child.output_summary}</p>}
+              {child.consent_status === "active" && child.consent_id && (
+                <button type="button" className="nexus-secondary-button"
+                  onClick={() => void revokeConsent(child.consent_id)} disabled={busy}>
+                  Revoke this child's consent
+                </button>
+              )}
             </li>
           ))}
         </ul>
