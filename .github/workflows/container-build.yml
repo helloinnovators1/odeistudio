@@ -37,6 +37,7 @@ jobs:
           test "$(docker image inspect odei-nexus-specialist-worker:ci --format '{{.Config.User}}')" = "10001:10001"
           test "$(docker image inspect odei-nexus-specialist-worker:ci --format '{{json .Config.Entrypoint}}')" = "null"
           test "$(docker image inspect odei-nexus-specialist-worker:ci --format '{{json .Config.Cmd}}')" = '["python","-m","odei_api.specialist_agent_worker"]'
+          test "$(docker image inspect odei-nexus-specialist-worker:ci --format '{{json .Config.Healthcheck.Test}}')" != "null"
       - name: Start API with read-only filesystem and dropped capabilities
         run: |
           docker run --detach --name odei-api-ci \
