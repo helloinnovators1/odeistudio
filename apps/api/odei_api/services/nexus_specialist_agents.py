@@ -817,9 +817,9 @@ class MongoSpecialistAgentStore:
                         if isinstance(available_at, datetime) and available_at.tzinfo is None:
                             available_at = available_at.replace(tzinfo=timezone.utc)
                         gate = bound_run.get("dispatch_gate") or {}
-                        if gate.get("state") not in {None, "ready"}:
+                        if "dispatch_gate" in bound_run and gate.get("state") != "ready":
                             continue
-                        if isinstance(available_at, datetime) and available_at > now:
+                        if not isinstance(available_at, datetime) or available_at > now:
                             continue
                         if bound_run.get("cancel_requested") is True:
                             await self._request_bound_run_cancel(
