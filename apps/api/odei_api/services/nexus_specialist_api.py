@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from pymongo.errors import PyMongoError
 
 from odei_api.config import get_settings
@@ -21,10 +21,10 @@ principal_dependency = Depends(get_current_principal)
 
 class SpecialistConsentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    expected_task_version: int = Field(ge=0)
+    expected_task_version: StrictInt = Field(ge=0)
     roles: list[Literal["planner", "researcher", "implementer", "reviewer"]] = Field(min_length=1, max_length=4)
-    child_limit: int = Field(ge=1, le=8)
-    expires_in_seconds: int = Field(default=3600, ge=60, le=28_800)
+    child_limit: StrictInt = Field(ge=1, le=8)
+    expires_in_seconds: StrictInt = Field(default=3600, ge=60, le=28_800)
 
 
 class SpecialistSpawnRequest(BaseModel):
