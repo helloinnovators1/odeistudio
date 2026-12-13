@@ -208,8 +208,9 @@ def test_implementer_registry_exposes_only_read_tools_and_patch_proposal():
 
 def test_implementer_proposal_is_persisted_as_owner_review_only_artifact():
     class FakeIndexed:
-        proposed_changes = {"src/main.py": "print('safe')\\n"}
-        proposal_base_files = {"src/main.py": "print('old')\\n"}
+        def __init__(self):
+            self.proposed_changes = {"src/main.py": "print('safe')\\n"}
+            self.proposal_base_files = {"src/main.py": "print('old')\\n"}
 
     class FakeProposalStore:
         def __init__(self):
