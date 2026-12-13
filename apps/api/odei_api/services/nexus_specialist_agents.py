@@ -409,6 +409,26 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if parent is None or consent is None:
                 raise SpecialistAgentError("active owner consent for this parent task and role is required")
+            if parent.get("specialist_children_spawned") is None:
+                existing_children = await self._agents.count_documents({
+                    "organization_id": organization_id, "project_id": project_id,
+                    "parent_task_id": task_id,
+                }, session=session)
+                if existing_children > 8:
+                    raise SpecialistAgentError("parent task specialist child budget is already exceeded")
+                await self._tasks.update_one({
+                    "_id": task_id, "organization_id": organization_id,
+                    "project_id": project_id, "owner_id": owner_id,
+                    "specialist_children_spawned": {"$exists": False},
+                }, {"$set": {"specialist_children_spawned": existing_children}}, session=session)
+            budget = await self._tasks.update_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "owner_id": owner_id,
+                "status": {"$in": list(_ACTIVE_PARENT_STATUSES)},
+                "specialist_children_spawned": {"$lt": 8},
+            }, {"$inc": {"specialist_children_spawned": 1}}, session=session)
+            if budget.modified_count != 1:
+                raise SpecialistAgentError("parent task has reached its eight-child specialist budget")
             snapshot = await self._snapshots.find_one({
                 "_id": snapshot_id, "organization_id": organization_id,
                 "project_id": project_id, "task_id": task_id,

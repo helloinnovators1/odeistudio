@@ -38,12 +38,24 @@ interface SpecialistToolEvent {
   arguments_sha256?: string;
 }
 
+interface SpecialistExecutionRun {
+  run_id: string;
+  task_id: string;
+  profile_id: string;
+  snapshot_id: string | null;
+  snapshot_sha256: string;
+  plan_step_id: string | null;
+  specialist_agent_id: string | null;
+  status: string;
+}
+
 interface SpecialistChild {
   child_id: string;
   plan_artifact: SpecialistPlanArtifact | null;
   consent_id: string | null;
   consent_status: string;
-  role: "planner" | "researcher" | "implementer" | "reviewer" | string;
+  role: "planner" | "researcher" | "implementer" | "reviewer" | "test_engineer" | string;
+  execution_run_id?: string | null;
   capabilities: string[];
   status: string;
   version: number;
@@ -123,7 +135,9 @@ export function NexusSpecialistPanel({
   onProposalCreated,
 }: Props) {
   const [children, setChildren] = useState<SpecialistChild[]>([]);
-  const [role, setRole] = useState<"planner" | "researcher" | "implementer" | "reviewer">("researcher");
+  const [role, setRole] = useState<"planner" | "researcher" | "implementer" | "reviewer" | "test_engineer">("researcher");
+  const [executionRuns, setExecutionRuns] = useState<SpecialistExecutionRun[]>([]);
+  const [selectedExecutionRunIds, setSelectedExecutionRunIds] = useState<string[]>([]);
   const [goal, setGoal] = useState(task.goal.slice(0, 2_000));
   const [modelId, setModelId] = useState(selectedModelId);
   const [cloudConsent, setCloudConsent] = useState(false);
@@ -141,12 +155,41 @@ export function NexusSpecialistPanel({
     () => specialistBase(apiBaseUrl, organizationId, projectId, task.task_id),
     [apiBaseUrl, organizationId, projectId, task.task_id],
   );
+  const executionsUrl = useMemo(
+    () => base.replace(/\/nexus\/tasks\/[^/]+\/specialists$/, "/executions"),
+    [base],
+  );
+  const isTestEngineer = role === "test_engineer";
   const selectedModel = models.find((item) => item.id === modelId);
-  const cloudConsentRequired = selectedModel?.requires_cloud_consent ?? true;
+  const cloudConsentRequired = !isTestEngineer && (selectedModel?.requires_cloud_consent ?? true);
   const requiresLocalProposalConsent = role === "implementer" && !cloudConsentRequired;
-  const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(modelId)
-    && Boolean(goal.trim()) && (!cloudConsentRequired || cloudConsent)
-    && (!requiresLocalProposalConsent || localProposalConsent);
+  const eligibleExecutionRuns = useMemo(
+    () => executionRuns.filter((run) =>
+      run.task_id === task.task_id && run.status === "queued"
+      && Boolean(run.plan_step_id) && Boolean(run.snapshot_id) && Boolean(run.snapshot_sha256)
+      && !run.specialist_agent_id,
+    ),
+    [executionRuns, task.task_id],
+  );
+  const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(goal.trim())
+    && (isTestEngineer
+      ? selectedExecutionRunIds.length > 0
+        && selectedExecutionRunIds.length <= Math.max(0, 8 - children.length)
+        && selectedExecutionRunIds.every((id) => eligibleExecutionRuns.some((run) => run.run_id === id))
+      : Boolean(modelId) && (!cloudConsentRequired || cloudConsent)
+        && (!requiresLocalProposalConsent || localProposalConsent));
+
+  const refreshExecutionRuns = useCallback(async () => {
+    try {
+      const result = await requestJson<{ runs: SpecialistExecutionRun[] }>(
+        `${executionsUrl}?limit=100`, accessToken, "GET",
+      );
+      setExecutionRuns(Array.isArray(result.runs) ? result.runs : []);
+    } catch (cause) {
+      setExecutionRuns([]);
+      setError(cause instanceof Error ? cause.message : "Approved execution runs could not be loaded.");
+    }
+  }, [executionsUrl, accessToken]);
 
   const refresh = useCallback(async (quiet = false): Promise<SpecialistChild[] | null> => {
     if (!quiet) setLoading(true);
@@ -186,12 +229,23 @@ export function NexusSpecialistPanel({
 
   useEffect(() => {
     setGoal(task.goal.slice(0, 2_000));
+    setExecutionRuns([]);
+    setSelectedExecutionRunIds([]);
     initializedChildrenRef.current = false;
     notifiedProposalIdsRef.current.clear();
     setCloudConsent(false);
     setLocalProposalConsent(false);
     void refresh();
   }, [task.task_id, task.goal, refresh]);
+
+  useEffect(() => {
+    if (role === "test_engineer") void refreshExecutionRuns();
+  }, [role, task.task_id, refreshExecutionRuns]);
+
+  useEffect(() => {
+    const eligibleIds = new Set(eligibleExecutionRuns.map((run) => run.run_id));
+    setSelectedExecutionRunIds((current) => current.filter((id) => eligibleIds.has(id)));
+  }, [eligibleExecutionRuns]);
 
   useEffect(() => {
     if (!children.some((child) => child.status === "queued" || child.status === "running")) return;
@@ -227,29 +281,84 @@ export function NexusSpecialistPanel({
     setError("");
     setNotice("");
     try {
-      const consent = await requestJson<{ consent_id: string }>(
-        `${base}/consent`, accessToken, "POST",
-        {
-          expected_task_version: task.version,
-          roles: [role],
-          child_limit: 1,
-          expires_in_seconds: 3_600,
-        },
-      );
-      if (!consent.consent_id) throw new Error("NEXUS did not return a specialist consent ID.");
-      const child = await requestJson<{ child_id: string; status: string }>(
-        base, accessToken, "POST",
-        {
-          consent_id: consent.consent_id,
-          role,
-          goal: goal.trim(),
-          model_id: modelId,
-          cloud_model_consent: cloudConsent,
-          local_model_storage_consent: localProposalConsent,
-        },
-      );
-      setNotice(`Specialist ${child.child_id} was queued. The worker will claim it when its pinned context and lease checks pass.`);
-      await refresh();
+      if (isTestEngineer) {
+        let consentId: string | null = null;
+        const created: string[] = [];
+        try {
+          const consent = await requestJson<{ consent_id: string }>(
+            `${base}/consent`, accessToken, "POST",
+            {
+              expected_task_version: task.version,
+              roles: ["test_engineer"],
+              child_limit: selectedExecutionRunIds.length,
+              expires_in_seconds: 3_600,
+            },
+          );
+          if (!consent.consent_id) throw new Error("NEXUS did not return a specialist consent ID.");
+          consentId = consent.consent_id;
+          for (const executionRunId of selectedExecutionRunIds) {
+            const child = await requestJson<{ child_id: string; status: string }>(
+              base, accessToken, "POST",
+              {
+                consent_id: consent.consent_id,
+                role: "test_engineer",
+                goal: goal.trim(),
+                model_id: "test-runner",
+                cloud_model_consent: false,
+                local_model_storage_consent: false,
+              },
+            );
+            await requestJson(
+              `${base}/${encodeURIComponent(child.child_id)}/execution-run`,
+              accessToken, "POST", { execution_run_id: executionRunId },
+            );
+            created.push(child.child_id);
+          }
+        } catch (cause) {
+          if (consentId) {
+            try {
+              await requestJson(
+                `${base}/consent/${encodeURIComponent(consentId)}/revoke`,
+                accessToken, "POST",
+              );
+            } catch {
+              // Preserve the original error; any partially-created child remains visible for owner revocation.
+            }
+          }
+          setSelectedExecutionRunIds([]);
+          await Promise.all([refresh(), refreshExecutionRuns()]);
+          throw cause;
+        }
+        setSelectedExecutionRunIds([]);
+        await Promise.all([refresh(), refreshExecutionRuns()]);
+        setNotice(
+          `Spawned ${created.length} test-engineer child agent(s) for approved runs. The isolated worker will claim each when its dependency gate is ready.`,
+        );
+      } else {
+        const consent = await requestJson<{ consent_id: string }>(
+          `${base}/consent`, accessToken, "POST",
+          {
+            expected_task_version: task.version,
+            roles: [role],
+            child_limit: 1,
+            expires_in_seconds: 3_600,
+          },
+        );
+        if (!consent.consent_id) throw new Error("NEXUS did not return a specialist consent ID.");
+        const child = await requestJson<{ child_id: string; status: string }>(
+          base, accessToken, "POST",
+          {
+            consent_id: consent.consent_id,
+            role,
+            goal: goal.trim(),
+            model_id: modelId,
+            cloud_model_consent: cloudConsent,
+            local_model_storage_consent: localProposalConsent,
+          },
+        );
+        setNotice(`Specialist ${child.child_id} was queued. The worker will claim it when its pinned context and lease checks pass.`);
+        await refresh();
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Specialist could not be spawned.");
     } finally {
@@ -286,13 +395,13 @@ export function NexusSpecialistPanel({
         </button>
       </div>
       <p className="nexus-task-safety">
-        Planner children submit bounded review-only plans; implementers prepare owner-review patch proposals; researchers/reviewers inspect the pinned repository.
-        All children are bound to this task's immutable snapshot and index revision. No shell, execution, workspace writes or automatic merge-back.
+        Planner children submit review-only plans; implementers prepare owner-review patch proposals; researchers/reviewers inspect the pinned repository.
+        Test engineers may execute only a pre-existing owner-approved plan-step run through the isolated sandbox. No arbitrary shell, model-created runs, direct workspace writes or automatic merge-back.
       </p>
       <label>
         Specialist role
         <select value={role} disabled={busy} onChange={(event) => {
-          setRole(event.target.value as "planner" | "researcher" | "implementer" | "reviewer");
+          setRole(event.target.value as "planner" | "researcher" | "implementer" | "reviewer" | "test_engineer");
           setCloudConsent(false);
           setLocalProposalConsent(false);
         }}>
@@ -300,6 +409,7 @@ export function NexusSpecialistPanel({
           <option value="researcher">Researcher · inspect and investigate</option>
           <option value="implementer">Implementer · prepare an owner-review patch proposal</option>
           <option value="reviewer">Reviewer · inspect and assess</option>
+          <option value="test_engineer">Test engineer · run an approved test/build/lint step</option>
         </select>
       </label>
       <label>
@@ -307,6 +417,34 @@ export function NexusSpecialistPanel({
         <textarea value={goal} maxLength={2_000} rows={3} disabled={busy}
           onChange={(event) => setGoal(event.target.value)} />
       </label>
+      {isTestEngineer ? (
+        <>
+          <fieldset className="nexus-specialist-consent" disabled={busy || eligibleExecutionRuns.length === 0 || children.length >= 8}>
+            <legend>Owner-approved execution runs · {Math.max(0, 8 - children.length)} child slots remaining</legend>
+            {eligibleExecutionRuns.map((run) => (
+              <label key={run.run_id}>
+                <input
+                  type="checkbox"
+                  checked={selectedExecutionRunIds.includes(run.run_id)}
+                  disabled={!selectedExecutionRunIds.includes(run.run_id)
+                    && selectedExecutionRunIds.length >= Math.max(0, 8 - children.length)}
+                  onChange={(event) => setSelectedExecutionRunIds((current) =>
+                    event.target.checked
+                      ? [...current, run.run_id]
+                      : current.filter((id) => id !== run.run_id),
+                  )}
+                />
+                {run.plan_step_id} · {run.profile_id} · {run.run_id.slice(0, 8)}
+              </label>
+            ))}
+            {eligibleExecutionRuns.length === 0 && <p>No queued, unbound approved plan-step runs.</p>}
+          </fieldset>
+          <p className="nexus-task-safety">
+            This role does not call a model. Select one or more queued, owner-requested runs for this task and pinned snapshots. Each child is separately consented and bound; dependency gates and server-approved profiles still apply.
+          </p>
+        </>
+      ) : (
+      <>
       <label>
         Model
         <select value={modelId} disabled={busy || models.length === 0}
@@ -328,6 +466,8 @@ export function NexusSpecialistPanel({
       ) : (
         <p className="nexus-task-safety">This model is configured as loopback-local. Repository context stays on the local model endpoint.</p>
       )}
+      </>
+      )}
       {requiresLocalProposalConsent && (
         <label className="nexus-specialist-consent">
           <input type="checkbox" checked={localProposalConsent} disabled={busy}
@@ -337,7 +477,7 @@ export function NexusSpecialistPanel({
       )}
       <div className="nexus-specialist-actions">
         <button type="button" className="nexus-secondary-button" onClick={() => void spawnSpecialist()}
-          disabled={!canDispatch || busy || models.length === 0}>
+          disabled={!canDispatch || busy || (!isTestEngineer && models.length === 0)}>
           {busy ? "Working…" : "Spawn specialist"}
         </button>
       </div>
@@ -356,7 +496,7 @@ export function NexusSpecialistPanel({
                 <strong>{child.role} · {child.child_id.slice(0, 8)}</strong>
                 <span>{child.status.replaceAll("_", " ")}</span>
               </div>
-              <small>Model: {child.model_id ?? "legacy"} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
+              <small>{child.role === "test_engineer" ? "Approved execution run: " + (child.execution_run_id ?? "binding pending") : "Model: " + (child.model_id ?? "legacy")} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
               {child.snapshot_sha256 && <small>Snapshot: {child.snapshot_sha256.slice(0, 16)}…</small>}
               {child.output_summary && <p>{child.output_summary}</p>}
               {(child.tool_events?.length ?? 0) > 0 && (

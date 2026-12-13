@@ -151,6 +151,8 @@ class ExecutionRun:
     worker_pull_request_number: int | None = None
     worker_pull_request_url: str | None = None
     worker_provenance_at: datetime | None = None
+    specialist_agent_id: str | None = None
+    specialist_role: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("id", "organization_id", "project_id", "task_id"):
@@ -179,6 +181,12 @@ class ExecutionRun:
             raise ValueError("plan_step_id is invalid")
         if self.plan_step_id is not None and self.idempotency_key is None:
             raise ValueError("plan-step execution requires an idempotency key")
+        if (self.specialist_agent_id is None) != (self.specialist_role is None):
+            raise ValueError("specialist execution binding metadata must be complete")
+        if self.specialist_agent_id is not None:
+            _identifier(self.specialist_agent_id, "specialist_agent_id")
+            if self.specialist_role != "test_engineer":
+                raise ValueError("specialist execution binding role is unsupported")
         repository_fields = (
             self.repository_binding_version, self.repository_id, self.repository_node_id,
             self.repository_installation_id, self.repository_owner, self.repository_name,
@@ -1306,6 +1314,8 @@ class MongoExecutionRunStore:
             profile_id=row["profile_id"], snapshot_sha256=row["snapshot_sha256"],
             arguments=tuple(row["arguments"]), snapshot_id=row.get("snapshot_id"),
             idempotency_key=row.get("idempotency_key"), plan_step_id=row.get("plan_step_id"),
+            specialist_agent_id=row.get("specialist_agent_id"),
+            specialist_role=row.get("specialist_role"),
             status=ExecutionRunStatus(row["status"]),
             version=row["version"], attempts=row["attempts"], max_attempts=row["max_attempts"],
             worker_id=row.get("worker_id"), lease_token=row.get("lease_token"),

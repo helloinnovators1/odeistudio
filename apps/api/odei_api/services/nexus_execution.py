@@ -258,7 +258,10 @@ def _public_run(run: ExecutionRun) -> dict:
     return {
         "run_id": run.id, "organization_id": run.organization_id,
         "project_id": run.project_id, "task_id": run.task_id,
-        "profile_id": run.profile_id, "snapshot_sha256": run.snapshot_sha256,
+        "profile_id": run.profile_id, "snapshot_id": getattr(run, "snapshot_id", None),
+        "snapshot_sha256": run.snapshot_sha256, "plan_step_id": getattr(run, "plan_step_id", None),
+        "specialist_agent_id": getattr(run, "specialist_agent_id", None),
+        "specialist_role": getattr(run, "specialist_role", None),
         "status": run.status.value, "version": run.version,
         "attempts": run.attempts, "max_attempts": run.max_attempts,
         "cancel_requested": run.cancel_requested,
