@@ -214,6 +214,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 events=application.state.mongo_database["nexus_specialist_agent_events"],
                 tasks=application.state.mongo_database["tasks"],
                 projects=application.state.mongo_database["projects"],
+                snapshots=application.state.mongo_database["workspace_snapshots"],
+                index_state=application.state.mongo_database["repository_index_state"],
                 client=client,
                 audit_store=audit_store,
             )
