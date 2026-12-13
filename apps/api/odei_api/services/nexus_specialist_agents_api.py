@@ -157,6 +157,11 @@ async def bind_nexus_specialist_execution(
             "code": "SPECIALIST_EXECUTION_BINDING_CONFLICT",
             "message": str(exc),
         }) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPECIALIST_EXECUTION_REFERENCE_INVALID",
+            "message": "The specialist or execution-run reference is invalid.",
+        }) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={
             "code": "SPECIALIST_EXECUTION_BINDING_UNAVAILABLE",
