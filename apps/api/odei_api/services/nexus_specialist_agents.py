@@ -315,7 +315,7 @@ class MongoSpecialistAgentStore:
         if not isinstance(model_id, str) or not _ID.fullmatch(model_id):
             raise ValueError("specialist model selection is invalid")
         if not isinstance(cloud_model_consent, bool):
-            raise ValueError("cloud model context consent must be boolean")
+            raise TypeError("cloud model context consent must be boolean")
         owner_id = identity_owner_key(owner_issuer, owner_subject)
         now = datetime.now(timezone.utc)
         child_id = uuid4().hex
@@ -417,7 +417,7 @@ class MongoSpecialistAgentStore:
         ):
             raise ValueError("specialist worker role filter is invalid")
         if not isinstance(require_pinned_context, bool):
-            raise ValueError("require_pinned_context must be boolean")
+            raise TypeError("require_pinned_context must be boolean")
         now = datetime.now(timezone.utc)
         # Exhausted children become terminal instead of remaining stranded with an
         # expired lease forever. The version predicate fences concurrent recovery.
