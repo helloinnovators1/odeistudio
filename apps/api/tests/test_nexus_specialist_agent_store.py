@@ -1,7 +1,14 @@
 """Validation tests for durable NEXUS specialist-agent records."""
 import pytest
 
-from odei_api.services.nexus_specialist_agents import _actor_id, _grant, _id, _safe_child_payload
+from odei_api.services.nexus_specialist_agents import (
+    SpecialistAgentConflict,
+    _actor_id,
+    _grant,
+    _id,
+    _safe_child_payload,
+    _validate_execution_run_binding,
+)
 
 
 def test_specialist_grant_is_sorted_and_deduplicated_only_when_valid():
@@ -56,3 +63,54 @@ def test_specialist_checkpoint_is_bounded_and_secret_fields_are_rejected():
         _safe_child_payload({"api_token": "sensitive"}, "checkpoint")
     with pytest.raises(ValueError):
         _safe_child_payload({"bad": object()}, "checkpoint")
+
+
+
+def _approved_run():
+    return {
+        "status": "queued",
+        "task_id": "parent-task",
+        "snapshot_id": "snapshot-1",
+        "plan_step_id": "verify",
+        "requester_issuer": "https://issuer.example",
+        "requester_subject": "subject-123",
+    }
+
+
+def _queued_child():
+    return {
+        "status": "queued",
+        "parent_task_id": "parent-task",
+        "spawned_by": '["https://issuer.example","subject-123"]',
+    }
+
+
+def test_specialist_binding_accepts_only_parent_owners_approved_queued_plan_run():
+    _validate_execution_run_binding(
+        _queued_child(), _approved_run(),
+        '["https://issuer.example","subject-123"]',
+    )
+
+
+@pytest.mark.parametrize(
+    "run,actor_id",
+    [
+        ({**_approved_run(), "status": "running"}, '["https://issuer.example","subject-123"]'),
+        ({**_approved_run(), "task_id": "other-task"}, '["https://issuer.example","subject-123"]'),
+        ({**_approved_run(), "snapshot_id": None}, '["https://issuer.example","subject-123"]'),
+        ({**_approved_run(), "plan_step_id": None}, '["https://issuer.example","subject-123"]'),
+        ({**_approved_run(), "requester_subject": "other-owner"}, '["https://issuer.example","subject-123"]'),
+        (_approved_run(), '["https://issuer.example","other-subject"]'),
+    ],
+)
+def test_specialist_binding_rejects_unapproved_cross_task_or_non_owner_run(run, actor_id):
+    with pytest.raises(PermissionError):
+        _validate_execution_run_binding(_queued_child(), run, actor_id)
+
+
+def test_specialist_binding_rejects_already_claimed_child():
+    child = {**_queued_child(), "status": "running"}
+    with pytest.raises(SpecialistAgentConflict):
+        _validate_execution_run_binding(
+            child, _approved_run(), '["https://issuer.example","subject-123"]',
+        )
