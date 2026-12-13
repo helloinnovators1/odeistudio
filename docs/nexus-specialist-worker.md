@@ -16,6 +16,24 @@ or use the installed entry point:
 odei-specialist-worker
 ```
 
+A dedicated non-HTTP container image is provided. From `apps/api`, build it with:
+
+```bash
+docker build -f Dockerfile.specialist-worker -t odei-nexus-specialist-worker:local .
+```
+
+Run it as a persistent worker service (not as a request-scoped/serverless function), inject required secrets through the host's secret manager, and do not publish an inbound port:
+
+```bash
+docker run --restart unless-stopped \
+  -e MONGODB_URI \
+  -e MONGODB_DATABASE=odei_studio \
+  -e NEXUS_SPECIALIST_WORKER_ID=specialist-worker-1 \
+  odei-nexus-specialist-worker:local
+```
+
+The image runs as an unprivileged UID, exposes no HTTP listener, and receives SIGTERM for shutdown. One process claims and executes one child at a time; scale parallel capacity with multiple replicas using distinct worker IDs. The durable MongoDB lease is the cross-replica claim fence.
+
 Required configuration:
 
 - `MONGODB_URI`: server-side MongoDB connection string with transaction and GridFS access.
@@ -49,7 +67,9 @@ Each child must have an explicit configured model ID. Remote provider routes req
 - A worker crash leaves the child lease to expire; the durable store fences the next claim and bounds retries. Planner artifacts are checkpointed under the same lease/version fence and survive worker restart for owner review.
 - Audit delivery is fail-closed. Child identity, role, selected model, snapshot provenance, tool names, argument digests and created proposal IDs are attributed to append-only audit events.
 - Multiple worker processes may run concurrently with distinct worker IDs; MongoDB leases provide the claim fence.
+- Each process is intentionally sequential (one active child at a time); horizontal replicas provide parallel capacity without unbounded in-process task fan-out.
+- The worker container has no HTTP health endpoint. Configure host-level process/container health, restart policy, log collection and alerting before production use. Do not treat a running container as proof that a child is being processed.
 
 ## Production deployment gate
 
-Do not enable this worker in production until a dedicated persistent worker host, MongoDB least-privilege credentials, model-provider connectivity, health monitoring, and restart/fault-injection acceptance tests are configured. The API container build alone does not deploy or start this worker.
+Do not enable this worker in production until a dedicated persistent worker host, MongoDB least-privilege credentials, model-provider connectivity, health monitoring, and restart/fault-injection acceptance tests are configured. Building the specialist-worker image does not deploy or start it.
