@@ -488,6 +488,10 @@ class MongoSpecialistAgentStore:
                     session=session,
                 )
                 if revoked.modified_count == 1:
+                    await self._cancel_bound_execution_run(
+                        candidate, actor_id=worker_id, reason="parent_consent_revoked",
+                        now=now, session=session,
+                    )
                     await self._events.insert_one({
                         "organization_id": candidate["organization_id"],
                         "project_id": candidate["project_id"],
@@ -595,6 +599,10 @@ class MongoSpecialistAgentStore:
                 )
                 if cancelled.modified_count != 1:
                     raise SpecialistAgentConflict("specialist changed while consent revocation was enforced")
+                await self._cancel_bound_execution_run(
+                    child, actor_id=worker_id, reason="parent_consent_revoked",
+                    now=now, session=session,
+                )
                 await self._events.insert_one({
                     "organization_id": organization_id, "project_id": project_id,
                     "parent_task_id": child["parent_task_id"], "child_agent_id": child_agent_id,
@@ -733,6 +741,10 @@ class MongoSpecialistAgentStore:
             )
             if row is None:
                 raise SpecialistAgentConflict("specialist is missing or already terminal")
+            await self._cancel_bound_execution_run(
+                row, actor_id=actor_id, reason="owner_cancelled",
+                now=now, session=session,
+            )
             await self._events.insert_one({
                 "organization_id": organization_id, "project_id": project_id,
                 "parent_task_id": row["parent_task_id"], "child_agent_id": child_agent_id,
