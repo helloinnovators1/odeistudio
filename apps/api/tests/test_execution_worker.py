@@ -220,6 +220,53 @@ async def test_bound_worker_records_verified_commit_and_review_pr_before_complet
 
 
 @pytest.mark.asyncio
+async def test_worker_cancels_sandbox_when_lease_heartbeat_fails(tmp_path):
+    import asyncio
+    import shutil
+
+    archive = make_archive()
+    digest_root = tmp_path / "digest-heartbeat"
+    digest_root.mkdir()
+    digest = WorkspaceSnapshotIngestor(digest_root).ingest(archive).sha256
+    for child in digest_root.iterdir():
+        if child.is_dir():
+            shutil.rmtree(child)
+    workspace_root = tmp_path / "worker-heartbeat"
+    workspace_root.mkdir()
+    run = make_run(digest)
+
+    class LeaseLostRuns(Runs):
+        async def heartbeat(self, **_kwargs):
+            raise RuntimeError("lease lost")
+
+    class BlockingSandbox(Sandbox):
+        def __init__(self):
+            super().__init__()
+            self.cancelled = False
+
+        async def run(self, profile, workspace, *, arguments):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                self.cancelled = True
+                raise
+
+    runs, sandbox = LeaseLostRuns(run), BlockingSandbox()
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=runs,
+        snapshots=Snapshots({
+            "organization_id": "org-1", "project_id": "project-1",
+            "task_id": "task-1", "sha256": digest,
+        }, archive),
+        artifacts=Artifacts(), registry=Registry(), sandbox=sandbox,
+        workspace_root=workspace_root, tasks=object(), task_events=object(),
+    )
+    assert await worker.run_once() is True
+    assert sandbox.cancelled is True
+    assert runs.finished["outcome"] is ExecutionRunStatus.FAILED
+    assert list(workspace_root.iterdir()) == []
+
+@pytest.mark.asyncio
 async def test_worker_fails_closed_when_snapshot_digest_does_not_match(tmp_path):
     archive = make_archive()
     workspace_root = tmp_path / "worker"
