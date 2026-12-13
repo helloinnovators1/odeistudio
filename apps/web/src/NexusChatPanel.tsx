@@ -3475,6 +3475,86 @@ export default function NexusChatPanel({
               <span>{taskPlan.status.replaceAll("_", " ")}</span>
               <small>Applied repair attempts: {taskPlan.repair_iterations}/3</small>
             </div>
+            <section className="nexus-specialists" aria-label="NEXUS specialist agents">
+              <div className="nexus-task-heading">
+                <strong>SPECIALIST AGENTS</strong>
+                <button type="button" className="nexus-secondary-button"
+                  onClick={() => void refreshSpecialists()} disabled={specialistBusy || specialistActionId !== null}>
+                  Refresh
+                </button>
+              </div>
+              <p className="nexus-muted">
+                Spawned agents inherit only their role grant. Test engineers can execute an existing owner-approved
+                plan-step run through the isolated worker; other specialist roles remain lifecycle-only until their
+                dedicated model/tool runtimes are enabled.
+              </p>
+              <div className="nexus-specialist-create">
+                <label htmlFor="nexus-specialist-role">Specialist role</label>
+                <select id="nexus-specialist-role" value={specialistRole}
+                  onChange={(event) => setSpecialistRole(event.target.value as NexusSpecialistRole)}
+                  disabled={specialistBusy || taskPlan.status !== "executing"
+                    || taskPlan.autonomous_continuation?.enabled !== true}>
+                  <option value="investigator">Investigator</option>
+                  <option value="planner">Planner</option>
+                  <option value="test_engineer">Test engineer</option>
+                  <option value="reviewer">Reviewer</option>
+                </select>
+                <button type="button" className="nexus-secondary-button" onClick={() => void spawnSpecialist()}
+                  disabled={specialistBusy || taskPlan.status !== "executing"
+                    || taskPlan.autonomous_continuation?.enabled !== true}>
+                  {specialistBusy ? "Spawning…" : "Spawn specialist"}
+                </button>
+              </div>
+              {taskPlan.autonomous_continuation?.enabled !== true && (
+                <p className="nexus-muted">Enable project-owner continuation consent before spawning a specialist.</p>
+              )}
+              {specialistError && <p className="nexus-error" role="alert">{specialistError}</p>}
+              {specialists.length === 0 ? (
+                <p className="nexus-muted">No specialist agents have been spawned for this task.</p>
+              ) : (
+                <ul className="nexus-specialist-list">
+                  {specialists.map((specialist) => (
+                    <li key={specialist.child_agent_id}>
+                      <div className="nexus-task-heading">
+                        <strong>{specialist.role.replaceAll("_", " ")}</strong>
+                        <span>{specialist.status}</span>
+                      </div>
+                      <small>Agent {specialist.child_agent_id} · {specialist.capabilities.join(", ")}</small>
+                      {specialist.execution_run_id && <small>Bound run: {specialist.execution_run_id}</small>}
+                      <div className="nexus-specialist-actions">
+                        <button type="button" className="nexus-secondary-button"
+                          onClick={() => void loadSpecialistDetail(specialist.child_agent_id)}
+                          disabled={specialistActionId !== null}>
+                          {specialistActionId === specialist.child_agent_id ? "Loading…" : "Join / inspect"}
+                        </button>
+                        {specialist.role === "test_engineer" && !specialist.execution_run_id
+                          && executionRun?.task_id === taskPlan.task_id && executionRun.status === "queued" && (
+                          <button type="button" className="nexus-secondary-button"
+                            onClick={() => void bindSpecialistRun(specialist.child_agent_id)}
+                            disabled={specialistActionId !== null}>
+                            Bind current approved run
+                          </button>
+                        )}
+                        {["queued", "running"].includes(specialist.status) && (
+                          <button type="button" className="nexus-link-button"
+                            onClick={() => void cancelSpecialist(specialist.child_agent_id)}
+                            disabled={specialistActionId !== null}>
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                      {specialistDetails[specialist.child_agent_id] && (
+                        <pre className="nexus-specialist-result">
+                          {JSON.stringify(specialistDetails[specialist.child_agent_id].result
+                            ?? { status: specialistDetails[specialist.child_agent_id].status,
+                              has_checkpoint: specialistDetails[specialist.child_agent_id].has_checkpoint }, null, 2)}
+                        </pre>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
             <p>{taskPlan.goal}</p>
             <pre>{taskPlan.plan ?? "No plan text is available."}</pre>
             {taskPlan.plan_steps.length > 0 && (
