@@ -84,9 +84,11 @@ class MongoAuditEventStore:
         )
 
     async def list_specialist_tool_events(
-        self, *, organization_id: str, parent_task_id: str, child_id: str, limit: int = 40,
+        self, *, organization_id: str, project_id: str, parent_task_id: str,
+        child_id: str, limit: int = 40,
     ) -> list[dict[str, Any]]:
         organization_id = _required_identifier(organization_id, "organization_id")
+        project_id = _required_identifier(project_id, "project_id")
         parent_task_id = _required_identifier(parent_task_id, "parent_task_id")
         child_id = _required_identifier(child_id, "child_id")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 40:
@@ -96,6 +98,7 @@ class MongoAuditEventStore:
                 "organization_id": organization_id,
                 "target_type": "specialist_child",
                 "target_id": child_id,
+                "metadata.project_id": project_id,
                 "metadata.parent_task_id": parent_task_id,
                 "action": {"$in": [
                     "nexus.tool.started", "nexus.tool.completed", "nexus.tool.failed",
