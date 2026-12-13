@@ -401,3 +401,32 @@ def test_worker_shutdown_cancels_agent_and_yields_lease_for_recovery():
 
     assert store.finish_calls == 0
     assert "nexus.specialist.worker.shutdown_yielded" in audit.actions
+
+
+
+def test_specialist_worker_publishes_idle_busy_and_stopping_liveness():
+    class FakeHeartbeats:
+        def __init__(self):
+            self.calls = []
+
+        async def heartbeat(self, **kwargs):
+            self.calls.append(kwargs)
+
+    heartbeats = FakeHeartbeats()
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="specialist-worker-test", heartbeats=heartbeats,
+    )
+
+    async def publish():
+        await worker._publish_worker_heartbeat("idle")
+        await worker._publish_worker_heartbeat("busy")
+        await worker._publish_worker_heartbeat("stopping")
+
+    asyncio.run(publish())
+
+    assert heartbeats.calls == [
+        {"worker_id": "specialist-worker-test", "status": "idle"},
+        {"worker_id": "specialist-worker-test", "status": "busy"},
+        {"worker_id": "specialist-worker-test", "status": "stopping"},
+    ]
