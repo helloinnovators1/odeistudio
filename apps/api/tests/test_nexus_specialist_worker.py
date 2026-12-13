@@ -1,9 +1,16 @@
 """Security contract tests for the standalone specialist worker."""
 import asyncio
 
+import pytest
 from pymongo.errors import PyMongoError
 
-from odei_api.specialist_agent_worker import _ALLOWED_ROLES, _READ_TOOLS, SpecialistWorker
+from odei_api.specialist_agent_worker import (
+    _ALLOWED_ROLES,
+    _READ_TOOLS,
+    SpecialistAgentError,
+    SpecialistWorker,
+    _canonical_checkpoint,
+)
 
 
 class FakeIndexedTools:
@@ -176,6 +183,12 @@ def test_planner_artifact_persistence_is_lease_fenced_and_advances_version():
     assert store.call["expected_version"] == 8
     assert store.call["worker_id"] == "test-worker"
     assert store.call["checkpoint"] == {"phase": "plan_proposed", "plan_artifact": plan}
+    assert child["plan_artifact_saved"] is True
+
+    with pytest.raises(SpecialistAgentError, match="already submitted"):
+        asyncio.run(worker._persist_plan_artifact(
+            child, lease, asyncio.Lock(), plan,
+        ))
 
 
 def test_implementer_registry_exposes_only_read_tools_and_patch_proposal():
@@ -468,3 +481,71 @@ def test_specialist_worker_retries_transient_claim_poll_errors_and_marks_stoppin
     assert store.calls == 1
     assert heartbeats.statuses[0] == "idle"
     assert heartbeats.statuses[-1] == "stopping"
+
+
+
+def test_planner_restart_recovers_saved_checkpoint_without_overwriting_or_rerunning():
+    plan = {
+        "title": "Review authentication",
+        "summary": "Create an owner-reviewable plan.",
+        "steps": [{
+            "id": "inspect",
+            "title": "Inspect routes",
+            "description": "Review route and policy boundaries.",
+            "acceptance_criteria": ["Relevant boundaries are documented."],
+            "depends_on": [],
+        }],
+    }
+    checkpoint = {"phase": "plan_proposed", "plan_artifact": plan}
+    _, checkpoint_digest = _canonical_checkpoint(checkpoint)
+
+    class FakeStore:
+        def __init__(self):
+            self.finish_call = None
+
+        async def save_checkpoint(self, **kwargs):
+            raise AssertionError("restart must not overwrite the durable plan checkpoint")
+
+        async def finish(self, **kwargs):
+            self.finish_call = kwargs
+            return {"status": kwargs["outcome"]}
+
+    class FakeAudit:
+        def __init__(self):
+            self.actions = []
+
+        async def append(self, **kwargs):
+            self.actions.append(kwargs["action"])
+
+    store = FakeStore()
+    audit = FakeAudit()
+    worker = SpecialistWorker(
+        store=store, snapshots=None, indexes=None, audit=audit,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-planner-restart",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-planner-restart",
+        "parent_task_id": "task-1",
+        "role": "planner",
+        "model_id": "local",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "lease_token": "lease-token",
+        "version": 8,
+        "checkpoint": checkpoint,
+        "checkpoint_sha256": checkpoint_digest,
+        "artifact_refs": [],
+    }
+
+    asyncio.run(worker.process(child))
+
+    assert store.finish_call["expected_version"] == 8
+    assert store.finish_call["outcome"] == "completed"
+    assert "Recovered" in store.finish_call["output_summary"]
+    assert child["checkpoint"] == checkpoint
+    assert "nexus.specialist.worker.completed" in audit.actions
