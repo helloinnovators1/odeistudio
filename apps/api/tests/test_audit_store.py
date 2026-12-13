@@ -8,6 +8,22 @@ from odei_api.services.audit_store import (
 )
 
 
+class FakeAuditCursor:
+    def __init__(self, documents):
+        self.documents = list(documents)
+
+    def sort(self, field, direction):
+        self.documents.sort(key=lambda item: item[field], reverse=direction < 0)
+        return self
+
+    def limit(self, count):
+        self.documents = self.documents[:count]
+        return self
+
+    async def to_list(self, length):
+        return self.documents[:length]
+
+
 class FakeAuditCollection:
     def __init__(self):
         self.documents = []
@@ -20,6 +36,42 @@ class FakeAuditCollection:
     async def insert_one(self, document, session=None):
         self.documents.append(document)
         self.sessions.append(session)
+
+    def find(self, query, projection=None):
+        def matches(document):
+            for key, expected in query.items():
+                value = document
+                for part in key.split("."):
+                    value = value.get(part) if isinstance(value, dict) else None
+                if isinstance(expected, dict) and "$in" in expected:
+                    if value not in expected["$in"]:
+                        return False
+                elif value != expected:
+                    return False
+            return True
+
+        selected = [item for item in self.documents if matches(item)]
+        if projection:
+            projected = []
+            for item in selected:
+                result = {}
+                for key, include in projection.items():
+                    if not include:
+                        continue
+                    source = item
+                    value = item
+                    for part in key.split("."):
+                        value = value.get(part) if isinstance(value, dict) else None
+                    if value is None:
+                        continue
+                    target = result
+                    parts = key.split(".")
+                    for part in parts[:-1]:
+                        target = target.setdefault(part, {})
+                    target[parts[-1]] = value
+                projected.append(result)
+            selected = projected
+        return FakeAuditCursor(selected)
 
 
 @pytest.mark.asyncio
@@ -149,3 +201,54 @@ async def test_audit_store_accepts_started_lifecycle_outcome():
         metadata={"message_count": 1},
     )
     assert event["outcome"] == "started"
+
+
+
+@pytest.mark.asyncio
+async def test_audit_store_lists_bounded_project_scoped_specialist_tool_events():
+    collection = FakeAuditCollection()
+    store = MongoAuditEventStore(collection)
+    base = {
+        "organization_id": "org-1",
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "nexus-specialist:child-1",
+        "target_type": "specialist_child",
+        "target_id": "child-1",
+        "outcome": "success",
+        "request_id": "request",
+    }
+    for index, tool_name in enumerate(("search_indexed_repository", "read_indexed_repository_file", "read_indexed_repository_chunk")):
+        await store.append(
+            **(base | {"action": "nexus.tool.completed", "request_id": f"tool-{index}"}),
+            occurred_at=datetime(2026, 11, 20, 10, index, tzinfo=timezone.utc),
+            metadata={
+                "project_id": "project-1",
+                "parent_task_id": "task-1",
+                "tool_name": tool_name,
+                "arguments_sha256": f"{index:064x}",
+                "tool_arguments": {"secret_path": "not-projected"},
+            },
+        )
+    await store.append(
+        **(base | {"target_id": "child-2", "action": "nexus.tool.completed", "request_id": "foreign"}),
+        occurred_at=datetime(2026, 11, 20, 10, 5, tzinfo=timezone.utc),
+        metadata={
+            "project_id": "project-1", "parent_task_id": "task-1",
+            "tool_name": "foreign_tool",
+        },
+    )
+    events = await store.list_specialist_tool_events(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", child_id="child-1", limit=2,
+    )
+
+    assert [event["metadata"]["tool_name"] for event in events] == [
+        "read_indexed_repository_file",
+        "read_indexed_repository_chunk",
+    ]
+    assert all("tool_arguments" not in event["metadata"] for event in events)
+    with pytest.raises(ValueError, match="limit"):
+        await store.list_specialist_tool_events(
+            organization_id="org-1", project_id="project-1",
+            parent_task_id="task-1", child_id="child-1", limit=41,
+        )
