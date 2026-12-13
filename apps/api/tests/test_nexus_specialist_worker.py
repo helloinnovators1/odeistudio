@@ -43,7 +43,7 @@ def test_specialist_worker_only_dispatches_read_only_roles_and_tools():
     }
     loop = asyncio.new_event_loop()
     try:
-        registry = worker._registry(child, FakeIndexedTools(), loop)
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
         names = {item["name"] for item in registry.schemas()}
         assert _ALLOWED_ROLES == ("researcher", "reviewer")
         assert names == set(_READ_TOOLS)
@@ -100,3 +100,34 @@ def test_specialist_worker_loads_the_exact_pinned_index_after_active_pointer_cha
         ("chunks", {**expected_binding, "limit": 500}),
         ("files", expected_binding),
     ]
+
+
+def test_planner_worker_has_only_read_context_and_review_only_plan_tool():
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-planner",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-planner",
+        "parent_task_id": "task-1",
+        "role": "planner",
+        "model_id": "local",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "index_revision_id": "revision-1",
+    }
+    loop = asyncio.new_event_loop()
+    try:
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
+        definitions = registry.schemas()
+        names = {item["name"] for item in definitions}
+        assert names == set(_READ_TOOLS) | {"submit_specialist_plan"}
+        assert registry._tools["submit_specialist_plan"].capability == "task.plan"
+        assert registry._tools["submit_specialist_plan"].approval_required is False
+    finally:
+        loop.close()
