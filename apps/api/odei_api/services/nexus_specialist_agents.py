@@ -428,16 +428,22 @@ class MongoSpecialistAgentStore:
         actor_id: str, audit_event: Mapping[str, Any],
     ) -> dict:
         """Cancel queued/running child work and revoke its active lease token."""
+        organization_id = _id(organization_id, "organization_id")
+        project_id = _id(project_id, "project_id")
+        child_agent_id = _id(child_agent_id, "child_agent_id")
+        actor_id = _actor_id(actor_id)
+        if not isinstance(audit_event, Mapping):
+            raise TypeError("audit event is required")
         now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
-                self._projects, organization_id=_id(organization_id, "organization_id"),
-                project_id=_id(project_id, "project_id"), session=session,
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
             )
             row = await self._agents.find_one_and_update(
                 {
                     "organization_id": organization_id, "project_id": project_id,
-                    "child_agent_id": _id(child_agent_id, "child_agent_id"),
+                    "child_agent_id": child_agent_id,
                     "status": {"$in": ["queued", "running"]},
                 },
                 {"$set": {
