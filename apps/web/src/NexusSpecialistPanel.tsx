@@ -107,8 +107,8 @@ export function NexusSpecialistPanel({
   const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(modelId)
     && Boolean(goal.trim()) && (!cloudConsentRequired || cloudConsent);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError("");
     try {
       const result = await requestJson<{ children: SpecialistChild[] }>(base, accessToken, "GET");
@@ -117,7 +117,7 @@ export function NexusSpecialistPanel({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Specialist status could not be loaded.");
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [base, accessToken]);
 
@@ -126,6 +126,14 @@ export function NexusSpecialistPanel({
     setCloudConsent(false);
     void refresh();
   }, [task.task_id, task.goal, refresh]);
+
+  useEffect(() => {
+    if (!children.some((child) => child.status === "queued" || child.status === "running")) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh(true);
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [children, refresh]);
 
   useEffect(() => {
     if (models.some((item) => item.id === selectedModelId)) setModelId(selectedModelId);
