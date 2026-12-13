@@ -1,0 +1,191 @@
+"""Authenticated owner controls for durable NEXUS specialist-agent consent and join."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pymongo.errors import PyMongoError
+
+from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.nexus_specialist_agents import SpecialistAgentError
+from odei_api.services.nexus_tasks import _authorize_project
+
+router = APIRouter()
+principal_dependency = Depends(get_current_principal)
+
+
+class SpecialistConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_task_version: int = Field(ge=0)
+    roles: list[Literal["planner", "researcher", "implementer", "reviewer"]] = Field(min_length=1, max_length=4)
+    child_limit: int = Field(ge=1, le=8)
+    expires_in_seconds: int = Field(default=3600, ge=60, le=28_800)
+
+
+class SpecialistSpawnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    consent_id: StrictStr = Field(min_length=1, max_length=128)
+    role: Literal["planner", "researcher", "implementer", "reviewer"]
+    goal: StrictStr = Field(min_length=1, max_length=2_000)
+
+
+def _require_current_owner(project: dict, principal: Principal) -> None:
+    if (project.get("owner_issuer") != principal.issuer
+            or project.get("owner_subject") != principal.subject):
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "SPECIALIST_OWNER_REQUIRED", "message": "Only the current project owner may manage specialist agents."},
+        )
+
+
+def _audit_event(principal: Principal, organization_id: str, project_id: str, action: str) -> dict:
+    return {
+        "organization_id": organization_id,
+        "actor_issuer": principal.issuer,
+        "actor_subject": principal.subject,
+        "action": action,
+        "target_type": "project",
+        "target_id": project_id,
+        "outcome": "success",
+        "request_id": uuid4().hex,
+        "metadata": {"surface": "nexus_specialist_agents"},
+    }
+
+
+@router.post(
+    "/api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists/consent",
+    tags=["nexus"],
+)
+async def grant_specialist_consent(
+    payload: SpecialistConsentRequest,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Grant short-lived, role-limited consent to spawn children for one approved task."""
+    try:
+        project = await _authorize_project(request, organization_id, project_id, principal)
+        _require_current_owner(project, principal)
+        store = getattr(request.app.state, "specialist_agent_store", None)
+        if store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+                "message": "Specialist-agent persistence is not configured.",
+            })
+        consent = await store.grant_consent(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            expected_task_version=payload.expected_task_version,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            roles=tuple(payload.roles), child_limit=payload.child_limit,
+            expires_at=datetime.now(timezone.utc) + timedelta(seconds=payload.expires_in_seconds),
+            audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.consent.granted"),
+        )
+    except HTTPException:
+        raise
+    except SpecialistAgentError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "SPECIALIST_CONSENT_REJECTED", "message": str(exc),
+        }) from exc
+    except (PyMongoError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist-agent consent could not be persisted.",
+        }) from exc
+    return {
+        "consent_id": consent["_id"], "task_id": task_id,
+        "roles": consent["roles"], "child_limit": consent["child_limit"],
+        "expires_at": consent["expires_at"].isoformat(), "status": consent["status"],
+    }
+
+
+@router.post(
+    "/api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists",
+    tags=["nexus"],
+)
+async def spawn_specialist(
+    payload: SpecialistSpawnRequest,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Spawn one server-identified specialist using a previously granted owner consent."""
+    try:
+        project = await _authorize_project(request, organization_id, project_id, principal)
+        _require_current_owner(project, principal)
+        store = getattr(request.app.state, "specialist_agent_store", None)
+        if store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+                "message": "Specialist-agent persistence is not configured.",
+            })
+        child = await store.spawn(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            consent_id=payload.consent_id, owner_issuer=principal.issuer,
+            owner_subject=principal.subject, role=payload.role, goal=payload.goal,
+            audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.spawned"),
+        )
+    except HTTPException:
+        raise
+    except SpecialistAgentError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "SPECIALIST_SPAWN_REJECTED", "message": str(exc),
+        }) from exc
+    except (PyMongoError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist-agent spawn could not be persisted.",
+        }) from exc
+    return {
+        "child_id": child["child_id"], "role": child["role"],
+        "capabilities": child["capabilities"], "status": child["status"],
+        "parent_task_id": task_id, "version": child["version"],
+    }
+
+
+@router.get(
+    "/api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists",
+    tags=["nexus"],
+)
+async def join_specialists(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Read specialist progress and provenance for the current project owner."""
+    try:
+        project = await _authorize_project(request, organization_id, project_id, principal)
+        _require_current_owner(project, principal)
+        store = getattr(request.app.state, "specialist_agent_store", None)
+        if store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+                "message": "Specialist-agent persistence is not configured.",
+            })
+        children = await store.join(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+        )
+    except HTTPException:
+        raise
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist-agent status could not be loaded.",
+        }) from exc
+    return {"children": [{
+        "child_id": item["child_id"], "role": item["role"],
+        "capabilities": item["capabilities"], "status": item["status"],
+        "version": item["version"], "attempt": item["attempt"],
+        "output_summary": item.get("output_summary"),
+        "artifact_refs": item.get("artifact_refs", []),
+        "created_at": item["created_at"].isoformat(),
+        "updated_at": item["updated_at"].isoformat(),
+    } for item in children]}
