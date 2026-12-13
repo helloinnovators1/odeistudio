@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from odei_api.config import get_settings
 from odei_api.services.nexus_specialist_api import (
     SpecialistConsentRequest,
+    SpecialistExecutionBindingRequest,
     SpecialistSpawnRequest,
     _canonical_checkpoint,
     _require_specialist_model_consent,
@@ -29,6 +30,7 @@ def test_specialist_routes_use_configured_api_prefix():
         "nexus/tasks/{task_id}/specialists/consent"
     ) in paths
     assert any(path.endswith("/specialists/consent/{consent_id}/revoke") for path in paths)
+    assert any(path.endswith("/specialists/{child_id}/execution-run") for path in paths)
 
 
 @pytest.mark.parametrize("payload", [
@@ -255,3 +257,40 @@ def test_specialist_tool_event_projection_exposes_only_bounded_audit_metadata():
         "occurred_at": occurred_at,
         "metadata": {"tool_name": "x"},
     }) is None
+
+
+
+def test_test_engineer_consent_and_spawn_are_supported():
+    consent = SpecialistConsentRequest.model_validate({
+        "expected_task_version": 4,
+        "roles": ["test_engineer"],
+        "child_limit": 1,
+    })
+    spawn = SpecialistSpawnRequest.model_validate({
+        "consent_id": "consent-test-engineer",
+        "role": "test_engineer",
+        "goal": "Run the owner-approved test plan step.",
+        "model_id": "test-runner",
+    })
+    assert consent.roles == ["test_engineer"]
+    assert spawn.role == "test_engineer"
+    _require_specialist_model_consent(
+        role="test_engineer", requires_cloud_consent=False,
+        cloud_model_consent=False, local_model_storage_consent=False,
+    )
+    with pytest.raises(HTTPException) as error:
+        _require_specialist_model_consent(
+            role="test_engineer", requires_cloud_consent=False,
+            cloud_model_consent=True, local_model_storage_consent=False,
+        )
+    assert error.value.status_code == 422
+
+
+def test_specialist_execution_binding_request_is_strict():
+    assert SpecialistExecutionBindingRequest.model_validate({
+        "execution_run_id": "run-approved-1",
+    }).execution_run_id == "run-approved-1"
+    with pytest.raises(ValueError):
+        SpecialistExecutionBindingRequest.model_validate({
+            "execution_run_id": "run-approved-1", "approved": True,
+        })
