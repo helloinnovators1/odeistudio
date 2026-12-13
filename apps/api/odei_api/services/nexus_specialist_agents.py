@@ -526,6 +526,42 @@ class MongoSpecialistAgentStore:
             return claimed
         return None
 
+    async def _authorization_active(self, child: dict[str, Any], session: Any, now: datetime) -> bool:
+        """Revalidate parent task, unexpired consent and current project-owner identity."""
+        parent = await self._tasks.find_one({
+            "_id": child["parent_task_id"],
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+            "status": {"$in": list(_ACTIVE_PARENT_STATUSES)},
+        }, session=session)
+        consent = await self._consents.find_one({
+            "_id": child["consent_id"],
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+            "task_id": child["parent_task_id"],
+            "owner_issuer": child["owner_issuer"],
+            "owner_subject": child["owner_subject"],
+            "status": "active",
+            "expires_at": {"$gt": now},
+            "roles": child["role"],
+        }, session=session)
+        project = await self._projects.find_one({
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+        }, session=session)
+        if parent is None or consent is None or project is None:
+            return False
+        try:
+            consent_owner = identity_owner_key(
+                consent["owner_issuer"], consent["owner_subject"],
+            )
+            current_owner = identity_owner_key(
+                project["owner_issuer"], project["owner_subject"],
+            )
+        except (KeyError, TypeError, ValueError):
+            return False
+        return consent_owner == current_owner
+
     async def heartbeat(
         self, *, organization_id: str, child_id: str, worker_id: str,
         lease_token: str, expected_version: int, lease_seconds: int = 60,
@@ -543,6 +579,8 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
+            if not await self._authorization_active(current, session, now):
+                raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,
@@ -581,6 +619,8 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
+            if not await self._authorization_active(current, session, now):
+                raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,
@@ -626,6 +666,8 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
+            if not await self._authorization_active(current, session, now):
+                raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,
