@@ -51,6 +51,7 @@ def test_catalog_lists_only_models_with_configured_server_credentials(monkeypatc
         "provider": "openai-responses-compatible",
         "model": "vendor/fast",
         "is_default": True,
+        "requires_cloud_consent": True,
     }]
 
 
