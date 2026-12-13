@@ -813,6 +813,21 @@ class MongoSpecialistAgentStore:
                     "version": row["version"], "event": f"specialist.{outcome}",
                     "worker_id": worker_id, "occurred_at": now,
                 }, session=session)
+                await self._audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei.internal/workers",
+                    actor_subject=worker_id,
+                    action=f"nexus.specialist.{outcome}",
+                    target_type="nexus_task", target_id=row["parent_task_id"],
+                    outcome="success" if outcome == "completed" else "failure",
+                    request_id=uuid4().hex,
+                    metadata={
+                        "child_agent_id": child_agent_id,
+                        "execution_run_id": row.get("execution_run_id"),
+                        "role": row["role"],
+                    },
+                    occurred_at=now, session=session,
+                )
         if consent_revoked:
             raise SpecialistAgentConflict("parent continuation consent was revoked before specialist finalization")
         return row
