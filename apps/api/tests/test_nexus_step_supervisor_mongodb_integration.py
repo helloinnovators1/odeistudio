@@ -684,3 +684,77 @@ async def test_worker_restart_dispatches_owner_consented_ready_step_with_fresh_s
         else:
             await first_client.drop_database(database_name)
             await first_client.close()
+
+@pytest.mark.asyncio
+async def test_expired_worker_lease_is_reclaimed_once_and_old_worker_is_fenced():
+    """A restarted worker can reclaim an expired lease; the former owner is fenced."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    database_name = f"odei_nexus_lease_{uuid4().hex}"
+    organization_id = "org-nexus-lease"
+    project_id = "project-nexus-lease"
+    run_id = uuid4().hex
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        database = client[database_name]
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+        })
+        audit = MongoAuditEventStore(database["audit_events"])
+        runs = MongoExecutionRunStore(
+            database["execution_runs"], database["execution_run_events"],
+            client, audit_store=audit, projects=database["projects"],
+            snapshots=database["workspace_snapshots"],
+        )
+        await audit.initialize()
+        await runs.initialize()
+        await runs.create(ExecutionRun(
+            id=run_id, organization_id=organization_id, project_id=project_id,
+            task_id=uuid4().hex,
+            requester_issuer="https://identity.example.test/",
+            requester_subject="lease-owner", profile_id="python-tests",
+            snapshot_sha256="a" * 64, arguments=(),
+            idempotency_key=f"lease-{uuid4().hex}",
+        ))
+
+        first = await runs.claim_next(worker_id="worker-before-restart", lease_seconds=5)
+        assert first is not None and first.id == run_id
+        assert first.lease_token
+        old_token = first.lease_token
+
+        # Simulate elapsed wall-clock lease without sleeping in a CI job.
+        await database["execution_runs"].update_one(
+            {"_id": run_id, "organization_id": organization_id,
+             "lease_token": old_token},
+            {"$set": {"lease_expires_at": datetime(2000, 1, 1, tzinfo=timezone.utc)}},
+        )
+        reclaimed = await runs.claim_next(
+            worker_id="worker-after-restart", lease_seconds=5,
+        )
+        assert reclaimed is not None and reclaimed.id == run_id
+        assert reclaimed.worker_id == "worker-after-restart"
+        assert reclaimed.lease_token and reclaimed.lease_token != old_token
+        assert reclaimed.attempts == 2
+
+        with pytest.raises(Exception) as stale_heartbeat:
+            await runs.heartbeat(
+                organization_id=organization_id, run_id=run_id,
+                worker_id="worker-before-restart", lease_token=old_token,
+                lease_seconds=5,
+            )
+        assert stale_heartbeat.type.__name__ == "ExecutionRunConflict"
+
+        # A third claimant cannot steal the newly renewed, unexpired lease.
+        assert await runs.claim_next(
+            worker_id="worker-third", lease_seconds=5,
+        ) is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
