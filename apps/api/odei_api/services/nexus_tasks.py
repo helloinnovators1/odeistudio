@@ -905,13 +905,14 @@ async def nexus_project_chat_stream(
             yield encode_event("status", {"status": "generating"})
             while True:
                 try:
-                    kind, value = await asyncio.to_thread(events.get, True, 0.5)
+                    kind, value = events.get_nowait()
                 except queue.Empty:
                     if cancelled.is_set():
                         return
                     if loop.time() - last_heartbeat >= 15:
                         last_heartbeat = loop.time()
                         yield b": keep-alive\n\n"
+                    await asyncio.sleep(0.05)
                     continue
                 if kind == "delta" and value is not None:
                     answer_parts.append(value)
