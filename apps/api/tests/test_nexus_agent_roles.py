@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import pytest
+
+from odei_api.services.governed_tool_registry import (
+    GovernedToolError,
+    GovernedToolRegistry,
+    ToolDefinition,
+)
+from odei_api.services.nexus_agent_roles import (
+    UnknownNexusAgentRole,
+    specialist_capabilities,
+    specialist_roles,
+)
+
+
+def _registry(ceiling: frozenset[str]) -> GovernedToolRegistry:
+    return GovernedToolRegistry(
+        mode="agent",
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer="https://identity.example",
+        actor_subject="child-agent-1",
+        audit_sink=lambda _event: None,
+        capability_ceiling=ceiling,
+    )
+
+
+def test_specialist_profiles_are_server_defined_and_narrow() -> None:
+    assert specialist_roles() == ("planner", "researcher", "implementer", "reviewer")
+    assert specialist_capabilities("planner") == frozenset({"task.plan"})
+    assert specialist_capabilities("researcher") == frozenset({"workspace.inspect", "workspace.read"})
+    assert specialist_capabilities("implementer") == frozenset({
+        "workspace.inspect", "workspace.read", "patch.propose",
+    })
+    assert specialist_capabilities("reviewer") == frozenset({"workspace.inspect", "workspace.read"})
+
+
+def test_unknown_role_fails_closed() -> None:
+    with pytest.raises(UnknownNexusAgentRole):
+        specialist_capabilities("root")
+    with pytest.raises(UnknownNexusAgentRole):
+        specialist_capabilities("")
+
+
+def test_registry_rejects_capability_outside_child_role_ceiling() -> None:
+    registry = _registry(specialist_capabilities("researcher"))
+    with pytest.raises(GovernedToolError, match="outside this agent"):
+        registry.register(ToolDefinition(
+            name="propose_patch",
+            capability="patch.propose",
+            schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+            handler=lambda _args: {"ok": True},
+            approval_required=False,
+        ))
+
+
+def test_registry_accepts_capability_inside_child_role_ceiling() -> None:
+    registry = _registry(specialist_capabilities("implementer"))
+    registry.register(ToolDefinition(
+        name="propose_patch",
+        capability="patch.propose",
+        schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        handler=lambda _args: {"ok": True},
+        approval_required=False,
+    ))
+
+
+def test_registry_rejects_ceiling_that_exceeds_mode_policy() -> None:
+    with pytest.raises(ValueError, match="frozen subset"):
+        _registry(frozenset({"execution.run", "admin"}))
