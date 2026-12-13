@@ -50,6 +50,7 @@ interface Props {
   task: NexusTask;
   models: SpecialistModel[];
   selectedModelId: string;
+  onProposalCreated?: (proposalId: string) => void;
 }
 
 const ACTIVE_TASK_STATUSES = new Set(["approved", "executing", "validating", "repairing"]);
@@ -100,6 +101,7 @@ async function requestJson<T>(
 
 export function NexusSpecialistPanel({
   apiBaseUrl, organizationId, projectId, accessToken, task, models, selectedModelId,
+  onProposalCreated,
 }: Props) {
   const [children, setChildren] = useState<SpecialistChild[]>([]);
   const [role, setRole] = useState<"planner" | "researcher" | "implementer" | "reviewer">("researcher");
@@ -123,15 +125,17 @@ export function NexusSpecialistPanel({
     && Boolean(goal.trim()) && (!cloudConsentRequired || cloudConsent)
     && (!requiresLocalProposalConsent || localProposalConsent);
 
-  const refresh = useCallback(async (quiet = false) => {
+  const refresh = useCallback(async (quiet = false): Promise<SpecialistChild[] | null> => {
     if (!quiet) setLoading(true);
     setError("");
     try {
       const result = await requestJson<{ children: SpecialistChild[] }>(base, accessToken, "GET");
       if (!Array.isArray(result.children)) throw new Error("NEXUS returned an invalid specialist list.");
       setChildren(result.children);
+      return result.children;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Specialist status could not be loaded.");
+      return null;
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -190,7 +194,9 @@ export function NexusSpecialistPanel({
         },
       );
       setNotice(`Specialist ${child.child_id} was queued. The worker will claim it when its pinned context and lease checks pass.`);
-      await refresh();
+      const updatedChildren = await refresh();
+      const proposalId = updatedChildren?.find((item) => item.child_id === child.child_id)?.artifact_refs?.[0];
+      if (proposalId) onProposalCreated?.(proposalId);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Specialist could not be spawned.");
     } finally {
