@@ -128,6 +128,35 @@ class MongoRepositoryIndexStore:
         }, {"_id": 0}).limit(limit)
         return await cursor.to_list(length=limit)
 
+    async def _get_pinned_revision_state(
+        self, *, organization_id: str, project_id: str, revision: int,
+        revision_id: str, snapshot_id: str, snapshot_sha256: str,
+    ) -> dict[str, Any] | None:
+        query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        }
+        state = await self._revisions.find_one(query)
+        if state is not None:
+            return state
+        # Backfill the active revision during rolling upgrades before the next
+        # publish retires the pointer. Older retired revisions without manifests
+        # remain unavailable and are rejected rather than guessed.
+        active = await self._state.find_one(query)
+        if active is None:
+            return None
+        await self._revisions.update_one(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "revision": revision, "revision_id": revision_id,
+            },
+            {"$setOnInsert": active},
+            upsert=True,
+        )
+        return active
+
     async def get_pinned_file_hashes(
         self, *, organization_id: str, project_id: str, revision: int,
         revision_id: str, snapshot_id: str, snapshot_sha256: str,
@@ -140,13 +169,11 @@ class MongoRepositoryIndexStore:
             ))
         ):
             raise ValueError("pinned repository index identity is invalid")
-        now = datetime.now(timezone.utc)
-        state = await self._revisions.find_one({
-            "organization_id": organization_id, "project_id": project_id,
-            "revision": revision, "revision_id": revision_id,
-            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
-            "expires_at": {"$gt": now},
-        })
+        state = await self._get_pinned_revision_state(
+            organization_id=organization_id, project_id=project_id,
+            revision=revision, revision_id=revision_id,
+            snapshot_id=snapshot_id, snapshot_sha256=snapshot_sha256,
+        )
         if state is None:
             raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
         cursor = self._files.find({
@@ -172,13 +199,11 @@ class MongoRepositoryIndexStore:
         """Load bounded chunks from the exact immutable revision, never the active pointer."""
         if not 1 <= limit <= 500:
             raise ValueError("pinned repository chunk limit is invalid")
-        now = datetime.now(timezone.utc)
-        state = await self._revisions.find_one({
-            "organization_id": organization_id, "project_id": project_id,
-            "revision": revision, "revision_id": revision_id,
-            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
-            "expires_at": {"$gt": now},
-        })
+        state = await self._get_pinned_revision_state(
+            organization_id=organization_id, project_id=project_id,
+            revision=revision, revision_id=revision_id,
+            snapshot_id=snapshot_id, snapshot_sha256=snapshot_sha256,
+        )
         if state is None:
             raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
         cursor = self._chunks.find({
@@ -284,7 +309,11 @@ class MongoRepositoryIndexStore:
                                 "revision": previous["revision"],
                                 "revision_id": previous["revision_id"],
                             },
-                            {"$set": {"expires_at": retire_at}},
+                            {
+                                "$setOnInsert": previous,
+                                "$set": {"expires_at": retire_at},
+                            },
+                            upsert=True,
                             session=active_session,
                         )
                         for collection in (
