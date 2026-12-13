@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from odei_api import model_client
+from odei_api.services.agent_runtime import run_nexus_agent
 
 
 def settings(catalog: str):
@@ -15,10 +16,14 @@ class FakeMessages:
         self.create_kwargs = None
         self.stream_kwargs = None
         self.response_content = [SimpleNamespace(type="text", text="A safe plan.")]
+        self.responses = []
+        self.create_calls = []
 
     def create(self, **kwargs):
         self.create_kwargs = kwargs
-        return SimpleNamespace(content=self.response_content)
+        self.create_calls.append(kwargs)
+        content = self.responses.pop(0) if self.responses else self.response_content
+        return SimpleNamespace(content=content)
 
     def stream(self, **kwargs):
         self.stream_kwargs = kwargs
@@ -288,3 +293,50 @@ def test_anthropic_maps_required_and_named_tool_choice(monkeypatch, tool_choice,
     )
 
     assert fake.messages.create_kwargs["tool_choice"] == expected
+
+
+def test_anthropic_tool_calls_complete_a_governed_agent_runtime_round_trip(monkeypatch):
+    fake = FakeAnthropic(api_key="server-secret")
+    fake.messages.responses = [
+        [SimpleNamespace(
+            type="tool_use", id="call-agent-1", name="read_file",
+            input={"path": "README.md"},
+        )],
+        [SimpleNamespace(type="text", text="The README describes ODEI Studio.")],
+    ]
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(anthropic_catalog()))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "server-secret")
+    monkeypatch.setattr(model_client, "_create_anthropic_client", lambda api_key: fake)
+    client, model = model_client.get_openai_client("claude")
+
+    class WorkspaceTools:
+        def schemas(self):
+            return [{
+                "type": "function", "name": "read_file",
+                "description": "Read a pinned file.",
+                "parameters": {
+                    "type": "object", "properties": {"path": {"type": "string"}},
+                    "required": ["path"], "additionalProperties": False,
+                },
+            }]
+
+        def execute(self, name, arguments):
+            assert name == "read_file"
+            assert arguments == {"path": "README.md"}
+            return '{"content":"# ODEI Studio"}'
+
+    result = run_nexus_agent(
+        client, model=model, task="Read the README and summarize it.",
+        workspace_tools=WorkspaceTools(), workspace_context_is_local=True,
+        mode="agent", timeout_seconds=20,
+    )
+
+    assert result.answer == "The README describes ODEI Studio."
+    assert result.tool_calls == 1
+    assert result.tool_names == ("read_file",)
+    assert len(fake.messages.create_calls) == 2
+    replayed = fake.messages.create_calls[1]["messages"]
+    assert replayed[-2]["role"] == "assistant"
+    assert replayed[-2]["content"][0]["type"] == "tool_use"
+    assert replayed[-1]["role"] == "user"
+    assert replayed[-1]["content"][0]["type"] == "tool_result"
