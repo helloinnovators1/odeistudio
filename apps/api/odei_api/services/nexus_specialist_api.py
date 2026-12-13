@@ -82,6 +82,36 @@ def _safe_plan_artifact(item: dict) -> dict | None:
         return None
 
 
+def _safe_specialist_event(event: dict) -> dict | None:
+    if (
+        not isinstance(event, dict)
+        or not isinstance(event.get("event"), str)
+        or not isinstance(event.get("occurred_at"), datetime)
+    ):
+        return None
+    result = {
+        "event": event["event"][:128],
+        "occurred_at": event["occurred_at"].isoformat(),
+        "artifact_refs": [],
+    }
+    reason = event.get("reason")
+    if isinstance(reason, str):
+        result["reason"] = reason[:128]
+    attempt = event.get("attempt")
+    if isinstance(attempt, int) and not isinstance(attempt, bool) and attempt >= 0:
+        result["attempt"] = attempt
+    digest = event.get("checkpoint_sha256")
+    if isinstance(digest, str) and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest):
+        result["checkpoint_sha256"] = digest
+    refs = event.get("artifact_refs")
+    if isinstance(refs, list):
+        result["artifact_refs"] = [
+            item[:128] for item in refs[:8]
+            if isinstance(item, str) and item
+        ]
+    return result
+
+
 def _audit_event(principal: Principal, organization_id: str, project_id: str, action: str) -> dict:
     return {
         "organization_id": organization_id,
@@ -338,14 +368,10 @@ async def join_specialists(
         "model_id": item.get("model_id", None),
         "cloud_model_consent": item.get("cloud_model_consent", False),
         "plan_artifact": _safe_plan_artifact(item),
-        "events": [{
-            "event": event["event"],
-            "occurred_at": event["occurred_at"].isoformat(),
-            "reason": event.get("reason"),
-            "attempt": event.get("attempt"),
-            "checkpoint_sha256": event.get("checkpoint_sha256"),
-            "artifact_refs": event.get("artifact_refs", []),
-        } for event in item.get("events", [])],
+        "events": [
+            safe_event for event in item.get("events", [])
+            if (safe_event := _safe_specialist_event(event)) is not None
+        ],
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}
