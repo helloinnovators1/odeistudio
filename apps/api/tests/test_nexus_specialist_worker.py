@@ -7,9 +7,9 @@ from pymongo.errors import PyMongoError
 from odei_api.specialist_agent_worker import (
     _ALLOWED_ROLES,
     _READ_TOOLS,
+    _canonical_checkpoint,
     SpecialistAgentError,
     SpecialistWorker,
-    _canonical_checkpoint,
 )
 
 
