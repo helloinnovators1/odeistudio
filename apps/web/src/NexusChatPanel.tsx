@@ -2684,7 +2684,9 @@ export default function NexusChatPanel({
     } catch (cause) {
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
       if (controller.signal.aborted) {
-        setNotice(isInspection ? "Inspection cancelled in the browser; server-side model work may finish." : "Stream cancelled. The submitted user turn remains saved; provider cancellation is best-effort.");
+        setNotice(isInspection
+          ? "Inspection cancelled. The submitted user turn remains saved; any in-flight provider request is bounded by its timeout, and no subsequent Agent tool call is started."
+          : "Stream cancelled. The submitted user turn remains saved; server-side streaming stops after disconnect is observed, subject to the current provider request timeout.");
       } else {
         setChatError(errorMessage(cause));
       }

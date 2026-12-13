@@ -154,6 +154,21 @@ describe("NEXUS chat transport", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
   });
 
+  it("forwards the caller AbortSignal to the streaming request", async () => {
+    const controller = new AbortController();
+    const events = 'event: delta\ndata: {"delta":"hello"}\n\n' +
+      'event: done\ndata: {"model":"test","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0}\n\n';
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(events, {
+      status: 200, headers: { "Content-Type": "text/event-stream" },
+    }));
+    await sendNexusChatStream(
+      { ...base, conversationId: "chat-one", signal: controller.signal },
+      () => undefined,
+      fetcher,
+    );
+    expect(fetcher.mock.calls[0][1]?.signal).toBe(controller.signal);
+  });
+
   it("parses CRLF-delimited SSE and rejects oversized event blocks", async () => {
     const crlf = [
       `event: delta\r\ndata: ${JSON.stringify({ delta: "hello" })}\r\n\r\n`,
@@ -166,7 +181,7 @@ describe("NEXUS chat transport", () => {
     await sendNexusChatStream({ ...base, conversationId: "chat-one" }, (delta) => { answer += delta; }, fetcher);
     expect(answer).toBe("hello");
     const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response(
-      `event: delta\\ndata: ${"x".repeat(70_000)}\\n\\n`,
+      `event: delta\ndata: ${"x".repeat(70_000)}\n\n`,
       { status: 200, headers: { "Content-Type": "text/event-stream" } },
     ));
     await expect(sendNexusChatStream(

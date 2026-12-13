@@ -882,6 +882,7 @@ async def nexus_project_chat_stream(
             for delta in stream_nexus_chat(
                 client, model=model, messages=model_messages,
                 workspace_files=payload.workspace_files, mode=payload.mode,
+                timeout_seconds=90, cancel_check=cancelled.is_set,
             ):
                 if not publish("delta", delta):
                     return
@@ -904,13 +905,14 @@ async def nexus_project_chat_stream(
             yield encode_event("status", {"status": "generating"})
             while True:
                 try:
-                    kind, value = await asyncio.to_thread(events.get, True, 0.5)
+                    kind, value = events.get_nowait()
                 except queue.Empty:
                     if cancelled.is_set():
                         return
                     if loop.time() - last_heartbeat >= 15:
                         last_heartbeat = loop.time()
                         yield b": keep-alive\n\n"
+                    await asyncio.sleep(0.05)
                     continue
                 if kind == "delta" and value is not None:
                     answer_parts.append(value)
@@ -961,11 +963,17 @@ async def nexus_project_chat_stream(
             })
         except asyncio.CancelledError:
             cancelled.set()
-            await _append_nexus_chat_audit(
-                request, principal, organization_id, project_id,
-                outcome="failure", message_count=len(model_messages),
-                file_count=len(payload.workspace_files), mode=payload.mode,
-            )
+            try:
+                await asyncio.shield(_append_nexus_chat_audit(
+                    request, principal, organization_id, project_id,
+                    outcome="failure", message_count=len(model_messages),
+                    file_count=len(payload.workspace_files), mode=payload.mode,
+                ))
+            except Exception as exc:  # noqa: BLE001 - audit failure must not mask disconnect cancellation
+                logger.warning(
+                    "NEXUS stream cancellation audit delivery failed (%s)",
+                    type(exc).__name__,
+                )
             raise
         finally:
             cancelled.set()

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -145,6 +146,8 @@ def stream_nexus_chat(
     messages: list[dict[str, str]],
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
+    timeout_seconds: int = 90,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> Iterator[str]:
     """Yield incremental text deltas after streaming secret redaction.
 
@@ -155,6 +158,20 @@ def stream_nexus_chat(
         raise NexusChatError("A model must be configured")
     if mode not in {"ask", "debug"}:
         raise NexusChatError("This runtime permits only Ask or Debug mode")
+    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int) or not 1 <= timeout_seconds <= 300:
+        raise NexusChatError("The streamed chat timeout is invalid")
+    if cancel_check is not None and not callable(cancel_check):
+        raise NexusChatError("The streamed chat cancellation callback is invalid")
+    deadline = time.monotonic() + timeout_seconds
+
+    def remaining_seconds() -> float:
+        if cancel_check is not None and cancel_check():
+            raise NexusChatError("The streamed chat was cancelled")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise NexusChatError("The streamed chat exceeded its time budget")
+        return min(remaining, float(timeout_seconds))
+
     clean_messages, _total = _prepare_chat_input(messages, workspace_files)
     redactor = StreamingSecretRedactor()
     raw_characters = 0
@@ -162,6 +179,7 @@ def stream_nexus_chat(
     completed = False
     try:
         with client.responses.stream(
+            timeout=remaining_seconds(),
             model=model.strip(),
             instructions=DEBUG_CHAT_INSTRUCTIONS if mode == "debug" else CHAT_INSTRUCTIONS,
             input=clean_messages,
@@ -169,6 +187,7 @@ def stream_nexus_chat(
             store=False,
         ) as stream:
             for event in stream:
+                remaining_seconds()
                 event_type = getattr(event, "type", None)
                 if event_type == "response.output_text.delta":
                     delta = getattr(event, "delta", "")

@@ -30,13 +30,21 @@ class FakeAuditStore:
 class FakeConversationStore:
     def __init__(self):
         self.version = 0
+        self.appended = []
+        self.messages = []
 
     async def get_for_owner(self, **_kwargs):
-        return {"messages": [], "version": self.version}
+        return {"messages": list(self.messages), "version": self.version}
 
-    async def append(self, **_kwargs):
+    async def append(self, **kwargs):
+        self.appended.append(kwargs)
         self.version += 1
-        return {"version": self.version}
+        self.messages.append({
+            "role": kwargs["role"],
+            "content": kwargs["content"],
+            "mode": kwargs.get("mode", "ask"),
+        })
+        return {"version": self.version, "messages": list(self.messages)}
 
 
 class FakeResponses:
@@ -66,6 +74,37 @@ class FakeClient:
         self.responses = FakeResponses()
 
 
+class FakeStream:
+    def __init__(self, events):
+        self.events = events
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def __iter__(self):
+        return iter(self.events)
+
+
+class FakeStreamingResponses:
+    def __init__(self):
+        self.requests = []
+
+    def stream(self, **kwargs):
+        self.requests.append(kwargs)
+        return FakeStream([
+            SimpleNamespace(type="response.output_text.delta", delta="A safe streamed answer."),
+            SimpleNamespace(type="response.completed"),
+        ])
+
+
+class FakeStreamingClient:
+    def __init__(self):
+        self.responses = FakeStreamingResponses()
+
+
 @pytest.fixture
 def inspection_state(monkeypatch):
     previous = {
@@ -91,10 +130,9 @@ def inspection_state(monkeypatch):
             "owner_subject": "user-1",
         }
 
-    monkeypatch.setattr(
-        "odei_api.services.nexus_inspection._authorize_project",
-        authorize_project,
-    )
+    from odei_api.services import nexus_inspection, nexus_tasks
+    monkeypatch.setattr(nexus_inspection, "_authorize_project", authorize_project)
+    monkeypatch.setattr(nexus_tasks, "_authorize_project", authorize_project)
     try:
         yield audit
     finally:
@@ -143,6 +181,82 @@ def _payload():
         "conversation_id": "conversation-1",
         "mode": "agent",
     }
+
+
+def test_streaming_chat_route_persists_turn_and_emits_completion_contract(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    fake_client = FakeStreamingClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = {**_payload(), "mode": "ask"}
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json=payload,
+    )
+    assert response.status_code == 200, response.text
+    assert "event: delta\ndata: {\"delta\":\"A safe streamed answer.\"}" in response.text
+    assert "event: done" in response.text
+    assert "\"conversation_persisted\":true" in response.text
+    assert "\"tools_executed\":0" in response.text
+    saved = app.state.conversation_store.appended
+    assert [item["role"] for item in saved] == ["user", "assistant"]
+    assert saved[-1]["content"] == "A safe streamed answer."
+    assert fake_client.responses.requests[0]["store"] is False
+    assert "tools" not in fake_client.responses.requests[0]
+    assert [event["outcome"] for event in audit.events if event["action"] == "nexus.chat.request"] == ["started", "success"]
+
+
+def test_streaming_chat_route_does_not_persist_assistant_after_provider_failure(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    fake_client = FakeStreamingClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+
+    def failed_stream(*_args, **_kwargs):
+        raise RuntimeError("provider request failed")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.stream_nexus_chat",
+        failed_stream,
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={**_payload(), "mode": "ask"},
+    )
+    assert response.status_code == 200
+    assert "event: error" in response.text
+    saved = app.state.conversation_store.appended
+    assert [item["role"] for item in saved] == ["user"]
+    outcomes = [
+        event["outcome"] for event in audit.events
+        if event["action"] == "nexus.chat.request"
+    ]
+    assert outcomes == ["started", "failure"]
+
+
+def test_streaming_chat_route_rejects_agent_mode_before_provider_call(
+    inspection_state, monkeypatch,
+):
+    fake_client = FakeStreamingClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json=_payload(),
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "NEXUS_MODE_FORBIDDEN"
+    assert fake_client.responses.requests == []
 
 
 def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
