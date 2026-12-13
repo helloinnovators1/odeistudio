@@ -145,6 +145,7 @@ class ExecutionWorker:
         sandbox_task: asyncio.Task | None = None
         await self._publish_heartbeat(status="busy", active_run_id=run.id)
         try:
+            await self._heartbeat_specialist(specialist_child)
             if specialist_child is not None:
                 router = getattr(self.step_supervisor, "tool_router", None)
                 if (
@@ -179,6 +180,7 @@ class ExecutionWorker:
             workspace = record.path
             if record.sha256 != run.snapshot_sha256:
                 raise RuntimeError("Workspace snapshot content digest verification failed")
+            await self._heartbeat_specialist(specialist_child)
             await self.runs.mark_running(
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
