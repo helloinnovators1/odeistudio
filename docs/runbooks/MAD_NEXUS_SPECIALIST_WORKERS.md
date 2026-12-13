@@ -14,7 +14,7 @@ Heartbeats are written to `nexus_specialist_worker_heartbeats`. A worker is fres
 ## Alerts
 
 - `mad.nexus.specialist_worker_pool_unavailable` (critical): specialist children are queued/running and no specialist worker heartbeat is fresh.
-- `mad.nexus.specialist_worker_pool_degraded` (warning): at least one specialist worker is stale or stopping.
+- `mad.nexus.specialist_worker_pool_degraded` (warning): specialist work is queued/running and at least one worker is stale or stopping while another worker remains fresh. No warning is raised for an idle queue.
 
 ## Triage
 
