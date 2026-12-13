@@ -45,7 +45,7 @@ def test_specialist_worker_only_dispatches_read_only_roles_and_tools():
     try:
         registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
         names = {item["name"] for item in registry.schemas()}
-        assert _ALLOWED_ROLES == ("researcher", "reviewer")
+        assert _ALLOWED_ROLES == ("planner", "researcher", "reviewer")
         assert names == set(_READ_TOOLS)
         assert "propose_indexed_repository_file_change" not in names
         assert names <= set(_READ_TOOLS)
