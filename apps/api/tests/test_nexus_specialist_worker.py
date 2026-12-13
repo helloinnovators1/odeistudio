@@ -131,3 +131,46 @@ def test_planner_worker_has_only_read_context_and_review_only_plan_tool():
         assert registry._tools["submit_specialist_plan"].approval_required is False
     finally:
         loop.close()
+
+
+def test_planner_artifact_persistence_is_lease_fenced_and_advances_version():
+    class FakeStore:
+        def __init__(self):
+            self.call = None
+
+        async def save_checkpoint(self, **kwargs):
+            self.call = kwargs
+            return {"version": 9, "checkpoint_sha256": "d" * 64}
+
+    store = FakeStore()
+    worker = SpecialistWorker(
+        store=store, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "child_id": "child-planner",
+        "lease_token": "lease-token",
+    }
+    lease = {"version": 8}
+    plan = {
+        "title": "Review authentication",
+        "summary": "Create an owner-reviewable plan.",
+        "steps": [{
+            "id": "inspect",
+            "title": "Inspect routes",
+            "description": "Review route and policy boundaries.",
+            "acceptance_criteria": ["Relevant boundaries are documented."],
+            "depends_on": [],
+        }],
+    }
+
+    digest = asyncio.run(worker._persist_plan_artifact(
+        child, lease, asyncio.Lock(), plan,
+    ))
+
+    assert digest == "d" * 64
+    assert lease["version"] == 9
+    assert store.call["expected_version"] == 8
+    assert store.call["worker_id"] == "test-worker"
+    assert store.call["checkpoint"] == {"phase": "plan_proposed", "plan_artifact": plan}
