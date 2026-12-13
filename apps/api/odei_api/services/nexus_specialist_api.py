@@ -9,10 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pymongo.errors import PyMongoError
 
+from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_specialist_agents import SpecialistAgentError
 from odei_api.services.nexus_tasks import _authorize_project
 
+settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
 
@@ -56,7 +58,7 @@ def _audit_event(principal: Principal, organization_id: str, project_id: str, ac
 
 
 @router.post(
-    "/api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists/consent",
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/consent",
     tags=["nexus"],
 )
 async def grant_specialist_consent(
@@ -91,7 +93,11 @@ async def grant_specialist_consent(
         raise HTTPException(status_code=409, detail={
             "code": "SPECIALIST_CONSENT_REJECTED", "message": str(exc),
         }) from exc
-    except (PyMongoError, ValueError) as exc:
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPECIALIST_CONSENT_INVALID", "message": str(exc),
+        }) from exc
+    except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={
             "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
             "message": "Specialist-agent consent could not be persisted.",
@@ -104,7 +110,7 @@ async def grant_specialist_consent(
 
 
 @router.post(
-    "/api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists",
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists",
     tags=["nexus"],
 )
 async def spawn_specialist(
@@ -137,7 +143,11 @@ async def spawn_specialist(
         raise HTTPException(status_code=409, detail={
             "code": "SPECIALIST_SPAWN_REJECTED", "message": str(exc),
         }) from exc
-    except (PyMongoError, ValueError) as exc:
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPECIALIST_SPAWN_INVALID", "message": str(exc),
+        }) from exc
+    except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={
             "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
             "message": "Specialist-agent spawn could not be persisted.",
