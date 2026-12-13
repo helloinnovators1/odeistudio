@@ -369,3 +369,33 @@ async def test_specialist_finish_commits_cancellation_when_consent_was_revoked()
     assert agents.row["status"] == "cancelled"
     assert events.inserts[0]["event"] == "specialist.cancelled_consent_revoked"
     assert audit.events[0]["action"] == "nexus.specialist.consent_revoked"
+
+
+
+@pytest.mark.asyncio
+async def test_expired_specialist_with_exhausted_lease_attempts_is_terminalized():
+    from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+
+    now = datetime.now(timezone.utc)
+    child = {
+        "_id": "child-exhausted", "child_agent_id": "child-exhausted",
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "parent-task", "spawned_by": "owner",
+        "role": "test_engineer", "capabilities": ["execution.run"],
+        "status": "running", "version": 9, "attempt": 4,
+        "execution_run_id": None,
+        "lease_expires_at": now - timedelta(seconds=1),
+    }
+    agents, events, audit = _Collection(child), _Collection(), _AuditStore()
+    projects = _Collection({"organization_id": "org-1", "project_id": "project-1"})
+    store = MongoSpecialistAgentStore(
+        agents, events, _Client(), projects, _Collection(), audit,
+        _Collection(), _Collection(),
+    )
+    claimed = await store.claim_next(worker_id="worker-1", lease_seconds=60)
+    assert claimed is None
+    assert agents.updates[0][1]["$set"]["status"] == "failed"
+    assert agents.updates[0][1]["$set"]["lease_token"] is None
+    assert agents.updates[0][1]["$inc"]["version"] == 1
+    assert events.inserts[0]["event"] == "specialist.failed_lease_attempts_exhausted"
+    assert audit.events[0]["action"] == "nexus.specialist.lease_exhausted"
