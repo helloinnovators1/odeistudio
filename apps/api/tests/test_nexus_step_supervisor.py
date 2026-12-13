@@ -52,6 +52,20 @@ def test_test_capability_requires_real_passing_test_summary_and_returns_artifact
     assert "passed" in diagnostic
 
 
+@pytest.mark.parametrize("output", [
+    "0 passed in 0.01s",
+    "Test Suites: 0 passed, 0 total",
+    "Tests: 0 passed, 0 total",
+    "OK (0 tests)",
+])
+def test_test_capability_rejects_empty_test_suite_as_success(output):
+    verified, refs, diagnostic = verify_execution_artifact(
+        make_step(), make_artifact(stdout=output),
+    )
+    assert verified == ()
+    assert refs
+    assert "no recognized passing test summary" in diagnostic
+
 def test_test_capability_does_not_accept_exit_zero_without_test_summary():
     verified, refs, diagnostic = verify_execution_artifact(
         make_step(), make_artifact(stdout="No tests were discovered"),
