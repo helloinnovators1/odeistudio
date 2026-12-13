@@ -25,7 +25,7 @@ docker build -f Dockerfile.specialist-worker -t odei-nexus-specialist-worker:loc
 Run it as a persistent worker service (not as a request-scoped/serverless function), inject required secrets through the host's secret manager, and do not publish an inbound port:
 
 ```bash
-docker run --restart unless-stopped \
+docker run --restart unless-stopped --stop-timeout 150 \
   -e MONGODB_URI \
   -e MONGODB_DATABASE=odei_studio \
   -e NEXUS_SPECIALIST_WORKER_ID=specialist-worker-1 \
@@ -70,7 +70,7 @@ Each child must have an explicit configured model ID. Remote provider routes req
 - The owner join API returns a bounded, sanitized timeline of the latest 40 child lifecycle events (claim, lease renewal, checkpoint, cancellation, completion/failure). It omits worker infrastructure identifiers, tool arguments and raw checkpoint content; the NEXUS panel refreshes this timeline while children are active.
 - Multiple worker processes may run concurrently with distinct worker IDs; MongoDB leases provide the claim fence.
 - Each process is intentionally sequential (one active child at a time); horizontal replicas provide parallel capacity without unbounded in-process task fan-out.
-- The worker container has no HTTP health endpoint. Configure host-level process/container health, restart policy, log collection and alerting before production use. Do not treat a running container as proof that a child is being processed.
+- The worker container has no HTTP health endpoint. Configure host-level process/container health, restart policy, log collection and alerting before production use. MAD liveness is published to `nexus_specialist_worker_heartbeats`; aggregate specialist worker/queue metrics and alerts are exposed by the existing protected MAD metrics endpoint. See `docs/runbooks/MAD_NEXUS_SPECIALIST_WORKERS.md`. Do not treat a running container as proof that a child is being processed.
 
 ## Production deployment gate
 
