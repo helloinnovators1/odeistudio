@@ -30,6 +30,7 @@ from odei_api.model_client import (
 from odei_api.mongo_client import create_mongo_client
 from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
 from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
 from odei_api.services.governed_tool_registry import (
     GovernedToolError,
     GovernedToolRegistry,
@@ -79,6 +80,7 @@ class SpecialistWorker:
                  indexes: MongoRepositoryIndexStore,
                  audit: MongoAuditEventStore, worker_id: str,
                  proposals: MongoPatchProposalStore | None = None,
+                 heartbeats: MongoWorkerHeartbeatStore | None = None,
                  lease_seconds: int = 60, heartbeat_seconds: int = 15):
         if not 5 <= lease_seconds <= 600 or not 1 <= heartbeat_seconds < lease_seconds:
             raise ValueError("specialist worker lease configuration is invalid")
@@ -87,9 +89,19 @@ class SpecialistWorker:
         self.indexes = indexes
         self.audit = audit
         self.proposals = proposals
+        self.heartbeats = heartbeats
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.heartbeat_seconds = heartbeat_seconds
+
+    async def _publish_worker_heartbeat(self, status: str) -> None:
+        if self.heartbeats is None:
+            return
+        try:
+            await self.heartbeats.heartbeat(worker_id=self.worker_id, status=status)
+        except (PyMongoError, ValueError):
+            # Liveness telemetry must not replace the authoritative child lease.
+            logger.warning("Specialist worker heartbeat publication failed")
 
     async def _audit(self, child: dict[str, Any], event: dict[str, Any]) -> None:
         await self.audit.append(
@@ -465,6 +477,7 @@ class SpecialistWorker:
                             lease_seconds=self.lease_seconds,
                         )
                         lease["version"] = renewed["version"]
+                    await self._publish_worker_heartbeat("busy")
                 except (SpecialistAgentError, PyMongoError):
                     cancelled.set()
                     raise
@@ -521,28 +534,35 @@ class SpecialistWorker:
             logger.info("Specialist %s lost its lease before completion", child["child_id"])
 
     async def serve(self, stop: asyncio.Event) -> None:
-        while not stop.is_set():
-            child = await self.store.claim_next(
-                worker_id=self.worker_id,
-                lease_seconds=self.lease_seconds,
-                allowed_roles=_ALLOWED_ROLES,
-                require_pinned_context=True,
-            )
-            if child is None:
-                try:
-                    await asyncio.wait_for(stop.wait(), timeout=2)
-                except TimeoutError:
-                    pass
-                continue
-            try:
-                await self.process(child, stop=stop)
-            except (
-                KeyError, OSError, PyMongoError, RuntimeError, TypeError, ValueError,
-            ) as exc:
-                logger.warning(
-                    "Specialist %s exited without completion (%s)",
-                    child.get("child_id", "unknown"), type(exc).__name__,
+        try:
+            while not stop.is_set():
+                await self._publish_worker_heartbeat("idle")
+                child = await self.store.claim_next(
+                    worker_id=self.worker_id,
+                    lease_seconds=self.lease_seconds,
+                    allowed_roles=_ALLOWED_ROLES,
+                    require_pinned_context=True,
                 )
+                if child is None:
+                    try:
+                        await asyncio.wait_for(stop.wait(), timeout=2)
+                    except TimeoutError:
+                        pass
+                    continue
+                await self._publish_worker_heartbeat("busy")
+                try:
+                    await self.process(child, stop=stop)
+                except (
+                    KeyError, OSError, PyMongoError, RuntimeError, TypeError, ValueError,
+                ) as exc:
+                    logger.warning(
+                        "Specialist %s exited without completion (%s)",
+                        child.get("child_id", "unknown"), type(exc).__name__,
+                    )
+                finally:
+                    await self._publish_worker_heartbeat("idle")
+        finally:
+            await self._publish_worker_heartbeat("stopping")
 
 
 async def _main() -> None:
@@ -572,6 +592,8 @@ async def _main() -> None:
     await snapshots.initialize()
     indexes = MongoRepositoryIndexStore(database)
     await indexes.initialize()
+    heartbeats = MongoWorkerHeartbeatStore(database["nexus_specialist_worker_heartbeats"])
+    await heartbeats.initialize()
     proposals = MongoPatchProposalStore(
         database["nexus_patch_proposals"], client=client, projects=database["projects"],
     )
@@ -579,6 +601,7 @@ async def _main() -> None:
     worker = SpecialistWorker(
         store=store, snapshots=snapshots, indexes=indexes,
         audit=audit, worker_id=worker_id, proposals=proposals,
+        heartbeats=heartbeats,
     )
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
