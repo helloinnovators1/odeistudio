@@ -4,12 +4,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import threading
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from fastapi.responses import StreamingResponse
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
@@ -30,7 +28,6 @@ from odei_api.services.indexed_repository_tools import (
 )
 from odei_api.services.mcp_gateway import McpGatewayError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
-from odei_api.services.nexus_chat import NexusChatError, stream_nexus_chat
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
@@ -56,216 +53,6 @@ _MAX_REPAIR_ITERATIONS = 3
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
-
-
-def _nexus_sse_event(name: str, payload: dict) -> str:
-    return "event: " + name + "\ndata: " + json.dumps(
-        payload, ensure_ascii=False, separators=(",", ":")
-    ) + "\n\n"
-
-
-@router.post(
-    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/chat/stream",
-    tags=["nexus"],
-)
-async def stream_project_chat(
-    payload: NexusChatRequest,
-    request: Request,
-    organization_id: str = Path(min_length=1, max_length=128),
-    project_id: str = Path(min_length=1, max_length=128),
-    principal: Principal = principal_dependency,
-):
-    """Stream read-only Ask/Debug output and persist both sides of the turn."""
-    if organization_id != organization_id.strip() or project_id != project_id.strip():
-        raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID", "message": "Resource identifier is invalid."})
-    if payload.mode not in {"ask", "debug"}:
-        raise HTTPException(status_code=403, detail={"code": "NEXUS_MODE_FORBIDDEN", "message": "Streaming chat is read-only and supports Ask or Debug mode only."})
-    if payload.cloud_model_consent is not True:
-        raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
-    if payload.cloud_repository_context_consent is True:
-        raise HTTPException(status_code=400, detail={"code": "STREAM_REPOSITORY_CONTEXT_UNSUPPORTED", "message": "Streaming chat accepts explicitly attached file excerpts only; use Agent inspection for indexed repository context."})
-    if any(value is not None and value is not False for value in (
-        payload.execution_repair_task_id, payload.execution_repair_run_id,
-        payload.execution_repair_consent,
-    )):
-        raise HTTPException(status_code=400, detail={"code": "STREAM_REPAIR_UNSUPPORTED", "message": "Execution repair context must use the governed Agent inspection workflow."})
-    if payload.conversation_id is None:
-        raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Streaming chat requires a saved conversation."})
-    if not payload.messages or payload.messages[-1].get("role") != "user":
-        raise HTTPException(status_code=422, detail={"code": "INVALID_CHAT_HISTORY", "message": "The final conversation message must be from the user."})
-    try:
-        await _authorize_project(request, organization_id, project_id, principal)
-    except PyMongoError as exc:
-        raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
-    store = getattr(request.app.state, "conversation_store", None)
-    if store is None:
-        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
-    try:
-        conversation = await store.get_for_owner(
-            organization_id=organization_id, project_id=project_id,
-            owner_issuer=principal.issuer, owner_subject=principal.subject,
-            conversation_id=payload.conversation_id,
-        )
-        if conversation is None:
-            raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
-        prior_messages = []
-        prior_characters = 0
-        for item in reversed(conversation["messages"][-19:]):
-            content = item["content"]
-            if prior_characters + len(content) > 72_000:
-                break
-            prior_messages.append({"role": item["role"], "content": content})
-            prior_characters += len(content)
-        prior_messages.reverse()
-        user_turn = await store.append(
-            organization_id=organization_id, project_id=project_id,
-            owner_issuer=principal.issuer, owner_subject=principal.subject,
-            conversation_id=payload.conversation_id, role="user",
-            content=payload.messages[-1]["content"], mode=payload.mode,
-            expected_version=conversation["version"],
-        )
-        if user_turn is None:
-            raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before streaming another turn."})
-    except ConversationStoreError as exc:
-        raise HTTPException(status_code=422, detail={"code": "CONVERSATION_LIMIT_REACHED", "message": "The saved conversation has reached its storage limit. Start a new conversation."}) from exc
-    except PyMongoError as exc:
-        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
-
-    message_count = len(prior_messages) + 1
-    await _append_nexus_chat_audit(
-        request, principal, organization_id, project_id,
-        outcome="started", message_count=message_count,
-        file_count=len(payload.workspace_files), mode=payload.mode,
-    )
-    try:
-        client, model = get_openai_client(payload.model_id)
-    except ModelConfigurationError as exc:
-        await _append_nexus_chat_audit(
-            request, principal, organization_id, project_id,
-            outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
-        )
-        raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
-
-    async def event_stream():
-        event_queue: asyncio.Queue[tuple[str, str | None]] = asyncio.Queue()
-        cancellation = threading.Event()
-        loop = asyncio.get_running_loop()
-        completed = False
-        failure_audited = False
-        answer_parts: list[str] = []
-
-        def publish(kind: str, value: str | None = None) -> None:
-            try:
-                loop.call_soon_threadsafe(event_queue.put_nowait, (kind, value))
-            except RuntimeError:
-                cancellation.set()
-
-        def produce() -> None:
-            try:
-                messages = [*prior_messages, {"role": "user", "content": payload.messages[-1]["content"]}]
-                for delta in stream_nexus_chat(
-                    client, model=model, messages=messages,
-                    workspace_files=payload.workspace_files, mode=payload.mode,
-                    timeout_seconds=90, cancel_check=cancellation.is_set,
-                ):
-                    publish("delta", delta)
-                publish("complete")
-            except NexusChatError:
-                publish("cancelled" if cancellation.is_set() else "error")
-            except Exception:  # noqa: BLE001 - provider failures become bounded SSE errors
-                publish("error")
-
-        producer = asyncio.create_task(asyncio.to_thread(produce))
-        background_tasks = getattr(request.app.state, "nexus_stream_tasks", None)
-        if background_tasks is None:
-            background_tasks = set()
-            request.app.state.nexus_stream_tasks = background_tasks
-        background_tasks.add(producer)
-
-        def finish_producer(task: asyncio.Task) -> None:
-            background_tasks.discard(task)
-            if not task.cancelled():
-                task.exception()
-
-        producer.add_done_callback(finish_producer)
-        try:
-            while True:
-                try:
-                    kind, value = await asyncio.wait_for(event_queue.get(), timeout=0.25)
-                except asyncio.TimeoutError:
-                    continue
-                if kind == "delta":
-                    answer_parts.append(value or "")
-                    yield _nexus_sse_event("delta", {"delta": value or ""})
-                    continue
-                if kind == "cancelled":
-                    return
-                if kind == "error":
-                    await _append_nexus_chat_audit(
-                        request, principal, organization_id, project_id,
-                        outcome="failure", message_count=message_count,
-                        file_count=len(payload.workspace_files), mode=payload.mode,
-                        model=model,
-                    )
-                    failure_audited = True
-                    yield _nexus_sse_event("error", {"message": "NEXUS could not complete the streamed response. The submitted user turn remains saved."})
-                    return
-                if kind == "complete":
-                    try:
-                        saved = await store.append(
-                            organization_id=organization_id, project_id=project_id,
-                            owner_issuer=principal.issuer, owner_subject=principal.subject,
-                            conversation_id=payload.conversation_id, role="assistant",
-                            content="".join(answer_parts), mode=payload.mode,
-                            expected_version=user_turn["version"],
-                        )
-                        if saved is None:
-                            yield _nexus_sse_event("error", {"message": "Conversation changed before the streamed answer could be saved. Reload its history."})
-                            return
-                    except (ConversationStoreError, PyMongoError):
-                        yield _nexus_sse_event("error", {"message": "NEXUS could not persist the streamed answer. The submitted user turn remains saved."})
-                        return
-                    await _append_nexus_chat_audit(
-                        request, principal, organization_id, project_id,
-                        outcome="success", message_count=message_count + 1,
-                        file_count=len(payload.workspace_files), mode=payload.mode,
-                        model=model,
-                    )
-                    completed = True
-                    yield _nexus_sse_event("done", {
-                        "model": model,
-                        "conversation_id": payload.conversation_id,
-                        "conversation_persisted": True,
-                        "read_only": True,
-                        "tools_executed": 0,
-                    })
-                    return
-        finally:
-            if not completed:
-                cancellation.set()
-                if not failure_audited:
-                    try:
-                        await asyncio.shield(_append_nexus_chat_audit(
-                            request, principal, organization_id, project_id,
-                            outcome="failure", message_count=message_count,
-                            file_count=len(payload.workspace_files), mode=payload.mode,
-                            model=model,
-                        ))
-                    except Exception as exc:  # noqa: BLE001 - disconnect cleanup must not mask stream termination
-                        logger.warning(
-                            "NEXUS stream cancellation audit delivery failed (%s)",
-                            type(exc).__name__,
-                        )
-            # StreamingResponse cancels this generator on client disconnect.
-            # The provider stream has a hard 90-second timeout and observes the
-            # cancellation event between provider events before closing its context.
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache, no-store", "X-Accel-Buffering": "no"},
-    )
 
 
 @router.post(
