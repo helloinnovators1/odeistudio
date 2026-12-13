@@ -250,7 +250,7 @@ def test_anthropic_replays_function_call_and_tool_result_history(monkeypatch):
             ),
             {
                 "type": "function_call_output", "call_id": "call-2",
-                "output": "{\\"content\\":\\"# ODEI Studio\\"}",
+                "output": json.dumps({"content": "# ODEI Studio"}, separators=(",", ":")),
             },
         ],
         tools=[{
