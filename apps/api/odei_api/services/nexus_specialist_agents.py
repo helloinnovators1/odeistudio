@@ -38,7 +38,6 @@ _ACTIVE_PARENT_STATUSES = frozenset({
     TaskStatus.VALIDATING.value,
     TaskStatus.REPAIRING.value,
 })
-_TERMINAL_CHILD_STATUSES = frozenset({"completed", "failed", "cancelled"})
 
 
 class SpecialistAgentError(RuntimeError):
@@ -120,7 +119,12 @@ class MongoSpecialistAgentStore:
             [("status", 1), ("lease_expires_at", 1), ("created_at", 1)]
         )
         await self._events.create_index(
-            [("organization_id", 1), ("child_id", 1), ("version", 1)], unique=True
+            [("organization_id", 1), ("child_id", 1), ("version", 1)],
+            unique=True, partialFilterExpression={"child_id": {"$exists": True}},
+        )
+        await self._events.create_index(
+            [("organization_id", 1), ("consent_id", 1), ("version", 1)],
+            unique=True, partialFilterExpression={"consent_id": {"$exists": True}},
         )
 
     async def grant_consent(
@@ -194,6 +198,82 @@ class MongoSpecialistAgentStore:
             }
             await self._audit.append(**event, session=session)
         return document
+
+    async def revoke_consent(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        consent_id: str, owner_issuer: str, owner_subject: str,
+        audit_event: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Revoke a consent and fence queued/running children in one transaction."""
+        organization_id = _identifier(organization_id, "organization_id")
+        project_id = _identifier(project_id, "project_id")
+        task_id = _identifier(task_id, "task_id")
+        consent_id = _identifier(consent_id, "consent_id")
+        identity_owner_key(owner_issuer, owner_subject)
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            project = await self._projects.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+            }, session=session)
+            if (project is None or project.get("owner_issuer") != owner_issuer
+                    or project.get("owner_subject") != owner_subject):
+                raise SpecialistAgentError("only the current project owner may revoke specialist consent")
+            consent = await self._consents.find_one_and_update({
+                "_id": consent_id, "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "status": "active",
+            }, {"$set": {"status": "revoked", "revoked_at": now}},
+                return_document=ReturnDocument.AFTER, session=session)
+            if consent is None:
+                raise SpecialistAgentError("active specialist consent was not found")
+            queued = await self._agents.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": task_id, "consent_id": consent_id,
+                "status": "queued",
+            }, session=session).to_list(length=8)
+            for child in queued:
+                cancelled = await self._agents.find_one_and_update({
+                    "_id": child["_id"], "version": child["version"], "status": "queued",
+                }, {"$set": {"status": "cancelled", "updated_at": now},
+                    "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+                if cancelled is not None:
+                    await self._events.insert_one({
+                        "organization_id": organization_id, "project_id": project_id,
+                        "task_id": task_id, "child_id": child["child_id"],
+                        "version": cancelled["version"], "event": "specialist.cancelled",
+                        "reason": "consent_revoked", "occurred_at": now,
+                    }, session=session)
+            running = await self._agents.find({
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": task_id, "consent_id": consent_id,
+                "status": "running", "cancel_requested": {"$ne": True},
+            }, session=session).to_list(length=8)
+            for child in running:
+                flagged = await self._agents.find_one_and_update({
+                    "_id": child["_id"], "version": child["version"],
+                    "status": "running", "cancel_requested": {"$ne": True},
+                }, {"$set": {"cancel_requested": True, "updated_at": now},
+                    "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+                if flagged is not None:
+                    await self._events.insert_one({
+                        "organization_id": organization_id, "project_id": project_id,
+                        "task_id": task_id, "child_id": child["child_id"],
+                        "version": flagged["version"], "event": "specialist.cancel.requested",
+                        "reason": "consent_revoked", "occurred_at": now,
+                    }, session=session)
+            event = dict(audit_event)
+            event["metadata"] = {
+                **dict(event.get("metadata") or {}),
+                "consent_id": consent_id, "cancelled_queued": len(queued),
+                "cancel_requested_running": len(running),
+            }
+            await self._audit.append(**event, session=session)
+        return consent
 
     async def spawn(
         self, *, organization_id: str, project_id: str, task_id: str,
@@ -317,6 +397,41 @@ class MongoSpecialistAgentStore:
                     self._projects, organization_id=candidate["organization_id"],
                     project_id=candidate["project_id"], session=session,
                 )
+                parent = await self._tasks.find_one({
+                    "_id": candidate["parent_task_id"],
+                    "organization_id": candidate["organization_id"],
+                    "project_id": candidate["project_id"],
+                    "status": {"$in": list(_ACTIVE_PARENT_STATUSES)},
+                }, session=session)
+                consent = await self._consents.find_one({
+                    "_id": candidate["consent_id"],
+                    "organization_id": candidate["organization_id"],
+                    "project_id": candidate["project_id"],
+                    "task_id": candidate["parent_task_id"],
+                    "status": "active", "expires_at": {"$gt": now},
+                    "roles": candidate["role"],
+                }, session=session)
+                if parent is None or consent is None or candidate.get("cancel_requested"):
+                    cancelled = await self._agents.find_one_and_update({
+                        "_id": candidate["_id"], "version": candidate["version"],
+                        "status": candidate["status"],
+                    }, {"$set": {
+                        "status": "cancelled", "worker_id": None,
+                        "lease_token": None, "lease_expires_at": None,
+                        "updated_at": now,
+                    }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+                    if cancelled is not None:
+                        await self._events.insert_one({
+                            "organization_id": cancelled["organization_id"],
+                            "project_id": cancelled["project_id"],
+                            "task_id": cancelled["parent_task_id"],
+                            "child_id": cancelled["child_id"],
+                            "version": cancelled["version"],
+                            "event": "specialist.cancelled",
+                            "reason": "parent_or_consent_inactive",
+                            "occurred_at": now,
+                        }, session=session)
+                    continue
                 claimed = await self._agents.find_one_and_update({
                     "_id": candidate["_id"], "version": candidate["version"],
                     "$or": [
@@ -355,8 +470,8 @@ class MongoSpecialistAgentStore:
             current = await self._agents.find_one({
                 "child_id": child_id, "organization_id": organization_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "running", "lease_expires_at": {"$gt": now},
-                "version": expected_version,
+                "status": "running", "cancel_requested": {"$ne": True},
+                "lease_expires_at": {"$gt": now}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
@@ -367,7 +482,7 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True}, "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "lease_expires_at": now + timedelta(seconds=lease_seconds),
                 "updated_at": now,
@@ -393,8 +508,8 @@ class MongoSpecialistAgentStore:
             current = await self._agents.find_one({
                 "child_id": child_id, "organization_id": organization_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "running", "lease_expires_at": {"$gt": now},
-                "version": expected_version,
+                "status": "running", "cancel_requested": {"$ne": True},
+                "lease_expires_at": {"$gt": now}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
@@ -405,7 +520,7 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True}, "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "checkpoint": checkpoint, "checkpoint_sha256": digest, "updated_at": now,
             }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
@@ -438,8 +553,8 @@ class MongoSpecialistAgentStore:
             current = await self._agents.find_one({
                 "child_id": child_id, "organization_id": organization_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "running", "lease_expires_at": {"$gt": now},
-                "version": expected_version,
+                "status": "running", "cancel_requested": {"$ne": True},
+                "lease_expires_at": {"$gt": now}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
@@ -450,7 +565,7 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True}, "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "status": outcome, "output_summary": redact_secrets(output_summary),
                 "artifact_refs": list(dict.fromkeys(artifact_refs)),

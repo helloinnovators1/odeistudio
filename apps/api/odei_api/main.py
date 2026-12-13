@@ -50,6 +50,8 @@ from odei_api.services.nexus_patch_proposals import router as nexus_patch_propos
 from odei_api.services.nexus_privacy_preferences import MongoNexusPrivacyPreferenceStore
 from odei_api.services.nexus_privacy_preferences import router as nexus_privacy_preferences_router
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
+from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+from odei_api.services.nexus_specialist_api import router as nexus_specialist_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
 from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
 from odei_api.services.parallel_jobs import MongoParallelJobStore
@@ -112,6 +114,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.specialist_agent_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -205,6 +208,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await parallel_job_store.initialize()
             application.state.parallel_job_store = parallel_job_store
+            specialist_agent_store = MongoSpecialistAgentStore(
+                consents=application.state.mongo_database["nexus_specialist_consents"],
+                agents=application.state.mongo_database["nexus_specialist_agents"],
+                events=application.state.mongo_database["nexus_specialist_agent_events"],
+                tasks=application.state.mongo_database["tasks"],
+                projects=application.state.mongo_database["projects"],
+                client=client,
+                audit_store=audit_store,
+            )
+            await specialist_agent_store.initialize()
+            application.state.specialist_agent_store = specialist_agent_store
             snapshot_store = MongoWorkspaceSnapshotStore(application.state.mongo_database)
             await snapshot_store.initialize()
             application.state.workspace_snapshot_store = snapshot_store
@@ -231,6 +245,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.execution_run_store = None
             application.state.repository_merge_approval_store = None
             application.state.parallel_job_store = None
+            application.state.specialist_agent_store = None
             application.state.workspace_snapshot_store = None
             application.state.repository_index_store = None
             application.state.execution_artifact_store = None
@@ -257,6 +272,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(nexus_tasks_router)
+app.include_router(nexus_specialist_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
