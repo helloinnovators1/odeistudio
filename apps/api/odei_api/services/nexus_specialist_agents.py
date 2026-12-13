@@ -861,7 +861,8 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "cancel_requested": {"$ne": True}, "lease_expires_at": {"$gt": now},
+                "cancel_requested": True if outcome == "cancelled" else {"$ne": True},
+                "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "lease_expires_at": now + timedelta(seconds=lease_seconds),
                 "updated_at": now,
@@ -964,6 +965,15 @@ class MongoSpecialistAgentStore:
                 "artifact_refs": updated["artifact_refs"], "occurred_at": now,
             }, session=session)
         return updated
+
+    async def get(
+        self, *, organization_id: str, project_id: str, child_id: str,
+    ) -> dict[str, Any] | None:
+        """Load one child by its tenant, project and server-generated identity."""
+        return await self._agents.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "child_id": child_id,
+        })
 
     async def join(
         self, *, organization_id: str, project_id: str, task_id: str,
