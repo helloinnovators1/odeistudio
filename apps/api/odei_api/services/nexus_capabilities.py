@@ -38,7 +38,7 @@ class NexusCapabilityPolicy:
 _SPECIALIST_ROLE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
     "investigator": frozenset({"workspace.inspect", "workspace.read"}),
     "planner": frozenset({"task.plan"}),
-    "test_engineer": frozenset({"workspace.inspect", "tests.run", "build.run", "lint.run"}),
+    "test_engineer": frozenset({"workspace.inspect", "execution.run", "tests.run", "build.run", "lint.run"}),
     "reviewer": frozenset({"workspace.inspect", "workspace.read", "repository.review"}),
 }
 _SPECIALIST_CAPABILITY_UNIVERSE: Final[frozenset[str]] = frozenset({
