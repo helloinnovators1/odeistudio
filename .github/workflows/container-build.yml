@@ -30,6 +30,13 @@ jobs:
       - name: Verify image runs as non-root
         run: |
           test "$(docker image inspect odei-api:ci --format '{{.Config.User}}')" = "10001:10001"
+      - name: Build dedicated NEXUS specialist worker image
+        run: docker build --pull --file ./apps/api/Dockerfile.specialist-worker --tag odei-nexus-specialist-worker:ci ./apps/api
+      - name: Verify specialist worker image is isolated and non-root
+        run: |
+          test "$(docker image inspect odei-nexus-specialist-worker:ci --format '{{.Config.User}}')" = "10001:10001"
+          test "$(docker image inspect odei-nexus-specialist-worker:ci --format '{{json .Config.Entrypoint}}')" = "null"
+          test "$(docker image inspect odei-nexus-specialist-worker:ci --format '{{json .Config.Cmd}}')" = '["python","-m","odei_api.specialist_agent_worker"]'
       - name: Start API with read-only filesystem and dropped capabilities
         run: |
           docker run --detach --name odei-api-ci \
