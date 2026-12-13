@@ -16,7 +16,7 @@ class UnknownNexusAgentRole(ValueError):
 _ROLE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
     "planner": frozenset({"workspace.inspect", "workspace.read", "task.plan"}),
     "researcher": frozenset({"workspace.inspect", "workspace.read"}),
-    "implementer": frozenset({"workspace.inspect", "workspace.read", "patch.propose"}),
+    "implementer": frozenset({"workspace.inspect", "workspace.read", "patch.propose", "execution.read"}),
     "reviewer": frozenset({"workspace.inspect", "workspace.read", "execution.read"}),
     "test_engineer": frozenset({
         "execution.run", "tests.run", "build.run", "lint.run",
