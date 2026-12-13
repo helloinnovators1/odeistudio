@@ -1,0 +1,339 @@
+"""Standalone, read-only NEXUS specialist worker.
+
+Run with: python -m odei_api.specialist_agent_worker
+Only researcher/reviewer children are dispatched. Workspace changes, shell access,
+patch application, and merge-back are intentionally not available in this worker.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import signal
+import threading
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any
+from uuid import uuid4
+
+from odei_api.config import get_settings
+from odei_api.model_client import get_openai_client, model_route_requires_cloud_consent
+from odei_api.mongo_client import create_mongo_client
+from odei_api.services.agent_runtime import run_nexus_agent
+from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.governed_tool_registry import GovernedToolRegistry, ToolDefinition
+from odei_api.services.indexed_repository_tools import IndexedRepositoryTools
+from odei_api.services.nexus_agent_roles import specialist_capabilities
+from odei_api.services.nexus_specialist_agents import (
+    MongoSpecialistAgentStore,
+    SpecialistAgentError,
+)
+from odei_api.services.repository_index_store import MongoRepositoryIndexStore
+from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
+from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
+
+logger = logging.getLogger("odei.specialist.worker")
+_ALLOWED_ROLES = ("researcher", "reviewer")
+_READ_TOOLS = {
+    "list_indexed_repository_files": "workspace.inspect",
+    "search_indexed_repository": "workspace.inspect",
+    "read_indexed_repository_file": "workspace.read",
+    "read_indexed_repository_chunk": "workspace.read",
+}
+
+
+class SpecialistWorker:
+    """Lease-fenced runner for read-only specialists over pinned repository snapshots."""
+
+    def __init__(self, *, store: MongoSpecialistAgentStore,
+                 snapshots: MongoWorkspaceSnapshotStore,
+                 indexes: MongoRepositoryIndexStore,
+                 audit: MongoAuditEventStore, worker_id: str,
+                 lease_seconds: int = 60, heartbeat_seconds: int = 15):
+        if not 5 <= lease_seconds <= 600 or not 1 <= heartbeat_seconds < lease_seconds:
+            raise ValueError("specialist worker lease configuration is invalid")
+        self.store = store
+        self.snapshots = snapshots
+        self.indexes = indexes
+        self.audit = audit
+        self.worker_id = worker_id
+        self.lease_seconds = lease_seconds
+        self.heartbeat_seconds = heartbeat_seconds
+
+    async def _audit(self, child: dict[str, Any], event: dict[str, Any]) -> None:
+        await self.audit.append(
+            organization_id=child["organization_id"],
+            actor_issuer=child["child_issuer"],
+            actor_subject=child["child_subject"],
+            action=event["event"],
+            target_type="specialist_child",
+            target_id=child["child_id"],
+            outcome="success",
+            request_id=uuid4().hex,
+            metadata={
+                "parent_task_id": child["parent_task_id"],
+                "role": child["role"],
+                "model_id": child["model_id"],
+                "tool_name": event.get("tool_name"),
+                "tool_calls": event.get("tool_calls"),
+                "snapshot_id": child["snapshot_id"],
+                "snapshot_sha256": child["snapshot_sha256"],
+                "index_revision": child["index_revision"],
+            },
+        )
+
+    def _registry(self, child: dict[str, Any], indexed: IndexedRepositoryTools,
+                  loop: asyncio.AbstractEventLoop) -> GovernedToolRegistry:
+        def audit_sink(event: dict[str, Any]) -> None:
+            future = asyncio.run_coroutine_threadsafe(self._audit(child, event), loop)
+            future.result(timeout=15)
+
+        registry = GovernedToolRegistry(
+            mode="agent",
+            organization_id=child["organization_id"],
+            project_id=child["project_id"],
+            actor_issuer=child["child_issuer"],
+            actor_subject=child["child_subject"],
+            audit_sink=audit_sink,
+            capability_ceiling=specialist_capabilities(child["role"]),
+        )
+        schemas = indexed.schemas()
+        for item in schemas:
+            name = item.get("name")
+            capability = _READ_TOOLS.get(name)
+            if capability is None:
+                continue
+            registry.register(ToolDefinition(
+                name=name,
+                capability=capability,
+                schema=item["parameters"],
+                handler=lambda arguments, tool_name=name: indexed.execute(tool_name, arguments),
+                description=item["description"],
+                approval_required=False,
+            ))
+        if not registry.schemas():
+            raise SpecialistAgentError("specialist role has no registered read-only tools")
+        return registry
+
+    async def _execute(self, child: dict[str, Any], lease: dict[str, Any],
+                       cancelled: threading.Event) -> str:
+        requires_cloud_consent = model_route_requires_cloud_consent(child["model_id"])
+        if requires_cloud_consent and child.get("cloud_model_consent") is not True:
+            raise SpecialistAgentError("cloud repository-context consent is missing")
+        snapshot_result = await self.snapshots.get_archive_for_worker(
+            snapshot_id=child["snapshot_id"],
+        )
+        if snapshot_result is None:
+            raise SpecialistAgentError("pinned workspace snapshot is unavailable")
+        metadata, archive = snapshot_result
+        if (
+            metadata.get("organization_id") != child["organization_id"]
+            or metadata.get("project_id") != child["project_id"]
+            or metadata.get("task_id") != child["parent_task_id"]
+            or metadata.get("sha256") != child["snapshot_sha256"]
+        ):
+            raise SpecialistAgentError("pinned snapshot tenant, task or digest binding changed")
+
+        index_state = await self.indexes.get_state(
+            organization_id=child["organization_id"],
+            project_id=child["project_id"],
+        )
+        if (
+            index_state is None
+            or index_state.get("revision") != child["index_revision"]
+            or index_state.get("revision_id") != child["index_revision_id"]
+            or index_state.get("snapshot_id") != child["snapshot_id"]
+            or index_state.get("snapshot_sha256") != child["snapshot_sha256"]
+        ):
+            raise SpecialistAgentError("pinned repository index is no longer the active verified revision")
+        chunks = await self.indexes.get_active_chunks(
+            organization_id=child["organization_id"],
+            project_id=child["project_id"],
+            limit=500,
+        )
+        file_hashes = await self.indexes.get_active_file_hashes(
+            organization_id=child["organization_id"],
+            project_id=child["project_id"],
+        )
+        if not chunks or not file_hashes:
+            raise SpecialistAgentError("pinned repository index has no usable read-only context")
+
+        with TemporaryDirectory(prefix="odei-specialist-") as temporary:
+            root = Path(temporary)
+            ingestor = WorkspaceSnapshotIngestor(root)
+            record = ingestor.ingest(archive)
+            if (
+                record.sha256 != child["snapshot_sha256"]
+                or record.file_count != metadata.get("file_count")
+                or record.total_bytes != metadata.get("total_bytes")
+            ):
+                raise SnapshotError("pinned snapshot manifest verification failed")
+            indexed = IndexedRepositoryTools(
+                chunks,
+                revision=child["index_revision"],
+                snapshot_id=child["snapshot_id"],
+                snapshot_sha256=child["snapshot_sha256"],
+            )
+            indexed.bind_snapshot(record.path, file_hashes)
+            loop = asyncio.get_running_loop()
+            registry = self._registry(child, indexed, loop)
+            client, model = get_openai_client(child["model_id"])
+
+            def audit_event(event: dict[str, Any]) -> None:
+                future = asyncio.run_coroutine_threadsafe(self._audit(child, event), loop)
+                future.result(timeout=15)
+
+            result = await asyncio.to_thread(
+                run_nexus_agent,
+                client,
+                model=model,
+                task=child["goal"],
+                workspace_tools=None,
+                cloud_model_consent=child["cloud_model_consent"],
+                workspace_context_is_local=not requires_cloud_consent,
+                mode="agent",
+                timeout_seconds=120,
+                cancel_check=cancelled.is_set,
+                event_sink=audit_event,
+                governed_registry=registry,
+            )
+            return result.answer
+
+    async def process(self, child: dict[str, Any]) -> None:
+        lease = child
+        cancelled = threading.Event()
+        await self._audit(child, {
+            "event": "nexus.specialist.worker.started",
+        })
+        checkpoint = await self.store.save_checkpoint(
+            organization_id=child["organization_id"],
+            child_id=child["child_id"],
+            worker_id=self.worker_id,
+            lease_token=child["lease_token"],
+            expected_version=lease["version"],
+            checkpoint={
+                "phase": "context_validation",
+                "snapshot_id": child["snapshot_id"],
+                "snapshot_sha256": child["snapshot_sha256"],
+                "index_revision": child["index_revision"],
+            },
+        )
+        lease["version"] = checkpoint["version"]
+
+        async def renew() -> None:
+            while not cancelled.is_set():
+                await asyncio.sleep(self.heartbeat_seconds)
+                try:
+                    renewed = await self.store.heartbeat(
+                        organization_id=child["organization_id"],
+                        child_id=child["child_id"],
+                        worker_id=self.worker_id,
+                        lease_token=child["lease_token"],
+                        expected_version=lease["version"],
+                        lease_seconds=self.lease_seconds,
+                    )
+                    lease["version"] = renewed["version"]
+                except Exception:
+                    cancelled.set()
+                    raise
+
+        heartbeat = asyncio.create_task(renew())
+        outcome = "failed"
+        summary = "Specialist execution failed safely."
+        try:
+            summary = await self._execute(child, lease, cancelled)
+            outcome = "completed"
+        except Exception as exc:
+            summary = f"Specialist stopped safely ({type(exc).__name__})."
+            logger.warning("Specialist %s stopped (%s)", child["child_id"], type(exc).__name__)
+        finally:
+            cancelled.set()
+            heartbeat.cancel()
+            await asyncio.gather(heartbeat, return_exceptions=True)
+
+        try:
+            await self.store.finish(
+                organization_id=child["organization_id"],
+                child_id=child["child_id"],
+                worker_id=self.worker_id,
+                lease_token=child["lease_token"],
+                expected_version=lease["version"],
+                outcome=outcome,
+                output_summary=summary[:4_000],
+                artifact_refs=(),
+            )
+            await self._audit(child, {
+                "event": f"nexus.specialist.worker.{outcome}",
+            })
+        except SpecialistAgentError:
+            # A revoked, expired or superseded lease must never be force-completed.
+            logger.info("Specialist %s lost its lease before completion", child["child_id"])
+
+    async def serve(self, stop: asyncio.Event) -> None:
+        while not stop.is_set():
+            child = await self.store.claim_next(
+                worker_id=self.worker_id,
+                lease_seconds=self.lease_seconds,
+                allowed_roles=_ALLOWED_ROLES,
+            )
+            if child is None:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=2)
+                except TimeoutError:
+                    pass
+                continue
+            await self.process(child)
+
+
+async def _main() -> None:
+    settings = get_settings()
+    if settings.mongodb_uri is None or not settings.mongodb_uri.get_secret_value():
+        raise RuntimeError("MONGODB_URI is required for the specialist worker")
+    client, database_name = create_mongo_client(settings)
+    database = client[database_name]
+    worker_id = os.getenv("NEXUS_SPECIALIST_WORKER_ID") or f"specialist-{uuid4().hex}"
+    if len(worker_id) > 128:
+        raise ValueError("NEXUS_SPECIALIST_WORKER_ID is too long")
+    audit = MongoAuditEventStore(database["audit_events"])
+    await audit.initialize()
+    store = MongoSpecialistAgentStore(
+        consents=database["nexus_specialist_consents"],
+        agents=database["nexus_specialist_agents"],
+        events=database["nexus_specialist_agent_events"],
+        tasks=database["tasks"],
+        projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
+        index_state=database["repository_index_state"],
+        client=client,
+        audit_store=audit,
+    )
+    await store.initialize()
+    snapshots = MongoWorkspaceSnapshotStore(database)
+    await snapshots.initialize()
+    indexes = MongoRepositoryIndexStore(database)
+    await indexes.initialize()
+    worker = SpecialistWorker(
+        store=store, snapshots=snapshots, indexes=indexes,
+        audit=audit, worker_id=worker_id,
+    )
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(signum, stop.set)
+        except NotImplementedError:
+            pass
+    try:
+        logger.info("NEXUS read-only specialist worker started")
+        await worker.serve(stop)
+    finally:
+        await client.close()
+
+
+def main() -> None:
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+    asyncio.run(_main())
+
+
+if __name__ == "__main__":
+    main()
