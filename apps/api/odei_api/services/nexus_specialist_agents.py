@@ -121,7 +121,7 @@ def _active_project_owner_consent(
     granted_at = parent.get("autonomous_continuation_granted_at")
     allowed_statuses = {"executing"}
     if allow_finalizing_task:
-        allowed_statuses.update({"validating", "review_ready", "completed"})
+        allowed_statuses.update({"validating", "repairing", "review_ready", "completed", "failed"})
     if (
         parent.get("owner_id") != expected_task_owner
         or parent.get("status") not in allowed_statuses
