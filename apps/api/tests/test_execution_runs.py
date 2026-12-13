@@ -258,7 +258,7 @@ async def test_claim_specialist_run_requires_live_child_lease_and_exact_binding(
         "parent_task_id": "task-1", "child_agent_id": "child-1",
         "execution_run_id": "run-1", "role": "test_engineer",
         "grant_version": 1, "capabilities": ["execution.run", "workspace.inspect"],
-        "spawned_by": '["https://identity.example","subject-1"]',
+        "spawned_by": '["https://identity.example/","owner"]',
         "status": "running", "worker_id": "worker-1", "lease_token": "f" * 32,
         "lease_expires_at": now + timedelta(seconds=60),
     }
@@ -292,7 +292,7 @@ async def test_claim_specialist_run_rejects_expired_or_ungranted_child_lease():
         "parent_task_id": "task-1", "child_agent_id": "child-1",
         "execution_run_id": "run-1", "role": "test_engineer",
         "grant_version": 1, "capabilities": ["execution.run"],
-        "spawned_by": '["https://identity.example","subject-1"]',
+        "spawned_by": '["https://identity.example/","owner"]',
         "status": "running", "worker_id": "worker-1", "lease_token": "f" * 32,
         "lease_expires_at": now - timedelta(seconds=1),
     }
