@@ -418,10 +418,13 @@ class MongoSpecialistAgentStore:
         now = datetime.now(timezone.utc)
         # Exhausted children become terminal instead of remaining stranded with an
         # expired lease forever. The version predicate fences concurrent recovery.
-        exhausted = await self._agents.find({
+        exhausted_query: dict[str, Any] = {
             "status": "running", "lease_expires_at": {"$lte": now},
             "attempt": {"$gte": 3},
-        }).limit(50).to_list(length=50)
+        }
+        if allowed_roles is not None:
+            exhausted_query["role"] = {"$in": list(allowed_roles)}
+        exhausted = await self._agents.find(exhausted_query).limit(50).to_list(length=50)
         for row in exhausted:
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
