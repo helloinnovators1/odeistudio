@@ -19,6 +19,7 @@ def test_specialist_grant_is_sorted_and_deduplicated_only_when_valid():
         ("investigator", ("",)),
         ("investigator", ("x" * 65,)),
         ("investigator", ("workspace.inspect", "workspace.inspect")),
+        ("investigator", ("execution.run",)),
     ],
 )
 def test_invalid_specialist_grants_fail_closed(role, grant):
