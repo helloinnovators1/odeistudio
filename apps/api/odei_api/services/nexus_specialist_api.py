@@ -12,7 +12,10 @@ from pymongo.errors import PyMongoError
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, model_route_requires_cloud_consent
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.nexus_specialist_agents import SpecialistAgentError
+from odei_api.services.nexus_specialist_agents import (
+    SpecialistAgentError,
+    _canonical_checkpoint,
+)
 from odei_api.services.nexus_specialist_plans import (
     SpecialistPlanError,
     validate_specialist_plan,
@@ -22,6 +25,17 @@ from odei_api.services.nexus_tasks import _authorize_project
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
+_SPECIALIST_EVENT_NAMES = {
+    "specialist.consent.granted",
+    "specialist.spawned",
+    "specialist.cancel.requested",
+    "specialist.cancelled",
+    "specialist.lease.claimed",
+    "specialist.lease.renewed",
+    "specialist.checkpoint.saved",
+    "specialist.completed",
+    "specialist.failed",
+}
 
 
 class SpecialistConsentRequest(BaseModel):
@@ -39,6 +53,7 @@ class SpecialistSpawnRequest(BaseModel):
     goal: StrictStr = Field(min_length=1, max_length=2_000)
     model_id: StrictStr = Field(min_length=1, max_length=64)
     cloud_model_consent: StrictBool = False
+    local_model_storage_consent: StrictBool = False
 
 
 def _require_current_owner(project: dict, principal: Principal) -> None:
@@ -50,14 +65,93 @@ def _require_current_owner(project: dict, principal: Principal) -> None:
         )
 
 
+def _require_specialist_model_consent(
+    *, role: str, requires_cloud_consent: bool,
+    cloud_model_consent: bool, local_model_storage_consent: bool,
+) -> None:
+    if requires_cloud_consent and cloud_model_consent is not True:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_CLOUD_CONTEXT_CONSENT_REQUIRED",
+            "message": "Explicit owner consent is required before repository context is sent to this cloud model.",
+        })
+    if role == "implementer" and not requires_cloud_consent and local_model_storage_consent is not True:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_LOCAL_PROPOSAL_STORAGE_CONSENT_REQUIRED",
+            "message": "Explicit owner consent is required before storing a local-model patch proposal on the ODEI server.",
+        })
+    if requires_cloud_consent and local_model_storage_consent:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPECIALIST_LOCAL_CONSENT_NOT_APPLICABLE",
+            "message": "Local-model proposal storage consent is only valid for a loopback-local model.",
+        })
+
+
 def _safe_plan_artifact(item: dict) -> dict | None:
     checkpoint = item.get("checkpoint")
     if not isinstance(checkpoint, dict) or checkpoint.get("phase") != "plan_proposed":
         return None
     try:
-        return validate_specialist_plan(checkpoint.get("plan_artifact"))
-    except (SpecialistPlanError, TypeError):
+        verified, digest = _canonical_checkpoint(checkpoint)
+        if digest != item.get("checkpoint_sha256"):
+            return None
+        return validate_specialist_plan(verified.get("plan_artifact"))
+    except (SpecialistPlanError, TypeError, ValueError):
         return None
+
+
+def _safe_specialist_tool_event(event: dict) -> dict | None:
+    allowed_actions = {
+        "nexus.tool.started", "nexus.tool.completed", "nexus.tool.failed",
+    }
+    if (
+        not isinstance(event, dict)
+        or event.get("action") not in allowed_actions
+        or event.get("outcome") not in {"started", "success", "failure", "denied"}
+        or not isinstance(event.get("occurred_at"), datetime)
+        or not isinstance(event.get("metadata"), dict)
+        or not isinstance(event["metadata"].get("tool_name"), str)
+    ):
+        return None
+    result = {
+        "action": event["action"],
+        "outcome": event["outcome"],
+        "occurred_at": event["occurred_at"].isoformat(),
+        "tool_name": event["metadata"]["tool_name"][:128],
+    }
+    digest = event["metadata"].get("arguments_sha256")
+    if isinstance(digest, str) and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest):
+        result["arguments_sha256"] = digest
+    return result
+
+
+def _safe_specialist_event(event: dict) -> dict | None:
+    if (
+        not isinstance(event, dict)
+        or event.get("event") not in _SPECIALIST_EVENT_NAMES
+        or not isinstance(event.get("occurred_at"), datetime)
+    ):
+        return None
+    result = {
+        "event": event["event"][:128],
+        "occurred_at": event["occurred_at"].isoformat(),
+        "artifact_refs": [],
+    }
+    reason = event.get("reason")
+    if isinstance(reason, str):
+        result["reason"] = reason[:128]
+    attempt = event.get("attempt")
+    if isinstance(attempt, int) and not isinstance(attempt, bool) and attempt >= 0:
+        result["attempt"] = attempt
+    digest = event.get("checkpoint_sha256")
+    if isinstance(digest, str) and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest):
+        result["checkpoint_sha256"] = digest
+    refs = event.get("artifact_refs")
+    if isinstance(refs, list):
+        result["artifact_refs"] = [
+            item[:128] for item in refs[:8]
+            if isinstance(item, str) and item
+        ]
+    return result
 
 
 def _audit_event(principal: Principal, organization_id: str, project_id: str, action: str) -> dict:
@@ -172,11 +266,12 @@ async def spawn_specialist(
                 "message": "Refresh the repository index from the current immutable task snapshot before spawning a specialist.",
             })
         requires_cloud_consent = model_route_requires_cloud_consent(payload.model_id)
-        if requires_cloud_consent and payload.cloud_model_consent is not True:
-            raise HTTPException(status_code=403, detail={
-                "code": "SPECIALIST_CLOUD_CONTEXT_CONSENT_REQUIRED",
-                "message": "Explicit owner consent is required before repository context is sent to this cloud model.",
-            })
+        _require_specialist_model_consent(
+            role=payload.role,
+            requires_cloud_consent=requires_cloud_consent,
+            cloud_model_consent=payload.cloud_model_consent,
+            local_model_storage_consent=payload.local_model_storage_consent,
+        )
         child = await store.spawn(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             consent_id=payload.consent_id, owner_issuer=principal.issuer,
@@ -184,6 +279,7 @@ async def spawn_specialist(
             snapshot_id=snapshot["_id"], snapshot_sha256=snapshot["sha256"],
             index_revision=index["revision"], index_revision_id=index["revision_id"],
             model_id=payload.model_id, cloud_model_consent=payload.cloud_model_consent,
+            local_model_storage_consent=payload.local_model_storage_consent,
             audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.spawned"),
         )
     except HTTPException:
@@ -290,6 +386,14 @@ async def join_specialists(
                 "code": "AUDIT_STORE_UNAVAILABLE",
                 "message": "Specialist-agent access audit storage is unavailable.",
             })
+        for item in children:
+            item["tool_events"] = await audit_store.list_specialist_tool_events(
+                organization_id=organization_id,
+                project_id=project_id,
+                parent_task_id=task_id,
+                child_id=item["child_id"],
+                limit=40,
+            )
         await audit_store.append(**_audit_event(
             principal, organization_id, project_id, "nexus.specialist.joined",
         ))
@@ -314,6 +418,14 @@ async def join_specialists(
         "model_id": item.get("model_id", None),
         "cloud_model_consent": item.get("cloud_model_consent", False),
         "plan_artifact": _safe_plan_artifact(item),
+        "events": [
+            safe_event for event in item.get("events", [])
+            if (safe_event := _safe_specialist_event(event)) is not None
+        ],
+        "tool_events": [
+            safe_event for event in item.get("tool_events", [])
+            if (safe_event := _safe_specialist_tool_event(event)) is not None
+        ],
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}

@@ -3653,6 +3653,15 @@ export default function NexusChatPanel({
                 task={taskPlan}
                 models={availableModels}
                 selectedModelId={selectedModelId}
+                onProposalCreated={(proposalId) => {
+                  void (async () => {
+                    await loadPatchProposal(proposalId);
+                    const listed = await listNexusPatchProposals(
+                      config.apiBaseUrl, organizationId, projectId, access.accessToken,
+                    );
+                    setPatchProposals(listed.proposals);
+                  })().catch((cause: unknown) => setPatchError(errorMessage(cause)));
+                }}
               />
             )}
           </section>

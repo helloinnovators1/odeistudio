@@ -152,7 +152,7 @@ class MongoPatchProposalStore:
                 raise ValueError("proposal source metadata requires a source run")
         elif (
             not isinstance(source_run_id, str) or not source_run_id.strip() or len(source_run_id) > 128
-            or source_kind not in {"worker_diff", "agent_repair"}
+            or source_kind not in {"worker_diff", "agent_repair", "specialist_proposal"}
             or not isinstance(source_artifact_id, str) or not source_artifact_id.strip() or len(source_artifact_id) > 128
             or not isinstance(source_snapshot_sha256, str) or len(source_snapshot_sha256) != 64
             or any(character not in "0123456789abcdef" for character in source_snapshot_sha256)

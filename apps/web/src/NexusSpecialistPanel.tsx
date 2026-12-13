@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NexusTask } from "./nexus-tasks";
 
 interface SpecialistModel {
@@ -21,12 +21,29 @@ interface SpecialistPlanArtifact {
   }>;
 }
 
+interface SpecialistLifecycleEvent {
+  event: string;
+  occurred_at: string;
+  reason?: string | null;
+  attempt?: number | null;
+  checkpoint_sha256?: string | null;
+  artifact_refs: string[];
+}
+
+interface SpecialistToolEvent {
+  action: string;
+  outcome: "started" | "success" | "failure" | "denied";
+  occurred_at: string;
+  tool_name: string;
+  arguments_sha256?: string;
+}
+
 interface SpecialistChild {
   child_id: string;
   plan_artifact: SpecialistPlanArtifact | null;
   consent_id: string | null;
   consent_status: string;
-  role: "researcher" | "reviewer" | string;
+  role: "planner" | "researcher" | "implementer" | "reviewer" | string;
   capabilities: string[];
   status: string;
   version: number;
@@ -38,6 +55,8 @@ interface SpecialistChild {
   index_revision: number | null;
   model_id: string | null;
   cloud_model_consent: boolean;
+  events?: SpecialistLifecycleEvent[];
+  tool_events?: SpecialistToolEvent[];
   created_at: string;
   updated_at: string;
 }
@@ -50,6 +69,7 @@ interface Props {
   task: NexusTask;
   models: SpecialistModel[];
   selectedModelId: string;
+  onProposalCreated?: (proposalId: string) => void;
 }
 
 const ACTIVE_TASK_STATUSES = new Set(["approved", "executing", "validating", "repairing"]);
@@ -100,16 +120,22 @@ async function requestJson<T>(
 
 export function NexusSpecialistPanel({
   apiBaseUrl, organizationId, projectId, accessToken, task, models, selectedModelId,
+  onProposalCreated,
 }: Props) {
   const [children, setChildren] = useState<SpecialistChild[]>([]);
-  const [role, setRole] = useState<"planner" | "researcher" | "reviewer">("researcher");
+  const [role, setRole] = useState<"planner" | "researcher" | "implementer" | "reviewer">("researcher");
   const [goal, setGoal] = useState(task.goal.slice(0, 2_000));
   const [modelId, setModelId] = useState(selectedModelId);
   const [cloudConsent, setCloudConsent] = useState(false);
+  const [localProposalConsent, setLocalProposalConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const onProposalCreatedRef = useRef(onProposalCreated);
+  const notifiedProposalIdsRef = useRef(new Set<string>());
+  const initializedChildrenRef = useRef(false);
+  const parentSelectedModelRef = useRef(selectedModelId);
 
   const base = useMemo(
     () => specialistBase(apiBaseUrl, organizationId, projectId, task.task_id),
@@ -117,26 +143,53 @@ export function NexusSpecialistPanel({
   );
   const selectedModel = models.find((item) => item.id === modelId);
   const cloudConsentRequired = selectedModel?.requires_cloud_consent ?? true;
+  const requiresLocalProposalConsent = role === "implementer" && !cloudConsentRequired;
   const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(modelId)
-    && Boolean(goal.trim()) && (!cloudConsentRequired || cloudConsent);
+    && Boolean(goal.trim()) && (!cloudConsentRequired || cloudConsent)
+    && (!requiresLocalProposalConsent || localProposalConsent);
 
-  const refresh = useCallback(async (quiet = false) => {
+  const refresh = useCallback(async (quiet = false): Promise<SpecialistChild[] | null> => {
     if (!quiet) setLoading(true);
     setError("");
     try {
       const result = await requestJson<{ children: SpecialistChild[] }>(base, accessToken, "GET");
       if (!Array.isArray(result.children)) throw new Error("NEXUS returned an invalid specialist list.");
       setChildren(result.children);
+      if (!initializedChildrenRef.current) {
+        for (const item of result.children) {
+          for (const proposalId of item.artifact_refs ?? []) {
+            notifiedProposalIdsRef.current.add(proposalId);
+          }
+        }
+        initializedChildrenRef.current = true;
+      } else {
+        for (const item of result.children) {
+          for (const proposalId of item.artifact_refs ?? []) {
+            if (notifiedProposalIdsRef.current.has(proposalId)) continue;
+            notifiedProposalIdsRef.current.add(proposalId);
+            onProposalCreatedRef.current?.(proposalId);
+          }
+        }
+      }
+      return result.children;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Specialist status could not be loaded.");
+      return null;
     } finally {
       if (!quiet) setLoading(false);
     }
   }, [base, accessToken]);
 
   useEffect(() => {
+    onProposalCreatedRef.current = onProposalCreated;
+  }, [onProposalCreated]);
+
+  useEffect(() => {
     setGoal(task.goal.slice(0, 2_000));
+    initializedChildrenRef.current = false;
+    notifiedProposalIdsRef.current.clear();
     setCloudConsent(false);
+    setLocalProposalConsent(false);
     void refresh();
   }, [task.task_id, task.goal, refresh]);
 
@@ -149,8 +202,23 @@ export function NexusSpecialistPanel({
   }, [children, refresh]);
 
   useEffect(() => {
-    if (models.some((item) => item.id === selectedModelId)) setModelId(selectedModelId);
-    else if (!models.some((item) => item.id === modelId)) setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
+    setCloudConsent(false);
+    setLocalProposalConsent(false);
+  }, [selectedModelId, task.task_id]);
+
+  useEffect(() => {
+    if (parentSelectedModelRef.current !== selectedModelId) {
+      parentSelectedModelRef.current = selectedModelId;
+      setModelId(models.some((item) => item.id === selectedModelId) ? selectedModelId : "");
+      setCloudConsent(false);
+      setLocalProposalConsent(false);
+    } else if (!models.some((item) => item.id === modelId)) {
+      setModelId(
+        models.some((item) => item.id === selectedModelId)
+          ? selectedModelId
+          : models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "",
+      );
+    }
   }, [models, selectedModelId, modelId]);
 
   async function spawnSpecialist() {
@@ -177,6 +245,7 @@ export function NexusSpecialistPanel({
           goal: goal.trim(),
           model_id: modelId,
           cloud_model_consent: cloudConsent,
+          local_model_storage_consent: localProposalConsent,
         },
       );
       setNotice(`Specialist ${child.child_id} was queued. The worker will claim it when its pinned context and lease checks pass.`);
@@ -217,14 +286,19 @@ export function NexusSpecialistPanel({
         </button>
       </div>
       <p className="nexus-task-safety">
-        Planner children can submit bounded review-only plans; researcher/reviewer children inspect the pinned repository.
-        All children are bound to this task's immutable snapshot and index revision. No shell, execution, workspace writes or merge-back.
+        Planner children submit bounded review-only plans; implementers prepare owner-review patch proposals; researchers/reviewers inspect the pinned repository.
+        All children are bound to this task's immutable snapshot and index revision. No shell, execution, workspace writes or automatic merge-back.
       </p>
       <label>
         Specialist role
-        <select value={role} disabled={busy} onChange={(event) => setRole(event.target.value as "planner" | "researcher" | "reviewer")}>
+        <select value={role} disabled={busy} onChange={(event) => {
+          setRole(event.target.value as "planner" | "researcher" | "implementer" | "reviewer");
+          setCloudConsent(false);
+          setLocalProposalConsent(false);
+        }}>
           <option value="planner">Planner · create a review-only task plan</option>
           <option value="researcher">Researcher · inspect and investigate</option>
+          <option value="implementer">Implementer · prepare an owner-review patch proposal</option>
           <option value="reviewer">Reviewer · inspect and assess</option>
         </select>
       </label>
@@ -236,7 +310,11 @@ export function NexusSpecialistPanel({
       <label>
         Model
         <select value={modelId} disabled={busy || models.length === 0}
-          onChange={(event) => setModelId(event.target.value)}>
+          onChange={(event) => {
+            setModelId(event.target.value);
+            setCloudConsent(false);
+            setLocalProposalConsent(false);
+          }}>
           {models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           {models.length === 0 && <option value="">No configured model</option>}
         </select>
@@ -249,6 +327,13 @@ export function NexusSpecialistPanel({
         </label>
       ) : (
         <p className="nexus-task-safety">This model is configured as loopback-local. Repository context stays on the local model endpoint.</p>
+      )}
+      {requiresLocalProposalConsent && (
+        <label className="nexus-specialist-consent">
+          <input type="checkbox" checked={localProposalConsent} disabled={busy}
+            onChange={(event) => setLocalProposalConsent(event.target.checked)} />
+          I explicitly approve storing a local-model patch proposal on the ODEI server for owner review. This does not apply code.
+        </label>
       )}
       <div className="nexus-specialist-actions">
         <button type="button" className="nexus-secondary-button" onClick={() => void spawnSpecialist()}
@@ -274,6 +359,32 @@ export function NexusSpecialistPanel({
               <small>Model: {child.model_id ?? "legacy"} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
               {child.snapshot_sha256 && <small>Snapshot: {child.snapshot_sha256.slice(0, 16)}…</small>}
               {child.output_summary && <p>{child.output_summary}</p>}
+              {(child.tool_events?.length ?? 0) > 0 && (
+                <ol className="nexus-specialist-events" aria-label={`${child.role} tool activity`}>
+                  {(child.tool_events ?? []).map((event, index) => (
+                    <li key={`${event.action}-${event.occurred_at}-${index}`}>
+                      <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleTimeString()}</time>
+                      <span>{event.tool_name} · {event.action.replace("nexus.tool.", "")}</span>
+                      <small>{event.outcome}</small>
+                    </li>
+                  ))}
+                </ol>
+              )}
+                            {(child.events?.length ?? 0) > 0 && (
+                <ol className="nexus-specialist-events" aria-label={`${child.role} lifecycle events`}>
+                  {(child.events ?? []).map((event, index) => (
+                    <li key={`${event.event}-${event.occurred_at}-${index}`}>
+                      <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleTimeString()}</time>
+                      <span>{event.event.replace(/^specialist\\./, "").replaceAll(".", " ").replaceAll("_", " ")}</span>
+                      {event.reason && <small>{event.reason.replaceAll("_", " ")}</small>}
+                      {event.attempt && <small>Attempt {event.attempt}</small>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {child.artifact_refs.length > 0 && (
+                <p>Review-only proposal ID: {child.artifact_refs.join(", ")}</p>
+              )}
               {child.plan_artifact && (
                 <div className="nexus-specialist-plan">
                   <strong>Plan proposal · {child.plan_artifact.title}</strong>

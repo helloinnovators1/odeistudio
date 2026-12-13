@@ -1,11 +1,18 @@
 """Contract tests for authenticated NEXUS specialist-agent API routes."""
+from datetime import datetime, timezone
+
 import pytest
+from fastapi import HTTPException
 
 from odei_api.config import get_settings
 from odei_api.services.nexus_specialist_api import (
     SpecialistConsentRequest,
     SpecialistSpawnRequest,
+    _canonical_checkpoint,
+    _require_specialist_model_consent,
     _safe_plan_artifact,
+    _safe_specialist_event,
+    _safe_specialist_tool_event,
     router,
 )
 
@@ -50,6 +57,7 @@ def test_specialist_spawn_rejects_extra_authority_fields():
 @pytest.mark.parametrize("payload", [
     {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "local", "cloud_model_consent": "true"},
     {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "local", "cloud_model_consent": 1},
+    {"consent_id": "consent-1", "role": "implementer", "goal": "Propose a patch", "model_id": "local", "local_model_storage_consent": "true"},
     {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "", "cloud_model_consent": False},
 ])
 def test_specialist_spawn_requires_strict_model_and_cloud_consent_fields(payload):
@@ -92,16 +100,28 @@ def test_owner_join_only_exposes_validated_planner_artifacts():
             "depends_on": [],
         }],
     }
+    checkpoint = {"phase": "plan_proposed", "plan_artifact": plan}
+    _, digest = _canonical_checkpoint(checkpoint)
     assert _safe_plan_artifact({
-        "checkpoint": {"phase": "plan_proposed", "plan_artifact": plan},
+        "checkpoint": checkpoint,
+        "checkpoint_sha256": digest,
     }) == plan
     assert _safe_plan_artifact({
-        "checkpoint": {"phase": "context_validation", "plan_artifact": plan},
+        "checkpoint": checkpoint,
+        "checkpoint_sha256": "0" * 64,
     }) is None
     assert _safe_plan_artifact({
-        "checkpoint": {"phase": "plan_proposed", "plan_artifact": {
-            **plan, "shell_command": "unsafe",
-        }},
+        "checkpoint": {"phase": "context_validation", "plan_artifact": plan},
+        "checkpoint_sha256": digest,
+    }) is None
+    invalid_checkpoint = {
+        "phase": "plan_proposed",
+        "plan_artifact": {**plan, "shell_command": "unsafe"},
+    }
+    _, invalid_digest = _canonical_checkpoint(invalid_checkpoint)
+    assert _safe_plan_artifact({
+        "checkpoint": invalid_checkpoint,
+        "checkpoint_sha256": invalid_digest,
     }) is None
 
 
@@ -120,3 +140,118 @@ def test_specialist_consent_and_spawn_accept_planner_role():
     })
     assert consent.roles == ["planner"]
     assert spawn.role == "planner"
+
+
+
+def test_implementer_spawn_accepts_explicit_local_proposal_storage_consent():
+    payload = SpecialistSpawnRequest.model_validate({
+        "consent_id": "consent-implementer",
+        "role": "implementer",
+        "goal": "Prepare a review-only patch",
+        "model_id": "local-ollama",
+        "cloud_model_consent": False,
+        "local_model_storage_consent": True,
+    })
+    assert payload.local_model_storage_consent is True
+
+
+
+def test_cloud_specialist_requires_explicit_repository_context_consent():
+    with pytest.raises(HTTPException) as error:
+        _require_specialist_model_consent(
+            role="implementer", requires_cloud_consent=True,
+            cloud_model_consent=False, local_model_storage_consent=False,
+        )
+    assert error.value.status_code == 403
+    _require_specialist_model_consent(
+        role="implementer", requires_cloud_consent=True,
+        cloud_model_consent=True, local_model_storage_consent=False,
+    )
+
+
+def test_local_implementer_requires_separate_server_storage_consent():
+    with pytest.raises(HTTPException) as error:
+        _require_specialist_model_consent(
+            role="implementer", requires_cloud_consent=False,
+            cloud_model_consent=False, local_model_storage_consent=False,
+        )
+    assert error.value.status_code == 403
+    _require_specialist_model_consent(
+        role="implementer", requires_cloud_consent=False,
+        cloud_model_consent=False, local_model_storage_consent=True,
+    )
+
+
+def test_local_storage_consent_is_rejected_for_remote_model():
+    with pytest.raises(HTTPException) as error:
+        _require_specialist_model_consent(
+            role="implementer", requires_cloud_consent=True,
+            cloud_model_consent=True, local_model_storage_consent=True,
+        )
+    assert error.value.status_code == 422
+
+
+
+def test_specialist_lifecycle_event_projection_is_bounded_and_validated():
+    occurred_at = datetime.now(timezone.utc)
+    event = _safe_specialist_event({
+        "event": "specialist.checkpoint.saved",
+        "occurred_at": occurred_at,
+        "reason": "x" * 200,
+        "attempt": True,
+        "checkpoint_sha256": "not-a-digest",
+        "artifact_refs": ["proposal-1", "", None, "proposal-2"],
+        "worker_id": "private-infrastructure-detail",
+        "tool_arguments": {"secret": "must-not-be-returned"},
+    })
+
+    assert event == {
+        "event": "specialist.checkpoint.saved",
+        "occurred_at": occurred_at.isoformat(),
+        "reason": "x" * 128,
+        "artifact_refs": ["proposal-1", "proposal-2"],
+    }
+    assert _safe_specialist_event({
+        "event": "specialist.completed",
+        "occurred_at": "not-a-datetime",
+    }) is None
+    assert _safe_specialist_event({
+        "event": "specialist.untrusted_payload",
+        "occurred_at": occurred_at,
+    }) is None
+
+
+
+def test_specialist_tool_event_projection_exposes_only_bounded_audit_metadata():
+    occurred_at = datetime.now(timezone.utc)
+    event = _safe_specialist_tool_event({
+        "action": "nexus.tool.completed",
+        "outcome": "success",
+        "occurred_at": occurred_at,
+        "metadata": {
+            "tool_name": "read_indexed_repository_file",
+            "arguments_sha256": "a" * 64,
+            "tool_arguments": {"path": "private.txt"},
+            "worker_id": "private-infrastructure-detail",
+        },
+    })
+
+    assert event == {
+        "action": "nexus.tool.completed",
+        "outcome": "success",
+        "occurred_at": occurred_at.isoformat(),
+        "tool_name": "read_indexed_repository_file",
+        "arguments_sha256": "a" * 64,
+    }
+    assert _safe_specialist_tool_event({
+        "action": "nexus.tool.completed",
+        "outcome": "success",
+        "occurred_at": occurred_at,
+        "metadata": {"tool_name": "x"},
+    }) is not None
+    assert _safe_specialist_tool_event({
+        "action": "nexus.tool.unknown",
+        "outcome": "success",
+        "occurred_at": occurred_at,
+        "metadata": {"tool_name": "x"},
+    }) is None

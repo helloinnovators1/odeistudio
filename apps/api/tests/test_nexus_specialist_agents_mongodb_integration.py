@@ -1,12 +1,14 @@
 """Real MongoDB integration tests for immutable specialist snapshot binding."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.nexus_specialist_agents import (
@@ -165,13 +167,58 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         assert child["snapshot_sha256"] == snapshot_sha256
         assert child["index_revision"] == 7
         assert child["index_revision_id"] == index_revision_id
+        assert child["local_model_storage_consent"] is False
 
-        claimed = await store.claim_next(
-            worker_id="specialist-worker-a",
+        claim_results = await asyncio.gather(
+            store.claim_next(
+                worker_id="specialist-worker-a",
+                allowed_roles=("researcher",),
+                require_pinned_context=True,
+            ),
+            store.claim_next(
+                worker_id="specialist-worker-b",
+                allowed_roles=("researcher",),
+                require_pinned_context=True,
+            ),
+            return_exceptions=True,
+        )
+        claims = [item for item in claim_results if isinstance(item, dict)]
+        assert len(claims) == 1, "a child lease must be owned by exactly one concurrent worker"
+        assert all(
+            item is None or isinstance(item, (dict, PyMongoError))
+            for item in claim_results
+        )
+        claimed = claims[0]
+        claimed_worker_id = claimed["worker_id"]
+        checkpoint = {
+            "phase": "context_validation",
+            "snapshot_id": snapshot_id,
+            "snapshot_sha256": snapshot_sha256,
+            "index_revision": 7,
+        }
+        saved_checkpoint = await store.save_checkpoint(
+            organization_id=organization_id,
+            child_id=child["child_id"],
+            worker_id=claimed_worker_id,
+            lease_token=claimed["lease_token"],
+            expected_version=claimed["version"],
+            checkpoint=checkpoint,
+        )
+        assert saved_checkpoint["checkpoint_sha256"]
+        await database["nexus_specialist_agents"].update_one(
+            {"child_id": child["child_id"]},
+            {"$set": {"lease_expires_at": now - timedelta(seconds=1)}},
+        )
+        recovered = await store.claim_next(
+            worker_id="specialist-worker-recovery",
             allowed_roles=("researcher",),
             require_pinned_context=True,
         )
-        assert claimed is not None
+        assert recovered is not None
+        assert recovered["checkpoint"] == checkpoint
+        assert recovered["checkpoint_sha256"] == saved_checkpoint["checkpoint_sha256"]
+        claimed = recovered
+        claimed_worker_id = recovered["worker_id"]
         await database["projects"].update_one(
             {"organization_id": organization_id, "project_id": project_id},
             {"$set": {"owner_subject": "replacement-owner"}},
@@ -180,7 +227,7 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
             await store.heartbeat(
                 organization_id=organization_id,
                 child_id=child["child_id"],
-                worker_id="specialist-worker-a",
+                worker_id=claimed_worker_id,
                 lease_token=claimed["lease_token"],
                 expected_version=claimed["version"],
             )
@@ -216,6 +263,11 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         assert len(joined) == 1
         assert joined[0]["status"] == "cancelled"
         assert joined[0]["snapshot_id"] == snapshot_id
+        lifecycle_events = [event["event"] for event in joined[0]["events"]]
+        assert "specialist.lease.claimed" in lifecycle_events
+        assert "specialist.checkpoint.saved" in lifecycle_events
+        assert "specialist.cancelled" in lifecycle_events
+        assert len(joined[0]["events"]) <= 40
         assert await database["audit_events"].count_documents({
             "target_id": project_id,
             "action": "nexus.specialist.spawned",

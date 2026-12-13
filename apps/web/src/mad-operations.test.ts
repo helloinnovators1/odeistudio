@@ -8,6 +8,8 @@ const metrics = {
   observed_at: "2026-11-22T10:00:00Z", freshness: "fresh", worker_stale_after_seconds: 60,
   workers: { state: "healthy", known: 2, fresh: 2, stale: 0, stopping: 0 },
   queue: { state: "healthy", queued: 0, active: 1, oldest_queued_at: null },
+  specialist_workers: { state: "healthy", known: 2, fresh: 2, stale: 0, stopping: 0 },
+  specialist_queue: { state: "healthy", queued: 1, running: 1 },
   executions_24h: { completed: 12, failed: 1, cancelled: 2 }, alerts: [],
 };
 const incident = {
@@ -24,6 +26,8 @@ describe("MAD operator transport", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(metrics));
     const result = await getMadExecutionMetrics("https://api.example.test/", "ephemeral-token", fetcher);
     expect(result.workers.fresh).toBe(2);
+    expect(result.specialist_workers.fresh).toBe(2);
+    expect(result.specialist_queue.queued).toBe(1);
     const [url, init] = fetcher.mock.calls[0];
     expect(url).toBe("https://api.example.test/api/v1/mad/execution-metrics");
     expect(init?.method).toBe("GET");
@@ -38,6 +42,15 @@ describe("MAD operator transport", () => {
     await expect(getMadExecutionMetrics("https://api.example.test", "token", fetcher))
       .rejects.toThrow("unexpected metrics contract");
   });
+  it("rejects malformed specialist worker metrics before rendering", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({
+      ...metrics,
+      specialist_queue: { ...metrics.specialist_queue, running: -1 },
+    }));
+    await expect(getMadExecutionMetrics("https://api.example.test", "token", fetcher))
+      .rejects.toThrow("unexpected metrics contract");
+  });
+
 
   it("lists bounded, unique incident records and encodes query parameters", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response({ incidents: [incident] }));

@@ -4,6 +4,8 @@ export interface MadMetrics {
   worker_stale_after_seconds: number;
   workers: { state: "healthy" | "degraded" | "unknown"; known: number; fresh: number; stale: number; stopping: number };
   queue: { state: "healthy" | "degraded" | "unknown"; queued: number; active: number; oldest_queued_at: string | null };
+  specialist_workers: { state: "healthy" | "degraded" | "unknown"; known: number; fresh: number; stale: number; stopping: number };
+  specialist_queue: { state: "healthy" | "degraded" | "unknown"; queued: number; running: number };
   executions_24h: { completed: number; failed: number; cancelled: number };
   alerts: MadAlert[];
 }
@@ -130,6 +132,10 @@ function validateMetrics(value: MadMetrics): MadMetrics {
     || !value.queue || !["healthy", "degraded", "unknown"].includes(value.queue.state)
     || !["queued", "active"].every((key) => nonNegativeInteger(value.queue[key as keyof MadMetrics["queue"]]))
     || !(value.queue.oldest_queued_at === null || validTimestamp(value.queue.oldest_queued_at))
+    || !value.specialist_workers || !["healthy", "degraded", "unknown"].includes(value.specialist_workers.state)
+    || !["known", "fresh", "stale", "stopping"].every((key) => nonNegativeInteger(value.specialist_workers[key as keyof MadMetrics["specialist_workers"]]))
+    || !value.specialist_queue || !["healthy", "degraded", "unknown"].includes(value.specialist_queue.state)
+    || !["queued", "running"].every((key) => nonNegativeInteger(value.specialist_queue[key as keyof MadMetrics["specialist_queue"]]))
     || !value.executions_24h || !["completed", "failed", "cancelled"].every((key) => nonNegativeInteger(value.executions_24h[key as keyof MadMetrics["executions_24h"]]))
     || !Array.isArray(value.alerts) || value.alerts.length > 100
     || value.alerts.some((alert) => !alert || typeof alert.id !== "string"
