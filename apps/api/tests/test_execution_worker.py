@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from dataclasses import replace
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -482,8 +483,8 @@ async def test_worker_executes_only_bound_test_engineer_run_and_finalizes_child(
 async def test_specialist_worker_recovers_expired_execution_as_failed_child(tmp_path):
     workspace_root = tmp_path / "expired-specialist-worker"
     workspace_root.mkdir()
-    run = make_run(
-        "a" * 64, snapshot_id="snapshot-1",
+    run = replace(
+        make_run("a" * 64, snapshot_id="snapshot-1"),
         status=ExecutionRunStatus.EXPIRED, version=4, attempts=3,
     )
 
