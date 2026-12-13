@@ -293,9 +293,10 @@ class ContinuationArtifacts:
     def __init__(self, snapshot_sha256):
         self.snapshot_sha256 = snapshot_sha256
 
-    async def get_for_tenant(self, **_kwargs):
+    async def get_for_tenant(self, **kwargs):
         return {
-            **make_artifact(), "workspace_changes_status": "unchanged",
+            **make_artifact(run_id=kwargs.get("run_id", "run-1")),
+            "workspace_changes_status": "unchanged",
             "workspace_changes": {"status": "unchanged", "changed_file_count": 0,
                                   "snapshot_sha256": self.snapshot_sha256},
         }
