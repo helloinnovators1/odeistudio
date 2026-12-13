@@ -7,10 +7,26 @@ from pathlib import Path
 
 import pytest
 
-from odei_api.execution_worker import ExecutionWorker
+from odei_api import execution_worker as execution_worker_module
+from odei_api.execution_worker import ExecutionWorker, _create_execution_run_store
 from odei_api.services.execution_runs import ExecutionRun, ExecutionRunStatus
 from odei_api.services.execution_sandbox import SandboxResult
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
+
+
+def test_standalone_worker_run_store_includes_snapshot_claim_collection(monkeypatch):
+    class Database:
+        def __getitem__(self, name):
+            return f"collection:{name}"
+
+    class CapturedStore:
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.kwargs = kwargs
+
+    monkeypatch.setattr(execution_worker_module, "MongoExecutionRunStore", CapturedStore)
+    store = _create_execution_run_store(Database(), object(), object())
+    assert store.kwargs["snapshots"] == "collection:workspace_snapshots"
 
 
 def make_archive():
