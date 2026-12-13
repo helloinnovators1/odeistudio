@@ -17,6 +17,7 @@ from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
+from odei_api.services.tasks import identity_owner_key
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _ROLES = frozenset({"investigator", "planner", "test_engineer", "reviewer"})
@@ -108,12 +109,18 @@ def _grant(role: str, capabilities: tuple[str, ...] | frozenset[str]) -> list[st
 class MongoSpecialistAgentStore:
     """Mongo persistence for child agents, lifecycle events and project fencing."""
 
-    def __init__(self, agents: Any, events: Any, client: Any, projects: Any, tasks: Any, audit_store: Any):
-        if any(value is None for value in (client, projects, tasks, audit_store)):
-            raise ValueError("transaction client, projects, parent tasks and audit store are required")
+    def __init__(
+        self, agents: Any, events: Any, client: Any, projects: Any, tasks: Any,
+        audit_store: Any, execution_runs: Any, execution_run_events: Any,
+    ):
+        if any(value is None for value in (
+            client, projects, tasks, audit_store, execution_runs, execution_run_events,
+        )):
+            raise ValueError("transaction, project, task, execution-run and audit stores are required")
         self._agents, self._events = agents, events
         self._client, self._projects, self._tasks = client, projects, tasks
         self._audit_store = audit_store
+        self._execution_runs, self._execution_run_events = execution_runs, execution_run_events
 
     async def initialize(self) -> None:
         await self._agents.create_index(
@@ -188,6 +195,126 @@ class MongoSpecialistAgentStore:
             }
             await self._audit_store.append(**audit, session=session)
         return document
+
+    async def bind_approved_execution_run(
+        self, *, organization_id: str, project_id: str, child_agent_id: str,
+        execution_run_id: str, actor_id: str, audit_event: Mapping[str, Any],
+    ) -> dict:
+        """Bind one owner-requested queued execution run to a specialist atomically.
+
+        This is correlation only: it does not create, approve, dispatch, or broaden
+        the run. The run must already be queued by the existing owner-approved task
+        execution flow and must belong to the same task, tenant, project and owner.
+        """
+        organization_id = _id(organization_id, "organization_id")
+        project_id = _id(project_id, "project_id")
+        child_agent_id = _id(child_agent_id, "child_agent_id")
+        execution_run_id = _id(execution_run_id, "execution_run_id")
+        actor_id = _actor_id(actor_id)
+        if not isinstance(audit_event, Mapping):
+            raise TypeError("audit event is required")
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            child = await self._agents.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "child_agent_id": child_agent_id,
+            }, session=session)
+            if child is None:
+                raise SpecialistAgentConflict("specialist does not exist in this project")
+            run = await self._execution_runs.find_one({
+                "_id": execution_run_id, "organization_id": organization_id,
+                "project_id": project_id,
+            }, session=session)
+            if run is None:
+                raise SpecialistAgentConflict("approved execution run was not found in this project")
+            if (
+                child.get("execution_run_id") == execution_run_id
+                and run.get("specialist_agent_id") == child_agent_id
+            ):
+                return child
+            if child.get("execution_run_id") is not None or run.get("specialist_agent_id") is not None:
+                raise SpecialistAgentConflict("specialist or execution run is already bound")
+            if child.get("status") != "queued":
+                raise SpecialistAgentConflict("only an unclaimed queued specialist can be bound")
+            if (
+                run.get("status") != "queued"
+                or run.get("task_id") != child.get("parent_task_id")
+                or not isinstance(run.get("snapshot_id"), str) or not run.get("snapshot_id")
+                or not isinstance(run.get("plan_step_id"), str) or not run.get("plan_step_id")
+            ):
+                raise PermissionError("execution run must be a queued, snapshot-backed, approved plan-step run for this parent task")
+            run_owner = identity_owner_key(run.get("requester_issuer", ""), run.get("requester_subject", ""))
+            if run_owner != child.get("spawned_by") or actor_id != child.get("spawned_by"):
+                raise PermissionError("only the parent task owner may bind their own approved execution run")
+            parent = await self._tasks.find_one({
+                "_id": child["parent_task_id"], "organization_id": organization_id,
+                "project_id": project_id, "owner_id": child["spawned_by"],
+                "autonomous_continuation_enabled": True,
+                "autonomous_continuation_workspace_upload_consent": True,
+                "autonomous_continuation_execution_consent": True,
+                "autonomous_continuation_revoked_at": {"$exists": False},
+            }, session=session)
+            if parent is None:
+                raise PermissionError("parent owner continuation and workspace consent are no longer active")
+            child_update = await self._agents.update_one({
+                "_id": child["_id"], "organization_id": organization_id,
+                "project_id": project_id, "status": "queued",
+                "version": child["version"], "execution_run_id": None,
+            }, {
+                "$set": {
+                    "execution_run_id": execution_run_id,
+                    "execution_bound_at": now, "execution_bound_by": actor_id,
+                    "updated_at": now,
+                }, "$inc": {"version": 1},
+            }, session=session)
+            if child_update.modified_count != 1:
+                raise SpecialistAgentConflict("specialist changed while binding execution")
+            run_update = await self._execution_runs.update_one({
+                "_id": execution_run_id, "organization_id": organization_id,
+                "project_id": project_id, "task_id": child["parent_task_id"],
+                "requester_issuer": run["requester_issuer"],
+                "requester_subject": run["requester_subject"],
+                "status": "queued", "version": run["version"],
+                "specialist_agent_id": {"$exists": False},
+            }, {
+                "$set": {
+                    "specialist_agent_id": child_agent_id,
+                    "specialist_role": child["role"],
+                    "specialist_grant_version": child["grant_version"],
+                    "specialist_capabilities": list(child["capabilities"]),
+                    "specialist_bound_at": now,
+                }, "$inc": {"version": 1},
+            }, session=session)
+            if run_update.modified_count != 1:
+                raise SpecialistAgentConflict("execution run changed or was bound concurrently")
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": child["parent_task_id"], "child_agent_id": child_agent_id,
+                "version": child["version"] + 1, "event": "specialist.execution_bound",
+                "execution_run_id": execution_run_id, "actor_id": actor_id,
+                "occurred_at": now,
+            }, session=session)
+            await self._execution_run_events.insert_one({
+                "event_id": str(uuid4()), "organization_id": organization_id,
+                "project_id": project_id, "task_id": child["parent_task_id"],
+                "run_id": execution_run_id, "actor_id": actor_id,
+                "type": "execution.specialist.bound", "version": run["version"] + 1,
+                "specialist_agent_id": child_agent_id, "occurred_at": now,
+            }, session=session)
+            audit = dict(audit_event)
+            audit["metadata"] = {
+                **dict(audit.get("metadata") or {}),
+                "child_agent_id": child_agent_id, "execution_run_id": execution_run_id,
+                "parent_task_id": child["parent_task_id"], "specialist_role": child["role"],
+            }
+            await self._audit_store.append(**audit, session=session)
+            child["execution_run_id"] = execution_run_id
+            child["version"] += 1
+            return child
 
     async def claim_next(self, *, worker_id: str, lease_seconds: int = 60) -> dict | None:
         """Atomically claim queued or expired child work with a fresh fencing token."""
