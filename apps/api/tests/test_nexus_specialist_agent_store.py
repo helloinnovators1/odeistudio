@@ -151,6 +151,15 @@ class _Collection:
         self.updates.append((query, update))
         return type("UpdateResult", (), {"matched_count": 1, "modified_count": 1})()
 
+    async def find_one_and_update(self, query, update, *args, **kwargs):
+        self.updates.append((query, update))
+        if self.row is None:
+            return None
+        self.row.update(update.get("$set", {}))
+        for key, amount in update.get("$inc", {}).items():
+            self.row[key] = self.row.get(key, 0) + amount
+        return dict(self.row)
+
     async def insert_one(self, document, *args, **kwargs):
         self.inserts.append(document)
 
@@ -250,3 +259,47 @@ def test_specialist_consent_must_match_current_project_owner_and_active_task_gra
     assert not _active_project_owner_consent(
         revoked, project, expected_task_owner=owner_key,
     )
+
+
+
+@pytest.mark.asyncio
+async def test_cancelling_specialist_atomically_cancels_its_bound_execution_run():
+    from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+
+    owner_key = '["https://issuer.example","subject-123"]'
+    child = {
+        "_id": "child-1", "child_agent_id": "child-1",
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "parent-task", "spawned_by": owner_key,
+        "role": "test_engineer", "capabilities": ["execution.run"],
+        "grant_version": 1, "status": "queued", "version": 2,
+        "execution_run_id": "run-1",
+    }
+    run = {
+        "_id": "run-1", "organization_id": "org-1", "project_id": "project-1",
+        "task_id": "parent-task", "specialist_agent_id": "child-1",
+        "status": "queued", "version": 4,
+    }
+    agents, events = _Collection(child), _Collection()
+    runs, run_events = _Collection(run), _Collection()
+    audit = _AuditStore()
+    store = MongoSpecialistAgentStore(
+        agents, events, _Client(), _Collection(), _Collection(), audit,
+        runs, run_events,
+    )
+    await store.cancel(
+        organization_id="org-1", project_id="project-1",
+        child_agent_id="child-1", actor_id=owner_key,
+        audit_event={
+            "organization_id": "org-1", "actor_issuer": "https://issuer.example",
+            "actor_subject": "subject-123", "action": "nexus.specialist.cancel",
+            "target_type": "nexus_task", "target_id": "parent-task",
+            "outcome": "success", "request_id": "request-cancel",
+        },
+    )
+    assert agents.row["status"] == "cancelled"
+    assert runs.updates[0][1]["$set"]["status"] == "cancelled"
+    assert runs.updates[0][1]["$set"]["cancel_requested"] is True
+    assert runs.updates[0][1]["$set"]["lease_token"] is None
+    assert run_events.inserts[0]["type"] == "execution.specialist.cancelled"
+    assert audit.events[0]["action"] == "nexus.specialist.cancel"
