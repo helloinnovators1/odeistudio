@@ -1,6 +1,8 @@
 """Security contract tests for the standalone specialist worker."""
 import asyncio
 
+from pymongo.errors import PyMongoError
+
 from odei_api.specialist_agent_worker import _ALLOWED_ROLES, _READ_TOOLS, SpecialistWorker
 
 
@@ -430,3 +432,39 @@ def test_specialist_worker_publishes_idle_busy_and_stopping_liveness():
         {"worker_id": "specialist-worker-test", "status": "busy"},
         {"worker_id": "specialist-worker-test", "status": "stopping"},
     ]
+
+
+
+def test_specialist_worker_retries_transient_claim_poll_errors_and_marks_stopping():
+    class FakeStore:
+        def __init__(self):
+            self.calls = 0
+
+        async def claim_next(self, **kwargs):
+            self.calls += 1
+            raise PyMongoError("temporary database outage")
+
+    class FakeHeartbeats:
+        def __init__(self):
+            self.statuses = []
+
+        async def heartbeat(self, **kwargs):
+            self.statuses.append(kwargs["status"])
+
+    store = FakeStore()
+    heartbeats = FakeHeartbeats()
+    worker = SpecialistWorker(
+        store=store, snapshots=None, indexes=None, audit=None,
+        worker_id="specialist-worker-test", heartbeats=heartbeats,
+    )
+
+    async def run():
+        stop = asyncio.Event()
+        asyncio.get_running_loop().call_later(0.01, stop.set)
+        await worker.serve(stop)
+
+    asyncio.run(run())
+
+    assert store.calls == 1
+    assert heartbeats.statuses[0] == "idle"
+    assert heartbeats.statuses[-1] == "stopping"
