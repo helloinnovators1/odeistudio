@@ -336,7 +336,7 @@ def _finish_consent_fixtures(*, continuation_enabled=True):
 async def test_specialist_finish_revalidates_consent_while_parent_task_is_validating():
     from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
 
-    owner_key, child, parent, project = _finish_consent_fixtures()
+    _owner_key, child, parent, project = _finish_consent_fixtures()
     agents, events, audit = _Collection(child), _Collection(), _AuditStore()
     store = MongoSpecialistAgentStore(
         agents, events, _Client(), _Collection(project), _Collection(parent), audit,
