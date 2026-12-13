@@ -14,6 +14,7 @@ from odei_api.services.nexus_capabilities import (
     NexusCapabilityPolicy,
     derive_specialist_capabilities,
 )
+from odei_api.services.nexus_specialist_agents import SpecialistAgentConflict
 from odei_api.services.project_access import require_project_access
 from odei_api.services.tasks import identity_owner_key
 
