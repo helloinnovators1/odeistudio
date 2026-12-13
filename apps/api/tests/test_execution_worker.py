@@ -88,16 +88,19 @@ class Registry:
 
 
 class Sandbox:
+    def __init__(self):
+        self.arguments = None
+
     async def run(self, profile, workspace, *, arguments):
         assert Path(workspace, "README.md").read_bytes() == b"workspace"
-        assert arguments == ()
+        self.arguments = arguments
         return SandboxResult(
             exit_code=0, stdout="passed", stderr="", duration_ms=10,
             timed_out=False, stdout_truncated=False, stderr_truncated=False,
         )
 
 
-def make_run(digest, *, snapshot_id="snapshot-1", bound=False):
+def make_run(digest, *, snapshot_id="snapshot-1", bound=False, arguments=()):
     repository = {
         "repository_binding_version": 4,
         "repository_id": 123,
@@ -112,7 +115,7 @@ def make_run(digest, *, snapshot_id="snapshot-1", bound=False):
         id="run-1", organization_id="org-1", project_id="project-1",
         task_id="task-1", requester_issuer="https://identity.example/",
         requester_subject="owner", profile_id="python-tests",
-        snapshot_sha256=digest, snapshot_id=snapshot_id, arguments=(),
+        snapshot_sha256=digest, snapshot_id=snapshot_id, arguments=arguments,
         status=ExecutionRunStatus.LEASED, version=1, attempts=1,
         worker_id="worker-test", lease_token="a" * 32,
         lease_expires_at=datetime.now(timezone.utc),
@@ -132,7 +135,7 @@ async def test_worker_verifies_snapshot_runs_sandbox_and_persists_result(tmp_pat
             shutil.rmtree(child)
     workspace_root = tmp_path / "worker"
     workspace_root.mkdir()
-    run = make_run(digest)
+    run = make_run(digest, arguments=("--strict", "suite"))
     runs, artifacts, heartbeats = Runs(run), Artifacts(), Heartbeats()
     worker = ExecutionWorker(
         worker_id="worker-test", runs=runs,
@@ -148,6 +151,7 @@ async def test_worker_verifies_snapshot_runs_sandbox_and_persists_result(tmp_pat
     assert runs.finished["outcome"] is ExecutionRunStatus.COMPLETED
     assert runs.finished["tasks"] is worker.tasks
     assert artifacts.values["stdout"] == "passed"
+    assert worker.sandbox.arguments == ("--strict", "suite")
     assert heartbeats.values[0] == {"worker_id": "worker-test", "status": "busy", "active_run_id": "run-1"}
     assert heartbeats.values[-1] == {"worker_id": "worker-test", "status": "idle", "active_run_id": None}
     assert list(workspace_root.iterdir()) == []
