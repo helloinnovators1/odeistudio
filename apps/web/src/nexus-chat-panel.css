@@ -266,3 +266,31 @@
 .nexus-specialist-plan small {
   color: var(--nexus-muted, #aab4c3);
 }
+
+
+.nexus-specialist-events {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.35rem 0;
+  padding: 0;
+  list-style: none;
+}
+.nexus-specialist-events li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.55rem;
+  border-left: 2px solid var(--nexus-accent, #647f9b);
+  background: rgba(12, 18, 27, 0.55);
+  font-size: 0.72rem;
+}
+.nexus-specialist-events time,
+.nexus-specialist-events small {
+  color: var(--nexus-muted, #aab4c3);
+  font-size: 0.65rem;
+}
+.nexus-specialist-events span {
+  color: var(--nexus-text, #d7e0eb);
+  overflow-wrap: anywhere;
+}
