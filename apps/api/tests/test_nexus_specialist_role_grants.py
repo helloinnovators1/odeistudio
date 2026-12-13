@@ -34,6 +34,15 @@ def test_test_engineer_cannot_gain_capabilities_absent_from_parent_grant():
     assert child == frozenset({"workspace.inspect"})
 
 
+def test_test_engineer_receives_only_explicit_approved_execution_grant():
+    child = derive_specialist_capabilities(
+        "test_engineer",
+        parent_capabilities={"workspace.inspect", "execution.run", "task.plan"},
+        owner_consent=True,
+    )
+    assert child == frozenset({"workspace.inspect", "execution.run"})
+
+
 @pytest.mark.parametrize(
     "role,parent,consent",
     [
