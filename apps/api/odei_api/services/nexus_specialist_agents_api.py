@@ -123,10 +123,27 @@ async def list_nexus_specialists(
 ) -> dict:
     if organization_id != organization_id.strip() or project_id != project_id.strip():
         raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID"})
-    _database, store, _audit, _project = await _authorized(
+    database, store, audit, _project = await _authorized(
         request, organization_id, project_id, principal,
     )
+    actor_id = identity_owner_key(principal.issuer, principal.subject)
     try:
+        parent = await database["tasks"].find_one({
+            "_id": parent_task_id, "organization_id": organization_id,
+            "project_id": project_id, "owner_id": actor_id,
+        }, {"_id": 1})
+        if parent is None:
+            await audit.append(
+                organization_id=organization_id, actor_issuer=principal.issuer,
+                actor_subject=principal.subject, action="nexus.specialist.list",
+                target_type="nexus_task", target_id=parent_task_id,
+                outcome="denied", request_id=uuid4().hex,
+                metadata={"reason": "parent_task_owner_required", "project_id": project_id},
+            )
+            raise HTTPException(status_code=404, detail={
+                "code": "PARENT_TASK_NOT_FOUND",
+                "message": "Parent task was not found for this requester.",
+            })
         rows = await store.list_for_parent(
             organization_id=organization_id, project_id=project_id,
             parent_task_id=parent_task_id,
