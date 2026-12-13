@@ -165,3 +165,21 @@ def test_anthropic_rejects_non_integer_or_out_of_range_output_limits(monkeypatch
         )
 
     assert fake.messages.create_kwargs is None
+
+
+def test_anthropic_route_is_always_classified_as_cloud_consent_required(monkeypatch):
+    fake = FakeAnthropic(api_key="server-secret")
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(anthropic_catalog()))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "server-secret")
+    monkeypatch.setattr(model_client, "_create_anthropic_client", lambda api_key: fake)
+
+    assert model_client.model_route_requires_cloud_consent("claude") is True
+    listed = model_client.list_available_models()
+    assert listed == [{
+        "id": "claude",
+        "label": "Claude",
+        "provider": "anthropic",
+        "model": "claude-sonnet-model",
+        "is_default": True,
+        "requires_cloud_consent": True,
+    }]
