@@ -134,10 +134,16 @@ async def bind_nexus_specialist_execution(
         request, organization_id, project_id, principal,
     )
     actor_id = identity_owner_key(principal.issuer, principal.subject)
-    specialist = await store.get(
-        organization_id=organization_id, project_id=project_id,
-        child_agent_id=child_agent_id,
-    )
+    try:
+        specialist = await store.get(
+            organization_id=organization_id, project_id=project_id,
+            child_agent_id=child_agent_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist-agent state could not be read.",
+        }) from exc
     execution_runs = getattr(request.app.state, "execution_run_store", None)
     tool_router = getattr(request.app.state, "nexus_tool_router", None)
     if specialist is None or specialist.get("role") != "test_engineer" or "execution.run" not in specialist.get("capabilities", []):
@@ -159,9 +165,15 @@ async def bind_nexus_specialist_execution(
                 continue
     except (TypeError, ValueError):
         approved_profiles.clear()
-    execution_run = await execution_runs.get(
-        organization_id=organization_id, run_id=payload.execution_run_id,
-    )
+    try:
+        execution_run = await execution_runs.get(
+            organization_id=organization_id, run_id=payload.execution_run_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_EXECUTION_BINDING_UNAVAILABLE",
+            "message": "The approved execution run could not be checked.",
+        }) from exc
     if execution_run is None or execution_run.profile_id not in approved_profiles:
         raise HTTPException(status_code=403, detail={
             "code": "SPECIALIST_EXECUTION_PROFILE_NOT_ALLOWED",
