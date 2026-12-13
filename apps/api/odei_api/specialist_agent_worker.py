@@ -310,11 +310,23 @@ class SpecialistWorker:
             "source_run_id": child["child_id"],
             "source_kind": "specialist_proposal",
         }
+        expected_proposal_source = "cloud_model" if requires_cloud_consent else "local_model"
+
+        def validate_existing_proposal(existing: dict[str, Any]) -> str:
+            if (
+                existing.get("source_snapshot_sha256") != child["snapshot_sha256"]
+                or existing.get("owner_issuer") != child["child_issuer"]
+                or existing.get("owner_subject") != child["child_subject"]
+                or existing.get("proposal_source") != expected_proposal_source
+            ):
+                raise SpecialistAgentError(
+                    "an existing proposal does not match the child identity, model consent, or snapshot"
+                )
+            return existing["proposal_id"]
+
         existing = await self.proposals.get_by_source_run(**source)
         if existing is not None:
-            if existing.get("source_snapshot_sha256") != child["snapshot_sha256"]:
-                raise SpecialistAgentError("an existing proposal is bound to a different snapshot")
-            proposal_id = existing["proposal_id"]
+            proposal_id = validate_existing_proposal(existing)
             child["artifact_refs"] = [proposal_id]
             await self._audit(child, {"event": "nexus.specialist.proposal.reused"})
             return proposal_id
@@ -330,13 +342,16 @@ class SpecialistWorker:
                 source_kind="specialist_proposal",
                 source_artifact_id=child["child_id"],
                 source_snapshot_sha256=child["snapshot_sha256"],
-                proposal_source="cloud_model" if requires_cloud_consent else "local_model",
+                proposal_source=expected_proposal_source,
             )
         except DuplicateKeyError:
             existing = await self.proposals.get_by_source_run(**source)
-            if existing is None or existing.get("source_snapshot_sha256") != child["snapshot_sha256"]:
+            if existing is None:
                 raise SpecialistAgentError("a concurrent proposal creation could not be reconciled")
-            created = existing
+            proposal_id = validate_existing_proposal(existing)
+            child["artifact_refs"] = [proposal_id]
+            await self._audit(child, {"event": "nexus.specialist.proposal.reused"})
+            return proposal_id
         proposal_id = created["proposal_id"]
         child["artifact_refs"] = [proposal_id]
         await self._audit(child, {"event": "nexus.specialist.proposal.created"})
