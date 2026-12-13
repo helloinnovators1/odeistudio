@@ -160,7 +160,7 @@ async def test_audit_store_bounds_metadata_and_rejects_non_json_values():
 async def test_audit_store_initializes_tenant_and_time_indexes():
     collection = FakeAuditCollection()
     await MongoAuditEventStore(collection).initialize()
-    assert len(collection.indexes) == 3
+    assert len(collection.indexes) == 4
     assert any(("organization_id", 1) in fields for fields, _ in collection.indexes)
 
 
