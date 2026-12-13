@@ -297,7 +297,8 @@ class MongoSpecialistAgentStore:
         consent_id: str, owner_issuer: str, owner_subject: str,
         role: str, goal: str, snapshot_id: str, snapshot_sha256: str,
         index_revision: int, index_revision_id: str, model_id: str = "default",
-        cloud_model_consent: bool = False, audit_event: dict[str, Any],
+        cloud_model_consent: bool = False, local_model_storage_consent: bool = False,
+        audit_event: dict[str, Any],
     ) -> dict[str, Any]:
         """Consume owner consent and create a server-identified, least-privilege child."""
         organization_id = _identifier(organization_id, "organization_id")
@@ -316,6 +317,8 @@ class MongoSpecialistAgentStore:
             raise ValueError("specialist model selection is invalid")
         if not isinstance(cloud_model_consent, bool):
             raise TypeError("cloud model context consent must be boolean")
+        if not isinstance(local_model_storage_consent, bool):
+            raise TypeError("local model proposal storage consent must be boolean")
         owner_id = identity_owner_key(owner_issuer, owner_subject)
         now = datetime.now(timezone.utc)
         child_id = uuid4().hex
@@ -375,6 +378,7 @@ class MongoSpecialistAgentStore:
                 "role": role, "capabilities": sorted(capabilities),
                 "goal": redact_secrets(goal), "model_id": model_id,
                 "cloud_model_consent": cloud_model_consent,
+                "local_model_storage_consent": local_model_storage_consent,
                 "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
                 "index_revision": index_revision, "index_revision_id": index_revision_id,
                 "status": "queued", "version": 0, "attempt": 0, "max_attempts": 3,
