@@ -156,8 +156,8 @@ describe("NEXUS chat transport", () => {
 
   it("forwards the caller AbortSignal to the streaming request", async () => {
     const controller = new AbortController();
-    const events = 'event: delta\\ndata: {"delta":"hello"}\\n\\n' +
-      'event: done\\ndata: {"model":"test","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0}\\n\\n';
+    const events = 'event: delta\ndata: {"delta":"hello"}\n\n' +
+      'event: done\ndata: {"model":"test","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0}\n\n';
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(events, {
       status: 200, headers: { "Content-Type": "text/event-stream" },
     }));
@@ -181,7 +181,7 @@ describe("NEXUS chat transport", () => {
     await sendNexusChatStream({ ...base, conversationId: "chat-one" }, (delta) => { answer += delta; }, fetcher);
     expect(answer).toBe("hello");
     const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response(
-      `event: delta\\ndata: ${"x".repeat(70_000)}\\n\\n`,
+      `event: delta\ndata: ${"x".repeat(70_000)}\n\n`,
       { status: 200, headers: { "Content-Type": "text/event-stream" } },
     ));
     await expect(sendNexusChatStream(
