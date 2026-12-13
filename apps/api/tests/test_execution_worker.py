@@ -475,3 +475,40 @@ async def test_worker_executes_only_bound_test_engineer_run_and_finalizes_child(
     assert specialists.finished[0]["expected_version"] == 2
     assert specialists.finished[0]["result"]["execution_run_id"] == "run-1"
     assert list(workspace_root.iterdir()) == []
+
+
+
+@pytest.mark.asyncio
+async def test_specialist_worker_recovers_expired_execution_as_failed_child(tmp_path):
+    from datetime import timedelta
+
+    workspace_root = tmp_path / "expired-specialist-worker"
+    workspace_root.mkdir()
+    run = make_run(
+        "a" * 64, snapshot_id="snapshot-1",
+        status=ExecutionRunStatus.EXPIRED, version=4, attempts=3,
+    )
+
+    class ExpiredRuns(Runs):
+        async def claim_specialist_run(self, **_kwargs):
+            return None
+
+    runs, specialists = ExpiredRuns(run), SpecialistStore()
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "child_agent_id": "child-1", "parent_task_id": "task-1",
+        "execution_run_id": "run-1", "role": "test_engineer",
+        "capabilities": ["execution.run"], "grant_version": 1,
+        "status": "running", "version": 3,
+        "worker_id": "worker-test", "lease_token": "e" * 32,
+    }
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=runs, snapshots=object(),
+        artifacts=object(), registry=object(), sandbox=object(),
+        workspace_root=workspace_root, tasks=object(), task_events=object(),
+        specialist_store=specialists,
+    )
+
+    assert await worker.run_once(specialist_child=child) is True
+    assert specialists.finished[0]["outcome"] == "failed"
+    assert specialists.finished[0]["result"]["execution_status"] == "expired"
