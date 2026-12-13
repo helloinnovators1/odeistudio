@@ -197,7 +197,7 @@ class SpecialistWorker:
                 approval_required=False,
             ))
         if child["role"] == "reviewer" and self.execution_runs is not None and self.execution_artifacts is not None:
-            def list_task_execution_results(arguments: dict[str, Any]) -> dict[str, Any]:
+            def list_task_execution_results(_arguments: dict[str, Any]) -> dict[str, Any]:
                 future = asyncio.run_coroutine_threadsafe(
                     self.execution_runs.list_for_project(
                         organization_id=child["organization_id"],
@@ -234,18 +234,19 @@ class SpecialistWorker:
                     ):
                         continue
                     artifact = artifact_by_run.get(run.id)
-                    if artifact is None:
-                        continue
                     eligible.append({
                         "run_id": run.id, "plan_step_id": run.plan_step_id,
                         "profile_id": run.profile_id, "status": run.status.value,
-                        "exit_code": artifact["exit_code"],
-                        "duration_ms": artifact["duration_ms"],
-                        "timed_out": artifact["timed_out"],
-                        "workspace_changes_status": artifact["workspace_changes_status"],
-                        "stdout_truncated": artifact["stdout_truncated"],
-                        "stderr_truncated": artifact["stderr_truncated"],
-                        "created_at": artifact["created_at"],
+                        "artifact_available": artifact is not None,
+                        "exit_code": artifact["exit_code"] if artifact else None,
+                        "duration_ms": artifact["duration_ms"] if artifact else None,
+                        "timed_out": artifact["timed_out"] if artifact else None,
+                        "workspace_changes_status": (
+                            artifact["workspace_changes_status"] if artifact else "missing"
+                        ),
+                        "stdout_truncated": artifact["stdout_truncated"] if artifact else None,
+                        "stderr_truncated": artifact["stderr_truncated"] if artifact else None,
+                        "created_at": artifact["created_at"] if artifact else None,
                     })
                 return {"runs": eligible[:8]}
 
