@@ -227,8 +227,8 @@ export function NexusSpecialistPanel({
         </button>
       </div>
       <p className="nexus-task-safety">
-        Planner children can submit bounded review-only plans; researcher/reviewer children inspect the pinned repository.
-        All children are bound to this task's immutable snapshot and index revision. No shell, execution, workspace writes or merge-back.
+        Planner children submit bounded review-only plans; implementers prepare owner-review patch proposals; researchers/reviewers inspect the pinned repository.
+        All children are bound to this task's immutable snapshot and index revision. No shell, execution, workspace writes or automatic merge-back.
       </p>
       <label>
         Specialist role
