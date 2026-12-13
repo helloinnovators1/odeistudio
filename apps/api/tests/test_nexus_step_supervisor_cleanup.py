@@ -24,14 +24,15 @@ async def test_uncommitted_snapshot_cleanup_does_not_mask_dispatch_failure(caplo
     )
     task = SimpleNamespace(organization_id="org-1", project_id="project-1")
 
-    # Cleanup is deliberately best-effort: the original dispatch exception must
-    # remain the exception observed by the caller, while the retention sweep retries.
-    dispatch_error = RuntimeError("injected run creation failure")
-    try:
-        raise dispatch_error
-    except RuntimeError as original:
-        await supervisor._cleanup_uncommitted_snapshot(task, "snapshot-1")
-        assert original is dispatch_error
+    async def dispatch():
+        try:
+            raise RuntimeError("injected run creation failure")
+        except Exception:
+            await supervisor._cleanup_uncommitted_snapshot(task, "snapshot-1")
+            raise
+
+    with pytest.raises(RuntimeError, match="injected run creation failure"):
+        await dispatch()
 
     assert "retention sweep" in caplog.text
     assert "OSError" in caplog.text
