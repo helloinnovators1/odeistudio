@@ -401,11 +401,20 @@ class MongoSpecialistAgentStore:
             await self._audit.append(**event, session=session)
         return child
 
-    async def claim_next(self, *, worker_id: str, lease_seconds: int = 60) -> dict[str, Any] | None:
+    async def claim_next(
+        self, *, worker_id: str, lease_seconds: int = 60,
+        allowed_roles: tuple[str, ...] | None = None,
+    ) -> dict[str, Any] | None:
         """Lease one queued or abandoned child; each claim rotates its fencing token."""
         worker_id = _identifier(worker_id, "worker_id")
         if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
             raise ValueError("lease_seconds must be between five and 600")
+        if allowed_roles is not None and (
+            not isinstance(allowed_roles, tuple) or not allowed_roles
+            or len(set(allowed_roles)) != len(allowed_roles)
+            or set(allowed_roles) - set(specialist_roles())
+        ):
+            raise ValueError("specialist worker role filter is invalid")
         now = datetime.now(timezone.utc)
         # Exhausted children become terminal instead of remaining stranded with an
         # expired lease forever. The version predicate fences concurrent recovery.
@@ -437,13 +446,16 @@ class MongoSpecialistAgentStore:
                         "version": failed["version"], "event": "specialist.failed",
                         "reason": "lease_retry_limit", "occurred_at": now,
                     }, session=session)
-        candidates = await self._agents.find({
+        candidate_query: dict[str, Any] = {
             "$or": [
                 {"status": "queued"},
                 {"status": "running", "lease_expires_at": {"$lte": now}},
             ],
             "attempt": {"$lt": 3},
-        }).sort("created_at", 1).limit(50).to_list(length=50)
+        }
+        if allowed_roles is not None:
+            candidate_query["role"] = {"$in": list(allowed_roles)}
+        candidates = await self._agents.find(candidate_query).sort("created_at", 1).limit(50).to_list(length=50)
         for candidate in candidates:
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
