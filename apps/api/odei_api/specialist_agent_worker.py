@@ -196,7 +196,12 @@ class SpecialistWorker:
                 description=item["description"],
                 approval_required=False,
             ))
-        if child["role"] == "reviewer" and self.execution_runs is not None and self.execution_artifacts is not None:
+        if (
+            child["role"] == "reviewer"
+            and "execution.read" in child.get("capabilities", [])
+            and self.execution_runs is not None
+            and self.execution_artifacts is not None
+        ):
             def list_task_execution_results(_arguments: dict[str, Any]) -> dict[str, Any]:
                 future = asyncio.run_coroutine_threadsafe(
                     self.execution_runs.list_for_project(
