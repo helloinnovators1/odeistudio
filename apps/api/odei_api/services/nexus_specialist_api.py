@@ -203,7 +203,7 @@ async def revoke_specialist_consent(
 
 
 @router.get(
-    "/api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists",
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists",
     tags=["nexus"],
 )
 async def join_specialists(
