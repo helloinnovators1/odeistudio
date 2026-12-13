@@ -404,6 +404,7 @@ class MongoSpecialistAgentStore:
     async def claim_next(
         self, *, worker_id: str, lease_seconds: int = 60,
         allowed_roles: tuple[str, ...] | None = None,
+        require_pinned_context: bool = False,
     ) -> dict[str, Any] | None:
         """Lease one queued or abandoned child; each claim rotates its fencing token."""
         worker_id = _identifier(worker_id, "worker_id")
@@ -415,6 +416,8 @@ class MongoSpecialistAgentStore:
             or set(allowed_roles) - set(specialist_roles())
         ):
             raise ValueError("specialist worker role filter is invalid")
+        if not isinstance(require_pinned_context, bool):
+            raise ValueError("require_pinned_context must be boolean")
         now = datetime.now(timezone.utc)
         # Exhausted children become terminal instead of remaining stranded with an
         # expired lease forever. The version predicate fences concurrent recovery.
@@ -424,6 +427,12 @@ class MongoSpecialistAgentStore:
         }
         if allowed_roles is not None:
             exhausted_query["role"] = {"$in": list(allowed_roles)}
+        if require_pinned_context:
+            exhausted_query.update({
+                "snapshot_id": {"$exists": True}, "snapshot_sha256": {"$exists": True},
+                "index_revision": {"$exists": True}, "index_revision_id": {"$exists": True},
+                "model_id": {"$exists": True}, "cloud_model_consent": {"$exists": True},
+            })
         exhausted = await self._agents.find(exhausted_query).limit(50).to_list(length=50)
         for row in exhausted:
             async with self._client.start_session() as session, await session.start_transaction():
@@ -458,6 +467,12 @@ class MongoSpecialistAgentStore:
         }
         if allowed_roles is not None:
             candidate_query["role"] = {"$in": list(allowed_roles)}
+        if require_pinned_context:
+            candidate_query.update({
+                "snapshot_id": {"$exists": True}, "snapshot_sha256": {"$exists": True},
+                "index_revision": {"$exists": True}, "index_revision_id": {"$exists": True},
+                "model_id": {"$exists": True}, "cloud_model_consent": {"$exists": True},
+            })
         candidates = await self._agents.find(candidate_query).sort("created_at", 1).limit(50).to_list(length=50)
         for candidate in candidates:
             async with self._client.start_session() as session, await session.start_transaction():
@@ -479,7 +494,21 @@ class MongoSpecialistAgentStore:
                     "status": "active", "expires_at": {"$gt": now},
                     "roles": candidate["role"],
                 }, session=session)
-                if parent is None or consent is None or candidate.get("cancel_requested"):
+                project = await self._projects.find_one({
+                    "organization_id": candidate["organization_id"],
+                    "project_id": candidate["project_id"],
+                }, session=session)
+                owner_matches = False
+                if project is not None and consent is not None:
+                    try:
+                        owner_matches = identity_owner_key(
+                            project["owner_issuer"], project["owner_subject"],
+                        ) == identity_owner_key(
+                            consent["owner_issuer"], consent["owner_subject"],
+                        )
+                    except (KeyError, TypeError, ValueError):
+                        owner_matches = False
+                if parent is None or consent is None or not owner_matches or candidate.get("cancel_requested"):
                     cancelled = await self._agents.find_one_and_update({
                         "_id": candidate["_id"], "version": candidate["version"],
                         "status": candidate["status"],
