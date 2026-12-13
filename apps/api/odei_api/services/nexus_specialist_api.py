@@ -338,6 +338,14 @@ async def join_specialists(
         "model_id": item.get("model_id", None),
         "cloud_model_consent": item.get("cloud_model_consent", False),
         "plan_artifact": _safe_plan_artifact(item),
+        "events": [{
+            "event": event["event"],
+            "occurred_at": event["occurred_at"].isoformat(),
+            "reason": event.get("reason"),
+            "attempt": event.get("attempt"),
+            "checkpoint_sha256": event.get("checkpoint_sha256"),
+            "artifact_refs": event.get("artifact_refs", []),
+        } for event in item.get("events", [])],
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}
