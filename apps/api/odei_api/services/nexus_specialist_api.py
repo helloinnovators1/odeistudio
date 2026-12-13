@@ -99,6 +99,31 @@ def _safe_plan_artifact(item: dict) -> dict | None:
         return None
 
 
+def _safe_specialist_tool_event(event: dict) -> dict | None:
+    allowed_actions = {
+        "nexus.tool.started", "nexus.tool.completed", "nexus.tool.failed",
+    }
+    if (
+        not isinstance(event, dict)
+        or event.get("action") not in allowed_actions
+        or event.get("outcome") not in {"started", "success", "failure", "denied"}
+        or not isinstance(event.get("occurred_at"), datetime)
+        or not isinstance(event.get("metadata"), dict)
+        or not isinstance(event["metadata"].get("tool_name"), str)
+    ):
+        return None
+    result = {
+        "action": event["action"],
+        "outcome": event["outcome"],
+        "occurred_at": event["occurred_at"].isoformat(),
+        "tool_name": event["metadata"]["tool_name"][:128],
+    }
+    digest = event["metadata"].get("arguments_sha256")
+    if isinstance(digest, str) and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest):
+        result["arguments_sha256"] = digest
+    return result
+
+
 def _safe_specialist_event(event: dict) -> dict | None:
     if (
         not isinstance(event, dict)
@@ -361,6 +386,14 @@ async def join_specialists(
                 "code": "AUDIT_STORE_UNAVAILABLE",
                 "message": "Specialist-agent access audit storage is unavailable.",
             })
+        for item in children:
+            item["tool_events"] = await audit_store.list_specialist_tool_events(
+                organization_id=organization_id,
+                project_id=project_id,
+                parent_task_id=task_id,
+                child_id=item["child_id"],
+                limit=40,
+            )
         await audit_store.append(**_audit_event(
             principal, organization_id, project_id, "nexus.specialist.joined",
         ))
@@ -388,6 +421,10 @@ async def join_specialists(
         "events": [
             safe_event for event in item.get("events", [])
             if (safe_event := _safe_specialist_event(event)) is not None
+        ],
+        "tool_events": [
+            safe_event for event in item.get("tool_events", [])
+            if (safe_event := _safe_specialist_tool_event(event)) is not None
         ],
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
