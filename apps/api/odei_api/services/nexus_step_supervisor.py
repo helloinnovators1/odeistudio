@@ -32,9 +32,10 @@ from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapsh
 logger = logging.getLogger(__name__)
 
 _TEST_SUMMARY = re.compile(
-    r"(?:\b\d+\s+passed\b|\btests?\s+passed\b|"
-    r"\bTest Suites:\s*\d+\s+passed\b|"
-    r"\bTests:\s*\d+\s+passed\b|\bOK\s*\(\d+\s+tests?\))",
+    # Require at least one passing test; zero-test runs are not acceptance evidence.
+    r"(?:\b[1-9]\d*\s+passed\b|\btests?\s+passed\b|"
+    r"\bTest Suites:\s*[1-9]\d*\s+passed\b|"
+    r"\bTests:\s*[1-9]\d*\s+passed\b|\bOK\s*\([1-9]\d*\s+tests?\))",
     re.IGNORECASE,
 )
 _SUCCESS_WORDS = re.compile(r"\b(pass(?:ed|es)?|succeed(?:ed|s)?|successful|clean|no errors)\b", re.IGNORECASE)
