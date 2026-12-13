@@ -50,7 +50,7 @@ class Database:
         self.client = FakeClient()
         self.collections = {}
         for name in (
-            "repository_index_state", "repository_index_files",
+            "repository_index_state", "repository_index_revisions", "repository_index_files",
             "repository_index_symbols", "repository_index_references",
             "repository_index_imports", "repository_index_chunks",
         ):
@@ -91,7 +91,7 @@ async def test_delete_project_index_removes_all_revisions_without_cross_tenant_d
     deleted = await store.delete_project_index(organization_id="org-a", project_id="project-a")
 
     assert deleted == {
-        "state": 2, "files": 2, "symbols": 2, "references": 2,
+        "state": 2, "revisions": 2, "files": 2, "symbols": 2, "references": 2,
         "imports": 2, "chunks": 2,
     }
     for name, collection in database.collections.items():
@@ -112,7 +112,7 @@ async def test_delete_project_index_is_idempotent():
     store = MongoRepositoryIndexStore(database)
     first = await store.delete_project_index(organization_id="org-a", project_id="project-a")
     second = await store.delete_project_index(organization_id="org-a", project_id="project-a")
-    assert sum(first.values()) == 12
+    assert sum(first.values()) == 14
     assert sum(second.values()) == 0
 
 
@@ -126,9 +126,9 @@ async def test_delete_project_index_can_clean_deleting_project_when_explicitly_a
         organization_id="org-a", project_id="project-a", allow_deleting=True,
     )
 
-    assert sum(deleted.values()) == 12
+    assert sum(deleted.values()) == 14
     for name in (
-        "repository_index_state", "repository_index_files",
+        "repository_index_state", "repository_index_revisions", "repository_index_files",
         "repository_index_symbols", "repository_index_references",
         "repository_index_imports", "repository_index_chunks",
     ):
@@ -156,7 +156,7 @@ async def test_unpublished_index_revision_cleanup_is_tenant_scoped_and_lifecycle
     project = database.collections["projects"].rows[0]
     assert project["lifecycle_write_seq"] == 1
     for name in (
-        "repository_index_files", "repository_index_symbols",
+        "repository_index_revisions", "repository_index_files", "repository_index_symbols",
         "repository_index_references", "repository_index_imports",
         "repository_index_chunks",
     ):
