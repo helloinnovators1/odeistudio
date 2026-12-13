@@ -38,6 +38,7 @@ class MongoRepositoryIndexStore:
         self._imports = database["repository_index_imports"]
         self._chunks = database["repository_index_chunks"]
         self._state = database["repository_index_state"]
+        self._revisions = database["repository_index_revisions"]
         self._projects = database["projects"]
         self._client = database.client
 
@@ -45,6 +46,11 @@ class MongoRepositoryIndexStore:
         await self._state.create_index(
             [("organization_id", 1), ("project_id", 1)], unique=True
         )
+        await self._revisions.create_index(
+            [("organization_id", 1), ("project_id", 1), ("revision", 1), ("revision_id", 1)],
+            unique=True,
+        )
+        await self._revisions.create_index([("expires_at", 1)], expireAfterSeconds=0)
         for collection in (
             self._files, self._symbols, self._references, self._imports, self._chunks,
         ):
@@ -135,7 +141,7 @@ class MongoRepositoryIndexStore:
         ):
             raise ValueError("pinned repository index identity is invalid")
         now = datetime.now(timezone.utc)
-        state = await self._state.find_one({
+        state = await self._revisions.find_one({
             "organization_id": organization_id, "project_id": project_id,
             "revision": revision, "revision_id": revision_id,
             "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
@@ -167,7 +173,7 @@ class MongoRepositoryIndexStore:
         if not 1 <= limit <= 500:
             raise ValueError("pinned repository chunk limit is invalid")
         now = datetime.now(timezone.utc)
-        state = await self._state.find_one({
+        state = await self._revisions.find_one({
             "organization_id": organization_id, "project_id": project_id,
             "revision": revision, "revision_id": revision_id,
             "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
@@ -271,6 +277,16 @@ class MongoRepositoryIndexStore:
                         retire_at = now + timedelta(hours=1)
                         if isinstance(previous.get("expires_at"), datetime):
                             retire_at = min(retire_at, previous["expires_at"])
+                        await self._revisions.update_one(
+                            {
+                                "organization_id": organization_id,
+                                "project_id": project_id,
+                                "revision": previous["revision"],
+                                "revision_id": previous["revision_id"],
+                            },
+                            {"$set": {"expires_at": retire_at}},
+                            session=active_session,
+                        )
                         for collection in (
                             self._files, self._symbols, self._references,
                             self._imports, self._chunks,
@@ -284,6 +300,7 @@ class MongoRepositoryIndexStore:
                                 {"$set": {"expires_at": retire_at}},
                                 session=active_session,
                             )
+                    await self._revisions.insert_one(dict(state), session=active_session)
                     if previous is None:
                         await self._state.insert_one(state, session=active_session)
                     else:
@@ -353,6 +370,11 @@ class MongoRepositoryIndexStore:
                 }, session=session)
                 if active is not None:
                     return
+                await self._revisions.delete_many({
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "revision_id": revision_id,
+                }, session=session)
                 for collection in (
                     self._files, self._symbols, self._references, self._imports, self._chunks,
                 ):
@@ -388,6 +410,11 @@ class MongoRepositoryIndexStore:
                 "project_id": project_id,
             }, session=session)
             deleted["state"] = state_result.deleted_count
+            revision_result = await self._revisions.delete_many({
+                "organization_id": organization_id,
+                "project_id": project_id,
+            }, session=session)
+            deleted["revisions"] = revision_result.deleted_count
             for name, collection in (
                 ("files", self._files),
                 ("symbols", self._symbols),
