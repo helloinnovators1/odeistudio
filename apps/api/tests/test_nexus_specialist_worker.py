@@ -214,6 +214,10 @@ def test_implementer_proposal_is_persisted_as_owner_review_only_artifact():
     class FakeProposalStore:
         def __init__(self):
             self.created = None
+            self.existing = None
+
+        async def get_by_source_run(self, **kwargs):
+            return self.existing
 
         async def create(self, **kwargs):
             self.created = kwargs
@@ -255,9 +259,67 @@ def test_implementer_proposal_is_persisted_as_owner_review_only_artifact():
     assert proposal_id == "proposal-123"
     assert child["artifact_refs"] == ["proposal-123"]
     assert proposals.created["proposal_source"] == "cloud_model"
+    assert proposals.created["source_run_id"] == child["child_id"]
+    assert proposals.created["source_kind"] == "specialist_proposal"
+    assert proposals.created["source_snapshot_sha256"] == child["snapshot_sha256"]
     assert proposals.created["owner_subject"] == child["child_subject"]
     assert proposals.created["files"][0]["path"] == "src/main.py"
     assert proposals.created["files"][0]["base_sha256"] == __import__("hashlib").sha256(
         b"print('old')\\n"
     ).hexdigest()
     assert audit.events[0]["action"] == "nexus.specialist.proposal.created"
+
+
+
+def test_implementer_proposal_retry_reuses_existing_child_artifact():
+    class FakeIndexed:
+        proposed_changes = {"src/main.py": "print('safe')\\n"}
+        proposal_base_files = {"src/main.py": "print('old')\\n"}
+
+    class FakeProposalStore:
+        def __init__(self):
+            self.create_calls = 0
+
+        async def get_by_source_run(self, **kwargs):
+            assert kwargs["source_run_id"] == "child-implementer"
+            return {
+                "proposal_id": "proposal-existing",
+                "source_snapshot_sha256": "a" * 64,
+            }
+
+        async def create(self, **kwargs):
+            self.create_calls += 1
+            raise AssertionError("retry must not create a duplicate proposal")
+
+    class FakeAudit:
+        async def append(self, **kwargs):
+            return None
+
+    proposals = FakeProposalStore()
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=FakeAudit(),
+        worker_id="test-worker", proposals=proposals,
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-implementer",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-implementer",
+        "parent_task_id": "task-1",
+        "role": "implementer",
+        "model_id": "remote",
+        "goal": "Prepare a safe patch proposal",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "artifact_refs": [],
+    }
+
+    proposal_id = asyncio.run(worker._persist_implementer_proposal(
+        child, FakeIndexed(), requires_cloud_consent=True,
+    ))
+
+    assert proposal_id == "proposal-existing"
+    assert child["artifact_refs"] == ["proposal-existing"]
+    assert proposals.create_calls == 0
