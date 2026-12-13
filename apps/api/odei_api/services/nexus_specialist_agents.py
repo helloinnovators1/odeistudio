@@ -229,6 +229,51 @@ class MongoSpecialistAgentStore:
             await self._audit.append(**event, session=session)
         return document
 
+    async def _request_bound_run_cancel(
+        self, child: dict[str, Any], *, actor_id: str, reason: str,
+        now: datetime, session: Any,
+    ) -> None:
+        """Propagate owner consent revocation to the exact specialist-bound run."""
+        run_id = child.get("execution_run_id")
+        if not run_id or self._execution_runs is None or self._execution_run_events is None:
+            return
+        run = await self._execution_runs.find_one({
+            "_id": run_id, "organization_id": child["organization_id"],
+            "project_id": child["project_id"], "task_id": child["parent_task_id"],
+            "specialist_agent_id": child["child_id"],
+        }, session=session)
+        if run is None or run.get("status") not in {"queued", "leased", "running", "collecting"}:
+            return
+        terminal = run["status"] == "queued"
+        update = {
+            "$set": {
+                "cancel_requested": True, "cancel_requested_at": now,
+                "cancel_reason": reason, "updated_at": now,
+            },
+            "$inc": {"version": 1},
+        }
+        if terminal:
+            update["$set"].update({
+                "status": "cancelled", "worker_id": None,
+                "lease_token": None, "lease_expires_at": None,
+            })
+        changed = await self._execution_runs.update_one({
+            "_id": run_id, "version": run["version"],
+            "status": run["status"], "specialist_agent_id": child["child_id"],
+        }, update, session=session)
+        if changed.modified_count != 1:
+            return
+        await self._execution_run_events.insert_one({
+            "event_id": str(uuid4()), "organization_id": child["organization_id"],
+            "project_id": child["project_id"], "task_id": child["parent_task_id"],
+            "run_id": run_id, "actor_id": actor_id,
+            "type": "execution.specialist.cancelled" if terminal
+            else "execution.specialist.cancel.requested",
+            "version": run["version"] + 1,
+            "specialist_agent_id": child["child_id"],
+            "reason": reason, "occurred_at": now,
+        }, session=session)
+
     async def revoke_consent(
         self, *, organization_id: str, project_id: str, task_id: str,
         consent_id: str, owner_issuer: str, owner_subject: str,
@@ -278,6 +323,10 @@ class MongoSpecialistAgentStore:
                         "version": cancelled["version"], "event": "specialist.cancelled",
                         "reason": "consent_revoked", "occurred_at": now,
                     }, session=session)
+                    await self._request_bound_run_cancel(
+                        child, actor_id=identity_owner_key(owner_issuer, owner_subject),
+                        reason="consent_revoked", now=now, session=session,
+                    )
             running = await self._agents.find({
                 "organization_id": organization_id, "project_id": project_id,
                 "parent_task_id": task_id, "consent_id": consent_id,
@@ -296,6 +345,10 @@ class MongoSpecialistAgentStore:
                         "version": flagged["version"], "event": "specialist.cancel.requested",
                         "reason": "consent_revoked", "occurred_at": now,
                     }, session=session)
+                    await self._request_bound_run_cancel(
+                        child, actor_id=identity_owner_key(owner_issuer, owner_subject),
+                        reason="consent_revoked", now=now, session=session,
+                    )
             event = dict(audit_event)
             event["metadata"] = {
                 **dict(event.get("metadata") or {}),
