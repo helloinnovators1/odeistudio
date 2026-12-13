@@ -103,3 +103,20 @@ def test_owner_join_only_exposes_validated_planner_artifacts():
             **plan, "shell_command": "unsafe",
         }},
     }) is None
+
+
+def test_specialist_consent_and_spawn_accept_planner_role():
+    consent = SpecialistConsentRequest.model_validate({
+        "expected_task_version": 3,
+        "roles": ["planner"],
+        "child_limit": 1,
+    })
+    spawn = SpecialistSpawnRequest.model_validate({
+        "consent_id": "consent-planner",
+        "role": "planner",
+        "goal": "Produce a bounded review-only plan.",
+        "model_id": "local-model",
+        "cloud_model_consent": False,
+    })
+    assert consent.roles == ["planner"]
+    assert spawn.role == "planner"
