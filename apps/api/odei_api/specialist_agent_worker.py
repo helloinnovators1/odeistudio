@@ -417,9 +417,19 @@ class SpecialistWorker:
                 return f"{result.answer}\\n\\nReview-only patch proposal created: {proposal_id}. No files were written or applied."
             return result.answer
 
-    async def process(self, child: dict[str, Any]) -> None:
+    async def process(
+        self, child: dict[str, Any], stop: asyncio.Event | None = None,
+    ) -> None:
         lease = child
         cancelled = threading.Event()
+        heartbeat_stop = asyncio.Event()
+        shutdown_watch: asyncio.Task | None = None
+        if stop is not None:
+            async def watch_shutdown() -> None:
+                await stop.wait()
+                cancelled.set()
+
+            shutdown_watch = asyncio.create_task(watch_shutdown())
         await self._audit(child, {
             "event": "nexus.specialist.worker.started",
         })
@@ -440,8 +450,10 @@ class SpecialistWorker:
         lease["version"] = checkpoint["version"]
 
         async def renew() -> None:
-            while not cancelled.is_set():
+            while not heartbeat_stop.is_set():
                 await asyncio.sleep(self.heartbeat_seconds)
+                if heartbeat_stop.is_set():
+                    return
                 try:
                     async with lease_lock:
                         renewed = await self.store.heartbeat(
@@ -473,8 +485,22 @@ class SpecialistWorker:
             logger.warning("Specialist %s stopped (%s)", child["child_id"], type(exc).__name__)
         finally:
             cancelled.set()
+            heartbeat_stop.set()
             heartbeat.cancel()
+            if shutdown_watch is not None:
+                shutdown_watch.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
+            if shutdown_watch is not None:
+                await asyncio.gather(shutdown_watch, return_exceptions=True)
+
+        if stop is not None and stop.is_set():
+            # Do not mark interrupted work as failed or completed. Leave the lease
+            # to expire so another worker can safely reclaim the child.
+            await self._audit(child, {
+                "event": "nexus.specialist.worker.shutdown_yielded",
+            })
+            logger.info("Specialist %s yielded its lease during shutdown", child["child_id"])
+            return
 
         try:
             await self.store.finish(
@@ -509,7 +535,7 @@ class SpecialistWorker:
                     pass
                 continue
             try:
-                await self.process(child)
+                await self.process(child, stop=stop)
             except (
                 KeyError, OSError, PyMongoError, RuntimeError, TypeError, ValueError,
             ) as exc:
