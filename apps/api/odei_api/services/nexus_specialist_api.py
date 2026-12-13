@@ -39,6 +39,7 @@ class SpecialistSpawnRequest(BaseModel):
     goal: StrictStr = Field(min_length=1, max_length=2_000)
     model_id: StrictStr = Field(min_length=1, max_length=64)
     cloud_model_consent: StrictBool = False
+    local_model_storage_consent: StrictBool = False
 
 
 def _require_current_owner(project: dict, principal: Principal) -> None:
@@ -177,6 +178,16 @@ async def spawn_specialist(
                 "code": "SPECIALIST_CLOUD_CONTEXT_CONSENT_REQUIRED",
                 "message": "Explicit owner consent is required before repository context is sent to this cloud model.",
             })
+        if payload.role == "implementer" and not requires_cloud_consent and not payload.local_model_storage_consent:
+            raise HTTPException(status_code=403, detail={
+                "code": "SPECIALIST_LOCAL_PROPOSAL_STORAGE_CONSENT_REQUIRED",
+                "message": "Explicit owner consent is required before storing a local-model patch proposal on the ODEI server.",
+            })
+        if requires_cloud_consent and payload.local_model_storage_consent:
+            raise HTTPException(status_code=422, detail={
+                "code": "SPECIALIST_LOCAL_CONSENT_NOT_APPLICABLE",
+                "message": "Local-model proposal storage consent is only valid for a loopback-local model.",
+            })
         child = await store.spawn(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             consent_id=payload.consent_id, owner_issuer=principal.issuer,
@@ -184,6 +195,7 @@ async def spawn_specialist(
             snapshot_id=snapshot["_id"], snapshot_sha256=snapshot["sha256"],
             index_revision=index["revision"], index_revision_id=index["revision_id"],
             model_id=payload.model_id, cloud_model_consent=payload.cloud_model_consent,
+            local_model_storage_consent=payload.local_model_storage_consent,
             audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.spawned"),
         )
     except HTTPException:
