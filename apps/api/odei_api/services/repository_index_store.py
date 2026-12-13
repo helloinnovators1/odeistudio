@@ -181,8 +181,13 @@ class MongoRepositoryIndexStore:
             "organization_id": organization_id, "project_id": project_id,
             "revision": revision, "revision_id": revision_id,
             "snapshot_id": snapshot_id, "expires_at": {"$gt": now},
-        }, {"_id": 0, "path": 1, "sha256": 1}).limit(5_000)
+        }, {"_id": 0, "path": 1, "sha256": 1, "snapshot_sha256": 1}).limit(5_000)
         rows = await cursor.to_list(length=5_000)
+        if any(
+            item.get("snapshot_sha256") not in (None, snapshot_sha256)
+            for item in rows
+        ):
+            raise RepositoryIndexStoreError("pinned repository file digest binding is inconsistent")
         hashes = {
             item["path"]: item["sha256"] for item in rows
             if isinstance(item.get("path"), str)
@@ -215,6 +220,11 @@ class MongoRepositoryIndexStore:
             "expires_at": {"$gt": now},
         }, {"_id": 0}).limit(limit)
         chunks = await cursor.to_list(length=limit)
+        if any(
+            item.get("snapshot_sha256") not in (None, snapshot_sha256)
+            for item in chunks
+        ):
+            raise RepositoryIndexStoreError("pinned repository chunk digest binding is inconsistent")
         if len(chunks) != min(state.get("chunk_count", 0), limit):
             raise RepositoryIndexStoreError("pinned repository index chunks are incomplete")
         return chunks
