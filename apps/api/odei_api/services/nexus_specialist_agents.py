@@ -258,6 +258,13 @@ class MongoSpecialistAgentStore:
                 child.get("execution_run_id") == execution_run_id
                 and run.get("specialist_agent_id") == child_agent_id
             ):
+                audit = dict(audit_event)
+                audit["metadata"] = {
+                    **dict(audit.get("metadata") or {}),
+                    "child_agent_id": child_agent_id, "execution_run_id": execution_run_id,
+                    "parent_task_id": child["parent_task_id"], "idempotent_retry": True,
+                }
+                await self._audit_store.append(**audit, session=session)
                 return child
             if child.get("execution_run_id") is not None or run.get("specialist_agent_id") is not None:
                 raise SpecialistAgentConflict("specialist or execution run is already bound")
