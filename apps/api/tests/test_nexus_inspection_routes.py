@@ -29,14 +29,20 @@ class FakeConversationStore:
     def __init__(self):
         self.version = 0
         self.appended = []
+        self.messages = []
 
     async def get_for_owner(self, **_kwargs):
-        return {"messages": [], "version": self.version}
+        return {"messages": list(self.messages), "version": self.version}
 
     async def append(self, **kwargs):
         self.appended.append(kwargs)
         self.version += 1
-        return {"version": self.version}
+        self.messages.append({
+            "role": kwargs["role"],
+            "content": kwargs["content"],
+            "mode": kwargs.get("mode", "ask"),
+        })
+        return {"version": self.version, "messages": list(self.messages)}
 
 
 class FakeResponses:
