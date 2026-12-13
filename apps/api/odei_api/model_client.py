@@ -143,6 +143,11 @@ def list_available_models() -> list[dict[str, str | bool]]:
         "provider": item.provider,
         "model": item.model,
         "is_default": item.is_default,
+        "requires_cloud_consent": (
+            item.provider == "openai"
+            or __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(item.base_url or "").hostname
+            not in {"localhost", "127.0.0.1", "::1"}
+        ),
     } for item in routes]
 
 
