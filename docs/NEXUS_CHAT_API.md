@@ -74,7 +74,31 @@ Multi-file transactional apply, durable rollback journals and crash recovery are
 - Local companion pairing is not API identity and is not cloud consent.
 - No access token or private signing key is persisted by the browser.
 
-## 7. Current tests
+## 7. Specialist-agent lifecycle and approved execution
+
+Authenticated project-scoped specialist routes:
+- `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/specialists` spawns a role-scoped child from the server-side Agent-mode grant.
+- `GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/specialists?parent_task_id=...` lists children for the parent-task owner.
+- `GET .../nexus/specialists/{child_agent_id}/join` returns child status and terminal result to the parent-task owner.
+- `DELETE .../nexus/specialists/{child_agent_id}` cancels a queued/running child and revokes its lease.
+- `POST .../nexus/specialists/{child_agent_id}/bind-execution` correlates a test-engineer child to an existing queued, snapshot-backed, owner-requested plan-step run.
+
+The role grants are non-escalating intersections with the server-owned parent grant. The test-engineer role receives the explicit `execution.run` capability only when the parent grant includes it. Binding additionally requires a deployment-owned tests/build/lint profile. Model-generated arbitrary commands are not accepted.
+
+Spawn, bind, claim/reclaim and every child heartbeat revalidate task ownership, current project-owner identity, workspace-upload consent, execution consent and revocation state. The binding transaction records the specialist, execution run, both event streams and audit event atomically. The ordinary execution queue excludes specialist-bound runs.
+
+The standalone isolated execution worker claims the exact child-bound run under a separate run lease, checks the child lease and approved profile mapping, verifies the immutable snapshot, runs the existing bounded sandbox profile, persists artifacts, and heartbeats both leases. Consent revocation or child cancellation stops the sandbox. Expired leases are reclaimable; terminal execution-run state is used to reconcile a child if the worker stops between run finalization and child finalization.
+
+The NEXUS Chat Panel can spawn, list, inspect/join and cancel specialists, and bind a test engineer to the current queued approved run.
+
+Current limitations:
+- Only the test-engineer bounded test/build/lint execution path is connected to the isolated worker.
+- Investigator, planner and reviewer do not yet have independent model/tool loops or role-specific provider routing.
+- There is no separate per-child worktree; the test engineer uses the existing immutable snapshot workspace and isolated sandbox.
+- Parent-plan result aggregation, specialist collaboration/dependency coordination and all-role authenticated E2E acceptance remain incomplete.
+- Worker-created repository provenance is review-only; no autonomous merge-back is enabled. Trusted repository provenance and explicit human approval remain mandatory.
+
+## 8. Current tests
 
 Coverage includes:
 - Project/organization authorization and owner-only decisions.
@@ -85,13 +109,14 @@ Coverage includes:
 - Patch proposal path/hash/size validation, owner decisions, capability signatures, replay/challenge checks and local apply safety.
 - Windows/Ubuntu Python 3.10/3.12, web tests/build, MongoDB replica-set integration, CodeQL, secret scanning and Python/web dependency audits on the merged PR #24 source head.
 
-## 8. Explicit non-capabilities and release gates
+## 9. Explicit non-capabilities and release gates
 
 Not implemented:
 - Whole-workspace model tools, semantic indexing and autonomous repository discovery.
 - Multi-file atomic apply, durable rollback, crash recovery and rollback UI.
 - Terminal/shell, isolated command/test execution, package installation or execution artifacts.
-- Agents Window orchestration, CLI, cloud/background agents and MAC/MAD execution.
+- General role-specific LLM/tool loops for investigator, planner and reviewer; parent aggregation and cross-specialist collaboration.
+- Per-child isolated worktrees and autonomous merge-back; test-engineer execution uses the existing immutable snapshot sandbox.
 - Production deployment, production monitoring and verified production backup/restore.
 
 Before production use, configure and staging-test the actual ODID/API trust contract, MongoDB replica-set topology and encryption/backup policy, server-side model credentials, patch signer/pinned companion public key and exact CORS origins. Install and test the local companion on the user's Windows 10 build 18362 device. No such device test, real ODID staging test or production deployment has been performed in this hosted session.
