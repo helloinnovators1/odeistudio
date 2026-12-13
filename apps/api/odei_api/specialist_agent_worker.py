@@ -107,6 +107,22 @@ class SpecialistWorker:
             },
         )
 
+    async def _persist_plan_artifact(
+        self, child: dict[str, Any], lease: dict[str, Any],
+        lease_lock: asyncio.Lock, plan: dict[str, Any],
+    ) -> str:
+        async with lease_lock:
+            saved = await self.store.save_checkpoint(
+                organization_id=child["organization_id"],
+                child_id=child["child_id"],
+                worker_id=self.worker_id,
+                lease_token=child["lease_token"],
+                expected_version=lease["version"],
+                checkpoint={"phase": "plan_proposed", "plan_artifact": plan},
+            )
+            lease["version"] = saved["version"]
+            return saved["checkpoint_sha256"]
+
     def _registry(
         self, child: dict[str, Any], indexed: IndexedRepositoryTools,
         loop: asyncio.AbstractEventLoop, lease: dict[str, Any],
@@ -179,23 +195,10 @@ class SpecialistWorker:
                 except SpecialistPlanError as exc:
                     raise SpecialistAgentError("planner artifact failed strict validation") from exc
 
-                async def persist_plan() -> str:
-                    async with lease_lock:
-                        saved = await self.store.save_checkpoint(
-                            organization_id=child["organization_id"],
-                            child_id=child["child_id"],
-                            worker_id=self.worker_id,
-                            lease_token=child["lease_token"],
-                            expected_version=lease["version"],
-                            checkpoint={
-                                "phase": "plan_proposed",
-                                "plan_artifact": plan,
-                            },
-                        )
-                        lease["version"] = saved["version"]
-                        return saved["checkpoint_sha256"]
-
-                future = asyncio.run_coroutine_threadsafe(persist_plan(), loop)
+                future = asyncio.run_coroutine_threadsafe(
+                    self._persist_plan_artifact(child, lease, lease_lock, plan),
+                    loop,
+                )
                 try:
                     digest = future.result(timeout=20)
                 except Exception as exc:
