@@ -6,6 +6,7 @@ interface SpecialistModel {
   label: string;
   provider: string;
   is_default: boolean;
+  requires_cloud_consent: boolean;
 }
 
 interface SpecialistChild {
@@ -100,7 +101,10 @@ export function NexusSpecialistPanel({
     () => specialistBase(apiBaseUrl, organizationId, projectId, task.task_id),
     [apiBaseUrl, organizationId, projectId, task.task_id],
   );
-  const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(modelId) && Boolean(goal.trim());
+  const selectedModel = models.find((item) => item.id === modelId);
+  const cloudConsentRequired = selectedModel?.requires_cloud_consent ?? true;
+  const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(modelId)
+    && Boolean(goal.trim()) && (!cloudConsentRequired || cloudConsent);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -217,11 +221,15 @@ export function NexusSpecialistPanel({
           {models.length === 0 && <option value="">No configured model</option>}
         </select>
       </label>
-      <label className="nexus-specialist-consent">
-        <input type="checkbox" checked={cloudConsent} disabled={busy}
-          onChange={(event) => setCloudConsent(event.target.checked)} />
-        I explicitly approve sending this task goal and pinned repository context to the selected cloud model, if it is a remote provider.
-      </label>
+      {cloudConsentRequired ? (
+        <label className="nexus-specialist-consent">
+          <input type="checkbox" checked={cloudConsent} disabled={busy}
+            onChange={(event) => setCloudConsent(event.target.checked)} />
+          I explicitly approve sending this task goal and pinned repository context to the selected remote cloud model.
+        </label>
+      ) : (
+        <p className="nexus-task-safety">This model is configured as loopback-local. Repository context stays on the local model endpoint.</p>
+      )}
       <div className="nexus-specialist-actions">
         <button type="button" className="nexus-secondary-button" onClick={() => void spawnSpecialist()}
           disabled={!canDispatch || busy || models.length === 0}>
