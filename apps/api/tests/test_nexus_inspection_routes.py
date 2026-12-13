@@ -188,7 +188,7 @@ def test_streaming_chat_route_rejects_agent_mode_before_provider_call(
     assert fake_client.responses.requests == []
 
 
-def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
+def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     inspection_state, monkeypatch,
 ):
     audit = inspection_state
