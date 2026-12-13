@@ -30,7 +30,6 @@ from odei_api.model_client import (
 from odei_api.mongo_client import create_mongo_client
 from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
 from odei_api.services.audit_store import MongoAuditEventStore
-from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
 from odei_api.services.governed_tool_registry import (
     GovernedToolError,
     GovernedToolRegistry,
@@ -40,6 +39,7 @@ from odei_api.services.indexed_repository_tools import (
     IndexedRepositoryToolError,
     IndexedRepositoryTools,
 )
+from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
 from odei_api.services.nexus_agent_roles import specialist_capabilities
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_specialist_agents import (
