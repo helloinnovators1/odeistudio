@@ -136,6 +136,26 @@ class SpecialistWorker:
             raise SpecialistAgentError("specialist role has no registered read-only tools")
         return registry
 
+    async def _load_pinned_index_context(
+        self, child: dict[str, Any],
+    ) -> tuple[list[dict[str, Any]], dict[str, str]]:
+        """Load context by immutable child binding, independent of the active index pointer."""
+        binding = {
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+            "revision": child["index_revision"],
+            "revision_id": child["index_revision_id"],
+            "snapshot_id": child["snapshot_id"],
+            "snapshot_sha256": child["snapshot_sha256"],
+        }
+        chunks, file_hashes = await asyncio.gather(
+            self.indexes.get_pinned_chunks(**binding, limit=500),
+            self.indexes.get_pinned_file_hashes(**binding),
+        )
+        if not chunks or not file_hashes:
+            raise SpecialistAgentError("pinned repository index has no usable read-only context")
+        return chunks, file_hashes
+
     async def _execute(self, child: dict[str, Any], lease: dict[str, Any],
                        cancelled: threading.Event) -> str:
         requires_cloud_consent = model_route_requires_cloud_consent(child["model_id"])
@@ -155,29 +175,7 @@ class SpecialistWorker:
         ):
             raise SpecialistAgentError("pinned snapshot tenant, task or digest binding changed")
 
-        index_state = await self.indexes.get_state(
-            organization_id=child["organization_id"],
-            project_id=child["project_id"],
-        )
-        if (
-            index_state is None
-            or index_state.get("revision") != child["index_revision"]
-            or index_state.get("revision_id") != child["index_revision_id"]
-            or index_state.get("snapshot_id") != child["snapshot_id"]
-            or index_state.get("snapshot_sha256") != child["snapshot_sha256"]
-        ):
-            raise SpecialistAgentError("pinned repository index is no longer the active verified revision")
-        chunks = await self.indexes.get_active_chunks(
-            organization_id=child["organization_id"],
-            project_id=child["project_id"],
-            limit=500,
-        )
-        file_hashes = await self.indexes.get_active_file_hashes(
-            organization_id=child["organization_id"],
-            project_id=child["project_id"],
-        )
-        if not chunks or not file_hashes:
-            raise SpecialistAgentError("pinned repository index has no usable read-only context")
+        chunks, file_hashes = await self._load_pinned_index_context(child)
 
         with TemporaryDirectory(prefix="odei-specialist-") as temporary:
             root = Path(temporary)

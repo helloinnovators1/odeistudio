@@ -13,6 +13,7 @@ from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
 )
+from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 from odei_api.services.tasks import identity_owner_key
 
 
@@ -219,6 +220,84 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
             "target_id": project_id,
             "action": "nexus.specialist.spawned",
         }) == 1
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_pinned_index_revision_remains_readable_after_active_pointer_refresh():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_pinned_index_test_{uuid4().hex}"
+    database = client[database_name]
+    store = MongoRepositoryIndexStore(database)
+    organization_id = "org-pinned-index"
+    project_id = f"project-{uuid4().hex}"
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(hours=1)
+    old_revision = {
+        "organization_id": organization_id,
+        "project_id": project_id,
+        "revision": 7,
+        "revision_id": f"revision-{uuid4().hex}",
+        "snapshot_id": f"snapshot-{uuid4().hex}",
+        "snapshot_sha256": "a" * 64,
+        "indexed_at": now,
+        "expires_at": expires_at,
+        "file_count": 1,
+        "chunk_count": 1,
+    }
+    binding = {
+        "organization_id": organization_id,
+        "project_id": project_id,
+        "revision": old_revision["revision"],
+        "revision_id": old_revision["revision_id"],
+        "snapshot_id": old_revision["snapshot_id"],
+        "snapshot_sha256": old_revision["snapshot_sha256"],
+    }
+
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await store.initialize()
+        await database["repository_index_state"].insert_one(dict(old_revision))
+        legacy_document_binding = {
+            key: value for key, value in binding.items()
+            if key != "snapshot_sha256"
+        }
+        await database["repository_index_files"].insert_one({
+            **legacy_document_binding, "path": "src/main.py", "sha256": "b" * 64,
+            "expires_at": expires_at,
+        })
+        await database["repository_index_chunks"].insert_one({
+            **legacy_document_binding, "path": "src/main.py", "chunk_index": 0,
+            "line_start": 1, "text": "immutable pinned source",
+            "expires_at": expires_at,
+        })
+
+        # The active record is the only manifest on pre-migration installations.
+        # A pinned read backfills it into the immutable revision collection.
+        assert await store.get_pinned_file_hashes(**binding) == {"src/main.py": "b" * 64}
+        assert (await store.get_pinned_chunks(**binding))[0]["text"] == "immutable pinned source"
+
+        await database["repository_index_state"].update_one(
+            {"organization_id": organization_id, "project_id": project_id},
+            {"$set": {
+                "revision": 8,
+                "revision_id": f"revision-{uuid4().hex}",
+                "snapshot_id": f"snapshot-{uuid4().hex}",
+                "snapshot_sha256": "c" * 64,
+            }},
+        )
+
+        # The old immutable revision remains available even though the active
+        # pointer now names revision 8.
+        assert await store.get_pinned_file_hashes(**binding) == {"src/main.py": "b" * 64}
+        assert (await store.get_pinned_chunks(**binding))[0]["text"] == "immutable pinned source"
     finally:
         await client.drop_database(database_name)
         await client.close()
