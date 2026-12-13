@@ -173,7 +173,9 @@ export function NexusSpecialistPanel({
   );
   const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(goal.trim())
     && (isTestEngineer
-      ? selectedExecutionRunIds.length > 0 && selectedExecutionRunIds.every((id) => eligibleExecutionRuns.some((run) => run.run_id === id))
+      ? selectedExecutionRunIds.length > 0
+        && selectedExecutionRunIds.length <= Math.max(0, 8 - children.length)
+        && selectedExecutionRunIds.every((id) => eligibleExecutionRuns.some((run) => run.run_id === id))
       : Boolean(modelId) && (!cloudConsentRequired || cloudConsent)
         && (!requiresLocalProposalConsent || localProposalConsent));
 
@@ -420,13 +422,15 @@ export function NexusSpecialistPanel({
       </label>
       {isTestEngineer ? (
         <>
-          <fieldset className="nexus-specialist-consent" disabled={busy || eligibleExecutionRuns.length === 0}>
-            <legend>Owner-approved execution runs</legend>
+          <fieldset className="nexus-specialist-consent" disabled={busy || eligibleExecutionRuns.length === 0 || children.length >= 8}>
+            <legend>Owner-approved execution runs · {Math.max(0, 8 - children.length)} child slots remaining</legend>
             {eligibleExecutionRuns.map((run) => (
               <label key={run.run_id}>
                 <input
                   type="checkbox"
                   checked={selectedExecutionRunIds.includes(run.run_id)}
+                  disabled={!selectedExecutionRunIds.includes(run.run_id)
+                    && selectedExecutionRunIds.length >= Math.max(0, 8 - children.length)}
                   onChange={(event) => setSelectedExecutionRunIds((current) =>
                     event.target.checked
                       ? [...current, run.run_id]
