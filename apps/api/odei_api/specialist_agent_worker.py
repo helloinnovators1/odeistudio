@@ -259,6 +259,7 @@ class SpecialistWorker:
 
     async def _persist_implementer_proposal(
         self, child: dict[str, Any], indexed: IndexedRepositoryTools,
+        lease: dict[str, Any], lease_lock: asyncio.Lock,
         *, requires_cloud_consent: bool,
     ) -> str:
         changes = indexed.proposed_changes
@@ -277,6 +278,16 @@ class SpecialistWorker:
         # any credential-like text in the human-readable preview.
         for item in files:
             item["unified_diff"] = redact_secrets(item["unified_diff"])
+        async with lease_lock:
+            renewed = await self.store.heartbeat(
+                organization_id=child["organization_id"],
+                child_id=child["child_id"],
+                worker_id=self.worker_id,
+                lease_token=child["lease_token"],
+                expected_version=lease["version"],
+                lease_seconds=self.lease_seconds,
+            )
+            lease["version"] = renewed["version"]
         source = {
             "organization_id": child["organization_id"],
             "project_id": child["project_id"],
@@ -400,7 +411,8 @@ class SpecialistWorker:
             )
             if child["role"] == "implementer":
                 proposal_id = await self._persist_implementer_proposal(
-                    child, indexed, requires_cloud_consent=requires_cloud_consent,
+                    child, indexed, lease, lease_lock,
+                    requires_cloud_consent=requires_cloud_consent,
                 )
                 return f"{result.answer}\\n\\nReview-only patch proposal created: {proposal_id}. No files were written or applied."
             return result.answer
