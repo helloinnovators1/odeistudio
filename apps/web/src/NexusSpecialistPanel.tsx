@@ -153,6 +153,11 @@ export function NexusSpecialistPanel({
   }, [children, refresh]);
 
   useEffect(() => {
+    setCloudConsent(false);
+    setLocalProposalConsent(false);
+  }, [selectedModelId, task.task_id]);
+
+  useEffect(() => {
     if (models.some((item) => item.id === selectedModelId)) setModelId(selectedModelId);
     else if (!models.some((item) => item.id === modelId)) setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
   }, [models, selectedModelId, modelId]);
@@ -227,7 +232,11 @@ export function NexusSpecialistPanel({
       </p>
       <label>
         Specialist role
-        <select value={role} disabled={busy} onChange={(event) => setRole(event.target.value as "planner" | "researcher" | "implementer" | "reviewer")}>
+        <select value={role} disabled={busy} onChange={(event) => {
+          setRole(event.target.value as "planner" | "researcher" | "implementer" | "reviewer");
+          setCloudConsent(false);
+          setLocalProposalConsent(false);
+        }}>
           <option value="planner">Planner · create a review-only task plan</option>
           <option value="researcher">Researcher · inspect and investigate</option>
           <option value="implementer">Implementer · prepare an owner-review patch proposal</option>
@@ -242,7 +251,11 @@ export function NexusSpecialistPanel({
       <label>
         Model
         <select value={modelId} disabled={busy || models.length === 0}
-          onChange={(event) => setModelId(event.target.value)}>
+          onChange={(event) => {
+            setModelId(event.target.value);
+            setCloudConsent(false);
+            setLocalProposalConsent(false);
+          }}>
           {models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           {models.length === 0 && <option value="">No configured model</option>}
         </select>
