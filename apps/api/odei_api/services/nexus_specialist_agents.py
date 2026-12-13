@@ -15,6 +15,12 @@ from odei_api.services.project_lifecycle import fence_project_write
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _ROLES = frozenset({"investigator", "planner", "test_engineer", "reviewer"})
+_ROLE_GRANTS = {
+    "investigator": frozenset({"workspace.inspect", "workspace.read"}),
+    "planner": frozenset({"task.plan"}),
+    "test_engineer": frozenset({"workspace.inspect", "tests.run", "build.run", "lint.run"}),
+    "reviewer": frozenset({"workspace.inspect", "workspace.read", "repository.review"}),
+}
 _STATES = frozenset({"queued", "running", "completed", "failed", "cancelled"})
 
 
@@ -35,6 +41,8 @@ def _grant(role: str, capabilities: tuple[str, ...] | frozenset[str]) -> list[st
         raise ValueError("specialist capability grant must be a non-empty immutable collection")
     if any(not isinstance(item, str) or not item or len(item) > 64 for item in capabilities):
         raise ValueError("specialist capability grant is invalid")
+    if not set(capabilities).issubset(_ROLE_GRANTS[role]):
+        raise ValueError("specialist capability grant exceeds the role allow-list")
     result = sorted(set(capabilities))
     if len(result) != len(capabilities):
         raise ValueError("specialist capability grant contains duplicates")
