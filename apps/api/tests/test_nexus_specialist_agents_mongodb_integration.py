@@ -461,6 +461,57 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
             "max_attempts": 3, "available_at": now,
             "cancel_requested": False, "created_at": now, "updated_at": now,
         })
+        # A specialist cannot invent an execution run or bind across task/owner scope.
+        with pytest.raises(SpecialistAgentError, match="approved execution run was not found"):
+            await store.bind_approved_execution_run(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, child_id=child_id,
+                execution_run_id=f"missing-{uuid4().hex}",
+                owner_issuer=owner_issuer, owner_subject=owner_subject,
+                audit_event=audit_event("nexus.specialist.execution_bound"),
+            )
+        with pytest.raises(SpecialistAgentError, match="does not exist in this project"):
+            await store.bind_approved_execution_run(
+                organization_id=organization_id, project_id=project_id,
+                task_id=f"other-{uuid4().hex}", child_id=child_id,
+                execution_run_id=run_id,
+                owner_issuer=owner_issuer, owner_subject=owner_subject,
+                audit_event=audit_event("nexus.specialist.execution_bound"),
+            )
+        with pytest.raises(SpecialistAgentError, match="not eligible for owner execution binding"):
+            await store.bind_approved_execution_run(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, child_id=child_id, execution_run_id=run_id,
+                owner_issuer=owner_issuer, owner_subject="different-owner",
+                audit_event=audit_event("nexus.specialist.execution_bound"),
+            )
+
+        wrong_snapshot_run_id = f"run-{uuid4().hex}"
+        await database["execution_runs"].insert_one({
+            "_id": wrong_snapshot_run_id, "organization_id": organization_id,
+            "project_id": project_id, "task_id": task_id,
+            "requester_issuer": owner_issuer, "requester_subject": owner_subject,
+            "profile_id": "python-tests", "arguments": [],
+            "snapshot_id": f"snapshot-{uuid4().hex}", "snapshot_sha256": "c" * 64,
+            "plan_step_id": "wrong-snapshot-step", "idempotency_key": f"wrong-{uuid4().hex}",
+            "status": "queued", "version": 0, "attempts": 0,
+            "max_attempts": 3, "available_at": now,
+            "cancel_requested": False, "created_at": now, "updated_at": now,
+        })
+        with pytest.raises(SpecialistAgentError, match="pinned task snapshot"):
+            await store.bind_approved_execution_run(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, child_id=child_id,
+                execution_run_id=wrong_snapshot_run_id,
+                owner_issuer=owner_issuer, owner_subject=owner_subject,
+                audit_event=audit_event("nexus.specialist.execution_bound"),
+            )
+        assert await database["execution_runs"].count_documents({
+            "_id": wrong_snapshot_run_id, "specialist_agent_id": {"$exists": True},
+        }) == 0
+        unbound_child = await database["nexus_specialist_agents"].find_one({"child_id": child_id})
+        assert unbound_child.get("execution_run_id") is None
+
         bound = await store.bind_approved_execution_run(
             organization_id=organization_id, project_id=project_id,
             task_id=task_id, child_id=child_id, execution_run_id=run_id,
