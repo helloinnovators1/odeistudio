@@ -211,7 +211,7 @@ class MongoRepositoryIndexStore:
         cursor = self._chunks.find({
             "organization_id": organization_id, "project_id": project_id,
             "revision": revision, "revision_id": revision_id,
-            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "snapshot_id": snapshot_id,
             "expires_at": {"$gt": now},
         }, {"_id": 0}).limit(limit)
         chunks = await cursor.to_list(length=limit)
@@ -253,6 +253,7 @@ class MongoRepositoryIndexStore:
             "revision": revision,
             "revision_id": revision_id,
             "snapshot_id": snapshot["_id"],
+            "snapshot_sha256": snapshot["sha256"],
             "expires_at": expires_at,
         }
 
