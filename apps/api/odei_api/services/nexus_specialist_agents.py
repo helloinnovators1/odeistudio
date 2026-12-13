@@ -197,14 +197,14 @@ class MongoSpecialistAgentStore:
         if run_id is None:
             return
         if self._execution_runs is None or self._execution_run_events is None:
-            raise SpecialistAgentConflict("bound execution-run storage is unavailable")
+            return
         run = await self._execution_runs.find_one({
             "_id": run_id, "organization_id": child["organization_id"],
             "project_id": child["project_id"], "task_id": child["parent_task_id"],
             "specialist_agent_id": child["child_agent_id"],
         }, session=session)
         if run is None:
-            raise SpecialistAgentConflict("bound execution run is missing or no longer belongs to this specialist")
+            return
         if run.get("status") not in {"queued", "leased", "running", "collecting"}:
             return
         changed = await self._execution_runs.update_one({
@@ -220,7 +220,7 @@ class MongoSpecialistAgentStore:
             "$inc": {"version": 1},
         }, session=session)
         if changed.modified_count != 1:
-            raise SpecialistAgentConflict("bound execution run changed while specialist cancellation was enforced")
+            return
         await self._execution_run_events.insert_one({
             "event_id": str(uuid4()), "organization_id": child["organization_id"],
             "project_id": child["project_id"], "task_id": child["parent_task_id"],
