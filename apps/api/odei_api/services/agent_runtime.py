@@ -86,6 +86,7 @@ def run_nexus_agent(
     task: str,
     workspace_tools: ReadOnlyWorkspaceTools,
     cloud_model_consent: bool = False,
+    workspace_context_is_local: bool = False,
     prior_messages: list[dict[str, str]] | None = None,
     mode: str = "agent",
     timeout_seconds: int = 90,
@@ -146,7 +147,9 @@ def run_nexus_agent(
         raise ValueError(f"task exceeds {MAX_AGENT_TASK_CHARS} characters")
     if not model.strip():
         raise ValueError("model must be configured")
-    if not cloud_model_consent:
+    if not isinstance(workspace_context_is_local, bool):
+        raise ValueError("workspace_context_is_local must be boolean")
+    if not cloud_model_consent and not workspace_context_is_local:
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
 
     tools = governed_registry.schemas() if governed_registry is not None else workspace_tools.schemas()
