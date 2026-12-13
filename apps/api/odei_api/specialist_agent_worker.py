@@ -45,6 +45,7 @@ from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
+    _canonical_checkpoint,
 )
 from odei_api.services.nexus_specialist_plans import (
     SpecialistPlanError,
