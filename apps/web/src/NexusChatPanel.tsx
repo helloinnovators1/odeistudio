@@ -1247,6 +1247,117 @@ export default function NexusChatPanel({
     }
   }, [access, taskPlan, config.apiBaseUrl, organizationId, projectId]);
 
+  async function refreshSpecialists() {
+    if (!access || !taskPlan || !config.apiBaseUrl || !organizationId || !projectId) return;
+    setSpecialistError("");
+    try {
+      const items = await listNexusSpecialists(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id,
+      );
+      setSpecialists(items);
+    } catch (cause) {
+      setSpecialistError(errorMessage(cause));
+    }
+  }
+
+  async function spawnSpecialist() {
+    if (!access || !taskPlan || !config.apiBaseUrl || specialistBusy
+      || taskPlan.status !== "executing"
+      || taskPlan.autonomous_continuation?.enabled !== true) return;
+    setSpecialistBusy(true);
+    setSpecialistError("");
+    try {
+      const created = await spawnNexusSpecialist(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, specialistRole,
+      );
+      setSpecialists((current) => [...current.filter((item) => item.child_agent_id !== created.child_agent_id), created]);
+      setNotice(`NEXUS spawned a ${created.role.replaceAll("_", " ")} specialist. It will wait for an eligible approved execution binding where required.`);
+    } catch (cause) {
+      setSpecialistError(errorMessage(cause));
+    } finally {
+      setSpecialistBusy(false);
+    }
+  }
+
+  async function loadSpecialistDetail(childAgentId: string) {
+    if (!access || !config.apiBaseUrl || specialistActionId) return;
+    setSpecialistActionId(childAgentId);
+    setSpecialistError("");
+    try {
+      const detail = await joinNexusSpecialist(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        childAgentId,
+      );
+      setSpecialistDetails((current) => ({ ...current, [childAgentId]: detail }));
+    } catch (cause) {
+      setSpecialistError(errorMessage(cause));
+    } finally {
+      setSpecialistActionId(null);
+    }
+  }
+
+  async function cancelSpecialist(childAgentId: string) {
+    if (!access || !config.apiBaseUrl || specialistActionId) return;
+    setSpecialistActionId(childAgentId);
+    setSpecialistError("");
+    try {
+      await cancelNexusSpecialist(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        childAgentId,
+      );
+      setSpecialistDetails((current) => {
+        const next = { ...current };
+        delete next[childAgentId];
+        return next;
+      });
+      await refreshSpecialists();
+    } catch (cause) {
+      setSpecialistError(errorMessage(cause));
+    } finally {
+      setSpecialistActionId(null);
+    }
+  }
+
+  async function bindSpecialistRun(childAgentId: string) {
+    if (!access || !config.apiBaseUrl || !taskPlan || !executionRun
+      || executionRun.task_id !== taskPlan.task_id
+      || executionRun.status !== "queued" || specialistActionId) return;
+    setSpecialistActionId(childAgentId);
+    setSpecialistError("");
+    try {
+      await bindNexusSpecialistExecution(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        childAgentId, executionRun.run_id,
+      );
+      await refreshSpecialists();
+      setNotice("The specialist is bound to the existing approved run. The isolated execution worker will claim it under the specialist lease.");
+    } catch (cause) {
+      setSpecialistError(errorMessage(cause));
+    } finally {
+      setSpecialistActionId(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!access || !taskPlan || !config.apiBaseUrl || demoMode) {
+      setSpecialists([]);
+      setSpecialistDetails({});
+      return;
+    }
+    const controller = new AbortController();
+    void listNexusSpecialists(
+      config.apiBaseUrl, organizationId, projectId, access.accessToken,
+      taskPlan.task_id, controller.signal,
+    ).then((items) => {
+      if (!controller.signal.aborted) setSpecialists(items);
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setSpecialistError(errorMessage(cause));
+    });
+    return () => controller.abort();
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, taskPlan?.task_id, demoMode]);
+
   async function refreshTaskHistory() {
     if (!access || !taskPlan || !config.apiBaseUrl || taskEventsBusy) return;
     const controller = new AbortController();
