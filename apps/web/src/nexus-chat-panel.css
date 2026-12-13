@@ -240,3 +240,29 @@
   .nexus-specialist-panel { padding: 0.75rem; }
   .nexus-specialist-actions > button { flex: 1 1 100%; }
 }
+
+
+.nexus-specialist-plan {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--nexus-border, #303846);
+  border-radius: 0.6rem;
+  background: var(--nexus-panel, rgba(18, 24, 34, 0.45));
+  overflow-wrap: anywhere;
+}
+.nexus-specialist-plan ol {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.nexus-specialist-plan li {
+  padding-left: 0.15rem;
+}
+.nexus-specialist-plan p {
+  margin: 0.25rem 0;
+}
+.nexus-specialist-plan small {
+  color: var(--nexus-muted, #aab4c3);
+}
