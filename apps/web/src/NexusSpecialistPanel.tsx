@@ -316,6 +316,7 @@ export function NexusSpecialistPanel({
           } catch {
             // Keep the original binding error; the owner can still revoke from the child row.
           }
+          await refresh();
           throw cause;
         }
         setNotice(`Test-engineer ${child.child_id} was bound to approved run ${selectedExecutionRunId}. The isolated execution worker will claim it when the dispatch gate is ready.`);
