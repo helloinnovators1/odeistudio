@@ -561,8 +561,6 @@ class MongoExecutionRunStore:
             or child.get("role") != "test_engineer"
             or "execution.run" not in child.get("capabilities", [])
             or not isinstance(child.get("execution_run_id"), str)
-            or not isinstance(child.get("plan_step_id"), str)
-            or not child.get("plan_step_id")
         ):
             raise ExecutionRunConflict("specialist child does not hold an approved execution lease")
         now, token = datetime.now(timezone.utc), uuid4().hex
@@ -577,6 +575,8 @@ class MongoExecutionRunStore:
                     "specialist_role": child["role"],
                     "specialist_grant_version": child["grant_version"],
                     "specialist_capabilities": list(child["capabilities"]),
+                    "snapshot_id": {"$type": "string"},
+                    "plan_step_id": {"$type": "string"},
                     "$or": [
                         {"status": ExecutionRunStatus.QUEUED.value,
                          "available_at": {"$lte": now}},
