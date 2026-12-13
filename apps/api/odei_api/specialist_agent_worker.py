@@ -7,10 +7,12 @@ patch application, and merge-back are intentionally not available in this worker
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import os
 import signal
 import threading
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -46,6 +48,9 @@ from odei_api.services.nexus_specialist_plans import (
     SpecialistPlanError,
     validate_specialist_plan,
 )
+from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
+from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal
+from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.repository_index_store import (
     MongoRepositoryIndexStore,
     RepositoryIndexStoreError,
@@ -57,7 +62,7 @@ from odei_api.services.workspace_snapshot_store import (
 from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 
 logger = logging.getLogger("odei.specialist.worker")
-_ALLOWED_ROLES = ("planner", "researcher", "reviewer")
+_ALLOWED_ROLES = ("implementer", "planner", "researcher", "reviewer")
 _READ_TOOLS = {
     "list_indexed_repository_files": "workspace.inspect",
     "search_indexed_repository": "workspace.inspect",
@@ -73,6 +78,7 @@ class SpecialistWorker:
                  snapshots: MongoWorkspaceSnapshotStore,
                  indexes: MongoRepositoryIndexStore,
                  audit: MongoAuditEventStore, worker_id: str,
+                 proposals: MongoPatchProposalStore | None = None,
                  lease_seconds: int = 60, heartbeat_seconds: int = 15):
         if not 5 <= lease_seconds <= 600 or not 1 <= heartbeat_seconds < lease_seconds:
             raise ValueError("specialist worker lease configuration is invalid")
@@ -80,6 +86,7 @@ class SpecialistWorker:
         self.snapshots = snapshots
         self.indexes = indexes
         self.audit = audit
+        self.proposals = proposals
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.heartbeat_seconds = heartbeat_seconds
@@ -104,6 +111,7 @@ class SpecialistWorker:
                 "snapshot_id": child["snapshot_id"],
                 "snapshot_sha256": child["snapshot_sha256"],
                 "index_revision": child["index_revision"],
+                "artifact_refs": child.get("artifact_refs", []),
             },
         )
 
@@ -142,9 +150,12 @@ class SpecialistWorker:
             capability_ceiling=specialist_capabilities(child["role"]),
         )
         schemas = indexed.schemas()
+        tool_capabilities = dict(_READ_TOOLS)
+        if child["role"] == "implementer":
+            tool_capabilities["propose_indexed_repository_file_change"] = "patch.propose"
         for item in schemas:
             name = item.get("name")
-            capability = _READ_TOOLS.get(name)
+            capability = tool_capabilities.get(name)
             if capability is None:
                 continue
             registry.register(ToolDefinition(
@@ -244,6 +255,40 @@ class SpecialistWorker:
             raise SpecialistAgentError("pinned repository index has no usable read-only context")
         return chunks, file_hashes
 
+    async def _persist_implementer_proposal(
+        self, child: dict[str, Any], indexed: IndexedRepositoryTools,
+        *, requires_cloud_consent: bool,
+    ) -> str:
+        changes = indexed.proposed_changes
+        base_files = indexed.proposal_base_files
+        if not changes or not base_files:
+            raise SpecialistAgentError("implementer did not submit a review-only patch proposal")
+        if self.proposals is None:
+            raise SpecialistAgentError("patch proposal storage is not configured")
+        expected_hashes = {
+            path: hashlib.sha256(content.encode("utf-8")).hexdigest()
+            for path, content in base_files.items()
+        }
+        proposal = build_patch_proposal(base_files, changes, expected_hashes)
+        files = [asdict(item) for item in proposal.files]
+        # Preserve exact base hashes for compare-and-swap approval while masking
+        # any credential-like text in the human-readable preview.
+        for item in files:
+            item["unified_diff"] = redact_secrets(item["unified_diff"])
+        created = await self.proposals.create(
+            organization_id=child["organization_id"],
+            project_id=child["project_id"],
+            owner_issuer=child["child_issuer"],
+            owner_subject=child["child_subject"],
+            title=f"NEXUS specialist proposal: {child['goal'][:120]}",
+            files=files,
+            proposal_source="cloud_model" if requires_cloud_consent else "local_model",
+        )
+        proposal_id = created["proposal_id"]
+        child["artifact_refs"] = [proposal_id]
+        await self._audit(child, {"event": "nexus.specialist.proposal.created"})
+        return proposal_id
+
     async def _execute(
         self, child: dict[str, Any], lease: dict[str, Any],
         cancelled: threading.Event, lease_lock: asyncio.Lock,
@@ -251,6 +296,11 @@ class SpecialistWorker:
         requires_cloud_consent = model_route_requires_cloud_consent(child["model_id"])
         if requires_cloud_consent and child.get("cloud_model_consent") is not True:
             raise SpecialistAgentError("cloud repository-context consent is missing")
+        if (
+            child["role"] == "implementer" and not requires_cloud_consent
+            and child.get("local_model_storage_consent") is not True
+        ):
+            raise SpecialistAgentError("local-model proposal storage consent is missing")
         snapshot_result = await self.snapshots.get_archive_for_worker(
             snapshot_id=child["snapshot_id"],
         )
@@ -306,6 +356,11 @@ class SpecialistWorker:
                 event_sink=audit_event,
                 governed_registry=registry,
             )
+            if child["role"] == "implementer":
+                proposal_id = await self._persist_implementer_proposal(
+                    child, indexed, requires_cloud_consent=requires_cloud_consent,
+                )
+                return f"{result.answer}\\n\\nReview-only patch proposal created: {proposal_id}. No files were written or applied."
             return result.answer
 
     async def process(self, child: dict[str, Any]) -> None:
@@ -357,7 +412,7 @@ class SpecialistWorker:
         except (
             AgentRuntimeError, APIError, GovernedToolError, IndexedRepositoryToolError,
             KeyError, ModelConfigurationError, OSError, PyMongoError,
-            RepositoryIndexStoreError, SnapshotError, SnapshotStoreError,
+            PatchProposalError, RepositoryIndexStoreError, SnapshotError, SnapshotStoreError,
             SpecialistAgentError, TypeError, ValueError,
         ) as exc:
             summary = f"Specialist stopped safely ({type(exc).__name__})."
@@ -376,7 +431,7 @@ class SpecialistWorker:
                 expected_version=lease["version"],
                 outcome=outcome,
                 output_summary=summary[:4_000],
-                artifact_refs=(),
+                artifact_refs=tuple(child.get("artifact_refs", ())),
             )
             await self._audit(child, {
                 "event": f"nexus.specialist.worker.{outcome}",
@@ -437,9 +492,13 @@ async def _main() -> None:
     await snapshots.initialize()
     indexes = MongoRepositoryIndexStore(database)
     await indexes.initialize()
+    proposals = MongoPatchProposalStore(
+        database["nexus_patch_proposals"], client=client, projects=database["projects"],
+    )
+    await proposals.initialize()
     worker = SpecialistWorker(
         store=store, snapshots=snapshots, indexes=indexes,
-        audit=audit, worker_id=worker_id,
+        audit=audit, worker_id=worker_id, proposals=proposals,
     )
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
