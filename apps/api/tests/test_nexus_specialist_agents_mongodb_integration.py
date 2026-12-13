@@ -511,6 +511,10 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
         }) == 0
         unbound_child = await database["nexus_specialist_agents"].find_one({"child_id": child_id})
         assert unbound_child.get("execution_run_id") is None
+        # The intentionally invalid queued fixture must not be visible to the
+        # generic worker after its binding rejection; remove it before testing
+        # the queue-isolation invariant for the real owner-approved run.
+        await database["execution_runs"].delete_one({"_id": wrong_snapshot_run_id})
 
         bound = await store.bind_approved_execution_run(
             organization_id=organization_id, project_id=project_id,
