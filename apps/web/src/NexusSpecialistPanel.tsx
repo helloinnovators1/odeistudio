@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { NexusTask } from "./nexus-tasks";
+
+interface SpecialistModel {
+  id: string;
+  label: string;
+  provider: string;
+  is_default: boolean;
+}
+
+interface SpecialistChild {
+  child_id: string;
+  role: "researcher" | "reviewer" | string;
+  capabilities: string[];
+  status: string;
+  version: number;
+  attempt: number;
+  output_summary: string | null;
+  artifact_refs: string[];
+  snapshot_id: string | null;
+  snapshot_sha256: string | null;
+  index_revision: number | null;
+  model_id: string | null;
+  cloud_model_consent: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface Props {
+  apiBaseUrl: string;
+  organizationId: string;
+  projectId: string;
+  accessToken: string;
+  task: NexusTask;
+  models: SpecialistModel[];
+  selectedModelId: string;
+}
+
+const ACTIVE_TASK_STATUSES = new Set(["approved", "executing", "validating", "repairing"]);
+
+function specialistBase(apiBaseUrl: string, organizationId: string, projectId: string, taskId: string): string {
+  const base = new URL(apiBaseUrl);
+  const localHttp = base.protocol === "http:" &&
+    (base.hostname === "localhost" || base.hostname === "127.0.0.1" || base.hostname === "[::1]");
+  if ((base.protocol !== "https:" && !localHttp) || base.username || base.password || base.search || base.hash) {
+    throw new TypeError("A secure NEXUS API URL is required.");
+  }
+  return `${base.toString().replace(/\\/+$/, "")}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/tasks/${encodeURIComponent(taskId)}/specialists`;
+}
+
+async function requestJson<T>(
+  url: string,
+  token: string,
+  method: "GET" | "POST",
+  body?: Record<string, unknown>,
+): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  });
+  const raw = await response.text();
+  if (raw.length > 32_000) throw new Error("NEXUS specialist response exceeded the safe size limit.");
+  let payload: unknown;
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { throw new Error("NEXUS returned an invalid specialist response."); }
+  if (!response.ok) {
+    const record = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+    const detail = record.detail && typeof record.detail === "object"
+      ? record.detail as Record<string, unknown> : record;
+    const message = typeof detail.message === "string" ? detail.message
+      : typeof detail.code === "string" ? detail.code.replaceAll("_", " ").toLowerCase()
+      : "The specialist request was rejected.";
+    throw new Error(message);
+  }
+  return payload as T;
+}
+
+export function NexusSpecialistPanel({
+  apiBaseUrl, organizationId, projectId, accessToken, task, models, selectedModelId,
+}: Props) {
+  const [children, setChildren] = useState<SpecialistChild[]>([]);
+  const [role, setRole] = useState<"researcher" | "reviewer">("researcher");
+  const [goal, setGoal] = useState(task.goal.slice(0, 2_000));
+  const [modelId, setModelId] = useState(selectedModelId);
+  const [cloudConsent, setCloudConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [consentId, setConsentId] = useState("");
+
+  const base = useMemo(
+    () => specialistBase(apiBaseUrl, organizationId, projectId, task.task_id),
+    [apiBaseUrl, organizationId, projectId, task.task_id],
+  );
+  const canDispatch = ACTIVE_TASK_STATUSES.has(task.status) && Boolean(modelId) && Boolean(goal.trim());
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await requestJson<{ children: SpecialistChild[] }>(base, accessToken, "GET");
+      if (!Array.isArray(result.children)) throw new Error("NEXUS returned an invalid specialist list.");
+      setChildren(result.children);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Specialist status could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [base, accessToken]);
+
+  useEffect(() => {
+    setGoal(task.goal.slice(0, 2_000));
+    setConsentId("");
+    setCloudConsent(false);
+    void refresh();
+  }, [task.task_id, task.goal, refresh]);
+
+  useEffect(() => {
+    if (models.some((item) => item.id === selectedModelId)) setModelId(selectedModelId);
+    else if (!models.some((item) => item.id === modelId)) setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
+  }, [models, selectedModelId, modelId]);
+
+  async function spawnSpecialist() {
+    if (!canDispatch || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const consent = await requestJson<{ consent_id: string }>(
+        `${base}/consent`, accessToken, "POST",
+        {
+          expected_task_version: task.version,
+          roles: [role],
+          child_limit: 1,
+          expires_in_seconds: 3_600,
+        },
+      );
+      if (!consent.consent_id) throw new Error("NEXUS did not return a specialist consent ID.");
+      setConsentId(consent.consent_id);
+      const child = await requestJson<{ child_id: string; status: string }>(
+        base, accessToken, "POST",
+        {
+          consent_id: consent.consent_id,
+          role,
+          goal: goal.trim(),
+          model_id: modelId,
+          cloud_model_consent: cloudConsent,
+        },
+      );
+      setNotice(`Specialist ${child.child_id} was queued. The worker will claim it when its pinned context and lease checks pass.`);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Specialist could not be spawned.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revokeConsent() {
+    if (!consentId || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await requestJson<{ status: string }>(
+        `${base}/consent/${encodeURIComponent(consentId)}/revoke`,
+        accessToken, "POST",
+      );
+      setNotice("Specialist consent revoked. Queued children are cancelled and active leases are fenced.");
+      setConsentId("");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Specialist consent could not be revoked.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="nexus-specialist-panel" aria-label="NEXUS specialist agents">
+      <div className="nexus-task-heading">
+        <strong>SPECIALIST AGENTS</strong>
+        <span>{children.length} child{children.length === 1 ? "" : "ren"}</span>
+        <button type="button" className="nexus-secondary-button" onClick={() => void refresh()} disabled={loading || busy}>
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+      <p className="nexus-task-safety">
+        Read-only researcher and reviewer workers. Each child is bound to this task's immutable snapshot and index revision.
+        Shell, execution, workspace writes and automatic merge-back are disabled.
+      </p>
+      <label>
+        Specialist role
+        <select value={role} disabled={busy} onChange={(event) => setRole(event.target.value as "researcher" | "reviewer")}>
+          <option value="researcher">Researcher · inspect and investigate</option>
+          <option value="reviewer">Reviewer · inspect and assess</option>
+        </select>
+      </label>
+      <label>
+        Specialist goal
+        <textarea value={goal} maxLength={2_000} rows={3} disabled={busy}
+          onChange={(event) => setGoal(event.target.value)} />
+      </label>
+      <label>
+        Model
+        <select value={modelId} disabled={busy || models.length === 0}
+          onChange={(event) => setModelId(event.target.value)}>
+          {models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          {models.length === 0 && <option value="">No configured model</option>}
+        </select>
+      </label>
+      <label className="nexus-specialist-consent">
+        <input type="checkbox" checked={cloudConsent} disabled={busy}
+          onChange={(event) => setCloudConsent(event.target.checked)} />
+        I explicitly approve sending this task goal and pinned repository context to the selected cloud model, if it is a remote provider.
+      </label>
+      <div className="nexus-specialist-actions">
+        <button type="button" className="nexus-primary-button" onClick={() => void spawnSpecialist()}
+          disabled={!canDispatch || busy || models.length === 0}>
+          {busy ? "Working…" : "Spawn specialist"}
+        </button>
+        {consentId && (
+          <button type="button" className="nexus-secondary-button" onClick={() => void revokeConsent()} disabled={busy}>
+            Revoke consent
+          </button>
+        )}
+      </div>
+      {!ACTIVE_TASK_STATUSES.has(task.status) && (
+        <p className="nexus-task-safety">Approve the parent task plan before spawning a specialist.</p>
+      )}
+      {error && <p className="nexus-error" role="alert">{error}</p>}
+      {notice && <p className="nexus-task-safety" role="status">{notice}</p>}
+      {children.length > 0 && (
+        <ul className="nexus-specialist-list">
+          {children.map((child) => (
+            <li key={child.child_id}>
+              <div className="nexus-task-heading">
+                <strong>{child.role} · {child.child_id.slice(0, 8)}</strong>
+                <span>{child.status.replaceAll("_", " ")}</span>
+              </div>
+              <small>Model: {child.model_id ?? "legacy"} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
+              {child.snapshot_sha256 && <small>Snapshot: {child.snapshot_sha256.slice(0, 16)}…</small>}
+              {child.output_summary && <p>{child.output_summary}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
