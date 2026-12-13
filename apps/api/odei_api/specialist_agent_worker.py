@@ -95,6 +95,7 @@ class SpecialistWorker:
                 "role": child["role"],
                 "model_id": child["model_id"],
                 "tool_name": event.get("tool_name"),
+                "arguments_sha256": event.get("arguments_sha256"),
                 "tool_calls": event.get("tool_calls"),
                 "snapshot_id": child["snapshot_id"],
                 "snapshot_sha256": child["snapshot_sha256"],
