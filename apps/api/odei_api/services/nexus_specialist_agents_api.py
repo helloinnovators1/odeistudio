@@ -62,7 +62,7 @@ async def spawn_nexus_specialist(
 ) -> dict:
     if organization_id != organization_id.strip() or project_id != project_id.strip():
         raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID"})
-    database, store, audit, _project = await _authorized(
+    _database, store, _audit, _project = await _authorized(
         request, organization_id, project_id, principal,
     )
     actor_id = identity_owner_key(principal.issuer, principal.subject)
