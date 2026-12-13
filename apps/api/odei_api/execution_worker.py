@@ -390,8 +390,13 @@ class ExecutionWorker:
                     await self.runs.finish(
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token, outcome=outcome,
-                        audit_event=self._audit(run, action="nexus.execution.failed",
-                                                outcome="failure", metadata={"error_type": type(exc).__name__}),
+                        audit_event=self._audit(
+                            run,
+                            action="nexus.execution.cancelled"
+                            if outcome is ExecutionRunStatus.CANCELLED else "nexus.execution.failed",
+                            outcome="success" if outcome is ExecutionRunStatus.CANCELLED else "failure",
+                            metadata={"error_type": type(exc).__name__},
+                        ),
                         tasks=self.tasks, task_events=self.task_events,
                     )
                 if specialist_child is not None and not child_cancelled:
