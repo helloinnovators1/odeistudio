@@ -236,11 +236,13 @@ class MongoExecutionRunStore:
     def __init__(
         self, runs: Any, events: Any, client: Any,
         audit_store: Any | None = None, *, projects: Any,
+        snapshots: Any | None = None,
     ):
         if projects is None:
             raise ValueError("Project lifecycle storage is required for execution-run mutations")
         self._runs, self._events, self._client, self._audit = runs, events, client, audit_store
         self._projects = projects
+        self._snapshots = snapshots
 
     async def initialize(self) -> None:
         await self._runs.create_index([("organization_id", 1), ("_id", 1)], unique=True)
@@ -382,6 +384,26 @@ class MongoExecutionRunStore:
                         or not isinstance(owner_subject, str) or not owner_subject.strip()
                         or identity_owner_key(owner_issuer, owner_subject) != grant_by):
                     raise ExecutionRunConflict("project ownership changed after continuation consent was granted")
+            # Snapshot cleanup and run creation must contend on the same metadata
+            # document. This transactional write prevents a sweeper from marking an
+            # unreferenced snapshot deleting while a new run is attaching to it.
+            if self._snapshots is None:
+                raise ExecutionRunConflict("workspace snapshot storage is required for execution dispatch")
+            snapshot_claim = await self._snapshots.update_one(
+                {
+                    "_id": run.snapshot_id,
+                    "organization_id": run.organization_id,
+                    "project_id": run.project_id,
+                    "task_id": run.task_id,
+                    "sha256": run.snapshot_sha256,
+                    "state": "available",
+                    "expires_at": {"$gt": now},
+                },
+                {"$set": {"last_referenced_at": now}},
+                session=session,
+            )
+            if snapshot_claim.matched_count != 1:
+                raise ExecutionRunConflict("workspace snapshot is missing, expired, deleting, or mismatched")
             updated_steps = task.get("plan_steps", [])
             if run.plan_step_id is not None:
                 if not isinstance(updated_steps, list) or not updated_steps:
