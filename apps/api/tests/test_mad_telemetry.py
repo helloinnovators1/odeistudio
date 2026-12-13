@@ -432,3 +432,29 @@ async def test_mad_metrics_alert_when_specialist_queue_has_no_fresh_worker():
     assert specialist_alerts[0]["id"] == "mad.nexus.specialist_worker_pool_unavailable"
     assert specialist_alerts[0]["severity"] == "critical"
     assert "specialist-worker-stale" not in repr(metrics)
+
+
+
+@pytest.mark.asyncio
+async def test_mad_does_not_alert_on_stopped_specialist_pool_when_queue_is_idle():
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    now = datetime.now(timezone.utc)
+    metrics = await collect_mad_execution_metrics(MetricsDatabase(
+        runs=[],
+        workers=[],
+        specialist_workers=[{
+            "status": "stopping",
+            "last_seen_at": now - timedelta(minutes=5),
+            "worker_id": "specialist-worker-stopped",
+        }],
+        specialist_agents=[],
+    ))
+
+    assert metrics["specialist_workers"]["state"] == "degraded"
+    assert metrics["specialist_queue"]["queued"] == 0
+    assert metrics["specialist_queue"]["running"] == 0
+    assert not [
+        alert for alert in evaluate_mad_alerts(metrics)
+        if alert["id"].startswith("mad.nexus.specialist_worker_pool_")
+    ]
