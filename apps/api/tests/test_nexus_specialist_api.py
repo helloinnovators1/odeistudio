@@ -50,6 +50,7 @@ def test_specialist_spawn_rejects_extra_authority_fields():
 @pytest.mark.parametrize("payload", [
     {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "local", "cloud_model_consent": "true"},
     {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "local", "cloud_model_consent": 1},
+    {"consent_id": "consent-1", "role": "implementer", "goal": "Propose a patch", "model_id": "local", "local_model_storage_consent": "true"},
     {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "", "cloud_model_consent": False},
 ])
 def test_specialist_spawn_requires_strict_model_and_cloud_consent_fields(payload):
@@ -120,3 +121,16 @@ def test_specialist_consent_and_spawn_accept_planner_role():
     })
     assert consent.roles == ["planner"]
     assert spawn.role == "planner"
+
+
+
+def test_implementer_spawn_accepts_explicit_local_proposal_storage_consent():
+    payload = SpecialistSpawnRequest.model_validate({
+        "consent_id": "consent-implementer",
+        "role": "implementer",
+        "goal": "Prepare a review-only patch",
+        "model_id": "local-ollama",
+        "cloud_model_consent": False,
+        "local_model_storage_consent": True,
+    })
+    assert payload.local_model_storage_consent is True
