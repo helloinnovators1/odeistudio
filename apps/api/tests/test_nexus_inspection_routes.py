@@ -122,18 +122,9 @@ def inspection_state(monkeypatch):
             "owner_subject": "user-1",
         }
 
-    monkeypatch.setattr(
-        "odei_api.services.nexus_inspection._authorize_project",
-        authorize_project,
-    )
-    # Patch the globals used by the registered endpoint function as well; the
-    # FastAPI app may retain a router function object from import time.
-    from odei_api.services import nexus_inspection
-    monkeypatch.setitem(
-        nexus_inspection.stream_project_chat.__globals__,
-        "_authorize_project",
-        authorize_project,
-    )
+    from odei_api.services import nexus_inspection, nexus_tasks
+    monkeypatch.setattr(nexus_inspection, "_authorize_project", authorize_project)
+    monkeypatch.setattr(nexus_tasks, "_authorize_project", authorize_project)
     try:
         yield audit
     finally:
@@ -158,7 +149,7 @@ def test_streaming_chat_route_persists_turn_and_emits_completion_contract(
     audit = inspection_state
     fake_client = FakeStreamingClient()
     monkeypatch.setattr(
-        "odei_api.services.nexus_inspection.get_openai_client",
+        "odei_api.services.nexus_tasks.get_openai_client",
         lambda model_id=None: (fake_client, "test-model"),
     )
     payload = {**_payload(), "mode": "ask"}
