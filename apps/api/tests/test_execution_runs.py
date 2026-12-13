@@ -213,6 +213,11 @@ class _SpecialistRunCollection:
     def __init__(self, row):
         self.row = row
 
+    async def find_one(self, query, **kwargs):
+        if query.get("_id") == self.row["_id"]:
+            return dict(self.row)
+        return None
+
     async def find_one_and_update(self, query, update, **kwargs):
         assert query["_id"] == self.row["_id"]
         assert query["specialist_agent_id"] == "child-1"
