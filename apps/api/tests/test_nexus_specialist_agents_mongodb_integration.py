@@ -1,12 +1,14 @@
 """Real MongoDB integration tests for immutable specialist snapshot binding."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.nexus_specialist_agents import (
@@ -167,12 +169,27 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         assert child["index_revision_id"] == index_revision_id
         assert child["local_model_storage_consent"] is False
 
-        claimed = await store.claim_next(
-            worker_id="specialist-worker-a",
-            allowed_roles=("researcher",),
-            require_pinned_context=True,
+        claim_results = await asyncio.gather(
+            store.claim_next(
+                worker_id="specialist-worker-a",
+                allowed_roles=("researcher",),
+                require_pinned_context=True,
+            ),
+            store.claim_next(
+                worker_id="specialist-worker-b",
+                allowed_roles=("researcher",),
+                require_pinned_context=True,
+            ),
+            return_exceptions=True,
         )
-        assert claimed is not None
+        claims = [item for item in claim_results if isinstance(item, dict)]
+        assert len(claims) == 1, "a child lease must be owned by exactly one concurrent worker"
+        assert all(
+            item is None or isinstance(item, (dict, PyMongoError))
+            for item in claim_results
+        )
+        claimed = claims[0]
+        claimed_worker_id = claimed["worker_id"]
         await database["projects"].update_one(
             {"organization_id": organization_id, "project_id": project_id},
             {"$set": {"owner_subject": "replacement-owner"}},
@@ -181,7 +198,7 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
             await store.heartbeat(
                 organization_id=organization_id,
                 child_id=child["child_id"],
-                worker_id="specialist-worker-a",
+                worker_id=claimed_worker_id,
                 lease_token=claimed["lease_token"],
                 expected_version=claimed["version"],
             )
