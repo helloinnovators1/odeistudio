@@ -436,12 +436,6 @@ class SpecialistWorker:
         cancelled = threading.Event()
         heartbeat_stop = asyncio.Event()
         shutdown_watch: asyncio.Task | None = None
-        if stop is not None:
-            async def watch_shutdown() -> None:
-                await stop.wait()
-                cancelled.set()
-
-            shutdown_watch = asyncio.create_task(watch_shutdown())
         await self._audit(child, {
             "event": "nexus.specialist.worker.started",
         })
@@ -460,6 +454,12 @@ class SpecialistWorker:
             },
         )
         lease["version"] = checkpoint["version"]
+        if stop is not None:
+            async def watch_shutdown() -> None:
+                await stop.wait()
+                cancelled.set()
+
+            shutdown_watch = asyncio.create_task(watch_shutdown())
 
         async def renew() -> None:
             while not heartbeat_stop.is_set():
