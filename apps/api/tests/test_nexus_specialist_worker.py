@@ -282,8 +282,9 @@ def test_implementer_proposal_is_persisted_as_owner_review_only_artifact():
 
 def test_implementer_proposal_retry_reuses_existing_child_artifact():
     class FakeIndexed:
-        proposed_changes = {"src/main.py": "print('safe')\\n"}
-        proposal_base_files = {"src/main.py": "print('old')\\n"}
+        def __init__(self):
+            self.proposed_changes = {"src/main.py": "print('safe')\\n"}
+            self.proposal_base_files = {"src/main.py": "print('old')\\n"}
 
     class FakeProposalStore:
         def __init__(self):
