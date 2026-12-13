@@ -6,6 +6,7 @@ approved execution run in a subsequent integration.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,7 @@ from uuid import uuid4
 from pymongo import ReturnDocument
 
 from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.secret_redaction import redact_secrets
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _ROLES = frozenset({"investigator", "planner", "test_engineer", "reviewer"})
@@ -25,6 +27,48 @@ _ROLE_GRANTS = {
     "reviewer": frozenset({"workspace.inspect", "workspace.read", "repository.review"}),
 }
 _STATES = frozenset({"queued", "running", "completed", "failed", "cancelled"})
+
+
+_SECRET_FIELD = re.compile(r"(?:secret|password|passwd|token|api[_-]?key|private[_-]?key|credential)", re.IGNORECASE)
+
+
+def _safe_child_payload(value: dict, field: str) -> dict:
+    """Validate, bound and redact child checkpoints/results before persistence."""
+    if not isinstance(value, dict):
+        raise TypeError(f"{field} must be an object")
+
+    def clean(item: Any, depth: int = 0) -> Any:
+        if depth > 12:
+            raise ValueError(f"{field} nesting exceeds the limit")
+        if isinstance(item, dict):
+            if len(item) > 256:
+                raise ValueError(f"{field} object exceeds the field limit")
+            result = {}
+            for key, nested in item.items():
+                if not isinstance(key, str) or not key or len(key) > 80:
+                    raise ValueError(f"{field} contains an invalid field name")
+                if _SECRET_FIELD.search(key):
+                    raise ValueError(f"{field} contains a secret-bearing field")
+                result[key] = clean(nested, depth + 1)
+            return result
+        if isinstance(item, list):
+            if len(item) > 1024:
+                raise ValueError(f"{field} array exceeds the item limit")
+            return [clean(nested, depth + 1) for nested in item]
+        if item is None or isinstance(item, (bool, int, float)):
+            return item
+        if isinstance(item, str):
+            return redact_secrets(item)
+        raise ValueError(f"{field} contains a non-JSON value")
+
+    cleaned = clean(value)
+    try:
+        encoded = json.dumps(cleaned, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise ValueError(f"{field} must contain canonical JSON values") from exc
+    if len(encoded) > 128_000:
+        raise ValueError(f"{field} exceeds the size limit")
+    return cleaned
 
 
 class SpecialistAgentConflict(RuntimeError):
@@ -231,8 +275,7 @@ class MongoSpecialistAgentStore:
         self, *, organization_id: str, project_id: str, child_agent_id: str,
         worker_id: str, lease_token: str, expected_version: int, checkpoint: dict,
     ) -> dict:
-        if not isinstance(checkpoint, dict) or len(str(checkpoint).encode("utf-8")) > 128_000:
-            raise ValueError("specialist checkpoint is invalid or too large")
+        checkpoint = _safe_child_payload(checkpoint, "specialist checkpoint")
         now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
@@ -269,8 +312,8 @@ class MongoSpecialistAgentStore:
     ) -> dict:
         if outcome not in {"completed", "failed", "cancelled"}:
             raise ValueError("specialist terminal outcome is invalid")
-        if result is not None and (not isinstance(result, dict) or len(str(result).encode("utf-8")) > 128_000):
-            raise ValueError("specialist result is invalid or too large")
+        if result is not None:
+            result = _safe_child_payload(result, "specialist result")
         now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
