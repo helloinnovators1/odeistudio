@@ -216,7 +216,7 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             "observed_at": observed_at,
             "runbook": "docs/runbooks/MAD_NEXUS_SPECIALIST_WORKERS.md",
         })
-    elif specialist_workers.get("state") == "degraded":
+    elif (specialist_queued or specialist_running) and specialist_workers.get("state") == "degraded":
         alerts.append({
             "id": "mad.nexus.specialist_worker_pool_degraded",
             "deduplication_key": "nexus-specialist-worker-pool-degraded",
