@@ -110,6 +110,8 @@ def _validate_execution_run_binding(child: Mapping[str, Any], run: Mapping[str, 
     """Require an existing owner-requested queued run for this specialist's parent."""
     if child.get("status") != "queued":
         raise SpecialistAgentConflict("only an unclaimed queued specialist can be bound")
+    if "execution.run" not in child.get("capabilities", []):
+        raise PermissionError("specialist role does not hold the approved execution capability")
     if (
         run.get("status") != "queued"
         or run.get("task_id") != child.get("parent_task_id")
