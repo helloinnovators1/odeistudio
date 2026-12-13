@@ -340,6 +340,7 @@ async def test_specialist_finish_revalidates_consent_while_parent_task_is_valida
     agents, events, audit = _Collection(child), _Collection(), _AuditStore()
     store = MongoSpecialistAgentStore(
         agents, events, _Client(), _Collection(project), _Collection(parent), audit,
+        _Collection(), _Collection(),
     )
     result = await store.finish(
         organization_id="org-1", project_id="project-1", child_agent_id="child-1",
@@ -360,6 +361,7 @@ async def test_specialist_finish_commits_cancellation_when_consent_was_revoked()
     agents, events, audit = _Collection(child), _Collection(), _AuditStore()
     store = MongoSpecialistAgentStore(
         agents, events, _Client(), _Collection(project), _Collection(parent), audit,
+        _Collection(), _Collection(),
     )
     with pytest.raises(SpecialistAgentConflict, match="consent was revoked"):
         await store.finish(
