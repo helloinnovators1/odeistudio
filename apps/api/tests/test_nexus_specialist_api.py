@@ -6,6 +6,7 @@ from odei_api.services.nexus_specialist_api import (
     SpecialistConsentRequest,
     SpecialistSpawnRequest,
     _safe_plan_artifact,
+    _require_specialist_model_consent,
     router,
 )
 
@@ -134,3 +135,39 @@ def test_implementer_spawn_accepts_explicit_local_proposal_storage_consent():
         "local_model_storage_consent": True,
     })
     assert payload.local_model_storage_consent is True
+
+
+
+def test_cloud_specialist_requires_explicit_repository_context_consent():
+    with pytest.raises(HTTPException) as error:
+        _require_specialist_model_consent(
+            role="implementer", requires_cloud_consent=True,
+            cloud_model_consent=False, local_model_storage_consent=False,
+        )
+    assert error.value.status_code == 403
+    _require_specialist_model_consent(
+        role="implementer", requires_cloud_consent=True,
+        cloud_model_consent=True, local_model_storage_consent=False,
+    )
+
+
+def test_local_implementer_requires_separate_server_storage_consent():
+    with pytest.raises(HTTPException) as error:
+        _require_specialist_model_consent(
+            role="implementer", requires_cloud_consent=False,
+            cloud_model_consent=False, local_model_storage_consent=False,
+        )
+    assert error.value.status_code == 403
+    _require_specialist_model_consent(
+        role="implementer", requires_cloud_consent=False,
+        cloud_model_consent=False, local_model_storage_consent=True,
+    )
+
+
+def test_local_storage_consent_is_rejected_for_remote_model():
+    with pytest.raises(HTTPException) as error:
+        _require_specialist_model_consent(
+            role="implementer", requires_cloud_consent=True,
+            cloud_model_consent=True, local_model_storage_consent=True,
+        )
+    assert error.value.status_code == 422
