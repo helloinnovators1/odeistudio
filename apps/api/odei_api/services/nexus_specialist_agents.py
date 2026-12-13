@@ -1,0 +1,478 @@
+"""Durable, tenant-scoped NEXUS specialist-agent lifecycle primitives.
+
+This store is deliberately not an HTTP authorization boundary. Authenticated routes
+must authorize the project and current owner before granting consent, spawning,
+joining, or cancelling agents. Child identities and capability ceilings are always
+server-generated; model output never supplies identity, tenant scope, or grants.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import uuid4
+
+from pymongo import ReturnDocument
+
+from odei_api.services.nexus_agent_roles import (
+    specialist_capabilities,
+    specialist_roles,
+)
+from odei_api.services.project_lifecycle import fence_project_write
+from odei_api.services.secret_redaction import redact_secrets
+from odei_api.services.tasks import TaskStatus, identity_owner_key
+
+_MAX_CHECKPOINT_BYTES = 128_000
+_MAX_ARTIFACTS = 32
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+_SECRET_KEY = re.compile(
+    r"(?:secret|password|passwd|token|api[_-]?key|private[_-]?key|credential)",
+    re.IGNORECASE,
+)
+_ACTIVE_PARENT_STATUSES = frozenset({
+    TaskStatus.APPROVED.value,
+    TaskStatus.EXECUTING.value,
+    TaskStatus.VALIDATING.value,
+    TaskStatus.REPAIRING.value,
+})
+_TERMINAL_CHILD_STATUSES = frozenset({"completed", "failed", "cancelled"})
+
+
+class SpecialistAgentError(RuntimeError):
+    """A specialist-agent consent, state, or lease operation was rejected."""
+
+
+def _identifier(value: str, field: str) -> str:
+    if not isinstance(value, str) or not _ID.fullmatch(value):
+        raise ValueError(f"{field} is invalid")
+    return value
+
+
+def _canonical_checkpoint(value: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """Validate and hash a bounded, secret-key-free JSON checkpoint."""
+    if not isinstance(value, dict):
+        raise TypeError("specialist checkpoint must be an object")
+
+    def validate(item: Any, depth: int = 0) -> None:
+        if depth > 10:
+            raise ValueError("specialist checkpoint nesting exceeds the limit")
+        if isinstance(item, dict):
+            if len(item) > 128:
+                raise ValueError("specialist checkpoint object exceeds the field limit")
+            for key, nested in item.items():
+                if not isinstance(key, str) or _SECRET_KEY.search(key):
+                    raise ValueError("specialist checkpoint contains a secret-bearing field")
+                validate(nested, depth + 1)
+        elif isinstance(item, list):
+            if len(item) > 512:
+                raise ValueError("specialist checkpoint array exceeds the item limit")
+            for nested in item:
+                validate(nested, depth + 1)
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("specialist checkpoint contains a non-finite number")
+        elif item is not None and not isinstance(item, (str, int, float, bool)):
+            raise ValueError("specialist checkpoint contains a non-JSON value")
+
+    validate(value)
+    encoded = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")
+    if len(encoded) > _MAX_CHECKPOINT_BYTES:
+        raise ValueError("specialist checkpoint exceeds the size limit")
+    return value, hashlib.sha256(encoded).hexdigest()
+
+
+class MongoSpecialistAgentStore:
+    """Transactional owner-consent, child identity, lease, checkpoint and join store.
+
+    Consent is a separate, expiring record scoped to one parent task. A child spawn
+    consumes one unit from that record in the same transaction as child creation.
+    """
+
+    def __init__(
+        self, *, consents: Any, agents: Any, events: Any, tasks: Any,
+        projects: Any, client: Any, audit_store: Any,
+    ) -> None:
+        if any(item is None for item in (consents, agents, events, tasks, projects, client, audit_store)):
+            raise ValueError("specialist-agent persistence requires all stores and Mongo client")
+        self._consents = consents
+        self._agents = agents
+        self._events = events
+        self._tasks = tasks
+        self._projects = projects
+        self._client = client
+        self._audit = audit_store
+
+    async def initialize(self) -> None:
+        await self._consents.create_index(
+            [("organization_id", 1), ("project_id", 1), ("task_id", 1), ("status", 1)]
+        )
+        await self._agents.create_index(
+            [("organization_id", 1), ("project_id", 1), ("parent_task_id", 1), ("created_at", 1)]
+        )
+        await self._agents.create_index(
+            [("organization_id", 1), ("child_id", 1)], unique=True
+        )
+        await self._agents.create_index(
+            [("status", 1), ("lease_expires_at", 1), ("created_at", 1)]
+        )
+        await self._events.create_index(
+            [("organization_id", 1), ("child_id", 1), ("version", 1)], unique=True
+        )
+
+    async def grant_consent(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        expected_task_version: int, owner_issuer: str, owner_subject: str,
+        roles: tuple[str, ...], child_limit: int, expires_at: datetime,
+        audit_event: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Record explicit current-project-owner consent for bounded child spawning."""
+        organization_id = _identifier(organization_id, "organization_id")
+        project_id = _identifier(project_id, "project_id")
+        task_id = _identifier(task_id, "task_id")
+        owner_id = identity_owner_key(owner_issuer, owner_subject)
+        if not isinstance(roles, tuple) or not roles or len(set(roles)) != len(roles):
+            raise ValueError("consented specialist roles must be a non-empty unique tuple")
+        supported = set(specialist_roles())
+        if set(roles) - supported:
+            raise ValueError("consent includes an unsupported specialist role")
+        if isinstance(child_limit, bool) or not isinstance(child_limit, int) or not 1 <= child_limit <= 8:
+            raise ValueError("child_limit must be between one and eight")
+        now = datetime.now(timezone.utc)
+        if (not isinstance(expires_at, datetime) or expires_at.tzinfo is None
+                or expires_at.utcoffset() is None or not now < expires_at <= now + timedelta(hours=8)):
+            raise ValueError("specialist consent expiry must be within the next eight hours")
+        if not isinstance(audit_event, dict):
+            raise TypeError("a durable audit event is required")
+        consent_id = uuid4().hex
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            project = await self._projects.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+            }, session=session)
+            task = await self._tasks.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "version": expected_task_version,
+            }, session=session)
+            project_owner_issuer = project.get("owner_issuer") if project else None
+            project_owner_subject = project.get("owner_subject") if project else None
+            project_owner_matches = (
+                isinstance(project_owner_issuer, str) and project_owner_issuer.strip()
+                and isinstance(project_owner_subject, str) and project_owner_subject.strip()
+                and identity_owner_key(project_owner_issuer, project_owner_subject) == owner_id
+            )
+            if (not project_owner_matches or task is None
+                    or task.get("owner_id") != owner_id
+                    or task.get("status") not in _ACTIVE_PARENT_STATUSES):
+                raise SpecialistAgentError("only the current project owner may consent for an active approved task")
+            document = {
+                "_id": consent_id, "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "roles": list(roles), "child_limit": child_limit,
+                "children_spawned": 0, "status": "active",
+                "created_at": now, "expires_at": expires_at,
+                "parent_task_version": expected_task_version,
+            }
+            await self._consents.insert_one(document, session=session)
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "consent_id": consent_id, "version": 0,
+                "event": "specialist.consent.granted", "roles": list(roles),
+                "child_limit": child_limit, "occurred_at": now,
+            }, session=session)
+            event = dict(audit_event)
+            event["metadata"] = {
+                **dict(event.get("metadata") or {}),
+                "consent_id": consent_id, "roles": list(roles), "child_limit": child_limit,
+            }
+            await self._audit.append(**event, session=session)
+        return document
+
+    async def spawn(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        consent_id: str, owner_issuer: str, owner_subject: str,
+        role: str, goal: str, audit_event: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Consume owner consent and create a server-identified, least-privilege child."""
+        organization_id = _identifier(organization_id, "organization_id")
+        project_id = _identifier(project_id, "project_id")
+        task_id = _identifier(task_id, "task_id")
+        consent_id = _identifier(consent_id, "consent_id")
+        if role not in specialist_roles():
+            raise ValueError("specialist role is unsupported")
+        if not isinstance(goal, str) or not goal.strip() or len(goal) > 2_000:
+            raise ValueError("specialist goal must contain 1 to 2,000 characters")
+        owner_id = identity_owner_key(owner_issuer, owner_subject)
+        now = datetime.now(timezone.utc)
+        child_id = uuid4().hex
+        child_subject = f"nexus-specialist:{child_id}"
+        capabilities = specialist_capabilities(role)
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            parent = await self._tasks.find_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "owner_id": owner_id,
+                "status": {"$in": list(_ACTIVE_PARENT_STATUSES)},
+            }, session=session)
+            consent = await self._consents.find_one({
+                "_id": consent_id, "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "status": "active", "expires_at": {"$gt": now},
+                "roles": role, "$expr": {"$lt": ["$children_spawned", "$child_limit"]},
+            }, session=session)
+            if parent is None or consent is None:
+                raise SpecialistAgentError("active owner consent for this parent task and role is required")
+            consumed = await self._consents.update_one({
+                "_id": consent_id, "status": "active", "expires_at": {"$gt": now},
+                "$expr": {"$lt": ["$children_spawned", "$child_limit"]},
+            }, {"$inc": {"children_spawned": 1}}, session=session)
+            if not consumed.modified_count:
+                raise SpecialistAgentError("specialist consent was concurrently exhausted or revoked")
+            child = {
+                "_id": child_id, "child_id": child_id,
+                "child_issuer": owner_issuer, "child_subject": child_subject,
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": task_id, "consent_id": consent_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "role": role, "capabilities": sorted(capabilities),
+                "goal": redact_secrets(goal), "status": "queued",
+                "version": 0, "attempt": 0, "max_attempts": 3,
+                "checkpoint": None, "checkpoint_sha256": None,
+                "worker_id": None, "lease_token": None, "lease_expires_at": None,
+                "artifact_refs": [], "output_summary": None,
+                "created_at": now, "updated_at": now,
+            }
+            await self._agents.insert_one(child, session=session)
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "child_id": child_id, "version": 0,
+                "event": "specialist.spawned", "role": role,
+                "capabilities": sorted(capabilities), "occurred_at": now,
+            }, session=session)
+            event = dict(audit_event)
+            event["metadata"] = {
+                **dict(event.get("metadata") or {}),
+                "child_id": child_id, "role": role, "capabilities": sorted(capabilities),
+            }
+            await self._audit.append(**event, session=session)
+        return child
+
+    async def claim_next(self, *, worker_id: str, lease_seconds: int = 60) -> dict[str, Any] | None:
+        """Lease one queued or abandoned child; each claim rotates its fencing token."""
+        worker_id = _identifier(worker_id, "worker_id")
+        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be between five and 600")
+        now = datetime.now(timezone.utc)
+        # Exhausted children become terminal instead of remaining stranded with an
+        # expired lease forever. The version predicate fences concurrent recovery.
+        exhausted = await self._agents.find({
+            "status": "running", "lease_expires_at": {"$lte": now},
+            "attempt": {"$gte": 3},
+        }).limit(50).to_list(length=50)
+        for row in exhausted:
+            async with self._client.start_session() as session, await session.start_transaction():
+                await fence_project_write(
+                    self._projects, organization_id=row["organization_id"],
+                    project_id=row["project_id"], session=session,
+                )
+                failed = await self._agents.find_one_and_update({
+                    "_id": row["_id"], "version": row["version"],
+                    "status": "running", "lease_expires_at": {"$lte": now},
+                    "attempt": {"$gte": 3},
+                }, {"$set": {
+                    "status": "failed", "worker_id": None, "lease_token": None,
+                    "lease_expires_at": None,
+                    "output_summary": "Specialist lease expired after the retry limit.",
+                    "updated_at": now,
+                }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+                if failed is not None:
+                    await self._events.insert_one({
+                        "organization_id": failed["organization_id"],
+                        "project_id": failed["project_id"],
+                        "task_id": failed["parent_task_id"], "child_id": failed["child_id"],
+                        "version": failed["version"], "event": "specialist.failed",
+                        "reason": "lease_retry_limit", "occurred_at": now,
+                    }, session=session)
+        candidates = await self._agents.find({
+            "$or": [
+                {"status": "queued"},
+                {"status": "running", "lease_expires_at": {"$lte": now}},
+            ],
+            "attempt": {"$lt": 3},
+        }).sort("created_at", 1).limit(50).to_list(length=50)
+        for candidate in candidates:
+            async with self._client.start_session() as session, await session.start_transaction():
+                await fence_project_write(
+                    self._projects, organization_id=candidate["organization_id"],
+                    project_id=candidate["project_id"], session=session,
+                )
+                claimed = await self._agents.find_one_and_update({
+                    "_id": candidate["_id"], "version": candidate["version"],
+                    "$or": [
+                        {"status": "queued"},
+                        {"status": "running", "lease_expires_at": {"$lte": now}},
+                    ],
+                    "attempt": {"$lt": 3},
+                }, {"$set": {
+                    "status": "running", "worker_id": worker_id,
+                    "lease_token": uuid4().hex,
+                    "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                    "updated_at": now,
+                }, "$inc": {"attempt": 1, "version": 1}},
+                    return_document=ReturnDocument.AFTER, session=session)
+                if claimed is None:
+                    continue
+                await self._events.insert_one({
+                    "organization_id": claimed["organization_id"],
+                    "project_id": claimed["project_id"], "task_id": claimed["parent_task_id"],
+                    "child_id": claimed["child_id"], "version": claimed["version"],
+                    "event": "specialist.lease.claimed", "worker_id": worker_id,
+                    "attempt": claimed["attempt"], "occurred_at": now,
+                }, session=session)
+            return claimed
+        return None
+
+    async def heartbeat(
+        self, *, organization_id: str, child_id: str, worker_id: str,
+        lease_token: str, expected_version: int, lease_seconds: int = 60,
+    ) -> dict[str, Any]:
+        """Renew a live child lease without changing its fencing token."""
+        if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be between five and 600")
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            current = await self._agents.find_one({
+                "child_id": child_id, "organization_id": organization_id,
+                "worker_id": worker_id, "lease_token": lease_token,
+                "status": "running", "lease_expires_at": {"$gt": now},
+                "version": expected_version,
+            }, session=session)
+            if current is None:
+                raise SpecialistAgentError("specialist lease expired or was superseded")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=current["project_id"], session=session,
+            )
+            updated = await self._agents.find_one_and_update({
+                "_id": current["_id"], "version": expected_version,
+                "lease_token": lease_token, "status": "running",
+                "lease_expires_at": {"$gt": now},
+            }, {"$set": {
+                "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if updated is None:
+                raise SpecialistAgentError("specialist heartbeat lost its lease race")
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": current["project_id"],
+                "task_id": current["parent_task_id"], "child_id": child_id,
+                "version": updated["version"], "event": "specialist.lease.renewed",
+                "occurred_at": now,
+            }, session=session)
+        return updated
+
+    async def save_checkpoint(
+        self, *, organization_id: str, child_id: str, worker_id: str,
+        lease_token: str, expected_version: int, checkpoint: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Persist a lease-fenced checkpoint and content digest."""
+        checkpoint, digest = _canonical_checkpoint(checkpoint)
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            current = await self._agents.find_one({
+                "child_id": child_id, "organization_id": organization_id,
+                "worker_id": worker_id, "lease_token": lease_token,
+                "status": "running", "lease_expires_at": {"$gt": now},
+                "version": expected_version,
+            }, session=session)
+            if current is None:
+                raise SpecialistAgentError("specialist lease expired or was superseded")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=current["project_id"], session=session,
+            )
+            updated = await self._agents.find_one_and_update({
+                "_id": current["_id"], "version": expected_version,
+                "lease_token": lease_token, "status": "running",
+                "lease_expires_at": {"$gt": now},
+            }, {"$set": {
+                "checkpoint": checkpoint, "checkpoint_sha256": digest, "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if updated is None:
+                raise SpecialistAgentError("specialist checkpoint lost its lease race")
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": current["project_id"],
+                "task_id": current["parent_task_id"], "child_id": child_id,
+                "version": updated["version"], "event": "specialist.checkpoint.saved",
+                "checkpoint_sha256": digest, "occurred_at": now,
+            }, session=session)
+        return updated
+
+    async def finish(
+        self, *, organization_id: str, child_id: str, worker_id: str,
+        lease_token: str, expected_version: int, outcome: str,
+        output_summary: str, artifact_refs: tuple[str, ...] = (),
+    ) -> dict[str, Any]:
+        """Complete/fail a child only with its current lease and bounded provenance."""
+        if outcome not in {"completed", "failed"}:
+            raise ValueError("specialist outcome must be completed or failed")
+        if not isinstance(output_summary, str) or not output_summary.strip() or len(output_summary) > 4_000:
+            raise ValueError("specialist output summary is invalid")
+        if not isinstance(artifact_refs, tuple) or len(artifact_refs) > _MAX_ARTIFACTS:
+            raise ValueError("specialist artifact references exceed the limit")
+        if any(not isinstance(item, str) or not _ID.fullmatch(item) for item in artifact_refs):
+            raise ValueError("specialist artifact reference is invalid")
+        now = datetime.now(timezone.utc)
+        async with self._client.start_session() as session, await session.start_transaction():
+            current = await self._agents.find_one({
+                "child_id": child_id, "organization_id": organization_id,
+                "worker_id": worker_id, "lease_token": lease_token,
+                "status": "running", "lease_expires_at": {"$gt": now},
+                "version": expected_version,
+            }, session=session)
+            if current is None:
+                raise SpecialistAgentError("specialist lease expired or was superseded")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=current["project_id"], session=session,
+            )
+            updated = await self._agents.find_one_and_update({
+                "_id": current["_id"], "version": expected_version,
+                "lease_token": lease_token, "status": "running",
+                "lease_expires_at": {"$gt": now},
+            }, {"$set": {
+                "status": outcome, "output_summary": redact_secrets(output_summary),
+                "artifact_refs": list(dict.fromkeys(artifact_refs)),
+                "worker_id": None, "lease_token": None, "lease_expires_at": None,
+                "updated_at": now,
+            }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+            if updated is None:
+                raise SpecialistAgentError("specialist completion lost its lease race")
+            await self._events.insert_one({
+                "organization_id": organization_id, "project_id": current["project_id"],
+                "task_id": current["parent_task_id"], "child_id": child_id,
+                "version": updated["version"], "event": f"specialist.{outcome}",
+                "artifact_refs": updated["artifact_refs"], "occurred_at": now,
+            }, session=session)
+        return updated
+
+    async def join(
+        self, *, organization_id: str, project_id: str, task_id: str,
+    ) -> list[dict[str, Any]]:
+        """Return the parent's children in deterministic creation order for authorized routes."""
+        rows = await self._agents.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "parent_task_id": task_id,
+        }).sort([("created_at", 1), ("child_id", 1)]).limit(8).to_list(length=8)
+        return rows
