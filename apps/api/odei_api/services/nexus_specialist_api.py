@@ -12,7 +12,10 @@ from pymongo.errors import PyMongoError
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, model_route_requires_cloud_consent
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.nexus_specialist_agents import SpecialistAgentError
+from odei_api.services.nexus_specialist_agents import (
+    SpecialistAgentError,
+    _canonical_checkpoint,
+)
 from odei_api.services.nexus_specialist_plans import (
     SpecialistPlanError,
     validate_specialist_plan,
@@ -88,8 +91,11 @@ def _safe_plan_artifact(item: dict) -> dict | None:
     if not isinstance(checkpoint, dict) or checkpoint.get("phase") != "plan_proposed":
         return None
     try:
-        return validate_specialist_plan(checkpoint.get("plan_artifact"))
-    except (SpecialistPlanError, TypeError):
+        verified, digest = _canonical_checkpoint(checkpoint)
+        if digest != item.get("checkpoint_sha256"):
+            return None
+        return validate_specialist_plan(verified.get("plan_artifact"))
+    except (SpecialistPlanError, TypeError, ValueError):
         return None
 
 
