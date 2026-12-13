@@ -142,6 +142,7 @@ def test_legacy_openai_configuration_remains_the_default(monkeypatch):
         "provider": "openai",
         "model": "legacy-model",
         "is_default": True,
+        "requires_cloud_consent": True,
     }]
     assert client.api_key == "legacy-secret"
     assert client.base_url is None
