@@ -530,12 +530,23 @@ class MongoSpecialistAgentStore:
             parent = await self._tasks.find_one({
                 "_id": child["parent_task_id"],
                 "organization_id": organization_id, "project_id": project_id,
-                "owner_id": child["spawned_by"],
+                "owner_id": child["spawned_by"], "status": "executing",
                 "autonomous_continuation_enabled": True,
                 "autonomous_continuation_workspace_upload_consent": True,
                 "autonomous_continuation_execution_consent": True,
+                "autonomous_continuation_granted_by": {"$exists": True},
+                "autonomous_continuation_granted_at": {"$exists": True},
+                "$or": [
+                    {"autonomous_continuation_revoked_at": {"$exists": False}},
+                    {"autonomous_continuation_revoked_at": None},
+                ],
             }, session=session)
-            if parent is None:
+            project = await self._projects.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+            }, session=session)
+            if not _active_project_owner_consent(
+                parent, project, expected_task_owner=child["spawned_by"],
+            ):
                 cancelled = await self._agents.update_one(
                     {"_id": child["_id"], "version": child["version"],
                      "lease_token": lease_token, "status": "running"},
