@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
 from odei_api.services.governed_tool_registry import (
     GovernedToolError,
     GovernedToolRegistry,
@@ -144,3 +145,10 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+
+def test_agent_mode_allows_read_only_execution_evidence_without_granting_it_to_ask():
+    assert NexusCapabilityPolicy.allows("agent", "execution.read") is True
+    assert NexusCapabilityPolicy.allows("ask", "execution.read") is False
+    assert NexusCapabilityPolicy.allows("plan", "execution.read") is False
