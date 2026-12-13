@@ -21,6 +21,15 @@ interface SpecialistPlanArtifact {
   }>;
 }
 
+interface SpecialistLifecycleEvent {
+  event: string;
+  occurred_at: string;
+  reason?: string | null;
+  attempt?: number | null;
+  checkpoint_sha256?: string | null;
+  artifact_refs: string[];
+}
+
 interface SpecialistChild {
   child_id: string;
   plan_artifact: SpecialistPlanArtifact | null;
@@ -38,6 +47,7 @@ interface SpecialistChild {
   index_revision: number | null;
   model_id: string | null;
   cloud_model_consent: boolean;
+  events: SpecialistLifecycleEvent[];
   created_at: string;
   updated_at: string;
 }
@@ -340,6 +350,18 @@ export function NexusSpecialistPanel({
               <small>Model: {child.model_id ?? "legacy"} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
               {child.snapshot_sha256 && <small>Snapshot: {child.snapshot_sha256.slice(0, 16)}…</small>}
               {child.output_summary && <p>{child.output_summary}</p>}
+              {child.events.length > 0 && (
+                <ol className="nexus-specialist-events" aria-label={`${child.role} lifecycle events`}>
+                  {child.events.map((event, index) => (
+                    <li key={`${event.event}-${event.occurred_at}-${index}`}>
+                      <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleTimeString()}</time>
+                      <span>{event.event.replace(/^specialist\\./, "").replaceAll(".", " ").replaceAll("_", " ")}</span>
+                      {event.reason && <small>{event.reason.replaceAll("_", " ")}</small>}
+                      {event.attempt && <small>Attempt {event.attempt}</small>}
+                    </li>
+                  ))}
+                </ol>
+              )}
               {child.artifact_refs.length > 0 && (
                 <p>Review-only proposal ID: {child.artifact_refs.join(", ")}</p>
               )}
