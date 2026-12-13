@@ -296,7 +296,8 @@ class MongoSpecialistAgentStore:
         self, *, organization_id: str, project_id: str, task_id: str,
         consent_id: str, owner_issuer: str, owner_subject: str,
         role: str, goal: str, snapshot_id: str, snapshot_sha256: str,
-        index_revision: int, index_revision_id: str, audit_event: dict[str, Any],
+        index_revision: int, index_revision_id: str, model_id: str = "default",
+        cloud_model_consent: bool = False, audit_event: dict[str, Any],
     ) -> dict[str, Any]:
         """Consume owner consent and create a server-identified, least-privilege child."""
         organization_id = _identifier(organization_id, "organization_id")
@@ -311,6 +312,10 @@ class MongoSpecialistAgentStore:
         )
         if not isinstance(goal, str) or not goal.strip() or len(goal) > 2_000:
             raise ValueError("specialist goal must contain 1 to 2,000 characters")
+        if not isinstance(model_id, str) or not _ID.fullmatch(model_id):
+            raise ValueError("specialist model selection is invalid")
+        if not isinstance(cloud_model_consent, bool):
+            raise TypeError("cloud model context consent must be boolean")
         owner_id = identity_owner_key(owner_issuer, owner_subject)
         now = datetime.now(timezone.utc)
         child_id = uuid4().hex
@@ -368,7 +373,8 @@ class MongoSpecialistAgentStore:
                 "parent_task_id": task_id, "consent_id": consent_id,
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "role": role, "capabilities": sorted(capabilities),
-                "goal": redact_secrets(goal),
+                "goal": redact_secrets(goal), "model_id": model_id,
+                "cloud_model_consent": cloud_model_consent,
                 "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
                 "index_revision": index_revision, "index_revision_id": index_revision_id,
                 "status": "queued", "version": 0, "attempt": 0, "max_attempts": 3,
@@ -390,22 +396,44 @@ class MongoSpecialistAgentStore:
                 "child_id": child_id, "role": role, "capabilities": sorted(capabilities),
                 "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
                 "index_revision": index_revision, "index_revision_id": index_revision_id,
+                "model_id": model_id, "cloud_model_consent": cloud_model_consent,
             }
             await self._audit.append(**event, session=session)
         return child
 
-    async def claim_next(self, *, worker_id: str, lease_seconds: int = 60) -> dict[str, Any] | None:
+    async def claim_next(
+        self, *, worker_id: str, lease_seconds: int = 60,
+        allowed_roles: tuple[str, ...] | None = None,
+        require_pinned_context: bool = False,
+    ) -> dict[str, Any] | None:
         """Lease one queued or abandoned child; each claim rotates its fencing token."""
         worker_id = _identifier(worker_id, "worker_id")
         if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 600:
             raise ValueError("lease_seconds must be between five and 600")
+        if allowed_roles is not None and (
+            not isinstance(allowed_roles, tuple) or not allowed_roles
+            or len(set(allowed_roles)) != len(allowed_roles)
+            or set(allowed_roles) - set(specialist_roles())
+        ):
+            raise ValueError("specialist worker role filter is invalid")
+        if not isinstance(require_pinned_context, bool):
+            raise TypeError("require_pinned_context must be boolean")
         now = datetime.now(timezone.utc)
         # Exhausted children become terminal instead of remaining stranded with an
         # expired lease forever. The version predicate fences concurrent recovery.
-        exhausted = await self._agents.find({
+        exhausted_query: dict[str, Any] = {
             "status": "running", "lease_expires_at": {"$lte": now},
             "attempt": {"$gte": 3},
-        }).limit(50).to_list(length=50)
+        }
+        if allowed_roles is not None:
+            exhausted_query["role"] = {"$in": list(allowed_roles)}
+        if require_pinned_context:
+            exhausted_query.update({
+                "snapshot_id": {"$exists": True}, "snapshot_sha256": {"$exists": True},
+                "index_revision": {"$exists": True}, "index_revision_id": {"$exists": True},
+                "model_id": {"$exists": True}, "cloud_model_consent": {"$exists": True},
+            })
+        exhausted = await self._agents.find(exhausted_query).limit(50).to_list(length=50)
         for row in exhausted:
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
@@ -430,13 +458,22 @@ class MongoSpecialistAgentStore:
                         "version": failed["version"], "event": "specialist.failed",
                         "reason": "lease_retry_limit", "occurred_at": now,
                     }, session=session)
-        candidates = await self._agents.find({
+        candidate_query: dict[str, Any] = {
             "$or": [
                 {"status": "queued"},
                 {"status": "running", "lease_expires_at": {"$lte": now}},
             ],
             "attempt": {"$lt": 3},
-        }).sort("created_at", 1).limit(50).to_list(length=50)
+        }
+        if allowed_roles is not None:
+            candidate_query["role"] = {"$in": list(allowed_roles)}
+        if require_pinned_context:
+            candidate_query.update({
+                "snapshot_id": {"$exists": True}, "snapshot_sha256": {"$exists": True},
+                "index_revision": {"$exists": True}, "index_revision_id": {"$exists": True},
+                "model_id": {"$exists": True}, "cloud_model_consent": {"$exists": True},
+            })
+        candidates = await self._agents.find(candidate_query).sort("created_at", 1).limit(50).to_list(length=50)
         for candidate in candidates:
             async with self._client.start_session() as session, await session.start_transaction():
                 await fence_project_write(
@@ -457,7 +494,25 @@ class MongoSpecialistAgentStore:
                     "status": "active", "expires_at": {"$gt": now},
                     "roles": candidate["role"],
                 }, session=session)
-                if parent is None or consent is None or candidate.get("cancel_requested"):
+                project = await self._projects.find_one({
+                    "organization_id": candidate["organization_id"],
+                    "project_id": candidate["project_id"],
+                }, session=session)
+                owner_matches = False
+                if project is not None and consent is not None:
+                    try:
+                        consent_owner = identity_owner_key(
+                            consent["owner_issuer"], consent["owner_subject"],
+                        )
+                        owner_matches = (
+                            identity_owner_key(
+                                project["owner_issuer"], project["owner_subject"],
+                            ) == consent_owner
+                            and parent is not None and parent.get("owner_id") == consent_owner
+                        )
+                    except (KeyError, TypeError, ValueError):
+                        owner_matches = False
+                if parent is None or consent is None or not owner_matches or candidate.get("cancel_requested"):
                     cancelled = await self._agents.find_one_and_update({
                         "_id": candidate["_id"], "version": candidate["version"],
                         "status": candidate["status"],
@@ -504,6 +559,42 @@ class MongoSpecialistAgentStore:
             return claimed
         return None
 
+    async def _authorization_active(self, child: dict[str, Any], session: Any, now: datetime) -> bool:
+        """Revalidate parent task, unexpired consent and current project-owner identity."""
+        parent = await self._tasks.find_one({
+            "_id": child["parent_task_id"],
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+            "status": {"$in": list(_ACTIVE_PARENT_STATUSES)},
+        }, session=session)
+        consent = await self._consents.find_one({
+            "_id": child["consent_id"],
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+            "task_id": child["parent_task_id"],
+            "owner_issuer": child["owner_issuer"],
+            "owner_subject": child["owner_subject"],
+            "status": "active",
+            "expires_at": {"$gt": now},
+            "roles": child["role"],
+        }, session=session)
+        project = await self._projects.find_one({
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+        }, session=session)
+        if parent is None or consent is None or project is None:
+            return False
+        try:
+            consent_owner = identity_owner_key(
+                consent["owner_issuer"], consent["owner_subject"],
+            )
+            current_owner = identity_owner_key(
+                project["owner_issuer"], project["owner_subject"],
+            )
+        except (KeyError, TypeError, ValueError):
+            return False
+        return consent_owner == current_owner == parent.get("owner_id")
+
     async def heartbeat(
         self, *, organization_id: str, child_id: str, worker_id: str,
         lease_token: str, expected_version: int, lease_seconds: int = 60,
@@ -521,6 +612,8 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
+            if not await self._authorization_active(current, session, now):
+                raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,
@@ -559,6 +652,8 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
+            if not await self._authorization_active(current, session, now):
+                raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,
@@ -604,6 +699,8 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
+            if not await self._authorization_active(current, session, now):
+                raise SpecialistAgentError("parent task or current-owner consent is no longer active")
             await fence_project_write(
                 self._projects, organization_id=organization_id,
                 project_id=current["project_id"], session=session,

@@ -6,10 +6,11 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pymongo.errors import PyMongoError
 
 from odei_api.config import get_settings
+from odei_api.model_client import ModelConfigurationError, model_route_requires_cloud_consent
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_specialist_agents import SpecialistAgentError
 from odei_api.services.nexus_tasks import _authorize_project
@@ -32,6 +33,8 @@ class SpecialistSpawnRequest(BaseModel):
     consent_id: StrictStr = Field(min_length=1, max_length=128)
     role: Literal["planner", "researcher", "implementer", "reviewer"]
     goal: StrictStr = Field(min_length=1, max_length=2_000)
+    model_id: StrictStr = Field(min_length=1, max_length=64)
+    cloud_model_consent: StrictBool = False
 
 
 def _require_current_owner(project: dict, principal: Principal) -> None:
@@ -154,16 +157,27 @@ async def spawn_specialist(
                 "code": "SPECIALIST_CONTEXT_STALE",
                 "message": "Refresh the repository index from the current immutable task snapshot before spawning a specialist.",
             })
+        requires_cloud_consent = model_route_requires_cloud_consent(payload.model_id)
+        if requires_cloud_consent and payload.cloud_model_consent is not True:
+            raise HTTPException(status_code=403, detail={
+                "code": "SPECIALIST_CLOUD_CONTEXT_CONSENT_REQUIRED",
+                "message": "Explicit owner consent is required before repository context is sent to this cloud model.",
+            })
         child = await store.spawn(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             consent_id=payload.consent_id, owner_issuer=principal.issuer,
             owner_subject=principal.subject, role=payload.role, goal=payload.goal,
             snapshot_id=snapshot["_id"], snapshot_sha256=snapshot["sha256"],
             index_revision=index["revision"], index_revision_id=index["revision_id"],
+            model_id=payload.model_id, cloud_model_consent=payload.cloud_model_consent,
             audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.spawned"),
         )
     except HTTPException:
         raise
+    except ModelConfigurationError as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPECIALIST_MODEL_UNAVAILABLE", "message": str(exc),
+        }) from exc
     except SpecialistAgentError as exc:
         raise HTTPException(status_code=409, detail={
             "code": "SPECIALIST_SPAWN_REJECTED", "message": str(exc),
@@ -184,6 +198,8 @@ async def spawn_specialist(
         "snapshot_id": child["snapshot_id"],
         "snapshot_sha256": child["snapshot_sha256"],
         "index_revision": child["index_revision"],
+        "model_id": child["model_id"],
+        "cloud_model_consent": child["cloud_model_consent"],
     }
 
 
@@ -276,10 +292,12 @@ async def join_specialists(
         "version": item["version"], "attempt": item["attempt"],
         "output_summary": item.get("output_summary"),
         "artifact_refs": item.get("artifact_refs", []),
-        "snapshot_id": item["snapshot_id"],
-        "snapshot_sha256": item["snapshot_sha256"],
-        "index_revision": item["index_revision"],
-        "index_revision_id": item["index_revision_id"],
+        "snapshot_id": item.get("snapshot_id", None),
+        "snapshot_sha256": item.get("snapshot_sha256", None),
+        "index_revision": item.get("index_revision", None),
+        "index_revision_id": item.get("index_revision_id", None),
+        "model_id": item.get("model_id", None),
+        "cloud_model_consent": item.get("cloud_model_consent", False),
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}

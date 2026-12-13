@@ -122,6 +122,70 @@ class MongoRepositoryIndexStore:
         }, {"_id": 0}).limit(limit)
         return await cursor.to_list(length=limit)
 
+    async def get_pinned_file_hashes(
+        self, *, organization_id: str, project_id: str, revision: int,
+        revision_id: str, snapshot_id: str, snapshot_sha256: str,
+    ) -> dict[str, str]:
+        """Load file hashes from one exact, unexpired immutable index revision."""
+        if (
+            isinstance(revision, bool) or not isinstance(revision, int) or revision < 1
+            or not all(isinstance(value, str) and value for value in (
+                revision_id, snapshot_id, snapshot_sha256,
+            ))
+        ):
+            raise ValueError("pinned repository index identity is invalid")
+        now = datetime.now(timezone.utc)
+        state = await self._state.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "expires_at": {"$gt": now},
+        })
+        if state is None:
+            raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
+        cursor = self._files.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id, "expires_at": {"$gt": now},
+        }, {"_id": 0, "path": 1, "sha256": 1}).limit(5_000)
+        rows = await cursor.to_list(length=5_000)
+        hashes = {
+            item["path"]: item["sha256"] for item in rows
+            if isinstance(item.get("path"), str)
+            and isinstance(item.get("sha256"), str)
+        }
+        if len(hashes) != state.get("file_count"):
+            raise RepositoryIndexStoreError("pinned repository index file manifest is incomplete")
+        return hashes
+
+    async def get_pinned_chunks(
+        self, *, organization_id: str, project_id: str, revision: int,
+        revision_id: str, snapshot_id: str, snapshot_sha256: str,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Load bounded chunks from the exact immutable revision, never the active pointer."""
+        if not 1 <= limit <= 500:
+            raise ValueError("pinned repository chunk limit is invalid")
+        now = datetime.now(timezone.utc)
+        state = await self._state.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "expires_at": {"$gt": now},
+        })
+        if state is None:
+            raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
+        cursor = self._chunks.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "expires_at": {"$gt": now},
+        }, {"_id": 0}).limit(limit)
+        chunks = await cursor.to_list(length=limit)
+        if len(chunks) != min(state.get("chunk_count", 0), limit):
+            raise RepositoryIndexStoreError("pinned repository index chunks are incomplete")
+        return chunks
+
     async def publish(
         self,
         *,

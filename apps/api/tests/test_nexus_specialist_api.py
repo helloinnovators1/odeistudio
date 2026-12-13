@@ -43,3 +43,36 @@ def test_specialist_spawn_rejects_extra_authority_fields():
             "goal": "Review authentication boundaries",
             "capabilities": ["execution.run"],
         })
+
+
+
+@pytest.mark.parametrize("payload", [
+    {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "local", "cloud_model_consent": "true"},
+    {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "local", "cloud_model_consent": 1},
+    {"consent_id": "consent-1", "role": "researcher", "goal": "Review code", "model_id": "", "cloud_model_consent": False},
+])
+def test_specialist_spawn_requires_strict_model_and_cloud_consent_fields(payload):
+    with pytest.raises(ValueError):
+        SpecialistSpawnRequest.model_validate(payload)
+
+
+def test_specialist_spawn_accepts_explicit_local_model_selection():
+    payload = SpecialistSpawnRequest.model_validate({
+        "consent_id": "consent-1",
+        "role": "researcher",
+        "goal": "Review code",
+        "model_id": "local-ollama",
+        "cloud_model_consent": False,
+    })
+    assert payload.model_id == "local-ollama"
+    assert payload.cloud_model_consent is False
+
+
+
+def test_specialist_spawn_model_selection_and_cloud_consent_are_required():
+    with pytest.raises(ValueError):
+        SpecialistSpawnRequest.model_validate({
+            "consent_id": "consent-1",
+            "role": "researcher",
+            "goal": "Review code",
+        })

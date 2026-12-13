@@ -168,3 +168,20 @@ def get_openai_client(model_id: str | None = None) -> tuple[OpenAI, str]:
         **({"base_url": selected.base_url} if selected.base_url else {}),
     )
     return client, selected.model
+
+
+
+def model_route_requires_cloud_consent(model_id: str) -> bool:
+    """Return whether a selected server-configured route sends data off loopback."""
+    routes = _configured_routes()
+    if not isinstance(model_id, str) or not _ID.fullmatch(model_id):
+        raise ModelConfigurationError("The requested NEXUS model is invalid")
+    selected = next((item for item in routes if item.id == model_id), None)
+    if selected is None:
+        raise ModelConfigurationError("The requested NEXUS model is not available")
+    if selected.provider == "openai":
+        return True
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(selected.base_url or "")
+    return parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
