@@ -819,7 +819,7 @@ class MongoSpecialistAgentStore:
                     actor_subject=worker_id,
                     action=f"nexus.specialist.{outcome}",
                     target_type="nexus_task", target_id=row["parent_task_id"],
-                    outcome="success" if outcome == "completed" else "failure",
+                    outcome="failure" if outcome == "failed" else "success",
                     request_id=uuid4().hex,
                     metadata={
                         "child_agent_id": child_agent_id,
