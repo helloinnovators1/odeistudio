@@ -579,10 +579,13 @@ class MongoExecutionRunStore:
             }, session=session)
             if candidate is None:
                 return None
-            if identity_owner_key(
-                candidate.get("requester_issuer", ""),
-                candidate.get("requester_subject", ""),
-            ) != child.get("spawned_by"):
+            issuer = candidate.get("requester_issuer")
+            subject = candidate.get("requester_subject")
+            if (
+                not isinstance(issuer, str) or not issuer.startswith("https://")
+                or not isinstance(subject, str) or not subject.strip()
+                or identity_owner_key(issuer, subject) != child.get("spawned_by")
+            ):
                 raise ExecutionRunConflict("bound execution requester no longer matches specialist owner")
             row = await self._runs.find_one_and_update(
                 {
