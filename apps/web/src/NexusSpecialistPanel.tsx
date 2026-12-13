@@ -398,6 +398,7 @@ export function NexusSpecialistPanel({
           </p>
         </>
       ) : (
+      <>
       <label>
         Model
         <select value={modelId} disabled={busy || models.length === 0}
@@ -419,6 +420,7 @@ export function NexusSpecialistPanel({
       ) : (
         <p className="nexus-task-safety">This model is configured as loopback-local. Repository context stays on the local model endpoint.</p>
       )}
+      </>
       )}
       {requiresLocalProposalConsent && (
         <label className="nexus-specialist-consent">
@@ -429,7 +431,7 @@ export function NexusSpecialistPanel({
       )}
       <div className="nexus-specialist-actions">
         <button type="button" className="nexus-secondary-button" onClick={() => void spawnSpecialist()}
-          disabled={!canDispatch || busy || models.length === 0}>
+          disabled={!canDispatch || busy || (!isTestEngineer && models.length === 0)}>
           {busy ? "Working…" : "Spawn specialist"}
         </button>
       </div>
