@@ -147,9 +147,10 @@ class GovernedToolRegistry:
         if not callable(audit_sink):
             raise TypeError("a durable audit sink is required")
         allowed = NexusCapabilityPolicy.capabilities(mode)
-        if capability_ceiling is not None:
-            if not isinstance(capability_ceiling, frozenset) or not capability_ceiling <= allowed:
-                raise ValueError("capability ceiling must be a frozen subset of the selected mode")
+        if capability_ceiling is not None and (
+            not isinstance(capability_ceiling, frozenset) or not capability_ceiling <= allowed
+        ):
+            raise ValueError("capability ceiling must be a frozen subset of the selected mode")
         self._capability_ceiling = capability_ceiling if capability_ceiling is not None else allowed
         self._mode = mode
         self._organization_id = organization_id
