@@ -1,5 +1,4 @@
 """Authenticated NEXUS inspection uses the governed registry and durable audit sink."""
-import asyncio
 import hashlib
 import io
 import threading
