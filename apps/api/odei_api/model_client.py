@@ -361,7 +361,7 @@ class _AnthropicResponses:
             request["system"] = system
         if timeout is not None:
             request["timeout"] = timeout
-        anthropic_tools = _anthropic_tools(tools)
+        anthropic_tools = [] if tool_choice == "none" else _anthropic_tools(tools)
         if anthropic_tools:
             request["tools"] = anthropic_tools
             choice = _anthropic_tool_choice(tool_choice, anthropic_tools)
