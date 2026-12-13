@@ -962,11 +962,17 @@ async def nexus_project_chat_stream(
             })
         except asyncio.CancelledError:
             cancelled.set()
-            await _append_nexus_chat_audit(
-                request, principal, organization_id, project_id,
-                outcome="failure", message_count=len(model_messages),
-                file_count=len(payload.workspace_files), mode=payload.mode,
-            )
+            try:
+                await asyncio.shield(_append_nexus_chat_audit(
+                    request, principal, organization_id, project_id,
+                    outcome="failure", message_count=len(model_messages),
+                    file_count=len(payload.workspace_files), mode=payload.mode,
+                ))
+            except Exception as exc:  # noqa: BLE001 - audit failure must not mask disconnect cancellation
+                logger.warning(
+                    "NEXUS stream cancellation audit delivery failed (%s)",
+                    type(exc).__name__,
+                )
             raise
         finally:
             cancelled.set()
