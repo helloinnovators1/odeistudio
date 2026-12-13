@@ -521,7 +521,7 @@ class MongoExecutionRunStore:
         now, token = datetime.now(timezone.utc), uuid4().hex
         async with self._client.start_session() as session, await session.start_transaction():
             row = await self._runs.find_one_and_update(
-                {"$or": [
+                {"specialist_agent_id": {"$exists": False}, "$or": [
                     {"status": ExecutionRunStatus.QUEUED.value, "available_at": {"$lte": now},
                      "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
                     {"status": {"$in": [ExecutionRunStatus.LEASED.value, ExecutionRunStatus.RUNNING.value, ExecutionRunStatus.COLLECTING.value]},
