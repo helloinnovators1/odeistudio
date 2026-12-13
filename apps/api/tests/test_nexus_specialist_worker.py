@@ -339,3 +339,65 @@ def test_implementer_proposal_retry_reuses_existing_child_artifact():
     assert proposal_id == "proposal-existing"
     assert child["artifact_refs"] == ["proposal-existing"]
     assert proposals.create_calls == 0
+
+
+
+def test_worker_shutdown_cancels_agent_and_yields_lease_for_recovery():
+    class FakeStore:
+        def __init__(self):
+            self.finish_calls = 0
+
+        async def save_checkpoint(self, **kwargs):
+            return {"version": kwargs["expected_version"] + 1}
+
+        async def finish(self, **kwargs):
+            self.finish_calls += 1
+            raise AssertionError("shutdown must leave the lease to expire for recovery")
+
+    class FakeAudit:
+        def __init__(self):
+            self.actions = []
+
+        async def append(self, **kwargs):
+            self.actions.append(kwargs["action"])
+
+    store = FakeStore()
+    audit = FakeAudit()
+    worker = SpecialistWorker(
+        store=store, snapshots=None, indexes=None, audit=audit,
+        worker_id="test-worker", lease_seconds=5, heartbeat_seconds=1,
+    )
+
+    async def wait_for_cancellation(child, lease, cancelled, lease_lock):
+        while not cancelled.is_set():
+            await asyncio.sleep(0.001)
+        return "interrupted"
+
+    worker._execute = wait_for_cancellation
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-shutdown",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-shutdown",
+        "parent_task_id": "task-1",
+        "role": "researcher",
+        "model_id": "local",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "lease_token": "lease-token",
+        "version": 1,
+    }
+
+    async def run():
+        stop = asyncio.Event()
+        task = asyncio.create_task(worker.process(child, stop=stop))
+        await asyncio.sleep(0.01)
+        stop.set()
+        await task
+
+    asyncio.run(run())
+
+    assert store.finish_calls == 0
+    assert "nexus.specialist.worker.shutdown_yielded" in audit.actions
