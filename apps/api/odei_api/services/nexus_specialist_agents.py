@@ -286,7 +286,6 @@ class MongoSpecialistAgentStore:
                 or not isinstance(owner_subject, str) or not owner_subject.strip()
                 or identity_owner_key(owner_issuer, owner_subject)
                 != parent.get("autonomous_continuation_granted_by")
-                or parent.get("autonomous_continuation_granted_by") != child["spawned_by"]
             ):
                 raise PermissionError("parent owner continuation and workspace consent are no longer active")
             child_update = await self._agents.update_one({
