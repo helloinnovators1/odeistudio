@@ -30,7 +30,9 @@ def test_specialist_checkpoint_rejects_secrets_and_non_json_values(checkpoint):
 
 
 def test_child_role_capabilities_remain_least_privilege():
-    assert specialist_capabilities("planner") == frozenset({"task.plan"})
+    assert specialist_capabilities("planner") == frozenset({
+        "workspace.inspect", "workspace.read", "task.plan",
+    })
     assert specialist_capabilities("researcher") == frozenset({
         "workspace.inspect", "workspace.read",
     })
