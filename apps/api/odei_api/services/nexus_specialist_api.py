@@ -22,6 +22,17 @@ from odei_api.services.nexus_tasks import _authorize_project
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
+_SPECIALIST_EVENT_NAMES = {
+    "specialist.consent.granted",
+    "specialist.spawned",
+    "specialist.cancel.requested",
+    "specialist.cancelled",
+    "specialist.lease.claimed",
+    "specialist.lease.renewed",
+    "specialist.checkpoint.saved",
+    "specialist.completed",
+    "specialist.failed",
+}
 
 
 class SpecialistConsentRequest(BaseModel):
@@ -85,7 +96,7 @@ def _safe_plan_artifact(item: dict) -> dict | None:
 def _safe_specialist_event(event: dict) -> dict | None:
     if (
         not isinstance(event, dict)
-        or not isinstance(event.get("event"), str)
+        or event.get("event") not in _SPECIALIST_EVENT_NAMES
         or not isinstance(event.get("occurred_at"), datetime)
     ):
         return None
