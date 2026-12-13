@@ -143,6 +143,9 @@ class MongoSpecialistAgentStore:
             [("organization_id", 1), ("consent_id", 1), ("version", 1)],
             unique=True, partialFilterExpression={"consent_id": {"$exists": True}},
         )
+        await self._events.create_index(
+            [("organization_id", 1), ("project_id", 1), ("task_id", 1), ("child_id", 1), ("occurred_at", -1)]
+        )
 
     async def grant_consent(
         self, *, organization_id: str, project_id: str, task_id: str,
@@ -747,4 +750,14 @@ class MongoSpecialistAgentStore:
                 "task_id": task_id,
             }, {"status": 1})
             item["consent_status"] = consent.get("status") if consent else "unavailable"
+            events = await self._events.find({
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "task_id": task_id,
+                "child_id": item["child_id"],
+            }, {
+                "_id": 0, "event": 1, "reason": 1, "attempt": 1,
+                "checkpoint_sha256": 1, "artifact_refs": 1, "occurred_at": 1,
+            }).sort("occurred_at", -1).limit(40).to_list(length=40)
+            item["events"] = list(reversed(events))
         return rows
