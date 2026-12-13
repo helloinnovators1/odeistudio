@@ -106,6 +106,34 @@ def _grant(role: str, capabilities: tuple[str, ...] | frozenset[str]) -> list[st
     return result
 
 
+def _active_project_owner_consent(
+    parent: Mapping[str, Any] | None,
+    project: Mapping[str, Any] | None,
+    *,
+    expected_task_owner: str,
+) -> bool:
+    """Revalidate explicit continuation consent against the current project owner."""
+    if not isinstance(parent, Mapping) or not isinstance(project, Mapping):
+        return False
+    issuer, subject = project.get("owner_issuer"), project.get("owner_subject")
+    granted_by = parent.get("autonomous_continuation_granted_by")
+    granted_at = parent.get("autonomous_continuation_granted_at")
+    if (
+        parent.get("owner_id") != expected_task_owner
+        or parent.get("status") != "executing"
+        or parent.get("autonomous_continuation_enabled") is not True
+        or parent.get("autonomous_continuation_workspace_upload_consent") is not True
+        or parent.get("autonomous_continuation_execution_consent") is not True
+        or not isinstance(granted_by, str) or not granted_by
+        or not isinstance(granted_at, datetime)
+        or parent.get("autonomous_continuation_revoked_at") is not None
+        or not isinstance(issuer, str) or not issuer.startswith("https://")
+        or not isinstance(subject, str) or not subject.strip()
+    ):
+        return False
+    return identity_owner_key(issuer, subject) == granted_by
+
+
 def _validate_execution_run_binding(child: Mapping[str, Any], run: Mapping[str, Any], actor_id: str) -> None:
     """Require an existing owner-requested queued run for this specialist's parent."""
     if child.get("status") != "queued":
