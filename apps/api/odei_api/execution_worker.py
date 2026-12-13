@@ -144,7 +144,13 @@ class ExecutionWorker:
                     organization_id=specialist_child["organization_id"],
                     run_id=specialist_child["execution_run_id"],
                 )
-                if current is not None and current.status in {
+                if current is None:
+                    await self._finish_specialist(
+                        specialist_child, outcome="failed",
+                        summary="The bound approved execution run could not be recovered.",
+                    )
+                    return True
+                if current.status in {
                     ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
                     ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
                 }:
@@ -208,6 +214,7 @@ class ExecutionWorker:
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            await self._heartbeat_specialist(specialist_child)
             sandbox_task = asyncio.create_task(
                 self.sandbox.run(profile, workspace, arguments=run.arguments)
             )
@@ -293,6 +300,7 @@ class ExecutionWorker:
                     organization_id=run.organization_id, run_id=run.id,
                     worker_id=self.worker_id, lease_token=lease_token, lease_seconds=300,
                 )
+                await self._heartbeat_specialist(specialist_child)
                 provenance = await self.github_app.create_workspace_pull_request(
                     binding=binding, workspace=workspace, run_id=run.id,
                     base_sha=run.repository_base_sha,
@@ -302,6 +310,7 @@ class ExecutionWorker:
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token, lease_seconds=300,
                     )
+                    await self._heartbeat_specialist(specialist_child)
                     await self.runs.record_worker_provenance(
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token,
