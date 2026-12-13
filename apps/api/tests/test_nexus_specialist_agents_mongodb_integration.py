@@ -190,6 +190,35 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         )
         claimed = claims[0]
         claimed_worker_id = claimed["worker_id"]
+        checkpoint = {
+            "phase": "context_validation",
+            "snapshot_id": snapshot_id,
+            "snapshot_sha256": snapshot_sha256,
+            "index_revision": 7,
+        }
+        saved_checkpoint = await store.save_checkpoint(
+            organization_id=organization_id,
+            child_id=child["child_id"],
+            worker_id=claimed_worker_id,
+            lease_token=claimed["lease_token"],
+            expected_version=claimed["version"],
+            checkpoint=checkpoint,
+        )
+        assert saved_checkpoint["checkpoint_sha256"]
+        await database["nexus_specialist_agents"].update_one(
+            {"child_id": child["child_id"]},
+            {"$set": {"lease_expires_at": now - timedelta(seconds=1)}},
+        )
+        recovered = await store.claim_next(
+            worker_id="specialist-worker-recovery",
+            allowed_roles=("researcher",),
+            require_pinned_context=True,
+        )
+        assert recovered is not None
+        assert recovered["checkpoint"] == checkpoint
+        assert recovered["checkpoint_sha256"] == saved_checkpoint["checkpoint_sha256"]
+        claimed = recovered
+        claimed_worker_id = recovered["worker_id"]
         await database["projects"].update_one(
             {"organization_id": organization_id, "project_id": project_id},
             {"$set": {"owner_subject": "replacement-owner"}},
@@ -236,6 +265,7 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         assert joined[0]["snapshot_id"] == snapshot_id
         lifecycle_events = [event["event"] for event in joined[0]["events"]]
         assert "specialist.lease.claimed" in lifecycle_events
+        assert "specialist.checkpoint.saved" in lifecycle_events
         assert "specialist.cancelled" in lifecycle_events
         assert len(joined[0]["events"]) <= 40
         assert await database["audit_events"].count_documents({
