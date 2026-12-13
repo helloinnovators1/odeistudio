@@ -385,6 +385,8 @@ def test_project_execution_history_is_scoped_to_requester_and_audited(execution_
     history_row = response.json()["runs"][0]
     assert "snapshot_id" in history_row
     assert "plan_step_id" in history_row
+    assert history_row["specialist_agent_id"] is None
+    assert history_row["specialist_role"] is None
     assert runs.history_query["requester_issuer"] == "https://identity.example/"
     assert runs.history_query["requester_subject"] == "task-owner"
     assert runs.history_query["limit"] == 25
