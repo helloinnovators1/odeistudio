@@ -252,6 +252,17 @@ class ExecutionWorker:
                     pass
             raise
         except (PyMongoError, OSError, RuntimeError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+            # Lease, heartbeat, artifact or audit failure invalidates execution authority.
+            # Stop the sandbox before releasing its workspace so it cannot outlive its lease.
+            if sandbox_task is not None and not sandbox_task.done():
+                sandbox_task.cancel()
+                try:
+                    await sandbox_task
+                except asyncio.CancelledError:
+                    pass
+                except Exception as sandbox_error:  # noqa: BLE001 - redact sandbox details
+                    logger.warning("Sandbox cancellation cleanup failed for run %s (%s)",
+                                   run.id, type(sandbox_error).__name__)
             logger.warning("Execution run %s failed (%s)", run.id, type(exc).__name__)
             try:
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
