@@ -158,3 +158,38 @@ def test_multiple_routes_require_an_explicit_or_default_model(monkeypatch):
 
     with pytest.raises(model_client.ModelConfigurationError, match="Select a NEXUS model"):
         model_client.get_openai_client()
+
+
+
+@pytest.mark.parametrize(("base_url", "expected"), [
+    ("http://127.0.0.1:11434/v1", False),
+    ("http://localhost:8000/v1", False),
+    ("https://gateway.example/v1", True),
+])
+def test_model_route_cloud_consent_classification(monkeypatch, base_url, expected):
+    catalog = json.dumps([{
+        "id": "selected",
+        "label": "Selected model",
+        "provider": "openai-responses-compatible",
+        "model": "model",
+        "api_key_env": "NEXUS_KEY",
+        "base_url": base_url,
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_KEY", "server-secret")
+    assert model_client.model_route_requires_cloud_consent("selected") is expected
+
+
+def test_openai_route_requires_explicit_cloud_context_consent(monkeypatch):
+    catalog = json.dumps([{
+        "id": "openai",
+        "label": "OpenAI",
+        "provider": "openai",
+        "model": "model",
+        "api_key_env": "NEXUS_KEY",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_KEY", "server-secret")
+    assert model_client.model_route_requires_cloud_consent("openai") is True
