@@ -501,10 +501,14 @@ class MongoSpecialistAgentStore:
                 owner_matches = False
                 if project is not None and consent is not None:
                     try:
-                        owner_matches = identity_owner_key(
-                            project["owner_issuer"], project["owner_subject"],
-                        ) == identity_owner_key(
+                        consent_owner = identity_owner_key(
                             consent["owner_issuer"], consent["owner_subject"],
+                        )
+                        owner_matches = (
+                            identity_owner_key(
+                                project["owner_issuer"], project["owner_subject"],
+                            ) == consent_owner
+                            and parent is not None and parent.get("owner_id") == consent_owner
                         )
                     except (KeyError, TypeError, ValueError):
                         owner_matches = False
@@ -589,7 +593,7 @@ class MongoSpecialistAgentStore:
             )
         except (KeyError, TypeError, ValueError):
             return False
-        return consent_owner == current_owner
+        return consent_owner == current_owner == parent.get("owner_id")
 
     async def heartbeat(
         self, *, organization_id: str, child_id: str, worker_id: str,
