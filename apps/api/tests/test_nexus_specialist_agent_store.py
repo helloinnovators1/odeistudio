@@ -1,7 +1,7 @@
 """Validation tests for durable NEXUS specialist-agent records."""
 import pytest
 
-from odei_api.services.nexus_specialist_agents import _grant, _id
+from odei_api.services.nexus_specialist_agents import _actor_id, _grant, _id
 
 
 def test_specialist_grant_is_sorted_and_deduplicated_only_when_valid():
@@ -35,3 +35,15 @@ def test_specialist_resource_ids_reject_path_and_malformed_values(value):
 
 def test_specialist_resource_ids_accept_opaque_safe_ids():
     assert _id("child.agent-01:run_2", "child_agent_id") == "child.agent-01:run_2"
+
+
+
+def test_canonical_identity_owner_key_is_accepted():
+    owner_key = '["https://issuer.example","subject-123"]'
+    assert _actor_id(owner_key) == owner_key
+
+
+@pytest.mark.parametrize("value", ["", "x" * 1025, "actor\\nforged"])
+def test_invalid_actor_identity_is_rejected(value):
+    with pytest.raises(ValueError):
+        _actor_id(value)
