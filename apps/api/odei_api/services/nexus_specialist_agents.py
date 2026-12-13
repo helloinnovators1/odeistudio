@@ -189,24 +189,31 @@ class MongoSpecialistAgentStore:
             return row
 
     async def heartbeat(
-        self, *, organization_id: str, child_agent_id: str, worker_id: str,
-        lease_token: str, lease_seconds: int = 60,
+        self, *, organization_id: str, project_id: str, child_agent_id: str,
+        worker_id: str, lease_token: str, lease_seconds: int = 60,
     ) -> datetime:
         now = datetime.now(timezone.utc)
         if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
         expires = now + timedelta(seconds=lease_seconds)
-        result = await self._agents.update_one(
-            {
-                "organization_id": _id(organization_id, "organization_id"),
-                "child_agent_id": _id(child_agent_id, "child_agent_id"),
-                "status": "running", "worker_id": _id(worker_id, "worker_id"),
-                "lease_token": lease_token, "lease_expires_at": {"$gt": now},
-            },
-            {"$set": {"lease_expires_at": expires, "updated_at": now}},
-        )
-        if result.modified_count != 1:
-            raise SpecialistAgentConflict("specialist lease is no longer owned by this worker")
+        async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=_id(organization_id, "organization_id"),
+                project_id=_id(project_id, "project_id"), session=session,
+            )
+            result = await self._agents.update_one(
+                {
+                    "organization_id": _id(organization_id, "organization_id"),
+                    "project_id": _id(project_id, "project_id"),
+                    "child_agent_id": _id(child_agent_id, "child_agent_id"),
+                    "status": "running", "worker_id": _id(worker_id, "worker_id"),
+                    "lease_token": lease_token, "lease_expires_at": {"$gt": now},
+                },
+                {"$set": {"lease_expires_at": expires, "updated_at": now}},
+                session=session,
+            )
+            if result.modified_count != 1:
+                raise SpecialistAgentConflict("specialist lease is no longer owned by this worker")
         return expires
 
     async def save_checkpoint(
@@ -217,6 +224,10 @@ class MongoSpecialistAgentStore:
             raise ValueError("specialist checkpoint is invalid or too large")
         now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                self._projects, organization_id=_id(organization_id, "organization_id"),
+                project_id=_id(project_id, "project_id"), session=session,
+            )
             row = await self._agents.find_one_and_update(
                 {
                     "organization_id": _id(organization_id, "organization_id"),
