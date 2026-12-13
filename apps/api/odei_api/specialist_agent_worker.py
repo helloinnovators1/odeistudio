@@ -275,6 +275,7 @@ class SpecialistWorker:
                 worker_id=self.worker_id,
                 lease_seconds=self.lease_seconds,
                 allowed_roles=_ALLOWED_ROLES,
+                require_pinned_context=True,
             )
             if child is None:
                 try:
@@ -282,7 +283,13 @@ class SpecialistWorker:
                 except TimeoutError:
                     pass
                 continue
-            await self.process(child)
+            try:
+                await self.process(child)
+            except Exception as exc:
+                logger.warning(
+                    "Specialist %s exited without completion (%s)",
+                    child.get("child_id", "unknown"), type(exc).__name__,
+                )
 
 
 async def _main() -> None:
