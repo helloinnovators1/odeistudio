@@ -19,7 +19,7 @@ from typing import Any
 from uuid import uuid4
 
 from openai import APIError
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
 from odei_api.model_client import (
@@ -277,15 +277,39 @@ class SpecialistWorker:
         # any credential-like text in the human-readable preview.
         for item in files:
             item["unified_diff"] = redact_secrets(item["unified_diff"])
-        created = await self.proposals.create(
-            organization_id=child["organization_id"],
-            project_id=child["project_id"],
-            owner_issuer=child["child_issuer"],
-            owner_subject=child["child_subject"],
-            title=f"NEXUS specialist proposal: {child['goal'][:120]}",
-            files=files,
-            proposal_source="cloud_model" if requires_cloud_consent else "local_model",
-        )
+        source = {
+            "organization_id": child["organization_id"],
+            "project_id": child["project_id"],
+            "source_run_id": child["child_id"],
+            "source_kind": "specialist_proposal",
+        }
+        existing = await self.proposals.get_by_source_run(**source)
+        if existing is not None:
+            if existing.get("source_snapshot_sha256") != child["snapshot_sha256"]:
+                raise SpecialistAgentError("an existing proposal is bound to a different snapshot")
+            proposal_id = existing["proposal_id"]
+            child["artifact_refs"] = [proposal_id]
+            await self._audit(child, {"event": "nexus.specialist.proposal.reused"})
+            return proposal_id
+        try:
+            created = await self.proposals.create(
+                organization_id=child["organization_id"],
+                project_id=child["project_id"],
+                owner_issuer=child["child_issuer"],
+                owner_subject=child["child_subject"],
+                title=f"NEXUS specialist proposal: {child['goal'][:120]}",
+                files=files,
+                source_run_id=child["child_id"],
+                source_kind="specialist_proposal",
+                source_artifact_id=child["child_id"],
+                source_snapshot_sha256=child["snapshot_sha256"],
+                proposal_source="cloud_model" if requires_cloud_consent else "local_model",
+            )
+        except DuplicateKeyError:
+            existing = await self.proposals.get_by_source_run(**source)
+            if existing is None or existing.get("source_snapshot_sha256") != child["snapshot_sha256"]:
+                raise SpecialistAgentError("a concurrent proposal creation could not be reconciled")
+            created = existing
         proposal_id = created["proposal_id"]
         child["artifact_refs"] = [proposal_id]
         await self._audit(child, {"event": "nexus.specialist.proposal.created"})
