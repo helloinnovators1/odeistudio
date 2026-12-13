@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
@@ -12,7 +12,6 @@ from odei_api.security.auth import Principal, get_current_principal, require_org
 from odei_api.services.nexus_capabilities import (
     NexusCapabilityDenied, NexusCapabilityPolicy, derive_specialist_capabilities,
 )
-from odei_api.services.nexus_specialist_agents import SpecialistAgentConflict
 from odei_api.services.project_access import require_project_access
 from odei_api.services.tasks import identity_owner_key
 
@@ -117,7 +116,7 @@ async def spawn_nexus_specialist(
 )
 async def list_nexus_specialists(
     request: Request,
-    parent_task_id: str = Path(min_length=1, max_length=128),
+    parent_task_id: str = Query(min_length=1, max_length=128),
     organization_id: str = Path(min_length=1, max_length=128),
     project_id: str = Path(min_length=1, max_length=128),
     principal: Principal = principal_dependency,
