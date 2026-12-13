@@ -83,7 +83,7 @@ def _queued_child():
     return {
         "status": "queued",
         "parent_task_id": "parent-task",
-        "spawned_by": '["https://issuer.example","subject-123"]',
+        "spawned_by": '["https://issuer.example","subject-123"]', "capabilities": ["execution.run"],
     }
 
 
@@ -172,7 +172,7 @@ async def test_specialist_binding_atomically_links_only_existing_owner_approved_
         "_id": "child-1", "child_agent_id": "child-1",
         "organization_id": "org-1", "project_id": "project-1",
         "parent_task_id": "parent-task", "spawned_by": owner_key,
-        "role": "investigator", "capabilities": ["workspace.inspect"],
+        "role": "test_engineer", "capabilities": ["workspace.inspect", "execution.run"],
         "grant_version": 1, "status": "queued", "version": 0,
         "execution_run_id": None,
     }
