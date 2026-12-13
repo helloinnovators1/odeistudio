@@ -362,7 +362,7 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
     if not uri:
         pytest.skip("MONGODB_TEST_URI is not configured")
     client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
-    database_name = f"odei_specialist_execution_binding_{uuid4().hex}"
+    database_name = f"odei_spec_exec_{uuid4().hex}"
     database = client[database_name]
     organization_id = "org-specialist-binding"
     project_id = f"project-{uuid4().hex}"
