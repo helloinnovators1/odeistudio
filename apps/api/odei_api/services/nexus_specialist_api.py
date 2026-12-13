@@ -51,6 +51,27 @@ def _require_current_owner(project: dict, principal: Principal) -> None:
         )
 
 
+def _require_specialist_model_consent(
+    *, role: str, requires_cloud_consent: bool,
+    cloud_model_consent: bool, local_model_storage_consent: bool,
+) -> None:
+    if requires_cloud_consent and cloud_model_consent is not True:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_CLOUD_CONTEXT_CONSENT_REQUIRED",
+            "message": "Explicit owner consent is required before repository context is sent to this cloud model.",
+        })
+    if role == "implementer" and not requires_cloud_consent and local_model_storage_consent is not True:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_LOCAL_PROPOSAL_STORAGE_CONSENT_REQUIRED",
+            "message": "Explicit owner consent is required before storing a local-model patch proposal on the ODEI server.",
+        })
+    if requires_cloud_consent and local_model_storage_consent:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPECIALIST_LOCAL_CONSENT_NOT_APPLICABLE",
+            "message": "Local-model proposal storage consent is only valid for a loopback-local model.",
+        })
+
+
 def _safe_plan_artifact(item: dict) -> dict | None:
     checkpoint = item.get("checkpoint")
     if not isinstance(checkpoint, dict) or checkpoint.get("phase") != "plan_proposed":
@@ -173,21 +194,12 @@ async def spawn_specialist(
                 "message": "Refresh the repository index from the current immutable task snapshot before spawning a specialist.",
             })
         requires_cloud_consent = model_route_requires_cloud_consent(payload.model_id)
-        if requires_cloud_consent and payload.cloud_model_consent is not True:
-            raise HTTPException(status_code=403, detail={
-                "code": "SPECIALIST_CLOUD_CONTEXT_CONSENT_REQUIRED",
-                "message": "Explicit owner consent is required before repository context is sent to this cloud model.",
-            })
-        if payload.role == "implementer" and not requires_cloud_consent and not payload.local_model_storage_consent:
-            raise HTTPException(status_code=403, detail={
-                "code": "SPECIALIST_LOCAL_PROPOSAL_STORAGE_CONSENT_REQUIRED",
-                "message": "Explicit owner consent is required before storing a local-model patch proposal on the ODEI server.",
-            })
-        if requires_cloud_consent and payload.local_model_storage_consent:
-            raise HTTPException(status_code=422, detail={
-                "code": "SPECIALIST_LOCAL_CONSENT_NOT_APPLICABLE",
-                "message": "Local-model proposal storage consent is only valid for a loopback-local model.",
-            })
+        _require_specialist_model_consent(
+            role=payload.role,
+            requires_cloud_consent=requires_cloud_consent,
+            cloud_model_consent=payload.cloud_model_consent,
+            local_model_storage_consent=payload.local_model_storage_consent,
+        )
         child = await store.spawn(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             consent_id=payload.consent_id, owner_issuer=principal.issuer,
