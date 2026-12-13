@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -182,3 +182,112 @@ def test_plan_step_run_requires_durable_idempotency_and_round_trips():
     restored = MongoExecutionRunStore._from_document(document)
     assert restored.plan_step_id == "inspect"
     assert restored.idempotency_key == "nexus:org-1:project-1:task-1:inspect:1"
+
+
+
+class _AsyncTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+
+class _MongoSession(_AsyncTransaction):
+    async def start_transaction(self):
+        return _AsyncTransaction()
+
+
+class _MongoClient:
+    def start_session(self):
+        return _MongoSession()
+
+
+class _ProjectFence:
+    async def update_one(self, query, update, **kwargs):
+        assert query["status"] == "active"
+        return type("UpdateResult", (), {"matched_count": 1})()
+
+
+class _SpecialistRunCollection:
+    def __init__(self, row):
+        self.row = row
+
+    async def find_one_and_update(self, query, update, **kwargs):
+        assert query["_id"] == self.row["_id"]
+        assert query["specialist_agent_id"] == "child-1"
+        assert query["specialist_role"] == "test_engineer"
+        self.row.update(update["$set"])
+        for key, amount in update["$inc"].items():
+            self.row[key] += amount
+        return dict(self.row)
+
+
+class _ExecutionEvents:
+    def __init__(self):
+        self.values = []
+
+    async def insert_one(self, event, **kwargs):
+        self.values.append(event)
+
+
+@pytest.mark.asyncio
+async def test_claim_specialist_run_requires_live_child_lease_and_exact_binding():
+    now = datetime.now(timezone.utc)
+    run = make_run(
+        snapshot_id="snapshot-1", plan_step_id="verify", idempotency_key="idem-1",
+    )
+    row = MongoExecutionRunStore._document(run, now)
+    row.update({
+        "specialist_agent_id": "child-1",
+        "specialist_role": "test_engineer",
+        "specialist_grant_version": 1,
+        "specialist_capabilities": ["execution.run", "workspace.inspect"],
+    })
+    runs, events = _SpecialistRunCollection(row), _ExecutionEvents()
+    store = MongoExecutionRunStore(
+        runs, events, _MongoClient(), projects=_ProjectFence(),
+    )
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "child_agent_id": "child-1",
+        "execution_run_id": "run-1", "role": "test_engineer",
+        "grant_version": 1, "capabilities": ["execution.run", "workspace.inspect"],
+        "status": "running", "worker_id": "worker-1", "lease_token": "f" * 32,
+        "lease_expires_at": now + timedelta(seconds=60),
+    }
+
+    claimed = await store.claim_specialist_run(child=child, worker_id="worker-1")
+
+    assert claimed is not None
+    assert claimed.status is ExecutionRunStatus.LEASED
+    assert claimed.worker_id == "worker-1"
+    assert claimed.lease_token
+    assert claimed.attempts == 1
+    assert events.values[0]["type"] == "execution.specialist.leased"
+    assert events.values[0]["specialist_agent_id"] == "child-1"
+
+
+@pytest.mark.asyncio
+async def test_claim_specialist_run_rejects_expired_or_ungranted_child_lease():
+    now = datetime.now(timezone.utc)
+    run = make_run(snapshot_id="snapshot-1", plan_step_id="verify", idempotency_key="idem-2")
+    row = MongoExecutionRunStore._document(run, now)
+    row.update({
+        "specialist_agent_id": "child-1", "specialist_role": "test_engineer",
+        "specialist_grant_version": 1, "specialist_capabilities": ["execution.run"],
+    })
+    store = MongoExecutionRunStore(
+        _SpecialistRunCollection(row), _ExecutionEvents(), _MongoClient(),
+        projects=_ProjectFence(),
+    )
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "child_agent_id": "child-1",
+        "execution_run_id": "run-1", "role": "test_engineer",
+        "grant_version": 1, "capabilities": ["execution.run"],
+        "status": "running", "worker_id": "worker-1", "lease_token": "f" * 32,
+        "lease_expires_at": now - timedelta(seconds=1),
+    }
+    with pytest.raises(ExecutionRunConflict, match="approved execution lease"):
+        await store.claim_specialist_run(child=child, worker_id="worker-1")
