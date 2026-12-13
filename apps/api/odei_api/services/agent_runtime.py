@@ -148,7 +148,7 @@ def run_nexus_agent(
     if not model.strip():
         raise ValueError("model must be configured")
     if not isinstance(workspace_context_is_local, bool):
-        raise ValueError("workspace_context_is_local must be boolean")
+        raise TypeError("workspace_context_is_local must be boolean")
     if not cloud_model_consent and not workspace_context_is_local:
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
 
