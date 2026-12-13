@@ -1,4 +1,6 @@
 """Validation tests for durable NEXUS specialist-agent records."""
+from datetime import datetime, timezone
+
 import pytest
 
 from odei_api.services.nexus_specialist_agents import (
@@ -165,7 +167,7 @@ async def test_specialist_binding_atomically_links_only_existing_owner_approved_
     from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
 
     owner_key = '["https://issuer.example","subject-123"]'
-    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    now = datetime.now(timezone.utc)
     child = {
         "_id": "child-1", "child_agent_id": "child-1",
         "organization_id": "org-1", "project_id": "project-1",
