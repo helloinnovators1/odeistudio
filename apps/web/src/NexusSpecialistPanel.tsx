@@ -190,15 +190,15 @@ export function NexusSpecialistPanel({
   useEffect(() => {
     if (parentSelectedModelRef.current !== selectedModelId) {
       parentSelectedModelRef.current = selectedModelId;
-      if (models.some((item) => item.id === selectedModelId)) {
-        setModelId(selectedModelId);
-        setCloudConsent(false);
-        setLocalProposalConsent(false);
-      } else if (!models.some((item) => item.id === modelId)) {
-        setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
-      }
+      setModelId(models.some((item) => item.id === selectedModelId) ? selectedModelId : "");
+      setCloudConsent(false);
+      setLocalProposalConsent(false);
     } else if (!models.some((item) => item.id === modelId)) {
-      setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
+      setModelId(
+        models.some((item) => item.id === selectedModelId)
+          ? selectedModelId
+          : models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "",
+      );
     }
   }, [models, selectedModelId, modelId]);
 
