@@ -5,6 +5,7 @@ import pytest
 
 from odei_api import model_client
 from odei_api.services.agent_runtime import run_nexus_agent
+from odei_api.services.governed_tool_registry import GovernedToolRegistry, ToolDefinition
 
 
 def settings(catalog: str):
@@ -309,31 +310,45 @@ def test_anthropic_tool_calls_complete_a_governed_agent_runtime_round_trip(monke
     monkeypatch.setattr(model_client, "_create_anthropic_client", lambda api_key: fake)
     client, model = model_client.get_openai_client("claude")
 
+    audit_events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example.test/",
+        actor_subject="owner-1", audit_sink=audit_events.append,
+        capability_ceiling=frozenset({"workspace.inspect", "workspace.read"}),
+    )
+    registry.register(ToolDefinition(
+        name="read_file", capability="workspace.read",
+        schema={
+            "type": "object", "properties": {"path": {"type": "string"}},
+            "required": ["path"], "additionalProperties": False,
+        },
+        handler=lambda arguments: {
+            "content": "# ODEI Studio" if arguments == {"path": "README.md"} else "",
+        },
+        approval_required=False,
+        description="Read a pinned file.",
+    ))
+
     class WorkspaceTools:
         def schemas(self):
-            return [{
-                "type": "function", "name": "read_file",
-                "description": "Read a pinned file.",
-                "parameters": {
-                    "type": "object", "properties": {"path": {"type": "string"}},
-                    "required": ["path"], "additionalProperties": False,
-                },
-            }]
+            return []
 
         def execute(self, name, arguments):
-            assert name == "read_file"
-            assert arguments == {"path": "README.md"}
-            return '{"content":"# ODEI Studio"}'
+            raise AssertionError("governed registry must handle the tool call")
 
     result = run_nexus_agent(
         client, model=model, task="Read the README and summarize it.",
-        workspace_tools=WorkspaceTools(), workspace_context_is_local=True,
-        mode="agent", timeout_seconds=20,
+        workspace_tools=WorkspaceTools(), governed_registry=registry,
+        workspace_context_is_local=True, mode="agent", timeout_seconds=20,
     )
 
     assert result.answer == "The README describes ODEI Studio."
     assert result.tool_calls == 1
     assert result.tool_names == ("read_file",)
+    assert [event["event"] for event in audit_events] == [
+        "nexus.tool.started", "nexus.tool.completed",
+    ]
     assert len(fake.messages.create_calls) == 2
     replayed = fake.messages.create_calls[1]["messages"]
     assert replayed[-2]["role"] == "assistant"
