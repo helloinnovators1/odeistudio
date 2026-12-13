@@ -230,10 +230,15 @@ def test_implementer_proposal_is_persisted_as_owner_review_only_artifact():
         async def append(self, **kwargs):
             self.events.append(kwargs)
 
+    class FakeLeaseStore:
+        async def heartbeat(self, **kwargs):
+            assert kwargs["expected_version"] == 8
+            return {"version": 9}
+
     proposals = FakeProposalStore()
     audit = FakeAudit()
     worker = SpecialistWorker(
-        store=None, snapshots=None, indexes=None, audit=audit,
+        store=FakeLeaseStore(), snapshots=None, indexes=None, audit=audit,
         worker_id="test-worker", proposals=proposals,
     )
     child = {
@@ -250,14 +255,17 @@ def test_implementer_proposal_is_persisted_as_owner_review_only_artifact():
         "snapshot_sha256": "a" * 64,
         "index_revision": 1,
         "artifact_refs": [],
+        "lease_token": "lease-token",
     }
+    lease = {"version": 8}
 
     proposal_id = asyncio.run(worker._persist_implementer_proposal(
-        child, FakeIndexed(), requires_cloud_consent=True,
+        child, FakeIndexed(), lease, asyncio.Lock(), requires_cloud_consent=True,
     ))
 
     assert proposal_id == "proposal-123"
     assert child["artifact_refs"] == ["proposal-123"]
+    assert lease["version"] == 9
     assert proposals.created["proposal_source"] == "cloud_model"
     assert proposals.created["source_run_id"] == child["child_id"]
     assert proposals.created["source_kind"] == "specialist_proposal"
@@ -295,9 +303,13 @@ def test_implementer_proposal_retry_reuses_existing_child_artifact():
         async def append(self, **kwargs):
             return None
 
+    class FakeLeaseStore:
+        async def heartbeat(self, **kwargs):
+            return {"version": 9}
+
     proposals = FakeProposalStore()
     worker = SpecialistWorker(
-        store=None, snapshots=None, indexes=None, audit=FakeAudit(),
+        store=FakeLeaseStore(), snapshots=None, indexes=None, audit=FakeAudit(),
         worker_id="test-worker", proposals=proposals,
     )
     child = {
@@ -314,10 +326,12 @@ def test_implementer_proposal_retry_reuses_existing_child_artifact():
         "snapshot_sha256": "a" * 64,
         "index_revision": 1,
         "artifact_refs": [],
+        "lease_token": "lease-token",
     }
+    lease = {"version": 8}
 
     proposal_id = asyncio.run(worker._persist_implementer_proposal(
-        child, FakeIndexed(), requires_cloud_consent=True,
+        child, FakeIndexed(), lease, asyncio.Lock(), requires_cloud_consent=True,
     ))
 
     assert proposal_id == "proposal-existing"
