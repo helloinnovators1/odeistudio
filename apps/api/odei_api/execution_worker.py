@@ -30,7 +30,7 @@ from odei_api.services.execution_runs import (
 from odei_api.services.execution_sandbox import ContainerSandbox
 from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
-from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore, SpecialistAgentError
+from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
 from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
 from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
 from odei_api.services.task_store import MongoTaskStore
