@@ -6,6 +6,7 @@ import pytest
 from odei_api.services.nexus_specialist_agents import (
     SpecialistAgentConflict,
     _actor_id,
+    _active_project_owner_consent,
     _grant,
     _id,
     _safe_child_payload,
@@ -220,3 +221,32 @@ async def test_specialist_binding_atomically_links_only_existing_owner_approved_
     assert events.inserts[0]["event"] == "specialist.execution_bound"
     assert run_events.inserts[0]["type"] == "execution.specialist.bound"
     assert audit.events[0]["action"] == "nexus.specialist.execution.bind"
+
+
+
+def test_specialist_consent_must_match_current_project_owner_and_active_task_grant():
+    owner_key = '["https://issuer.example","subject-123"]'
+    parent = {
+        "owner_id": owner_key, "status": "executing",
+        "autonomous_continuation_enabled": True,
+        "autonomous_continuation_workspace_upload_consent": True,
+        "autonomous_continuation_execution_consent": True,
+        "autonomous_continuation_granted_by": owner_key,
+        "autonomous_continuation_granted_at": datetime.now(timezone.utc),
+        "autonomous_continuation_revoked_at": None,
+    }
+    project = {
+        "owner_issuer": "https://issuer.example",
+        "owner_subject": "subject-123",
+    }
+    assert _active_project_owner_consent(
+        parent, project, expected_task_owner=owner_key,
+    )
+    changed_owner = {**project, "owner_subject": "another-owner"}
+    assert not _active_project_owner_consent(
+        parent, changed_owner, expected_task_owner=owner_key,
+    )
+    revoked = {**parent, "autonomous_continuation_revoked_at": datetime.now(timezone.utc)}
+    assert not _active_project_owner_consent(
+        revoked, project, expected_task_owner=owner_key,
+    )
