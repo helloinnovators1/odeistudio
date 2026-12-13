@@ -1,8 +1,8 @@
-"""Durable, tenant-scoped NEXUS specialist child-agent records.
+"""Durable, tenant-scoped NEXUS specialist lifecycle and approved-run binding.
 
-This store persists authorization provenance and lifecycle state. It deliberately
-does not dispatch work: dispatch must consume the child grant and bind a separately
-approved execution run in a subsequent integration.
+The store persists authorization provenance and lifecycle state. It binds only
+pre-existing owner-approved execution runs; the isolated execution worker owns
+sandbox dispatch and must revalidate the child grant and lease before execution.
 """
 from __future__ import annotations
 
@@ -445,9 +445,8 @@ class MongoSpecialistAgentStore:
                 {
                     "status": {"$in": ["queued", "running"]},
                     "execution_run_id": {"$type": "string"},
-                    "attempt": {"$lt": 4},
                     "$or": [
-                        {"status": "queued"},
+                        {"status": "queued", "attempt": {"$lt": 4}},
                         {"status": "running", "lease_expires_at": {"$lte": now}},
                     ],
                 },
@@ -459,6 +458,43 @@ class MongoSpecialistAgentStore:
                 self._projects, organization_id=candidate["organization_id"],
                 project_id=candidate["project_id"], session=session,
             )
+            if candidate.get("attempt", 0) >= 4:
+                exhausted = await self._agents.update_one(
+                    {"_id": candidate["_id"], "version": candidate["version"],
+                     "status": "running", "lease_expires_at": {"$lte": now}},
+                    {"$set": {
+                        "status": "failed", "lease_token": None,
+                        "lease_expires_at": None, "updated_at": now,
+                        "failure_reason": "lease_attempts_exhausted",
+                    }, "$inc": {"version": 1}},
+                    session=session,
+                )
+                if exhausted.modified_count == 1:
+                    await self._cancel_bound_execution_run(
+                        candidate, actor_id=worker_id, reason="lease_attempts_exhausted",
+                        now=now, session=session,
+                    )
+                    await self._events.insert_one({
+                        "organization_id": candidate["organization_id"],
+                        "project_id": candidate["project_id"],
+                        "parent_task_id": candidate["parent_task_id"],
+                        "child_agent_id": candidate["child_agent_id"],
+                        "version": candidate["version"] + 1,
+                        "event": "specialist.failed_lease_attempts_exhausted",
+                        "worker_id": worker_id, "occurred_at": now,
+                    }, session=session)
+                    await self._audit_store.append(
+                        organization_id=candidate["organization_id"],
+                        actor_issuer="https://odei.internal/workers",
+                        actor_subject=worker_id,
+                        action="nexus.specialist.lease_exhausted",
+                        target_type="nexus_task", target_id=candidate["parent_task_id"],
+                        outcome="failure", request_id=uuid4().hex,
+                        metadata={"child_agent_id": candidate["child_agent_id"],
+                                  "attempt": candidate.get("attempt", 0)},
+                        occurred_at=now, session=session,
+                    )
+                return None
             parent = await self._tasks.find_one({
                 "_id": candidate["parent_task_id"],
                 "organization_id": candidate["organization_id"],
