@@ -20,7 +20,11 @@ from openai import APIError
 from pymongo.errors import PyMongoError
 
 from odei_api.config import get_settings
-from odei_api.model_client import get_openai_client, model_route_requires_cloud_consent
+from odei_api.model_client import (
+    ModelConfigurationError,
+    get_openai_client,
+    model_route_requires_cloud_consent,
+)
 from odei_api.mongo_client import create_mongo_client
 from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
 from odei_api.services.audit_store import MongoAuditEventStore
@@ -29,7 +33,10 @@ from odei_api.services.governed_tool_registry import (
     GovernedToolRegistry,
     ToolDefinition,
 )
-from odei_api.services.indexed_repository_tools import IndexedRepositoryTools
+from odei_api.services.indexed_repository_tools import (
+    IndexedRepositoryToolError,
+    IndexedRepositoryTools,
+)
 from odei_api.services.nexus_agent_roles import specialist_capabilities
 from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
@@ -44,8 +51,6 @@ from odei_api.services.workspace_snapshot_store import (
     SnapshotStoreError,
 )
 from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
-from odei_api.services.indexed_repository_tools import IndexedRepositoryToolError
-from odei_api.model_client import ModelConfigurationError
 
 logger = logging.getLogger("odei.specialist.worker")
 _ALLOWED_ROLES = ("researcher", "reviewer")
