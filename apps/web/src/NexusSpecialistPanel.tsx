@@ -45,7 +45,7 @@ function specialistBase(apiBaseUrl: string, organizationId: string, projectId: s
   if ((base.protocol !== "https:" && !localHttp) || base.username || base.password || base.search || base.hash) {
     throw new TypeError("A secure NEXUS API URL is required.");
   }
-  return `${base.toString().replace(/\\/+$/, "")}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/tasks/${encodeURIComponent(taskId)}/specialists`;
+  return `${base.toString().replace(/\/+$/, "")}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/tasks/${encodeURIComponent(taskId)}/specialists`;
 }
 
 async function requestJson<T>(
