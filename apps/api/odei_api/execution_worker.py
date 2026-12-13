@@ -449,10 +449,18 @@ class ExecutionWorker:
                     await self.snapshots.delete_expired(limit=50)
                     await self.artifacts.delete_expired(limit=50)
                     last_cleanup = now
-                specialist_child = (
-                    await self.specialist_store.claim_next(worker_id=self.worker_id, lease_seconds=60)
-                    if self.specialist_store is not None else None
-                )
+                specialist_child = None
+                if self.specialist_store is not None:
+                    try:
+                        specialist_child = await self.specialist_store.claim_next(
+                            worker_id=self.worker_id, lease_seconds=60,
+                        )
+                    except (PyMongoError, OSError, RuntimeError, ValueError, TypeError) as exc:
+                        # A stale specialist, project write fence or transient store
+                        # failure must not terminate the entire shared execution worker.
+                        logger.warning(
+                            "Specialist claim pass failed (%s)", type(exc).__name__,
+                        )
                 worked = (
                     await self.run_once(specialist_child=specialist_child)
                     if specialist_child is not None else await self.run_once()
