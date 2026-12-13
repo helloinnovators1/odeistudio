@@ -5,8 +5,8 @@ import pytest
 
 from odei_api.services.nexus_specialist_agents import (
     SpecialistAgentConflict,
-    _actor_id,
     _active_project_owner_consent,
+    _actor_id,
     _grant,
     _id,
     _safe_child_payload,
