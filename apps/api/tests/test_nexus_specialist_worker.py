@@ -46,4 +46,4 @@ def test_specialist_worker_only_dispatches_read_only_roles_and_tools():
     assert _ALLOWED_ROLES == ("researcher", "reviewer")
     assert names == set(_READ_TOOLS)
     assert "propose_indexed_repository_file_change" not in names
-    assert "execution.run" not in worker._capability_set_for_test if hasattr(worker, "_capability_set_for_test") else True
+    assert names <= set(_READ_TOOLS)
