@@ -176,6 +176,38 @@ def test_streaming_chat_route_persists_turn_and_emits_completion_contract(
     assert [event["outcome"] for event in audit.events if event["action"] == "nexus.chat.request"] == ["started", "success"]
 
 
+def test_streaming_chat_route_does_not_persist_assistant_after_provider_failure(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    fake_client = FakeStreamingClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+
+    def failed_stream(*_args, **_kwargs):
+        raise RuntimeError("provider request failed")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.stream_nexus_chat",
+        failed_stream,
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={**_payload(), "mode": "ask"},
+    )
+    assert response.status_code == 200
+    assert "event: error" in response.text
+    saved = app.state.conversation_store.appended
+    assert [item["role"] for item in saved] == ["user"]
+    outcomes = [
+        event["outcome"] for event in audit.events
+        if event["action"] == "nexus.chat.request"
+    ]
+    assert outcomes == ["started", "failure"]
+
+
 def test_streaming_chat_route_rejects_agent_mode_before_provider_call(
     inspection_state, monkeypatch,
 ):
