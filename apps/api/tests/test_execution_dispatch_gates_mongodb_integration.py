@@ -9,7 +9,11 @@ import pytest
 from pymongo import AsyncMongoClient
 
 from odei_api.services.audit_store import MongoAuditEventStore
-from odei_api.services.execution_runs import ExecutionRun, ExecutionRunStatus, MongoExecutionRunStore
+from odei_api.services.execution_runs import (
+    ExecutionRun,
+    ExecutionRunStatus,
+    MongoExecutionRunStore,
+)
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 
 
