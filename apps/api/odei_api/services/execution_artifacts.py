@@ -162,6 +162,19 @@ class MongoExecutionArtifactStore:
                     )
             raise
 
+    async def list_for_task(
+        self, *, organization_id: str, project_id: str,
+        task_id: str, limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Return bounded metadata only; callers must separately authorize each run."""
+        if isinstance(limit, bool) or not 1 <= limit <= 8:
+            raise ValueError("execution artifact list limit must be between one and eight")
+        rows = await self._metadata.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "task_id": task_id, "state": "available",
+        }).sort([("created_at", -1), ("run_id", 1)]).limit(limit).to_list(length=limit)
+        return [self.public_metadata(row) for row in rows]
+
     async def get_for_tenant(
         self, *, organization_id: str, project_id: str,
         task_id: str, run_id: str, include_workspace_changes: bool = False,
