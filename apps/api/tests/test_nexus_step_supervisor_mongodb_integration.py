@@ -743,11 +743,17 @@ async def test_expired_worker_lease_is_reclaimed_once_and_old_worker_is_fenced()
         assert reclaimed.lease_token and reclaimed.lease_token != old_token
         assert reclaimed.attempts == 2
 
-        with pytest.raises(ExecutionRunConflict) as stale_heartbeat:
+        with pytest.raises(ExecutionRunConflict):
             await runs.heartbeat(
                 organization_id=organization_id, run_id=run_id,
                 worker_id="worker-before-restart", lease_token=old_token,
                 lease_seconds=5,
+            )
+        with pytest.raises(ExecutionRunConflict):
+            await runs.finish(
+                organization_id=organization_id, run_id=run_id,
+                worker_id="worker-before-restart", lease_token=old_token,
+                outcome=ExecutionRunStatus.FAILED,
             )
 
         # A third claimant cannot steal the newly renewed, unexpired lease.
