@@ -1010,13 +1010,19 @@ class MongoExecutionRunStore:
                             "status": "executing",
                         }, session=session)
                         if task is not None:
+                            task_set = {"status": "repairing", "updated_at": now}
+                            if task.get("autonomous_continuation_enabled"):
+                                task_set["autonomous_continuation_enabled"] = False
+                                task_set["autonomous_continuation_revoked_at"] = now
+                                task_set["autonomous_continuation_workspace_upload_consent"] = False
+                                task_set["autonomous_continuation_execution_consent"] = False
                             task_updated = await task_collection.find_one_and_update({
                                 "_id": task["_id"],
                                 "organization_id": dependent["organization_id"],
                                 "version": task["version"],
                                 "status": "executing",
                             }, {
-                                "$set": {"status": "repairing", "updated_at": now},
+                                "$set": task_set,
                                 "$inc": {"version": 1},
                             }, return_document=ReturnDocument.AFTER, session=session)
                             if task_updated is None:
