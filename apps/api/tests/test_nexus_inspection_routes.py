@@ -159,7 +159,7 @@ def test_streaming_chat_route_persists_turn_and_emits_completion_contract(
         json=payload,
     )
     assert response.status_code == 200, response.text
-    assert "event: delta\\ndata: {\"delta\":\"A safe streamed answer.\"}" in response.text
+    assert "event: delta\ndata: {\"delta\":\"A safe streamed answer.\"}" in response.text
     assert "event: done" in response.text
     assert "\"conversation_persisted\":true" in response.text
     assert "\"tools_executed\":0" in response.text
