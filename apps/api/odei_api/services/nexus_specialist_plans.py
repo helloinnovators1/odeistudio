@@ -41,11 +41,11 @@ def validate_specialist_plan(value: dict[str, Any]) -> dict[str, Any]:
         ids.add(step_id)
         if not isinstance(step_title, str) or not 1 <= len(step_title.strip()) <= 160:
             raise SpecialistPlanError("plan step title is invalid")
-        if not isinstance(description, str) or not 1 <= len(description.strip()) <= 1_000:
+        if not isinstance(description, str) or not 1 <= len(description.strip()) <= 800:
             raise SpecialistPlanError("plan step description is invalid")
         if (
-            not isinstance(criteria, list) or not 1 <= len(criteria) <= 4
-            or any(not isinstance(item, str) or not 1 <= len(item.strip()) <= 400 for item in criteria)
+            not isinstance(criteria, list) or not 1 <= len(criteria) <= 3
+            or any(not isinstance(item, str) or not 1 <= len(item.strip()) <= 300 for item in criteria)
         ):
             raise SpecialistPlanError("plan acceptance criteria are invalid")
         if (
