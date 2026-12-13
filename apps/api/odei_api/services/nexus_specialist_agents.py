@@ -214,6 +214,36 @@ class MongoSpecialistAgentStore:
                 self._projects, organization_id=candidate["organization_id"],
                 project_id=candidate["project_id"], session=session,
             )
+            parent = await self._tasks.find_one({
+                "_id": candidate["parent_task_id"],
+                "organization_id": candidate["organization_id"],
+                "project_id": candidate["project_id"],
+                "owner_id": candidate["spawned_by"],
+                "autonomous_continuation_enabled": True,
+                "autonomous_continuation_workspace_upload_consent": True,
+                "autonomous_continuation_execution_consent": True,
+            }, session=session)
+            if parent is None:
+                revoked = await self._agents.update_one(
+                    {"_id": candidate["_id"], "version": candidate["version"],
+                     "status": candidate["status"]},
+                    {"$set": {"status": "cancelled", "lease_token": None,
+                              "lease_expires_at": None, "updated_at": now,
+                              "cancel_reason": "parent_consent_revoked"},
+                     "$inc": {"version": 1}},
+                    session=session,
+                )
+                if revoked.modified_count == 1:
+                    await self._events.insert_one({
+                        "organization_id": candidate["organization_id"],
+                        "project_id": candidate["project_id"],
+                        "parent_task_id": candidate["parent_task_id"],
+                        "child_agent_id": candidate["child_agent_id"],
+                        "version": candidate["version"] + 1,
+                        "event": "specialist.cancelled_consent_revoked",
+                        "occurred_at": now,
+                    }, session=session)
+                return None
             row = await self._agents.find_one_and_update(
                 {
                     "_id": candidate["_id"], "status": candidate["status"],
