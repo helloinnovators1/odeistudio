@@ -130,7 +130,7 @@ async def bind_nexus_specialist_execution(
     child_agent_id: str = Path(min_length=1, max_length=128),
     principal: Principal = principal_dependency,
 ) -> dict:
-    _database, store, _audit, _project = await _authorized(
+    database, store, _audit, _project = await _authorized(
         request, organization_id, project_id, principal,
     )
     actor_id = identity_owner_key(principal.issuer, principal.subject)
@@ -144,6 +144,13 @@ async def bind_nexus_specialist_execution(
             "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
             "message": "Specialist-agent state could not be read.",
         }) from exc
+    if specialist is not None:
+        parent = await database["tasks"].find_one({
+            "_id": specialist["parent_task_id"], "organization_id": organization_id,
+            "project_id": project_id, "owner_id": actor_id,
+        }, {"_id": 1})
+        if parent is None:
+            raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
     execution_runs = getattr(request.app.state, "execution_run_store", None)
     tool_router = getattr(request.app.state, "nexus_tool_router", None)
     if specialist is None or specialist.get("role") != "test_engineer" or "execution.run" not in specialist.get("capabilities", []):
