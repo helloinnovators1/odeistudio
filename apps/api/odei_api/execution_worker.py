@@ -124,7 +124,9 @@ class ExecutionWorker:
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
-            sandbox_task = asyncio.create_task(self.sandbox.run(profile, workspace, arguments=()))
+            sandbox_task = asyncio.create_task(
+                self.sandbox.run(profile, workspace, arguments=run.arguments)
+            )
             while not sandbox_task.done():
                 done, _ = await asyncio.wait({sandbox_task}, timeout=5)
                 if done:
