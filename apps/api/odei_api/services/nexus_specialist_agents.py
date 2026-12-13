@@ -50,6 +50,21 @@ def _identifier(value: str, field: str) -> str:
     return value
 
 
+def _validate_snapshot_binding(
+    *, snapshot_id: str, snapshot_sha256: str,
+    index_revision: int, index_revision_id: str,
+) -> None:
+    """Validate immutable snapshot/index provenance supplied by the authorized API."""
+    if not isinstance(snapshot_id, str) or not _ID.fullmatch(snapshot_id):
+        raise ValueError("specialist snapshot identity is invalid")
+    if not isinstance(snapshot_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", snapshot_sha256):
+        raise ValueError("specialist snapshot digest is invalid")
+    if isinstance(index_revision, bool) or not isinstance(index_revision, int) or index_revision < 1:
+        raise ValueError("specialist repository index revision is invalid")
+    if not isinstance(index_revision_id, str) or not _ID.fullmatch(index_revision_id):
+        raise ValueError("specialist repository index revision identity is invalid")
+
+
 def _canonical_checkpoint(value: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """Validate and hash a bounded, secret-key-free JSON checkpoint."""
     if not isinstance(value, dict):
@@ -93,15 +108,17 @@ class MongoSpecialistAgentStore:
 
     def __init__(
         self, *, consents: Any, agents: Any, events: Any, tasks: Any,
-        projects: Any, client: Any, audit_store: Any,
+        projects: Any, snapshots: Any, index_state: Any, client: Any, audit_store: Any,
     ) -> None:
-        if any(item is None for item in (consents, agents, events, tasks, projects, client, audit_store)):
+        if any(item is None for item in (consents, agents, events, tasks, projects, snapshots, index_state, client, audit_store)):
             raise ValueError("specialist-agent persistence requires all stores and Mongo client")
         self._consents = consents
         self._agents = agents
         self._events = events
         self._tasks = tasks
         self._projects = projects
+        self._snapshots = snapshots
+        self._index_state = index_state
         self._client = client
         self._audit = audit_store
 
@@ -278,7 +295,8 @@ class MongoSpecialistAgentStore:
     async def spawn(
         self, *, organization_id: str, project_id: str, task_id: str,
         consent_id: str, owner_issuer: str, owner_subject: str,
-        role: str, goal: str, audit_event: dict[str, Any],
+        role: str, goal: str, snapshot_id: str, snapshot_sha256: str,
+        index_revision: int, index_revision_id: str, audit_event: dict[str, Any],
     ) -> dict[str, Any]:
         """Consume owner consent and create a server-identified, least-privilege child."""
         organization_id = _identifier(organization_id, "organization_id")
@@ -287,6 +305,10 @@ class MongoSpecialistAgentStore:
         consent_id = _identifier(consent_id, "consent_id")
         if role not in specialist_roles():
             raise ValueError("specialist role is unsupported")
+        _validate_snapshot_binding(
+            snapshot_id=snapshot_id, snapshot_sha256=snapshot_sha256,
+            index_revision=index_revision, index_revision_id=index_revision_id,
+        )
         if not isinstance(goal, str) or not goal.strip() or len(goal) > 2_000:
             raise ValueError("specialist goal must contain 1 to 2,000 characters")
         owner_id = identity_owner_key(owner_issuer, owner_subject)
@@ -313,6 +335,26 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if parent is None or consent is None:
                 raise SpecialistAgentError("active owner consent for this parent task and role is required")
+            snapshot = await self._snapshots.find_one({
+                "_id": snapshot_id, "organization_id": organization_id,
+                "project_id": project_id, "task_id": task_id,
+                "state": "available", "sha256": snapshot_sha256,
+                "expires_at": {"$gt": now},
+            }, session=session)
+            latest_snapshot = await self._snapshots.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "state": "available", "expires_at": {"$gt": now},
+            }, sort=[("created_at", -1)], session=session)
+            index = await self._index_state.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "revision": index_revision, "revision_id": index_revision_id,
+                "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+                "expires_at": {"$gt": now},
+            }, session=session)
+            if snapshot is None or latest_snapshot is None or latest_snapshot.get("_id") != snapshot_id or index is None:
+                raise SpecialistAgentError(
+                    "a current, unexpired repository index and immutable task snapshot are required"
+                )
             consumed = await self._consents.update_one({
                 "_id": consent_id, "status": "active", "expires_at": {"$gt": now},
                 "$expr": {"$lt": ["$children_spawned", "$child_limit"]},
@@ -326,8 +368,10 @@ class MongoSpecialistAgentStore:
                 "parent_task_id": task_id, "consent_id": consent_id,
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "role": role, "capabilities": sorted(capabilities),
-                "goal": redact_secrets(goal), "status": "queued",
-                "version": 0, "attempt": 0, "max_attempts": 3,
+                "goal": redact_secrets(goal),
+                "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+                "index_revision": index_revision, "index_revision_id": index_revision_id,
+                "status": "queued", "version": 0, "attempt": 0, "max_attempts": 3,
                 "checkpoint": None, "checkpoint_sha256": None,
                 "worker_id": None, "lease_token": None, "lease_expires_at": None,
                 "artifact_refs": [], "output_summary": None,
@@ -344,6 +388,8 @@ class MongoSpecialistAgentStore:
             event["metadata"] = {
                 **dict(event.get("metadata") or {}),
                 "child_id": child_id, "role": role, "capabilities": sorted(capabilities),
+                "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+                "index_revision": index_revision, "index_revision_id": index_revision_id,
             }
             await self._audit.append(**event, session=session)
         return child
