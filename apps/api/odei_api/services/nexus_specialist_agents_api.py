@@ -134,6 +134,39 @@ async def bind_nexus_specialist_execution(
         request, organization_id, project_id, principal,
     )
     actor_id = identity_owner_key(principal.issuer, principal.subject)
+    specialist = await store.get(
+        organization_id=organization_id, project_id=project_id,
+        child_agent_id=child_agent_id,
+    )
+    execution_runs = getattr(request.app.state, "execution_run_store", None)
+    tool_router = getattr(request.app.state, "nexus_tool_router", None)
+    if specialist is None or specialist.get("role") != "test_engineer" or "execution.run" not in specialist.get("capabilities", []):
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_ROLE_CANNOT_EXECUTE",
+            "message": "Only a test engineer with an explicit execution grant can bind an execution run.",
+        })
+    if execution_runs is None or tool_router is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_EXECUTION_ROUTING_UNAVAILABLE",
+            "message": "Approved execution profile routing is not configured.",
+        })
+    approved_profiles = set()
+    try:
+        for capability in ("tests.run", "build.run", "lint.run"):
+            try:
+                approved_profiles.add(tool_router.resolve(capability))
+            except ValueError:
+                continue
+    except (TypeError, ValueError):
+        approved_profiles.clear()
+    execution_run = await execution_runs.get(
+        organization_id=organization_id, run_id=payload.execution_run_id,
+    )
+    if execution_run is None or execution_run.profile_id not in approved_profiles:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_EXECUTION_PROFILE_NOT_ALLOWED",
+            "message": "The run must use a deployment-approved test, build or lint profile.",
+        })
     audit_event = {
         "organization_id": organization_id, "actor_issuer": principal.issuer,
         "actor_subject": principal.subject, "action": "nexus.specialist.execution.bind",
