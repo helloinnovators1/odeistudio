@@ -421,7 +421,7 @@ class MongoSpecialistAgentStore:
         return child
 
     async def bind_approved_execution_run(
-        self, *, organization_id: str, project_id: str, child_id: str,
+        self, *, organization_id: str, project_id: str, task_id: str, child_id: str,
         execution_run_id: str, owner_issuer: str, owner_subject: str,
         audit_event: dict[str, Any],
     ) -> dict[str, Any]:
@@ -434,6 +434,7 @@ class MongoSpecialistAgentStore:
             raise SpecialistAgentError("specialist execution-run binding is not configured")
         organization_id = _identifier(organization_id, "organization_id")
         project_id = _identifier(project_id, "project_id")
+        task_id = _identifier(task_id, "task_id")
         child_id = _identifier(child_id, "child_id")
         execution_run_id = _identifier(execution_run_id, "execution_run_id")
         owner_id = identity_owner_key(owner_issuer, owner_subject)
@@ -447,7 +448,7 @@ class MongoSpecialistAgentStore:
             )
             child = await self._agents.find_one({
                 "organization_id": organization_id, "project_id": project_id,
-                "child_id": child_id,
+                "parent_task_id": task_id, "child_id": child_id,
             }, session=session)
             if child is None:
                 raise SpecialistAgentError("specialist child does not exist in this project")
@@ -457,7 +458,6 @@ class MongoSpecialistAgentStore:
                 child.get("owner_issuer") != owner_issuer
                 or child.get("owner_subject") != owner_subject
                 or child.get("status") != "queued"
-                or child.get("execution_run_id") is not None
             ):
                 raise SpecialistAgentError("specialist child is not eligible for owner execution binding")
             run = await self._execution_runs.find_one({
@@ -466,6 +466,20 @@ class MongoSpecialistAgentStore:
             }, session=session)
             if run is None:
                 raise SpecialistAgentError("approved execution run was not found in this project")
+            if (
+                child.get("execution_run_id") == execution_run_id
+                and run.get("specialist_agent_id") == child_id
+            ):
+                event = dict(audit_event)
+                event["metadata"] = {
+                    **dict(event.get("metadata") or {}),
+                    "child_id": child_id, "execution_run_id": execution_run_id,
+                    "parent_task_id": task_id, "idempotent_retry": True,
+                }
+                await self._audit.append(**event, session=session)
+                return child
+            if child.get("execution_run_id") is not None or run.get("specialist_agent_id") is not None:
+                raise SpecialistAgentError("specialist child or execution run is already bound")
             if (
                 run.get("status") != "queued"
                 or run.get("task_id") != child.get("parent_task_id")
