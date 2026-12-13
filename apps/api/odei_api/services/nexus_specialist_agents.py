@@ -460,6 +460,15 @@ class MongoSpecialistAgentStore:
                 or child.get("status") != "queued"
             ):
                 raise SpecialistAgentError("specialist child is not eligible for owner execution binding")
+            consent = await self._consents.find_one({
+                "_id": child.get("consent_id"),
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "owner_issuer": owner_issuer,
+                "owner_subject": owner_subject, "status": "active",
+                "expires_at": {"$gt": now}, "roles": "test_engineer",
+            }, session=session)
+            if consent is None:
+                raise SpecialistAgentError("active owner consent for test-engineer execution binding is required")
             run = await self._execution_runs.find_one({
                 "_id": execution_run_id, "organization_id": organization_id,
                 "project_id": project_id,
