@@ -135,6 +135,7 @@ class GovernedToolRegistry:
         actor_subject: str,
         approval_consumer: Callable[[ToolApproval], bool] | None = None,
         audit_sink: Callable[[dict[str, Any]], None],
+        capability_ceiling: frozenset[str] | None = None,
     ) -> None:
         if mode not in {"ask", "plan", "agent", "debug"}:
             raise ValueError("mode is invalid")
@@ -145,6 +146,11 @@ class GovernedToolRegistry:
             raise ValueError("actor issuer must be HTTPS")
         if not callable(audit_sink):
             raise TypeError("a durable audit sink is required")
+        allowed = NexusCapabilityPolicy.capabilities(mode)
+        if capability_ceiling is not None:
+            if not isinstance(capability_ceiling, frozenset) or not capability_ceiling <= allowed:
+                raise ValueError("capability ceiling must be a frozen subset of the selected mode")
+        self._capability_ceiling = capability_ceiling if capability_ceiling is not None else allowed
         self._mode = mode
         self._organization_id = organization_id
         self._project_id = project_id
@@ -170,6 +176,8 @@ class GovernedToolRegistry:
             NexusCapabilityPolicy.require(self._mode, definition.capability)
         except NexusCapabilityDenied as exc:
             raise GovernedToolError("tool capability is not granted in this mode") from exc
+        if definition.capability not in self._capability_ceiling:
+            raise GovernedToolError("tool capability is outside this agent's scoped grant")
         self._tools[definition.name] = definition
 
     def schemas(self) -> list[dict[str, Any]]:
