@@ -107,7 +107,10 @@ Coverage includes:
 - SSE parsing, incremental secret redaction, response persistence and cancellation semantics.
 - Attached-excerpt tool schemas, path scoping, secret redaction, unregistered tool rejection and bounded call loops.
 - Patch proposal path/hash/size validation, owner decisions, capability signatures, replay/challenge checks and local apply safety.
-- Windows/Ubuntu Python 3.10/3.12, web tests/build, MongoDB replica-set integration, CodeQL, secret scanning and Python/web dependency audits on the merged PR #24 source head.
+- Specialist role/capability non-escalation, active project-owner consent revalidation, transactional run binding, requester/tenant fencing, lease expiry/reclaim and worker terminal recovery.
+- Specialist worker snapshot/profile enforcement, dual lease heartbeats, cancellation propagation, execution artifact persistence and test-engineer completion.
+- Authenticated specialist web transport and NEXUS Chat Panel spawn/list/join/cancel/bind controls.
+- The repository CI matrix includes Ubuntu/Windows Python 3.10/3.12, web tests/build, MongoDB replica-set integration, API container smoke, desktop packaging, CodeQL, secret scanning and dependency audits. Release claims must be based on the exact current PR head; earlier green runs do not validate later commits.
 
 ## 9. Explicit non-capabilities and release gates
 
