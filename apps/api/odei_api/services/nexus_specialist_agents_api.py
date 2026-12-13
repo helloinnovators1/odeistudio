@@ -9,6 +9,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
+from odei_api.services.nexus_specialist_agents import SpecialistAgentConflict
 from odei_api.services.nexus_capabilities import (
     NexusCapabilityDenied,
     NexusCapabilityPolicy,
@@ -110,6 +111,110 @@ async def spawn_nexus_specialist(
         "status": child["status"], "version": child["version"],
         "execution_run_id": None, "workspace_id": None,
     }
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/specialists/{{child_agent_id}}/join",
+    tags=["nexus-specialists"],
+)
+async def join_nexus_specialist(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    child_agent_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    database, store, audit, _project = await _authorized(
+        request, organization_id, project_id, principal,
+    )
+    actor_id = identity_owner_key(principal.issuer, principal.subject)
+    parent = await database["tasks"].find_one({
+        "organization_id": organization_id, "project_id": project_id,
+        "owner_id": actor_id,
+        "specialist_child_ids": child_agent_id,
+    }, {"_id": 1})
+    # Child records are linked to a parent task; resolve that relationship without
+    # disclosing child existence to other project members.
+    if parent is None:
+        child = await store.get(
+            organization_id=organization_id, project_id=project_id,
+            child_agent_id=child_agent_id,
+        )
+        if child is None:
+            raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+        parent = await database["tasks"].find_one({
+            "_id": child["parent_task_id"], "organization_id": organization_id,
+            "project_id": project_id, "owner_id": actor_id,
+        }, {"_id": 1})
+    if parent is None:
+        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+    child = await store.get(
+        organization_id=organization_id, project_id=project_id,
+        child_agent_id=child_agent_id,
+    )
+    if child is None:
+        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+    await audit.append(
+        organization_id=organization_id, actor_issuer=principal.issuer,
+        actor_subject=principal.subject, action="nexus.specialist.join",
+        target_type="nexus_task", target_id=child["parent_task_id"],
+        outcome="success", request_id=uuid4().hex,
+        metadata={"child_agent_id": child_agent_id, "status": child["status"]},
+    )
+    return {
+        "child_agent_id": child_agent_id, "parent_task_id": child["parent_task_id"],
+        "role": child["role"], "status": child["status"], "version": child["version"],
+        "result": child.get("result") if child["status"] in {"completed", "failed", "cancelled"} else None,
+        "has_checkpoint": child.get("checkpoint") is not None,
+    }
+
+
+@router.delete(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/specialists/{{child_agent_id}}",
+    tags=["nexus-specialists"],
+)
+async def cancel_nexus_specialist(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    child_agent_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    database, store, _audit, _project = await _authorized(
+        request, organization_id, project_id, principal,
+    )
+    actor_id = identity_owner_key(principal.issuer, principal.subject)
+    child = await store.get(
+        organization_id=organization_id, project_id=project_id,
+        child_agent_id=child_agent_id,
+    )
+    if child is None:
+        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+    parent = await database["tasks"].find_one({
+        "_id": child["parent_task_id"], "organization_id": organization_id,
+        "project_id": project_id, "owner_id": actor_id,
+    }, {"_id": 1})
+    if parent is None:
+        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+    audit_event = {
+        "organization_id": organization_id, "actor_issuer": principal.issuer,
+        "actor_subject": principal.subject, "action": "nexus.specialist.cancel",
+        "target_type": "nexus_task", "target_id": child["parent_task_id"],
+        "outcome": "success", "request_id": uuid4().hex,
+        "metadata": {"project_id": project_id},
+    }
+    try:
+        cancelled = await store.cancel(
+            organization_id=organization_id, project_id=project_id,
+            child_agent_id=child_agent_id, actor_id=actor_id,
+            audit_event=audit_event,
+        )
+    except SpecialistAgentConflict as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "SPECIALIST_ALREADY_TERMINAL",
+            "message": "The specialist is already terminal or cannot be cancelled.",
+        }) from exc
+    return {"child_agent_id": child_agent_id, "status": cancelled["status"], "version": cancelled["version"]}
 
 
 @router.get(
