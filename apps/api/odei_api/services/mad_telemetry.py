@@ -76,10 +76,14 @@ async def collect_mad_execution_metrics(database: Any) -> dict[str, Any]:
     day_ago = now - timedelta(hours=24)
     runs = database["execution_runs"]
     workers = database["execution_worker_heartbeats"]
+    specialist_workers = database["nexus_specialist_worker_heartbeats"]
+    specialist_agents = database["nexus_specialist_agents"]
 
     (
         queued, leased, running, collecting, completed_24h, failed_24h,
         cancelled_24h, worker_total, worker_fresh, worker_offline,
+        specialist_worker_total, specialist_worker_fresh, specialist_worker_offline,
+        specialist_queued, specialist_running,
     ) = (
         await runs.count_documents({"status": "queued"}),
         await runs.count_documents({"status": "leased"}),
@@ -94,6 +98,14 @@ async def collect_mad_execution_metrics(database: Any) -> dict[str, Any]:
             "last_seen_at": {"$gte": stale_before},
         }),
         await workers.count_documents({"status": "stopping"}),
+        await specialist_workers.count_documents({}),
+        await specialist_workers.count_documents({
+            "status": {"$in": ["idle", "busy"]},
+            "last_seen_at": {"$gte": stale_before},
+        }),
+        await specialist_workers.count_documents({"status": "stopping"}),
+        await specialist_agents.count_documents({"status": "queued"}),
+        await specialist_agents.count_documents({"status": "running"}),
     )
     oldest = await runs.find_one({"status": "queued"}, sort=[("created_at", ASCENDING)])
     active_runs = leased + running + collecting
@@ -105,6 +117,21 @@ async def collect_mad_execution_metrics(database: Any) -> dict[str, Any]:
         else "degraded"
     )
     queue_state = "degraded" if (queued or active_runs) and worker_fresh == 0 else "healthy"
+    specialist_worker_stopping = min(
+        specialist_worker_total - specialist_worker_fresh, specialist_worker_offline,
+    )
+    specialist_worker_stale = max(
+        0, specialist_worker_total - specialist_worker_fresh - specialist_worker_stopping,
+    )
+    specialist_worker_state = (
+        "unknown" if specialist_worker_total == 0
+        else "healthy" if specialist_worker_fresh and not specialist_worker_stale and not specialist_worker_stopping
+        else "degraded"
+    )
+    specialist_queue_state = (
+        "degraded" if (specialist_queued or specialist_running) and specialist_worker_fresh == 0
+        else "healthy"
+    )
     return {
         "observed_at": now.isoformat(),
         "freshness": "fresh",
@@ -121,6 +148,18 @@ async def collect_mad_execution_metrics(database: Any) -> dict[str, Any]:
             "queued": queued,
             "active": active_runs,
             "oldest_queued_at": _utc_iso(oldest.get("created_at")) if oldest else None,
+        },
+        "specialist_workers": {
+            "state": specialist_worker_state,
+            "known": specialist_worker_total,
+            "fresh": specialist_worker_fresh,
+            "stale": specialist_worker_stale,
+            "stopping": specialist_worker_stopping,
+        },
+        "specialist_queue": {
+            "state": specialist_queue_state,
+            "queued": specialist_queued,
+            "running": specialist_running,
         },
         "executions_24h": {
             "completed": completed_24h,
@@ -141,6 +180,8 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     queue = metrics.get("queue", {})
     executions = metrics.get("executions_24h", {})
     observed_at = metrics.get("observed_at")
+    specialist_workers = metrics.get("specialist_workers", {})
+    specialist_queue = metrics.get("specialist_queue", {})
     alerts: list[dict[str, Any]] = []
     queued = int(queue.get("queued", 0) or 0)
     active = int(queue.get("active", 0) or 0)
@@ -162,6 +203,27 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             "summary": "One or more execution workers are stale or stopping.",
             "observed_at": observed_at,
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        })
+    specialist_queued = int(specialist_queue.get("queued", 0) or 0)
+    specialist_running = int(specialist_queue.get("running", 0) or 0)
+    specialist_fresh = int(specialist_workers.get("fresh", 0) or 0)
+    if (specialist_queued or specialist_running) and specialist_fresh == 0:
+        alerts.append({
+            "id": "mad.nexus.specialist_worker_pool_unavailable",
+            "deduplication_key": "nexus-specialist-worker-pool-unavailable",
+            "severity": "critical", "status": "firing",
+            "summary": "NEXUS specialist work exists but no specialist worker heartbeat is fresh.",
+            "observed_at": observed_at,
+            "runbook": "docs/runbooks/MAD_NEXUS_SPECIALIST_WORKERS.md",
+        })
+    elif specialist_workers.get("state") == "degraded":
+        alerts.append({
+            "id": "mad.nexus.specialist_worker_pool_degraded",
+            "deduplication_key": "nexus-specialist-worker-pool-degraded",
+            "severity": "warning", "status": "firing",
+            "summary": "One or more NEXUS specialist workers are stale or stopping.",
+            "observed_at": observed_at,
+            "runbook": "docs/runbooks/MAD_NEXUS_SPECIALIST_WORKERS.md",
         })
     oldest = queue.get("oldest_queued_at")
     if queued and isinstance(oldest, str) and isinstance(observed_at, str):
