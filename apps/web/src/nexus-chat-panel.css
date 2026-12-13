@@ -172,3 +172,18 @@
 .nexus-consent-row{display:flex!important;align-items:flex-start;gap:7px;margin:4px 0;color:#aebbc9!important;font-size:9px!important;line-height:1.5;font-weight:400!important;letter-spacing:normal!important}
 .nexus-consent-row input{flex:0 0 auto;width:13px;height:13px;margin:1px 0 0;accent-color:#9de5c1}
 .nexus-repository-search .nexus-workspace-search{margin-top:8px}
+
+
+/* Governed specialist-agent controls */
+.nexus-specialists{display:grid;gap:8px;margin:12px 0;padding:10px;border:1px solid #394656;border-radius:7px;background:#121a24;color:#d7e0eb;font-size:10px;line-height:1.5}
+.nexus-specialists>p{margin:0}
+.nexus-specialist-create{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.nexus-specialist-create label{color:#aebdce;font-size:9px}
+.nexus-specialist-create select{min-width:130px;flex:1}
+.nexus-specialist-create button{flex:none}
+.nexus-specialist-list{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.nexus-specialist-list>li{display:grid;gap:6px;padding:8px;border:1px solid #344253;border-radius:6px;background:#0f151e;overflow-wrap:anywhere}
+.nexus-specialist-list small{color:#91a1b4;font-size:9px}
+.nexus-specialist-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.nexus-specialist-actions button{font-size:9px}
+.nexus-specialist-result{max-height:180px;overflow:auto;margin:0;padding:8px;border-radius:5px;background:#0a1017;color:#b9c8d8;font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere}
