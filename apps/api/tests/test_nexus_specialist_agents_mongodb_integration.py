@@ -214,6 +214,8 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         )
         assert len(joined) == 1
         assert joined[0]["status"] == "cancelled"
+        assert joined[0]["consent_id"] == consent["_id"]
+        assert joined[0]["consent_status"] == "revoked"
         assert joined[0]["snapshot_id"] == snapshot_id
         assert await database["audit_events"].count_documents({
             "target_id": project_id,
