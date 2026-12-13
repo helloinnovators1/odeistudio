@@ -105,6 +105,8 @@ class SpecialistWorker:
                 "parent_task_id": child["parent_task_id"],
                 "role": child["role"],
                 "model_id": child["model_id"],
+                "cloud_model_consent": child.get("cloud_model_consent", False),
+                "local_model_storage_consent": child.get("local_model_storage_consent", False),
                 "tool_name": event.get("tool_name"),
                 "arguments_sha256": event.get("arguments_sha256"),
                 "tool_calls": event.get("tool_calls"),
