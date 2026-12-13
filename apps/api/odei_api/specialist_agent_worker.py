@@ -112,7 +112,12 @@ class SpecialistWorker:
             action=event["event"],
             target_type="specialist_child",
             target_id=child["child_id"],
-            outcome="success",
+            outcome=(
+                "started" if event["event"].endswith(".started")
+                else "failure" if event["event"].endswith(".failed")
+                else "denied" if event["event"].endswith(".denied")
+                else "success"
+            ),
             request_id=uuid4().hex,
             metadata={
                 "parent_task_id": child["parent_task_id"],
