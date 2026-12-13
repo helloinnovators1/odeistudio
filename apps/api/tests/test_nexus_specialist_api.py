@@ -201,3 +201,7 @@ def test_specialist_lifecycle_event_projection_is_bounded_and_validated():
         "event": "specialist.completed",
         "occurred_at": "not-a-datetime",
     }) is None
+    assert _safe_specialist_event({
+        "event": "specialist.untrusted_payload",
+        "occurred_at": occurred_at,
+    }) is None
