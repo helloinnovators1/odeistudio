@@ -127,6 +127,8 @@ class ExecutionRun:
     snapshot_id: str | None = None
     idempotency_key: str | None = None
     plan_step_id: str | None = None
+    specialist_agent_id: str | None = None
+    specialist_role: str | None = None
     status: ExecutionRunStatus = ExecutionRunStatus.QUEUED
     version: int = 0
     attempts: int = 0
@@ -1303,6 +1305,8 @@ class MongoExecutionRunStore:
             profile_id=row["profile_id"], snapshot_sha256=row["snapshot_sha256"],
             arguments=tuple(row["arguments"]), snapshot_id=row.get("snapshot_id"),
             idempotency_key=row.get("idempotency_key"), plan_step_id=row.get("plan_step_id"),
+            specialist_agent_id=row.get("specialist_agent_id"),
+            specialist_role=row.get("specialist_role"),
             status=ExecutionRunStatus(row["status"]),
             version=row["version"], attempts=row["attempts"], max_attempts=row["max_attempts"],
             worker_id=row.get("worker_id"), lease_token=row.get("lease_token"),
