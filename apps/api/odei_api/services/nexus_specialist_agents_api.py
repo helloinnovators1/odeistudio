@@ -144,16 +144,23 @@ async def bind_nexus_specialist_execution(
             "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
             "message": "Specialist-agent state could not be read.",
         }) from exc
-    if specialist is not None:
+    if specialist is None:
+        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+    try:
         parent = await database["tasks"].find_one({
             "_id": specialist["parent_task_id"], "organization_id": organization_id,
             "project_id": project_id, "owner_id": actor_id,
         }, {"_id": 1})
-        if parent is None:
-            raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Specialist ownership could not be verified.",
+        }) from exc
+    if parent is None:
+        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
     execution_runs = getattr(request.app.state, "execution_run_store", None)
     tool_router = getattr(request.app.state, "nexus_tool_router", None)
-    if specialist is None or specialist.get("role") != "test_engineer" or "execution.run" not in specialist.get("capabilities", []):
+    if specialist.get("role") != "test_engineer" or "execution.run" not in specialist.get("capabilities", []):
         raise HTTPException(status_code=403, detail={
             "code": "SPECIALIST_ROLE_CANNOT_EXECUTE",
             "message": "Only a test engineer with an explicit execution grant can bind an execution run.",
