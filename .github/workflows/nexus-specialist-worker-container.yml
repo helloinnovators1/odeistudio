@@ -1,0 +1,39 @@
+name: NEXUS Specialist Worker Container
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/Dockerfile.specialist-worker"
+      - "apps/api/pyproject.toml"
+      - "apps/api/odei_api/**"
+      - ".github/workflows/nexus-specialist-worker-container.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-specialist-worker-container-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-specialist-worker:
+    name: Build specialist worker image (no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build dedicated worker image
+        run: |
+          docker build \
+            --file apps/api/Dockerfile.specialist-worker \
+            --tag odei-nexus-specialist-worker:test \
+            apps/api
+
+      - name: Verify worker entrypoint metadata
+        run: |
+          test "$(docker image inspect odei-nexus-specialist-worker:test --format '{{.Config.User}}')" = "10001:10001"
+          test "$(docker image inspect odei-nexus-specialist-worker:test --format '{{json .Config.Entrypoint}}')" = "null"
+          test "$(docker image inspect odei-nexus-specialist-worker:test --format '{{json .Config.Cmd}}')" = '["python","-m","odei_api.specialist_agent_worker"]'
