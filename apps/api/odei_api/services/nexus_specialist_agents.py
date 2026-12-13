@@ -241,8 +241,20 @@ class MongoSpecialistAgentStore:
                         "child_agent_id": candidate["child_agent_id"],
                         "version": candidate["version"] + 1,
                         "event": "specialist.cancelled_consent_revoked",
+                        "worker_id": worker_id,
                         "occurred_at": now,
                     }, session=session)
+                    await self._audit_store.append(
+                        organization_id=candidate["organization_id"],
+                        actor_issuer="https://odei.internal/workers",
+                        actor_subject=worker_id,
+                        action="nexus.specialist.consent_revoked",
+                        target_type="nexus_task", target_id=candidate["parent_task_id"],
+                        outcome="success", request_id=uuid4().hex,
+                        metadata={"child_agent_id": candidate["child_agent_id"],
+                                  "phase": "claim", "reason": "parent_consent_revoked"},
+                        occurred_at=now, session=session,
+                    )
                 return None
             row = await self._agents.find_one_and_update(
                 {
