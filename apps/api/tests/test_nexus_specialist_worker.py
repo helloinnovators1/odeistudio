@@ -310,6 +310,9 @@ def test_implementer_proposal_retry_reuses_existing_child_artifact():
             return {
                 "proposal_id": "proposal-existing",
                 "source_snapshot_sha256": "a" * 64,
+                "owner_issuer": "https://identity.example.test/",
+                "owner_subject": "nexus-specialist:child-implementer",
+                "proposal_source": "cloud_model",
             }
 
         async def create(self, **kwargs):
@@ -549,3 +552,58 @@ def test_planner_restart_recovers_saved_checkpoint_without_overwriting_or_rerunn
     assert "Recovered" in store.finish_call["output_summary"]
     assert child["checkpoint"] == checkpoint
     assert "nexus.specialist.worker.completed" in audit.actions
+
+
+
+def test_implementer_retry_rejects_existing_proposal_with_mismatched_owner_identity():
+    class FakeIndexed:
+        proposed_changes = {"src/main.py": "print('safe')\\n"}
+        proposal_base_files = {"src/main.py": "print('old')\\n"}
+
+    class FakeProposalStore:
+        async def get_by_source_run(self, **kwargs):
+            return {
+                "proposal_id": "proposal-foreign-owner",
+                "source_snapshot_sha256": "a" * 64,
+                "owner_issuer": "https://identity.example.test/",
+                "owner_subject": "nexus-specialist:another-child",
+                "proposal_source": "cloud_model",
+            }
+
+        async def create(self, **kwargs):
+            raise AssertionError("a mismatched existing proposal must not be replaced")
+
+    class FakeLeaseStore:
+        async def heartbeat(self, **kwargs):
+            return {"version": 9}
+
+    class FakeAudit:
+        async def append(self, **kwargs):
+            return None
+
+    worker = SpecialistWorker(
+        store=FakeLeaseStore(), snapshots=None, indexes=None, audit=FakeAudit(),
+        worker_id="test-worker", proposals=FakeProposalStore(),
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-implementer",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-implementer",
+        "parent_task_id": "task-1",
+        "role": "implementer",
+        "model_id": "remote",
+        "goal": "Prepare a safe patch proposal",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "artifact_refs": [],
+        "lease_token": "lease-token",
+    }
+
+    with pytest.raises(SpecialistAgentError, match="does not match"):
+        asyncio.run(worker._persist_implementer_proposal(
+            child, FakeIndexed(), {"version": 8}, asyncio.Lock(),
+            requires_cloud_consent=True,
+        ))
