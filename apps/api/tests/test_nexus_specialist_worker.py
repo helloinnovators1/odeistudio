@@ -732,6 +732,7 @@ def test_reviewer_registry_exposes_only_same_task_execution_evidence_read_tools(
         "child_subject": "nexus-specialist:child-reviewer", "parent_task_id": "task-1",
         "role": "reviewer", "model_id": "local", "snapshot_id": "snapshot-1",
         "snapshot_sha256": "a" * 64, "index_revision": 1,
+        "capabilities": ["workspace.inspect", "workspace.read", "execution.read"],
         "index_revision_id": "revision-1",
     }
     loop = asyncio.new_event_loop()
@@ -748,5 +749,30 @@ def test_reviewer_registry_exposes_only_same_task_execution_evidence_read_tools(
             registry._tools[name].approval_required is False
             for name in ("list_task_execution_results", "read_task_execution_output")
         )
+    finally:
+        loop.close()
+
+
+def test_legacy_reviewer_without_stored_execution_consent_gets_no_execution_evidence_tools():
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker", execution_runs=object(),
+        execution_artifacts=object(),
+    )
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "child_id": "child-legacy-reviewer", "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-legacy-reviewer", "parent_task_id": "task-1",
+        "role": "reviewer", "model_id": "local", "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64, "index_revision": 1,
+        "index_revision_id": "revision-1",
+        "capabilities": ["workspace.inspect", "workspace.read"],
+    }
+    loop = asyncio.new_event_loop()
+    try:
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
+        names = {item["name"] for item in registry.schemas()}
+        assert "list_task_execution_results" not in names
+        assert "read_task_execution_output" not in names
     finally:
         loop.close()
