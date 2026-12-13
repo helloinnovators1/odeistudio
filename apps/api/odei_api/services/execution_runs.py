@@ -565,9 +565,32 @@ class MongoExecutionRunStore:
             raise ExecutionRunConflict("specialist child does not hold an approved execution lease")
         now, token = datetime.now(timezone.utc), uuid4().hex
         async with self._client.start_session() as session, await session.start_transaction():
+            candidate = await self._runs.find_one({
+                "_id": child["execution_run_id"],
+                "organization_id": child["organization_id"],
+                "project_id": child["project_id"],
+                "task_id": child["parent_task_id"],
+                "specialist_agent_id": child["child_agent_id"],
+                "specialist_role": child["role"],
+                "specialist_grant_version": child["grant_version"],
+                "specialist_capabilities": list(child["capabilities"]),
+                "snapshot_id": {"$type": "string"},
+                "plan_step_id": {"$type": "string"},
+            }, session=session)
+            if candidate is None:
+                return None
+            if identity_owner_key(
+                candidate.get("requester_issuer", ""),
+                candidate.get("requester_subject", ""),
+            ) != child.get("spawned_by"):
+                raise ExecutionRunConflict("bound execution requester no longer matches specialist owner")
             row = await self._runs.find_one_and_update(
                 {
                     "_id": child["execution_run_id"],
+                    "version": candidate["version"],
+                    "requester_issuer": candidate["requester_issuer"],
+                    "requester_subject": candidate["requester_subject"],
+                    "cancel_requested": False,
                     "organization_id": child["organization_id"],
                     "project_id": child["project_id"],
                     "task_id": child["parent_task_id"],
