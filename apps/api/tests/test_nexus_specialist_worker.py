@@ -45,7 +45,7 @@ def test_specialist_worker_only_dispatches_read_only_roles_and_tools():
     try:
         registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
         names = {item["name"] for item in registry.schemas()}
-        assert _ALLOWED_ROLES == ("planner", "researcher", "reviewer")
+        assert _ALLOWED_ROLES == ("implementer", "planner", "researcher", "reviewer")
         assert names == set(_READ_TOOLS)
         assert "propose_indexed_repository_file_change" not in names
         assert names <= set(_READ_TOOLS)
@@ -174,3 +174,90 @@ def test_planner_artifact_persistence_is_lease_fenced_and_advances_version():
     assert store.call["expected_version"] == 8
     assert store.call["worker_id"] == "test-worker"
     assert store.call["checkpoint"] == {"phase": "plan_proposed", "plan_artifact": plan}
+
+
+def test_implementer_registry_exposes_only_read_tools_and_patch_proposal():
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-implementer",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-implementer",
+        "parent_task_id": "task-1",
+        "role": "implementer",
+        "model_id": "local",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "index_revision_id": "revision-1",
+    }
+    loop = asyncio.new_event_loop()
+    try:
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
+        names = {item["name"] for item in registry.schemas()}
+        assert names == set(_READ_TOOLS) | {"propose_indexed_repository_file_change"}
+        assert registry._tools["propose_indexed_repository_file_change"].capability == "patch.propose"
+        assert registry._tools["propose_indexed_repository_file_change"].approval_required is False
+    finally:
+        loop.close()
+
+
+def test_implementer_proposal_is_persisted_as_owner_review_only_artifact():
+    class FakeIndexed:
+        proposed_changes = {"src/main.py": "print('safe')\\n"}
+        proposal_base_files = {"src/main.py": "print('old')\\n"}
+
+    class FakeProposalStore:
+        def __init__(self):
+            self.created = None
+
+        async def create(self, **kwargs):
+            self.created = kwargs
+            return {"proposal_id": "proposal-123"}
+
+    class FakeAudit:
+        def __init__(self):
+            self.events = []
+
+        async def append(self, **kwargs):
+            self.events.append(kwargs)
+
+    proposals = FakeProposalStore()
+    audit = FakeAudit()
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=audit,
+        worker_id="test-worker", proposals=proposals,
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-implementer",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-implementer",
+        "parent_task_id": "task-1",
+        "role": "implementer",
+        "model_id": "remote",
+        "goal": "Prepare a safe patch proposal",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "artifact_refs": [],
+    }
+
+    proposal_id = asyncio.run(worker._persist_implementer_proposal(
+        child, FakeIndexed(), requires_cloud_consent=True,
+    ))
+
+    assert proposal_id == "proposal-123"
+    assert child["artifact_refs"] == ["proposal-123"]
+    assert proposals.created["proposal_source"] == "cloud_model"
+    assert proposals.created["owner_subject"] == child["child_subject"]
+    assert proposals.created["files"][0]["path"] == "src/main.py"
+    assert proposals.created["files"][0]["base_sha256"] == __import__("hashlib").sha256(
+        b"print('old')\\n"
+    ).hexdigest()
+    assert audit.events[0]["action"] == "nexus.specialist.proposal.created"
