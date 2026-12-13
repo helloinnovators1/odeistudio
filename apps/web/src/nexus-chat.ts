@@ -33,6 +33,7 @@ export interface NexusModel {
   provider: string;
   model: string;
   is_default: boolean;
+  requires_cloud_consent: boolean;
 }
 
 export async function listNexusModels(
@@ -68,7 +69,7 @@ export async function listNexusModels(
   const models = payload.models.map((value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new NexusChatTransportError("NEXUS returned an invalid model entry.", response.status);
     const item = value as Record<string, unknown>;
-    if (typeof item.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(item.id) || ids.has(item.id) || typeof item.label !== "string" || !item.label.trim() || item.label.length > 80 || typeof item.provider !== "string" || typeof item.model !== "string" || typeof item.is_default !== "boolean") throw new NexusChatTransportError("NEXUS returned an invalid model entry contract.", response.status);
+    if (typeof item.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(item.id) || ids.has(item.id) || typeof item.label !== "string" || !item.label.trim() || item.label.length > 80 || typeof item.provider !== "string" || typeof item.model !== "string" || typeof item.is_default !== "boolean" || typeof item.requires_cloud_consent !== "boolean") throw new NexusChatTransportError("NEXUS returned an invalid model entry contract.", response.status);
     ids.add(item.id);
     return item as unknown as NexusModel;
   });
