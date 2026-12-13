@@ -43,9 +43,9 @@ def test_specialist_worker_only_dispatches_read_only_roles_and_tools():
     }
     loop = asyncio.new_event_loop()
     try:
-        registry = worker._registry(child, FakeIndexedTools(), loop)
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
         names = {item["name"] for item in registry.schemas()}
-        assert _ALLOWED_ROLES == ("researcher", "reviewer")
+        assert _ALLOWED_ROLES == ("planner", "researcher", "reviewer")
         assert names == set(_READ_TOOLS)
         assert "propose_indexed_repository_file_change" not in names
         assert names <= set(_READ_TOOLS)
@@ -100,3 +100,77 @@ def test_specialist_worker_loads_the_exact_pinned_index_after_active_pointer_cha
         ("chunks", {**expected_binding, "limit": 500}),
         ("files", expected_binding),
     ]
+
+
+def test_planner_worker_has_only_read_context_and_review_only_plan_tool():
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-planner",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-planner",
+        "parent_task_id": "task-1",
+        "role": "planner",
+        "model_id": "local",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "index_revision_id": "revision-1",
+    }
+    loop = asyncio.new_event_loop()
+    try:
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
+        definitions = registry.schemas()
+        names = {item["name"] for item in definitions}
+        assert names == set(_READ_TOOLS) | {"submit_specialist_plan"}
+        assert registry._tools["submit_specialist_plan"].capability == "task.plan"
+        assert registry._tools["submit_specialist_plan"].approval_required is False
+    finally:
+        loop.close()
+
+
+def test_planner_artifact_persistence_is_lease_fenced_and_advances_version():
+    class FakeStore:
+        def __init__(self):
+            self.call = None
+
+        async def save_checkpoint(self, **kwargs):
+            self.call = kwargs
+            return {"version": 9, "checkpoint_sha256": "d" * 64}
+
+    store = FakeStore()
+    worker = SpecialistWorker(
+        store=store, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "child_id": "child-planner",
+        "lease_token": "lease-token",
+    }
+    lease = {"version": 8}
+    plan = {
+        "title": "Review authentication",
+        "summary": "Create an owner-reviewable plan.",
+        "steps": [{
+            "id": "inspect",
+            "title": "Inspect routes",
+            "description": "Review route and policy boundaries.",
+            "acceptance_criteria": ["Relevant boundaries are documented."],
+            "depends_on": [],
+        }],
+    }
+
+    digest = asyncio.run(worker._persist_plan_artifact(
+        child, lease, asyncio.Lock(), plan,
+    ))
+
+    assert digest == "d" * 64
+    assert lease["version"] == 9
+    assert store.call["expected_version"] == 8
+    assert store.call["worker_id"] == "test-worker"
+    assert store.call["checkpoint"] == {"phase": "plan_proposed", "plan_artifact": plan}

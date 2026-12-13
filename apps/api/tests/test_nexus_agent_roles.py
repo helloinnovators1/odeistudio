@@ -28,7 +28,9 @@ def _registry(ceiling: frozenset[str]) -> GovernedToolRegistry:
 
 def test_specialist_profiles_are_server_defined_and_narrow() -> None:
     assert specialist_roles() == ("planner", "researcher", "implementer", "reviewer")
-    assert specialist_capabilities("planner") == frozenset({"task.plan"})
+    assert specialist_capabilities("planner") == frozenset({
+        "workspace.inspect", "workspace.read", "task.plan",
+    })
     assert specialist_capabilities("researcher") == frozenset({"workspace.inspect", "workspace.read"})
     assert specialist_capabilities("implementer") == frozenset({
         "workspace.inspect", "workspace.read", "patch.propose",

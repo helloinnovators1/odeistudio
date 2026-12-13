@@ -733,4 +733,12 @@ class MongoSpecialistAgentStore:
             "organization_id": organization_id, "project_id": project_id,
             "parent_task_id": task_id,
         }).sort([("created_at", 1), ("child_id", 1)]).limit(8).to_list(length=8)
+        for item in rows:
+            consent = await self._consents.find_one({
+                "_id": item.get("consent_id"),
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "task_id": task_id,
+            }, {"status": 1})
+            item["consent_status"] = consent.get("status") if consent else "unavailable"
         return rows

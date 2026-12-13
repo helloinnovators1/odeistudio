@@ -35,13 +35,13 @@ function okResponse(overrides: Record<string, unknown> = {}) {
 describe("NEXUS chat transport", () => {
   it("loads a project-authorized model catalog without exposing credentials", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
-      models: [{ id: "fast", label: "Fast model", provider: "openai-compatible", model: "vendor/fast", is_default: true }],
+      models: [{ id: "fast", label: "Fast model", provider: "openai-compatible", model: "vendor/fast", is_default: true, requires_cloud_consent: true }],
       default_model_id: "fast",
     }), { status: 200 }));
     const models = await listNexusModels(
       base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, fetcher,
     );
-    expect(models[0]).toMatchObject({ id: "fast", label: "Fast model", is_default: true });
+    expect(models[0]).toMatchObject({ id: "fast", label: "Fast model", is_default: true, requires_cloud_consent: true });
     const [url, init] = fetcher.mock.calls[0];
     expect(String(url)).toContain("/nexus/models");
     expect(init?.method).toBe("GET");

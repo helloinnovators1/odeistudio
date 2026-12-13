@@ -42,6 +42,10 @@ from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
 )
+from odei_api.services.nexus_specialist_plans import (
+    SpecialistPlanError,
+    validate_specialist_plan,
+)
 from odei_api.services.repository_index_store import (
     MongoRepositoryIndexStore,
     RepositoryIndexStoreError,
@@ -53,7 +57,7 @@ from odei_api.services.workspace_snapshot_store import (
 from odei_api.services.workspace_snapshots import SnapshotError, WorkspaceSnapshotIngestor
 
 logger = logging.getLogger("odei.specialist.worker")
-_ALLOWED_ROLES = ("researcher", "reviewer")
+_ALLOWED_ROLES = ("planner", "researcher", "reviewer")
 _READ_TOOLS = {
     "list_indexed_repository_files": "workspace.inspect",
     "search_indexed_repository": "workspace.inspect",
@@ -103,8 +107,27 @@ class SpecialistWorker:
             },
         )
 
-    def _registry(self, child: dict[str, Any], indexed: IndexedRepositoryTools,
-                  loop: asyncio.AbstractEventLoop) -> GovernedToolRegistry:
+    async def _persist_plan_artifact(
+        self, child: dict[str, Any], lease: dict[str, Any],
+        lease_lock: asyncio.Lock, plan: dict[str, Any],
+    ) -> str:
+        async with lease_lock:
+            saved = await self.store.save_checkpoint(
+                organization_id=child["organization_id"],
+                child_id=child["child_id"],
+                worker_id=self.worker_id,
+                lease_token=child["lease_token"],
+                expected_version=lease["version"],
+                checkpoint={"phase": "plan_proposed", "plan_artifact": plan},
+            )
+            lease["version"] = saved["version"]
+            return saved["checkpoint_sha256"]
+
+    def _registry(
+        self, child: dict[str, Any], indexed: IndexedRepositoryTools,
+        loop: asyncio.AbstractEventLoop, lease: dict[str, Any],
+        lease_lock: asyncio.Lock,
+    ) -> GovernedToolRegistry:
         def audit_sink(event: dict[str, Any]) -> None:
             future = asyncio.run_coroutine_threadsafe(self._audit(child, event), loop)
             future.result(timeout=15)
@@ -132,6 +155,71 @@ class SpecialistWorker:
                 description=item["description"],
                 approval_required=False,
             ))
+        if child["role"] == "planner":
+            plan_schema = {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "minLength": 1, "maxLength": 160},
+                    "summary": {"type": "string", "minLength": 1, "maxLength": 2_000},
+                    "steps": {
+                        "type": "array", "minItems": 1, "maxItems": 12,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string", "minLength": 1, "maxLength": 32},
+                                "title": {"type": "string", "minLength": 1, "maxLength": 160},
+                                "description": {"type": "string", "minLength": 1, "maxLength": 800},
+                                "acceptance_criteria": {
+                                    "type": "array", "minItems": 1, "maxItems": 3,
+                                    "items": {"type": "string", "minLength": 1, "maxLength": 300},
+                                },
+                                "depends_on": {
+                                    "type": "array", "maxItems": 12,
+                                    "items": {"type": "string", "minLength": 1, "maxLength": 32},
+                                },
+                            },
+                            "required": [
+                                "id", "title", "description", "acceptance_criteria", "depends_on",
+                            ],
+                            "additionalProperties": False,
+                        },
+                    },
+                },
+                "required": ["title", "summary", "steps"],
+                "additionalProperties": False,
+            }
+
+            def submit_plan(arguments: dict[str, Any]) -> dict[str, str]:
+                try:
+                    plan = validate_specialist_plan(arguments)
+                except SpecialistPlanError as exc:
+                    raise SpecialistAgentError("planner artifact failed strict validation") from exc
+
+                future = asyncio.run_coroutine_threadsafe(
+                    self._persist_plan_artifact(child, lease, lease_lock, plan),
+                    loop,
+                )
+                try:
+                    digest = future.result(timeout=20)
+                except Exception as exc:
+                    raise SpecialistAgentError("planner artifact could not be persisted safely") from exc
+                return {
+                    "status": "saved_for_owner_review",
+                    "plan_sha256": digest,
+                    "note": "This plan is a review-only artifact; it did not change or execute the parent task.",
+                }
+
+            registry.register(ToolDefinition(
+                name="submit_specialist_plan",
+                capability="task.plan",
+                schema=plan_schema,
+                handler=submit_plan,
+                description=(
+                    "Persist a bounded dependency-aware plan as a review-only artifact for the project owner. "
+                    "This does not modify the parent task, create execution runs, write files or run commands."
+                ),
+                approval_required=False,
+            ))
         if not registry.schemas():
             raise SpecialistAgentError("specialist role has no registered read-only tools")
         return registry
@@ -156,8 +244,10 @@ class SpecialistWorker:
             raise SpecialistAgentError("pinned repository index has no usable read-only context")
         return chunks, file_hashes
 
-    async def _execute(self, child: dict[str, Any], lease: dict[str, Any],
-                       cancelled: threading.Event) -> str:
+    async def _execute(
+        self, child: dict[str, Any], lease: dict[str, Any],
+        cancelled: threading.Event, lease_lock: asyncio.Lock,
+    ) -> str:
         requires_cloud_consent = model_route_requires_cloud_consent(child["model_id"])
         if requires_cloud_consent and child.get("cloud_model_consent") is not True:
             raise SpecialistAgentError("cloud repository-context consent is missing")
@@ -195,7 +285,7 @@ class SpecialistWorker:
             )
             indexed.bind_snapshot(record.path, file_hashes)
             loop = asyncio.get_running_loop()
-            registry = self._registry(child, indexed, loop)
+            registry = self._registry(child, indexed, loop, lease, lease_lock)
             client, model = get_openai_client(child["model_id"])
 
             def audit_event(event: dict[str, Any]) -> None:
@@ -224,6 +314,7 @@ class SpecialistWorker:
         await self._audit(child, {
             "event": "nexus.specialist.worker.started",
         })
+        lease_lock = asyncio.Lock()
         checkpoint = await self.store.save_checkpoint(
             organization_id=child["organization_id"],
             child_id=child["child_id"],
@@ -243,15 +334,16 @@ class SpecialistWorker:
             while not cancelled.is_set():
                 await asyncio.sleep(self.heartbeat_seconds)
                 try:
-                    renewed = await self.store.heartbeat(
-                        organization_id=child["organization_id"],
-                        child_id=child["child_id"],
-                        worker_id=self.worker_id,
-                        lease_token=child["lease_token"],
-                        expected_version=lease["version"],
-                        lease_seconds=self.lease_seconds,
-                    )
-                    lease["version"] = renewed["version"]
+                    async with lease_lock:
+                        renewed = await self.store.heartbeat(
+                            organization_id=child["organization_id"],
+                            child_id=child["child_id"],
+                            worker_id=self.worker_id,
+                            lease_token=child["lease_token"],
+                            expected_version=lease["version"],
+                            lease_seconds=self.lease_seconds,
+                        )
+                        lease["version"] = renewed["version"]
                 except (SpecialistAgentError, PyMongoError):
                     cancelled.set()
                     raise
@@ -260,7 +352,7 @@ class SpecialistWorker:
         outcome = "failed"
         summary = "Specialist execution failed safely."
         try:
-            summary = await self._execute(child, lease, cancelled)
+            summary = await self._execute(child, lease, cancelled, lease_lock)
             outcome = "completed"
         except (
             AgentRuntimeError, APIError, GovernedToolError, IndexedRepositoryToolError,

@@ -204,7 +204,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await page.route("https://api.example.test/api/v1/organizations/org-e2e/projects/project-e2e/nexus/models", async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
-      models: [{ id: "cloud-e2e", label: "Cloud E2E", provider: "test", model: "cloud-e2e", is_default: true }],
+      models: [{ id: "cloud-e2e", label: "Cloud E2E", provider: "test", model: "cloud-e2e", is_default: true, requires_cloud_consent: true }],
     }) });
   });
 

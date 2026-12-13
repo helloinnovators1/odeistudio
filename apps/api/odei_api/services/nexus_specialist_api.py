@@ -13,6 +13,10 @@ from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, model_route_requires_cloud_consent
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_specialist_agents import SpecialistAgentError
+from odei_api.services.nexus_specialist_plans import (
+    SpecialistPlanError,
+    validate_specialist_plan,
+)
 from odei_api.services.nexus_tasks import _authorize_project
 
 settings = get_settings()
@@ -44,6 +48,16 @@ def _require_current_owner(project: dict, principal: Principal) -> None:
             status_code=403,
             detail={"code": "SPECIALIST_OWNER_REQUIRED", "message": "Only the current project owner may manage specialist agents."},
         )
+
+
+def _safe_plan_artifact(item: dict) -> dict | None:
+    checkpoint = item.get("checkpoint")
+    if not isinstance(checkpoint, dict) or checkpoint.get("phase") != "plan_proposed":
+        return None
+    try:
+        return validate_specialist_plan(checkpoint.get("plan_artifact"))
+    except (SpecialistPlanError, TypeError):
+        return None
 
 
 def _audit_event(principal: Principal, organization_id: str, project_id: str, action: str) -> dict:
@@ -287,7 +301,8 @@ async def join_specialists(
             "message": "Specialist-agent status could not be loaded.",
         }) from exc
     return {"children": [{
-        "child_id": item["child_id"], "role": item["role"],
+        "child_id": item["child_id"], "consent_id": item.get("consent_id"),
+        "consent_status": item.get("consent_status", "unavailable"), "role": item["role"],
         "capabilities": item["capabilities"], "status": item["status"],
         "version": item["version"], "attempt": item["attempt"],
         "output_summary": item.get("output_summary"),
@@ -298,6 +313,7 @@ async def join_specialists(
         "index_revision_id": item.get("index_revision_id", None),
         "model_id": item.get("model_id", None),
         "cloud_model_consent": item.get("cloud_model_consent", False),
+        "plan_artifact": _safe_plan_artifact(item),
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}
