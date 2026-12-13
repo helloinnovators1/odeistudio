@@ -51,6 +51,7 @@ from odei_api.services.nexus_privacy_preferences import MongoNexusPrivacyPrefere
 from odei_api.services.nexus_privacy_preferences import router as nexus_privacy_preferences_router
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
+from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
 from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
@@ -166,6 +167,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await task_store.initialize()
             application.state.task_store = task_store
+            specialist_agent_store = MongoSpecialistAgentStore(
+                application.state.mongo_database["nexus_specialist_agents"],
+                application.state.mongo_database["nexus_specialist_agent_events"],
+                client, application.state.mongo_database["projects"],
+                application.state.mongo_database["tasks"], audit_store,
+            )
+            await specialist_agent_store.initialize()
+            application.state.nexus_specialist_agent_store = specialist_agent_store
             conversation_store = MongoConversationStore(
                 application.state.mongo_database["nexus_conversations"],
                 client,
@@ -226,6 +235,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
             application.state.task_store = None
+            application.state.nexus_specialist_agent_store = None
             application.state.conversation_store = None
             application.state.patch_proposal_store = None
             application.state.execution_run_store = None
