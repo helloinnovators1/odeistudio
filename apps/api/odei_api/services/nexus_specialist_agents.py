@@ -7,8 +7,9 @@ approved execution run in a subsequent integration.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from typing import Any, Mapping
+from typing import Any
 from uuid import uuid4
 
 from pymongo import ReturnDocument
