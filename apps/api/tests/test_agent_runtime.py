@@ -358,3 +358,21 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+
+
+def test_agent_allows_local_workspace_context_without_cloud_consent(tmp_path):
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+    client = FakeClient([_response([SimpleNamespace(type="message")], "Local review complete.")])
+    result = run_nexus_agent(
+        client,
+        model="local-model",
+        task="Review the workspace",
+        workspace_tools=tools,
+        cloud_model_consent=False,
+        workspace_context_is_local=True,
+    )
+    assert result.answer == "Local review complete."
+    assert len(client.responses.calls) == 1
