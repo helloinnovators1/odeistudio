@@ -1,8 +1,8 @@
-"""Standalone, read-only NEXUS specialist worker.
+"""Standalone, lease-fenced NEXUS specialist worker.
 
 Run with: python -m odei_api.specialist_agent_worker
-Only researcher/reviewer children are dispatched. Workspace changes, shell access,
-patch application, and merge-back are intentionally not available in this worker.
+Planner outputs are review-only artifacts; implementers create pending proposals only.
+Workspace writes, shell access, patch application, and merge-back are not available.
 """
 from __future__ import annotations
 
@@ -40,6 +40,7 @@ from odei_api.services.indexed_repository_tools import (
     IndexedRepositoryTools,
 )
 from odei_api.services.nexus_agent_roles import specialist_capabilities
+from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
@@ -48,13 +49,12 @@ from odei_api.services.nexus_specialist_plans import (
     SpecialistPlanError,
     validate_specialist_plan,
 )
-from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal
-from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.repository_index_store import (
     MongoRepositoryIndexStore,
     RepositoryIndexStoreError,
 )
+from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.workspace_snapshot_store import (
     MongoWorkspaceSnapshotStore,
     SnapshotStoreError,
