@@ -211,6 +211,63 @@ async def test_snapshot_cleanup_resumes_deleting_row_before_expiry(monkeypatch):
     assert database["workspace_snapshots"].rows == []
 
 
+@pytest.mark.asyncio
+async def test_orphan_snapshot_cleanup_deletes_only_old_unreferenced_snapshots(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    now = datetime.now(timezone.utc)
+    database["workspace_snapshots"].rows.extend([
+        {"_id": "orphan", "blob_id": "blob-orphan", "organization_id": "org",
+         "project_id": "project", "state": "available",
+         "created_at": now - timedelta(hours=2)},
+        {"_id": "referenced", "blob_id": "blob-referenced", "organization_id": "org",
+         "project_id": "project", "state": "available",
+         "created_at": now - timedelta(hours=2)},
+        {"_id": "recent", "blob_id": "blob-recent", "organization_id": "org",
+         "project_id": "project", "state": "available",
+         "created_at": now - timedelta(minutes=10)},
+    ])
+    database["execution_runs"].rows.append({
+        "snapshot_id": "referenced", "status": "completed",
+    })
+
+    store = MongoWorkspaceSnapshotStore(database)
+    deleted = await store.delete_orphaned(limit=10, grace_seconds=3600)
+
+    assert deleted == 1
+    assert bucket.deleted == ["blob-orphan"]
+    assert {row["_id"] for row in database["workspace_snapshots"].rows} == {
+        "referenced", "recent",
+    }
+
+
+@pytest.mark.asyncio
+async def test_orphan_snapshot_cleanup_resumes_interrupted_delete(monkeypatch):
+    database = Database()
+    bucket = Bucket()
+    monkeypatch.setattr(
+        snapshot_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: bucket,
+    )
+    database["workspace_snapshots"].rows.append({
+        "_id": "orphan-retry", "blob_id": "blob-orphan-retry",
+        "organization_id": "org", "project_id": "project", "state": "deleting",
+        "created_at": datetime.now(timezone.utc) - timedelta(hours=2),
+    })
+    store = MongoWorkspaceSnapshotStore(database)
+    bucket.fail_next = True
+
+    with pytest.raises(OSError, match="injected GridFS"):
+        await store.delete_orphaned(limit=10, grace_seconds=3600)
+    assert database["workspace_snapshots"].rows[0]["state"] == "deleting"
+    assert await store.delete_orphaned(limit=10, grace_seconds=3600) == 1
+    assert database["workspace_snapshots"].rows == []
+
+
 class DownloadStream:
     def __init__(self, value):
         self.value = value
