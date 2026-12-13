@@ -278,7 +278,7 @@ class MongoSpecialistAgentStore:
 
     async def cancel(
         self, *, organization_id: str, project_id: str, child_agent_id: str,
-        actor_id: str,
+        actor_id: str, audit_event: Mapping[str, Any],
     ) -> dict:
         """Cancel queued/running child work and revoke its active lease token."""
         now = datetime.now(timezone.utc)
@@ -308,6 +308,12 @@ class MongoSpecialistAgentStore:
                 "version": row["version"], "event": "specialist.cancelled",
                 "actor_id": actor_id, "occurred_at": now,
             }, session=session)
+            audit = dict(audit_event)
+            audit["metadata"] = {
+                **dict(audit.get("metadata") or {}),
+                "child_agent_id": child_agent_id, "parent_task_id": row["parent_task_id"],
+            }
+            await self._audit_store.append(**audit, session=session)
             return row
 
     async def get(self, *, organization_id: str, project_id: str, child_agent_id: str) -> dict | None:
