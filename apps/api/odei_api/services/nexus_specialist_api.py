@@ -287,7 +287,8 @@ async def join_specialists(
             "message": "Specialist-agent status could not be loaded.",
         }) from exc
     return {"children": [{
-        "child_id": item["child_id"], "role": item["role"],
+        "child_id": item["child_id"], "consent_id": item.get("consent_id"),
+        "consent_status": item.get("consent_status", "unavailable"), "role": item["role"],
         "capabilities": item["capabilities"], "status": item["status"],
         "version": item["version"], "attempt": item["attempt"],
         "output_summary": item.get("output_summary"),
