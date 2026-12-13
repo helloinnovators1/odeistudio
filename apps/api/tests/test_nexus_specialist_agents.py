@@ -38,6 +38,9 @@ def test_child_role_capabilities_remain_least_privilege():
     })
     assert "execution.run" not in specialist_capabilities("implementer")
     assert "execution.run" not in specialist_capabilities("reviewer")
+    assert specialist_capabilities("test_engineer") == frozenset({
+        "execution.run", "tests.run", "build.run", "lint.run",
+    })
 
 
 def test_unknown_specialist_role_fails_closed():
