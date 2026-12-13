@@ -499,6 +499,18 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
         )
         assert leased_child is not None
         assert leased_child["child_id"] == child_id
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate": {
+                "group_id": "specialist-gate", "depends_on_run_ids": ["run-predecessor"],
+                "state": "blocked",
+            }}},
+        )
+        assert await runs.claim_specialist_run(
+            child=leased_child, worker_id="test-engineer-worker",
+        ) is None
+        await database["execution_runs"].update_one(
+            {"_id": run_id}, {"$set": {"dispatch_gate.state": "ready"}},
+        )
         leased_run = await runs.claim_specialist_run(
             child=leased_child, worker_id="test-engineer-worker",
         )
