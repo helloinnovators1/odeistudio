@@ -3319,7 +3319,7 @@ export default function NexusChatPanel({
             ) : selectedPatch.status === "approved" && !workspaceContext ? (
               <p className="nexus-task-safety">Pair the local companion and select the target workspace before applying this approved change.</p>
             ) : null}
-            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. When supported by the paired companion, a durable write-ahead journal records before-images before the first write and enables crash recovery. Otherwise, the companion reports per-file atomic writes with compensating rollback. The apply receipt below identifies which guarantee was actually confirmed.</p>
+            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. When supported by the paired companion, a durable write-ahead journal records before-images before the first write and enables hash-guarded crash recovery when the same workspace is reopened; unrelated external edits are never overwritten and conflicts require manual inspection. Otherwise, the companion reports per-file atomic writes with compensating rollback. The apply receipt below identifies which guarantee was actually confirmed.</p>
             {selectedPatch.source_run_id && (
               <small>Source execution: {selectedPatch.source_run_id}
                 {selectedPatch.source_kind ? " · " + (selectedPatch.source_kind === "agent_repair" ? "Agent repair" : "Worker diff") : ""}
