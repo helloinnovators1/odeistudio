@@ -210,7 +210,7 @@ class MongoSpecialistAgentStore:
         project_id = _identifier(project_id, "project_id")
         task_id = _identifier(task_id, "task_id")
         consent_id = _identifier(consent_id, "consent_id")
-        owner_id = identity_owner_key(owner_issuer, owner_subject)
+        identity_owner_key(owner_issuer, owner_subject)
         now = datetime.now(timezone.utc)
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
@@ -398,6 +398,41 @@ class MongoSpecialistAgentStore:
                     self._projects, organization_id=candidate["organization_id"],
                     project_id=candidate["project_id"], session=session,
                 )
+                parent = await self._tasks.find_one({
+                    "_id": candidate["parent_task_id"],
+                    "organization_id": candidate["organization_id"],
+                    "project_id": candidate["project_id"],
+                    "status": {"$in": list(_ACTIVE_PARENT_STATUSES)},
+                }, session=session)
+                consent = await self._consents.find_one({
+                    "_id": candidate["consent_id"],
+                    "organization_id": candidate["organization_id"],
+                    "project_id": candidate["project_id"],
+                    "task_id": candidate["parent_task_id"],
+                    "status": "active", "expires_at": {"$gt": now},
+                    "roles": candidate["role"],
+                }, session=session)
+                if parent is None or consent is None or candidate.get("cancel_requested"):
+                    cancelled = await self._agents.find_one_and_update({
+                        "_id": candidate["_id"], "version": candidate["version"],
+                        "status": candidate["status"],
+                    }, {"$set": {
+                        "status": "cancelled", "worker_id": None,
+                        "lease_token": None, "lease_expires_at": None,
+                        "updated_at": now,
+                    }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
+                    if cancelled is not None:
+                        await self._events.insert_one({
+                            "organization_id": cancelled["organization_id"],
+                            "project_id": cancelled["project_id"],
+                            "task_id": cancelled["parent_task_id"],
+                            "child_id": cancelled["child_id"],
+                            "version": cancelled["version"],
+                            "event": "specialist.cancelled",
+                            "reason": "parent_or_consent_inactive",
+                            "occurred_at": now,
+                        }, session=session)
+                    continue
                 claimed = await self._agents.find_one_and_update({
                     "_id": candidate["_id"], "version": candidate["version"],
                     "$or": [
@@ -474,8 +509,8 @@ class MongoSpecialistAgentStore:
             current = await self._agents.find_one({
                 "child_id": child_id, "organization_id": organization_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "running", "lease_expires_at": {"$gt": now},
-                "version": expected_version,
+                "status": "running", "cancel_requested": {"$ne": True},
+                "lease_expires_at": {"$gt": now}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
@@ -486,7 +521,7 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True}, "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "checkpoint": checkpoint, "checkpoint_sha256": digest, "updated_at": now,
             }, "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER, session=session)
