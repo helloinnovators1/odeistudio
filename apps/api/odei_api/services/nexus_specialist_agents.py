@@ -281,6 +281,7 @@ class MongoSpecialistAgentStore:
         if isinstance(lease_seconds, bool) or not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
         expires = now + timedelta(seconds=lease_seconds)
+        consent_revoked = False
         async with self._client.start_session() as session, await session.start_transaction():
             await fence_project_write(
                 self._projects, organization_id=_id(organization_id, "organization_id"),
@@ -333,16 +334,19 @@ class MongoSpecialistAgentStore:
                     metadata={"child_agent_id": child_agent_id},
                     occurred_at=now, session=session,
                 )
-                raise SpecialistAgentConflict("parent consent was revoked; specialist execution was cancelled")
-            result = await self._agents.update_one(
+                consent_revoked = True
+            if not consent_revoked:
+                result = await self._agents.update_one(
                 {"_id": child["_id"], "version": child["version"],
                  "lease_token": lease_token, "status": "running",
                  "lease_expires_at": {"$gt": now}},
-                {"$set": {"lease_expires_at": expires, "updated_at": now}},
-                session=session,
-            )
-            if result.modified_count != 1:
-                raise SpecialistAgentConflict("specialist lease changed during heartbeat")
+                    {"$set": {"lease_expires_at": expires, "updated_at": now}},
+                    session=session,
+                )
+                if result.modified_count != 1:
+                    raise SpecialistAgentConflict("specialist lease changed during heartbeat")
+        if consent_revoked:
+            raise SpecialistAgentConflict("parent consent was revoked; specialist execution was cancelled")
         return expires
 
     async def save_checkpoint(
