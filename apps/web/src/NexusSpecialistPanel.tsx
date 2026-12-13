@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NexusTask } from "./nexus-tasks";
 
 interface SpecialistModel {
@@ -113,6 +113,9 @@ export function NexusSpecialistPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const onProposalCreatedRef = useRef(onProposalCreated);
+  const notifiedProposalIdsRef = useRef(new Set<string>());
+  const initializedChildrenRef = useRef(false);
 
   const base = useMemo(
     () => specialistBase(apiBaseUrl, organizationId, projectId, task.task_id),
