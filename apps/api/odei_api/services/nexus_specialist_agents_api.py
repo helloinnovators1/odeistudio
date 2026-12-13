@@ -245,8 +245,10 @@ async def join_nexus_specialist(
     )
     return {
         "child_agent_id": child_agent_id, "parent_task_id": child["parent_task_id"],
-        "role": child["role"], "status": child["status"], "version": child["version"],
+        "role": child["role"], "capabilities": child["capabilities"],
+        "status": child["status"], "version": child["version"],
         "execution_run_id": child.get("execution_run_id"),
+        "workspace_id": child.get("workspace_id"),
         "result": child.get("result") if child["status"] in {"completed", "failed", "cancelled"} else None,
         "has_checkpoint": child.get("checkpoint") is not None,
     }
