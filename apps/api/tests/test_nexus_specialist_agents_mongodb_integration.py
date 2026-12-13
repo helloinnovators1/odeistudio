@@ -265,12 +265,16 @@ async def test_pinned_index_revision_remains_readable_after_active_pointer_refre
         assert topology.get("setName") or topology.get("msg") == "isdbgrid"
         await store.initialize()
         await database["repository_index_state"].insert_one(dict(old_revision))
+        legacy_document_binding = {
+            key: value for key, value in binding.items()
+            if key != "snapshot_sha256"
+        }
         await database["repository_index_files"].insert_one({
-            **binding, "path": "src/main.py", "sha256": "b" * 64,
+            **legacy_document_binding, "path": "src/main.py", "sha256": "b" * 64,
             "expires_at": expires_at,
         })
         await database["repository_index_chunks"].insert_one({
-            **binding, "path": "src/main.py", "chunk_index": 0,
+            **legacy_document_binding, "path": "src/main.py", "chunk_index": 0,
             "line_start": 1, "text": "immutable pinned source",
             "expires_at": expires_at,
         })
