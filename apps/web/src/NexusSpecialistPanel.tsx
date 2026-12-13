@@ -116,6 +116,7 @@ export function NexusSpecialistPanel({
   const onProposalCreatedRef = useRef(onProposalCreated);
   const notifiedProposalIdsRef = useRef(new Set<string>());
   const initializedChildrenRef = useRef(false);
+  const parentSelectedModelRef = useRef(selectedModelId);
 
   const base = useMemo(
     () => specialistBase(apiBaseUrl, organizationId, projectId, task.task_id),
@@ -187,8 +188,18 @@ export function NexusSpecialistPanel({
   }, [selectedModelId, task.task_id]);
 
   useEffect(() => {
-    if (models.some((item) => item.id === selectedModelId)) setModelId(selectedModelId);
-    else if (!models.some((item) => item.id === modelId)) setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
+    if (parentSelectedModelRef.current !== selectedModelId) {
+      parentSelectedModelRef.current = selectedModelId;
+      if (models.some((item) => item.id === selectedModelId)) {
+        setModelId(selectedModelId);
+        setCloudConsent(false);
+        setLocalProposalConsent(false);
+      } else if (!models.some((item) => item.id === modelId)) {
+        setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
+      }
+    } else if (!models.some((item) => item.id === modelId)) {
+      setModelId(models.find((item) => item.is_default)?.id ?? models[0]?.id ?? "");
+    }
   }, [models, selectedModelId, modelId]);
 
   async function spawnSpecialist() {
