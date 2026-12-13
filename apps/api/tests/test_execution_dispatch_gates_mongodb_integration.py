@@ -88,6 +88,20 @@ async def test_execution_dispatch_gate_blocks_dependents_until_predecessor_compl
                 ),
                 audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
             )
+        specialist_run_id, specialist_task_id = uuid4().hex, uuid4().hex
+        await tasks.insert_one({
+            "_id": specialist_task_id, "organization_id": organization_id,
+            "project_id": project_id, "status": "executing", "version": 1,
+        })
+        await runs.create(ExecutionRun(
+            id=specialist_run_id, organization_id=organization_id, project_id=project_id,
+            task_id=specialist_task_id, requester_issuer=issuer, requester_subject=subject,
+            profile_id="python-tests", snapshot_sha256="e" * 64, arguments=(),
+        ))
+        await database["execution_runs"].update_one(
+            {"_id": specialist_run_id, "organization_id": organization_id},
+            {"$set": {"specialist_agent_id": "child-test-engineer"}},
+        )
         await jobs.create_group(
             organization_id=organization_id, project_id=project_id, group_id="ordered-workflow",
             jobs=[
@@ -136,6 +150,7 @@ async def test_execution_dispatch_gate_blocks_dependents_until_predecessor_compl
         )
         second = await runs.claim_next(worker_id="worker-two")
         assert second is not None and second.id == run_ids[1]
+        # The generic execution worker must never claim a run reserved for a specialist.
         assert await runs.claim_next(worker_id="worker-three") is None
         events, _ = await runs.list_events(
             organization_id=organization_id, run_id=run_ids[1], limit=100,
