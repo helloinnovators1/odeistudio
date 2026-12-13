@@ -28,6 +28,7 @@ principal_dependency = Depends(get_current_principal)
 _SPECIALIST_EVENT_NAMES = {
     "specialist.consent.granted",
     "specialist.spawned",
+    "specialist.execution_bound",
     "specialist.cancel.requested",
     "specialist.cancelled",
     "specialist.lease.claimed",
@@ -41,15 +42,20 @@ _SPECIALIST_EVENT_NAMES = {
 class SpecialistConsentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_task_version: StrictInt = Field(ge=0)
-    roles: list[Literal["planner", "researcher", "implementer", "reviewer"]] = Field(min_length=1, max_length=4)
+    roles: list[Literal["planner", "researcher", "implementer", "reviewer", "test_engineer"]] = Field(min_length=1, max_length=4)
     child_limit: StrictInt = Field(ge=1, le=8)
     expires_in_seconds: StrictInt = Field(default=3600, ge=60, le=28_800)
+
+
+class SpecialistExecutionBindingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    execution_run_id: StrictStr = Field(min_length=1, max_length=128)
 
 
 class SpecialistSpawnRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     consent_id: StrictStr = Field(min_length=1, max_length=128)
-    role: Literal["planner", "researcher", "implementer", "reviewer"]
+    role: Literal["planner", "researcher", "implementer", "reviewer", "test_engineer"]
     goal: StrictStr = Field(min_length=1, max_length=2_000)
     model_id: StrictStr = Field(min_length=1, max_length=64)
     cloud_model_consent: StrictBool = False
@@ -69,6 +75,13 @@ def _require_specialist_model_consent(
     *, role: str, requires_cloud_consent: bool,
     cloud_model_consent: bool, local_model_storage_consent: bool,
 ) -> None:
+    if role == "test_engineer":
+        if cloud_model_consent or local_model_storage_consent:
+            raise HTTPException(status_code=422, detail={
+                "code": "SPECIALIST_EXECUTION_MODEL_CONSENT_NOT_APPLICABLE",
+                "message": "Test-engineer specialists execute only pre-approved local execution runs; model-context consent is not applicable.",
+            })
+        return
     if requires_cloud_consent and cloud_model_consent is not True:
         raise HTTPException(status_code=403, detail={
             "code": "SPECIALIST_CLOUD_CONTEXT_CONSENT_REQUIRED",
@@ -265,7 +278,10 @@ async def spawn_specialist(
                 "code": "SPECIALIST_CONTEXT_STALE",
                 "message": "Refresh the repository index from the current immutable task snapshot before spawning a specialist.",
             })
-        requires_cloud_consent = model_route_requires_cloud_consent(payload.model_id)
+        requires_cloud_consent = (
+            False if payload.role == "test_engineer"
+            else model_route_requires_cloud_consent(payload.model_id)
+        )
         _require_specialist_model_consent(
             role=payload.role,
             requires_cloud_consent=requires_cloud_consent,
@@ -278,7 +294,8 @@ async def spawn_specialist(
             owner_subject=principal.subject, role=payload.role, goal=payload.goal,
             snapshot_id=snapshot["_id"], snapshot_sha256=snapshot["sha256"],
             index_revision=index["revision"], index_revision_id=index["revision_id"],
-            model_id=payload.model_id, cloud_model_consent=payload.cloud_model_consent,
+            model_id=("test-runner" if payload.role == "test_engineer" else payload.model_id),
+            cloud_model_consent=payload.cloud_model_consent,
             local_model_storage_consent=payload.local_model_storage_consent,
             audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.spawned"),
         )
@@ -312,6 +329,67 @@ async def spawn_specialist(
         "cloud_model_consent": child["cloud_model_consent"],
     }
 
+
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/{{child_id}}/execution-run",
+    tags=["nexus"],
+)
+async def bind_specialist_execution_run(
+    payload: SpecialistExecutionBindingRequest,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    child_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Bind a test-engineer child to an existing owner-approved plan-step run."""
+    try:
+        project = await _authorize_project(request, organization_id, project_id, principal)
+        _require_current_owner(project, principal)
+        store = getattr(request.app.state, "specialist_agent_store", None)
+        if store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+                "message": "Specialist-agent persistence is not configured.",
+            })
+        child = await store.bind_approved_execution_run(
+            organization_id=organization_id, project_id=project_id,
+            child_id=child_id, execution_run_id=payload.execution_run_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            audit_event=_audit_event(
+                principal, organization_id, project_id, "nexus.specialist.execution_bound",
+            ),
+        )
+        if child.get("parent_task_id") != task_id:
+            raise HTTPException(status_code=404, detail={
+                "code": "SPECIALIST_CHILD_NOT_FOUND",
+                "message": "Specialist child does not belong to this parent task.",
+            })
+    except HTTPException:
+        raise
+    except SpecialistAgentError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "SPECIALIST_EXECUTION_BINDING_REJECTED", "message": str(exc),
+        }) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPECIALIST_EXECUTION_BINDING_INVALID", "message": str(exc),
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
+            "message": "Approved execution run could not be bound to the specialist.",
+        }) from exc
+    return {
+        "child_id": child["child_id"],
+        "execution_run_id": child["execution_run_id"],
+        "role": child["role"],
+        "status": child["status"],
+        "version": child["version"],
+    }
 
 
 @router.post(
@@ -413,6 +491,7 @@ async def join_specialists(
         "artifact_refs": item.get("artifact_refs", []),
         "snapshot_id": item.get("snapshot_id", None),
         "snapshot_sha256": item.get("snapshot_sha256", None),
+        "execution_run_id": item.get("execution_run_id"),
         "index_revision": item.get("index_revision", None),
         "index_revision_id": item.get("index_revision_id", None),
         "model_id": item.get("model_id", None),
