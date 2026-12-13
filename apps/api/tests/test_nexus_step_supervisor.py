@@ -422,7 +422,13 @@ async def test_supervisor_uses_ready_steps_direct_dependency_snapshot_not_latest
 
         async def get(self, *, run_id, **_kwargs):
             self.requested_run_ids.append(run_id)
-            return self.previous
+            values = vars(self.previous).copy()
+            values.update(
+                id=run_id,
+                plan_step_id=run_id.removeprefix("run-"),
+                idempotency_key=f"idem-{run_id.removeprefix('run-')}",
+            )
+            return SimpleNamespace(**values)
 
     snapshots = ContinuationSnapshots()
     runs = TrackingRuns(snapshots.record.sha256)
@@ -474,11 +480,15 @@ async def test_supervisor_refuses_dependency_frontier_with_divergent_workspace_s
 
     class DivergentRuns(ContinuationRunsStore):
         async def get(self, *, run_id, **_kwargs):
-            return replace(self.previous, id=run_id,
-                           plan_step_id=run_id.removeprefix("run-"),
-                           idempotency_key=f"idem-{run_id.removeprefix('run-')}",
-                           snapshot_sha256=("a" * 64 if run_id == "run-first" else "b" * 64),
-                           snapshot_id=f"snapshot-{run_id}")
+            values = vars(self.previous).copy()
+            values.update(
+                id=run_id,
+                plan_step_id=run_id.removeprefix("run-"),
+                idempotency_key=f"idem-{run_id.removeprefix('run-')}",
+                snapshot_sha256=("a" * 64 if run_id == "run-first" else "b" * 64),
+                snapshot_id=f"snapshot-{run_id}",
+            )
+            return SimpleNamespace(**values)
 
     class BranchArtifacts:
         async def get_for_tenant(self, *, run_id, **_kwargs):
