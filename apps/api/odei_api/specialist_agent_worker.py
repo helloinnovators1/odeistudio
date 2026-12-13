@@ -152,10 +152,10 @@ class SpecialistWorker:
                             "properties": {
                                 "id": {"type": "string", "minLength": 1, "maxLength": 32},
                                 "title": {"type": "string", "minLength": 1, "maxLength": 160},
-                                "description": {"type": "string", "minLength": 1, "maxLength": 1_000},
+                                "description": {"type": "string", "minLength": 1, "maxLength": 800},
                                 "acceptance_criteria": {
-                                    "type": "array", "minItems": 1, "maxItems": 4,
-                                    "items": {"type": "string", "minLength": 1, "maxLength": 400},
+                                    "type": "array", "minItems": 1, "maxItems": 3,
+                                    "items": {"type": "string", "minLength": 1, "maxLength": 300},
                                 },
                                 "depends_on": {
                                     "type": "array", "maxItems": 12,
