@@ -5,6 +5,7 @@ from odei_api.config import get_settings
 from odei_api.services.nexus_specialist_api import (
     SpecialistConsentRequest,
     SpecialistSpawnRequest,
+    _safe_plan_artifact,
     router,
 )
 
@@ -76,3 +77,29 @@ def test_specialist_spawn_model_selection_and_cloud_consent_are_required():
             "role": "researcher",
             "goal": "Review code",
         })
+
+
+
+def test_owner_join_only_exposes_validated_planner_artifacts():
+    plan = {
+        "title": "Review authentication",
+        "summary": "Produce a bounded plan for owner review.",
+        "steps": [{
+            "id": "inspect",
+            "title": "Inspect the current flow",
+            "description": "Review the authentication routes and policy checks.",
+            "acceptance_criteria": ["Relevant routes and policy checks are identified."],
+            "depends_on": [],
+        }],
+    }
+    assert _safe_plan_artifact({
+        "checkpoint": {"phase": "plan_proposed", "plan_artifact": plan},
+    }) == plan
+    assert _safe_plan_artifact({
+        "checkpoint": {"phase": "context_validation", "plan_artifact": plan},
+    }) is None
+    assert _safe_plan_artifact({
+        "checkpoint": {"phase": "plan_proposed", "plan_artifact": {
+            **plan, "shell_command": "unsafe",
+        }},
+    }) is None
