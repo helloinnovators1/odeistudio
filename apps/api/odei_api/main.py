@@ -52,6 +52,7 @@ from odei_api.services.nexus_privacy_preferences import router as nexus_privacy_
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
 from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+from odei_api.services.nexus_specialist_agents_api import router as nexus_specialist_agents_router
 from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
@@ -267,6 +268,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(nexus_tasks_router)
+app.include_router(nexus_specialist_agents_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
