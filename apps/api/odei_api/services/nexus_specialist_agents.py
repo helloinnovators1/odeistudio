@@ -424,11 +424,24 @@ class MongoSpecialistAgentStore:
                 "organization_id": candidate["organization_id"],
                 "project_id": candidate["project_id"],
                 "owner_id": candidate["spawned_by"],
+                "status": "executing",
                 "autonomous_continuation_enabled": True,
                 "autonomous_continuation_workspace_upload_consent": True,
                 "autonomous_continuation_execution_consent": True,
+                "autonomous_continuation_granted_by": {"$exists": True},
+                "autonomous_continuation_granted_at": {"$exists": True},
+                "$or": [
+                    {"autonomous_continuation_revoked_at": {"$exists": False}},
+                    {"autonomous_continuation_revoked_at": None},
+                ],
             }, session=session)
-            if parent is None:
+            project = await self._projects.find_one({
+                "organization_id": candidate["organization_id"],
+                "project_id": candidate["project_id"],
+            }, session=session)
+            if not _active_project_owner_consent(
+                parent, project, expected_task_owner=candidate["spawned_by"],
+            ):
                 revoked = await self._agents.update_one(
                     {"_id": candidate["_id"], "version": candidate["version"],
                      "status": candidate["status"]},
