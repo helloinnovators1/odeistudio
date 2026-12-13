@@ -79,6 +79,35 @@ class MongoAuditEventStore:
             [("organization_id", 1), ("actor_issuer", 1), ("actor_subject", 1),
              ("occurred_at", -1)]
         )
+        await self._collection.create_index(
+            [("organization_id", 1), ("target_type", 1), ("target_id", 1), ("occurred_at", -1)]
+        )
+
+    async def list_specialist_tool_events(
+        self, *, organization_id: str, parent_task_id: str, child_id: str, limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        organization_id = _required_identifier(organization_id, "organization_id")
+        parent_task_id = _required_identifier(parent_task_id, "parent_task_id")
+        child_id = _required_identifier(child_id, "child_id")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 40:
+            raise ValueError("specialist tool event limit is invalid")
+        cursor = self._collection.find(
+            {
+                "organization_id": organization_id,
+                "target_type": "specialist_child",
+                "target_id": child_id,
+                "metadata.parent_task_id": parent_task_id,
+                "action": {"$in": [
+                    "nexus.tool.started", "nexus.tool.completed", "nexus.tool.failed",
+                ]},
+            },
+            {
+                "_id": 0, "action": 1, "outcome": 1, "occurred_at": 1,
+                "metadata.tool_name": 1, "metadata.arguments_sha256": 1,
+            },
+        ).sort("occurred_at", -1).limit(limit)
+        events = await cursor.to_list(length=limit)
+        return list(reversed(events))
 
     async def append(
         self,
