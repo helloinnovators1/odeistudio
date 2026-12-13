@@ -396,3 +396,82 @@ async def test_unexpected_reconciliation_error_does_not_stop_execution_worker(tm
     assert claimed is True
     assert "AssertionError" in caplog.text
     assert "sensitive-provider-token-must-not-be-logged" not in caplog.text
+
+
+
+class SpecialistRuns(Runs):
+    async def claim_specialist_run(self, **kwargs):
+        child = kwargs["child"]
+        assert child["child_agent_id"] == "child-1"
+        assert child["role"] == "test_engineer"
+        assert "execution.run" in child["capabilities"]
+        return self.available
+
+
+class SpecialistStore:
+    def __init__(self):
+        self.heartbeats = []
+        self.finished = []
+        self.child = {"status": "running"}
+
+    async def heartbeat(self, **kwargs):
+        self.heartbeats.append(kwargs)
+
+    async def finish(self, **kwargs):
+        self.finished.append(kwargs)
+        return {"status": kwargs["outcome"]}
+
+    async def get(self, **kwargs):
+        return self.child
+
+
+class ApprovedTestRouter:
+    def resolve(self, capability):
+        assert capability in {"tests.run", "build.run", "lint.run"}
+        return "python-tests"
+
+
+@pytest.mark.asyncio
+async def test_worker_executes_only_bound_test_engineer_run_and_finalizes_child(tmp_path):
+    archive = make_archive()
+    digest_root = tmp_path / "specialist-digest"
+    digest_root.mkdir()
+    digest = WorkspaceSnapshotIngestor(digest_root).ingest(archive).sha256
+    for child_path in digest_root.iterdir():
+        if child_path.is_dir():
+            import shutil
+            shutil.rmtree(child_path)
+    workspace_root = tmp_path / "specialist-worker"
+    workspace_root.mkdir()
+    run = make_run(digest, arguments=("--strict",))
+    runs, artifacts, specialists = SpecialistRuns(run), Artifacts(), SpecialistStore()
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "child_agent_id": "child-1", "parent_task_id": "task-1",
+        "execution_run_id": "run-1", "role": "test_engineer",
+        "capabilities": ["execution.run", "workspace.inspect"],
+        "grant_version": 1, "status": "running", "version": 2,
+        "worker_id": "worker-test", "lease_token": "e" * 32,
+    }
+
+    class StepSupervisor:
+        tool_router = ApprovedTestRouter()
+
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=runs,
+        snapshots=Snapshots({
+            "organization_id": "org-1", "project_id": "project-1",
+            "task_id": "task-1", "sha256": digest,
+        }, archive),
+        artifacts=artifacts, registry=Registry(), sandbox=Sandbox(),
+        workspace_root=workspace_root, tasks=object(), task_events=object(),
+        specialist_store=specialists, step_supervisor=StepSupervisor(),
+    )
+    assert await worker.run_once(specialist_child=child) is True
+    assert runs.finished["outcome"] is ExecutionRunStatus.COMPLETED
+    assert specialists.heartbeats
+    assert specialists.finished[0]["child_agent_id"] == "child-1"
+    assert specialists.finished[0]["outcome"] == "completed"
+    assert specialists.finished[0]["expected_version"] == 2
+    assert specialists.finished[0]["result"]["execution_run_id"] == "run-1"
+    assert list(workspace_root.iterdir()) == []
