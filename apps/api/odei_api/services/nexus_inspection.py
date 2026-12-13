@@ -252,8 +252,11 @@ async def stream_project_chat(
                             file_count=len(payload.workspace_files), mode=payload.mode,
                             model=model,
                         ))
-                    except Exception:  # noqa: BLE001 - disconnect cleanup must not mask stream termination
-                        pass
+                    except Exception as exc:  # noqa: BLE001 - disconnect cleanup must not mask stream termination
+                        logger.warning(
+                            "NEXUS stream cancellation audit delivery failed (%s)",
+                            type(exc).__name__,
+                        )
             # StreamingResponse cancels this generator on client disconnect.
             # The provider stream has a hard 90-second timeout and observes the
             # cancellation event between provider events before closing its context.
