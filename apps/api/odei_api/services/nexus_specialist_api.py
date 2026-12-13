@@ -276,6 +276,10 @@ async def join_specialists(
         "version": item["version"], "attempt": item["attempt"],
         "output_summary": item.get("output_summary"),
         "artifact_refs": item.get("artifact_refs", []),
+        "snapshot_id": item["snapshot_id"],
+        "snapshot_sha256": item["snapshot_sha256"],
+        "index_revision": item["index_revision"],
+        "index_revision_id": item["index_revision_id"],
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}
