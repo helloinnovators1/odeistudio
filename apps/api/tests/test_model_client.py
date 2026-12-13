@@ -194,3 +194,19 @@ def test_openai_route_requires_explicit_cloud_context_consent(monkeypatch):
     monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
     monkeypatch.setenv("NEXUS_KEY", "server-secret")
     assert model_client.model_route_requires_cloud_consent("openai") is True
+
+
+
+def test_model_catalog_marks_loopback_compatible_routes_as_local(monkeypatch):
+    catalog = json.dumps([{
+        "id": "ollama",
+        "label": "Local Ollama",
+        "provider": "openai-responses-compatible",
+        "model": "llama3.1",
+        "api_key_env": "NEXUS_LOCAL_KEY",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_LOCAL_KEY", "local-placeholder")
+    assert model_client.list_available_models()[0]["requires_cloud_consent"] is False
