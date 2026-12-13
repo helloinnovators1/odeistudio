@@ -282,22 +282,21 @@ export function NexusSpecialistPanel({
     setNotice("");
     try {
       if (isTestEngineer) {
+        let consentId: string | null = null;
         const created: string[] = [];
-        const failures: string[] = [];
-        for (const executionRunId of selectedExecutionRunIds) {
-          let consentId: string | null = null;
-          try {
-            const consent = await requestJson<{ consent_id: string }>(
-              `${base}/consent`, accessToken, "POST",
-              {
-                expected_task_version: task.version,
-                roles: ["test_engineer"],
-                child_limit: 1,
-                expires_in_seconds: 3_600,
-              },
-            );
-            if (!consent.consent_id) throw new Error("NEXUS did not return a specialist consent ID.");
-            consentId = consent.consent_id;
+        try {
+          const consent = await requestJson<{ consent_id: string }>(
+            `${base}/consent`, accessToken, "POST",
+            {
+              expected_task_version: task.version,
+              roles: ["test_engineer"],
+              child_limit: selectedExecutionRunIds.length,
+              expires_in_seconds: 3_600,
+            },
+          );
+          if (!consent.consent_id) throw new Error("NEXUS did not return a specialist consent ID.");
+          consentId = consent.consent_id;
+          for (const executionRunId of selectedExecutionRunIds) {
             const child = await requestJson<{ child_id: string; status: string }>(
               base, accessToken, "POST",
               {
@@ -314,30 +313,28 @@ export function NexusSpecialistPanel({
               accessToken, "POST", { execution_run_id: executionRunId },
             );
             created.push(child.child_id);
-          } catch (cause) {
-            if (consentId) {
-              try {
-                await requestJson(
-                  `${base}/consent/${encodeURIComponent(consentId)}/revoke`,
-                  accessToken, "POST",
-                );
-              } catch {
-                // Preserve the failure; any remaining child is still visible for owner revocation.
-              }
-            }
-            failures.push(`${executionRunId.slice(0, 8)}: ${cause instanceof Error ? cause.message : "spawn failed"}`);
           }
+        } catch (cause) {
+          if (consentId) {
+            try {
+              await requestJson(
+                `${base}/consent/${encodeURIComponent(consentId)}/revoke`,
+                accessToken, "POST",
+              );
+            } catch {
+              // Preserve the original error; any partially-created child remains visible for owner revocation.
+            }
+          }
+          setSelectedExecutionRunIds([]);
+          await Promise.all([refresh(), refreshExecutionRuns()]);
+          throw cause;
         }
         setSelectedExecutionRunIds([]);
         await Promise.all([refresh(), refreshExecutionRuns()]);
-        if (created.length === 0) {
-          throw new Error(failures.join("; ") || "No test-engineer child could be spawned.");
-        }
         setNotice(
           `Spawned ${created.length} test-engineer child agent(s) for approved runs. The isolated worker will claim each when its dependency gate is ready.`,
         );
-        if (failures.length > 0) setError(`Some runs were not dispatched: ${failures.join("; ")}`);
-      } else {
+      } else {else {
         const consent = await requestJson<{ consent_id: string }>(
           `${base}/consent`, accessToken, "POST",
           {
