@@ -234,6 +234,10 @@ async def test_specialist_spawn_pins_snapshot_and_rejects_stale_index_transactio
         assert len(joined) == 1
         assert joined[0]["status"] == "cancelled"
         assert joined[0]["snapshot_id"] == snapshot_id
+        lifecycle_events = [event["event"] for event in joined[0]["events"]]
+        assert "specialist.lease.claimed" in lifecycle_events
+        assert "specialist.cancelled" in lifecycle_events
+        assert len(joined[0]["events"]) <= 40
         assert await database["audit_events"].count_documents({
             "target_id": project_id,
             "action": "nexus.specialist.spawned",
