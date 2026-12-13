@@ -43,7 +43,7 @@ def test_canonical_identity_owner_key_is_accepted():
     assert _actor_id(owner_key) == owner_key
 
 
-@pytest.mark.parametrize("value", ["", "x" * 1025, "actor\\nforged"])
+@pytest.mark.parametrize("value", ["", "x" * 1025, "actor\nforged"])
 def test_invalid_actor_identity_is_rejected(value):
     with pytest.raises(ValueError):
         _actor_id(value)
