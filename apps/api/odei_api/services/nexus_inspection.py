@@ -177,9 +177,18 @@ async def stream_project_chat(
                 publish("error")
 
         producer = asyncio.create_task(asyncio.to_thread(produce))
-        producer.add_done_callback(
-            lambda task: task.exception() if not task.cancelled() else None
-        )
+        background_tasks = getattr(request.app.state, "nexus_stream_tasks", None)
+        if background_tasks is None:
+            background_tasks = set()
+            request.app.state.nexus_stream_tasks = background_tasks
+        background_tasks.add(producer)
+
+        def finish_producer(task: asyncio.Task) -> None:
+            background_tasks.discard(task)
+            if not task.cancelled():
+                task.exception()
+
+        producer.add_done_callback(finish_producer)
         try:
             while True:
                 try:
