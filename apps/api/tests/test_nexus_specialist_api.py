@@ -12,6 +12,7 @@ from odei_api.services.nexus_specialist_api import (
     _require_specialist_model_consent,
     _safe_plan_artifact,
     _safe_specialist_event,
+    _safe_specialist_tool_event,
     router,
 )
 
@@ -217,4 +218,40 @@ def test_specialist_lifecycle_event_projection_is_bounded_and_validated():
     assert _safe_specialist_event({
         "event": "specialist.untrusted_payload",
         "occurred_at": occurred_at,
+    }) is None
+
+
+
+def test_specialist_tool_event_projection_exposes_only_bounded_audit_metadata():
+    occurred_at = datetime.now(timezone.utc)
+    event = _safe_specialist_tool_event({
+        "action": "nexus.tool.completed",
+        "outcome": "success",
+        "occurred_at": occurred_at,
+        "metadata": {
+            "tool_name": "read_indexed_repository_file",
+            "arguments_sha256": "a" * 64,
+            "tool_arguments": {"path": "private.txt"},
+            "worker_id": "private-infrastructure-detail",
+        },
+    })
+
+    assert event == {
+        "action": "nexus.tool.completed",
+        "outcome": "success",
+        "occurred_at": occurred_at.isoformat(),
+        "tool_name": "read_indexed_repository_file",
+        "arguments_sha256": "a" * 64,
+    }
+    assert _safe_specialist_tool_event({
+        "action": "nexus.tool.completed",
+        "outcome": "success",
+        "occurred_at": occurred_at,
+        "metadata": {"tool_name": "x"},
+    }) is not None
+    assert _safe_specialist_tool_event({
+        "action": "nexus.tool.unknown",
+        "outcome": "success",
+        "occurred_at": occurred_at,
+        "metadata": {"tool_name": "x"},
     }) is None
