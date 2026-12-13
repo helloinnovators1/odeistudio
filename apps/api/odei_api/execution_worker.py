@@ -119,7 +119,20 @@ class ExecutionWorker:
                     organization_id=specialist_child["organization_id"],
                     run_id=specialist_child["execution_run_id"],
                 )
-                if current is not None and current.status in {
+                if current is None:
+                    await self.specialist_store.finish(
+                        organization_id=specialist_child["organization_id"],
+                        project_id=specialist_child["project_id"],
+                        child_agent_id=specialist_child["child_agent_id"],
+                        worker_id=self.worker_id, lease_token=specialist_child["lease_token"],
+                        expected_version=specialist_child["version"], outcome="failed",
+                        result={
+                            "execution_run_id": specialist_child["execution_run_id"],
+                            "execution_status": "missing",
+                            "recovered_after_worker_restart": True,
+                        },
+                    )
+                elif current.status in {
                     ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
                     ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
                 }:
