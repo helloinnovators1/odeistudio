@@ -20,6 +20,8 @@ def test_specialist_checkpoint_is_canonical_and_hashed():
     {"api_token": "do-not-store"},
     {"nested": {"private_key": "do-not-store"}},
     {"items": [object()]},
+    {"not_finite": float("nan")},
+    {"not_finite": float("inf")},
 ])
 def test_specialist_checkpoint_rejects_secrets_and_non_json_values(checkpoint):
     with pytest.raises((TypeError, ValueError)):
