@@ -93,6 +93,18 @@ class ExecutionWorker:
             "metadata": metadata or {},
         }
 
+    async def _heartbeat_specialist(self, child: dict | None) -> None:
+        if child is None:
+            return
+        await self.specialist_store.heartbeat(
+            organization_id=child["organization_id"],
+            project_id=child["project_id"],
+            child_agent_id=child["child_agent_id"],
+            worker_id=self.worker_id,
+            lease_token=child["lease_token"],
+            lease_seconds=60,
+        )
+
     async def run_once(self, *, specialist_child: dict | None = None) -> bool:
         if specialist_child is None:
             run = await self.runs.claim_next(worker_id=self.worker_id, lease_seconds=45)
@@ -133,6 +145,22 @@ class ExecutionWorker:
         sandbox_task: asyncio.Task | None = None
         await self._publish_heartbeat(status="busy", active_run_id=run.id)
         try:
+            if specialist_child is not None:
+                router = getattr(self.step_supervisor, "tool_router", None)
+                if (
+                    specialist_child.get("role") != "test_engineer"
+                    or "execution.run" not in specialist_child.get("capabilities", [])
+                    or router is None
+                ):
+                    raise RuntimeError("Specialist execution capability or approved profile router is unavailable")
+                approved_profiles = set()
+                for capability in ("tests.run", "build.run", "lint.run"):
+                    try:
+                        approved_profiles.add(router.resolve(capability))
+                    except ValueError:
+                        continue
+                if run.profile_id not in approved_profiles:
+                    raise RuntimeError("Specialist execution run is outside the approved test/build/lint profile set")
             profile = self.registry.get(run.profile_id)
             if not run.snapshot_id:
                 raise RuntimeError("Execution run has no immutable snapshot reference")
@@ -167,15 +195,7 @@ class ExecutionWorker:
                     worker_id=self.worker_id, lease_token=lease_token, lease_seconds=45,
                 )
                 await self._publish_heartbeat(status="busy", active_run_id=run.id)
-                if specialist_child is not None:
-                    await self.specialist_store.heartbeat(
-                        organization_id=specialist_child["organization_id"],
-                        project_id=specialist_child["project_id"],
-                        child_agent_id=specialist_child["child_agent_id"],
-                        worker_id=self.worker_id,
-                        lease_token=specialist_child["lease_token"],
-                        lease_seconds=60,
-                    )
+                await self._heartbeat_specialist(specialist_child)
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
                 if current is None:
                     raise RuntimeError("Execution run disappeared while worker held its lease")
@@ -204,6 +224,7 @@ class ExecutionWorker:
                         )
                     return True
             result = await sandbox_task
+            await self._heartbeat_specialist(specialist_child)
             await self.runs.mark_collecting(
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
@@ -253,6 +274,7 @@ class ExecutionWorker:
                     organization_id=run.organization_id, run_id=run.id,
                     worker_id=self.worker_id, lease_token=lease_token, lease_seconds=300,
                 )
+                await self._heartbeat_specialist(specialist_child)
                 provenance = await self.github_app.create_workspace_pull_request(
                     binding=binding, workspace=workspace, run_id=run.id,
                     base_sha=run.repository_base_sha,
@@ -262,6 +284,7 @@ class ExecutionWorker:
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token, lease_seconds=300,
                     )
+                    await self._heartbeat_specialist(specialist_child)
                     await self.runs.record_worker_provenance(
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token,
@@ -277,6 +300,7 @@ class ExecutionWorker:
                             },
                         ),
                     )
+            await self._heartbeat_specialist(specialist_child)
             await self.runs.finish(
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token, outcome=outcome,
