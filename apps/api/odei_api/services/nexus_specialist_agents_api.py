@@ -30,6 +30,11 @@ class SpawnSpecialistRequest(BaseModel):
     role: StrictStr = Field(min_length=1, max_length=32)
 
 
+class BindSpecialistExecutionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    execution_run_id: StrictStr = Field(min_length=1, max_length=128)
+
+
 async def _authorized(request: Request, organization_id: str, project_id: str, principal: Principal):
     database = getattr(request.app.state, "mongo_database", None)
     store = getattr(request.app.state, "nexus_specialist_agent_store", None)
@@ -113,6 +118,59 @@ async def spawn_nexus_specialist(
     }
 
 
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/specialists/{{child_agent_id}}/bind-execution",
+    tags=["nexus-specialists"],
+)
+async def bind_nexus_specialist_execution(
+    payload: BindSpecialistExecutionRequest,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    child_agent_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    _database, store, _audit, _project = await _authorized(
+        request, organization_id, project_id, principal,
+    )
+    actor_id = identity_owner_key(principal.issuer, principal.subject)
+    audit_event = {
+        "organization_id": organization_id, "actor_issuer": principal.issuer,
+        "actor_subject": principal.subject, "action": "nexus.specialist.execution.bind",
+        "target_type": "nexus_task", "target_id": payload.execution_run_id,
+        "outcome": "success", "request_id": uuid4().hex,
+        "metadata": {"project_id": project_id, "child_agent_id": child_agent_id},
+    }
+    try:
+        child = await store.bind_approved_execution_run(
+            organization_id=organization_id, project_id=project_id,
+            child_agent_id=child_agent_id, execution_run_id=payload.execution_run_id,
+            actor_id=actor_id, audit_event=audit_event,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail={
+            "code": "SPECIALIST_EXECUTION_NOT_AUTHORIZED",
+            "message": "Only the parent owner may bind an existing approved run while continuation consent remains active.",
+        }) from exc
+    except SpecialistAgentConflict as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "SPECIALIST_EXECUTION_BINDING_CONFLICT",
+            "message": str(exc),
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "SPECIALIST_EXECUTION_BINDING_UNAVAILABLE",
+            "message": "The specialist execution binding could not be durably recorded.",
+        }) from exc
+    return {
+        "child_agent_id": child_agent_id,
+        "execution_run_id": child["execution_run_id"],
+        "status": child["status"],
+        "version": child["version"],
+        "dispatch_started": False,
+    }
+
+
 @router.get(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/specialists/{{child_agent_id}}/join",
     tags=["nexus-specialists"],
@@ -150,6 +208,7 @@ async def join_nexus_specialist(
     return {
         "child_agent_id": child_agent_id, "parent_task_id": child["parent_task_id"],
         "role": child["role"], "status": child["status"], "version": child["version"],
+        "execution_run_id": child.get("execution_run_id"),
         "result": child.get("result") if child["status"] in {"completed", "failed", "cancelled"} else None,
         "has_checkpoint": child.get("checkpoint") is not None,
     }
