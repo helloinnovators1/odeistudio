@@ -111,6 +111,7 @@ def _active_project_owner_consent(
     project: Mapping[str, Any] | None,
     *,
     expected_task_owner: str,
+    allow_finalizing_task: bool = False,
 ) -> bool:
     """Revalidate explicit continuation consent against the current project owner."""
     if not isinstance(parent, Mapping) or not isinstance(project, Mapping):
@@ -118,9 +119,12 @@ def _active_project_owner_consent(
     issuer, subject = project.get("owner_issuer"), project.get("owner_subject")
     granted_by = parent.get("autonomous_continuation_granted_by")
     granted_at = parent.get("autonomous_continuation_granted_at")
+    allowed_statuses = {"executing"}
+    if allow_finalizing_task:
+        allowed_statuses.update({"validating", "review_ready", "completed"})
     if (
         parent.get("owner_id") != expected_task_owner
-        or parent.get("status") != "executing"
+        or parent.get("status") not in allowed_statuses
         or parent.get("autonomous_continuation_enabled") is not True
         or parent.get("autonomous_continuation_workspace_upload_consent") is not True
         or parent.get("autonomous_continuation_execution_consent") is not True
