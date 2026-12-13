@@ -153,7 +153,8 @@ async def main():
                            audit_store=audit, projects=database["projects"])
     runs = MongoExecutionRunStore(database["execution_runs"],
                                    database["execution_run_events"], client,
-                                   audit_store=audit, projects=database["projects"])
+                                   audit_store=audit, projects=database["projects"],
+                                   snapshots=database["workspace_snapshots"])
     artifacts = MongoExecutionArtifactStore(database)
     await audit.initialize()
     await tasks.initialize()
@@ -386,7 +387,8 @@ async def main():
                            audit_store=audit, projects=database["projects"])
     runs = MongoExecutionRunStore(database["execution_runs"],
                                    database["execution_run_events"], client,
-                                   audit_store=audit, projects=database["projects"])
+                                   audit_store=audit, projects=database["projects"],
+                                   snapshots=database["workspace_snapshots"])
     artifacts = MongoExecutionArtifactStore(database)
     await audit.initialize()
     await tasks.initialize()
