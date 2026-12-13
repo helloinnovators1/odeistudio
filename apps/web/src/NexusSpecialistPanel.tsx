@@ -249,7 +249,9 @@ export function NexusSpecialistPanel({
       {notice && <p className="nexus-task-safety" role="status">{notice}</p>}
       {children.length > 0 && (
         <ul className="nexus-specialist-list">
-          {children.map((child) => (
+          {children.map((child) => {
+            const childConsentId = child.consent_id;
+            return (
             <li key={child.child_id}>
               <div className="nexus-task-heading">
                 <strong>{child.role} · {child.child_id.slice(0, 8)}</strong>
@@ -258,14 +260,15 @@ export function NexusSpecialistPanel({
               <small>Model: {child.model_id ?? "legacy"} · Attempt {child.attempt} · Index revision {child.index_revision ?? "—"}</small>
               {child.snapshot_sha256 && <small>Snapshot: {child.snapshot_sha256.slice(0, 16)}…</small>}
               {child.output_summary && <p>{child.output_summary}</p>}
-              {child.consent_status === "active" && child.consent_id && (
+              {child.consent_status === "active" && childConsentId && (
                 <button type="button" className="nexus-secondary-button"
-                  onClick={() => void revokeConsent(child.consent_id)} disabled={busy}>
+                  onClick={() => void revokeConsent(childConsentId)} disabled={busy}>
                   Revoke this child's consent
                 </button>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>
