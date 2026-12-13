@@ -37,6 +37,15 @@ def _id(value: str, field: str) -> str:
     return value
 
 
+def _actor_id(value: str) -> str:
+    if (
+        not isinstance(value, str) or not value or len(value) > 1024
+        or any(ord(char) < 32 or ord(char) == 127 for char in value)
+    ):
+        raise ValueError("actor_id is invalid")
+    return value
+
+
 def _grant(role: str, capabilities: tuple[str, ...] | frozenset[str]) -> list[str]:
     if role not in _ROLES:
         raise ValueError("specialist role is invalid")
@@ -85,7 +94,7 @@ class MongoSpecialistAgentStore:
         project_id = _id(project_id, "project_id")
         parent_task_id = _id(parent_task_id, "parent_task_id")
         child_agent_id = _id(child_agent_id, "child_agent_id")
-        actor_id = _id(actor_id, "actor_id")
+        actor_id = _actor_id(actor_id)
         grants = _grant(role, capabilities)
         if owner_consent is not True:
             raise PermissionError("explicit parent owner consent is required")
@@ -310,7 +319,7 @@ class MongoSpecialistAgentStore:
                     "status": {"$in": ["queued", "running"]},
                 },
                 {"$set": {
-                    "status": "cancelled", "cancelled_by": _id(actor_id, "actor_id"),
+                    "status": "cancelled", "cancelled_by": _actor_id(actor_id),
                     "cancelled_at": now, "lease_token": None,
                     "lease_expires_at": None, "updated_at": now,
                 }, "$inc": {"version": 1}},
