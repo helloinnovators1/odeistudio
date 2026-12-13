@@ -58,7 +58,6 @@ class FakeAuditCollection:
                 for key, include in projection.items():
                     if not include:
                         continue
-                    source = item
                     value = item
                     for part in key.split("."):
                         value = value.get(part) if isinstance(value, dict) else None
