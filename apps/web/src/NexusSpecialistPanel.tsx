@@ -45,6 +45,7 @@ interface SpecialistExecutionRun {
   snapshot_id: string | null;
   snapshot_sha256: string;
   plan_step_id: string | null;
+  specialist_agent_id: string | null;
   status: string;
 }
 
@@ -165,7 +166,8 @@ export function NexusSpecialistPanel({
   const eligibleExecutionRuns = useMemo(
     () => executionRuns.filter((run) =>
       run.task_id === task.task_id && run.status === "queued"
-      && Boolean(run.plan_step_id) && Boolean(run.snapshot_id) && Boolean(run.snapshot_sha256),
+      && Boolean(run.plan_step_id) && Boolean(run.snapshot_id) && Boolean(run.snapshot_sha256)
+      && !run.specialist_agent_id,
     ),
     [executionRuns, task.task_id],
   );
