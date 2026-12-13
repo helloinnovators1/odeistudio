@@ -49,6 +49,26 @@ interface SpecialistExecutionRun {
   status: string;
 }
 
+interface SpecialistSummary {
+  state: "idle" | "running" | "completed" | "finished_with_issues";
+  total: number;
+  queued: number;
+  running: number;
+  completed: number;
+  failed: number;
+  cancelled: number;
+  successful: number;
+  has_failures: boolean;
+  all_terminal: boolean;
+  outcomes: Array<{
+    child_id: string | null;
+    role: string | null;
+    status: string | null;
+    output_summary: string | null;
+    artifact_refs: string[];
+  }>;
+}
+
 interface SpecialistChild {
   child_id: string;
   plan_artifact: SpecialistPlanArtifact | null;
@@ -135,6 +155,7 @@ export function NexusSpecialistPanel({
   onProposalCreated,
 }: Props) {
   const [children, setChildren] = useState<SpecialistChild[]>([]);
+  const [summary, setSummary] = useState<SpecialistSummary | null>(null);
   const [role, setRole] = useState<"planner" | "researcher" | "implementer" | "reviewer" | "test_engineer">("researcher");
   const [executionRuns, setExecutionRuns] = useState<SpecialistExecutionRun[]>([]);
   const [selectedExecutionRunIds, setSelectedExecutionRunIds] = useState<string[]>([]);
@@ -195,9 +216,10 @@ export function NexusSpecialistPanel({
     if (!quiet) setLoading(true);
     setError("");
     try {
-      const result = await requestJson<{ children: SpecialistChild[] }>(base, accessToken, "GET");
+      const result = await requestJson<{ children: SpecialistChild[]; summary?: SpecialistSummary }>(base, accessToken, "GET");
       if (!Array.isArray(result.children)) throw new Error("NEXUS returned an invalid specialist list.");
       setChildren(result.children);
+      setSummary(result.summary ?? null);
       if (!initializedChildrenRef.current) {
         for (const item of result.children) {
           for (const proposalId of item.artifact_refs ?? []) {
@@ -394,6 +416,14 @@ export function NexusSpecialistPanel({
           {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
+      {summary && summary.total > 0 && (
+        <div className="nexus-specialist-summary" role="status" aria-live="polite">
+          <strong>Team outcome · {summary.state.replaceAll("_", " ")}</strong>
+          <span>{summary.successful} completed · {summary.queued} queued · {summary.running} running · {summary.failed} failed · {summary.cancelled} cancelled</span>
+          {summary.has_failures && <small>One or more specialist children did not complete successfully. Review each child result before continuing.</small>}
+          {summary.all_terminal && !summary.has_failures && <small>All specialist children have reached a terminal state.</small>}
+        </div>
+      )}
       <p className="nexus-task-safety">
         Planner children submit review-only plans; implementers prepare owner-review patch proposals; researchers/reviewers inspect the pinned repository.
         Test engineers may execute only a pre-existing owner-approved plan-step run through the isolated sandbox. No arbitrary shell, model-created runs, direct workspace writes or automatic merge-back.
