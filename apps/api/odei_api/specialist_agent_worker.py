@@ -73,7 +73,7 @@ _READ_TOOLS = {
 
 
 class SpecialistWorker:
-    """Lease-fenced runner for read-only specialists over pinned repository snapshots."""
+    """Lease-fenced runner for governed specialists over pinned repository snapshots."""
 
     def __init__(self, *, store: MongoSpecialistAgentStore,
                  snapshots: MongoWorkspaceSnapshotStore,
@@ -619,7 +619,7 @@ async def _main() -> None:
         except NotImplementedError:
             pass
     try:
-        logger.info("NEXUS read-only specialist worker started")
+        logger.info("NEXUS specialist worker started")
         await worker.serve(stop)
     finally:
         await client.close()
