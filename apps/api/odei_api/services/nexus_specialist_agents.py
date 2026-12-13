@@ -224,13 +224,25 @@ class MongoSpecialistAgentStore:
             parent = await self._tasks.find_one({
                 "_id": parent_task_id, "organization_id": organization_id,
                 "project_id": project_id, "owner_id": actor_id,
+                "status": "executing",
                 "autonomous_continuation_enabled": True,
                 "autonomous_continuation_workspace_upload_consent": True,
                 "autonomous_continuation_execution_consent": True,
+                "autonomous_continuation_granted_by": {"$exists": True},
+                "autonomous_continuation_granted_at": {"$exists": True},
+                "$or": [
+                    {"autonomous_continuation_revoked_at": {"$exists": False}},
+                    {"autonomous_continuation_revoked_at": None},
+                ],
             }, session=session)
-            if parent is None:
+            project = await self._projects.find_one({
+                "organization_id": organization_id, "project_id": project_id,
+            }, session=session)
+            if not _active_project_owner_consent(
+                parent, project, expected_task_owner=actor_id,
+            ):
                 raise PermissionError(
-                    "parent task must be owned by the requester and have explicit workspace-upload and execution continuation consent"
+                    "parent task must have active project-owner workspace-upload and execution continuation consent"
                 )
             await self._agents.insert_one(document, session=session)
             await self._events.insert_one({
