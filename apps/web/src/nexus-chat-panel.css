@@ -172,3 +172,71 @@
 .nexus-consent-row{display:flex!important;align-items:flex-start;gap:7px;margin:4px 0;color:#aebbc9!important;font-size:9px!important;line-height:1.5;font-weight:400!important;letter-spacing:normal!important}
 .nexus-consent-row input{flex:0 0 auto;width:13px;height:13px;margin:1px 0 0;accent-color:#9de5c1}
 .nexus-repository-search .nexus-workspace-search{margin-top:8px}
+
+.nexus-specialist-panel {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--nexus-border, #303846);
+  border-radius: 0.75rem;
+  background: var(--nexus-panel, rgba(18, 24, 34, 0.55));
+}
+.nexus-specialist-panel > label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--nexus-muted, #aab4c3);
+}
+.nexus-specialist-panel select,
+.nexus-specialist-panel textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--nexus-border, #303846);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  color: inherit;
+  background: var(--nexus-input, #101722);
+  font: inherit;
+}
+.nexus-specialist-panel textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+.nexus-specialist-consent {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 0.55rem !important;
+  line-height: 1.45;
+}
+.nexus-specialist-consent input {
+  margin-top: 0.2rem;
+  flex: 0 0 auto;
+}
+.nexus-specialist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.nexus-specialist-list {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.nexus-specialist-list li {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid var(--nexus-border, #303846);
+  border-radius: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.nexus-specialist-list small {
+  color: var(--nexus-muted, #aab4c3);
+}
+@media (max-width: 640px) {
+  .nexus-specialist-panel { padding: 0.75rem; }
+  .nexus-specialist-actions > button { flex: 1 1 100%; }
+}
