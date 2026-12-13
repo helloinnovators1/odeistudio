@@ -127,8 +127,6 @@ class ExecutionRun:
     snapshot_id: str | None = None
     idempotency_key: str | None = None
     plan_step_id: str | None = None
-    specialist_agent_id: str | None = None
-    specialist_role: str | None = None
     status: ExecutionRunStatus = ExecutionRunStatus.QUEUED
     version: int = 0
     attempts: int = 0
@@ -153,6 +151,8 @@ class ExecutionRun:
     worker_pull_request_number: int | None = None
     worker_pull_request_url: str | None = None
     worker_provenance_at: datetime | None = None
+    specialist_agent_id: str | None = None
+    specialist_role: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("id", "organization_id", "project_id", "task_id"):
@@ -181,6 +181,12 @@ class ExecutionRun:
             raise ValueError("plan_step_id is invalid")
         if self.plan_step_id is not None and self.idempotency_key is None:
             raise ValueError("plan-step execution requires an idempotency key")
+        if (self.specialist_agent_id is None) != (self.specialist_role is None):
+            raise ValueError("specialist execution binding metadata must be complete")
+        if self.specialist_agent_id is not None:
+            _identifier(self.specialist_agent_id, "specialist_agent_id")
+            if self.specialist_role != "test_engineer":
+                raise ValueError("specialist execution binding role is unsupported")
         repository_fields = (
             self.repository_binding_version, self.repository_id, self.repository_node_id,
             self.repository_installation_id, self.repository_owner, self.repository_name,
