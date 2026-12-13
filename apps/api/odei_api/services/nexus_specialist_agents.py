@@ -44,11 +44,12 @@ def _grant(role: str, capabilities: tuple[str, ...] | frozenset[str]) -> list[st
 class MongoSpecialistAgentStore:
     """Mongo persistence for child agents, lifecycle events and project fencing."""
 
-    def __init__(self, agents: Any, events: Any, client: Any, projects: Any, tasks: Any):
-        if any(value is None for value in (client, projects, tasks)):
-            raise ValueError("transaction client, projects and parent tasks are required")
+    def __init__(self, agents: Any, events: Any, client: Any, projects: Any, tasks: Any, audit_store: Any):
+        if any(value is None for value in (client, projects, tasks, audit_store)):
+            raise ValueError("transaction client, projects, parent tasks and audit store are required")
         self._agents, self._events = agents, events
         self._client, self._projects, self._tasks = client, projects, tasks
+        self._audit_store = audit_store
 
     async def initialize(self) -> None:
         await self._agents.create_index(
@@ -120,8 +121,7 @@ class MongoSpecialistAgentStore:
                 "child_agent_id": child_agent_id, "parent_task_id": parent_task_id,
                 "role": role, "capability_count": len(grants),
             }
-            # The audit collection is supplied by the API's transaction-bound
-            # audit store; callers append it in the same transaction when available.
+            await self._audit_store.append(**audit, session=session)
         return document
 
     async def get(self, *, organization_id: str, project_id: str, child_agent_id: str) -> dict | None:
