@@ -149,7 +149,7 @@ class NexusStepSupervisor:
                 project_id=task.project_id,
                 snapshot_id=snapshot_id,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - best-effort cleanup must not mask the dispatch failure.
             logger.warning(
                 "NEXUS uncommitted snapshot cleanup deferred to retention sweep (%s)",
                 type(exc).__name__,
