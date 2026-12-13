@@ -136,23 +136,26 @@ def test_chat_stream_checks_cancellation_before_starting_provider_request():
 
 
 def test_chat_stream_cancels_between_provider_events():
-    cancelled = {"value": False}
+    cancellation_checks = {"count": 0}
 
-    class CancellingEvents:
-        def __iter__(self):
-            yield SimpleNamespace(type="response.output_text.delta", delta="First chunk.")
-            cancelled["value"] = True
-            yield SimpleNamespace(type="response.output_text.delta", delta="Must not be emitted.")
+    def cancel_after_first_event():
+        cancellation_checks["count"] += 1
+        return cancellation_checks["count"] >= 3
 
-    client = FakeStreamingClient(CancellingEvents())
+    events = [
+        SimpleNamespace(type="response.output_text.delta", delta="First chunk."),
+        SimpleNamespace(type="response.output_text.delta", delta="Must not be emitted."),
+    ]
+    client = FakeStreamingClient(events)
     chunks = stream_nexus_chat(
         client, model="test-model",
         messages=[{"role": "user", "content": "Explain this source."}],
-        cancel_check=lambda: cancelled["value"],
+        cancel_check=cancel_after_first_event,
     )
     assert next(chunks) == "First chunk."
     with pytest.raises(NexusChatError, match="cancelled"):
         next(chunks)
+    assert cancellation_checks["count"] == 3
     assert len(client.responses.calls) == 1
 
 
