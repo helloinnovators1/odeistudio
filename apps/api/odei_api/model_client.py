@@ -275,9 +275,9 @@ def _anthropic_tools(tools: Any) -> list[dict[str, Any]]:
 
 
 def _anthropic_tool_choice(value: Any, tools: list[dict[str, Any]]) -> dict[str, str] | None:
-    if not tools or value in {None, "none"}:
+    if not tools or value is None or value == "none":
         return None
-    if value in {"auto", "required"}:
+    if isinstance(value, str) and value in {"auto", "required"}:
         return {"type": "auto" if value == "auto" else "any"}
     if isinstance(value, dict) and value.get("type") == "function":
         name = value.get("name")
@@ -367,7 +367,7 @@ class _AnthropicResponses:
             choice = _anthropic_tool_choice(tool_choice, anthropic_tools)
             if choice is not None:
                 request["tool_choice"] = choice
-        elif tool_choice not in {None, "none"}:
+        elif tool_choice is not None and tool_choice != "none":
             raise ModelConfigurationError("Tool choice was supplied without function tools")
         return request
 
