@@ -65,6 +65,7 @@ Each child must have an explicit configured model ID. Remote provider routes req
 - A child is revalidated against its parent task, active consent, project owner, and task owner on claim and each lease renewal/checkpoint/completion.
 - Consent revocation, owner changes, task deactivation, or lease loss prevent further child progress.
 - A worker crash leaves the child lease to expire; the durable store fences the next claim and bounds retries. Planner artifacts are checkpointed under the same lease/version fence and survive worker restart for owner review.
+- SIGTERM sets the agent cancellation flag, stops further governed operations, and allows the in-flight provider call to return under its configured timeout. The worker keeps renewing the lease while that call is unwinding, then deliberately leaves the child running with an expiring lease instead of falsely marking interrupted work complete or failed. Another worker can reclaim it after expiry.
 - Audit delivery is fail-closed. Child identity, role, selected model, snapshot provenance, tool names, argument digests and created proposal IDs are attributed to append-only audit events.
 - Multiple worker processes may run concurrently with distinct worker IDs; MongoDB leases provide the claim fence.
 - Each process is intentionally sequential (one active child at a time); horizontal replicas provide parallel capacity without unbounded in-process task fan-out.
