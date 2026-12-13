@@ -142,9 +142,13 @@ def test_chat_stream_cancels_between_provider_events():
         cancellation_checks["count"] += 1
         return cancellation_checks["count"] >= 4
 
+    # The streaming redactor intentionally holds its final 160 characters
+    # to detect credentials split across provider event boundaries.
+    first_delta = "A" * 200
+    second_delta = "B" * 200
     events = [
-        SimpleNamespace(type="response.output_text.delta", delta="First chunk."),
-        SimpleNamespace(type="response.output_text.delta", delta="Must not be emitted."),
+        SimpleNamespace(type="response.output_text.delta", delta=first_delta),
+        SimpleNamespace(type="response.output_text.delta", delta=second_delta),
     ]
     client = FakeStreamingClient(events)
     chunks = stream_nexus_chat(
@@ -152,7 +156,7 @@ def test_chat_stream_cancels_between_provider_events():
         messages=[{"role": "user", "content": "Explain this source."}],
         cancel_check=cancel_after_first_event,
     )
-    assert next(chunks) == "First chunk."
+    assert next(chunks) == first_delta[:40]
     with pytest.raises(NexusChatError, match="cancelled"):
         next(chunks)
     assert cancellation_checks["count"] == 4
