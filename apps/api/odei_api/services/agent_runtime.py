@@ -178,17 +178,32 @@ def run_nexus_agent(
         raise ValueError("prior_messages exceeds the maximum context budget")
     history.append({"role": "user", "content": redact_secrets(clean_task)})
     emit_event("agent.run.started", timeout_seconds=timeout_seconds)
+    def request_provider_response(*, request_number: int, provider_input: list[Any]):
+        # Provider failures are terminal lifecycle events. Record only the exception
+        # class (never provider messages, prompts, arguments or response payloads).
+        try:
+            return client.responses.create(
+                timeout=remaining_seconds(),
+                model=model,
+                instructions=AGENT_INSTRUCTIONS,
+                input=provider_input,
+                tools=tools,
+                tool_choice="auto",
+                max_output_tokens=MAX_AGENT_OUTPUT_TOKENS,
+                store=False,
+            )
+        except (AgentRunCancelled, AgentAuditError, AgentRuntimeError):
+            raise
+        except Exception as exc:
+            emit_event(
+                "agent.provider.failed",
+                request_number=request_number,
+                error_type=type(exc).__name__,
+            )
+            raise AgentRuntimeError("NEXUS model provider request failed") from exc
+
     emit_event("agent.provider.requested", request_number=1)
-    response = client.responses.create(
-        timeout=remaining_seconds(),
-        model=model,
-        instructions=AGENT_INSTRUCTIONS,
-        input=list(history),
-        tools=tools,
-        tool_choice="auto",
-        max_output_tokens=MAX_AGENT_OUTPUT_TOKENS,
-        store=False,
-    )
+    response = request_provider_response(request_number=1, provider_input=list(history))
     total_calls = 0
     rounds = 0
     seen_call_ids: set[str] = set()
@@ -266,14 +281,6 @@ def run_nexus_agent(
         history.extend(output_items)
         history.extend(outputs)
         rounds += 1
-        emit_event("agent.provider.requested", request_number=rounds + 2)
-        response = client.responses.create(
-            timeout=remaining_seconds(),
-            model=model,
-            instructions=AGENT_INSTRUCTIONS,
-            input=history,
-            tools=tools,
-            tool_choice="auto",
-            max_output_tokens=MAX_AGENT_OUTPUT_TOKENS,
-            store=False,
-        )
+        request_number = rounds + 1
+        emit_event("agent.provider.requested", request_number=request_number)
+        response = request_provider_response(request_number=request_number, provider_input=history)
