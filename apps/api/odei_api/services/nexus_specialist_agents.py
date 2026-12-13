@@ -328,13 +328,8 @@ class MongoSpecialistAgentStore:
             project = await self._projects.find_one({
                 "organization_id": organization_id, "project_id": project_id,
             }, session=session)
-            owner_issuer = project.get("owner_issuer") if project else None
-            owner_subject = project.get("owner_subject") if project else None
-            if (
-                parent is None or not isinstance(owner_issuer, str) or not owner_issuer.strip()
-                or not isinstance(owner_subject, str) or not owner_subject.strip()
-                or identity_owner_key(owner_issuer, owner_subject)
-                != parent.get("autonomous_continuation_granted_by")
+            if not _active_project_owner_consent(
+                parent, project, expected_task_owner=child["spawned_by"],
             ):
                 raise PermissionError("parent owner continuation and workspace consent are no longer active")
             child_update = await self._agents.update_one({
