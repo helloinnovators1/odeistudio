@@ -8,9 +8,9 @@ from odei_api.config import get_settings
 from odei_api.services.nexus_specialist_api import (
     SpecialistConsentRequest,
     SpecialistSpawnRequest,
+    _canonical_checkpoint,
     _require_specialist_model_consent,
     _safe_plan_artifact,
-    _canonical_checkpoint,
     _safe_specialist_event,
     router,
 )
