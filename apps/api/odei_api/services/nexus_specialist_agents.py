@@ -38,7 +38,6 @@ _ACTIVE_PARENT_STATUSES = frozenset({
     TaskStatus.VALIDATING.value,
     TaskStatus.REPAIRING.value,
 })
-_TERMINAL_CHILD_STATUSES = frozenset({"completed", "failed", "cancelled"})
 
 
 class SpecialistAgentError(RuntimeError):
@@ -554,8 +553,8 @@ class MongoSpecialistAgentStore:
             current = await self._agents.find_one({
                 "child_id": child_id, "organization_id": organization_id,
                 "worker_id": worker_id, "lease_token": lease_token,
-                "status": "running", "lease_expires_at": {"$gt": now},
-                "version": expected_version,
+                "status": "running", "cancel_requested": {"$ne": True},
+                "lease_expires_at": {"$gt": now}, "version": expected_version,
             }, session=session)
             if current is None:
                 raise SpecialistAgentError("specialist lease expired or was superseded")
@@ -566,7 +565,7 @@ class MongoSpecialistAgentStore:
             updated = await self._agents.find_one_and_update({
                 "_id": current["_id"], "version": expected_version,
                 "lease_token": lease_token, "status": "running",
-                "lease_expires_at": {"$gt": now},
+                "cancel_requested": {"$ne": True}, "lease_expires_at": {"$gt": now},
             }, {"$set": {
                 "status": outcome, "output_summary": redact_secrets(output_summary),
                 "artifact_refs": list(dict.fromkeys(artifact_refs)),
