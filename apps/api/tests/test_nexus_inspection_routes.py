@@ -131,7 +131,7 @@ async def test_agent_runtime_cancellation_observes_http_client_disconnect(monkey
     monkeypatch.setattr(nexus_inspection, "run_nexus_agent", blocking_agent)
     request = DisconnectingRequest()
     with pytest.raises(AgentRunCancelled, match="client disconnected"):
-        await nexus_inspection._run_agent_with_disconnect(request)
+        await nexus_inspection._run_agent_with_disconnect(request, object())
     assert started.is_set()
     assert request.checks >= 2
 
