@@ -1,5 +1,6 @@
 """Contract tests for authenticated NEXUS specialist-agent API routes."""
 import pytest
+from fastapi import HTTPException
 
 from odei_api.config import get_settings
 from odei_api.services.nexus_specialist_api import (
