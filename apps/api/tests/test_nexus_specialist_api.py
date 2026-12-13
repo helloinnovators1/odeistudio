@@ -10,6 +10,7 @@ from odei_api.services.nexus_specialist_api import (
     SpecialistSpawnRequest,
     _require_specialist_model_consent,
     _safe_plan_artifact,
+    _canonical_checkpoint,
     _safe_specialist_event,
     router,
 )
@@ -98,16 +99,28 @@ def test_owner_join_only_exposes_validated_planner_artifacts():
             "depends_on": [],
         }],
     }
+    checkpoint = {"phase": "plan_proposed", "plan_artifact": plan}
+    _, digest = _canonical_checkpoint(checkpoint)
     assert _safe_plan_artifact({
-        "checkpoint": {"phase": "plan_proposed", "plan_artifact": plan},
+        "checkpoint": checkpoint,
+        "checkpoint_sha256": digest,
     }) == plan
     assert _safe_plan_artifact({
-        "checkpoint": {"phase": "context_validation", "plan_artifact": plan},
+        "checkpoint": checkpoint,
+        "checkpoint_sha256": "0" * 64,
     }) is None
     assert _safe_plan_artifact({
-        "checkpoint": {"phase": "plan_proposed", "plan_artifact": {
-            **plan, "shell_command": "unsafe",
-        }},
+        "checkpoint": {"phase": "context_validation", "plan_artifact": plan},
+        "checkpoint_sha256": digest,
+    }) is None
+    invalid_checkpoint = {
+        "phase": "plan_proposed",
+        "plan_artifact": {**plan, "shell_command": "unsafe"},
+    }
+    _, invalid_digest = _canonical_checkpoint(invalid_checkpoint)
+    assert _safe_plan_artifact({
+        "checkpoint": invalid_checkpoint,
+        "checkpoint_sha256": invalid_digest,
     }) is None
 
 
