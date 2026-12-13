@@ -134,6 +134,8 @@ class SpecialistWorker:
         lease_lock: asyncio.Lock, plan: dict[str, Any],
     ) -> str:
         async with lease_lock:
+            if child.get("plan_artifact_saved"):
+                raise SpecialistAgentError("planner child already submitted its review-only plan")
             saved = await self.store.save_checkpoint(
                 organization_id=child["organization_id"],
                 child_id=child["child_id"],
@@ -143,6 +145,7 @@ class SpecialistWorker:
                 checkpoint={"phase": "plan_proposed", "plan_artifact": plan},
             )
             lease["version"] = saved["version"]
+            child["plan_artifact_saved"] = True
             return saved["checkpoint_sha256"]
 
     def _registry(
@@ -440,6 +443,39 @@ class SpecialistWorker:
             "event": "nexus.specialist.worker.started",
         })
         lease_lock = asyncio.Lock()
+        existing_checkpoint = child.get("checkpoint")
+        if (
+            child["role"] == "planner"
+            and isinstance(existing_checkpoint, dict)
+            and existing_checkpoint.get("phase") == "plan_proposed"
+        ):
+            outcome = "completed"
+            summary = "Recovered the saved review-only plan artifact after worker restart."
+            try:
+                verified_checkpoint, digest = _canonical_checkpoint(existing_checkpoint)
+                if digest != child.get("checkpoint_sha256"):
+                    raise SpecialistAgentError("saved planner checkpoint digest does not match")
+                validate_specialist_plan(verified_checkpoint.get("plan_artifact"))
+            except (SpecialistAgentError, SpecialistPlanError, TypeError, ValueError):
+                outcome = "failed"
+                summary = "Saved planner artifact failed integrity validation; no replacement was executed."
+            try:
+                await self.store.finish(
+                    organization_id=child["organization_id"],
+                    child_id=child["child_id"],
+                    worker_id=self.worker_id,
+                    lease_token=child["lease_token"],
+                    expected_version=lease["version"],
+                    outcome=outcome,
+                    output_summary=summary,
+                    artifact_refs=tuple(child.get("artifact_refs", ())),
+                )
+                await self._audit(child, {
+                    "event": f"nexus.specialist.worker.{outcome}",
+                })
+            except SpecialistAgentError:
+                logger.info("Specialist %s lost its lease while recovering a saved plan", child["child_id"])
+            return
         checkpoint = await self.store.save_checkpoint(
             organization_id=child["organization_id"],
             child_id=child["child_id"],
