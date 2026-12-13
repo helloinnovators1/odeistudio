@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import uuid4
@@ -58,7 +59,7 @@ class NexusParallelExecutionHandler:
         issuer = payload["requested_by_issuer"]
         subject = payload["requested_by_subject"]
         if (
-            not isinstance(run_id, str) or not run_id
+            not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", run_id)
             or not isinstance(issuer, str) or not issuer.startswith("https://")
             or not isinstance(subject, str) or not subject.strip()
         ):
