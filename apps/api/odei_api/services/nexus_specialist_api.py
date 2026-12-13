@@ -131,10 +131,35 @@ async def spawn_specialist(
                 "code": "SPECIALIST_AGENT_STORE_UNAVAILABLE",
                 "message": "Specialist-agent persistence is not configured.",
             })
+        snapshot_store = getattr(request.app.state, "workspace_snapshot_store", None)
+        index_store = getattr(request.app.state, "repository_index_store", None)
+        if snapshot_store is None or index_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "SPECIALIST_CONTEXT_UNAVAILABLE",
+                "message": "Immutable workspace snapshot and repository index stores are required.",
+            })
+        snapshot = await snapshot_store.get_latest_for_tenant(
+            organization_id=organization_id, project_id=project_id,
+        )
+        index = await index_store.get_state(
+            organization_id=organization_id, project_id=project_id,
+        )
+        if (
+            snapshot is None or snapshot.get("task_id") != task_id
+            or index is None
+            or index.get("snapshot_id") != snapshot.get("_id")
+            or index.get("snapshot_sha256") != snapshot.get("sha256")
+        ):
+            raise HTTPException(status_code=409, detail={
+                "code": "SPECIALIST_CONTEXT_STALE",
+                "message": "Refresh the repository index from the current immutable task snapshot before spawning a specialist.",
+            })
         child = await store.spawn(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             consent_id=payload.consent_id, owner_issuer=principal.issuer,
             owner_subject=principal.subject, role=payload.role, goal=payload.goal,
+            snapshot_id=snapshot["_id"], snapshot_sha256=snapshot["sha256"],
+            index_revision=index["revision"], index_revision_id=index["revision_id"],
             audit_event=_audit_event(principal, organization_id, project_id, "nexus.specialist.spawned"),
         )
     except HTTPException:
@@ -156,6 +181,9 @@ async def spawn_specialist(
         "child_id": child["child_id"], "role": child["role"],
         "capabilities": child["capabilities"], "status": child["status"],
         "parent_task_id": task_id, "version": child["version"],
+        "snapshot_id": child["snapshot_id"],
+        "snapshot_sha256": child["snapshot_sha256"],
+        "index_revision": child["index_revision"],
     }
 
 
@@ -248,6 +276,10 @@ async def join_specialists(
         "version": item["version"], "attempt": item["attempt"],
         "output_summary": item.get("output_summary"),
         "artifact_refs": item.get("artifact_refs", []),
+        "snapshot_id": item["snapshot_id"],
+        "snapshot_sha256": item["snapshot_sha256"],
+        "index_revision": item["index_revision"],
+        "index_revision_id": item["index_revision_id"],
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}

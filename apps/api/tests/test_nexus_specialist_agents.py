@@ -5,6 +5,7 @@ from odei_api.services.nexus_agent_roles import specialist_capabilities
 from odei_api.services.nexus_specialist_agents import (
     SpecialistAgentError,
     _canonical_checkpoint,
+    _validate_snapshot_binding,
 )
 
 
@@ -44,3 +45,24 @@ def test_unknown_specialist_role_fails_closed():
 
 def test_specialist_agent_error_is_a_runtime_error():
     assert issubclass(SpecialistAgentError, RuntimeError)
+
+
+
+def test_specialist_snapshot_binding_requires_complete_immutable_provenance():
+    _validate_snapshot_binding(
+        snapshot_id="snapshot-123",
+        snapshot_sha256="a" * 64,
+        index_revision=3,
+        index_revision_id="revision-123",
+    )
+
+
+@pytest.mark.parametrize("values", [
+    {"snapshot_id": "", "snapshot_sha256": "a" * 64, "index_revision": 1, "index_revision_id": "rev-1"},
+    {"snapshot_id": "snapshot-1", "snapshot_sha256": "not-a-hash", "index_revision": 1, "index_revision_id": "rev-1"},
+    {"snapshot_id": "snapshot-1", "snapshot_sha256": "a" * 64, "index_revision": True, "index_revision_id": "rev-1"},
+    {"snapshot_id": "snapshot-1", "snapshot_sha256": "a" * 64, "index_revision": 1, "index_revision_id": ""},
+])
+def test_specialist_snapshot_binding_rejects_incomplete_or_malformed_provenance(values):
+    with pytest.raises(ValueError):
+        _validate_snapshot_binding(**values)
