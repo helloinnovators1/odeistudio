@@ -672,3 +672,49 @@ def test_implementer_proposal_duplicate_key_race_reconciles_existing_artifact():
 
     assert proposal_id == "proposal-race-winner"
     assert child["artifact_refs"] == ["proposal-race-winner"]
+
+
+
+def test_specialist_tool_audit_records_project_scope_and_real_outcome():
+    class FakeAudit:
+        def __init__(self):
+            self.calls = []
+
+        async def append(self, **kwargs):
+            self.calls.append(kwargs)
+
+    audit = FakeAudit()
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=audit,
+        worker_id="test-worker",
+    )
+    child = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "child_id": "child-audit",
+        "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-audit",
+        "parent_task_id": "task-1",
+        "role": "researcher",
+        "model_id": "local",
+        "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64,
+        "index_revision": 1,
+        "artifact_refs": [],
+    }
+
+    asyncio.run(worker._audit(child, {
+        "event": "nexus.tool.failed",
+        "tool_name": "read_indexed_repository_file",
+        "arguments_sha256": "b" * 64,
+    }))
+
+    event = audit.calls[0]
+    assert event["action"] == "nexus.tool.failed"
+    assert event["target_type"] == "specialist_child"
+    assert event["target_id"] == "child-audit"
+    assert event["outcome"] == "failure"
+    assert event["metadata"]["project_id"] == "project-1"
+    assert event["metadata"]["parent_task_id"] == "task-1"
+    assert event["metadata"]["tool_name"] == "read_indexed_repository_file"
+    assert event["metadata"]["arguments_sha256"] == "b" * 64
