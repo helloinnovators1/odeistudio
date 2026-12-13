@@ -17,7 +17,6 @@ from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, get_openai_client
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
-from odei_api.services.nexus_chat import NexusChatError, stream_nexus_chat
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.governed_tool_registry import (
@@ -31,6 +30,7 @@ from odei_api.services.indexed_repository_tools import (
 )
 from odei_api.services.mcp_gateway import McpGatewayError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
+from odei_api.services.nexus_chat import NexusChatError, stream_nexus_chat
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
@@ -172,7 +172,7 @@ async def stream_project_chat(
                 publish("complete")
             except NexusChatError:
                 publish("cancelled" if cancellation.is_set() else "error")
-            except Exception:
+            except Exception:  # noqa: BLE001 - provider failures become bounded SSE errors
                 publish("error")
 
         producer = asyncio.create_task(asyncio.to_thread(produce))
