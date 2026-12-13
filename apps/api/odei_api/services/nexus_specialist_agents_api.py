@@ -126,32 +126,18 @@ async def join_nexus_specialist(
     database, store, audit, _project = await _authorized(
         request, organization_id, project_id, principal,
     )
-    actor_id = identity_owner_key(principal.issuer, principal.subject)
-    parent = await database["tasks"].find_one({
-        "organization_id": organization_id, "project_id": project_id,
-        "owner_id": actor_id,
-        "specialist_child_ids": child_agent_id,
-    }, {"_id": 1})
-    # Child records are linked to a parent task; resolve that relationship without
-    # disclosing child existence to other project members.
-    if parent is None:
-        child = await store.get(
-            organization_id=organization_id, project_id=project_id,
-            child_agent_id=child_agent_id,
-        )
-        if child is None:
-            raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
-        parent = await database["tasks"].find_one({
-            "_id": child["parent_task_id"], "organization_id": organization_id,
-            "project_id": project_id, "owner_id": actor_id,
-        }, {"_id": 1})
-    if parent is None:
-        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
     child = await store.get(
         organization_id=organization_id, project_id=project_id,
         child_agent_id=child_agent_id,
     )
     if child is None:
+        raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
+    actor_id = identity_owner_key(principal.issuer, principal.subject)
+    parent = await database["tasks"].find_one({
+        "_id": child["parent_task_id"], "organization_id": organization_id,
+        "project_id": project_id, "owner_id": actor_id,
+    }, {"_id": 1})
+    if parent is None:
         raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
     await audit.append(
         organization_id=organization_id, actor_issuer=principal.issuer,
@@ -166,7 +152,6 @@ async def join_nexus_specialist(
         "result": child.get("result") if child["status"] in {"completed", "failed", "cancelled"} else None,
         "has_checkpoint": child.get("checkpoint") is not None,
     }
-
 
 @router.delete(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/specialists/{{child_agent_id}}",
