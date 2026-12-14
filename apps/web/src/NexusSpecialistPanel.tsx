@@ -544,7 +544,7 @@ export function NexusSpecialistPanel({
                   {(child.events ?? []).map((event, index) => (
                     <li key={`${event.event}-${event.occurred_at}-${index}`}>
                       <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleTimeString()}</time>
-                      <span>{event.event.replace(/^specialist\\./, "").replaceAll(".", " ").replaceAll("_", " ")}</span>
+                      <span>{event.event.replace(/^specialist\./, "").replaceAll(".", " ").replaceAll("_", " ")}</span>
                       {event.reason && <small>{event.reason.replaceAll("_", " ")}</small>}
                       {event.attempt && <small>Attempt {event.attempt}</small>}
                     </li>
