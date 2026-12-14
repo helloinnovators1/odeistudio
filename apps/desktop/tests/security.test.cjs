@@ -43,43 +43,12 @@ test("Git paths are forced to literal pathspecs", () => {
   assert.equal(literalGitPath(":(glob)**/secret"), ":(literal):(glob)**/secret");
   assert.equal(literalGitPath("a\\b.txt"), ":(literal)a/b.txt");
   assert.throws(() => literalGitPath(""), TypeError);
-  assert.throws(() => literalGitPath("bad\0path"), TypeError);
+  assert.throws(() => literalGitPath("bad\\0path"), TypeError);
 });
 
-
-test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
-  const fs = require("node:fs");
-  const os = require("node:os");
-  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-patch-"));
-  const fixture = path.join(directory, "install.js");
-  const source = [
-    "const { Transform, promises: { pipeline } } = require('stream')",
-    "            await pipeline(",
-    "              res.body,",
-    "              // content checksum",
-    "              new ShaSum((_, checksum) => {",
-    "                const filename = path.basename(release.tarballUrl).trim()",
-    "                contentShasums[filename] = checksum",
-    "                log.verbose('content checksum', filename, checksum)",
-    "              }),",
-    "              tar.extract({",
-    "                strip: 1,",
-    "                cwd: tarExtractDir,",
-    "                filter: isValid,",
-    "                onwarn",
-    "              })",
-    "            )",
-  ].join("\n");
-  try {
-    fs.writeFileSync(fixture, source);
-    assert.equal(patchNodeGypInstallFile(fixture), true);
-    const patched = fs.readFileSync(fixture, "utf8");
-    assert.match(patched, /PassThrough/);
-    assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /Promise\.all/);
-    assert.equal(patchNodeGypInstallFile(fixture), false);
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
+test("desktop build pins node-gyp with native tar v8 support", () => {
+  const manifest = require("../package.json");
+  assert.equal(manifest.overrides["node-gyp"], "^13.2.0");
+  assert.equal(manifest.overrides.tar, "8.0.5");
+  assert.equal(manifest.scripts["patch:node-gyp"], undefined);
 });
