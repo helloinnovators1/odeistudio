@@ -1,5 +1,34 @@
 # Production and Deployment Readiness
 
+## Current NEXUS release snapshot — 2026-12-13
+
+**Candidate branch:** `feat/nexus-real-local-demo-runtime`  
+**Candidate commit:** `5c7e5ede296f0a2a881978dd3a9ee1171c40e95e`  
+**Protected-main PR:** [#202](https://github.com/helloinnovators1/odeistudio/pull/202) — open, not merged.  
+**Reviewer evidence integration:** PR [#240](https://github.com/helloinnovators1/odeistudio/pull/240) squash-merged into the candidate branch at `04d678129ed6c57dcf91a3f7ea19a0e0086cc315`. This is not a merge to `main`.
+
+### Exact-head CI observation
+
+The following is a point-in-time GitHub Actions observation for candidate commit `5c7e5ede296f0a2a881978dd3a9ee1171c40e95e`, not a final CI attestation:
+
+- API Container Build: passed (`build-and-smoke`).
+- API CI: still running; Ubuntu Python 3.10/3.12, MongoDB integration, desktop security and production smoke script had passed; Windows Python 3.10/3.12 and web browser E2E were still running.
+- Security Scanning: still running; web dependency audit, Python dependency audit, secret scanning and desktop dependency audit had passed; CodeQL analysis was still running.
+- Desktop Release: still running; Linux and macOS packaging had passed; Windows native application packaging was still running.
+
+Re-query the exact commit's workflow runs before release. Do not infer success from earlier candidate commits or individual completed jobs.
+
+### Live authenticated lifecycle acceptance
+
+**Status: NOT ACCEPTED.** The mocked ODID browser journey is a frontend integration test only; it intercepts the issuer, token endpoint, API, companion and model endpoints. It does not demonstrate a real ODID sign-in, production token validation, a live provider request, or an authenticated execution-worker lifecycle.
+
+The release remains blocked until an independently reviewed, deployment-backed run records redacted evidence for: real ODID PKCE login and API JWT verification; tenant-scoped durable conversation create/reload/resume; Ask/Plan/Agent/Debug and provider routing; snapshot-bound owner approval; dispatch to a deployed isolated OCI worker; test-engineer artifact receipts; same-task/snapshot reviewer findings; owner-approved repair proposal; re-verification; append-only audit evidence; cancellation; lease expiry; worker restart/recovery; and cross-tenant denial.
+
+The currently inspected frontend Vercel configuration still lacks the production API origin and complete public ODID client configuration. The API/worker deployment, real ODID trust settings, OCI worker host, approved immutable execution profiles, provider credentials and safe MongoDB credential rotation remain external provisioning/acceptance gates. Do not fill these with placeholders, expose server-side secrets through `VITE_*`, or connect the unrelated Zuri OS API as a substitute.
+
+**Decision remains NO-GO for full product production use.** CI success and feature-branch integration are necessary but not sufficient for production acceptance.
+
+
 **Assessment date:** 2026-11-29  
 **External deployment evidence last reported:** 2026-11-23 (current live status unverified)
 **Assessed main baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8`  
