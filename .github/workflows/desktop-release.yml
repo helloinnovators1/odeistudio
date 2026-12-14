@@ -63,12 +63,9 @@ jobs:
       - name: Install Linux native build prerequisites
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential python3 make
-      - name: Install desktop dependencies without running native scripts
+      - name: Install desktop dependencies
         working-directory: apps/desktop
-        run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Apply node-gyp compatibility patch for tar v8
-        working-directory: apps/desktop
-        run: npm run patch:node-gyp
+        run: npm install --no-audit --no-fund
       - name: Run desktop IPC security regression tests
         working-directory: apps/desktop
         run: npm run test:security
