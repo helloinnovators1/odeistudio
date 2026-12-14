@@ -3,7 +3,7 @@
 ## Current NEXUS release snapshot — 2026-12-13
 
 **Candidate branch:** `feat/nexus-real-local-demo-runtime`  
-**Candidate commit:** `5c7e5ede296f0a2a881978dd3a9ee1171c40e95e`  
+**Candidate commit:** `e11f1fc5a9ac111c2caf9a15f8c99471d1eb30c3`  
 **Protected-main PR:** [#202](https://github.com/helloinnovators1/odeistudio/pull/202) — open, not merged.  
 **Reviewer evidence integration:** PR [#240](https://github.com/helloinnovators1/odeistudio/pull/240) squash-merged into the candidate branch at `04d678129ed6c57dcf91a3f7ea19a0e0086cc315`. This is not a merge to `main`.
 
@@ -17,6 +17,10 @@ The following is a point-in-time GitHub Actions observation for candidate commit
 - Desktop Release: still running; Linux and macOS packaging had passed; Windows native application packaging was still running.
 
 Re-query the exact commit's workflow runs before release. Do not infer success from earlier candidate commits or individual completed jobs.
+
+### Latest production smoke regression guard — 2026-12-13
+
+Candidate commit `e11f1fc5a9ac111c2caf9a15f8c99471d1eb30c3` adds assertions that the production smoke regression test requires both ODEI API liveness and readiness checks and rejects the former missing-API pass condition. Exact-head API CI and security workflow runs were still in progress at the latest inspection; completed web, MongoDB integration, Ubuntu Python matrix, Windows Python 3.12, smoke-script and dependency/secret-audit jobs were successful. Do not treat the candidate as fully green until CodeQL and the remaining Windows Python job complete.
 
 ### Live authenticated lifecycle acceptance
 
