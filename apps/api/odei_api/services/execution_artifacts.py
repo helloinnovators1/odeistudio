@@ -162,6 +162,32 @@ class MongoExecutionArtifactStore:
                     )
             raise
 
+    async def list_for_task(
+        self, *, organization_id: str, project_id: str,
+        task_id: str, run_ids: list[str] | None = None, limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Return bounded metadata for selected task runs; callers authorize each run."""
+        if isinstance(limit, bool) or not 1 <= limit <= 8:
+            raise ValueError("execution artifact list limit must be between one and eight")
+        query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "task_id": task_id, "state": "available",
+        }
+        if run_ids is not None:
+            if (
+                not isinstance(run_ids, list) or len(run_ids) > 8
+                or any(not isinstance(run_id, str) or not run_id or len(run_id) > 128 for run_id in run_ids)
+                or len(set(run_ids)) != len(run_ids)
+            ):
+                raise ValueError("execution artifact run ID selection is invalid")
+            if not run_ids:
+                return []
+            query["run_id"] = {"$in": run_ids}
+        rows = await self._metadata.find(query).sort(
+            [("created_at", -1), ("run_id", 1)]
+        ).limit(limit).to_list(length=limit)
+        return [self.public_metadata(row) for row in rows]
+
     async def get_for_tenant(
         self, *, organization_id: str, project_id: str,
         task_id: str, run_id: str, include_workspace_changes: bool = False,

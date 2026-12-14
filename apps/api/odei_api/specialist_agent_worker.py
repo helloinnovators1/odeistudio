@@ -30,6 +30,8 @@ from odei_api.model_client import (
 from odei_api.mongo_client import create_mongo_client
 from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
 from odei_api.services.audit_store import MongoAuditEventStore
+from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
+from odei_api.services.execution_runs import ExecutionRunStatus, MongoExecutionRunStore
 from odei_api.services.governed_tool_registry import (
     GovernedToolError,
     GovernedToolRegistry,
@@ -82,6 +84,8 @@ class SpecialistWorker:
                  audit: MongoAuditEventStore, worker_id: str,
                  proposals: MongoPatchProposalStore | None = None,
                  heartbeats: MongoWorkerHeartbeatStore | None = None,
+                 execution_runs: MongoExecutionRunStore | None = None,
+                 execution_artifacts: MongoExecutionArtifactStore | None = None,
                  lease_seconds: int = 60, heartbeat_seconds: int = 15):
         if not 5 <= lease_seconds <= 600 or not 1 <= heartbeat_seconds < lease_seconds:
             raise ValueError("specialist worker lease configuration is invalid")
@@ -91,6 +95,8 @@ class SpecialistWorker:
         self.audit = audit
         self.proposals = proposals
         self.heartbeats = heartbeats
+        self.execution_runs = execution_runs
+        self.execution_artifacts = execution_artifacts
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.heartbeat_seconds = heartbeat_seconds
@@ -188,6 +194,149 @@ class SpecialistWorker:
                 schema=item["parameters"],
                 handler=lambda arguments, tool_name=name: indexed.execute(tool_name, arguments),
                 description=item["description"],
+                approval_required=False,
+            ))
+        if (
+            child["role"] in {"reviewer", "implementer"}
+            and "execution.read" in child.get("capabilities", [])
+            and self.execution_runs is not None
+            and self.execution_artifacts is not None
+        ):
+            def list_task_execution_results(_arguments: dict[str, Any]) -> dict[str, Any]:
+                future = asyncio.run_coroutine_threadsafe(
+                    self.execution_runs.list_for_project(
+                        organization_id=child["organization_id"],
+                        project_id=child["project_id"], limit=100,
+                    ),
+                    loop,
+                )
+                try:
+                    runs, _ = future.result(timeout=20)
+                    terminal = {
+                        ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
+                        ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
+                    }
+                    eligible_runs = [
+                        run for run in runs
+                        if run.task_id == child["parent_task_id"]
+                        and run.snapshot_id == child["snapshot_id"]
+                        and run.specialist_role == "test_engineer"
+                        and bool(run.specialist_agent_id)
+                        and run.status in terminal
+                    ][:8]
+                    artifact_future = asyncio.run_coroutine_threadsafe(
+                        self.execution_artifacts.list_for_task(
+                            organization_id=child["organization_id"],
+                            project_id=child["project_id"],
+                            task_id=child["parent_task_id"],
+                            run_ids=[run.id for run in eligible_runs],
+                            limit=8,
+                        ),
+                        loop,
+                    )
+                    artifacts = artifact_future.result(timeout=20)
+                except Exception as exc:
+                    raise SpecialistAgentError("task execution evidence could not be loaded safely") from exc
+                artifact_by_run = {item["run_id"]: item for item in artifacts}
+                eligible = []
+                for run in eligible_runs:
+                    artifact = artifact_by_run.get(run.id)
+                    eligible.append({
+                        "run_id": run.id, "plan_step_id": run.plan_step_id,
+                        "profile_id": run.profile_id, "status": run.status.value,
+                        "artifact_available": artifact is not None,
+                        "exit_code": artifact["exit_code"] if artifact else None,
+                        "duration_ms": artifact["duration_ms"] if artifact else None,
+                        "timed_out": artifact["timed_out"] if artifact else None,
+                        "workspace_changes_status": (
+                            artifact["workspace_changes_status"] if artifact else "missing"
+                        ),
+                        "stdout_truncated": artifact["stdout_truncated"] if artifact else None,
+                        "stderr_truncated": artifact["stderr_truncated"] if artifact else None,
+                        "created_at": artifact["created_at"] if artifact else None,
+                    })
+                return {"runs": eligible}
+
+            def read_task_execution_output(arguments: dict[str, Any]) -> dict[str, Any]:
+                run_id = arguments.get("run_id")
+                if not isinstance(run_id, str) or not run_id or len(run_id) > 128:
+                    raise SpecialistAgentError("execution run ID is invalid")
+                run_future = asyncio.run_coroutine_threadsafe(
+                    self.execution_runs.get(
+                        organization_id=child["organization_id"], run_id=run_id,
+                    ),
+                    loop,
+                )
+                try:
+                    run = run_future.result(timeout=15)
+                    if (
+                        run is None
+                        or run.project_id != child["project_id"]
+                        or run.task_id != child["parent_task_id"]
+                        or run.snapshot_id != child["snapshot_id"]
+                        or run.specialist_role != "test_engineer"
+                        or not run.specialist_agent_id
+                        or run.status not in {
+                            ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
+                            ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
+                        }
+                    ):
+                        raise SpecialistAgentError("execution result is outside this reviewer task and snapshot")
+                    artifact_future = asyncio.run_coroutine_threadsafe(
+                        self.execution_artifacts.get_for_tenant(
+                            organization_id=child["organization_id"],
+                            project_id=child["project_id"],
+                            task_id=child["parent_task_id"], run_id=run_id,
+                            include_workspace_changes=False,
+                        ),
+                        loop,
+                    )
+                    artifact = artifact_future.result(timeout=20)
+                except SpecialistAgentError:
+                    raise
+                except Exception as exc:
+                    raise SpecialistAgentError("execution output could not be read safely") from exc
+                if artifact is None:
+                    raise SpecialistAgentError("execution output artifact is not available")
+                stdout = artifact["stdout"]
+                stderr = artifact["stderr"]
+                return {
+                    "run_id": run_id, "status": run.status.value,
+                    "exit_code": artifact["exit_code"],
+                    "stdout": stdout[:6_000], "stderr": stderr[:6_000],
+                    "stdout_output_truncated": len(stdout) > 6_000 or artifact["stdout_truncated"],
+                    "stderr_output_truncated": len(stderr) > 6_000 or artifact["stderr_truncated"],
+                    "note": "Output is secret-redacted and read-only. This tool does not expose workspace changes or authorize execution.",
+                }
+
+            registry.register(ToolDefinition(
+                name="list_task_execution_results",
+                capability="execution.read",
+                schema={
+                    "type": "object", "properties": {}, "required": [], "additionalProperties": False,
+                },
+                handler=list_task_execution_results,
+                description=(
+                    "List terminal test-engineer runs for this same parent task and immutable snapshot, "
+                    "with bounded result metadata. Read-only."
+                ),
+                approval_required=False,
+            ))
+            registry.register(ToolDefinition(
+                name="read_task_execution_output",
+                capability="execution.read",
+                schema={
+                    "type": "object",
+                    "properties": {
+                        "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
+                    },
+                    "required": ["run_id"], "additionalProperties": False,
+                },
+                handler=read_task_execution_output,
+                description=(
+                    "Read up to 6,000 characters of secret-redacted stdout/stderr for a terminal "
+                    "test-engineer run bound to this same task and immutable snapshot. Read-only."
+                ),
                 approval_required=False,
             ))
         if child["role"] == "planner":
@@ -664,10 +813,19 @@ async def _main() -> None:
         database["nexus_patch_proposals"], client=client, projects=database["projects"],
     )
     await proposals.initialize()
+    execution_runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
+    )
+    await execution_runs.initialize()
+    execution_artifacts = MongoExecutionArtifactStore(database)
+    await execution_artifacts.initialize()
     worker = SpecialistWorker(
         store=store, snapshots=snapshots, indexes=indexes,
         audit=audit, worker_id=worker_id, proposals=proposals,
-        heartbeats=heartbeats,
+        heartbeats=heartbeats, execution_runs=execution_runs,
+        execution_artifacts=execution_artifacts,
     )
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

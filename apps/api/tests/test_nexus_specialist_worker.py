@@ -718,3 +718,90 @@ def test_specialist_tool_audit_records_project_scope_and_real_outcome():
     assert event["metadata"]["parent_task_id"] == "task-1"
     assert event["metadata"]["tool_name"] == "read_indexed_repository_file"
     assert event["metadata"]["arguments_sha256"] == "b" * 64
+
+
+def test_reviewer_registry_exposes_only_same_task_execution_evidence_read_tools():
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker", execution_runs=object(),
+        execution_artifacts=object(),
+    )
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "child_id": "child-reviewer", "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-reviewer", "parent_task_id": "task-1",
+        "role": "reviewer", "model_id": "local", "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64, "index_revision": 1,
+        "capabilities": ["workspace.inspect", "workspace.read", "execution.read"],
+        "index_revision_id": "revision-1",
+    }
+    loop = asyncio.new_event_loop()
+    try:
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
+        definitions = registry.schemas()
+        names = {item["name"] for item in definitions}
+        assert names == set(_READ_TOOLS) | {
+            "list_task_execution_results", "read_task_execution_output",
+        }
+        assert registry._tools["list_task_execution_results"].capability == "execution.read"
+        assert registry._tools["read_task_execution_output"].capability == "execution.read"
+        assert all(
+            registry._tools[name].approval_required is False
+            for name in ("list_task_execution_results", "read_task_execution_output")
+        )
+    finally:
+        loop.close()
+
+
+def test_legacy_reviewer_without_stored_execution_consent_gets_no_execution_evidence_tools():
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker", execution_runs=object(),
+        execution_artifacts=object(),
+    )
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "child_id": "child-legacy-reviewer", "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-legacy-reviewer", "parent_task_id": "task-1",
+        "role": "reviewer", "model_id": "local", "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64, "index_revision": 1,
+        "index_revision_id": "revision-1",
+        "capabilities": ["workspace.inspect", "workspace.read"],
+    }
+    loop = asyncio.new_event_loop()
+    try:
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
+        names = {item["name"] for item in registry.schemas()}
+        assert "list_task_execution_results" not in names
+        assert "read_task_execution_output" not in names
+    finally:
+        loop.close()
+
+
+def test_consenting_implementer_can_read_same_task_execution_evidence_before_proposing_patch():
+    worker = SpecialistWorker(
+        store=None, snapshots=None, indexes=None, audit=None,
+        worker_id="test-worker", execution_runs=object(),
+        execution_artifacts=object(),
+    )
+    child = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "child_id": "child-implementer-evidence", "child_issuer": "https://identity.example.test/",
+        "child_subject": "nexus-specialist:child-implementer-evidence", "parent_task_id": "task-1",
+        "role": "implementer", "model_id": "local", "snapshot_id": "snapshot-1",
+        "snapshot_sha256": "a" * 64, "index_revision": 1,
+        "index_revision_id": "revision-1",
+        "capabilities": ["workspace.inspect", "workspace.read", "patch.propose", "execution.read"],
+    }
+    loop = asyncio.new_event_loop()
+    try:
+        registry = worker._registry(child, FakeIndexedTools(), loop, child, asyncio.Lock())
+        names = {item["name"] for item in registry.schemas()}
+        assert names == set(_READ_TOOLS) | {
+            "propose_indexed_repository_file_change",
+            "list_task_execution_results", "read_task_execution_output",
+        }
+        assert registry._tools["propose_indexed_repository_file_change"].capability == "patch.propose"
+        assert registry._tools["list_task_execution_results"].capability == "execution.read"
+    finally:
+        loop.close()

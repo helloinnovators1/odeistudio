@@ -33,9 +33,9 @@ def test_specialist_profiles_are_server_defined_and_narrow() -> None:
     })
     assert specialist_capabilities("researcher") == frozenset({"workspace.inspect", "workspace.read"})
     assert specialist_capabilities("implementer") == frozenset({
-        "workspace.inspect", "workspace.read", "patch.propose",
+        "workspace.inspect", "workspace.read", "patch.propose", "execution.read",
     })
-    assert specialist_capabilities("reviewer") == frozenset({"workspace.inspect", "workspace.read"})
+    assert specialist_capabilities("reviewer") == frozenset({"workspace.inspect", "workspace.read", "execution.read"})
     assert specialist_capabilities("test_engineer") == frozenset({
         "execution.run", "tests.run", "build.run", "lint.run",
     })
