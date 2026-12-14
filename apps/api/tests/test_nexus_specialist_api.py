@@ -128,6 +128,17 @@ def test_owner_join_only_exposes_validated_planner_artifacts():
     }) is None
 
 
+def test_specialist_consent_accepts_all_supported_roles():
+    consent = SpecialistConsentRequest.model_validate({
+        "expected_task_version": 5,
+        "roles": ["planner", "researcher", "implementer", "reviewer", "test_engineer"],
+        "child_limit": 8,
+    })
+    assert consent.roles == [
+        "planner", "researcher", "implementer", "reviewer", "test_engineer",
+    ]
+
+
 def test_specialist_consent_and_spawn_accept_planner_role():
     consent = SpecialistConsentRequest.model_validate({
         "expected_task_version": 3,
