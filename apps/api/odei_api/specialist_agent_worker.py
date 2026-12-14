@@ -212,11 +212,25 @@ class SpecialistWorker:
                 )
                 try:
                     runs, _ = future.result(timeout=20)
+                    terminal = {
+                        ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
+                        ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
+                    }
+                    eligible_runs = [
+                        run for run in runs
+                        if run.task_id == child["parent_task_id"]
+                        and run.snapshot_id == child["snapshot_id"]
+                        and run.specialist_role == "test_engineer"
+                        and bool(run.specialist_agent_id)
+                        and run.status in terminal
+                    ][:8]
                     artifact_future = asyncio.run_coroutine_threadsafe(
                         self.execution_artifacts.list_for_task(
                             organization_id=child["organization_id"],
                             project_id=child["project_id"],
-                            task_id=child["parent_task_id"], limit=8,
+                            task_id=child["parent_task_id"],
+                            run_ids=[run.id for run in eligible_runs],
+                            limit=8,
                         ),
                         loop,
                     )
@@ -225,19 +239,7 @@ class SpecialistWorker:
                     raise SpecialistAgentError("task execution evidence could not be loaded safely") from exc
                 artifact_by_run = {item["run_id"]: item for item in artifacts}
                 eligible = []
-                terminal = {
-                    ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
-                    ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
-                }
-                for run in runs:
-                    if (
-                        run.task_id != child["parent_task_id"]
-                        or run.snapshot_id != child["snapshot_id"]
-                        or run.specialist_role != "test_engineer"
-                        or not run.specialist_agent_id
-                        or run.status not in terminal
-                    ):
-                        continue
+                for run in eligible_runs:
                     artifact = artifact_by_run.get(run.id)
                     eligible.append({
                         "run_id": run.id, "plan_step_id": run.plan_step_id,
@@ -253,7 +255,7 @@ class SpecialistWorker:
                         "stderr_truncated": artifact["stderr_truncated"] if artifact else None,
                         "created_at": artifact["created_at"] if artifact else None,
                     })
-                return {"runs": eligible[:8]}
+                return {"runs": eligible}
 
             def read_task_execution_output(arguments: dict[str, Any]) -> dict[str, Any]:
                 run_id = arguments.get("run_id")
