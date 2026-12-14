@@ -406,3 +406,60 @@ async def test_workspace_change_secret_redaction_disables_review_payload(monkeyp
     assert retrieved["workspace_changes_status"] == "redacted_unreviewable"
     assert retrieved["workspace_changes"]["status"] == "redacted_unreviewable"
     assert "base_files" not in retrieved["workspace_changes"]
+
+
+
+@pytest.mark.asyncio
+async def test_list_for_task_filters_metadata_to_selected_run_ids(monkeypatch):
+    created_at = datetime.now(timezone.utc)
+    document = {
+        "_id": "artifact-selected", "run_id": "run-selected",
+        "exit_code": 0, "duration_ms": 120, "timed_out": False,
+        "stdout_truncated": False, "stderr_truncated": False,
+        "stdout_bytes": 12, "stderr_bytes": 0, "created_at": created_at,
+    }
+    metadata = Mock()
+    metadata.find.return_value = _Cursor([document])
+    database = MagicMock()
+    database.__getitem__.side_effect = lambda name: metadata if name == "execution_artifacts" else Mock()
+    monkeypatch.setattr(
+        artifact_module, "AsyncGridFSBucket",
+        lambda *_args, **_kwargs: SimpleNamespace(),
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    rows = await store.list_for_task(
+        organization_id="org-a", project_id="project-a", task_id="task-a",
+        run_ids=["run-selected", "run-another"], limit=8,
+    )
+
+    assert [row["run_id"] for row in rows] == ["run-selected"]
+    metadata.find.assert_called_once_with({
+        "organization_id": "org-a", "project_id": "project-a",
+        "task_id": "task-a", "state": "available",
+        "run_id": {"$in": ["run-selected", "run-another"]},
+    })
+
+
+@pytest.mark.asyncio
+async def test_list_for_task_rejects_unbounded_or_invalid_run_id_selections(monkeypatch):
+    metadata = Mock()
+    database = MagicMock()
+    database.__getitem__.side_effect = lambda name: metadata if name == "execution_artifacts" else Mock()
+    monkeypatch.setattr(
+        artifact_module, "AsyncGridFSBucket",
+        lambda *_args, **_kwargs: SimpleNamespace(),
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    with pytest.raises(ValueError, match="run ID selection"):
+        await store.list_for_task(
+            organization_id="org-a", project_id="project-a", task_id="task-a",
+            run_ids=["run-1"] * 9,
+        )
+    with pytest.raises(ValueError, match="run ID selection"):
+        await store.list_for_task(
+            organization_id="org-a", project_id="project-a", task_id="task-a",
+            run_ids=["run-1", ""],
+        )
+    metadata.find.assert_not_called()
