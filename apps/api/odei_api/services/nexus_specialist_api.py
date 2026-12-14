@@ -42,7 +42,7 @@ _SPECIALIST_EVENT_NAMES = {
 class SpecialistConsentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_task_version: StrictInt = Field(ge=0)
-    roles: list[Literal["planner", "researcher", "implementer", "reviewer", "test_engineer"]] = Field(min_length=1, max_length=4)
+    roles: list[Literal["planner", "researcher", "implementer", "reviewer", "test_engineer"]] = Field(min_length=1, max_length=5)
     child_limit: StrictInt = Field(ge=1, le=8)
     expires_in_seconds: StrictInt = Field(default=3600, ge=60, le=28_800)
 
