@@ -43,7 +43,7 @@ test("Git paths are forced to literal pathspecs", () => {
   assert.equal(literalGitPath(":(glob)**/secret"), ":(literal):(glob)**/secret");
   assert.equal(literalGitPath("a\\b.txt"), ":(literal)a/b.txt");
   assert.throws(() => literalGitPath(""), TypeError);
-  assert.throws(() => literalGitPath("bad\\0path"), TypeError);
+  assert.throws(() => literalGitPath("bad\0path"), TypeError);
 });
 
 test("desktop build pins node-gyp with native tar v8 support", () => {
