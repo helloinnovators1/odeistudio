@@ -138,17 +138,20 @@ class MongoParentRunMcpGrantStore:
     async def list_active_for_run(
         self, *, organization_id: str, project_id: str,
         parent_task_id: str, parent_run_id: str,
+        actor_issuer: str, actor_subject: str,
     ) -> list[dict[str, Any]]:
-        """Return only non-expired, non-exhausted grant metadata for UI recovery."""
+        """Return only this actor's non-expired, non-exhausted grant metadata for UI recovery."""
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
             ("parent_task_id", parent_task_id), ("parent_run_id", parent_run_id),
         ):
             _identifier(value, field)
+        _identity(actor_issuer, actor_subject, issuer_field="actor")
         cursor = self._collection.find(
             {
                 "organization_id": organization_id, "project_id": project_id,
                 "parent_task_id": parent_task_id, "parent_run_id": parent_run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "status": "active", "expires_at": {"$gt": datetime.now(timezone.utc)},
                 "$expr": {"$lt": ["$calls_used", "$max_calls"]},
             },
