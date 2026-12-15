@@ -113,15 +113,14 @@ class MongoNexusParentRunStore:
             "task_id": task_id, "conversation_id": conversation_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
         }
-        running = await self._collection.find_one(
-            {**scope, "status": "running"}, sort=[("created_at", -1)],
-        )
+        candidates = [await self._collection.find_one(
+            {**scope, "status": status}, sort=[("created_at", -1)],
+        ) for status in ("running", "completed", "failed", "cancelled")]
         prepared = await self.find_latest_prepared_for_owner(**scope)
-        if running is None:
-            return prepared
-        if prepared is None or running.get("created_at") >= prepared.get("created_at"):
-            return running
-        return prepared
+        candidates = [item for item in candidates if item is not None]
+        if prepared is not None:
+            candidates.append(prepared)
+        return max(candidates, key=lambda item: item.get("created_at")) if candidates else None
 
     async def get_for_owner(
         self, *, organization_id: str, project_id: str, task_id: str,
