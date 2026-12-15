@@ -811,7 +811,7 @@ async function parentRunRequest(
   const taskId = requireIdentifier(taskIdValue, "Task ID");
   const runId = requireIdentifier(runIdValue, "Parent run ID");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
   }
   const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/tasks/${encodeURIComponent(taskId)}/agent-runs/${encodeURIComponent(runId)}${suffix}`;
