@@ -51,50 +51,141 @@
       "role": "web-frontend",
       "deployment_mode": "static",
       "account_required_for_publish": true,
-      "capabilities": ["static-web", "preview-deployments", "custom-domain"],
-      "limitations": ["does-not-by-itself-provide-the-required-persistent-oci-worker-fleet"]
+      "capabilities": [
+        "static-web",
+        "preview-deployments",
+        "custom-domain"
+      ],
+      "limitations": [
+        "does-not-by-itself-provide-the-required-persistent-oci-worker-fleet"
+      ]
     },
     "namecheap-shared": {
       "role": "web-frontend",
       "deployment_mode": "static-upload",
       "account_required_for_publish": true,
-      "capabilities": ["static-web", "custom-domain", "dns"],
-      "limitations": ["shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime"]
+      "capabilities": [
+        "static-web",
+        "custom-domain",
+        "dns"
+      ],
+      "limitations": [
+        "shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime"
+      ]
     },
     "bluehost-shared": {
       "role": "web-frontend",
       "deployment_mode": "static-upload",
       "account_required_for_publish": true,
-      "capabilities": ["static-web", "custom-domain", "dns"],
-      "limitations": ["shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime"]
+      "capabilities": [
+        "static-web",
+        "custom-domain",
+        "dns"
+      ],
+      "limitations": [
+        "shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime"
+      ]
     },
     "namecheap-vps": {
       "role": "api-and-workers",
       "deployment_mode": "vps-runtime-validation",
       "account_required_for_publish": true,
-      "capabilities": ["api-container-candidate", "persistent-worker-candidate", "root-access-subject-to-plan"],
-      "limitations": ["verify-the-selected-vps-plan-allows-supported-container-and-oci-runtime", "no-provider-account-or-plan-was-inspected"]
+      "capabilities": [
+        "api-container-candidate",
+        "persistent-worker-candidate",
+        "root-access-subject-to-plan"
+      ],
+      "limitations": [
+        "verify-the-selected-vps-plan-allows-supported-container-and-oci-runtime",
+        "no-provider-account-or-plan-was-inspected"
+      ]
     },
     "bluehost-vps": {
       "role": "api-and-workers",
       "deployment_mode": "vps-runtime-validation",
       "account_required_for_publish": true,
-      "capabilities": ["api-container-candidate", "persistent-worker-candidate", "root-access-subject-to-plan"],
-      "limitations": ["verify-the-selected-vps-plan-allows-supported-container-and-oci-runtime", "no-provider-account-or-plan-was-inspected"]
+      "capabilities": [
+        "api-container-candidate",
+        "persistent-worker-candidate",
+        "root-access-subject-to-plan"
+      ],
+      "limitations": [
+        "verify-the-selected-vps-plan-allows-supported-container-and-oci-runtime",
+        "no-provider-account-or-plan-was-inspected"
+      ]
     },
     "docker-host": {
       "role": "api-and-workers",
       "deployment_mode": "containers",
       "account_required_for_publish": true,
-      "capabilities": ["api-container", "persistent-workers", "oci-runtime"],
-      "limitations": ["operator-must-provision-isolation-network-storage-and-secret-management"]
+      "capabilities": [
+        "api-container",
+        "persistent-workers",
+        "oci-runtime"
+      ],
+      "limitations": [
+        "operator-must-provision-isolation-network-storage-and-secret-management"
+      ]
     },
     "kubernetes": {
       "role": "api-and-workers",
       "deployment_mode": "orchestrated-containers",
       "account_required_for_publish": true,
-      "capabilities": ["api-container", "persistent-workers", "oci-runtime", "autoscaling"],
-      "limitations": ["cluster-security-and-oci-worker-isolation-require-explicit-configuration"]
+      "capabilities": [
+        "api-container",
+        "persistent-workers",
+        "oci-runtime",
+        "autoscaling"
+      ],
+      "limitations": [
+        "cluster-security-and-oci-worker-isolation-require-explicit-configuration"
+      ]
+    },
+    "namecheap-dns": {
+      "role": "domain-and-dns",
+      "deployment_mode": "explicit-dns-api",
+      "account_required_for_publish": true,
+      "capabilities": [
+        "domain-inventory",
+        "dns-record-inventory",
+        "dns-record-management"
+      ],
+      "limitations": [
+        "namecheap-api-access-requires-enabled-api-and-allowlisted-client-ip",
+        "set-hosts-replaces-the-host-record-set-so-full-zone-read-diff-and-preservation-are-mandatory",
+        "registrar-and-dns-operations-are-separate-from-static-hosting",
+        "domain-registration-transfer-and-renewal-require-separate-explicit-approval"
+      ]
+    },
+    "bluehost-cpanel": {
+      "role": "web-frontend",
+      "deployment_mode": "cpanel-uapi-or-sftp-after-plan-verification",
+      "account_required_for_publish": true,
+      "capabilities": [
+        "static-web-candidate",
+        "domain-management-candidate",
+        "database-management-candidate"
+      ],
+      "limitations": [
+        "only-if-the-selected-account-exposes-cpanel-and-required-uapi-functions",
+        "shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime",
+        "use-account-scoped-uapi-not-whm-administrator-operations"
+      ]
+    },
+    "bluehost-whm-vps": {
+      "role": "api-and-workers",
+      "deployment_mode": "whm-or-ssh-runtime-validation",
+      "account_required_for_publish": true,
+      "capabilities": [
+        "vps-api-runtime-candidate",
+        "persistent-worker-candidate",
+        "root-whm-on-supported-vps-or-dedicated-plans"
+      ],
+      "limitations": [
+        "bluehost-vps-plan-management-level-varies",
+        "verify-root-access-container-runtime-storage-firewall-and-supervision",
+        "whm-availability-does-not-prove-oci-runtime-or-worker-isolation"
+      ]
     }
   },
   "secrets": {
