@@ -386,7 +386,7 @@ async def spawn_specialist(
 
 
 @router.get(
-    f"${settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/{{child_id}}/mcp-tools",
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/{{child_id}}/mcp-tools",
     tags=["nexus"],
 )
 async def list_specialist_mcp_tools(request: Request,
@@ -412,7 +412,7 @@ async def list_specialist_mcp_tools(request: Request,
 
 
 @router.post(
-    f"${settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/{{child_id}}/mcp-grants",
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/{{child_id}}/mcp-grants",
     status_code=201, tags=["nexus"],
 )
 async def grant_specialist_mcp_tool(payload: SpecialistMcpGrantRequest, request: Request,
@@ -469,7 +469,7 @@ async def grant_specialist_mcp_tool(payload: SpecialistMcpGrantRequest, request:
 
 
 @router.post(
-    f"${settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/{{child_id}}/mcp-grants/{{grant_id}}/revoke",
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/specialists/{{child_id}}/mcp-grants/{{grant_id}}/revoke",
     tags=["nexus"],
 )
 async def revoke_specialist_mcp_tool(request: Request,
