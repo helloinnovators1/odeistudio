@@ -47,6 +47,7 @@ class MongoParentRunMcpGrantStore:
             ("organization_id", 1), ("project_id", 1), ("parent_task_id", 1),
             ("parent_run_id", 1), ("status", 1), ("expires_at", 1),
         ])
+        await self._collection.create_index([("expires_at", 1)], expireAfterSeconds=0)
         await self._collection.create_index(
             [
                 ("organization_id", 1), ("project_id", 1), ("parent_task_id", 1),
