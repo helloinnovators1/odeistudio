@@ -1241,6 +1241,10 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
             calls.append(("consume", binding["tool_name"]))
             return True
 
+        async def revoke_all_for_run(self, **_binding):
+            calls.append(("revoke-all", "parent-run"))
+            return 1
+
     class ParentGateway:
         def agent_tools(self):
             return [{
@@ -1260,6 +1264,27 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
                 "_tool_name": "search_docs",
                 "_schema_sha256": "a" * 64,
             }]
+
+    class FakeTransaction:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def start_transaction(self):
+            return FakeTransaction()
+
+    class FakeMongoClient:
+        def start_session(self):
+            return FakeSession()
 
     class McpResponses:
         def __init__(self):
@@ -1294,6 +1319,7 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
             return SimpleNamespace(project_id="project-1", status="approved")
 
     app.state.task_store = ParentTaskStore()
+    app.state.mongo_client = FakeMongoClient()
     app.state.nexus_parent_run_store = parent_runs
     app.state.nexus_parent_mcp_grant_store = ParentGrantStore()
     app.state.nexus_mcp_gateway = ParentGateway()
@@ -1313,7 +1339,7 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
     assert response.status_code == 200, response.text
     assert response.json()["parent_run_id"] == "parent-run-1"
     assert parent_runs.record["status"] == "completed"
-    assert calls == [("consume", "search_docs"), ("invoke", "NEXUS policy")]
+    assert calls == [("consume", "search_docs"), ("invoke", "NEXUS policy"), ("revoke-all", "parent-run")]
     assert "mcp_docs_search_docs" in [
         item["name"] for item in fake_client.responses.requests[0]["tools"]
     ]
