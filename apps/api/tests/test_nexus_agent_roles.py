@@ -7,12 +7,12 @@ from odei_api.services.governed_tool_registry import (
     GovernedToolRegistry,
     ToolDefinition,
 )
-from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
 from odei_api.services.nexus_agent_roles import (
     UnknownNexusAgentRole,
     specialist_capabilities,
     specialist_roles,
 )
+from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
 
 
 def _registry(ceiling: frozenset[str]) -> GovernedToolRegistry:
