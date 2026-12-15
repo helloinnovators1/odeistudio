@@ -132,7 +132,7 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
             not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES
             or set(spec) - {"type", "minLength", "maxLength", "minimum", "maximum", "enum", "title", "description"}
         ):
-            raise McpGatewayError("MCP tool arguments must use supported primitive constraints")
+            raise McpGatewayError("MCP tool arguments must use supported primitive types and constraints")
         item = {"type": spec["type"]}
         string_constraints = {"minLength", "maxLength"}
         numeric_constraints = {"minimum", "maximum"}
