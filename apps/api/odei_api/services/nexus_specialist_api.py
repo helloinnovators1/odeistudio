@@ -751,6 +751,7 @@ async def recover_prepared_parent_agent_run(
         active_grants = await grants.list_active_for_run(
             organization_id=organization_id, project_id=project_id,
             parent_task_id=task_id, parent_run_id=run["run_id"],
+            actor_issuer=principal.issuer, actor_subject=principal.subject,
         )
     except HTTPException:
         raise
