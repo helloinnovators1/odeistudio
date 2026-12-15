@@ -442,8 +442,11 @@ export default function NexusChatPanel({
   }, [executionRun?.run_id]);
 
   useEffect(() => {
-    clearParentAgentRun();
-  }, [conversationId, taskPlan?.task_id]);
+    if (
+      useLocalModelForAgent ||
+      !["approved", "executing"].includes(taskPlan?.status ?? "")
+    ) clearParentAgentRun();
+  }, [conversationId, taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent]);
 
   useEffect(() => {
     setMergeApproval(null);
