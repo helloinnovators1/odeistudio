@@ -731,7 +731,7 @@ async def recover_prepared_parent_agent_run(
         task = await tasks.get(organization_id=organization_id, task_id=task_id)
         if task is None or task.project_id != project_id:
             raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND"})
-        if task.conversation_id != conversation_id:
+        if getattr(task, "conversation_id", None) != conversation_id:
             raise HTTPException(status_code=409, detail={
                 "code": "PARENT_AGENT_TASK_CONVERSATION_MISMATCH",
                 "message": "The durable task is bound to a different saved conversation.",
@@ -838,7 +838,7 @@ async def prepare_parent_agent_run(
         task = await tasks.get(organization_id=organization_id, task_id=task_id)
         if task is None or task.project_id != project_id:
             raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND"})
-        if task.conversation_id != payload.conversation_id:
+        if getattr(task, "conversation_id", None) != payload.conversation_id:
             raise HTTPException(status_code=409, detail={
                 "code": "PARENT_AGENT_TASK_CONVERSATION_MISMATCH",
                 "message": "The durable task is bound to a different saved conversation.",
