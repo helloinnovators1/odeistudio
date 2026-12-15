@@ -80,6 +80,17 @@ class SpecialistSpawnRequest(BaseModel):
     local_model_storage_consent: StrictBool = False
 
 
+def _parent_run_is_grantable(run: dict | None) -> bool:
+    if not isinstance(run, dict) or run.get("status") != "prepared":
+        return False
+    expires_at = run.get("expires_at")
+    if not isinstance(expires_at, datetime):
+        return False
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at > datetime.now(timezone.utc)
+
+
 def _require_current_owner(project: dict, principal: Principal) -> None:
     if (project.get("owner_issuer") != principal.issuer
             or project.get("owner_subject") != principal.subject):
@@ -751,7 +762,8 @@ async def prepare_parent_agent_run(
     return {
         "run_id": run["run_id"], "task_id": task_id,
         "conversation_id": payload.conversation_id,
-        "status": run["status"], "mcp_grants": "not_granted",
+        "status": run["status"], "expires_at": run["expires_at"].isoformat(),
+        "mcp_grants": "not_granted",
     }
 
 
@@ -778,7 +790,7 @@ async def list_parent_run_mcp_tools(
         organization_id=organization_id, project_id=project_id, task_id=task_id,
         run_id=run_id, actor_issuer=principal.issuer, actor_subject=principal.subject,
     )
-    if run is None or run.get("status") != "prepared":
+    if not _parent_run_is_grantable(run):
         raise HTTPException(status_code=404, detail={"code": "PARENT_AGENT_RUN_NOT_FOUND"})
     try:
         catalogue = await run_in_threadpool(gateway.catalogue)
