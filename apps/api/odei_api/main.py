@@ -43,6 +43,7 @@ from odei_api.services.mad_incidents import (
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.mcp_grants import MongoMcpGrantStore
+from odei_api.services.nexus_parent_runs import MongoNexusParentRunStore
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -117,6 +118,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mad_incident_store = None
         application.state.specialist_agent_store = None
         application.state.nexus_mcp_grant_store = None
+        application.state.nexus_parent_run_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -230,6 +232,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await mcp_grant_store.initialize()
             application.state.nexus_mcp_grant_store = mcp_grant_store
+            parent_run_store = MongoNexusParentRunStore(
+                application.state.mongo_database["nexus_parent_agent_runs"]
+            )
+            await parent_run_store.initialize()
+            application.state.nexus_parent_run_store = parent_run_store
             snapshot_store = MongoWorkspaceSnapshotStore(application.state.mongo_database)
             await snapshot_store.initialize()
             application.state.workspace_snapshot_store = snapshot_store
@@ -257,6 +264,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.repository_merge_approval_store = None
             application.state.parallel_job_store = None
             application.state.specialist_agent_store = None
+            application.state.nexus_mcp_grant_store = None
+            application.state.nexus_parent_run_store = None
             application.state.workspace_snapshot_store = None
             application.state.repository_index_store = None
             application.state.execution_artifact_store = None
