@@ -52,17 +52,20 @@ class ToolDefinition:
     handler: Callable[[dict[str, Any]], Any]
     description: str = "Governed ODEI tool."
     approval_required: bool = True
+    strict: bool = True
 
 
-def _validate_schema(schema: Mapping[str, Any]) -> None:
-    """Accept only strict object schemas supported by the governed dispatcher."""
+def _validate_schema(schema: Mapping[str, Any], *, strict: bool = True) -> None:
+    """Validate a bounded object schema; strict provider mode requires every key."""
     properties = schema.get("properties")
     required = schema.get("required")
     if (
         schema.get("type") != "object"
         or not isinstance(properties, Mapping)
         or not isinstance(required, list)
-        or set(required) != set(properties)
+        or len(set(required)) != len(required)
+        or set(required) - set(properties)
+        or (strict and set(required) != set(properties))
         or schema.get("additionalProperties") is not False
     ):
         raise ValueError("tool schema must be a strict object schema")
@@ -74,7 +77,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
     """Validate the strict JSON-schema subset used by Responses function tools."""
-    _validate_schema(schema)
+    _validate_schema(schema, strict=False)
     properties = schema.get("properties")
     required = schema.get("required")
     if set(arguments) - set(properties):
@@ -170,7 +173,9 @@ class GovernedToolRegistry:
             raise ValueError("tool name is duplicated or handler is invalid")
         if not isinstance(definition.schema, Mapping):
             raise TypeError("tool schema must be an object")
-        _validate_schema(definition.schema)
+        if not isinstance(definition.strict, bool):
+            raise ValueError("tool strict-schema mode is invalid")
+        _validate_schema(definition.schema, strict=definition.strict)
         if not isinstance(definition.description, str) or not definition.description.strip() or len(definition.description) > 1_000:
             raise ValueError("tool description is invalid")
         try:
@@ -187,7 +192,7 @@ class GovernedToolRegistry:
                 "type": "function",
                 "name": item.name,
                 "description": item.description,
-                "strict": True,
+                "strict": item.strict,
                 "parameters": dict(item.schema),
             }
             for item in self._tools.values()
