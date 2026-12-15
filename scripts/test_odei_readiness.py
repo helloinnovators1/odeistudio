@@ -87,6 +87,21 @@ class ReadinessCheckerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("credential-like", result.stderr)
 
+    def test_static_package_rejects_secret_markers_in_public_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist = root / "dist"
+            dist.mkdir()
+            (dist / "index.html").write_text("<html></html>", encoding="utf-8")
+            (dist / "assets.js").write_text("const key = 'sk-" + "A" * 28 + "';", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(PACKAGER), "--provider", "generic-static",
+                 "--dist", str(dist), "--output", str(root / "bad.zip")],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("credential material", result.stderr)
+
     def test_unknown_provider_is_rejected_by_argument_parser(self):
         result = self.run_checker("--provider", "imaginary-host")
         self.assertEqual(result.returncode, 2)
