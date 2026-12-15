@@ -33,6 +33,71 @@ and packaged without a connected account. Publishing, domain changes,
 certificate issuance, secret injection and live acceptance remain gated on
 explicitly connected and authorized services.
 
+## Online autonomous operations (required product behavior)
+
+ODEI's deployment and model infrastructure must operate online; offline
+assessment is a planning fallback, not the product's final operating mode.
+The online control plane is the MAC deployment service plus provider-specific
+adapters running in the isolated MAC worker. The worker must never receive
+browser-submitted credentials or load arbitrary model-selected Python modules.
+
+### Online lifecycle
+
+1. Discover provider accounts, products, regions, project/workspace identifiers,
+   quotas and capabilities through authenticated provider APIs or OAuth grants.
+2. Bind each connection to an owner, environment, provider, account/project,
+   allowed scopes, credential reference and expiry/rotation metadata. Keep
+   credential values in a server-side secret manager; browsers receive only
+   connection IDs and redacted status.
+3. Build an immutable deployment plan from the approved environment revision:
+   source commit/artifact digest, target component, provider, region, environment
+   variables by secret reference, DNS/TLS prerequisites, cost-impact summary,
+   health checks and rollback strategy.
+4. Run preflight validation and a dry run where the provider supports it.
+   Require an authorized operator approval for production, billing changes,
+   domain/nameserver changes, destructive actions and privilege expansion.
+5. Enqueue an idempotent deployment attempt. The MAC worker resolves secrets
+   just-in-time, executes only an allowlisted provider adapter, renews its
+   lease, records a redacted receipt and verifies the deployment's live health.
+6. Reconcile asynchronous provider states, rate limits, timeouts and ambiguous
+   outcomes before retrying. Never create duplicate resources after a worker
+   crash; adapters must implement provider-native idempotency or a reliable
+   read-before-retry reconciliation strategy.
+7. Monitor health and drift, emit audit/usage/alert events, and roll back only
+   to a previously verified revision under the environment's approval policy.
+
+### Online connection and execution security
+
+- OAuth authorization-code/PKCE or provider-supported scoped tokens are
+  preferred. Never request account passwords where scoped API access exists.
+- A connection is `connected` only after authenticated identity and required
+  capabilities have been probed. A saved token or successful HTTP 200 alone is
+  not proof that deployment permissions exist.
+- Enforce exact provider API origins, TLS, DNS/IP egress controls, response-size
+  limits, timeouts, rate limits and redaction. Prevent SSRF through user-supplied
+  endpoint URLs and redirects to private/link-local metadata services.
+- Keep separate connections and credentials for development, staging and
+  production. Never expose secrets in `VITE_*`, logs, prompts, artifacts or
+  deployment receipts.
+- The agent may autonomously plan, inspect, test, retry and verify within the
+  granted capability envelope. It must not bypass explicit approvals for
+  production promotion, billing, domain transfer, deletion or other irreversible
+  operations.
+- Disconnected accounts remain selectable for offline plan generation, but
+  execution must stop at a typed `connection_required` state and resume from
+  the saved plan once authorization is completed.
+
+### Current implementation boundary
+
+The MAC API already provides authenticated environment revisions, approvals,
+promotion, rollback drafts and a durable idempotent deployment-attempt queue.
+The MAC worker already defines provider and secret-resolver plugin contracts,
+lease heartbeats and post-deployment verification. However, provider-specific
+production adapters, secure account-connection UX/API, connection inventory,
+capability discovery, online preflight/dry-run and continuous drift/health
+reconciliation still need implementation and live acceptance. Do not label a
+provider connected or an online deployment operational until those gates pass.
+
 ## Hosting provider profiles
 
 | Provider profile | Suitable ODEI component | Offline readiness | Important boundary |
