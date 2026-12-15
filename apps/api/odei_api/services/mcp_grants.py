@@ -59,7 +59,7 @@ class MongoMcpGrantStore:
                 ("server_id", 1), ("tool_name", 1),
             ],
             unique=True,
-            partialFilterExpression={"status": "active"},
+            partialFilterExpression={"status": "active", "child_id": {"$exists": True}},
         )
         await self._collection.create_index(
             [
