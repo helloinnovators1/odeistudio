@@ -226,17 +226,22 @@ staging probe; UI visibility alone is not operational evidence.
 |---|---|---|---|
 | OpenAI models | Native adapter | OpenAI Responses | Per-model auth, streaming, tool-schema and quota probe |
 | Anthropic Claude | Native adapter | Anthropic Messages adapter | Streaming, tool-call translation, token limits and quota probe |
-| OpenAI Responses-compatible custom models | Compatible adapter | HTTPS endpoint; loopback HTTP only for local development | Contract probe for streaming, tool calls, structured arguments and cancellation |
+| OpenAI Responses-compatible custom models | Compatible transport adapter available | HTTPS endpoint; loopback HTTP only for local development | Contract probe for streaming, tool calls, structured arguments and cancellation |
 | Ollama | Local desktop runtime exists | Local device runtime | Device acceptance, model discovery, streaming and offline behavior; not a cloud API adapter |
-| vLLM, LM Studio, llama.cpp, LiteLLM | Compatible endpoint candidate | OpenAI Responses-compatible only when the endpoint implements that contract | Compatibility probe and network/security review |
-| DeepSeek, Groq, Together, Fireworks, Mistral, Azure OpenAI | Compatible endpoint candidate | Explicit compatible endpoint configuration only | Provider-specific auth, request/response, rate-limit and data handling probe |
+| vLLM, LM Studio, llama.cpp, LiteLLM | Compatible transport adapter available; provider validation pending | OpenAI Responses-compatible endpoint only | Compatibility probe and network/security review |
+| DeepSeek, Groq, Together, Fireworks, Mistral, Azure OpenAI | Compatible transport adapter available; provider validation pending | Explicit compatible endpoint configuration only | Provider-specific auth, request/response, rate-limit and data handling probe |
 | Google Gemini | Native adapter not implemented in this stack | No native route claimed | Implement and test a dedicated adapter before enabling |
 
 “Custom model” means a model identifier and provider endpoint configured by the
 operator; it does not imply automatic protocol compatibility. Do not label a
 provider as supported merely because it offers an OpenAI-compatible SDK.
-NEXUS currently supports only the three route types in
-`docs/NEXUS_MODEL_PROVIDER_CONFIGURATION.md`.
+The server-side model route registry now accepts native OpenAI and Anthropic
+routes plus OpenAI Responses-compatible routes for custom endpoints, DeepSeek,
+Groq, Together, Fireworks, Mistral, Azure OpenAI, vLLM, LM Studio, llama.cpp
+and LiteLLM. These compatible routes share a transport adapter; this is not a
+claim of provider-native integration or successful live validation. Each model
+still requires a provisioned server-side credential, exact endpoint configuration
+and per-model staging probes before NEXUS may mark it operational.
 
 ### Capability dimensions to register and probe per model
 
