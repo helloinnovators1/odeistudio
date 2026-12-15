@@ -97,6 +97,46 @@ class VercelProviderAdapter:
             raise ValueError("Vercel API returned an unexpected response")
         return value
 
+    async def inspect_account(self, token: str) -> dict[str, Any]:
+        """Discover authenticated Vercel identity and a bounded visible-project inventory.
+
+        This probe does not prove deployment permission. It returns only redacted
+        identity/project metadata and never returns or persists the bearer token.
+        """
+        if not isinstance(token, str) or not token or len(token) > 16_384:
+            raise ValueError("Vercel API credential is missing")
+        identity = await self._request("GET", "/v2/user", token=token)
+        user = identity.get("user") if isinstance(identity.get("user"), dict) else identity
+        user_id = user.get("id")
+        username = user.get("username")
+        if not isinstance(user_id, str) or not user_id or len(user_id) > 128:
+            raise ValueError("Vercel identity response is incomplete")
+        inventory = await self._request(
+            "GET", "/v9/projects", token=token, params={"limit": "100"},
+        )
+        raw_projects = inventory.get("projects", [])
+        if not isinstance(raw_projects, list):
+            raise ValueError("Vercel project inventory is invalid")
+        projects = []
+        for project in raw_projects[:100]:
+            if not isinstance(project, dict):
+                continue
+            project_id, project_name = project.get("id"), project.get("name")
+            if (
+                isinstance(project_id, str) and _SAFE_ID.fullmatch(project_id)
+                and isinstance(project_name, str)
+                and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,99}", project_name)
+            ):
+                projects.append({"id": project_id, "name": project_name})
+        return {
+            "provider": "vercel",
+            "account_id": user_id,
+            "username": username if isinstance(username, str) else None,
+            "projects": projects,
+            "project_inventory_truncated": len(raw_projects) > 100,
+            "deployment_permission_verified": False,
+        }
+
     async def deploy(self, config: Mapping[str, Any], *, environment: str,
                      idempotency_key: str) -> str:
         token, project_id, project_name, repo_id, team_id = self._validate(config)
@@ -121,10 +161,14 @@ class VercelProviderAdapter:
                     deployment_id = item.get("uid") or item.get("id")
                     if isinstance(deployment_id, str) and 1 <= len(deployment_id) <= 200:
                         return deployment_id
+        targets = {"development": "preview", "staging": "preview", "production": "production"}
+        target = targets.get(environment)
+        if target is None:
+            raise ValueError("Deployment environment is not supported by Vercel")
         payload: dict[str, Any] = {
             "name": project_name,
             "project": project_id,
-            "target": "production" if environment == "production" else "staging",
+            "target": target,
             "gitSource": {"type": "github", "repoId": repo_id,
                           "ref": ref, "sha": commit_sha},
             "meta": {"odei_idempotency_key": idempotency_key,
