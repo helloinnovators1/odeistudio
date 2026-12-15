@@ -741,18 +741,20 @@ async def recover_prepared_parent_agent_run(
         )
         if conversation is None:
             raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND"})
-        run = await runs.find_latest_prepared_for_owner(
+        run = await runs.find_latest_recoverable_for_owner(
             organization_id=organization_id, project_id=project_id, task_id=task_id,
             conversation_id=conversation_id, actor_issuer=principal.issuer,
             actor_subject=principal.subject,
         )
         if run is None:
             return {"run": None, "active_grants": []}
-        active_grants = await grants.list_active_for_run(
-            organization_id=organization_id, project_id=project_id,
-            parent_task_id=task_id, parent_run_id=run["run_id"],
-            actor_issuer=principal.issuer, actor_subject=principal.subject,
-        )
+        active_grants = []
+        if run["status"] == "prepared":
+            active_grants = await grants.list_active_for_run(
+                organization_id=organization_id, project_id=project_id,
+                parent_task_id=task_id, parent_run_id=run["run_id"],
+                actor_issuer=principal.issuer, actor_subject=principal.subject,
+            )
     except HTTPException:
         raise
     except ValueError as exc:
@@ -763,7 +765,8 @@ async def recover_prepared_parent_agent_run(
         "run": {
             "run_id": run["run_id"], "task_id": task_id,
             "conversation_id": conversation_id, "status": run["status"],
-            "expires_at": run["expires_at"].isoformat(), "mcp_grants": "recovered",
+            "expires_at": run["expires_at"].isoformat() if run.get("expires_at") else None,
+            "mcp_grants": "recovered" if run["status"] == "prepared" else "not_recovered",
         },
         "active_grants": [
             {**item, "expires_at": item["expires_at"].isoformat()}
