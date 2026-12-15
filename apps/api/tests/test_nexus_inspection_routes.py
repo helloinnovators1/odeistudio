@@ -1345,3 +1345,77 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
         item["name"] for item in fake_client.responses.requests[0]["tools"]
     ]
     assert any(event["action"] == "nexus.tool.completed" for event in audit.events)
+
+
+def test_parent_agent_run_recovery_returns_only_current_owners_prepared_run_and_grants(
+    inspection_state, monkeypatch,
+):
+    from datetime import datetime, timezone
+    from odei_api.services import nexus_specialist_api
+
+    async def authorize_project(*_args, **_kwargs):
+        return {
+            "owner_issuer": "https://identity.example.test/",
+            "owner_subject": "user-1",
+        }
+
+    class TaskStore:
+        async def get(self, **_kwargs):
+            return SimpleNamespace(project_id="project-1", status="approved")
+
+    class RunStore:
+        async def find_latest_prepared_for_owner(self, **binding):
+            assert binding == {
+                "organization_id": "org-1", "project_id": "project-1",
+                "task_id": "task-1", "conversation_id": "conversation-1",
+                "actor_issuer": "https://identity.example.test/",
+                "actor_subject": "user-1",
+            }
+            return {
+                "run_id": "parent-run-1", "status": "prepared",
+                "expires_at": datetime.now(timezone.utc),
+            }
+
+    class GrantStore:
+        async def list_active_for_run(self, **binding):
+            assert binding["actor_subject"] == "user-1"
+            assert binding["parent_run_id"] == "parent-run-1"
+            return [{
+                "grant_id": "grant-1", "server_id": "docs",
+                "tool_name": "search_docs", "schema_sha256": "a" * 64,
+                "expires_at": datetime.now(timezone.utc),
+            }]
+
+    monkeypatch.setattr(nexus_specialist_api, "_authorize_project", authorize_project)
+    app.state.task_store = TaskStore()
+    app.state.nexus_parent_run_store = RunStore()
+    app.state.nexus_parent_mcp_grant_store = GrantStore()
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/tasks/task-1/"
+        "agent-runs?conversation_id=conversation-1",
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["run"]["run_id"] == "parent-run-1"
+    assert payload["run"]["status"] == "prepared"
+    assert payload["active_grants"][0]["grant_id"] == "grant-1"
+
+
+def test_parent_agent_run_recovery_rejects_non_owner(
+    inspection_state, monkeypatch,
+):
+    from odei_api.services import nexus_specialist_api
+
+    async def authorize_project(*_args, **_kwargs):
+        return {"owner_issuer": "https://identity.example.test/", "owner_subject": "different-user"}
+
+    monkeypatch.setattr(nexus_specialist_api, "_authorize_project", authorize_project)
+    app.state.task_store = object()
+    app.state.nexus_parent_run_store = object()
+    app.state.nexus_parent_mcp_grant_store = object()
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/tasks/task-1/"
+        "agent-runs?conversation_id=conversation-1",
+    )
+    assert response.status_code == 403
+
