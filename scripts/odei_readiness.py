@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Offline, provider-neutral ODEI deployment and AI-provider readiness report.
+
+This tool validates repository configuration only. It never logs in, deploys,
+contacts providers, reads secret values, or claims remote service availability.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / "deploy" / "odei-deployment.json"
+
+MODEL_ADAPTERS = {
+    "openai": {"status": "native-adapter", "features": ["chat", "streaming", "governed-tools"]},
+    "anthropic": {"status": "native-adapter", "features": ["chat", "streaming", "governed-tools"]},
+    "openai-responses-compatible": {"status": "compatible-adapter", "features": ["chat", "streaming", "governed-tools"]},
+    "ollama-desktop": {"status": "local-desktop-runtime", "features": ["local-chat", "streaming"], "not_cloud_api": True},
+    "google-gemini": {"status": "adapter-not-implemented", "features": []},
+    "mistral": {"status": "compatible-endpoint-required", "features": []},
+    "deepseek": {"status": "compatible-endpoint-required", "features": []},
+    "groq": {"status": "compatible-endpoint-required", "features": []},
+    "together": {"status": "compatible-endpoint-required", "features": []},
+    "fireworks": {"status": "compatible-endpoint-required", "features": []},
+    "azure-openai": {"status": "compatible-endpoint-required", "features": []},
+    "vllm": {"status": "compatible-endpoint-required", "features": []},
+    "lm-studio": {"status": "compatible-endpoint-required", "features": []},
+    "llama-cpp": {"status": "compatible-endpoint-required", "features": []},
+    "litellm": {"status": "compatible-endpoint-required", "features": []}
+}
+
+PROVIDER_REQUIREMENTS = {
+    "vercel": ["web"],
+    "namecheap-shared": ["web"],
+    "bluehost-shared": ["web"],
+    "docker-host": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
+    "kubernetes": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"]
+}
+
+
+def load_manifest(path: Path = MANIFEST) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("schema_version") != 1:
+        raise ValueError("Unsupported deployment manifest schema_version")
+    app = data.get("application")
+    if not isinstance(app, dict) or not all(k in app for k in ("web", "api", "workers", "required_services")):
+        raise ValueError("Deployment manifest is missing required application components")
+    if data.get("secrets", {}).get("never_expose_as_vite_variables") is not True:
+        raise ValueError("Secret boundary must prohibit VITE_* exposure")
+    return data
+
+
+def deployment_report(data: dict[str, Any], provider: str) -> dict[str, Any]:
+    profiles = data["providers"]
+    if provider not in profiles:
+        raise ValueError(f"Unknown provider profile: {provider}")
+    profile = profiles[provider]
+    role = profile["role"]
+    checks = [
+        {"gate": "static-web-build-definition", "status": "defined"},
+        {"gate": "provider-account", "status": "not-connected", "required_for": "publish"},
+        {"gate": "provider-publish", "status": "not-attempted"},
+    ]
+    if role in {"api-and-workers"}:
+        checks.extend([
+            {"gate": "api-container", "status": "defined"},
+            {"gate": "persistent-workers", "status": "defined"},
+            {"gate": "isolated-oci-runtime", "status": "defined"},
+            {"gate": "database-identity-secrets-queue", "status": "external-provisioning-required"},
+        ])
+    else:
+        checks.append({"gate": "api-and-worker-hosting", "status": "separate-provider-required"})
+    return {
+        "provider": provider,
+        "role": role,
+        "deployment_mode": profile["deployment_mode"],
+        "readiness": "packageable-not-publishable",
+        "account_connected": False,
+        "checks": checks,
+        "capabilities": profile["capabilities"],
+        "limitations": profile["limitations"],
+        "required_services": data["application"]["required_services"],
+        "note": "Offline manifest assessment only; no provider API, account, credentials, DNS or deployment was contacted."
+    }
+
+
+def model_report() -> list[dict[str, Any]]:
+    return [{"provider": name, **details} for name, details in MODEL_ADAPTERS.items()]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--provider", choices=sorted(PROVIDER_REQUIREMENTS), help="deployment target profile")
+    parser.add_argument("--models", action="store_true", help="show model-provider adapter readiness")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    args = parser.parse_args()
+    try:
+        manifest = load_manifest()
+        if args.models:
+            result: Any = model_report()
+        elif args.provider:
+            result = deployment_report(manifest, args.provider)
+        else:
+            result = {
+                "application": manifest["application"]["name"],
+                "deployment_profiles": sorted(manifest["providers"]),
+                "model_provider_count": len(MODEL_ADAPTERS),
+                "usage": "Choose --provider PROFILE or --models"
+            }
+        print(json.dumps(result, indent=2) if args.json else json.dumps(result, indent=2))
+        return 0
+    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        print(f"readiness-error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
