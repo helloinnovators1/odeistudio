@@ -135,6 +135,31 @@ class MongoParentRunMcpGrantStore:
         )
         return record is not None
 
+    async def list_active_for_run(
+        self, *, organization_id: str, project_id: str,
+        parent_task_id: str, parent_run_id: str,
+    ) -> list[dict[str, Any]]:
+        """Return only non-expired, non-exhausted grant metadata for UI recovery."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("parent_task_id", parent_task_id), ("parent_run_id", parent_run_id),
+        ):
+            _identifier(value, field)
+        cursor = self._collection.find(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": parent_task_id, "parent_run_id": parent_run_id,
+                "status": "active", "expires_at": {"$gt": datetime.now(timezone.utc)},
+                "$expr": {"$lt": ["$calls_used", "$max_calls"]},
+            },
+            {
+                "_id": 0, "grant_id": 1, "server_id": 1, "tool_name": 1,
+                "schema_sha256": 1, "expires_at": 1, "max_calls": 1,
+                "calls_used": 1,
+            },
+        ).limit(128)
+        return await cursor.to_list(length=128)
+
     async def revoke_all_for_run(
         self, *, organization_id: str, project_id: str,
         parent_task_id: str, parent_run_id: str,
