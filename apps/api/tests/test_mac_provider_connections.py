@@ -1,8 +1,13 @@
 import base64
+import json
 import os
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services import mac_provider_connections_api as api
 from odei_api.services.mac_provider_connections import (
     CredentialCipher,
     ProviderConnectionError,
@@ -147,13 +152,6 @@ async def test_connection_store_persists_ciphertext_and_scopes_worker_resolution
 
 
 def test_provider_connection_api_requires_server_assigned_provider_permission(monkeypatch):
-    import json
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-
-    from odei_api.security.auth import Principal, get_current_principal
-    from odei_api.services import mac_provider_connections_api as api
-
     principal = Principal(subject="auditor-1", issuer="https://identity.example.test/")
     registry = json.dumps([{
         "issuer": principal.issuer, "subject": principal.subject,
@@ -182,13 +180,6 @@ def test_provider_connection_api_requires_server_assigned_provider_permission(mo
 
 
 def test_vercel_connection_api_stores_secret_and_returns_redacted_record(monkeypatch):
-    import json
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-
-    from odei_api.security.auth import Principal, get_current_principal
-    from odei_api.services import mac_provider_connections_api as api
-
     principal = Principal(subject="owner-1", issuer="https://identity.example.test/")
     registry = json.dumps([{
         "issuer": principal.issuer, "subject": principal.subject,
@@ -252,13 +243,6 @@ def test_vercel_connection_api_stores_secret_and_returns_redacted_record(monkeyp
 
 
 def test_vercel_discovery_returns_projects_without_persisting_credential(monkeypatch):
-    import json
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-
-    from odei_api.security.auth import Principal, get_current_principal
-    from odei_api.services import mac_provider_connections_api as api
-
     principal = Principal(subject="owner-2", issuer="https://identity.example.test/")
     registry = json.dumps([{
         "issuer": principal.issuer, "subject": principal.subject,
