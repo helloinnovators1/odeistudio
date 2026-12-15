@@ -55,6 +55,33 @@ class MongoNexusParentRunStore:
             ("status", 1), ("created_at", -1),
         ])
         await self._collection.create_index([("expires_at", 1)], expireAfterSeconds=0)
+        await self._collection.create_index([
+            ("status", 1), ("lease_expires_at", 1), ("started_at", 1),
+        ])
+
+    async def list_expired_leases(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        """Return a bounded batch of expired running runs for autonomous recovery."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("parent-agent reconciliation limit must be between 1 and 500")
+        now = datetime.now(timezone.utc)
+        cursor = self._collection.find(
+            {
+                "status": "running",
+                "$or": [
+                    {"lease_expires_at": {"$lte": now}},
+                    {
+                        "lease_expires_at": {"$exists": False},
+                        "started_at": {"$lte": now - self._LEASE_DURATION},
+                    },
+                ],
+            },
+            {
+                "_id": 0, "organization_id": 1, "project_id": 1,
+                "task_id": 1, "run_id": 1, "actor_issuer": 1,
+                "actor_subject": 1, "lease_expires_at": 1, "started_at": 1,
+            },
+        ).sort([("lease_expires_at", 1), ("started_at", 1)]).limit(limit)
+        return await cursor.to_list(length=limit)
 
     async def create(
         self, *, organization_id: str, project_id: str, task_id: str,
