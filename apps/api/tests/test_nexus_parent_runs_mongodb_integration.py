@@ -169,23 +169,22 @@ async def test_parent_run_recovery_and_mcp_grant_revocation_share_one_transactio
             {"$set": {"lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
         )
 
-        async with client.start_session() as session:
-            async with session.start_transaction():
-                reconciled = await run_store.reconcile_expired_lease(
-                    **args, run_id=created["run_id"], session=session,
-                )
-                assert reconciled is not None
-                assert reconciled["status"] == "interrupted"
-                revoked_count = await grant_store.revoke_all_for_run(
-                    organization_id=args["organization_id"],
-                    project_id=args["project_id"],
-                    parent_task_id=args["task_id"],
-                    parent_run_id=created["run_id"],
-                    revoked_by_issuer=args["actor_issuer"],
-                    revoked_by_subject=args["actor_subject"],
-                    session=session,
-                )
-                assert revoked_count == 1
+        async with client.start_session() as session, await session.start_transaction():
+            reconciled = await run_store.reconcile_expired_lease(
+                **args, run_id=created["run_id"], session=session,
+            )
+            assert reconciled is not None
+            assert reconciled["status"] == "interrupted"
+            revoked_count = await grant_store.revoke_all_for_run(
+                organization_id=args["organization_id"],
+                project_id=args["project_id"],
+                parent_task_id=args["task_id"],
+                parent_run_id=created["run_id"],
+                revoked_by_issuer=args["actor_issuer"],
+                revoked_by_subject=args["actor_subject"],
+                session=session,
+            )
+            assert revoked_count == 1
 
         assert await database["nexus_parent_run_mcp_grants"].count_documents({
             "parent_run_id": created["run_id"], "status": "active",
