@@ -311,3 +311,88 @@ def test_vercel_discovery_returns_projects_without_persisting_credential(monkeyp
 
 async def _membership_result():
     return {"organization_id": "org-123", "role": "owner"}
+
+
+
+@pytest.mark.asyncio
+async def test_connection_rotation_health_and_revocation_lifecycle():
+    from copy import deepcopy
+    from types import SimpleNamespace
+
+    from odei_api.services.mac_provider_connections import (
+        MongoProviderConnectionStore,
+        ProviderConnectionNotFound,
+    )
+
+    class MemoryCollection:
+        def __init__(self): self.records = []
+        async def create_index(self, *_args, **_kwargs): return "index"
+        async def insert_one(self, record, **_kwargs): self.records.append(deepcopy(record))
+        async def find_one(self, query, **_kwargs):
+            for record in self.records:
+                matches = True
+                for key, expected in query.items():
+                    if isinstance(expected, dict) and "$in" in expected:
+                        matches = matches and record.get(key) in expected["$in"]
+                    else:
+                        matches = matches and record.get(key) == expected
+                if matches: return deepcopy(record)
+            return None
+        async def update_one(self, query, update, **_kwargs):
+            for record in self.records:
+                matches = True
+                for key, expected in query.items():
+                    if isinstance(expected, dict) and "$in" in expected:
+                        matches = matches and record.get(key) in expected["$in"]
+                    else:
+                        matches = matches and record.get(key) == expected
+                if matches:
+                    record.update(deepcopy(update["$set"]))
+                    return SimpleNamespace(modified_count=1)
+            return SimpleNamespace(modified_count=0)
+
+    collection = MemoryCollection()
+    store = MongoProviderConnectionStore(collection, encryption_key_b64=_key())
+    await store.initialize()
+    connection = await store.create(
+        organization_id="org-123", owner_id="owner-hash", environment="staging",
+        provider="vercel", account_id="user-123", account_username="odei",
+        resource_id="prj_12345678", resource_name="odei-studio",
+        credential="old-provider-token", capabilities=["project_read"],
+    )
+    connection_id = connection["connection_id"]
+    assert await store.mark_deployment_permission_verified(
+        connection_id, organization_id="org-123", environment="staging", provider="vercel",
+    )
+    rotated = await store.rotate(
+        connection_id, organization_id="org-123", owner_id="owner-hash",
+        environment="staging", credential="new-provider-token",
+        account_id="user-123", resource_id="prj_12345678",
+    )
+    assert rotated["credential_version"] == 2
+    assert rotated["deployment_permission_verified"] is False
+    assert await store.get_worker_credential(
+        connection_id, organization_id="org-123", environment="staging", provider="vercel",
+    ) == "new-provider-token"
+    degraded = await store.record_health(
+        connection_id, organization_id="org-123", owner_id="owner-hash",
+        environment="staging", healthy=False, error_code="provider_probe_failed",
+    )
+    assert degraded["status"] == "degraded"
+    assert degraded["deployment_permission_verified"] is False
+    recovered = await store.record_health(
+        connection_id, organization_id="org-123", owner_id="owner-hash",
+        environment="staging", healthy=True,
+    )
+    assert recovered["status"] == "authenticated"
+    assert recovered["deployment_permission_verified"] is False
+    revoked = await store.revoke(
+        connection_id, organization_id="org-123", owner_id="owner-hash",
+        environment="staging",
+    )
+    assert revoked["status"] == "revoked"
+    assert collection.records[0]["credential_envelope"] is None
+    with pytest.raises(ProviderConnectionNotFound):
+        await store.get_worker_credential(
+            connection_id, organization_id="org-123", environment="staging", provider="vercel",
+        )
