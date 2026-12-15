@@ -33,9 +33,9 @@ from odei_api.services.indexed_repository_tools import (
     IndexedRepositoryTools,
 )
 from odei_api.services.mcp_gateway import McpGatewayError
-from odei_api.services.nexus_parent_runs import ParentAgentRunError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
+from odei_api.services.nexus_parent_runs import ParentAgentRunError
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
     CreateProjectTaskRequest,
