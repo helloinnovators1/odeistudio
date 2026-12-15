@@ -163,6 +163,25 @@ async def inspect_attached_project_excerpts(
                 "message": "The prepared parent run is unavailable, already used, or bound to another conversation.",
             })
 
+        task_store = getattr(request.app.state, "task_store", None)
+        if task_store is None:
+            raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE"})
+        try:
+            parent_task = await task_store.get(
+                organization_id=organization_id, task_id=payload.parent_task_id,
+            )
+        except PyMongoError as exc:
+            raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE"}) from exc
+        task_status = getattr(parent_task.status, "value", parent_task.status) if parent_task else None
+        if (
+            parent_task is None or parent_task.project_id != project_id
+            or task_status not in {"approved", "executing"}
+        ):
+            raise HTTPException(status_code=409, detail={
+                "code": "PARENT_AGENT_TASK_NOT_ACTIVE",
+                "message": "The parent run requires an approved or executing task in this project.",
+            })
+
     indexed_tools = None
     indexed_snapshot_archive = None
     indexed_file_hashes = None
