@@ -55,6 +55,22 @@ class ReadinessCheckerTests(unittest.TestCase):
         self.assertEqual(models["custom"]["status"], "compatible-transport-adapter-provider-validation-required")
         self.assertEqual(models["litellm"]["status"], "compatible-transport-adapter-provider-validation-required")
 
+    def test_manifest_declares_all_sensitive_runtime_configuration(self):
+        manifest = json.loads((ROOT / "deploy" / "odei-deployment.json").read_text(encoding="utf-8"))
+        secrets = manifest["secrets"]
+        self.assertTrue({
+            "MAC_PROVIDER_CONNECTION_ENCRYPTION_KEY_B64",
+            "PATCH_APPROVAL_PRIVATE_KEY_B64",
+            "GITHUB_APP_PRIVATE_KEY_B64",
+            "MAD_METRICS_TOKEN",
+            "NEXUS_CAPABILITY_PROFILES_JSON",
+            "NEXUS_MCP_SERVERS_JSON",
+        }.issubset(set(secrets["server_side_only"])))
+        self.assertTrue({
+            "MONGODB_DATABASE", "AUTH_ALLOWED_CLIENT_IDS", "CORS_ALLOWED_ORIGINS",
+            "EXECUTION_RUNTIME_PATH", "EXECUTION_WORKSPACE_ROOT", "GITHUB_APP_ID",
+        }.issubset(set(secrets["server_configuration_only"])))
+
     def test_invalid_manifest_fails_closed(self):
         bad = ROOT / "deploy" / ".invalid-readiness-test.json"
         try:
