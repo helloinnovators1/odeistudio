@@ -25,6 +25,8 @@ def test_mcp_gateway_initializes_lists_and_calls_only_configured_read_only_tools
         body = json.loads(request.content)
         calls.append((body.get("method"), request.headers.get("Mcp-Session-Id")))
         method = body.get("method")
+        if method == "notifications/initialized":
+            return httpx.Response(202)
         if method == "initialize":
             return httpx.Response(200, json={
                 "jsonrpc": "2.0", "id": body["id"],
@@ -425,6 +427,8 @@ def test_mcp_gateway_accepts_streamable_http_sse_responses():
 def test_mcp_gateway_rejects_sse_without_matching_json_rpc_response():
     def respond(request):
         body = json.loads(request.content)
+        if body.get("method") == "notifications/initialized":
+            return httpx.Response(202)
         payload = {"jsonrpc": "2.0", "id": body["id"] + 100, "result": {}}
         return httpx.Response(
             200,
