@@ -32,6 +32,12 @@ class VercelConnectionRequest(BaseModel):
     project_id: StrictStr = Field(min_length=8, max_length=128)
 
 
+class VercelDiscoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    organization_id: StrictStr = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+    credential: SecretStr = Field(min_length=1, max_length=16_384)
+
+
 class CredentialRotationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     credential: SecretStr = Field(min_length=1, max_length=16_384)
@@ -137,6 +143,37 @@ async def _context_without_org(request: Request, principal: Principal, environme
             "message": "Provider connections require MongoDB, audit storage and the server encryption key.",
         })
     return store, audit
+
+
+@router.post("/{environment}/vercel/discover")
+async def discover_vercel_projects(
+    environment: str, payload: VercelDiscoveryRequest, request: Request,
+    principal: Principal = principal_dependency,
+):
+    _store, audit = await _context_without_org(request, principal, environment)
+    await _authorize_organization(request, principal, payload.organization_id)
+    try:
+        inventory = await VercelProviderAdapter().inspect_account(
+            payload.credential.get_secret_value(),
+        )
+    except Exception as exc:
+        logger.warning("MAC Vercel discovery failed (%s)", type(exc).__name__)
+        await _audit(audit, principal, payload.organization_id,
+                     "mac.provider_connection.discover", "vercel", "failure",
+                     {"error_type": type(exc).__name__})
+        raise HTTPException(status_code=502, detail={
+            "code": "VERCEL_DISCOVERY_FAILED",
+            "message": "Vercel account authentication or project discovery failed.",
+        }) from exc
+    await _audit(audit, principal, payload.organization_id,
+                 "mac.provider_connection.discover", inventory["account_id"], "success",
+                 {"provider": "vercel", "project_count": len(inventory["projects"])})
+    return {
+        "account": {"id": inventory["account_id"], "username": inventory["username"]},
+        "projects": inventory["projects"],
+        "project_inventory_truncated": inventory["project_inventory_truncated"],
+        "deployment_permission_verified": False,
+    }
 
 
 @router.post("/{environment}/vercel", status_code=201)
