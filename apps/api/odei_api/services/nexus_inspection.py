@@ -725,6 +725,7 @@ async def inspect_attached_project_excerpts(
                         handler=invoke_parent_mcp,
                         description=definition["description"],
                         approval_required=False,
+                        strict=False,
                     ))
             except HTTPException:
                 raise
