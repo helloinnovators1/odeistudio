@@ -681,7 +681,7 @@ async def inspect_attached_project_excerpts(
                     approval_required=False,
                 ))
         if parent_run_record is not None:
-            grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+            grant_store = getattr(request.app.state, "nexus_parent_mcp_grant_store", None)
             gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
             if grant_store is None or gateway is None:
                 raise HTTPException(status_code=503, detail={
@@ -702,12 +702,12 @@ async def inspect_attached_project_excerpts(
                         "server_id": server_id, "tool_name": tool_name,
                         "schema_sha256": schema_digest,
                     }
-                    if not await grant_store.authorize_parent_run(**binding):
+                    if not await grant_store.authorize(**binding):
                         continue
 
                     def invoke_parent_mcp(arguments: dict, item=definition, scope=binding) -> str:
                         future = asyncio.run_coroutine_threadsafe(
-                            grant_store.consume_parent_run(**scope), event_loop,
+                            grant_store.consume(**scope), event_loop,
                         )
                         try:
                             consumed = future.result(timeout=10)
