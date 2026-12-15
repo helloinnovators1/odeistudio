@@ -170,3 +170,36 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+
+def test_mcp_gateway_preserves_optional_schema_properties():
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 25},
+        },
+        "required": ["query"],
+    })
+
+    assert schema["required"] == ["query"]
+    assert schema["properties"]["query"]["maxLength"] == 100
+    assert schema["properties"]["limit"]["type"] == "integer"
+    assert schema["properties"]["limit"]["minimum"] == 1
+    assert schema["properties"]["limit"]["maximum"] == 25
+
+
+def test_mcp_gateway_rejects_unsupported_optional_schema_properties():
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError, match="primitive types"):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "filter": {"type": "object"},
+            },
+            "required": ["query"],
+        })
