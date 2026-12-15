@@ -21,7 +21,7 @@ npm --prefix apps/web ci
 npm --prefix apps/web run build
 python scripts/package_odei_web.py --provider namecheap-shared --base-path /
 python scripts/package_odei_web.py --provider bluehost-shared --base-path /
-python scripts/package_odei_web.py --provider vercel --base-path /odeistudio/
+VITE_BASE_PATH=/odeistudio/ npm --prefix apps/web run build\npython scripts/package_odei_web.py --provider vercel --base-path /odeistudio/
 ```
 
 The checker reads repository files only. It does not access credentials,
