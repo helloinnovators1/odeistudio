@@ -6,7 +6,6 @@ reconcile an already-created deployment before attempting another create.
 """
 from __future__ import annotations
 
-import hmac
 import json
 import os
 import re
@@ -52,15 +51,9 @@ class EnvironmentSecretResolver:
         token = config.get("api_token")
         if not isinstance(token, str) or not token:
             raise ValueError("Resolved provider credential is unavailable for permission recording")
-        current_credential = await self.connection_store.get_worker_credential(
-            connection_id, organization_id=organization_id,
-            environment=environment, provider=provider,
-        )
-        if not hmac.compare_digest(current_credential, token):
-            raise ValueError("Provider credential changed during deployment verification")
         marked = await self.connection_store.mark_deployment_permission_verified(
             connection_id, organization_id=organization_id,
-            environment=environment, provider=provider,
+            environment=environment, provider=provider, credential=token,
         )
         if not marked:
             raise ValueError("Verified provider permission could not be recorded")
