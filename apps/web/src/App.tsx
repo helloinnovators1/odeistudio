@@ -4,6 +4,7 @@ import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
+import DeploymentReadinessPanel from "./DeploymentReadinessPanel";
 import CodeDiffPreview from "./CodeDiffPreview";
 import {
   connectToCompanion,
@@ -895,6 +896,7 @@ export default function App() {
           </fieldset>
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
           <hr />
+          <DeploymentReadinessPanel />
           {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
         </section>
