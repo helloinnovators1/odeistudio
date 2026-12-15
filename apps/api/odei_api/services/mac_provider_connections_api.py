@@ -15,7 +15,7 @@ from odei_api.security.auth import Principal, get_current_principal, require_org
 from odei_api.security.mac_rbac import require_mac_permission, resolve_mac_access
 from odei_api.services.mac_provider_adapters import VercelProviderAdapter
 from odei_api.services.mac_provider_connections import (
-    MongoProviderConnectionStore, ProviderConnectionError, ProviderConnectionNotFound,
+    ProviderConnectionError, ProviderConnectionNotFound,
     owner_fingerprint,
 )
 
