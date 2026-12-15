@@ -1,5 +1,5 @@
 """Contract tests for durable, actor-scoped NEXUS parent-agent runs."""
-from datetime import timezone
+from datetime import timedelta, timezone
 
 import pytest
 
@@ -169,6 +169,7 @@ async def test_latest_prepared_run_recovers_only_for_exact_owner_task_and_conver
         "actor_subject": "owner-1",
     }
     first = await store.create(**common, run_id="run-first")
+    store._collection.rows[0]["created_at"] -= timedelta(seconds=1)
     second = await store.create(**common, run_id="run-second")
     recovered = await store.find_latest_prepared_for_owner(**common)
     assert recovered is not None
