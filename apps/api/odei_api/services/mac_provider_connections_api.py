@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictStr
+from pymongo.errors import DuplicateKeyError
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
@@ -128,6 +129,11 @@ async def connect_vercel(environment: str, payload: VercelConnectionRequest,
         )
     except HTTPException:
         raise
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "PROVIDER_CONNECTION_ALREADY_EXISTS",
+            "message": "This provider account and project are already connected in this environment.",
+        }) from exc
     except Exception as exc:
         logger.warning("MAC Vercel connection failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=502, detail={
@@ -166,6 +172,15 @@ async def check_connection_health(environment: str, connection_id: str, organiza
     except ProviderConnectionNotFound as exc:
         raise HTTPException(status_code=404, detail={"code": "PROVIDER_CONNECTION_NOT_FOUND"}) from exc
     except Exception as exc:
+        if "record" in locals():
+            try:
+                await store.record_health(
+                    connection_id, organization_id=organization_id,
+                    owner_id=_owner_id(principal), environment=environment,
+                    healthy=False, error_code="provider_probe_failed",
+                )
+            except Exception:
+                logger.warning("MAC provider health state update failed")
         logger.warning("MAC provider health probe failed (%s)", type(exc).__name__)
         await _audit(audit, principal, organization_id, "mac.provider_connection.health",
                      connection_id, "failure", {"error_type": type(exc).__name__})
