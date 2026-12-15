@@ -2684,6 +2684,10 @@ export default function NexusChatPanel({
           ...(useIndexedRepositoryContext ? { cloudRepositoryContextConsent: true as const } : {}),
           mode: "agent",
           modelId: selectedModelId || undefined,
+          ...(parentAgentRun && taskPlan ? {
+            parentTaskId: taskPlan.task_id,
+            parentRunId: parentAgentRun.run_id,
+          } : {}),
           ...(repairContext ? {
             executionRepairTaskId: repairContext.taskId,
             executionRepairRunId: repairContext.runId,
@@ -2733,6 +2737,7 @@ export default function NexusChatPanel({
           setTaskEvents([]);
           setNotice("NEXUS created a durable dependency-aware task plan. Review and approve it before any execution begins.");
         }
+        if (parentAgentRun) clearParentAgentRun();
         return;
       }
       const assistantId = "stream-" + newMessageId();
@@ -2763,6 +2768,7 @@ export default function NexusChatPanel({
       });
       setNotice("Streaming response saved from " + response.model + ". Conversation history is stored in your authorized project.");
     } catch (cause) {
+      if (parentAgentRun) clearParentAgentRun();
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
       if (controller.signal.aborted) {
         setNotice(isInspection
