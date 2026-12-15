@@ -1,0 +1,134 @@
+# ODEI Studio deployment and model infrastructure readiness
+
+## Purpose and operating contract
+
+ODEI is deployable as a multi-component product, not just a static website.
+This readiness kit separates the web shell, authenticated API, durable
+background workers, hostile-code execution workers, data services, identity,
+secrets, queues and model providers. The manifest is the source of truth for
+the component inventory; run the offline checker without connecting any
+provider account:
+
+```bash
+python scripts/odei_readiness.py
+python scripts/odei_readiness.py --provider vercel
+python scripts/odei_readiness.py --provider namecheap-shared
+python scripts/odei_readiness.py --provider bluehost-shared
+python scripts/odei_readiness.py --provider docker-host
+python scripts/odei_readiness.py --provider kubernetes
+python scripts/odei_readiness.py --models
+```
+
+The checker reads repository files only. It does not access credentials,
+provider accounts, DNS, remote APIs or deployment endpoints. Its status
+`packageable-not-publishable` means that a deployment target can be planned
+and packaged without a connected account. Publishing, domain changes,
+certificate issuance, secret injection and live acceptance remain gated on
+explicitly connected and authorized services.
+
+## Hosting provider profiles
+
+| Provider profile | Suitable ODEI component | Offline readiness | Important boundary |
+|---|---|---|---|
+| Vercel | Vite static web frontend | Build/package profile | A Vercel static project is not the FastAPI API or persistent OCI worker fleet. Host API/workers separately unless a verified compatible runtime is provisioned. |
+| Namecheap shared hosting | Static web frontend via file upload | Build/package profile | Shared hosting is not the required FastAPI + durable worker + OCI runtime. Namecheap VPS/dedicated offerings require a different profile and explicit runtime validation. |
+| Bluehost shared hosting | Static web frontend via file upload | Build/package profile | Shared hosting is not the required FastAPI + durable worker + OCI runtime. VPS/dedicated offerings require a separate profile and validation. |
+| Docker host | API and persistent workers | Container package profile | Operator must provision secure networking, storage, secrets, queue, database and OCI isolation. |
+| Kubernetes | API and workers | Orchestrated container profile | Cluster policies, workload identity, network policies, storage and isolated execution runtime must be configured and tested. |
+
+Namecheap and Bluehost are registrar/DNS providers as well as hosting brands;
+domain registration, DNS, static file hosting and application runtime are
+separate capabilities. A DNS account alone does not host ODEI. Shared hosting
+may publish the static frontend, but cannot be represented as full NEXUS
+production hosting. Do not upload API secrets or server configuration into
+public web roots.
+
+## Deployment artifact contract
+
+- Web: `apps/web`, `npm ci && npm run build`, output `apps/web/dist`.
+  Configure the correct `VITE_BASE_PATH` for root or subpath hosting and
+  `VITE_ODEI_API_BASE_URL` only when a real API origin exists.
+- API: `apps/api/Dockerfile`, port 8000, non-root runtime, liveness and
+  fail-closed readiness endpoints.
+- Workers: specialist and parallel workers require persistent supervision;
+  execution workers require a dedicated OCI-capable isolated host. A static
+  host or generic serverless function is not a substitute.
+- Services: transaction-capable MongoDB, OIDC issuer/JWKS, server-side secret
+  manager, durable queue and object storage/GridFS must be provisioned and
+  tested independently.
+- Security: never put `MONGODB_URI`, provider keys, OIDC server credentials,
+  signing keys or worker profiles in `VITE_*`, browser bundles, Docker build
+  args or public artifacts.
+
+The deployment manifest is intentionally credential-free. A disconnected
+provider remains a valid planning target. No placeholders should be inserted
+for production issuer, audience, API origin, keys, database or image digests.
+
+## AI model/provider infrastructure matrix
+
+NEXUS must separate model identity from provider transport and capabilities.
+A model is enabled only after server-side credential resolution and a live
+staging probe; UI visibility alone is not operational evidence.
+
+| Provider/model family | Current adapter status | Readiness route | Required acceptance |
+|---|---|---|---|
+| OpenAI models | Native adapter | OpenAI Responses | Per-model auth, streaming, tool-schema and quota probe |
+| Anthropic Claude | Native adapter | Anthropic Messages adapter | Streaming, tool-call translation, token limits and quota probe |
+| OpenAI Responses-compatible custom models | Compatible adapter | HTTPS endpoint; loopback HTTP only for local development | Contract probe for streaming, tool calls, structured arguments and cancellation |
+| Ollama | Local desktop runtime exists | Local device runtime | Device acceptance, model discovery, streaming and offline behavior; not a cloud API adapter |
+| vLLM, LM Studio, llama.cpp, LiteLLM | Compatible endpoint candidate | OpenAI Responses-compatible only when the endpoint implements that contract | Compatibility probe and network/security review |
+| DeepSeek, Groq, Together, Fireworks, Mistral, Azure OpenAI | Compatible endpoint candidate | Explicit compatible endpoint configuration only | Provider-specific auth, request/response, rate-limit and data handling probe |
+| Google Gemini | Native adapter not implemented in this stack | No native route claimed | Implement and test a dedicated adapter before enabling |
+
+“Custom model” means a model identifier and provider endpoint configured by the
+operator; it does not imply automatic protocol compatibility. Do not label a
+provider as supported merely because it offers an OpenAI-compatible SDK.
+NEXUS currently supports only the three route types in
+`docs/NEXUS_MODEL_PROVIDER_CONFIGURATION.md`.
+
+### Capability dimensions to register and probe per model
+
+- Request protocol and model identifier; server-side credential reference.
+- Context and output token limits; supported input modalities.
+- Streaming and cancellation behavior.
+- Governed function/tool calling and optional-argument schema compatibility.
+- Structured JSON output / schema adherence.
+- Embeddings and reranking (separate capability; not implied by chat).
+- Vision/audio input/output (separate capability; not implied by chat).
+- Residency, retention/training controls and provider data processing terms.
+- Rate limits, concurrency, cost accounting, per-tenant budgets and fallback policy.
+- Health probe, timeout, retry policy, circuit breaker and provider outage behavior.
+
+A capability is **unknown** until probed. Unsupported features must be hidden or
+rejected by server policy, not optimistically passed to the model. Provider
+fallback must preserve tenant authorization, consent, tool policy and data
+handling constraints; never silently route private/local prompts to a cloud
+provider.
+
+## Release gates
+
+- [ ] Build the static web artifact and verify root and subpath routing.
+- [ ] Build API and worker images from the same reviewed immutable commit.
+- [ ] Provision transaction-capable MongoDB and managed secrets; verify startup
+  and readiness fail closed.
+- [ ] Configure real ODID issuer, client, audience, callback and JWKS trust.
+- [ ] Provision durable worker supervision and isolated OCI execution with
+  default-deny egress.
+- [ ] Configure a real model route using server-side credentials; run chat,
+  streaming, tool, cancellation and quota probes for each model ID.
+- [ ] Verify custom provider endpoints against SSRF/egress policy; only HTTPS
+  public endpoints or explicitly approved loopback development targets.
+- [ ] Verify privacy/retention settings and provider data handling.
+- [ ] Run authenticated end-to-end plan → approval → execution → verification
+  → repair proposal → approval → companion apply → re-test lifecycle.
+- [ ] Capture deployment URL, commit, provider, region, config fingerprint,
+  health evidence, rollback procedure and independent reviewer sign-off.
+
+## Current status
+
+This kit provides provider-neutral inventory, explicit hosting boundaries and
+offline readiness reporting. It does **not** connect accounts, provision
+infrastructure, add new model adapters, deploy production or make the NEXUS
+authenticated lifecycle production-ready. Current native NEXUS model adapters
+remain OpenAI, Anthropic and OpenAI Responses-compatible; other listed model
+families are candidates pending compatibility checks or adapter work.
