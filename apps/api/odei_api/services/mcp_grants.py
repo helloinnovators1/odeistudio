@@ -27,6 +27,15 @@ def _identifier(value: str, field: str) -> str:
     return value
 
 
+def _identity(value: str, field: str) -> str:
+    # OIDC sub values are opaque and may legitimately contain characters such as
+    # "|" or "@"; validate bounds/control characters without imposing ID syntax.
+    if (not isinstance(value, str) or not value or len(value) > 512
+        or value != value.strip() or any(ord(ch) < 33 or ord(ch) == 127 for ch in value)):
+        raise ValueError(f"{field} is invalid")
+    return value
+
+
 class MongoMcpGrantStore:
     """Mongo-backed append/revoke grant store with exact invocation binding."""
 
@@ -63,15 +72,17 @@ class MongoMcpGrantStore:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
             ("parent_task_id", parent_task_id), ("child_id", child_id),
-            ("actor_subject", actor_subject), ("server_id", server_id),
-            ("tool_name", tool_name), ("granted_by_subject", granted_by_subject),
+            ("server_id", server_id), ("tool_name", tool_name),
         ):
             _identifier(value, field)
+        _identity(actor_subject, "actor_subject")
+        _identity(granted_by_subject, "granted_by_subject")
         if (
             not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://")
-            or len(actor_issuer) > 512
+            or len(actor_issuer) > 512 or any(ord(ch) < 33 for ch in actor_issuer)
             or not isinstance(granted_by_issuer, str)
             or not granted_by_issuer.startswith("https://") or len(granted_by_issuer) > 512
+            or any(ord(ch) < 33 for ch in granted_by_issuer)
         ):
             raise ValueError("MCP grant issuer is invalid")
         if not isinstance(schema_sha256, str) or not _DIGEST.fullmatch(schema_sha256):
@@ -113,9 +124,10 @@ class MongoMcpGrantStore:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
             ("child_id", child_id), ("grant_id", grant_id),
-            ("revoked_by_subject", revoked_by_subject),
+            ("grant_id", grant_id),
         ):
             _identifier(value, field)
+        _identity(revoked_by_subject, "revoked_by_subject")
         if not isinstance(revoked_by_issuer, str) or not revoked_by_issuer.startswith("https://"):
             raise ValueError("MCP grant revoker issuer is invalid")
         now = datetime.now(timezone.utc)
