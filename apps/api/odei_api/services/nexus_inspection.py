@@ -598,17 +598,13 @@ async def inspect_attached_project_excerpts(
                     description=definition["description"],
                     approval_required=False,
                 ))
-        mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
-        if mcp_gateway is not None and mcp_gateway.configured:
-            for definition in await run_in_threadpool(mcp_gateway.agent_tools):
-                governed_tools.register(ToolDefinition(
-                    name=definition["name"],
-                    capability="workspace.read",
-                    schema=definition["parameters"],
-                    handler=definition["handler"],
-                    description=definition["description"],
-                    approval_required=False,
-                ))
+        # Deployment-configured MCP servers are not tenant/project grants.
+        # Do not expose their tools to the general project chat agent: the parent
+        # request has no child-scoped grant binding. The specialist worker is the
+        # only MCP dispatch path and revalidates owner-issued, task/child-scoped
+        # grants (including schema digest, expiry, revocation and call quota)
+        # immediately before each invocation. This deliberately fails closed
+        # until an equivalent grant lifecycle is implemented for parent runs.
         # A proposal is review-only and does not consume an applied repair attempt.
         # The task store consumes exactly one iteration when the owner re-arms the
         # failed step after reviewing/applying the proposal.
