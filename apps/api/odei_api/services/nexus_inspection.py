@@ -878,6 +878,12 @@ async def inspect_attached_project_excerpts(
     except HTTPException:
         await finish_parent_run("failed")
         raise
+    except asyncio.CancelledError:
+        # Request-task cancellation is a BaseException on supported Python
+        # versions, so the ordinary Exception handler does not run. Shield the
+        # durable terminal transition and grant revocation from cancellation.
+        await asyncio.shield(finish_parent_run("cancelled"))
+        raise
     except Exception as exc:
         await finish_parent_run("failed")
         logger.warning("NEXUS read-only inspection failed: %s", type(exc).__name__)
