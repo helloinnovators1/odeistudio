@@ -30,7 +30,7 @@ class ReadinessCheckerTests(unittest.TestCase):
                 self.assertEqual(payload["checks"][1]["status"], "not-connected")
                 if provider.endswith("-vps") or provider == "bluehost-whm-vps":
                     self.assertIn(
-                        {"gate": "vps-plan-and-container-runtime", "status": "manual-host-validation-required"},
+                        {"gate": "host-plan-and-container-runtime", "status": "manual-host-validation-required"},
                         payload["checks"],
                     )
 
