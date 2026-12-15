@@ -15,6 +15,22 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "deploy" / "odei-deployment.json"
 
+REQUIRED_SERVER_SECRETS = {
+    "MONGODB_URI", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "NEXUS_MODELS_JSON",
+    "EXECUTION_PROFILES_JSON", "AUTH_ISSUER", "AUTH_AUDIENCE", "AUTH_JWKS_URL",
+    "MAC_PROVIDER_CONNECTION_ENCRYPTION_KEY_B64", "PATCH_APPROVAL_PRIVATE_KEY_B64",
+    "GITHUB_APP_PRIVATE_KEY_B64", "MAD_METRICS_TOKEN", "NEXUS_CAPABILITY_PROFILES_JSON",
+    "NEXUS_MCP_SERVERS_JSON", "MAC_PLATFORM_OPERATORS_JSON",
+    "MAC_PROVIDER_FACTORY_ALLOWLIST_JSON", "MAC_SECRET_RESOLVER_FACTORY_ALLOWLIST_JSON",
+}
+REQUIRED_SERVER_CONFIGURATION = {
+    "ENVIRONMENT", "APP_NAME", "APP_VERSION", "API_PREFIX", "MONGODB_DATABASE",
+    "OPENAI_MODEL", "EXECUTION_RUNTIME_PATH", "EXECUTION_WORKSPACE_ROOT",
+    "EXECUTION_WORKER_ID", "AUTH_ALLOWED_CLIENT_IDS", "CORS_ALLOWED_ORIGINS",
+    "PATCH_APPROVAL_ISSUER", "PATCH_APPROVAL_KEY_ID", "PATCH_APPROVAL_TTL_SECONDS",
+    "GITHUB_APP_ID",
+}
+
 MODEL_ADAPTERS = {
     "openai": {"status": "native-adapter", "features": ["chat", "streaming", "governed-tools"]},
     "anthropic": {"status": "native-adapter", "features": ["chat", "streaming", "governed-tools"]},
@@ -57,8 +73,17 @@ def load_manifest(path: Path = MANIFEST) -> dict[str, Any]:
     app = data.get("application")
     if not isinstance(app, dict) or not all(k in app for k in ("web", "api", "workers", "required_services")):
         raise ValueError("Deployment manifest is missing required application components")
-    if data.get("secrets", {}).get("never_expose_as_vite_variables") is not True:
+    secret_policy = data.get("secrets", {})
+    if secret_policy.get("never_expose_as_vite_variables") is not True:
         raise ValueError("Secret boundary must prohibit VITE_* exposure")
+    declared_secrets = set(secret_policy.get("server_side_only", []))
+    missing_secrets = REQUIRED_SERVER_SECRETS - declared_secrets
+    if missing_secrets:
+        raise ValueError("Manifest omits server-only secrets: " + ", ".join(sorted(missing_secrets)))
+    declared_configuration = set(secret_policy.get("server_configuration_only", []))
+    missing_configuration = REQUIRED_SERVER_CONFIGURATION - declared_configuration
+    if missing_configuration:
+        raise ValueError("Manifest omits server-only configuration: " + ", ".join(sorted(missing_configuration)))
     for component in (app["web"], app["api"]):
         for key in ("working_directory", "dockerfile", "output_directory"):
             value = component.get(key)
