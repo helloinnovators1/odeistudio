@@ -365,3 +365,24 @@ def test_mcp_gateway_accepts_enum_values_matching_declared_type_and_bounds():
         "required": ["label", "count", "enabled"],
     })
     _validate_tool_arguments({"label": "ok", "count": 2, "enabled": True}, schema)
+
+@pytest.mark.parametrize(
+    "property_schema",
+    [
+        {"type": "string", "minimum": 1},
+        {"type": "integer", "minLength": 1},
+        {"type": "boolean", "maxLength": 4},
+        {"type": "number", "maxLength": 8},
+        {"type": "string", "enum": []},
+        {"type": "integer", "enum": []},
+    ],
+)
+def test_mcp_gateway_rejects_empty_enums_and_type_incompatible_constraints(property_schema):
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"value": property_schema},
+            "required": ["value"],
+        })
