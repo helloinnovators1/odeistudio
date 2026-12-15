@@ -295,3 +295,36 @@ async def test_parent_run_grant_rejects_invalid_scope_and_expiry(store):
             granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
             expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
         )
+
+
+@pytest.mark.asyncio
+async def test_parent_run_owner_regrant_refreshes_schema_and_quota(store):
+    expires = datetime.now(timezone.utc) + timedelta(hours=1)
+    first = await store.grant_parent_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        server_id="docs", tool_name="search_docs", schema_sha256="a" * 64,
+        granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+        expires_at=expires, max_calls=1,
+    )
+    binding = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "parent_run_id": "run-1",
+        "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
+        "server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64,
+    }
+    assert await store.consume_parent_run(**binding) is True
+    renewed = await store.grant_parent_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        server_id="docs", tool_name="search_docs", schema_sha256="b" * 64,
+        granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=2), max_calls=3,
+    )
+    assert renewed["grant_id"] == first["grant_id"]
+    assert renewed["schema_sha256"] == "b" * 64
+    assert renewed["calls_used"] == 0
+    assert await store.authorize_parent_run(**binding) is False
+    assert await store.authorize_parent_run(**{**binding, "schema_sha256": "b" * 64}) is True
