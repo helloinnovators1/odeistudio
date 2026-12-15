@@ -1196,8 +1196,12 @@ def test_agent_rejects_indexed_context_without_explicit_repository_consent(
     assert fake_client.responses.calls == 0
 
 
+@pytest.mark.parametrize(
+    ("task_conversation_id", "expected_status"),
+    [("conversation-1", 200), ("different-conversation", 409)],
+)
 def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
-    inspection_state, monkeypatch,
+    inspection_state, monkeypatch, task_conversation_id, expected_status,
 ):
     audit = inspection_state
     calls = []
@@ -1317,7 +1321,10 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
 
     class ParentTaskStore:
         async def get(self, **_binding):
-            return SimpleNamespace(project_id="project-1", status="approved")
+            return SimpleNamespace(
+                project_id="project-1", status="approved",
+                conversation_id=task_conversation_id,
+            )
 
     app.state.task_store = ParentTaskStore()
     app.state.mongo_client = FakeMongoClient()
@@ -1337,7 +1344,13 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
         json=payload,
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code == expected_status, response.text
+    if expected_status == 409:
+        assert response.json()["detail"]["code"] == "PARENT_AGENT_TASK_CONVERSATION_MISMATCH"
+        assert parent_runs.record["status"] == "prepared"
+        assert calls == []
+        assert fake_client.responses.calls == 0
+        return
     assert response.json()["parent_run_id"] == "parent-run-1"
     assert parent_runs.record["status"] == "completed"
     assert calls == [("consume", "search_docs"), ("invoke", "NEXUS policy"), ("revoke-all", "parent-run")]
