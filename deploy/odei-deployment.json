@@ -29,11 +29,13 @@
       {
         "name": "nexus-execution",
         "kind": "isolated-oci-worker",
+        "dockerfile": "apps/api/Dockerfile",
         "entrypoint": "odei-execution-worker"
       },
       {
         "name": "nexus-parallel",
         "kind": "persistent-container",
+        "dockerfile": "apps/api/Dockerfile",
         "entrypoint": "odei-parallel-worker"
       }
     ],
