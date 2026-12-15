@@ -448,15 +448,12 @@ export default function NexusChatPanel({
   }, [executionRun?.run_id]);
 
   useEffect(() => {
-    if (
-      useLocalModelForAgent ||
-      !["approved", "executing"].includes(taskPlan?.status ?? "")
-    ) clearParentAgentRun();
+    if (useLocalModelForAgent || !taskPlan?.task_id) clearParentAgentRun();
   }, [conversationId, taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, clearParentAgentRun]);
 
   useEffect(() => {
     if (!access?.accessToken || !config.apiBaseUrl || !conversationId || !taskPlan?.task_id ||
-      useLocalModelForAgent || demoMode || !["approved", "executing"].includes(taskPlan.status)) return;
+      useLocalModelForAgent || demoMode) return;
     const controller = new AbortController();
     let active = true;
     setParentMcpBusy(true);
@@ -3594,8 +3591,7 @@ export default function NexusChatPanel({
                 ))}
               </ol>
             ) : <p className="nexus-muted">No task activity has been loaded yet.</p>}
-            {!demoMode && !useLocalModelForAgent
-              && ["approved", "executing"].includes(taskPlan.status) && (
+            {!demoMode && !useLocalModelForAgent && taskPlan.task_id && (
               <section className="nexus-parent-mcp-controls" aria-label="Parent Agent MCP permissions">
                 <strong>PARENT AGENT MCP ACCESS</strong>
                 <p className="nexus-muted">
@@ -3603,11 +3599,13 @@ export default function NexusChatPanel({
                   Grants are scoped to this task and run, expire after one hour, and allow at most 100 calls.
                 </p>
                 {!parentAgentRun ? (
-                  <button type="button" className="nexus-secondary-button"
-                    onClick={() => void prepareParentAgentRun()}
-                    disabled={parentMcpBusy || !conversationId || sending || taskBusy}>
-                    {parentMcpBusy ? "Preparing…" : "Prepare parent Agent run"}
-                  </button>
+                  ["approved", "executing"].includes(taskPlan.status) ? (
+                    <button type="button" className="nexus-secondary-button"
+                      onClick={() => void prepareParentAgentRun()}
+                      disabled={parentMcpBusy || !conversationId || sending || taskBusy}>
+                      {parentMcpBusy ? "Preparing…" : "Prepare parent Agent run"}
+                    </button>
+                  ) : <p className="nexus-muted">No recoverable parent Agent run is recorded for this completed task.</p>
                 ) : (
                   <>
                     <small>{parentAgentRun.status === "running" ? "Running Agent execution: " : "Prepared run: "}{parentAgentRun.run_id}{parentAgentRun.expires_at ? " · Expires " + new Date(parentAgentRun.expires_at).toLocaleString() : " · Active execution has no preparation expiry"}</small>
