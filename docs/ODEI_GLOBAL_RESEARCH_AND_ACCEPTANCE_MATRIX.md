@@ -108,13 +108,13 @@ This design provides extensible coverage rather than an impossible promise that 
 
 A model is enabled for a capability only after that capability is independently accepted. Track at least: chat, streaming, cancellation, structured output, tool calling, context window, image/audio/video input/output, embeddings, reranking, batch, JSON schema behavior, prompt caching, usage/cost accounting, rate limits, privacy/retention, data residency and health/failover. Unknown means disabled, not “probably supported.”
 
-### 3.3 Required model registry fields
+### 3.4 Required model registry fields
 
 Each model record should include stable model ID, display name, provider and adapter type, provider model ID, deployment region, endpoint profile, credential reference (never plaintext), context/output limits, supported capabilities, capability evidence/version, data handling class, cloud-consent requirement, pricing source/effective date, rate/budget policy, health state, default eligibility and deprecation state.
 
 Credentials belong in a server-side secret manager or encrypted MAC connection store. The browser receives safe model metadata only. A configured environment variable or syntactically valid model ID is not evidence that a live model works.
 
-### 3.4 Routing and operational controls
+### 3.5 Routing and operational controls
 
 - Prefer explicit user/model selection; otherwise use a deterministic policy based on capability, privacy class, latency/cost budget and health.
 - Separate provider-level health from model-level capability health.
