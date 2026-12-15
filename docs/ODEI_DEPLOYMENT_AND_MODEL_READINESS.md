@@ -14,6 +14,8 @@ python scripts/odei_readiness.py
 python scripts/odei_readiness.py --provider vercel
 python scripts/odei_readiness.py --provider namecheap-shared
 python scripts/odei_readiness.py --provider bluehost-shared
+python scripts/odei_readiness.py --provider namecheap-vps
+python scripts/odei_readiness.py --provider bluehost-vps
 python scripts/odei_readiness.py --provider docker-host
 python scripts/odei_readiness.py --provider kubernetes
 python scripts/odei_readiness.py --models
@@ -36,8 +38,10 @@ explicitly connected and authorized services.
 | Provider profile | Suitable ODEI component | Offline readiness | Important boundary |
 |---|---|---|---|
 | Vercel | Vite static web frontend | Build/package profile | A Vercel static project is not the FastAPI API or persistent OCI worker fleet. Host API/workers separately unless a verified compatible runtime is provisioned. |
-| Namecheap shared hosting | Static web frontend via file upload | Build/package profile | Shared hosting is not the required FastAPI + durable worker + OCI runtime. Namecheap VPS/dedicated offerings require a different profile and explicit runtime validation. |
-| Bluehost shared hosting | Static web frontend via file upload | Build/package profile | Shared hosting is not the required FastAPI + durable worker + OCI runtime. VPS/dedicated offerings require a separate profile and validation. |
+| Namecheap shared hosting | Static web frontend via file upload | Configuration profile + static bundle | Shared hosting is not the required FastAPI + durable worker + OCI runtime. |
+| Namecheap VPS | API and persistent workers, subject to plan/runtime validation | Candidate profile; no account or plan inspected | Verify root access, supported container runtime, durable supervision, networking and isolated OCI execution before selection. |
+| Bluehost shared hosting | Static web frontend via file upload | Configuration profile + static bundle | Shared hosting is not the required FastAPI + durable worker + OCI runtime. |
+| Bluehost VPS | API and persistent workers, subject to plan/runtime validation | Candidate profile; no account or plan inspected | Verify root access, supported container runtime, durable supervision, networking and isolated OCI execution before selection. |
 | Docker host | API and persistent workers | Container package profile | Operator must provision secure networking, storage, secrets, queue, database and OCI isolation. |
 | Kubernetes | API and workers | Orchestrated container profile | Cluster policies, workload identity, network policies, storage and isolated execution runtime must be configured and tested. |
 
