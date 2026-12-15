@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 interface Props { apiBase: string; token: string; }
+interface DiscoveredProject { id: string; name: string; }
 interface ProviderConnection {
   connection_id: string;
   organization_id: string;
@@ -87,6 +88,8 @@ export default function MacProviderConnections({ apiBase, token }: Props) {
   const [environment, setEnvironment] = useState("staging");
   const [credential, setCredential] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [projects, setProjects] = useState<DiscoveredProject[]>([]);
+  const [accountLabel, setAccountLabel] = useState("");
   const [rotationCredential, setRotationCredential] = useState("");
   const [connections, setConnections] = useState<ProviderConnection[]>([]);
   const [busy, setBusy] = useState(false);
@@ -107,7 +110,35 @@ export default function MacProviderConnections({ apiBase, token }: Props) {
     } finally { setBusy(false); }
   }, [apiBase, token, organizationId, environment]);
 
-  useEffect(() => { setConnections([]); }, [organizationId, environment]);
+  useEffect(() => { setConnections([]); setProjects([]); setProjectId(""); setAccountLabel(""); }, [organizationId, environment]);
+
+  async function discoverVercel() {
+    if (!organizationId.trim() || !credential) {
+      setError("Enter the organization ID and Vercel token before discovery."); return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await call<{
+        account: { id: string; username: string | null };
+        projects: DiscoveredProject[];
+        project_inventory_truncated: boolean;
+      }>(
+        apiBase, token, "/" + encodeURIComponent(environment) + "/vercel/discover", "POST",
+        { organization_id: organizationId.trim(), credential },
+      );
+      setAccountLabel(result.account.username || result.account.id);
+      setProjects(result.projects);
+      setProjectId(result.projects[0]?.id ?? "");
+      setNotice(
+        "Authenticated " + (result.account.username || result.account.id)
+        + " · discovered " + result.projects.length + " visible projects"
+        + (result.project_inventory_truncated ? " (first 100 shown; narrow the provider account/project selection)." : "."),
+      );
+    } catch (cause) {
+      setProjects([]); setProjectId("");
+      setError(cause instanceof Error ? cause.message : "Vercel project discovery failed.");
+    } finally { setBusy(false); }
+  }
 
   async function connectVercel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,9 +216,9 @@ export default function MacProviderConnections({ apiBase, token }: Props) {
     </div>
     <form onSubmit={(event) => void connectVercel(event)} className="mac-provider-connect-form">
       <h3>Connect Vercel</h3>
-      <label>Scoped Vercel API token<input type="password" value={credential} onChange={(event) => setCredential(event.target.value)} autoComplete="new-password" maxLength={16384} /></label>
-      <label>Vercel project ID<input value={projectId} onChange={(event) => setProjectId(event.target.value)} autoComplete="off" maxLength={128} placeholder="prj_…" /></label>
-      <div className="mac-provider-actions"><button type="submit" disabled={busy || !token || !apiBase}>Authenticate & connect</button><button type="button" disabled={busy || !organizationId.trim()} onClick={() => void refresh()}>Refresh connections</button></div>
+      <label>Scoped Vercel API token<input type="password" value={credential} onChange={(event) => { setCredential(event.target.value); setProjects([]); setProjectId(""); setAccountLabel(""); }} autoComplete="new-password" maxLength={16384} /></label>
+      <label>Discovered Vercel project<select value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={!projects.length}><option value="">Discover projects first</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name} · {project.id}</option>)}</select></label>{accountLabel && <p className="settings-note">Authenticated account: {accountLabel}</p>}
+      <div className="mac-provider-actions"><button type="button" disabled={busy || !token || !apiBase || !credential || !organizationId.trim()} onClick={() => void discoverVercel()}>Discover account & projects</button><button type="submit" disabled={busy || !token || !apiBase || !projectId}>Authenticate & connect</button><button type="button" disabled={busy || !organizationId.trim()} onClick={() => void refresh()}>Refresh connections</button></div>
     </form>
     {busy && <p role="status">Working…</p>}
     {error && <p role="alert" className="mac-demo-error">{error}</p>}
