@@ -906,6 +906,45 @@ export async function prepareNexusParentAgentRun(
   return payload as unknown as NexusParentAgentRun;
 }
 
+export interface NexusParentAgentRunRecovery {
+  run: NexusParentAgentRun | null;
+  active_grants: Array<{ grant_id: string; server_id: string; tool_name: string; schema_sha256: string; expires_at: string }>;
+}
+
+export async function recoverNexusParentAgentRun(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, taskIdValue: string, conversationIdValue: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusParentAgentRunRecovery> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const taskId = requireIdentifier(taskIdValue, "Task ID");
+  const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const url = base + "/api/v1/organizations/" + encodeURIComponent(organizationId) + "/projects/" + encodeURIComponent(projectId) + "/nexus/tasks/" + encodeURIComponent(taskId) + "/agent-runs?conversation_id=" + encodeURIComponent(conversationId);
+  const response = await fetcher(url, { method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, cache: "no-store", credentials: "omit", redirect: "error", signal });
+  const raw = await response.text();
+  if (raw.length > 32_000) throw new NexusChatTransportError("NEXUS returned oversized parent-run recovery data.", response.status);
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = raw ? JSON.parse(raw) : {}; if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid parent-run recovery data.", response.status); }
+  if (!response.ok) throw new NexusChatTransportError("NEXUS could not recover the prepared Agent run.", response.status);
+  if (!Array.isArray(payload.active_grants) || payload.active_grants.length > 128) throw new NexusChatTransportError("NEXUS returned an invalid active-grant recovery contract.", response.status);
+  const active_grants = payload.active_grants.map((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new NexusChatTransportError("NEXUS returned an invalid active grant.", response.status);
+    const item = value as Record<string, unknown>;
+    if (typeof item.grant_id !== "string" || !item.grant_id || typeof item.server_id !== "string" || typeof item.tool_name !== "string" || typeof item.schema_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.schema_sha256) || typeof item.expires_at !== "string") throw new NexusChatTransportError("NEXUS returned an invalid active grant contract.", response.status);
+    return item as NexusParentAgentRunRecovery["active_grants"][number];
+  });
+  if (payload.run === null) { if (active_grants.length) throw new NexusChatTransportError("NEXUS returned grants without a prepared parent run.", response.status); return { run: null, active_grants: [] }; }
+  if (!payload.run || typeof payload.run !== "object" || Array.isArray(payload.run)) throw new NexusChatTransportError("NEXUS returned an invalid recovered parent run.", response.status);
+  const run = payload.run as Record<string, unknown>;
+  if (typeof run.run_id !== "string" || !run.run_id || run.task_id !== taskId || run.conversation_id !== conversationId || run.status !== "prepared" || typeof run.expires_at !== "string" || run.mcp_grants !== "recovered") throw new NexusChatTransportError("NEXUS returned an invalid recovered parent-run contract.", response.status);
+  return { run: run as unknown as NexusParentAgentRun, active_grants };
+}
+
 export async function listNexusParentRunMcpTools(
   apiBaseUrl: string, organizationId: string, projectId: string,
   accessToken: string, taskId: string, runId: string,
