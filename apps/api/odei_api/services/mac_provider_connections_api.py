@@ -197,8 +197,11 @@ async def check_connection_health(environment: str, connection_id: str, organiza
         result = await store.record_health(
             connection_id, organization_id=organization_id, owner_id=_owner_id(principal),
             environment=environment, healthy=probe["account_id"] == record["account_id"],
+            error_code=None if probe["account_id"] == record["account_id"] else "account_identity_mismatch",
         )
     except ProviderConnectionNotFound as exc:
+        await _audit(audit, principal, organization_id, "mac.provider_connection.health",
+                     connection_id, "failure", {"reason": "not_found_or_not_owned"})
         raise HTTPException(status_code=404, detail={"code": "PROVIDER_CONNECTION_NOT_FOUND"}) from exc
     except Exception as exc:
         if "record" in locals():
