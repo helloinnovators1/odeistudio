@@ -442,6 +442,10 @@ export default function NexusChatPanel({
   }, [executionRun?.run_id]);
 
   useEffect(() => {
+    clearParentAgentRun();
+  }, [conversationId, taskPlan?.task_id]);
+
+  useEffect(() => {
     setMergeApproval(null);
     setMergeResult(null);
     setMergeError("");
@@ -3525,6 +3529,58 @@ export default function NexusChatPanel({
                 ))}
               </ol>
             ) : <p className="nexus-muted">No task activity has been loaded yet.</p>}
+            {!demoMode && !useLocalModelForAgent
+              && ["approved", "executing"].includes(taskPlan.status) && (
+              <section className="nexus-execution-controls" aria-label="Parent Agent MCP permissions">
+                <strong>PARENT AGENT MCP ACCESS</strong>
+                <p className="nexus-muted">
+                  Prepare a one-use Agent run, then explicitly grant only the read-only MCP tools this run needs.
+                  Grants are scoped to this task and run, expire after one hour, and allow at most 100 calls.
+                </p>
+                {!parentAgentRun ? (
+                  <button type="button" className="nexus-secondary-button"
+                    onClick={() => void prepareParentAgentRun()}
+                    disabled={parentMcpBusy || !conversationId || sending || taskBusy}>
+                    {parentMcpBusy ? "Preparing…" : "Prepare parent Agent run"}
+                  </button>
+                ) : (
+                  <>
+                    <small>Prepared run: {parentAgentRun.run_id} · Expires {new Date(parentAgentRun.expires_at).toLocaleString()}</small>
+                    {parentMcpTools.length === 0 ? (
+                      <p className="nexus-muted">No deployment-owned read-only MCP tools are currently configured.</p>
+                    ) : (
+                      <ul className="nexus-specialist-list">
+                        {parentMcpTools.map((tool) => (
+                          <li key={tool.server_id + ":" + tool.tool_name}>
+                            <div>
+                              <strong>{tool.name}</strong>
+                              <small>{tool.server_id} · {tool.tool_name}</small>
+                              <p className="nexus-muted">{tool.description}</p>
+                            </div>
+                            {parentMcpGrants[tool.name] ? (
+                              <button type="button" className="nexus-link-button"
+                                onClick={() => void revokeParentMcpTool(tool)} disabled={parentMcpBusy}>
+                                Revoke
+                              </button>
+                            ) : (
+                              <button type="button" className="nexus-secondary-button"
+                                onClick={() => void grantParentMcpTool(tool)} disabled={parentMcpBusy}>
+                                Grant read-only
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <button type="button" className="nexus-link-button"
+                      onClick={clearParentAgentRun} disabled={parentMcpBusy}>
+                      Discard prepared run
+                    </button>
+                  </>
+                )}
+                {parentMcpError && <p className="nexus-error" role="alert">{parentMcpError}</p>}
+              </section>
+            )}
             {taskPlan.status === "awaiting_approval" && (
               <button type="button" className="nexus-secondary-button" onClick={() => void approveTaskPlan()} disabled={taskBusy}>
                 {taskBusy ? "Saving…" : "Approve plan"}
