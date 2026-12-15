@@ -111,6 +111,32 @@ class MongoNexusParentRunStore:
             raise ParentAgentRunError("parent-agent run is absent, already started, or outside this actor scope")
         return record
 
+    async def cancel(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        run_id: str, actor_issuer: str, actor_subject: str,
+        session: Any | None = None,
+    ) -> dict[str, Any]:
+        """Cancel a prepared run before it can be started."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("run_id", run_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        record = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "prepared",
+            },
+            {"$set": {"status": "cancelled", "finished_at": datetime.now(timezone.utc)}},
+            return_document=ReturnDocument.AFTER, session=session,
+        )
+        if record is None:
+            raise ParentAgentRunError("parent-agent run is not prepared or is outside this actor scope")
+        return record
+
     async def finish(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
