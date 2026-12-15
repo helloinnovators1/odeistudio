@@ -74,6 +74,7 @@ class ReadinessCheckerTests(unittest.TestCase):
         manifest = json.loads((ROOT / "deploy" / "odei-deployment.json").read_text(encoding="utf-8"))
         secrets = manifest["secrets"]
         self.assertTrue({
+            "GEMINI_API_KEY",
             "MAC_PROVIDER_CONNECTION_ENCRYPTION_KEY_B64",
             "PATCH_APPROVAL_PRIVATE_KEY_B64",
             "GITHUB_APP_PRIVATE_KEY_B64",
