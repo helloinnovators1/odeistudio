@@ -148,6 +148,36 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
 
+def _validate_tool_arguments(arguments: Any, schema: dict[str, Any]) -> None:
+    """Enforce the approved primitive JSON schema at the dispatch boundary."""
+    if not isinstance(arguments, dict):
+        raise McpGatewayError("MCP tool arguments must be an object")
+    properties = schema["properties"]
+    if set(arguments) - set(properties):
+        raise McpGatewayError("MCP tool arguments contain unsupported fields")
+    if set(schema["required"]) - set(arguments):
+        raise McpGatewayError("MCP tool arguments are missing required fields")
+    for name, value in arguments.items():
+        spec = properties[name]
+        kind = spec["type"]
+        valid = (
+            isinstance(value, str) if kind == "string" else
+            isinstance(value, bool) if kind == "boolean" else
+            isinstance(value, int) and not isinstance(value, bool) if kind == "integer" else
+            isinstance(value, (int, float)) and not isinstance(value, bool)
+        )
+        if not valid:
+            raise McpGatewayError("MCP tool argument has an invalid primitive type")
+        if kind == "string":
+            if len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 2048):
+                raise McpGatewayError("MCP tool string argument is outside its allowed length")
+        if kind in {"integer", "number"}:
+            if value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000):
+                raise McpGatewayError("MCP tool numeric argument is outside its allowed range")
+        if "enum" in spec and value not in spec["enum"]:
+            raise McpGatewayError("MCP tool argument is not an allowed enum value")
+
+
 class McpGateway:
     """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
 
@@ -333,6 +363,8 @@ class McpGateway:
         ).hexdigest()
         if current_digest != self._tool_schema_digests.get((server_id, tool_name)):
             raise McpGatewayError("MCP tool schema changed after it was approved for this session")
+        approved_schema = _strict_tool_schema(current_tool.get("inputSchema", {"type": "object"}))
+        _validate_tool_arguments(arguments, approved_schema)
         annotations = current_tool.get("annotations")
         if not isinstance(annotations, dict) or annotations.get("readOnlyHint") is not True or annotations.get("destructiveHint") is True:
             raise McpGatewayError("MCP tool is no longer marked read-only")
