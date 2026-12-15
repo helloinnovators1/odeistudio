@@ -778,9 +778,9 @@ export interface NexusParentAgentRun {
   run_id: string;
   task_id: string;
   conversation_id: string;
-  status: "prepared";
-  expires_at: string;
-  mcp_grants: "not_granted";
+  status: "prepared" | "running";
+  expires_at: string | null;
+  mcp_grants: "not_granted" | "not_recovered";
 }
 
 export interface NexusParentMcpTool {
@@ -941,7 +941,13 @@ export async function recoverNexusParentAgentRun(
   if (payload.run === null) { if (active_grants.length) throw new NexusChatTransportError("NEXUS returned grants without a prepared parent run.", response.status); return { run: null, active_grants: [] }; }
   if (!payload.run || typeof payload.run !== "object" || Array.isArray(payload.run)) throw new NexusChatTransportError("NEXUS returned an invalid recovered parent run.", response.status);
   const run = payload.run as Record<string, unknown>;
-  if (typeof run.run_id !== "string" || !run.run_id || run.task_id !== taskId || run.conversation_id !== conversationId || run.status !== "prepared" || typeof run.expires_at !== "string" || run.mcp_grants !== "recovered") throw new NexusChatTransportError("NEXUS returned an invalid recovered parent-run contract.", response.status);
+  if (typeof run.run_id !== "string" || !run.run_id || run.task_id !== taskId || run.conversation_id !== conversationId ||
+      !(run.status === "prepared" || run.status === "running") ||
+      !(typeof run.expires_at === "string" || run.expires_at === null) ||
+      (run.status === "prepared" && (typeof run.expires_at !== "string" || run.mcp_grants !== "recovered")) ||
+      (run.status === "running" && (run.expires_at !== null || run.mcp_grants !== "not_recovered" || active_grants.length !== 0))) {
+    throw new NexusChatTransportError("NEXUS returned an invalid recovered parent-run contract.", response.status);
+  }
   return { run: run as unknown as NexusParentAgentRun, active_grants };
 }
 
