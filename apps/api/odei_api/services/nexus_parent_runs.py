@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -65,7 +65,7 @@ class MongoNexusParentRunStore:
             "project_id": project_id, "task_id": task_id,
             "conversation_id": conversation_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-            "status": "prepared", "created_at": now, "started_at": None, "finished_at": None,
+            "status": "prepared", "created_at": now, "expires_at": now + timedelta(minutes=30), "started_at": None, "finished_at": None,
         }
         await self._collection.insert_one(record)
         return record
@@ -102,7 +102,7 @@ class MongoNexusParentRunStore:
                 "organization_id": organization_id, "project_id": project_id,
                 "task_id": task_id, "run_id": run_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-                "status": "prepared",
+                "status": "prepared", "expires_at": {"$gt": datetime.now(timezone.utc)},
             },
             {"$set": {"status": "running", "started_at": datetime.now(timezone.utc)}},
             return_document=ReturnDocument.AFTER,
