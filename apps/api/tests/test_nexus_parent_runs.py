@@ -115,8 +115,9 @@ async def test_parent_run_terminal_transition_is_monotonic_and_idempotent(store)
         "task_id": "task-1", "run_id": run["run_id"],
         "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
     }
-    await store.start(**args)
-    completed = await store.finish(**args, status="completed")
+    started = await store.start(**args)
+    generation = started["lease_generation"]
+    completed = await store.finish(**args, status="completed", lease_generation=generation)
     assert completed["status"] == "completed"
     assert completed["expires_at"] > completed["finished_at"]
     recovered_terminal = await store.find_latest_recoverable_for_owner(
@@ -127,7 +128,7 @@ async def test_parent_run_terminal_transition_is_monotonic_and_idempotent(store)
     assert recovered_terminal is not None and recovered_terminal["status"] == "completed"
     assert completed["finished_at"].tzinfo is not None
     assert completed["finished_at"].utcoffset() == timezone.utc.utcoffset(completed["finished_at"])
-    assert (await store.finish(**args, status="completed"))["status"] == "completed"
+    assert (await store.finish(**args, status="completed", lease_generation=generation))["status"] == "completed"
     with pytest.raises(ParentAgentRunError):
         await store.finish(**args, status="failed")
 
@@ -157,9 +158,9 @@ async def test_parent_run_rejects_invalid_ids_identity_and_terminal_state(store)
         "task_id": "task-1", "run_id": run["run_id"],
         "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
     }
-    await store.start(**args)
+    started = await store.start(**args)
     with pytest.raises(ValueError):
-        await store.finish(**args, status="running")
+        await store.finish(**args, status="running", lease_generation=started["lease_generation"])
 
 
 @pytest.mark.asyncio
