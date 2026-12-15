@@ -281,8 +281,23 @@ class MongoNexusParentRunStore:
         _validate_identity(actor_issuer, actor_subject)
         if status not in {"completed", "failed", "cancelled"}:
             raise ValueError("parent-agent run terminal status is invalid")
-        if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
+        if lease_generation is not None and (
+            isinstance(lease_generation, bool)
+            or not isinstance(lease_generation, int)
+            or lease_generation < 1
+        ):
             raise ValueError("parent-agent lease generation is invalid")
+        if lease_generation is None:
+            existing = await self.get_for_owner(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, run_id=run_id,
+                actor_issuer=actor_issuer, actor_subject=actor_subject,
+            )
+            if existing is not None and existing.get("status") == status:
+                return existing
+            raise ParentAgentRunError(
+                "parent-agent run completion requires its current lease generation"
+            )
         now = datetime.now(timezone.utc)
         query = {
             "organization_id": organization_id, "project_id": project_id,
