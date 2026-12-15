@@ -21,11 +21,21 @@ class FakeCollection:
             raise ValueError("duplicate run id")
         self.rows.append(dict(row))
 
-    async def find_one(self, query, projection=None):
+    async def find_one(self, query, projection=None, sort=None):
+        rows = []
         for row in self.rows:
-            if all(row.get(key) == value for key, value in query.items()):
-                return dict(row)
-        return None
+            matched = True
+            for key, value in query.items():
+                if isinstance(value, dict) and "$gt" in value:
+                    matched = matched and row.get(key) is not None and row[key] > value["$gt"]
+                else:
+                    matched = matched and row.get(key) == value
+            if matched:
+                rows.append(row)
+        if sort:
+            for key, direction in reversed(sort):
+                rows.sort(key=lambda item: item.get(key), reverse=direction < 0)
+        return dict(rows[0]) if rows else None
 
     async def find_one_and_update(self, query, update, **_kwargs):
         for row in self.rows:
@@ -149,3 +159,31 @@ async def test_cancelling_prepared_parent_run_prevents_start(store):
     assert cancelled["status"] == "cancelled"
     with pytest.raises(ParentAgentRunError):
         await store.start(**args)
+
+
+@pytest.mark.asyncio
+async def test_latest_prepared_run_recovers_only_for_exact_owner_task_and_conversation(store):
+    common = {
+        "organization_id": "org-1", "project_id": "project-1", "task_id": "task-1",
+        "conversation_id": "conversation-1", "actor_issuer": "https://identity.example.test",
+        "actor_subject": "owner-1",
+    }
+    first = await store.create(**common, run_id="run-first")
+    second = await store.create(**common, run_id="run-second")
+    recovered = await store.find_latest_prepared_for_owner(**common)
+    assert recovered is not None
+    assert recovered["run_id"] == second["run_id"]
+    assert await store.find_latest_prepared_for_owner(
+        **{**common, "actor_subject": "other-owner"},
+    ) is None
+    assert await store.find_latest_prepared_for_owner(
+        **{**common, "conversation_id": "another-conversation"},
+    ) is None
+    await store.cancel(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        run_id=second["run_id"], actor_issuer=common["actor_issuer"],
+        actor_subject=common["actor_subject"],
+    )
+    recovered_after_cancel = await store.find_latest_prepared_for_owner(**common)
+    assert recovered_after_cancel is not None
+    assert recovered_after_cancel["run_id"] == first["run_id"]
