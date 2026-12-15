@@ -295,15 +295,47 @@ class McpGateway:
                 if response.status_code not in {200, 202}:
                     raise McpGatewayError("MCP server returned an unsuccessful HTTP status")
                 content_type = response.headers.get("content-type", "").lower()
-                if "application/json" not in content_type:
-                    raise McpGatewayError("MCP server must return a JSON response")
                 chunks = bytearray()
                 for chunk in response.iter_bytes():
                     if len(chunks) + len(chunk) > _MAX_RESPONSE_BYTES:
                         raise McpGatewayError("MCP server response exceeds the size limit")
                     chunks.extend(chunk)
                 headers = response.headers
-            body = json.loads(bytes(chunks)) if chunks else {}
+            raw_body = bytes(chunks)
+            if not raw_body:
+                body = {}
+            elif "application/json" in content_type:
+                body = json.loads(raw_body)
+            elif "text/event-stream" in content_type:
+                # Streamable HTTP may return a JSON-RPC response in an SSE
+                # message. Parse bounded data fields and select the response
+                # matching this request; never treat arbitrary event text as JSON.
+                try:
+                    event_text = raw_body.decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    raise McpGatewayError("MCP server returned invalid SSE encoding") from exc
+                candidates: list[dict[str, Any]] = []
+                data_lines: list[str] = []
+                for line in event_text.splitlines() + [""]:
+                    if line == "":
+                        if data_lines:
+                            event_data = "\\n".join(data_lines)
+                            data_lines = []
+                            try:
+                                event_value = json.loads(event_data)
+                            except ValueError as exc:
+                                raise McpGatewayError("MCP server returned invalid SSE JSON") from exc
+                            if isinstance(event_value, dict) and event_value.get("id") == payload.get("id"):
+                                candidates.append(event_value)
+                    elif line.startswith(":"):
+                        continue
+                    elif line.startswith("data:"):
+                        data_lines.append(line[5:].lstrip(" "))
+                if len(candidates) != 1:
+                    raise McpGatewayError("MCP SSE stream did not contain exactly one matching response")
+                body = candidates[0]
+            else:
+                raise McpGatewayError("MCP server must return JSON or a supported SSE response")
         except McpGatewayError:
             raise
         except (httpx.HTTPError, ValueError, UnicodeDecodeError) as exc:
