@@ -127,10 +127,18 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Test
         run: npm test
-      - name: Build root and subpath variants
+      - name: Set up Python for deployment artifact packaging
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build root and provider-specific static deployment bundles
         run: |
           npm run build
+          python ../../scripts/package_odei_web.py --provider vercel --base-path / --output ../../artifacts/deploy/odei-web-vercel-root.zip
+          python ../../scripts/package_odei_web.py --provider namecheap-shared --base-path / --output ../../artifacts/deploy/odei-web-namecheap.zip
+          python ../../scripts/package_odei_web.py --provider bluehost-shared --base-path / --output ../../artifacts/deploy/odei-web-bluehost.zip
           VITE_BASE_PATH=/odeistudio/ npm run build
+          python ../../scripts/package_odei_web.py --provider vercel --base-path /odeistudio/ --output ../../artifacts/deploy/odei-web-vercel-subpath.zip
       - name: Install Chromium for browser acceptance tests
         run: npx playwright install --with-deps chromium
       - name: Run browser end-to-end tests
