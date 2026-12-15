@@ -1,9 +1,8 @@
 """Authenticated MAC provider-connection onboarding and lifecycle API."""
 from __future__ import annotations
 
-import hashlib
 import logging
-from typing import Any, Literal
+from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -38,42 +37,6 @@ class CredentialRotationRequest(BaseModel):
 
 def _owner_id(principal: Principal) -> str:
     return owner_fingerprint(principal.issuer, principal.subject)
-
-
-async def _context(request: Request, principal: Principal, environment: str):
-    if environment not in _ENVIRONMENTS:
-        raise HTTPException(status_code=404, detail={"code": "MAC_ENVIRONMENT_NOT_FOUND"})
-    settings = get_settings()
-    if not settings.mac_platform_operators_json.strip():
-        raise HTTPException(status_code=503, detail={"code": "MAC_OPERATOR_REGISTRY_NOT_CONFIGURED"})
-    try:
-        access = resolve_mac_access(
-            settings.mac_platform_operators_json,
-            issuer=principal.issuer, subject=principal.subject,
-        )
-        require_mac_permission(access, "mac:providers:manage")
-    except HTTPException:
-        raise
-    except ValueError as exc:
-        raise HTTPException(status_code=503, detail={"code": "MAC_OPERATOR_REGISTRY_INVALID"}) from exc
-    database = getattr(request.app.state, "mongo_database", None)
-    audit = getattr(request.app.state, "audit_event_store", None)
-    store = getattr(request.app.state, "mac_provider_connection_store", None)
-    if database is None or audit is None or store is None:
-        raise HTTPException(status_code=503, detail={
-            "code": "MAC_PROVIDER_CONNECTIONS_UNAVAILABLE",
-            "message": "Provider connections require MongoDB, audit storage and the server encryption key.",
-        })
-    try:
-        await require_organization_membership(
-            database["organization_memberships"],
-            principal=principal, organization_id=request.query_params.get("organization_id", ""),
-        )
-    except HTTPException:
-        # The body organization is checked by the caller before this helper is invoked
-        # through _authorize_organization below.
-        raise
-    return store, audit
 
 
 async def _authorize_organization(request: Request, principal: Principal, organization_id: str):
