@@ -130,3 +130,22 @@ async def test_parent_run_rejects_invalid_ids_identity_and_terminal_state(store)
     await store.start(**args)
     with pytest.raises(ValueError):
         await store.finish(**args, status="running")
+
+
+@pytest.mark.asyncio
+async def test_cancelling_prepared_parent_run_prevents_start(store):
+    run = await store.create(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        run_id="run-1",
+    )
+    args = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "task_id": "task-1", "run_id": run["run_id"],
+        "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
+    }
+    cancelled = await store.cancel(**args)
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(ParentAgentRunError):
+        await store.start(**args)
