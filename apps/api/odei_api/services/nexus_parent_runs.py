@@ -35,6 +35,9 @@ def _validate_identity(issuer: str, subject: str) -> None:
 class MongoNexusParentRunStore:
     """Persist run identity and terminal state without storing prompts or model output."""
 
+    _LEASE_DURATION = timedelta(minutes=15)
+    _TERMINAL_RETENTION = timedelta(days=30)
+
     def __init__(self, collection: Any) -> None:
         if collection is None:
             raise ValueError("parent-agent run collection is required")
@@ -115,7 +118,7 @@ class MongoNexusParentRunStore:
         }
         candidates = [await self._collection.find_one(
             {**scope, "status": status}, sort=[("created_at", -1)],
-        ) for status in ("running", "completed", "failed", "cancelled")]
+        ) for status in ("running", "completed", "failed", "cancelled", "interrupted")]
         prepared = await self.find_latest_prepared_for_owner(**scope)
         candidates = [item for item in candidates if item is not None]
         if prepared is not None:
@@ -157,7 +160,9 @@ class MongoNexusParentRunStore:
                 "status": "prepared", "expires_at": {"$gt": datetime.now(timezone.utc)},
             },
             {
-                "$set": {"status": "running", "started_at": datetime.now(timezone.utc)},
+                "$set": {"status": "running", "started_at": datetime.now(timezone.utc),
+                         "lease_generation": 1,
+                         "lease_expires_at": datetime.now(timezone.utc) + self._LEASE_DURATION},
                 "$unset": {"expires_at": ""},
             },
             return_document=ReturnDocument.AFTER,
@@ -192,6 +197,62 @@ class MongoNexusParentRunStore:
             raise ParentAgentRunError("parent-agent run is not prepared or is outside this actor scope")
         return record
 
+    async def heartbeat(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        run_id: str, actor_issuer: str, actor_subject: str,
+        lease_generation: int,
+    ) -> dict[str, Any]:
+        """Extend only the current, unexpired execution lease."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("run_id", run_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
+            raise ValueError("parent-agent lease generation is invalid")
+        now = datetime.now(timezone.utc)
+        record = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "running", "lease_generation": lease_generation,
+                "lease_expires_at": {"$gt": now},
+            },
+            {"$set": {"lease_expires_at": now + self._LEASE_DURATION}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if record is None:
+            raise ParentAgentRunError("parent-agent execution lease expired or is no longer owned")
+        return record
+
+    async def reconcile_expired_lease(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        run_id: str, actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any] | None:
+        """Fence an abandoned running record and make it visible as interrupted."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("run_id", run_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        now = datetime.now(timezone.utc)
+        return await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "running", "lease_expires_at": {"$lte": now},
+            },
+            {"$set": {
+                "status": "interrupted", "finished_at": now,
+                "expires_at": now + self._TERMINAL_RETENTION,
+            }, "$unset": {"lease_expires_at": ""}},
+            return_document=ReturnDocument.AFTER,
+        )
+
     async def finish(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
@@ -215,7 +276,7 @@ class MongoNexusParentRunStore:
             },
             {"$set": {
                 "status": status, "finished_at": now,
-                "expires_at": now + timedelta(days=30),
+                "expires_at": now + self._TERMINAL_RETENTION,
             }},
             return_document=ReturnDocument.AFTER, session=session,
         )
