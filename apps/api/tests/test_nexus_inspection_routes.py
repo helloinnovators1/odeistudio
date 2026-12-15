@@ -109,6 +109,7 @@ class FakeStreamingClient:
 def inspection_state(monkeypatch):
     previous = {
         "audit_event_store": getattr(app.state, "audit_event_store", None),
+        "mongo_client": getattr(app.state, "mongo_client", None),
         "conversation_store": getattr(app.state, "conversation_store", None),
         "patch_proposal_store": getattr(app.state, "patch_proposal_store", None),
         "execution_run_store": getattr(app.state, "execution_run_store", None),
