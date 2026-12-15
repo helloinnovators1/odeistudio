@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -41,7 +42,6 @@ def _owner_id(principal: Principal) -> str:
 
 
 async def _authorize_organization(request: Request, principal: Principal, organization_id: str):
-    import re
     if not isinstance(organization_id, str) or not re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", organization_id,
     ):
