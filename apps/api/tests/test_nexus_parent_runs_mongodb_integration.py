@@ -55,6 +55,8 @@ async def test_parent_run_lease_expiry_is_fenced_and_reconciled_atomically():
             {"run_id": created["run_id"]},
             {"$set": {"lease_expires_at": expired_at}},
         )
+        candidates = await store.list_expired_leases(limit=10)
+        assert [item["run_id"] for item in candidates] == [created["run_id"]]
         with pytest.raises(ParentAgentRunError):
             await store.finish(
                 **args, run_id=created["run_id"], status="completed",
