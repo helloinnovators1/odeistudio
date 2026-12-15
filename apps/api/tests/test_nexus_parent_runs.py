@@ -1,5 +1,5 @@
 """Contract tests for durable, actor-scoped NEXUS parent-agent runs."""
-from datetime import datetime, timedelta, timezone
+from datetime import timezone
 
 import pytest
 
@@ -143,7 +143,7 @@ async def test_cancelling_prepared_parent_run_prevents_start(store):
     args = {
         "organization_id": "org-1", "project_id": "project-1",
         "task_id": "task-1", "run_id": run["run_id"],
-        "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
+        "actor_issuer":"https://identity.example.test", "actor_subject":"owner-1",
     }
     cancelled = await store.cancel(**args)
     assert cancelled["status"] == "cancelled"
