@@ -210,7 +210,7 @@ class MongoNexusParentRunStore:
             _validate_id(value, field)
         _validate_identity(actor_issuer, actor_subject)
         if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
-            raise ParentAgentRunError("parent-agent lease generation is required for terminal completion")
+            raise ParentAgentRunError("parent-agent lease generation is invalid")
         now = datetime.now(timezone.utc)
         record = await self._collection.find_one_and_update(
             {
