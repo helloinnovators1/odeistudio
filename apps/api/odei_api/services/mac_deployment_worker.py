@@ -199,6 +199,14 @@ class MacDeploymentWorker:
                 verified = False
             if not isinstance(verified, bool):
                 verified = False
+            if verified:
+                permission_recorder = getattr(
+                    self.secret_resolver, "mark_deployment_permission_verified", None,
+                )
+                if callable(permission_recorder):
+                    await permission_recorder(
+                        config, environment=environment, provider=provider_name,
+                    )
             if not verified:
                 return await self.store.finish(
                     attempt_id=attempt_id, worker_id=self.worker_id,
