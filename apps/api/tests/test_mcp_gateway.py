@@ -411,7 +411,7 @@ def test_mcp_gateway_accepts_streamable_http_sse_responses():
             raise AssertionError("unexpected MCP method")
         return httpx.Response(
             200,
-            content=("event: message\\ndata: " + json.dumps(payload) + "\\n\\n").encode(),
+            content=("event: message\ndata: " + json.dumps(payload) + "\n\n").encode(),
             headers={"content-type": "text/event-stream"},
         )
 
@@ -428,7 +428,7 @@ def test_mcp_gateway_rejects_sse_without_matching_json_rpc_response():
         payload = {"jsonrpc": "2.0", "id": body["id"] + 100, "result": {}}
         return httpx.Response(
             200,
-            content=("data: " + json.dumps(payload) + "\\n\\n").encode(),
+            content=("data: " + json.dumps(payload) + "\n\n").encode(),
             headers={"content-type": "text/event-stream"},
         )
 
