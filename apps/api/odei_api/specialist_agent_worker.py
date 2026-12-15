@@ -224,12 +224,12 @@ class SpecialistWorker:
             def invoke_mcp(arguments: dict[str, Any], *, bound=binding) -> str:
                 try:
                     still_authorized = asyncio.run_coroutine_threadsafe(
-                        self.mcp_grants.authorize(**bound), loop,
+                        self.mcp_grants.consume(**bound), loop,
                     ).result(timeout=10)
                 except Exception as exc:
                     raise SpecialistAgentError("MCP grant revalidation failed closed") from exc
                 if not still_authorized:
-                    raise SpecialistAgentError("MCP grant expired or was revoked")
+                    raise SpecialistAgentError("MCP grant expired, was revoked, or exhausted its invocation quota")
                 assert self.mcp_gateway is not None
                 return self.mcp_gateway.call_tool(
                     bound["server_id"], bound["tool_name"], arguments,
