@@ -386,3 +386,53 @@ def test_mcp_gateway_rejects_empty_enums_and_type_incompatible_constraints(prope
             "properties": {"value": property_schema},
             "required": ["value"],
         })
+
+
+
+def test_mcp_gateway_accepts_streamable_http_sse_responses():
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize":
+            payload = {
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26", "capabilities": {}, "serverInfo": {"name": "docs", "version": "1"}},
+            }
+        elif method == "tools/list":
+            payload = {
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs", "description": "Search documentation",
+                    "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+                    "annotations": {"readOnlyHint": True, "destructiveHint": False},
+                }]},
+            }
+        else:
+            raise AssertionError("unexpected MCP method")
+        return httpx.Response(
+            200,
+            content=("event: message\\ndata: " + json.dumps(payload) + "\\n\\n").encode(),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    definitions = gateway.agent_tools()
+    assert [item["name"] for item in definitions] == ["mcp_docs_search_docs"]
+    client.close()
+
+
+def test_mcp_gateway_rejects_sse_without_matching_json_rpc_response():
+    def respond(request):
+        body = json.loads(request.content)
+        payload = {"jsonrpc": "2.0", "id": body["id"] + 100, "result": {}}
+        return httpx.Response(
+            200,
+            content=("data: " + json.dumps(payload) + "\\n\\n").encode(),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    with pytest.raises(McpGatewayError, match="exactly one matching response"):
+        McpGateway(config(), client=client).agent_tools()
+    client.close()
