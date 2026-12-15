@@ -391,6 +391,16 @@ def test_parent_agent_run_routes_are_registered():
     assert f"{root}/{{run_id}}/mcp-grants/{{grant_id}}/revoke" in paths
 
 
+def test_parent_agent_run_recovery_route_is_registered_as_owner_scoped_get():
+    prefix = get_settings().api_prefix
+    root = (
+        f"{prefix}/organizations/{{organization_id}}/projects/{{project_id}}/"
+        "nexus/tasks/{task_id}/agent-runs"
+    )
+    route = next(item for item in router.routes if item.path == root and "GET" in item.methods)
+    assert route.endpoint.__name__ == "recover_prepared_parent_agent_run"
+
+
 def test_parent_agent_run_prepare_request_is_strict():
     request = ParentAgentRunPrepareRequest.model_validate({
         "conversation_id": "conversation-1",

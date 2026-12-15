@@ -10,6 +10,7 @@ import {
   getNexusConversation,
   listNexusModels,
   prepareNexusParentAgentRun,
+  recoverNexusParentAgentRun,
   listNexusParentRunMcpTools,
   grantNexusParentRunMcpTool,
   revokeNexusParentRunMcpTool,
@@ -259,6 +260,33 @@ describe("NEXUS chat transport", () => {
     }, invalidPair)).rejects.toThrow("must be supplied together");
   });
 
+
+  it("reconnects a running parent run without restoring active grants", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      run: { run_id: "run-running", task_id: "task-1", conversation_id: "conversation-1", status: "running", expires_at: null, mcp_grants: "not_recovered" },
+      active_grants: [],
+    }), { status: 200 }));
+    const recovered = await recoverNexusParentAgentRun(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-1", "conversation-1", fetcher,
+    );
+    expect(recovered.run?.status).toBe("running");
+    expect(recovered.active_grants).toEqual([]);
+  });
+
+  it("recovers only a validated owner-scoped prepared run and active grant metadata", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      run: { run_id: "run-1", task_id: "task-1", conversation_id: "conversation-1", status: "prepared", expires_at: "2026-12-15T15:00:00Z", mcp_grants: "recovered" },
+      active_grants: [{ grant_id: "grant-1", server_id: "docs", tool_name: "search_docs", schema_sha256: "a".repeat(64), expires_at: "2026-12-15T14:30:00Z" }],
+    }), { status: 200 }));
+    const recovered = await recoverNexusParentAgentRun(base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, "task-1", "conversation-1", fetcher);
+    expect(recovered.run?.run_id).toBe("run-1");
+    expect(recovered.active_grants[0].grant_id).toBe("grant-1");
+    expect(String(fetcher.mock.calls[0][0])).toContain("agent-runs?conversation_id=conversation-1");
+    expect(fetcher.mock.calls[0][1]?.cache).toBe("no-store");
+    const invalid = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ run: null, active_grants: [{ grant_id: "grant-1" }] }), { status: 200 }));
+    await expect(recoverNexusParentAgentRun(base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, "task-1", "conversation-1", invalid)).rejects.toThrow("invalid active grant");
+  });
   it("prepares, lists, grants and revokes parent-run MCP access through authenticated routes", async () => {
     const prepareFetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       run_id: "run-1", task_id: "task-1", conversation_id: "conversation-1",

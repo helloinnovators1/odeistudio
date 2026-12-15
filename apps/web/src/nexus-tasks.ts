@@ -33,6 +33,7 @@ export interface NexusTask {
   project_id: string;
   owner_id: string;
   goal: string;
+  conversation_id: string | null;
   status: string;
   plan: string | null;
   plan_steps: NexusTaskStep[];
@@ -53,6 +54,14 @@ function normalizeBase(value: string): string {
     throw new TypeError("NEXUS API must use HTTPS (or loopback HTTP) without URL credentials or query parameters.");
   }
   return url.toString().replace(/\/+$/, "");
+}
+
+function requireIdentifier(value: string, label: string): string {
+  const identifier = value.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(identifier)) {
+    throw new TypeError(label + " must be a valid identifier.");
+  }
+  return identifier;
 }
 
 function validateTask(value: unknown): NexusTask {
@@ -159,6 +168,7 @@ function validateTask(value: unknown): NexusTask {
     typeof item.task_id !== "string" || !item.task_id ||
     typeof item.organization_id !== "string" || typeof item.project_id !== "string" ||
     typeof item.owner_id !== "string" || typeof item.goal !== "string" ||
+    !(typeof item.conversation_id === "string" || item.conversation_id === null || item.conversation_id === undefined) ||
     typeof item.status !== "string" ||
     !(typeof item.plan === "string" || item.plan === null) ||
     (typeof item.plan === "string" && item.plan.length > 32_000) ||
@@ -166,7 +176,8 @@ function validateTask(value: unknown): NexusTask {
     !(typeof item.created_at === "string" || item.created_at === null) ||
     !(typeof item.updated_at === "string" || item.updated_at === null)
   ) throw new NexusChatTransportError("NEXUS returned an invalid task contract.", 200);
-  return { ...item, plan_steps: planSteps, final_report: finalReport, repair_iterations: repairIterations,
+  return { ...item, conversation_id: (item.conversation_id as string | null | undefined) ?? null,
+    plan_steps: planSteps, final_report: finalReport, repair_iterations: repairIterations,
     autonomous_continuation: continuation } as unknown as NexusTask;
 }
 
@@ -235,16 +246,57 @@ export function createNexusTask(
   apiBaseUrl: string, organizationId: string, projectId: string,
   accessToken: string, task: string, projectContext = "",
   signal?: AbortSignal, fetcher: typeof fetch = fetch, modelId?: string,
-  cloudRepositoryContextConsent = false,
+  cloudRepositoryContextConsent = false, conversationIdValue?: string,
 ): Promise<NexusTask> {
   const goal = task.trim();
   if (!goal || goal.length > 8_000) throw new TypeError("Task description must contain 1 to 8,000 characters.");
   if (projectContext.length > 24_000) throw new TypeError("Selected project context exceeds 24,000 characters.");
+  const conversationId = conversationIdValue ? requireIdentifier(conversationIdValue, "Conversation ID") : undefined;
   return taskRequest(
     apiBaseUrl, organizationId, projectId, accessToken, "", "POST",
-    { task: goal, project_context: projectContext, cloud_model_consent: true, cloud_repository_context_consent: cloudRepositoryContextConsent, ...(modelId ? { model_id: modelId } : {}) },
+    { task: goal, project_context: projectContext, cloud_model_consent: true, cloud_repository_context_consent: cloudRepositoryContextConsent, ...(modelId ? { model_id: modelId } : {}), ...(conversationId ? { conversation_id: conversationId } : {}) },
     signal, fetcher,
   );
+}
+
+export async function recoverNexusTaskForConversation(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, conversationIdValue: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusTask | null> {
+  const base = normalizeBase(apiBaseUrl);
+  const organization = requireIdentifier(organizationId, "Organization ID");
+  const project = requireIdentifier(projectId, "Project ID");
+  const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
+  const token = accessToken.trim();
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  const response = await fetcher(
+    base + "/api/v1/organizations/" + encodeURIComponent(organization) +
+      "/projects/" + encodeURIComponent(project) + "/nexus/conversations/" +
+      encodeURIComponent(conversationId) + "/task",
+    { method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+      cache: "no-store", credentials: "omit", redirect: "error", signal },
+  );
+  const raw = await response.text();
+  if (raw.length > 48_000) throw new NexusChatTransportError("NEXUS returned oversized conversation task data.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid conversation task data.", response.status);
+  }
+  if (!response.ok) throw new NexusChatTransportError("NEXUS could not recover the task for this conversation.", response.status);
+  if (payload.task === null) return null;
+  const task = validateTask(payload.task);
+  if (task.organization_id !== organization || task.project_id !== project ||
+    task.conversation_id !== conversationId) {
+    throw new NexusChatTransportError("NEXUS returned a task outside the active conversation scope.", response.status);
+  }
+  return task;
 }
 
 export function getNexusTask(

@@ -9,8 +9,8 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, cancelNexusParentAgentRun, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
-import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, recoverNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, cancelNexusParentAgentRun, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
+import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, recoverNexusTaskForConversation, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import {
@@ -448,11 +448,121 @@ export default function NexusChatPanel({
   }, [executionRun?.run_id]);
 
   useEffect(() => {
-    if (
-      useLocalModelForAgent ||
-      !["approved", "executing"].includes(taskPlan?.status ?? "")
-    ) clearParentAgentRun();
+    if (useLocalModelForAgent || !taskPlan?.task_id) clearParentAgentRun();
   }, [conversationId, taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, clearParentAgentRun]);
+
+  useEffect(() => {
+    if (!access?.accessToken || !config.apiBaseUrl || !conversationId ||
+      useLocalModelForAgent || demoMode) return;
+    const controller = new AbortController();
+    let active = true;
+    setParentMcpBusy(true);
+    setParentMcpError("");
+    void (async () => {
+      try {
+        const recoveredTask = await recoverNexusTaskForConversation(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          conversationId, fetch, controller.signal,
+        );
+        if (!active || !recoveredTask) return;
+        setTaskPlan(recoveredTask);
+        try {
+          const events = await listNexusTaskEvents(
+            config.apiBaseUrl, organizationId, projectId, access.accessToken,
+            recoveredTask.task_id, -1, fetch, controller.signal,
+          );
+          if (active && !controller.signal.aborted) setTaskEvents(events);
+        } catch {
+          // The task itself remains recoverable even if its event feed is temporarily unavailable.
+        }
+        const recovered = await recoverNexusParentAgentRun(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          recoveredTask.task_id, conversationId, fetch, controller.signal,
+        );
+        if (!active) return;
+        if (!recovered.run) {
+          setNotice("Recovered the durable task plan and lifecycle history for this conversation.");
+          return;
+        }
+        const tools = recovered.run.status === "prepared"
+          ? await listNexusParentRunMcpTools(
+              config.apiBaseUrl, organizationId, projectId, access.accessToken,
+              recoveredTask.task_id, recovered.run.run_id, fetch, controller.signal,
+            )
+          : [];
+        if (!active) return;
+        const grants: Record<string, string> = {};
+        for (const grant of recovered.active_grants) {
+          const tool = tools.find((item) => item.server_id === grant.server_id &&
+            item.tool_name === grant.tool_name && item.schema_sha256 === grant.schema_sha256);
+          if (tool) grants[tool.name] = grant.grant_id;
+        }
+        setParentAgentRun(recovered.run);
+        setParentMcpTools(tools);
+        setParentMcpGrants(grants);
+        setNotice(recovered.run.status === "prepared"
+          ? "Recovered the prepared parent Agent run and its current owner-granted MCP permissions."
+          : recovered.run.status === "running"
+            ? "Reconnected to the existing running Agent execution. MCP permissions were not restored."
+            : "Recovered the terminal Agent run state. Review the durable task report for its final results.");
+      } catch (cause) {
+        if (active && !controller.signal.aborted) setParentMcpError(errorMessage(cause));
+      } finally {
+        if (active) setParentMcpBusy(false);
+      }
+    })();
+    return () => { active = false; controller.abort(); };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, conversationId,
+    useLocalModelForAgent, demoMode]);
+
+  useEffect(() => {
+    const taskId = taskPlan?.task_id;
+    const shouldPoll = taskPlan && (
+      ["executing", "validating", "repairing"].includes(taskPlan.status) ||
+      (taskPlan.status === "approved" && taskPlan.autonomous_continuation?.enabled === true)
+    );
+    if (!access?.accessToken || !config.apiBaseUrl || !taskId || !shouldPoll ||
+      useLocalModelForAgent || demoMode) return;
+    const controller = new AbortController();
+    let active = true;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const updated = await getNexusTask(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          taskId, fetch, controller.signal,
+        );
+        if (!active || controller.signal.aborted) return;
+        if (updated.task_id !== taskId || updated.organization_id !== organizationId ||
+          updated.project_id !== projectId) {
+          throw new Error("The recovered task no longer belongs to the active project.");
+        }
+        setTaskPlan((current) => current?.task_id === taskId && updated.version >= current.version
+          ? updated : current);
+        try {
+          const events = await listNexusTaskEvents(
+            config.apiBaseUrl, organizationId, projectId, access.accessToken,
+            taskId, -1, fetch, controller.signal,
+          );
+          if (active && !controller.signal.aborted) setTaskEvents(events);
+        } catch {
+          // Task state remains authoritative; retry the event feed on the next poll.
+        }
+        const stillActive = ["approved", "executing", "validating", "repairing"].includes(updated.status) &&
+          (updated.status !== "approved" || updated.autonomous_continuation?.enabled === true);
+        if (active && stillActive) timer = window.setTimeout(() => void poll(), 2_500);
+      } catch {
+        if (active && !controller.signal.aborted) timer = window.setTimeout(() => void poll(), 5_000);
+      }
+    };
+    timer = window.setTimeout(() => void poll(), 500);
+    return () => {
+      active = false;
+      controller.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, taskPlan?.task_id,
+    taskPlan?.status, taskPlan?.autonomous_continuation?.enabled, useLocalModelForAgent, demoMode]);
 
   useEffect(() => {
     setMergeApproval(null);
@@ -1153,7 +1263,7 @@ export default function NexusChatPanel({
       const task = await createNexusTask(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
-        useIndexedRepositoryContext,
+        useIndexedRepositoryContext, conversationId || undefined,
       );
       setTaskPlan(task);
       if (useIndexedRepositoryContext) setRepositoryAgentContextConsent(false);
@@ -3549,8 +3659,7 @@ export default function NexusChatPanel({
                 ))}
               </ol>
             ) : <p className="nexus-muted">No task activity has been loaded yet.</p>}
-            {!demoMode && !useLocalModelForAgent
-              && ["approved", "executing"].includes(taskPlan.status) && (
+            {!demoMode && !useLocalModelForAgent && taskPlan.task_id && (
               <section className="nexus-parent-mcp-controls" aria-label="Parent Agent MCP permissions">
                 <strong>PARENT AGENT MCP ACCESS</strong>
                 <p className="nexus-muted">
@@ -3558,15 +3667,19 @@ export default function NexusChatPanel({
                   Grants are scoped to this task and run, expire after one hour, and allow at most 100 calls.
                 </p>
                 {!parentAgentRun ? (
-                  <button type="button" className="nexus-secondary-button"
-                    onClick={() => void prepareParentAgentRun()}
-                    disabled={parentMcpBusy || !conversationId || sending || taskBusy}>
-                    {parentMcpBusy ? "Preparing…" : "Prepare parent Agent run"}
-                  </button>
+                  ["approved", "executing"].includes(taskPlan.status) ? (
+                    <button type="button" className="nexus-secondary-button"
+                      onClick={() => void prepareParentAgentRun()}
+                      disabled={parentMcpBusy || !conversationId || sending || taskBusy}>
+                      {parentMcpBusy ? "Preparing…" : "Prepare parent Agent run"}
+                    </button>
+                  ) : <p className="nexus-muted">No recoverable parent Agent run is recorded for this completed task.</p>
                 ) : (
                   <>
-                    <small>Prepared run: {parentAgentRun.run_id} · Expires {new Date(parentAgentRun.expires_at).toLocaleString()}</small>
-                    {parentMcpTools.length === 0 ? (
+                    <small>{parentAgentRun.status === "running" ? "Running Agent execution: " : "Prepared run: "}{parentAgentRun.run_id}{parentAgentRun.expires_at ? " · Expires " + new Date(parentAgentRun.expires_at).toLocaleString() : " · Active execution has no preparation expiry"}</small>
+                    {parentAgentRun.status !== "prepared" ? (
+                      <p className="nexus-muted">{parentAgentRun.status === "running" ? "This session is reconnected to its existing execution. Its tool permissions are not reissued; progress and final results are shown from the durable task record." : "This Agent run is terminal. Review the durable task report for its final results. No MCP permissions are restored."}</p>
+                    ) : parentMcpTools.length === 0 ? (
                       <p className="nexus-muted">No deployment-owned read-only MCP tools are currently configured.</p>
                     ) : (
                       <ul className="nexus-specialist-list">

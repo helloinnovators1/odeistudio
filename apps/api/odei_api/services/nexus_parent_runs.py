@@ -46,6 +46,11 @@ class MongoNexusParentRunStore:
             ("organization_id", 1), ("project_id", 1), ("task_id", 1),
             ("actor_issuer", 1), ("actor_subject", 1), ("created_at", -1),
         ])
+        await self._collection.create_index([
+            ("organization_id", 1), ("project_id", 1), ("task_id", 1),
+            ("conversation_id", 1), ("actor_issuer", 1), ("actor_subject", 1),
+            ("status", 1), ("created_at", -1),
+        ])
         await self._collection.create_index([("expires_at", 1)], expireAfterSeconds=0)
 
     async def create(
@@ -70,6 +75,52 @@ class MongoNexusParentRunStore:
         }
         await self._collection.insert_one(record)
         return record
+
+    async def find_latest_prepared_for_owner(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any] | None:
+        """Recover the newest unexpired prepared run for this exact owner and conversation."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("conversation_id", conversation_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        return await self._collection.find_one(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "conversation_id": conversation_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "prepared", "expires_at": {"$gt": datetime.now(timezone.utc)},
+            },
+            sort=[("created_at", -1)],
+        )
+
+    async def find_latest_recoverable_for_owner(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any] | None:
+        """Find the latest prepared or running run without expiring an active execution."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("conversation_id", conversation_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        scope = {
+            "organization_id": organization_id, "project_id": project_id,
+            "task_id": task_id, "conversation_id": conversation_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+        }
+        candidates = [await self._collection.find_one(
+            {**scope, "status": status}, sort=[("created_at", -1)],
+        ) for status in ("running", "completed", "failed", "cancelled")]
+        prepared = await self.find_latest_prepared_for_owner(**scope)
+        candidates = [item for item in candidates if item is not None]
+        if prepared is not None:
+            candidates.append(prepared)
+        return max(candidates, key=lambda item: item.get("created_at")) if candidates else None
 
     async def get_for_owner(
         self, *, organization_id: str, project_id: str, task_id: str,
@@ -105,7 +156,10 @@ class MongoNexusParentRunStore:
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "status": "prepared", "expires_at": {"$gt": datetime.now(timezone.utc)},
             },
-            {"$set": {"status": "running", "started_at": datetime.now(timezone.utc)}},
+            {
+                "$set": {"status": "running", "started_at": datetime.now(timezone.utc)},
+                "$unset": {"expires_at": ""},
+            },
             return_document=ReturnDocument.AFTER,
         )
         if record is None:
@@ -159,7 +213,10 @@ class MongoNexusParentRunStore:
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "status": "running",
             },
-            {"$set": {"status": status, "finished_at": now}},
+            {"$set": {
+                "status": status, "finished_at": now,
+                "expires_at": now + timedelta(days=30),
+            }},
             return_document=ReturnDocument.AFTER, session=session,
         )
         if record is not None:

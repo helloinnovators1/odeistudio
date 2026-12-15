@@ -1,5 +1,5 @@
 """Contract tests for durable, actor-scoped NEXUS parent-agent runs."""
-from datetime import timezone
+from datetime import timedelta, timezone
 
 import pytest
 
@@ -21,11 +21,21 @@ class FakeCollection:
             raise ValueError("duplicate run id")
         self.rows.append(dict(row))
 
-    async def find_one(self, query, projection=None):
+    async def find_one(self, query, projection=None, sort=None):
+        rows = []
         for row in self.rows:
-            if all(row.get(key) == value for key, value in query.items()):
-                return dict(row)
-        return None
+            matched = True
+            for key, value in query.items():
+                if isinstance(value, dict) and "$gt" in value:
+                    matched = matched and row.get(key) is not None and row[key] > value["$gt"]
+                else:
+                    matched = matched and row.get(key) == value
+            if matched:
+                rows.append(row)
+        if sort:
+            for key, direction in reversed(sort):
+                rows.sort(key=lambda item: item.get(key), reverse=direction < 0)
+        return dict(rows[0]) if rows else None
 
     async def find_one_and_update(self, query, update, **_kwargs):
         for row in self.rows:
@@ -37,6 +47,8 @@ class FakeCollection:
                     matched = matched and row.get(key) == value
             if matched:
                 row.update(update.get("$set", {}))
+                for key in update.get("$unset", {}):
+                    row.pop(key, None)
                 return dict(row)
         return None
 
@@ -67,6 +79,13 @@ async def test_parent_run_is_persisted_and_read_only_by_exact_owner_scope(store)
         actor_subject="auth0|owner-1",
     )
     assert started["status"] == "running"
+    assert "expires_at" not in started
+    recovered_running = await store.find_latest_recoverable_for_owner(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1", actor_issuer="https://identity.example.test",
+        actor_subject="auth0|owner-1",
+    )
+    assert recovered_running is not None and recovered_running["run_id"] == "run-1"
     assert await store.get_for_owner(
         organization_id="org-2", project_id="project-1", task_id="task-1",
         run_id="run-1", actor_issuer="https://identity.example.test",
@@ -95,6 +114,13 @@ async def test_parent_run_terminal_transition_is_monotonic_and_idempotent(store)
     await store.start(**args)
     completed = await store.finish(**args, status="completed")
     assert completed["status"] == "completed"
+    assert completed["expires_at"] > completed["finished_at"]
+    recovered_terminal = await store.find_latest_recoverable_for_owner(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1", actor_issuer="https://identity.example.test",
+        actor_subject="owner-1",
+    )
+    assert recovered_terminal is not None and recovered_terminal["status"] == "completed"
     assert completed["finished_at"].tzinfo is not None
     assert completed["finished_at"].utcoffset() == timezone.utc.utcoffset(completed["finished_at"])
     assert (await store.finish(**args, status="completed"))["status"] == "completed"
@@ -149,3 +175,32 @@ async def test_cancelling_prepared_parent_run_prevents_start(store):
     assert cancelled["status"] == "cancelled"
     with pytest.raises(ParentAgentRunError):
         await store.start(**args)
+
+
+@pytest.mark.asyncio
+async def test_latest_prepared_run_recovers_only_for_exact_owner_task_and_conversation(store):
+    common = {
+        "organization_id": "org-1", "project_id": "project-1", "task_id": "task-1",
+        "conversation_id": "conversation-1", "actor_issuer": "https://identity.example.test",
+        "actor_subject": "owner-1",
+    }
+    first = await store.create(**common, run_id="run-first")
+    store._collection.rows[0]["created_at"] -= timedelta(seconds=1)
+    second = await store.create(**common, run_id="run-second")
+    recovered = await store.find_latest_prepared_for_owner(**common)
+    assert recovered is not None
+    assert recovered["run_id"] == second["run_id"]
+    assert await store.find_latest_prepared_for_owner(
+        **{**common, "actor_subject": "other-owner"},
+    ) is None
+    assert await store.find_latest_prepared_for_owner(
+        **{**common, "conversation_id": "another-conversation"},
+    ) is None
+    await store.cancel(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        run_id=second["run_id"], actor_issuer=common["actor_issuer"],
+        actor_subject=common["actor_subject"],
+    )
+    recovered_after_cancel = await store.find_latest_prepared_for_owner(**common)
+    assert recovered_after_cancel is not None
+    assert recovered_after_cancel["run_id"] == first["run_id"]
