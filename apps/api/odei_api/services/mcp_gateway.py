@@ -189,12 +189,14 @@ def _validate_tool_arguments(arguments: Any, schema: dict[str, Any]) -> None:
         )
         if not valid:
             raise McpGatewayError("MCP tool argument has an invalid primitive type")
-        if kind == "string":
-            if len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 2048):
-                raise McpGatewayError("MCP tool string argument is outside its allowed length")
-        if kind in {"integer", "number"}:
-            if value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000):
-                raise McpGatewayError("MCP tool numeric argument is outside its allowed range")
+        if kind == "string" and (
+            len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 2048)
+        ):
+            raise McpGatewayError("MCP tool string argument is outside its allowed length")
+        if kind in {"integer", "number"} and (
+            value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000)
+        ):
+            raise McpGatewayError("MCP tool numeric argument is outside its allowed range")
         if "enum" in spec and value not in spec["enum"]:
             raise McpGatewayError("MCP tool argument is not an allowed enum value")
 
