@@ -245,14 +245,19 @@ class MongoProviderConnectionStore:
         environment: str, healthy: bool, error_code: str | None = None,
     ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
+        updates = {
+            "status": "authenticated" if healthy else "degraded",
+            "last_health_check": now,
+            "last_health_error": None if healthy else error_code,
+            "updated_at": now,
+        }
+        if not healthy:
+            updates["deployment_permission_verified"] = False
+            updates["deployment_permission_verified_at"] = None
         result = await self.collection.update_one(
             {"connection_id": connection_id, "organization_id": organization_id,
              "owner_id": owner_id, "environment": environment, "status": {"$in": ["authenticated", "degraded"]}},
-            {"$set": {"status": "authenticated" if healthy else "degraded",
-                      "deployment_permission_verified": False if not healthy else None,
-                      "deployment_permission_verified_at": None if not healthy else None,
-                      "last_health_check": now, "last_health_error": None if healthy else error_code,
-                      "updated_at": now}},
+            {"$set": updates},
         )
         if result.modified_count != 1:
             raise ProviderConnectionNotFound("Provider connection does not exist")
