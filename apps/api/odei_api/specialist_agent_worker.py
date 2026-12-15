@@ -242,6 +242,7 @@ class SpecialistWorker:
                 handler=invoke_mcp,
                 description=mcp_tool["description"],
                 approval_required=False,
+                strict=False,
             ))
         if (
             child["role"] in {"reviewer", "implementer"}
