@@ -36,10 +36,11 @@ class EnvironmentSecretResolver:
 class VercelProviderAdapter:
     """Create and verify Vercel Git deployments using a scoped server-side token."""
 
-    def __init__(self, *, timeout_seconds: float = 25.0):
+    def __init__(self, *, timeout_seconds: float = 25.0, transport: httpx.AsyncBaseTransport | None = None):
         if not 1 <= timeout_seconds <= 120:
             raise ValueError("Vercel API timeout is out of range")
         self.timeout_seconds = timeout_seconds
+        self.transport = transport
 
     @staticmethod
     def _validate(config: Mapping[str, Any]) -> tuple[str, str, str, str, str | None]:
@@ -73,7 +74,7 @@ class VercelProviderAdapter:
         if params:
             url += "?" + urlencode(params)
         timeout = httpx.Timeout(self.timeout_seconds, connect=10.0)
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, transport=self.transport) as client:
             async with client.stream(
                 method, url, headers={"Authorization": f"Bearer {token}",
                                       "Accept": "application/json"},
