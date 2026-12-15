@@ -12,6 +12,7 @@ from pymongo.errors import PyMongoError
 
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_runs import ExecutionRunStatus, MongoExecutionRunStore
+from odei_api.services.mcp_grants import MongoMcpGrantStore
 from odei_api.services.nexus_specialist_agents import (
     MongoSpecialistAgentStore,
     SpecialistAgentError,
@@ -641,6 +642,52 @@ async def test_test_engineer_binds_only_an_existing_owner_approved_run_idempoten
                 model_id="test-runner",
                 audit_event=audit_event("nexus.specialist.spawned"),
             )
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_mcp_grant_invocation_quota_is_atomic_under_concurrency():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_mcp_grant_quota_test_{uuid4().hex}"
+    database = client[database_name]
+    store = MongoMcpGrantStore(database["nexus_mcp_grants"])
+    binding = {
+        "organization_id": f"org-{uuid4().hex}",
+        "project_id": f"project-{uuid4().hex}",
+        "parent_task_id": f"task-{uuid4().hex}",
+        "child_id": f"child-{uuid4().hex}",
+        "actor_issuer": "https://identity.example.test/",
+        "actor_subject": "nexus-specialist:quota-test",
+        "server_id": "docs",
+        "tool_name": "search_docs",
+        "schema_sha256": "a" * 64,
+    }
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await store.initialize()
+        await store.grant(
+            **binding,
+            granted_by_issuer="https://identity.example.test/",
+            granted_by_subject="quota-owner",
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            max_calls=5,
+        )
+        results = await asyncio.gather(*(store.consume(**binding) for _ in range(25)))
+        assert sum(results) == 5
+        persisted = await database["nexus_mcp_grants"].find_one({
+            "organization_id": binding["organization_id"],
+            "project_id": binding["project_id"],
+            "child_id": binding["child_id"],
+        })
+        assert persisted["calls_used"] == 5
+        assert persisted["max_calls"] == 5
     finally:
         await client.drop_database(database_name)
         await client.close()
