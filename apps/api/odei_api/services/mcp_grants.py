@@ -113,6 +113,27 @@ class MongoMcpGrantStore:
             "revoked_by_issuer": None,
             "revoked_by_subject": None,
         }
+        # An explicit owner re-grant renews/rebinds the single active grant for
+        # this child/server/tool. Revoked records remain immutable history.
+        existing = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "child_id": child_id, "server_id": server_id,
+                "tool_name": tool_name, "status": "active",
+            },
+            {"$set": {
+                "parent_task_id": parent_task_id, "actor_issuer": actor_issuer,
+                "actor_subject": actor_subject, "schema_sha256": schema_sha256,
+                "granted_by_issuer": granted_by_issuer,
+                "granted_by_subject": granted_by_subject,
+                "created_at": now, "expires_at": expires_at,
+                "revoked_at": None, "revoked_by_issuer": None,
+                "revoked_by_subject": None,
+            }},
+            return_document=ReturnDocument.AFTER, session=session,
+        )
+        if existing is not None:
+            return existing
         await self._collection.insert_one(record, session=session)
         return record
 
