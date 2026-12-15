@@ -65,7 +65,7 @@ class MongoNexusParentRunStore:
             "project_id": project_id, "task_id": task_id,
             "conversation_id": conversation_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-            "status": "running", "created_at": now, "finished_at": None,
+            "status": "prepared", "created_at": now, "started_at": None, "finished_at": None,
         }
         await self._collection.insert_one(record)
         return record
@@ -85,6 +85,31 @@ class MongoNexusParentRunStore:
             "task_id": task_id, "run_id": run_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
         })
+
+    async def start(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        run_id: str, actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any]:
+        """Atomically consume a prepared run before any model or tool dispatch."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("run_id", run_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        record = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "prepared",
+            },
+            {"$set": {"status": "running", "started_at": datetime.now(timezone.utc)}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if record is None:
+            raise ParentAgentRunError("parent-agent run is absent, already started, or outside this actor scope")
+        return record
 
     async def finish(
         self, *, organization_id: str, project_id: str, task_id: str,
