@@ -189,8 +189,9 @@ class MongoMcpGrantStore:
             "server_id": server_id, "tool_name": tool_name,
         }
         existing = await self._collection.find_one_and_update(
-            {**binding, "schema_sha256": schema_sha256, "status": "active"},
+            {**binding, "status": "active"},
             {"$set": {
+                "schema_sha256": schema_sha256,
                 "max_calls": max_calls, "calls_used": 0,
                 "granted_by_issuer": granted_by_issuer,
                 "granted_by_subject": granted_by_subject,
