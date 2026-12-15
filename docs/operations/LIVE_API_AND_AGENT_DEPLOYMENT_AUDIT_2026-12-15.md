@@ -77,15 +77,16 @@ The static ODEI frontend and asset paths had previously been independently smoke
 
 This audit is documentation-only. It does not create a fake API route, route ODEI traffic to the unrelated Zuri OS backend, add placeholder identity configuration, expose secrets in Vite variables, loosen worker sandbox controls, bypass approvals, or change production settings. External account ownership, credentials, runtime provisioning, and human release acceptance remain explicit dependencies.
 
-## Additional NEXUS parent-run resilience finding — 2026-12-15
+## NEXUS parent-run lease and recovery follow-up — 2026-12-15
 
-An independent review of the parent-run MCP integration in PR #245 identified a crash-recovery gap that must remain a production acceptance blocker:
+PR #245 now implements the first durable parent-run crash-recovery controls. The earlier finding that the run record had no lease/heartbeat is superseded by the current PR #245 source:
 
-- A prepared parent run transitions to `running` before provider/tool execution and removes its TTL expiry.
-- Normal request completion, handled errors and request cancellation write a terminal state and revoke the run's active MCP grants.
-- Abrupt API process termination between start and terminal completion can leave the record in `running` indefinitely. The parent-run record currently has no execution lease/heartbeat or generation fence, and no supervisor reconciliation path was evidenced for this state.
-- MCP grants have their own expiry, which bounds grant lifetime, but does not reconcile the stale parent-run record or provide a safe owner-visible interrupted-run recovery operation.
+- Starting a prepared run atomically changes it to `running`, assigns lease generation 1 and a 15-minute lease, and removes the prepared-run TTL expiry.
+- The request maintains the lease with a 60-second heartbeat. A lost/expired lease sets the in-process cancellation signal so the agent stops before beginning another provider/tool operation.
+- Normal completion, handled failures and request cancellation transition the run to a terminal state, persist a 30-day retention expiry, and revoke its active MCP grants transactionally.
+- The owner-authorized conversation recovery endpoint checks running runs. If the lease is expired (or a pre-lease legacy run exceeds the maximum lease window), it atomically marks the run `interrupted`, revokes active grants and appends the audit event in the same MongoDB transaction.
+- Parent-run grants remain separately bounded by expiry and atomic invocation quotas; each tool invocation rechecks and consumes the exact grant.
 
-Required remediation before production acceptance: add a bounded lease/heartbeat and generation fencing; reconcile expired leases to an interrupted/failed terminal state; atomically revoke grants during reconciliation; expose owner-authorized cancellation/recovery; and fault-inject process death after start, lease expiry, stale completion, duplicate supervisors and transaction failure. Never resume an old run without fencing or silently TTL-delete a live run.
+The remaining gap is autonomous reconciliation: the expired-lease sweep is currently reached through the owner recovery request, not a continuously running supervisor. If an owner never reconnects, an abandoned `running` record can remain visible as running after its lease expires, even though its grants cannot be used after their own expiry or revocation. PR #245 CI success is repository evidence, not a live multi-process crash/recovery drill.
 
-This finding was recorded in PR #245 and NEXUS acceptance issue #88. It is separate from the successful exact-head CI results and must not be marked complete until the failure/recovery tests pass.
+Remaining acceptance for issue #88: add or verify bounded periodic reconciliation (or explicitly document owner-triggered recovery as the chosen operational contract); fault-inject API termination after run start, heartbeat loss, stale completion, concurrent recovery requests, grant revocation races and Mongo transaction failure; prove that a stale worker cannot dispatch after lease loss; and verify that recovery is idempotent and audited. Do not resume an interrupted run without a new owner-authorized prepared run and fresh grants.
