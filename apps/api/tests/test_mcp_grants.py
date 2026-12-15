@@ -148,7 +148,15 @@ async def test_invalid_schema_digest_and_naive_expiry_are_rejected(store):
 
 @pytest.mark.asyncio
 async def test_owner_regrant_rebinds_schema_and_accepts_opaque_oidc_subject(store):
-    first = await make_grant(store)
+    first = await make_grant(store, max_calls=5)
+    binding_for_first = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "child_id": "child-1",
+        "actor_issuer": "https://identity.example.test",
+        "actor_subject": "nexus-specialist:child-1", "server_id": "docs",
+        "tool_name": "search_docs", "schema_sha256": "a" * 64,
+    }
+    assert await store.consume(**binding_for_first) is True
     second = await store.grant(
         organization_id="org-1", project_id="project-1", parent_task_id="task-1",
         child_id="child-1", actor_issuer="https://identity.example.test",
@@ -160,6 +168,8 @@ async def test_owner_regrant_rebinds_schema_and_accepts_opaque_oidc_subject(stor
     )
     assert second["grant_id"] == first["grant_id"]
     assert second["schema_sha256"] == "b" * 64
+    assert second["max_calls"] == 100
+    assert second["calls_used"] == 0
     binding = {
         "organization_id": "org-1", "project_id": "project-1",
         "parent_task_id": "task-1", "child_id": "child-1",
