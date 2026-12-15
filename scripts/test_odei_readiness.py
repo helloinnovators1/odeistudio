@@ -20,7 +20,7 @@ class ReadinessCheckerTests(unittest.TestCase):
         )
 
     def test_all_documented_deployment_profiles_are_assessable_offline(self):
-        for provider in ("vercel", "namecheap-shared", "bluehost-shared", "docker-host", "kubernetes"):
+        for provider in ("vercel", "namecheap-shared", "bluehost-shared", "namecheap-vps", "bluehost-vps", "docker-host", "kubernetes"):
             with self.subTest(provider=provider):
                 result = self.run_checker("--provider", provider, "--json")
                 self.assertEqual(result.returncode, 0, result.stderr)
