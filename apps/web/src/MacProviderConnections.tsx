@@ -110,7 +110,7 @@ export default function MacProviderConnections({ apiBase, token }: Props) {
     } finally { setBusy(false); }
   }, [apiBase, token, organizationId, environment]);
 
-  useEffect(() => { setConnections([]); setProjects([]); setProjectId(""); setAccountLabel(""); }, [organizationId, environment]);
+  useEffect(() => { setConnections([]); setProjects([]); setProjectId(""); setAccountLabel(""); setCredential(""); setRotationCredential(""); }, [organizationId, environment]);
 
   async function discoverVercel() {
     if (!organizationId.trim() || !credential) {
@@ -132,7 +132,7 @@ export default function MacProviderConnections({ apiBase, token }: Props) {
       setNotice(
         "Authenticated " + (result.account.username || result.account.id)
         + " · discovered " + result.projects.length + " visible projects"
-        + (result.project_inventory_truncated ? " (first 100 shown; narrow the provider account/project selection)." : "."),
+        + (result.project_inventory_truncated ? " (first 100 returned; pagination is not yet implemented)." : "."),
       );
     } catch (cause) {
       setProjects([]); setProjectId("");
