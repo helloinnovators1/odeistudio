@@ -1402,6 +1402,50 @@ def test_parent_agent_run_recovery_returns_only_current_owners_prepared_run_and_
     assert payload["active_grants"][0]["grant_id"] == "grant-1"
 
 
+
+
+def test_parent_agent_run_recovery_reconnects_running_run_without_restoring_grants(
+    inspection_state, monkeypatch,
+):
+    from odei_api.services import nexus_specialist_api
+
+    async def authorize_project(*_args, **_kwargs):
+        return {
+            "owner_issuer": "https://identity.example.test/",
+            "owner_subject": "user-1",
+        }
+
+    class TaskStore:
+        async def get(self, **_kwargs):
+            return SimpleNamespace(project_id="project-1", status="executing")
+
+    class RunStore:
+        async def find_latest_recoverable_for_owner(self, **_binding):
+            return {
+                "run_id": "parent-run-running", "status": "running",
+                "expires_at": None,
+            }
+
+    class GrantStore:
+        async def list_active_for_run(self, **_kwargs):
+            raise AssertionError("running runs must never restore MCP grants")
+
+    monkeypatch.setattr(nexus_specialist_api, "_authorize_project", authorize_project)
+    app.state.task_store = TaskStore()
+    app.state.nexus_parent_run_store = RunStore()
+    app.state.nexus_parent_mcp_grant_store = GrantStore()
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/tasks/task-1/"
+        "agent-runs?conversation_id=conversation-1",
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["run"]["status"] == "running"
+    assert payload["run"]["expires_at"] is None
+    assert payload["run"]["mcp_grants"] == "not_recovered"
+    assert payload["active_grants"] == []
+
+
 def test_parent_agent_run_recovery_rejects_non_owner(
     inspection_state, monkeypatch,
 ):
