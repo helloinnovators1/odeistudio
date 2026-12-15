@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, cancelNexusParentAgentRun, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -1224,6 +1224,24 @@ export default function NexusChatPanel({
       setNotice("Prepared a one-use parent Agent run. Grant only the read-only MCP tools this run needs; the run expires in 30 minutes.");
     } catch (cause) {
       clearParentAgentRun();
+      setParentMcpError(errorMessage(cause));
+    } finally {
+      setParentMcpBusy(false);
+    }
+  }
+
+  async function discardParentAgentRun() {
+    if (!access || !taskPlan || !parentAgentRun || !config.apiBaseUrl || parentMcpBusy) return;
+    setParentMcpBusy(true);
+    setParentMcpError("");
+    try {
+      await cancelNexusParentAgentRun(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, parentAgentRun.run_id, fetch,
+      );
+      clearParentAgentRun();
+      setNotice("Prepared parent Agent run cancelled; all of its active MCP grants were revoked.");
+    } catch (cause) {
       setParentMcpError(errorMessage(cause));
     } finally {
       setParentMcpBusy(false);
@@ -3575,8 +3593,8 @@ export default function NexusChatPanel({
                       </ul>
                     )}
                     <button type="button" className="nexus-link-button"
-                      onClick={clearParentAgentRun} disabled={parentMcpBusy}>
-                      Discard prepared run
+                      onClick={() => void discardParentAgentRun()} disabled={parentMcpBusy}>
+                      {parentMcpBusy ? "Discarding…" : "Discard prepared run"}
                     </button>
                   </>
                 )}
