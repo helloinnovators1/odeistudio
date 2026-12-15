@@ -124,7 +124,6 @@ class MongoMcpGrantStore:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
             ("child_id", child_id), ("grant_id", grant_id),
-            ("grant_id", grant_id),
         ):
             _identifier(value, field)
         _identity(revoked_by_subject, "revoked_by_subject")
