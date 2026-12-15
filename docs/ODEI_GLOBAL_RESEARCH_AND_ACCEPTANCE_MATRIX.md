@@ -49,7 +49,13 @@ Namecheap's API uses provider-specific commands and account/IP configuration. Tr
 
 For cPanel-capable hosting, use the documented cPanel UAPI/WHM interfaces only when the account actually exposes them. Separate website-owner operations from WHM administrator operations. Never infer Bluehost's or Namecheap's control-plane capabilities from the brand name alone.
 
-### 2.3 Deployment lifecycle
+### 2.3 Provider-specific API constraints discovered in official documentation
+
+**Namecheap:** production API access is not automatically available on every account. Namecheap documents eligibility conditions, requires at least one whitelisted IPv4 address, returns XML responses, and documents API limits of 50 requests/minute, 700/hour and 8,000/day per key. Its DNS `setHosts` operation replaces the host-record set: records omitted from the request are deleted. Therefore a future MAC adapter must use a fixed HTTPS origin, POST where supported, secret-safe request construction, account/IP capability checks, bounded rate limiting, read-before-write record snapshots, full-record-set diffs, explicit owner approval and post-write verification. Never implement DNS changes as a blind append. Domain registration/renewal and other balance-funded operations require explicit billing approval.
+
+**Bluehost/cPanel:** Bluehost documents that Bluehost Cloud hosting does not include cPanel. cPanel API tokens can be disabled by the hosting administrator/feature manager, and cPanel tokens invoke UAPI and cPanel API 2 functions rather than every historical API. Bluehost VPS products also have materially different self-managed, cPanel-managed and fully managed scopes. MAC must first discover the actual product and available access mode; it must not assume a cPanel endpoint or WHM privileges merely because the provider is Bluehost.
+
+### 2.4 Deployment lifecycle
 
 1. Validate the versioned manifest and component graph offline.
 2. Resolve provider and resource profile; identify missing capabilities without asking for credentials prematurely.
