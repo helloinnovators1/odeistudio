@@ -33,6 +33,8 @@ from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mac_demo_data_api import router as mac_demo_data_router
 from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
+from odei_api.services.mac_provider_connections import MongoProviderConnectionStore
+from odei_api.services.mac_provider_connections_api import router as mac_provider_connections_router
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
@@ -113,6 +115,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.nexus_privacy_preference_store = None
         application.state.mac_environment_store = None
         application.state.mac_deployment_store = None
+        application.state.mac_provider_connection_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
         application.state.specialist_agent_store = None
@@ -138,6 +141,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await mac_deployment_store.initialize()
             application.state.mac_deployment_store = mac_deployment_store
+            if settings.mac_provider_connection_encryption_key_b64 is not None:
+                provider_connection_store = MongoProviderConnectionStore(
+                    application.state.mongo_database["mac_provider_connections"],
+                    encryption_key_b64=settings.mac_provider_connection_encryption_key_b64.get_secret_value(),
+                )
+                await provider_connection_store.initialize()
+                application.state.mac_provider_connection_store = provider_connection_store
             demo_data_store = MongoDemoDataStore(
                 application.state.mongo_database["mac_demo_data_settings"],
                 application.state.mongo_database["mac_demo_fixtures"],
@@ -294,6 +304,7 @@ app.include_router(repository_intelligence_router)
 app.include_router(nexus_repository_bindings_router)
 app.include_router(projects_router)
 app.include_router(mac_environment_router)
+app.include_router(mac_provider_connections_router)
 app.include_router(mac_demo_data_router)
 
 # Keep origins empty until the deployment's exact web origins are configured.

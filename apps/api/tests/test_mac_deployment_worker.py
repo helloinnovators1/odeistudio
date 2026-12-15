@@ -44,10 +44,14 @@ class FakeEnvironmentStore:
 class FakeSecrets:
     def __init__(self):
         self.calls = []
+        self.permission_records = []
 
     async def resolve(self, reference, *, environment, provider):
         self.calls.append((reference, environment, provider))
         return "sensitive-runtime-value"
+
+    async def mark_deployment_permission_verified(self, config, *, environment, provider):
+        self.permission_records.append((dict(config), environment, provider))
 
 
 class FakeProvider:
@@ -222,3 +226,35 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+
+@pytest.mark.asyncio
+async def test_worker_re_resolves_connection_for_restart_verification_and_records_permission():
+    class ConfigAwareProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.verification_config = None
+
+        async def verify_with_config(self, deployment_id, *, environment, config):
+            self.verification_config = dict(config)
+            self.verified_id = (deployment_id, environment)
+            return self.verified
+
+    persisted = attempt("vercel")
+    persisted["provider_deployment_id"] = "provider-existing-123"
+    store = FakeStore(persisted)
+    secrets = FakeSecrets()
+    provider = ConfigAwareProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=secrets, providers={"vercel": provider},
+        worker_id="worker-connection-recovery",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "succeeded"
+    assert provider.deployed is None
+    assert provider.verification_config["database_password"] == "sensitive-runtime-value"
+    assert len(secrets.calls) == 1
+    assert len(secrets.permission_records) == 1
+    assert secrets.permission_records[0][1:] == ("staging", "vercel")

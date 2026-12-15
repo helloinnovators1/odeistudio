@@ -4,6 +4,8 @@ import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
+import MacProviderConnections from "./MacProviderConnections";
+import DeploymentReadinessPanel from "./DeploymentReadinessPanel";
 import CodeDiffPreview from "./CodeDiffPreview";
 import {
   connectToCompanion,
@@ -895,6 +897,7 @@ export default function App() {
           </fieldset>
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
           <hr />
+          <DeploymentReadinessPanel />
           {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
         </section>
@@ -903,8 +906,11 @@ export default function App() {
       {macConsoleOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMacConsoleOpen(false); }}>
         <section className="settings-dialog mac-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mac-console-title">
           <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
-          <p className="settings-note">Platform administration · Access is verified by the MAC API for every operation. Only synthetic demo fixtures are managed here.</p>
-          {token ? <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} /> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
+          <p className="settings-note">Platform administration · Every operation is authenticated, organization-scoped and audited. Provider credentials are encrypted server-side.</p>
+          {token ? <>
+            <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} />
+            <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} />
+          </> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
         </section>
       </div>}

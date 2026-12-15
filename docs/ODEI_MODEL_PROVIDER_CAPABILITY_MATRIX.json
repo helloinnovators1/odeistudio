@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "capabilities": [
+    "chat",
+    "streaming",
+    "cancellation",
+    "governed_tool_calling",
+    "structured_output",
+    "vision",
+    "audio_input",
+    "audio_output",
+    "embeddings",
+    "reranking",
+    "usage_metering",
+    "tenant_budgets",
+    "health_probe",
+    "failover",
+    "residency_controls"
+  ],
+  "providers": [
+    {
+      "id": "openai",
+      "adapter": "native",
+      "status": "implemented",
+      "route": "openai",
+      "capabilities": [
+        "chat",
+        "streaming",
+        "governed_tool_calling"
+      ]
+    },
+    {
+      "id": "anthropic",
+      "adapter": "native",
+      "status": "implemented",
+      "route": "anthropic",
+      "capabilities": [
+        "chat",
+        "streaming",
+        "governed_tool_calling"
+      ]
+    },
+    {
+      "id": "custom-responses",
+      "adapter": "protocol-compatible",
+      "status": "implemented-with-contract-validation",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming",
+        "governed_tool_calling"
+      ]
+    },
+    {
+      "id": "ollama",
+      "adapter": "desktop-local",
+      "status": "partial-device-acceptance-required",
+      "route": "ollama-desktop",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "deepseek",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "groq",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "together",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "fireworks",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "mistral",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "azure-openai",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "vllm",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "lm-studio",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "llama-cpp",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "litellm",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    },
+    {
+      "id": "google-gemini",
+      "adapter": "native",
+      "status": "not-implemented",
+      "route": null,
+      "capabilities": []
+    },
+    {
+      "id": "custom",
+      "adapter": "compatible-endpoint",
+      "status": "adapter-available-provider-validation-required",
+      "route": "openai-responses-compatible",
+      "capabilities": [
+        "chat",
+        "streaming"
+      ]
+    }
+  ],
+  "policy": {
+    "unknown_capability_is_disabled": true,
+    "credentials_server_side_only": true,
+    "cloud_fallback_requires_explicit_consent": true,
+    "custom_endpoint_requires_https_except_loopback_development": true
+  }
+}
