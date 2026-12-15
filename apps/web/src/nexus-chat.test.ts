@@ -13,6 +13,7 @@ import {
   listNexusParentRunMcpTools,
   grantNexusParentRunMcpTool,
   revokeNexusParentRunMcpTool,
+  cancelNexusParentAgentRun,
   type NexusChatRequest,
 } from "./nexus-chat";
 
@@ -307,6 +308,15 @@ describe("NEXUS chat transport", () => {
       "task-1", "run-1", "grant-1", revokeFetcher,
     );
     expect(String(revokeFetcher.mock.calls[0][0])).toContain("/mcp-grants/grant-1/revoke");
+
+    const cancelFetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      run_id: "run-1", status: "cancelled", revoked_mcp_grants: 1,
+    }), { status: 200 }));
+    await cancelNexusParentAgentRun(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-1", "run-1", cancelFetcher,
+    );
+    expect(String(cancelFetcher.mock.calls[0][0])).toContain("/agent-runs/run-1/cancel");
   });
 
   it("allows indexed-repository-only Agent inspection only with explicit context consent", async () => {
