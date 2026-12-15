@@ -153,6 +153,24 @@ class MongoProviderConnectionStore:
             raise ProviderConnectionNotFound("Provider connection does not exist")
         return record
 
+    async def get_worker_credential(
+        self, connection_id: str, *, organization_id: str,
+        environment: str, provider: str,
+    ) -> str:
+        """Resolve a connection only for its bound org, provider and environment."""
+        record = await self.collection.find_one({
+            "connection_id": connection_id,
+            "organization_id": organization_id,
+            "environment": environment,
+            "provider": provider,
+            "status": "authenticated",
+        })
+        if record is None:
+            raise ProviderConnectionNotFound("Provider connection is not available to this deployment")
+        return self.cipher.decrypt(
+            record["credential_envelope"], associated_data=self._aad(record),
+        )
+
     async def get_credential(
         self, connection_id: str, *, organization_id: str,
         owner_id: str, environment: str, provider: str,
