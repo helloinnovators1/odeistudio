@@ -136,3 +136,41 @@ async def test_secret_resolver_accepts_only_explicit_vercel_reference(monkeypatc
         await resolver.resolve(
             "secret://env/OTHER_SECRET", environment="staging", provider="vercel",
         )
+
+
+
+@pytest.mark.asyncio
+async def test_secret_resolver_uses_org_environment_bound_connection_reference():
+    from odei_api.services.mac_provider_adapters import EnvironmentSecretResolver
+
+    class ConnectionStore:
+        def __init__(self):
+            self.calls = []
+
+        async def get_worker_credential(self, connection_id, **scope):
+            self.calls.append((connection_id, scope))
+            return "connection-scoped-token"
+
+    resolver = EnvironmentSecretResolver()
+    resolver.connection_store = ConnectionStore()
+    result = await resolver.resolve(
+        "secret://mac/provider-connections/org-123/0123456789abcdef0123456789abcdef",
+        environment="staging", provider="vercel",
+    )
+    assert result == "connection-scoped-token"
+    assert resolver.connection_store.calls == [(
+        "0123456789abcdef0123456789abcdef",
+        {"organization_id": "org-123", "environment": "staging", "provider": "vercel"},
+    )]
+
+
+@pytest.mark.asyncio
+async def test_secret_resolver_rejects_malformed_connection_reference():
+    from odei_api.services.mac_provider_adapters import EnvironmentSecretResolver
+
+    resolver = EnvironmentSecretResolver()
+    with pytest.raises(ValueError):
+        await resolver.resolve(
+            "secret://mac/provider-connections/org-123/not-a-connection-id",
+            environment="staging", provider="vercel",
+        )
