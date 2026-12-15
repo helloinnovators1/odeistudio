@@ -5,9 +5,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from odei_api.services import nexus_specialist_api
-
 from odei_api.config import get_settings
+from odei_api.services import nexus_specialist_api
 from odei_api.services.nexus_specialist_api import (
     ParentAgentRunPrepareRequest,
     SpecialistConsentRequest,
