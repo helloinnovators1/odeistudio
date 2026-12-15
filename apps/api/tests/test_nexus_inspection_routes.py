@@ -1496,6 +1496,98 @@ def test_parent_agent_run_recovery_reconnects_running_run_without_restoring_gran
     assert payload["active_grants"] == []
 
 
+
+def test_parent_agent_run_recovery_reconciles_expired_lease_and_revokes_grants(
+    inspection_state, monkeypatch,
+):
+    from datetime import datetime, timedelta, timezone
+    from odei_api.services import nexus_specialist_api
+
+    async def authorize_project(*_args, **_kwargs):
+        return {
+            "owner_issuer": "https://identity.example.test/",
+            "owner_subject": "user-1",
+        }
+
+    class TaskStore:
+        async def get(self, **_kwargs):
+            return SimpleNamespace(
+                project_id="project-1", status="executing",
+                conversation_id="conversation-1",
+            )
+
+    now = datetime.now(timezone.utc)
+    class RunStore:
+        async def find_latest_recoverable_for_owner(self, **_binding):
+            return {
+                "run_id": "expired-run", "status": "running",
+                "expires_at": None, "lease_expires_at": now - timedelta(minutes=1),
+            }
+
+        async def reconcile_expired_lease(self, **binding):
+            assert binding["run_id"] == "expired-run"
+            assert binding["session"] is not None
+            return {
+                "run_id": "expired-run", "status": "interrupted",
+                "finished_at": now, "expires_at": now + timedelta(days=30),
+            }
+
+    class FakeTransaction:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def start_transaction(self):
+            return FakeTransaction()
+
+    class FakeMongoClient:
+        def start_session(self):
+            return FakeSession()
+
+    class GrantStore:
+        revoked = False
+
+        async def revoke_all_for_run(self, **binding):
+            assert binding["parent_run_id"] == "expired-run"
+            assert binding["session"] is not None
+            self.revoked = True
+            return 2
+
+        async def list_active_for_run(self, **_kwargs):
+            raise AssertionError("interrupted runs must never restore MCP grants")
+
+    monkeypatch.setattr(nexus_specialist_api, "_authorize_project", authorize_project)
+    grants = GrantStore()
+    app.state.task_store = TaskStore()
+    app.state.mongo_client = FakeMongoClient()
+    app.state.nexus_parent_run_store = RunStore()
+    app.state.nexus_parent_mcp_grant_store = grants
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/tasks/task-1/"
+        "agent-runs?conversation_id=conversation-1",
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["run"]["status"] == "interrupted"
+    assert payload["active_grants"] == []
+    assert grants.revoked is True
+    recovery_events = [
+        event for event in inspection_state.events
+        if event["action"] == "nexus.parent_run.interrupted"
+    ]
+    assert len(recovery_events) == 1
+    assert recovery_events[0]["metadata"]["revoked_mcp_grants"] == 2
+
+
 def test_parent_agent_run_recovery_rejects_non_owner(
     inspection_state, monkeypatch,
 ):
