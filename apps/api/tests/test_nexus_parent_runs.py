@@ -115,6 +115,12 @@ async def test_parent_run_terminal_transition_is_monotonic_and_idempotent(store)
     completed = await store.finish(**args, status="completed")
     assert completed["status"] == "completed"
     assert completed["expires_at"] > completed["finished_at"]
+    recovered_terminal = await store.find_latest_recoverable_for_owner(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1", actor_issuer="https://identity.example.test",
+        actor_subject="owner-1",
+    )
+    assert recovered_terminal is not None and recovered_terminal["status"] == "completed"
     assert completed["finished_at"].tzinfo is not None
     assert completed["finished_at"].utcoffset() == timezone.utc.utcoffset(completed["finished_at"])
     assert (await store.finish(**args, status="completed"))["status"] == "completed"
