@@ -238,4 +238,6 @@ async def test_parent_run_lease_heartbeat_and_expired_lease_reconciliation(store
 
     with pytest.raises(ParentAgentRunError):
         await store.heartbeat(**args, lease_generation=generation)
+    with pytest.raises(ParentAgentRunError):
+        await store.finish(**args, status="completed", lease_generation=generation)
     assert await store.reconcile_expired_lease(**args) is None
