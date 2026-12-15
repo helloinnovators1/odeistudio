@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 interface Props { apiBase: string; token: string; }
 interface ProviderConnection {
@@ -29,6 +29,34 @@ function normalizedBase(value: string): string {
   return url.toString().replace(/\/+$/, "");
 }
 
+async function readBounded(response: Response): Promise<string> {
+  const maxBytes = 128_000;
+  const declared = Number(response.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw new Error("MAC provider API returned an oversized response.");
+  if (!response.body) {
+    const raw = await response.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new Error("MAC provider API returned an oversized response.");
+    return raw;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) { await reader.cancel(); throw new Error("MAC provider API returned an oversized response."); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { throw new Error("MAC provider API returned invalid UTF-8."); }
+}
+
 async function call<T>(base: string, token: string, path: string, method = "GET", body?: unknown): Promise<T> {
   if (!token || token.length > 8192 || !/^[A-Za-z0-9\-._~+/]+=*$/.test(token)) {
     throw new Error("An active in-memory ODID access token is required.");
@@ -40,12 +68,11 @@ async function call<T>(base: string, token: string, path: string, method = "GET"
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "omit", cache: "no-store", redirect: "error",
   });
-  const raw = await response.text();
-  if (new TextEncoder().encode(raw).byteLength > 128_000) throw new Error("MAC provider API returned an oversized response.");
+  const raw = await readBounded(response);
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { throw new Error("MAC provider API returned invalid JSON."); }
   if (!response.ok) {
-    const detail = (payload as { detail?: { message?: unknown; code?: unknown } | string }).detail;
+    const detail = (payload as { detail?: { message?: unknown; code?: unknown } | string } | null)?.detail;
     const message = typeof detail === "string" ? detail
       : detail && typeof detail.message === "string" ? detail.message
       : detail && typeof detail.code === "string" ? detail.code
@@ -82,7 +109,7 @@ export default function MacProviderConnections({ apiBase, token }: Props) {
 
   useEffect(() => { setConnections([]); }, [organizationId, environment]);
 
-  async function connectVercel(event: React.FormEvent<HTMLFormElement>) {
+  async function connectVercel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!organizationId.trim() || !credential || !projectId.trim()) {
       setError("Organization, Vercel token and project ID are required."); return;
