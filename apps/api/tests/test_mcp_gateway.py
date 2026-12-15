@@ -277,3 +277,32 @@ def test_mcp_tool_schema_rejects_non_finite_or_inconsistent_bounds(property_sche
             "properties": {"value": property_schema},
             "required": ["value"],
         })
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {
+            "type": "object",
+            "properties": {"path": {"type": "string", "pattern": "^docs/"}},
+            "required": ["path"],
+        },
+        {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+            "additionalProperties": True,
+        },
+        {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+            "oneOf": [{"required": ["query"]}],
+        },
+    ],
+)
+def test_mcp_gateway_rejects_constraints_it_cannot_enforce(schema):
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema(schema)
