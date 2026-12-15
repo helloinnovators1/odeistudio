@@ -38,11 +38,11 @@ A provider is **discovered** when its public integration/profile is known; **con
 | Provider / integration | Useful capability | Must not be assumed |
 |---|---|---|
 | Vercel | Git-backed frontend deployment, previews, production promotion, deployment inspection, project/domain/DNS APIs | A static frontend project is not automatically a persistent FastAPI API, specialist worker fleet or OCI execution host |
-| Namecheap | Domain and DNS APIs; hosting products and VPS offerings | Registrar/DNS access does not prove shared-hosting upload access, VPS root access or OCI support |
+| Namecheap | Domain and DNS APIs; hosting products and VPS offerings | Registrar/DNS access does not prove shared-hosting upload access, VPS root access or OCI support; the DNS set-hosts operation replaces the submitted host-record set, so the adapter must read the full zone and preserve every unchanged record |
 | Namecheap shared hosting | Static web publishing through the plan's supported file-management interface | Persistent Python API, long-running workers, container runtime or isolated OCI execution |
 | Namecheap VPS | Candidate API/worker host when the exact plan and OS support it | Root access, Docker/OCI, persistent supervision, inbound networking and capacity until inspected |
 | Bluehost shared hosting | Static web/PHP/cPanel-compatible publishing where enabled | Production FastAPI, durable worker processes or OCI execution |
-| Bluehost VPS / cPanel / WHM | Candidate host/control API when the exact product exposes the required interfaces | That every Bluehost plan exposes WHM, UAPI, root, Docker or a supported container runtime |
+| Bluehost VPS / cPanel / WHM | Candidate host/control API when the exact product exposes the required interfaces; Bluehost documents WHM/root access on VPS and dedicated offerings with plan-specific management differences | That every plan exposes WHM, UAPI, root, Docker or a supported container runtime; even VPS management scope varies by plan |
 | Generic Docker host / Kubernetes | API, persistent worker and isolated execution components when the host policy and runtime are verified | That a generic container host provides durable storage, secure secrets, network isolation or GPU/model capacity by default |
 
 Namecheap's API uses provider-specific commands and account/IP configuration. Treat registrar registration and paid operations as high-impact, approval-gated transactions; DNS mutations require their own diff, TTL/propagation and rollback handling. A domain registration is never an incidental side effect of a deployment.
@@ -230,7 +230,7 @@ Still required:
 - [Vercel deployment methods](https://vercel.com/docs/deployments)
 - [Vercel REST API](https://vercel.com/docs/rest-api)
 - [Namecheap API documentation](https://www.namecheap.com/support/api/)
-- [Namecheap domain registration API](https://www.namecheap.com/support/api/methods/domains/create/)
+- [Namecheap domain registration API](https://www.namecheap.com/support/api/methods/domains/create/)\n- [Namecheap DNS API methods](https://www.namecheap.com/support/api/methods/domains-dns/)\n- [Namecheap DNS set-hosts replacement behavior](https://www.namecheap.com/support/api/methods/domains-dns/set-hosts/)\n- [cPanel UAPI introduction](https://api.docs.cpanel.net/cpanel/introduction)\n- [Bluehost VPS support scope](https://www.bluehost.com/help/article/bh-vps-hosting-scope-of-support)\n- [Bluehost WHM overview](https://www.bluehost.com/help/article/whm-overview)
 - [Namecheap API access, IPv4 whitelist and rate-limit FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/)
 - [Namecheap DNS setHosts replacement semantics](https://www.namecheap.com/support/api/methods/domains-dns/set-hosts/)
 - [Bluehost cPanel access and Bluehost Cloud limitation](https://www.bluehost.com/help/article/cpanel-access)
