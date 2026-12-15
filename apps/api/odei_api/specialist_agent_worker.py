@@ -217,24 +217,8 @@ class SpecialistWorker:
                 or "mcp.read" not in specialist_capabilities(child["role"])
             ):
                 continue
-            binding = {
-                "organization_id": child["organization_id"],
-                "project_id": child["project_id"],
-                "parent_task_id": child["parent_task_id"],
-                "child_id": child["child_id"],
-                "actor_issuer": child["child_issuer"],
-                "actor_subject": child["child_subject"],
-                "server_id": server_id,
-                "tool_name": tool_name,
-                "schema_sha256": schema_digest,
-            }
-            try:
-                authorized = asyncio.run_coroutine_threadsafe(
-                    self.mcp_grants.authorize(**binding), loop,
-                ).result(timeout=10)
-            except Exception as exc:
-                raise SpecialistAgentError("MCP grant authorization is unavailable") from exc
-            if not authorized:
+            binding = mcp_tool.get("_grant_binding")
+            if not isinstance(binding, dict):
                 continue
 
             def invoke_mcp(arguments: dict[str, Any], *, bound=binding) -> str:
@@ -625,6 +609,22 @@ class SpecialistWorker:
             if self.mcp_gateway is not None and self.mcp_grants is not None:
                 try:
                     mcp_tools = await asyncio.to_thread(self.mcp_gateway.agent_tools)
+                    authorized_tools = []
+                    for item in mcp_tools:
+                        binding = {
+                            "organization_id": child["organization_id"],
+                            "project_id": child["project_id"],
+                            "parent_task_id": child["parent_task_id"],
+                            "child_id": child["child_id"],
+                            "actor_issuer": child["child_issuer"],
+                            "actor_subject": child["child_subject"],
+                            "server_id": item.get("_server_id"),
+                            "tool_name": item.get("_tool_name"),
+                            "schema_sha256": item.get("_schema_sha256"),
+                        }
+                        if await self.mcp_grants.authorize(**binding):
+                            authorized_tools.append({**item, "_grant_binding": binding})
+                    mcp_tools = authorized_tools
                 except McpGatewayError as exc:
                     raise SpecialistAgentError("configured MCP tools could not be validated") from exc
             registry = self._registry(
