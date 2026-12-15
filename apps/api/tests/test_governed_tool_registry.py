@@ -152,3 +152,65 @@ def test_agent_mode_allows_read_only_execution_evidence_without_granting_it_to_a
     assert NexusCapabilityPolicy.allows("agent", "execution.read") is True
     assert NexusCapabilityPolicy.allows("ask", "execution.read") is False
     assert NexusCapabilityPolicy.allows("plan", "execution.read") is False
+
+
+
+def test_non_strict_tool_schema_preserves_optional_arguments_without_weakening_validation():
+    calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_remote", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "minLength": 1},
+                "revision": {"type": "string", "maxLength": 64},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or {"ok": True},
+        approval_required=False,
+        strict=False,
+    ))
+    exposed = registry.schemas()[0]
+    assert exposed["strict"] is False
+    assert exposed["parameters"]["required"] == ["path"]
+
+    assert registry.execute("read_remote", {"path": "README.md"}) == '{"ok": true}'
+    assert registry.execute(
+        "read_remote", {"path": "README.md", "revision": "main"}
+    ) == '{"ok": true}'
+    assert calls == [
+        {"path": "README.md"},
+        {"path": "README.md", "revision": "main"},
+    ]
+    with pytest.raises(GovernedToolError, match="missing required"):
+        registry.execute("read_remote", {})
+    with pytest.raises(GovernedToolError, match="unsupported fields"):
+        registry.execute("read_remote", {"path": "README.md", "admin": True})
+    with pytest.raises(GovernedToolError, match="invalid type"):
+        registry.execute("read_remote", {"path": "README.md", "revision": 7})
+
+
+def test_strict_tool_schema_still_requires_all_properties():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="strict object schema"):
+        registry.register(ToolDefinition(
+            name="invalid_optional", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"path": {"type": "string"}, "revision": {"type": "string"}},
+                "required": ["path"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: "unused",
+        ))
