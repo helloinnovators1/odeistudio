@@ -257,7 +257,7 @@ class MongoNexusParentRunStore:
     async def finish(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
-        status: str, lease_generation: int | None = None,
+        status: str, lease_generation: int,
         session: Any | None = None,
     ) -> dict[str, Any]:
         for field, value in (
@@ -268,7 +268,7 @@ class MongoNexusParentRunStore:
         _validate_identity(actor_issuer, actor_subject)
         if status not in {"completed", "failed", "cancelled"}:
             raise ValueError("parent-agent run terminal status is invalid")
-        if lease_generation is not None and (isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1):
+        if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
             raise ValueError("parent-agent lease generation is invalid")
         now = datetime.now(timezone.utc)
         query = {
@@ -277,9 +277,8 @@ class MongoNexusParentRunStore:
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
             "status": "running",
         }
-        if lease_generation is not None:
-            query["lease_generation"] = lease_generation
-            query["lease_expires_at"] = {"$gt": now}
+        query["lease_generation"] = lease_generation
+        query["lease_expires_at"] = {"$gt": now}
         record = await self._collection.find_one_and_update(
             query,
             {"$set": {
