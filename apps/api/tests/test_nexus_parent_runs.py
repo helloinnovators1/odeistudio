@@ -45,6 +45,8 @@ class FakeCollection:
             for key, value in query.items():
                 if isinstance(value, dict) and "$gt" in value:
                     matched = matched and row.get(key) is not None and row[key] > value["$gt"]
+                elif isinstance(value, dict) and "$lte" in value:
+                    matched = matched and row.get(key) is not None and row[key] <= value["$lte"]
                 else:
                     matched = matched and row.get(key) == value
             if matched:
