@@ -58,7 +58,7 @@ MCP catalogue visibility is not authorization. The authenticated current-project
 - `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists/{child_id}/mcp-grants`
 - `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tasks/{task_id}/specialists/{child_id}/mcp-grants/{grant_id}/revoke`
 
-A grant binds organization, project, parent task, server-generated child ID, child issuer/subject, server ID, exact tool name, SHA-256 of the server-provided input schema, granting owner and expiry (60 seconds to 8 hours). Grant/revoke and audit events commit in one MongoDB transaction. Only planner, researcher, implementer and reviewer children are eligible; test-engineer execution does not receive MCP tools.
+A grant is issued only while its child is queued and binds organization, project, parent task, server-generated child ID, child issuer/subject, server ID, exact tool name, SHA-256 of the server-provided input schema, granting owner and expiry (60 seconds to 8 hours). Grant/revoke and audit events commit in one MongoDB transaction. Only planner, researcher, implementer and reviewer children are eligible; test-engineer execution does not receive MCP tools.
 
 The worker re-fetches and validates the deployment catalogue, exposes only tools with a matching active grant, and re-checks the complete grant before every tool invocation. Expiry, revocation, actor mismatch, tenant mismatch or schema drift denies dispatch. The governed registry still enforces the role capability ceiling and records tool lifecycle events. No grant is inferred from server allowlisting, organization membership, a model response or a previous child.
 
