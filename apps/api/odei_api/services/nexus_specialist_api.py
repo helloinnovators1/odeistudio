@@ -16,6 +16,7 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.mcp_gateway import McpGatewayError
 from odei_api.services.mcp_grants import McpGrantError
 from odei_api.services.nexus_parent_runs import ParentAgentRunError
+from odei_api.services.nexus_parent_mcp_grants import ParentMcpGrantError
 from odei_api.services.nexus_specialist_agents import (
     SpecialistAgentError,
     _canonical_checkpoint,
@@ -803,7 +804,7 @@ async def grant_parent_run_mcp_tool(
     project = await _authorize_project(request, organization_id, project_id, principal)
     _require_current_owner(project, principal)
     runs = getattr(request.app.state, "nexus_parent_run_store", None)
-    grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+    grant_store = getattr(request.app.state, "nexus_parent_mcp_grant_store", None)
     gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
     client = getattr(request.app.state, "mongo_client", None)
     audit = getattr(request.app.state, "audit_event_store", None)
@@ -825,7 +826,7 @@ async def grant_parent_run_mcp_tool(
             raise HTTPException(status_code=409, detail={"code": "MCP_TOOL_SCHEMA_NOT_CURRENT"})
         expires_at = datetime.now(timezone.utc) + timedelta(seconds=payload.expires_in_seconds)
         async with client.start_session() as session, await session.start_transaction():
-            grant = await grant_store.grant_parent_run(
+            grant = await grant_store.grant(
                 organization_id=organization_id, project_id=project_id,
                 parent_task_id=task_id, parent_run_id=run_id,
                 actor_issuer=principal.issuer, actor_subject=principal.subject,
@@ -849,7 +850,7 @@ async def grant_parent_run_mcp_tool(
         raise
     except McpGatewayError as exc:
         raise HTTPException(status_code=503, detail={"code": "MCP_CATALOGUE_UNAVAILABLE"}) from exc
-    except (McpGrantError, ValueError) as exc:
+    except (ParentMcpGrantError, ValueError) as exc:
         raise HTTPException(status_code=409, detail={"code": "MCP_GRANT_REJECTED"}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
@@ -878,7 +879,7 @@ async def revoke_parent_run_mcp_tool(
     project = await _authorize_project(request, organization_id, project_id, principal)
     _require_current_owner(project, principal)
     runs = getattr(request.app.state, "nexus_parent_run_store", None)
-    grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+    grant_store = getattr(request.app.state, "nexus_parent_mcp_grant_store", None)
     client = getattr(request.app.state, "mongo_client", None)
     audit = getattr(request.app.state, "audit_event_store", None)
     if any(item is None for item in (runs, grant_store, client, audit)):
@@ -891,7 +892,7 @@ async def revoke_parent_run_mcp_tool(
         raise HTTPException(status_code=404, detail={"code": "PARENT_AGENT_RUN_NOT_FOUND"})
     try:
         async with client.start_session() as session, await session.start_transaction():
-            grant = await grant_store.revoke_parent_run(
+            grant = await grant_store.revoke(
                 organization_id=organization_id, project_id=project_id,
                 parent_task_id=task_id, parent_run_id=run_id, grant_id=grant_id,
                 revoked_by_issuer=principal.issuer, revoked_by_subject=principal.subject,
@@ -906,7 +907,7 @@ async def revoke_parent_run_mcp_tool(
                           "grant_id": grant_id, "server_id": grant["server_id"],
                           "tool_name": grant["tool_name"]}, session=session,
             )
-    except McpGrantError as exc:
+    except ParentMcpGrantError as exc:
         raise HTTPException(status_code=409, detail={"code": "MCP_GRANT_NOT_ACTIVE"}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
