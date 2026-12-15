@@ -380,6 +380,10 @@ async def test_connection_rotation_health_and_revocation_lifecycle():
     )
     assert degraded["status"] == "degraded"
     assert degraded["deployment_permission_verified"] is False
+    assert await store.get_credential(
+        connection_id, organization_id="org-123", owner_id="owner-hash",
+        environment="staging", provider="vercel",
+    ) == "new-provider-token"
     recovered = await store.record_health(
         connection_id, organization_id="org-123", owner_id="owner-hash",
         environment="staging", healthy=True,
