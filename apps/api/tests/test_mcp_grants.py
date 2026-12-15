@@ -78,7 +78,12 @@ async def test_grant_authorizes_only_exact_tenant_actor_tool_and_schema(store):
 
 @pytest.mark.asyncio
 async def test_expired_grant_is_not_authorized(store):
-    await make_grant(store, expires_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+    await make_grant(store)
+    # Expiry is immutable input validation; simulate the passage of time in
+    # storage rather than attempting to issue an already-expired grant.
+    store._collection.rows[0]["expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    )
     binding = {
         "organization_id": "org-1", "project_id": "project-1",
         "parent_task_id": "task-1", "child_id": "child-1",
