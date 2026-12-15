@@ -1,0 +1,118 @@
+"""Contract tests for durable, actor-scoped NEXUS parent-agent runs."""
+from datetime import timezone
+
+import pytest
+
+from odei_api.services.nexus_parent_runs import (
+    MongoNexusParentRunStore,
+    ParentAgentRunError,
+)
+
+
+class FakeCollection:
+    def __init__(self):
+        self.rows = []
+
+    async def create_index(self, *_args, **_kwargs):
+        return None
+
+    async def insert_one(self, row):
+        if any(item["run_id"] == row["run_id"] for item in self.rows):
+            raise ValueError("duplicate run id")
+        self.rows.append(dict(row))
+
+    async def find_one(self, query, projection=None):
+        for row in self.rows:
+            if all(row.get(key) == value for key, value in query.items()):
+                return dict(row)
+        return None
+
+    async def find_one_and_update(self, query, update, **_kwargs):
+        for row in self.rows:
+            if all(row.get(key) == value for key, value in query.items()):
+                row.update(update.get("$set", {}))
+                return dict(row)
+        return None
+
+
+@pytest.fixture
+def store():
+    return MongoNexusParentRunStore(FakeCollection())
+
+
+@pytest.mark.asyncio
+async def test_parent_run_is_persisted_and_read_only_by_exact_owner_scope(store):
+    await store.initialize()
+    run = await store.create(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1",
+        actor_issuer="https://identity.example.test",
+        actor_subject="auth0|owner-1", run_id="run-1",
+    )
+    assert run["status"] == "running"
+    assert await store.get_for_owner(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        run_id="run-1", actor_issuer="https://identity.example.test",
+        actor_subject="auth0|owner-1",
+    ) is not None
+    assert await store.get_for_owner(
+        organization_id="org-2", project_id="project-1", task_id="task-1",
+        run_id="run-1", actor_issuer="https://identity.example.test",
+        actor_subject="auth0|owner-1",
+    ) is None
+    assert await store.get_for_owner(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        run_id="run-1", actor_issuer="https://identity.example.test",
+        actor_subject="another-owner",
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_parent_run_terminal_transition_is_monotonic_and_idempotent(store):
+    run = await store.create(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        run_id="run-1",
+    )
+    args = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "task_id": "task-1", "run_id": run["run_id"],
+        "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
+    }
+    completed = await store.finish(**args, status="completed")
+    assert completed["status"] == "completed"
+    assert completed["finished_at"].tzinfo is not None
+    assert completed["finished_at"].utcoffset() == timezone.utc.utcoffset(completed["finished_at"])
+    assert (await store.finish(**args, status="completed"))["status"] == "completed"
+    with pytest.raises(ParentAgentRunError):
+        await store.finish(**args, status="failed")
+
+
+@pytest.mark.asyncio
+async def test_parent_run_rejects_invalid_ids_identity_and_terminal_state(store):
+    with pytest.raises(ValueError):
+        await store.create(
+            organization_id="org-1", project_id="project-1", task_id="task-1",
+            conversation_id="conversation-1",
+            actor_issuer="https://identity.example.test", actor_subject="owner-1",
+            run_id="run with spaces",
+        )
+    with pytest.raises(ValueError):
+        await store.create(
+            organization_id="org-1", project_id="project-1", task_id="task-1",
+            conversation_id="conversation-1",
+            actor_issuer="http://identity.example.test", actor_subject="owner-1",
+        )
+    run = await store.create(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+    )
+    args = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "task_id": "task-1", "run_id": run["run_id"],
+        "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
+    }
+    with pytest.raises(ValueError):
+        await store.finish(**args, status="running")
