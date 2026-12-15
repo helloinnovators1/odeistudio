@@ -100,7 +100,9 @@ connection inventory, health probes, credential rotation and revocation. It
 does not implement OAuth/PKCE yet; the initial onboarding accepts a scoped
 provider token over the authenticated API. Deployment permission is explicitly
 reported as unverified until a real, approved deployment succeeds. The web
-connection UI, provider-specific permission challenge, Namecheap/Bluehost
+connection UI is now available in the MAC console for organization selection,
+Vercel token onboarding, project binding, health checks, rotation and revocation.
+OAuth/PKCE, a pre-deployment provider permission challenge, Namecheap/Bluehost
 adapters, deployment preflight and continuous drift monitoring remain open.
 Do not label a provider deployment-ready until those gates pass.
 
@@ -118,9 +120,12 @@ accepts a scoped token, verifies identity and visibility of the selected project
 and stores the token only as AES-256-GCM ciphertext in MongoDB. Records are bound
 to the verified issuer/subject owner, organization, environment, Vercel account
 and selected project. List, health, rotate and revoke endpoints return redacted
-metadata only. A connection is labelled `authenticated`, not deployment-ready;
+metadata only. The MAC console uses the active ODID access token and keeps the
+provider token in component memory only until the authenticated API accepts it.
+A connection is labelled `authenticated`, not deployment-ready;
 `deployment_permission_verified` remains false until an approved deployment
-proves that capability. Development and staging map to Vercel Preview; production
+has reached `READY`, after which the worker records the successful permission
+verification against that exact organization/project/environment connection. Development and staging map to Vercel Preview; production
 maps to Production.
 
 To enable it on a MAC worker, configure the worker deployment (not the web
@@ -144,8 +149,11 @@ commit or paste the generated value into GitHub.
 After creating an authenticated connection, the approved MAC environment
 revision can reference its credential as
 `api_token: secret://mac/provider-connections/{organization_id}/{connection_id}`
-alongside `project_id`, `project_name`, `repository_id`, `git_ref`, and the
-immutable `commit_sha`; `team_id` is optional. The worker resolves that
+alongside `organization_id`, `provider_connection_id`, `project_id`,
+`project_name`, `repository_id`, `git_ref`, and the immutable `commit_sha`;
+`team_id` is optional. The worker re-resolves the credential for both deployment
+and post-restart verification, and only marks deploy permission after a real
+approved deployment verifies `READY`. The worker resolves that
 reference only when the connection is active and matches the exact organization,
 provider and environment. The legacy `secret://env/ODEI_VERCEL_TOKEN` remains
 available for controlled migration. Never put the actual token in a revision,
