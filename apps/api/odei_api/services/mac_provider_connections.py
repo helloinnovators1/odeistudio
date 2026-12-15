@@ -214,8 +214,9 @@ class MongoProviderConnectionStore:
              "owner_id": owner_id, "environment": environment,
              "credential_version": record["credential_version"], "status": {"$in": ["authenticated", "degraded"]}},
             {"$set": {"credential_envelope": envelope, "credential_version": version,
-                      "status": "authenticated", "last_health_check": now,
-                      "last_health_error": None, "updated_at": now}},
+                      "status": "authenticated", "deployment_permission_verified": False,
+                      "deployment_permission_verified_at": None,
+                      "last_health_check": now, "last_health_error": None, "updated_at": now}},
         )
         if result.modified_count != 1:
             raise ProviderConnectionError("Provider credential changed concurrently; retry")
@@ -248,6 +249,8 @@ class MongoProviderConnectionStore:
             {"connection_id": connection_id, "organization_id": organization_id,
              "owner_id": owner_id, "environment": environment, "status": {"$in": ["authenticated", "degraded"]}},
             {"$set": {"status": "authenticated" if healthy else "degraded",
+                      "deployment_permission_verified": False if not healthy else None,
+                      "deployment_permission_verified_at": None if not healthy else None,
                       "last_health_check": now, "last_health_error": None if healthy else error_code,
                       "updated_at": now}},
         )
@@ -268,6 +271,8 @@ class MongoProviderConnectionStore:
             {"connection_id": connection_id, "organization_id": organization_id,
              "owner_id": owner_id, "environment": environment, "status": {"$in": ["authenticated", "degraded"]}},
             {"$set": {"status": "revoked", "credential_envelope": None,
+                      "deployment_permission_verified": False,
+                      "deployment_permission_verified_at": None,
                       "revoked_at": now, "updated_at": now}},
         )
         if result.modified_count != 1:
