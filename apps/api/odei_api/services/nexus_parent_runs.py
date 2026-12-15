@@ -71,6 +71,27 @@ class MongoNexusParentRunStore:
         await self._collection.insert_one(record)
         return record
 
+    async def find_latest_prepared_for_owner(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any] | None:
+        """Recover the newest unexpired prepared run for this exact owner and conversation."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("conversation_id", conversation_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        return await self._collection.find_one(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "conversation_id": conversation_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "prepared", "expires_at": {"$gt": datetime.now(timezone.utc)},
+            },
+            sort=[("created_at", -1)],
+        )
+
     async def get_for_owner(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
