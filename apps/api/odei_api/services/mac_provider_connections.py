@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import os
 from datetime import datetime, timezone
 from typing import Any
@@ -238,13 +239,25 @@ class MongoProviderConnectionStore:
 
     async def mark_deployment_permission_verified(
         self, connection_id: str, *, organization_id: str,
-        environment: str, provider: str,
+        environment: str, provider: str, credential: str,
     ) -> bool:
-        """Record permission only after a real approved deployment is READY."""
+        """Atomically bind READY evidence to the exact current credential version."""
+        record = await self.collection.find_one({
+            "connection_id": connection_id, "organization_id": organization_id,
+            "environment": environment, "provider": provider, "status": "authenticated",
+        })
+        if record is None or not isinstance(credential, str) or not credential:
+            return False
+        current = self.cipher.decrypt(
+            record["credential_envelope"], associated_data=self._aad(record),
+        )
+        if not hmac.compare_digest(current, credential):
+            return False
         now = datetime.now(timezone.utc)
         result = await self.collection.update_one(
             {"connection_id": connection_id, "organization_id": organization_id,
-             "environment": environment, "provider": provider, "status": "authenticated"},
+             "environment": environment, "provider": provider, "status": "authenticated",
+             "credential_version": record["credential_version"]},
             {"$set": {"deployment_permission_verified": True,
                       "deployment_permission_verified_at": now, "updated_at": now}},
         )
