@@ -242,4 +242,9 @@ async def test_active_grant_recovery_excludes_expired_exhausted_and_revoked_gran
     )
     assert [item["grant_id"] for item in recovered] == [active["grant_id"]]
     assert recovered[0]["schema_sha256"] == "a" * 64
+    assert await store.list_active_for_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+        actor_issuer="https://identity.example.test", actor_subject="different-owner",
+    ) == []
 
