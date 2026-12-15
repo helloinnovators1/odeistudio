@@ -23,6 +23,8 @@ class FakeCollection:
                 actual = row.get(key)
                 if isinstance(expected, dict) and "$gt" in expected:
                     matched = matched and actual is not None and actual > expected["$gt"]
+                elif key == "$expr":
+                    matched = matched and row.get("calls_used", 0) < row.get("max_calls", 0)
                 else:
                     matched = matched and actual == expected
             if matched:
@@ -205,3 +207,91 @@ async def test_invocation_quota_rejects_invalid_limits(store):
         await make_grant(store, max_calls=0)
     with pytest.raises(ValueError):
         await make_grant(store, max_calls=True)
+
+
+@pytest.mark.asyncio
+async def test_parent_run_grant_is_bound_to_exact_durable_run_and_actor(store):
+    await store.initialize()
+    grant = await store.grant_parent_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+        actor_issuer="https://identity.example.test",
+        actor_subject="owner|opaque-subject", server_id="docs",
+        tool_name="search_docs", schema_sha256="a" * 64,
+        granted_by_issuer="https://identity.example.test",
+        granted_by_subject="owner|opaque-subject",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        max_calls=2,
+    )
+    binding = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "parent_run_id": "run-1",
+        "actor_issuer": "https://identity.example.test",
+        "actor_subject": "owner|opaque-subject", "server_id": "docs",
+        "tool_name": "search_docs", "schema_sha256": "a" * 64,
+    }
+    assert grant["parent_run_id"] == "run-1"
+    assert await store.authorize_parent_run(**binding) is True
+    assert await store.consume_parent_run(**binding) is True
+    assert await store.consume_parent_run(**binding) is True
+    assert await store.consume_parent_run(**binding) is False
+    assert await store.authorize_parent_run(**binding) is False
+    assert await store.authorize_parent_run(**{**binding, "parent_run_id": "run-2"}) is False
+    assert await store.authorize_parent_run(**{**binding, "actor_subject": "other-user"}) is False
+
+
+@pytest.mark.asyncio
+async def test_parent_run_grant_revocation_is_run_scoped(store):
+    first = await store.grant_parent_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        server_id="docs", tool_name="search_docs", schema_sha256="a" * 64,
+        granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    )
+    second = await store.grant_parent_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-2",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        server_id="docs", tool_name="search_docs", schema_sha256="a" * 64,
+        granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    )
+    await store.revoke_parent_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+        grant_id=first["grant_id"], revoked_by_issuer="https://identity.example.test",
+        revoked_by_subject="owner-1",
+    )
+    base = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "actor_issuer": "https://identity.example.test",
+        "actor_subject": "owner-1", "server_id": "docs",
+        "tool_name": "search_docs", "schema_sha256": "a" * 64,
+    }
+    assert await store.authorize_parent_run(**base, parent_run_id="run-1") is False
+    assert await store.authorize_parent_run(**base, parent_run_id="run-2") is True
+    assert first["grant_id"] != second["grant_id"]
+
+
+@pytest.mark.asyncio
+async def test_parent_run_grant_rejects_invalid_scope_and_expiry(store):
+    with pytest.raises(ValueError):
+        await store.grant_parent_run(
+            organization_id="org-1", project_id="project-1",
+            parent_task_id="task-1", parent_run_id="run with spaces",
+            actor_issuer="https://identity.example.test", actor_subject="owner-1",
+            server_id="docs", tool_name="search_docs", schema_sha256="a" * 64,
+            granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        )
+    with pytest.raises(ValueError):
+        await store.grant_parent_run(
+            organization_id="org-1", project_id="project-1",
+            parent_task_id="task-1", parent_run_id="run-1",
+            actor_issuer="https://identity.example.test", actor_subject="owner-1",
+            server_id="docs", tool_name="search_docs", schema_sha256="a" * 64,
+            granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+            expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        )
