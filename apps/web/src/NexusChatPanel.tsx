@@ -468,10 +468,12 @@ export default function NexusChatPanel({
           taskPlan.task_id, conversationId, fetch, controller.signal,
         );
         if (!active || !recovered.run) return;
-        const tools = await listNexusParentRunMcpTools(
-          config.apiBaseUrl, organizationId, projectId, access.accessToken,
-          taskPlan.task_id, recovered.run.run_id, fetch, controller.signal,
-        );
+        const tools = recovered.run.status === "prepared"
+          ? await listNexusParentRunMcpTools(
+              config.apiBaseUrl, organizationId, projectId, access.accessToken,
+              taskPlan.task_id, recovered.run.run_id, fetch, controller.signal,
+            )
+          : [];
         if (!active) return;
         const grants: Record<string, string> = {};
         for (const grant of recovered.active_grants) {
@@ -482,7 +484,9 @@ export default function NexusChatPanel({
         setParentAgentRun(recovered.run);
         setParentMcpTools(tools);
         setParentMcpGrants(grants);
-        setNotice("Recovered the prepared parent Agent run and its current owner-granted MCP permissions.");
+        setNotice(recovered.run.status === "running"
+          ? "Reconnected to the existing running Agent execution. MCP permissions were not restored."
+          : "Recovered the prepared parent Agent run and its current owner-granted MCP permissions.");
       } catch (cause) {
         if (active && !controller.signal.aborted) setParentMcpError(errorMessage(cause));
       } finally {
@@ -3604,8 +3608,10 @@ export default function NexusChatPanel({
                   </button>
                 ) : (
                   <>
-                    <small>Prepared run: {parentAgentRun.run_id} · Expires {new Date(parentAgentRun.expires_at).toLocaleString()}</small>
-                    {parentMcpTools.length === 0 ? (
+                    <small>{parentAgentRun.status === "running" ? "Running Agent execution: " : "Prepared run: "}{parentAgentRun.run_id}{parentAgentRun.expires_at ? " · Expires " + new Date(parentAgentRun.expires_at).toLocaleString() : " · Active execution has no preparation expiry"}</small>
+                    {parentAgentRun.status === "running" ? (
+                      <p className="nexus-muted">This session is reconnected to its existing execution. Its tool permissions are not reissued; progress and final results are shown from the durable task record.</p>
+                    ) : parentMcpTools.length === 0 ? (
                       <p className="nexus-muted">No deployment-owned read-only MCP tools are currently configured.</p>
                     ) : (
                       <ul className="nexus-specialist-list">
