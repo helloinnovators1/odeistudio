@@ -134,12 +134,19 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
         ):
             raise McpGatewayError("MCP tool arguments must use supported primitive constraints")
         item = {"type": spec["type"]}
+        string_constraints = {"minLength", "maxLength"}
+        numeric_constraints = {"minimum", "maximum"}
+        if (
+            set(spec) & string_constraints and spec["type"] != "string"
+            or set(spec) & numeric_constraints and spec["type"] not in {"integer", "number"}
+        ):
+            raise McpGatewayError("MCP tool constraint does not match its declared primitive type")
         for key in ("minLength", "maxLength", "minimum", "maximum", "enum"):
             if key in spec:
                 candidate = spec[key]
                 if key == "enum":
                     if (
-                        not isinstance(candidate, list) or len(candidate) > 32
+                        not isinstance(candidate, list) or not candidate or len(candidate) > 32
                         or any(
                             not isinstance(x, (str, int, float, bool))
                             or (isinstance(x, float) and not math.isfinite(x))
