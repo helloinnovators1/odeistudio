@@ -62,7 +62,7 @@ router = APIRouter()
 principal_dependency = Depends(get_current_principal)
 
 
-async def _run_agent_with_disconnect(request: Request, client, **kwargs):
+async def _run_agent_with_disconnect(request: Request, client, *, external_cancel_check=None, **kwargs):
     """Propagate HTTP client disconnects into the bounded agent tool loop.
 
     Provider requests already in flight remain bounded by the configured provider
@@ -73,7 +73,7 @@ async def _run_agent_with_disconnect(request: Request, client, **kwargs):
 
     async def watch_disconnect() -> None:
         while not cancellation.is_set():
-            if await request.is_disconnected():
+            if (external_cancel_check is not None and external_cancel_check()) or await request.is_disconnected():
                 cancellation.set()
                 return
             await asyncio.sleep(0.25)
@@ -485,10 +485,33 @@ async def inspect_attached_project_excerpts(
         file_count=len(payload.workspace_files), mode=payload.mode,
     )
     parent_run_started = False
+    parent_run_lease_generation = None
+    parent_run_lease_lost = threading.Event()
+    parent_run_heartbeat_task = None
+
+    async def heartbeat_parent_run() -> None:
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await parent_run_store.heartbeat(
+                    organization_id=organization_id, project_id=project_id,
+                    task_id=payload.parent_task_id, run_id=payload.parent_run_id,
+                    actor_issuer=principal.issuer, actor_subject=principal.subject,
+                    lease_generation=parent_run_lease_generation,
+                )
+            except Exception:
+                parent_run_lease_lost.set()
+                logger.exception("NEXUS parent-agent execution lease heartbeat failed")
+                return
 
     async def finish_parent_run(status: str) -> None:
+        nonlocal parent_run_heartbeat_task
         if not parent_run_started:
             return
+        if parent_run_heartbeat_task is not None:
+            parent_run_heartbeat_task.cancel()
+            await asyncio.gather(parent_run_heartbeat_task, return_exceptions=True)
+            parent_run_heartbeat_task = None
         mongo_client = getattr(request.app.state, "mongo_client", None)
         grant_store = getattr(request.app.state, "nexus_parent_mcp_grant_store", None)
         if mongo_client is None or grant_store is None:
@@ -498,7 +521,8 @@ async def inspect_attached_project_excerpts(
                 organization_id=organization_id, project_id=project_id,
                 task_id=payload.parent_task_id, run_id=payload.parent_run_id,
                 actor_issuer=principal.issuer, actor_subject=principal.subject,
-                status=status, session=session,
+                status=status, lease_generation=parent_run_lease_generation,
+                session=session,
             )
             revoked_count = await grant_store.revoke_all_for_run(
                 organization_id=organization_id, project_id=project_id,
@@ -529,12 +553,14 @@ async def inspect_attached_project_excerpts(
         agent_run_id = payload.parent_run_id or uuid4().hex
         if parent_run_record is not None:
             try:
-                await parent_run_store.start(
+                started_run = await parent_run_store.start(
                     organization_id=organization_id, project_id=project_id,
                     task_id=payload.parent_task_id, run_id=payload.parent_run_id,
                     actor_issuer=principal.issuer, actor_subject=principal.subject,
                 )
+                parent_run_lease_generation = started_run["lease_generation"]
                 parent_run_started = True
+                parent_run_heartbeat_task = asyncio.create_task(heartbeat_parent_run())
             except (ParentAgentRunError, PyMongoError, ValueError) as exc:
                 raise HTTPException(status_code=409, detail={
                     "code": "PARENT_AGENT_RUN_ALREADY_USED",
@@ -824,6 +850,7 @@ async def inspect_attached_project_excerpts(
                     cloud_model_consent=True, prior_messages=prior_messages,
                     mode=payload.mode, event_sink=persist_runtime_event,
                     governed_registry=governed_tools,
+                    external_cancel_check=parent_run_lease_lost.is_set,
                 )
         else:
             result = await _run_agent_with_disconnect(
