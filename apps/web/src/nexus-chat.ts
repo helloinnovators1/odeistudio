@@ -973,3 +973,19 @@ export async function revokeNexusParentRunMcpTool(
     throw new NexusChatTransportError("NEXUS did not confirm the parent MCP grant revocation.", 200);
   }
 }
+
+
+export async function cancelNexusParentAgentRun(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, runId: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<void> {
+  const payload = await parentRunRequest(
+    apiBaseUrl, organizationId, projectId, accessToken, taskId, runId,
+    "/cancel", "POST", {}, fetcher, signal,
+  );
+  if (payload.run_id !== runId || payload.status !== "cancelled" ||
+      typeof payload.revoked_mcp_grants !== "number" || !Number.isInteger(payload.revoked_mcp_grants)) {
+    throw new NexusChatTransportError("NEXUS did not confirm parent-run cancellation.", 200);
+  }
+}
