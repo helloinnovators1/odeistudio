@@ -84,7 +84,9 @@ class MongoProviderConnectionStore:
     @staticmethod
     def _aad(record: dict[str, Any]) -> str:
         return "|".join((record["connection_id"], record["organization_id"],
-                         record["owner_id"], record["environment"], record["provider"]))
+                         record["owner_id"], record["environment"], record["provider"],
+                         record["account_id"], record["resource_id"],
+                         str(record["credential_version"])))
 
     @staticmethod
     def public_record(record: dict[str, Any]) -> dict[str, Any]:
@@ -212,7 +214,10 @@ class MongoProviderConnectionStore:
             raise ProviderConnectionError("Rotated credential does not match the bound account and project")
         now = datetime.now(timezone.utc)
         version = int(record["credential_version"]) + 1
-        envelope = self.cipher.encrypt(credential, associated_data=self._aad(record))
+        envelope = self.cipher.encrypt(
+            credential,
+            associated_data=self._aad({**record, "credential_version": version}),
+        )
         result = await self.collection.update_one(
             {"connection_id": connection_id, "organization_id": organization_id,
              "owner_id": owner_id, "environment": environment,
