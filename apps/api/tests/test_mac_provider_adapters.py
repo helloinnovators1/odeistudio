@@ -191,3 +191,38 @@ async def test_vercel_verification_uses_resolved_connection_credential(monkeypat
         "dpl_created123", environment="staging",
         config={"api_token": "connection-scoped-token"},
     ) is True
+
+
+
+@pytest.mark.asyncio
+async def test_secret_resolver_marks_permission_only_for_exact_resolved_connection():
+    from odei_api.services.mac_provider_adapters import EnvironmentSecretResolver
+
+    class ConnectionStore:
+        def __init__(self):
+            self.marked = []
+
+        async def get_worker_credential(self, connection_id, **scope):
+            assert connection_id == "0123456789abcdef0123456789abcdef"
+            assert scope == {
+                "organization_id": "org-123", "environment": "staging", "provider": "vercel",
+            }
+            return "resolved-provider-token"
+
+        async def mark_deployment_permission_verified(self, connection_id, **scope):
+            self.marked.append((connection_id, scope))
+            return True
+
+    resolver = EnvironmentSecretResolver()
+    resolver.connection_store = ConnectionStore()
+    reference = "secret://mac/provider-connections/org-123/0123456789abcdef0123456789abcdef"
+    token = await resolver.resolve(reference, environment="staging", provider="vercel")
+    await resolver.mark_deployment_permission_verified(
+        {
+            "api_token": token,
+            "organization_id": "org-123",
+            "provider_connection_id": "0123456789abcdef0123456789abcdef",
+        },
+        environment="staging", provider="vercel",
+    )
+    assert resolver.connection_store.marked[0][0] == "0123456789abcdef0123456789abcdef"
