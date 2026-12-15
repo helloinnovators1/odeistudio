@@ -6,7 +6,7 @@ reconcile an already-created deployment before attempting another create.
 """
 from __future__ import annotations
 
-import hashlib
+import hmac
 import json
 import os
 import re
@@ -29,7 +29,6 @@ class EnvironmentSecretResolver:
 
     def __init__(self, *, settings: Any | None = None, database: Any | None = None):
         self.connection_store = None
-        self._resolved_connection_scopes: dict[tuple[str, str, str], set[tuple[str, str]]] = {}
         key = getattr(settings, "mac_provider_connection_encryption_key_b64", None)
         if database is not None and key is not None:
             self.connection_store = MongoProviderConnectionStore(
@@ -53,14 +52,12 @@ class EnvironmentSecretResolver:
         token = config.get("api_token")
         if not isinstance(token, str) or not token:
             raise ValueError("Resolved provider credential is unavailable for permission recording")
-        token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        scope_key = (environment, provider, token_digest)
-        resolved_scopes = self._resolved_connection_scopes.get(scope_key, set())
-        if (organization_id, connection_id) not in resolved_scopes:
-            raise ValueError("Deployment connection metadata does not match the resolved credential")
-        resolved_scopes.discard((organization_id, connection_id))
-        if not resolved_scopes:
-            self._resolved_connection_scopes.pop(scope_key, None)
+        current_credential = await self.connection_store.get_worker_credential(
+            connection_id, organization_id=organization_id,
+            environment=environment, provider=provider,
+        )
+        if not hmac.compare_digest(current_credential, token):
+            raise ValueError("Provider credential changed during deployment verification")
         marked = await self.connection_store.mark_deployment_permission_verified(
             connection_id, organization_id=organization_id,
             environment=environment, provider=provider,
@@ -83,10 +80,6 @@ class EnvironmentSecretResolver:
                 parts[1], organization_id=parts[0],
                 environment=environment, provider=provider,
             )
-            token_digest = hashlib.sha256(credential.encode("utf-8")).hexdigest()
-            self._resolved_connection_scopes.setdefault(
-                (environment, provider, token_digest), set(),
-            ).add((parts[0], parts[1]))
             return credential
         if provider != "vercel" or reference != _TOKEN_REF:
             raise ValueError("Secret reference is not allowlisted for this provider")
