@@ -1191,6 +1191,81 @@ export default function NexusChatPanel({
     }
   }
 
+  function clearParentAgentRun() {
+    setParentAgentRun(null);
+    setParentMcpTools([]);
+    setParentMcpGrants({});
+    setParentMcpError("");
+  }
+
+  async function prepareParentAgentRun() {
+    if (!access || !taskPlan || !conversationId || !config.apiBaseUrl ||
+      !["approved", "executing"].includes(taskPlan.status) || parentMcpBusy) return;
+    setParentMcpBusy(true);
+    setParentMcpError("");
+    try {
+      const run = await prepareNexusParentAgentRun(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, conversationId, fetch,
+      );
+      const tools = await listNexusParentRunMcpTools(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, run.run_id, fetch,
+      );
+      setParentAgentRun(run);
+      setParentMcpTools(tools);
+      setParentMcpGrants({});
+      setNotice("Prepared a one-use parent Agent run. Grant only the read-only MCP tools this run needs; the run expires in 30 minutes.");
+    } catch (cause) {
+      clearParentAgentRun();
+      setParentMcpError(errorMessage(cause));
+    } finally {
+      setParentMcpBusy(false);
+    }
+  }
+
+  async function grantParentMcpTool(tool: NexusParentMcpTool) {
+    if (!access || !taskPlan || !parentAgentRun || !config.apiBaseUrl || parentMcpBusy) return;
+    setParentMcpBusy(true);
+    setParentMcpError("");
+    try {
+      const grant = await grantNexusParentRunMcpTool(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, parentAgentRun.run_id, tool, { expiresInSeconds: 3_600, maxCalls: 100 }, fetch,
+      );
+      setParentMcpGrants((current) => ({ ...current, [tool.name]: grant.grant_id }));
+      setNotice("Granted " + tool.name + " to this parent Agent run only (100 calls maximum, one-hour grant expiry).");
+    } catch (cause) {
+      setParentMcpError(errorMessage(cause));
+    } finally {
+      setParentMcpBusy(false);
+    }
+  }
+
+  async function revokeParentMcpTool(tool: NexusParentMcpTool) {
+    if (!access || !taskPlan || !parentAgentRun || !config.apiBaseUrl || parentMcpBusy) return;
+    const grantId = parentMcpGrants[tool.name];
+    if (!grantId) return;
+    setParentMcpBusy(true);
+    setParentMcpError("");
+    try {
+      await revokeNexusParentRunMcpTool(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, parentAgentRun.run_id, grantId, fetch,
+      );
+      setParentMcpGrants((current) => {
+        const next = { ...current };
+        delete next[tool.name];
+        return next;
+      });
+      setNotice("Revoked " + tool.name + " from this parent Agent run.");
+    } catch (cause) {
+      setParentMcpError(errorMessage(cause));
+    } finally {
+      setParentMcpBusy(false);
+    }
+  }
+
   async function updateAutonomousPlanConsent(enabled: boolean) {
     if (!access || !taskPlan || !config.apiBaseUrl || taskBusy) return;
     const controller = new AbortController();
