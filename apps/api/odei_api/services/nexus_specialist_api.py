@@ -750,6 +750,42 @@ async def recover_prepared_parent_agent_run(
         )
         if run is None:
             return {"run": None, "active_grants": []}
+        if run["status"] == "running":
+            mongo_client = getattr(request.app.state, "mongo_client", None)
+            audit = getattr(request.app.state, "audit_event_store", None)
+            if mongo_client is None or audit is None:
+                raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"})
+            async with mongo_client.start_session() as session, await session.start_transaction():
+                interrupted = await runs.reconcile_expired_lease(
+                    organization_id=organization_id, project_id=project_id,
+                    task_id=task_id, run_id=run["run_id"],
+                    actor_issuer=principal.issuer, actor_subject=principal.subject,
+                    session=session,
+                )
+                if interrupted is not None:
+                    revoked_count = await grants.revoke_all_for_run(
+                        organization_id=organization_id, project_id=project_id,
+                        parent_task_id=task_id, parent_run_id=run["run_id"],
+                        revoked_by_issuer=principal.issuer,
+                        revoked_by_subject=principal.subject, session=session,
+                    )
+                    await audit.append(
+                        organization_id=organization_id, actor_issuer=principal.issuer,
+                        actor_subject=principal.subject,
+                        action="nexus.parent_run.interrupted",
+                        target_type="nexus_parent_agent_run", target_id=run["run_id"],
+                        outcome="failure", request_id=uuid4().hex,
+                        metadata={"project_id": project_id, "task_id": task_id,
+                                  "revoked_mcp_grants": revoked_count},
+                        session=session,
+                    )
+                    run = interrupted
+                else:
+                    run = await runs.get_for_owner(
+                        organization_id=organization_id, project_id=project_id,
+                        task_id=task_id, run_id=run["run_id"],
+                        actor_issuer=principal.issuer, actor_subject=principal.subject,
+                    ) or run
         active_grants = []
         if run["status"] == "prepared":
             active_grants = await grants.list_active_for_run(
@@ -768,6 +804,7 @@ async def recover_prepared_parent_agent_run(
             "run_id": run["run_id"], "task_id": task_id,
             "conversation_id": conversation_id, "status": run["status"],
             "expires_at": run["expires_at"].isoformat() if run.get("expires_at") else None,
+            "lease_expires_at": run["lease_expires_at"].isoformat() if run.get("lease_expires_at") else None,
             "mcp_grants": "recovered" if run["status"] == "prepared" else "not_recovered",
         },
         "active_grants": [
