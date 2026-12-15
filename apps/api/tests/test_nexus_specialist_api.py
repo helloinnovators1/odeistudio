@@ -1,8 +1,11 @@
 """Contract tests for authenticated NEXUS specialist-agent API routes."""
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+
+from odei_api.services import nexus_specialist_api
 
 from odei_api.config import get_settings
 from odei_api.services.nexus_specialist_api import (
@@ -427,3 +430,53 @@ def test_parent_agent_run_prepare_request_is_strict():
 def test_parent_agent_mcp_grants_reject_non_strict_or_unbounded_values(payload):
     with pytest.raises(ValueError):
         SpecialistMcpGrantRequest.model_validate(payload)
+
+
+@pytest.mark.asyncio
+async def test_parent_agent_run_prepare_rejects_task_bound_to_another_conversation(monkeypatch):
+    class TaskStore:
+        async def get(self, **_kwargs):
+            return SimpleNamespace(
+                project_id="project-1",
+                conversation_id="conversation-owner",
+                status="approved",
+            )
+
+    class MustNotCreateRun:
+        async def create(self, **_kwargs):
+            raise AssertionError("a mismatched task must never prepare a parent run")
+
+    class MustNotAudit:
+        async def append(self, **_kwargs):
+            raise AssertionError("a rejected preparation must not emit a success audit")
+
+    state = SimpleNamespace(
+        task_store=TaskStore(),
+        conversation_store=object(),
+        nexus_parent_run_store=MustNotCreateRun(),
+        audit_event_store=MustNotAudit(),
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=state))
+    principal = SimpleNamespace(
+        issuer="https://identity.example.test/",
+        subject="owner-1",
+    )
+
+    async def authorize(*_args, **_kwargs):
+        return {"owner_issuer": principal.issuer, "owner_subject": principal.subject}
+
+    monkeypatch.setattr(nexus_specialist_api, "_authorize_project", authorize)
+    monkeypatch.setattr(nexus_specialist_api, "_require_current_owner", lambda *_args: None)
+
+    with pytest.raises(HTTPException) as rejected:
+        await nexus_specialist_api.prepare_parent_agent_run(
+            ParentAgentRunPrepareRequest(conversation_id="conversation-attacker"),
+            request,
+            organization_id="org-1",
+            project_id="project-1",
+            task_id="task-1",
+            principal=principal,
+        )
+
+    assert rejected.value.status_code == 409
+    assert rejected.value.detail["code"] == "PARENT_AGENT_TASK_CONVERSATION_MISMATCH"
