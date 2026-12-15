@@ -74,7 +74,7 @@ async def test_expired_parent_run_recovery_revokes_grants_and_audits_atomically(
     assert grants.calls[0]["parent_run_id"] == "run-a"
     assert len(audit.calls) == 1
     assert audit.calls[0]["action"] == "nexus.parent_run.reconcile"
-    assert audit.calls[0]["session"] is runs.calls[0]["session"] if "session" in runs.calls[0] else audit.calls[0]["session"] is not None
+    assert runs.calls[0]["session"] is audit.calls[0]["session"]
 
 
 @pytest.mark.asyncio
