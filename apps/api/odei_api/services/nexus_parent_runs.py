@@ -46,6 +46,11 @@ class MongoNexusParentRunStore:
             ("organization_id", 1), ("project_id", 1), ("task_id", 1),
             ("actor_issuer", 1), ("actor_subject", 1), ("created_at", -1),
         ])
+        await self._collection.create_index([
+            ("organization_id", 1), ("project_id", 1), ("task_id", 1),
+            ("conversation_id", 1), ("actor_issuer", 1), ("actor_subject", 1),
+            ("status", 1), ("created_at", -1),
+        ])
         await self._collection.create_index([("expires_at", 1)], expireAfterSeconds=0)
 
     async def create(
