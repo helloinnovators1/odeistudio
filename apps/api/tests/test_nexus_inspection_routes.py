@@ -178,6 +178,33 @@ async def test_agent_runtime_cancellation_observes_http_client_disconnect(monkey
     assert request.checks >= 2
 
 
+async def test_agent_runtime_cancellation_observes_lost_parent_run_lease(monkeypatch):
+    from odei_api.services import nexus_inspection
+    from odei_api.services.agent_runtime import AgentRunCancelled
+
+    started = threading.Event()
+
+    def blocking_agent(_client, **kwargs):
+        started.set()
+        deadline = time.monotonic() + 2
+        while not kwargs["cancel_check"]():
+            if time.monotonic() >= deadline:
+                raise AssertionError("lease loss was not propagated to the agent runtime")
+            time.sleep(0.01)
+        raise AgentRunCancelled("parent run lease lost")
+
+    class ConnectedRequest:
+        async def is_disconnected(self):
+            return False
+
+    monkeypatch.setattr(nexus_inspection, "run_nexus_agent", blocking_agent)
+    with pytest.raises(AgentRunCancelled, match="parent run lease lost"):
+        await nexus_inspection._run_agent_with_disconnect(
+            ConnectedRequest(), object(), external_cancel_check=lambda: True,
+        )
+    assert started.is_set()
+
+
 def _payload():
     return {
         "messages": [{"role": "user", "content": "Explain the attached source"}],
