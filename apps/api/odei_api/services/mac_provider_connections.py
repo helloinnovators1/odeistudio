@@ -96,6 +96,7 @@ class MongoProviderConnectionStore:
             "status": record["status"],
             "capabilities": list(record.get("capabilities", [])),
             "deployment_permission_verified": bool(record.get("deployment_permission_verified")),
+            "deployment_permission_verified_at": record.get("deployment_permission_verified_at"),
             "credential_version": record["credential_version"],
             "last_health_check": record.get("last_health_check"),
             "last_health_error": record.get("last_health_error"),
@@ -222,6 +223,20 @@ class MongoProviderConnectionStore:
             owner_id=owner_id, environment=environment,
         )
         return self.public_record(updated)
+
+    async def mark_deployment_permission_verified(
+        self, connection_id: str, *, organization_id: str,
+        environment: str, provider: str,
+    ) -> bool:
+        """Record permission only after a real approved deployment is READY."""
+        now = datetime.now(timezone.utc)
+        result = await self.collection.update_one(
+            {"connection_id": connection_id, "organization_id": organization_id,
+             "environment": environment, "provider": provider, "status": "authenticated"},
+            {"$set": {"deployment_permission_verified": True,
+                      "deployment_permission_verified_at": now, "updated_at": now}},
+        )
+        return result.modified_count == 1
 
     async def record_health(
         self, connection_id: str, *, organization_id: str, owner_id: str,
