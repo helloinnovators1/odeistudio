@@ -20,7 +20,7 @@ class ReadinessCheckerTests(unittest.TestCase):
         )
 
     def test_all_documented_deployment_profiles_are_assessable_offline(self):
-        for provider in ("vercel", "namecheap-shared", "bluehost-shared", "namecheap-vps", "bluehost-vps", "docker-host", "kubernetes"):
+        for provider in ("vercel", "namecheap-shared", "namecheap-dns", "bluehost-shared", "bluehost-cpanel", "namecheap-vps", "bluehost-vps", "bluehost-whm-vps", "docker-host", "kubernetes"):
             with self.subTest(provider=provider):
                 result = self.run_checker("--provider", provider, "--json")
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -28,7 +28,7 @@ class ReadinessCheckerTests(unittest.TestCase):
                 self.assertEqual(payload["readiness"], "configuration-ready-not-publishable")
                 self.assertFalse(payload["account_connected"])
                 self.assertEqual(payload["checks"][1]["status"], "not-connected")
-                if provider.endswith("-vps"):
+                if provider.endswith("-vps") or provider == "bluehost-whm-vps":
                     self.assertIn(
                         {"gate": "vps-plan-and-container-runtime", "status": "manual-host-validation-required"},
                         payload["checks"],
