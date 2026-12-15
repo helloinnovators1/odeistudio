@@ -65,7 +65,7 @@ describe("NEXUS task transport", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(task()), { status: 200 }));
     const result = await createNexusTask(
       base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
-      "Add robust tests", "Selected file excerpt", undefined, fetcher, "fast",
+      "Add robust tests", "Selected file excerpt", undefined, fetcher, "fast", false, "conversation-1",
     );
     expect(result.status).toBe("awaiting_approval");
     expect(result.plan_steps[0].id).toBe("inspect");
@@ -77,6 +77,7 @@ describe("NEXUS task transport", () => {
       cloud_model_consent: true,
       cloud_repository_context_consent: false,
       model_id: "fast",
+      conversation_id: "conversation-1",
     });
     expect(init?.credentials).toBe("omit");
     expect(init?.cache).toBe("no-store");
