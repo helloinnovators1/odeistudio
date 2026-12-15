@@ -13,9 +13,9 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
 
-from odei_api.services.mac_provider_connections import MongoProviderConnectionStore
-
 import httpx
+
+from odei_api.services.mac_provider_connections import MongoProviderConnectionStore
 
 _API = "https://api.vercel.com"
 _TOKEN_REF = "secret://env/ODEI_VERCEL_TOKEN"
