@@ -3,10 +3,13 @@ import json
 import subprocess
 import sys
 import unittest
+import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = ROOT / "scripts" / "odei_readiness.py"
+PACKAGER = ROOT / "scripts" / "package_odei_web.py"
 
 
 class ReadinessCheckerTests(unittest.TestCase):
@@ -45,6 +48,44 @@ class ReadinessCheckerTests(unittest.TestCase):
             self.assertIn("Unsupported", result.stderr)
         finally:
             bad.unlink(missing_ok=True)
+
+    def test_static_package_is_credential_free_and_provider_branded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist = root / "dist"
+            dist.mkdir()
+            (dist / "index.html").write_text("<html></html>", encoding="utf-8")
+            (dist / "assets").mkdir()
+            (dist / "assets" / "app.js").write_text("console.log('odei')", encoding="utf-8")
+            output = root / "odei.zip"
+            result = subprocess.run(
+                [sys.executable, str(PACKAGER), "--provider", "namecheap-shared",
+                 "--dist", str(dist), "--output", str(output), "--base-path", "/"],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with zipfile.ZipFile(output) as archive:
+                names = archive.namelist()
+                self.assertIn("index.html", names)
+                self.assertIn("ODEI_DEPLOYMENT_README.txt", names)
+                metadata = json.loads(archive.read("odei-static-deployment.json"))
+                self.assertFalse(metadata["api_and_workers_included"])
+                self.assertFalse(metadata["secrets_included"])
+
+    def test_static_package_rejects_secret_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist = root / "dist"
+            dist.mkdir()
+            (dist / "index.html").write_text("<html></html>", encoding="utf-8")
+            (dist / ".env").write_text("SECRET=must-not-ship", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(PACKAGER), "--provider", "bluehost-shared",
+                 "--dist", str(dist), "--output", str(root / "bad.zip")],
+                cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("credential-like", result.stderr)
 
     def test_unknown_provider_is_rejected_by_argument_parser(self):
         result = self.run_checker("--provider", "imaginary-host")
