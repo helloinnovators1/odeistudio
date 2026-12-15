@@ -180,7 +180,7 @@ class MongoProviderConnectionStore:
             connection_id, organization_id=organization_id,
             owner_id=owner_id, environment=environment,
         )
-        if record.get("provider") != provider or record.get("status") != "authenticated":
+        if record.get("provider") != provider or record.get("status") not in {"authenticated", "degraded"}:
             raise ProviderConnectionNotFound("Provider connection is not available")
         return self.cipher.decrypt(
             record["credential_envelope"], associated_data=self._aad(record),
