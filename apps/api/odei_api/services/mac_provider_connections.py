@@ -66,6 +66,10 @@ class MongoProviderConnectionStore:
 
     async def initialize(self) -> None:
         await self.collection.create_index(
+            [("connection_id", ASCENDING)], unique=True,
+            name="mac_provider_connection_id",
+        )
+        await self.collection.create_index(
             [("organization_id", ASCENDING), ("owner_id", ASCENDING),
              ("environment", ASCENDING), ("provider", ASCENDING),
              ("account_id", ASCENDING), ("resource_id", ASCENDING)],
