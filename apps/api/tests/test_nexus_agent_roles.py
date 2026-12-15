@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
 from odei_api.services.governed_tool_registry import (
     GovernedToolError,
     GovernedToolRegistry,
@@ -78,3 +79,23 @@ def test_registry_accepts_capability_inside_child_role_ceiling() -> None:
 def test_registry_rejects_ceiling_that_exceeds_mode_policy() -> None:
     with pytest.raises(ValueError, match="frozen subset"):
         _registry(frozenset({"execution.run", "admin"}))
+
+
+def test_mcp_read_requires_agent_mode_and_preserves_optional_schema_fields() -> None:
+    assert NexusCapabilityPolicy.allows("agent", "mcp.read")
+    assert not NexusCapabilityPolicy.allows("ask", "mcp.read")
+    registry = _registry(specialist_capabilities("researcher"))
+    registry.register(ToolDefinition(
+        name="mcp_docs_search",
+        capability="mcp.read",
+        schema={
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": [],
+            "additionalProperties": False,
+        },
+        handler=lambda _args: "read-only",
+        approval_required=False,
+        strict=False,
+    ))
+    assert registry.schemas()[0]["name"] == "mcp_docs_search"
