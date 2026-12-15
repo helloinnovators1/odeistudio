@@ -9,6 +9,7 @@ from odei_api.services.nexus_specialist_api import (
     SpecialistConsentRequest,
     SpecialistExecutionBindingRequest,
     SpecialistMcpGrantRequest,
+    ParentAgentRunPrepareRequest,
     SpecialistSpawnRequest,
     _canonical_checkpoint,
     _require_specialist_model_consent,
@@ -374,3 +375,45 @@ def test_specialist_mcp_grant_accepts_bounded_call_budget():
     })
     assert payload.max_calls == 250
     assert payload.expires_in_seconds == 1800
+
+
+
+def test_parent_agent_run_routes_are_registered():
+    prefix = get_settings().api_prefix
+    paths = {route.path for route in router.routes}
+    root = (
+        f"{prefix}/organizations/{{organization_id}}/projects/{{project_id}}/"
+        "nexus/tasks/{task_id}/agent-runs"
+    )
+    assert root in paths
+    assert f"{root}/{{run_id}}/mcp-tools" in paths
+    assert f"{root}/{{run_id}}/mcp-grants" in paths
+    assert f"{root}/{{run_id}}/mcp-grants/{{grant_id}}/revoke" in paths
+
+
+def test_parent_agent_run_prepare_request_is_strict():
+    request = ParentAgentRunPrepareRequest.model_validate({
+        "conversation_id": "conversation-1",
+    })
+    assert request.conversation_id == "conversation-1"
+    with pytest.raises(ValueError):
+        ParentAgentRunPrepareRequest.model_validate({
+            "conversation_id": "conversation-1",
+            "task_id": "client-selected-task",
+        })
+    with pytest.raises(ValueError):
+        ParentAgentRunPrepareRequest.model_validate({"conversation_id": ""})
+
+
+@pytest.mark.parametrize("payload", [
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64,
+     "expires_in_seconds": True},
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64,
+     "max_calls": True},
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "bad"},
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64,
+     "max_calls": 10_001},
+])
+def test_parent_agent_mcp_grants_reject_non_strict_or_unbounded_values(payload):
+    with pytest.raises(ValueError):
+        SpecialistMcpGrantRequest.model_validate(payload)
