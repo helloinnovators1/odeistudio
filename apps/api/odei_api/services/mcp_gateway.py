@@ -194,10 +194,21 @@ def _validate_tool_arguments(arguments: Any, schema: dict[str, Any]) -> None:
         ):
             raise McpGatewayError("MCP tool string argument is outside its allowed length")
         if kind in {"integer", "number"} and (
-            value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000)
+            (isinstance(value, float) and not math.isfinite(value))
+            or value < spec.get("minimum", -1_000_000)
+            or value > spec.get("maximum", 1_000_000)
         ):
             raise McpGatewayError("MCP tool numeric argument is outside its allowed range")
-        if "enum" in spec and value not in spec["enum"]:
+        if "enum" in spec and not any(
+            (
+                isinstance(value, bool) and isinstance(candidate, bool)
+                or isinstance(value, str) and isinstance(candidate, str)
+                or isinstance(value, (int, float)) and not isinstance(value, bool)
+                and isinstance(candidate, (int, float)) and not isinstance(candidate, bool)
+            )
+            and value == candidate
+            for candidate in spec["enum"]
+        ):
             raise McpGatewayError("MCP tool argument is not an allowed enum value")
 
 
