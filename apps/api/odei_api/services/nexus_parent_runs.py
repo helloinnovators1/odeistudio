@@ -97,6 +97,32 @@ class MongoNexusParentRunStore:
             sort=[("created_at", -1)],
         )
 
+    async def find_latest_recoverable_for_owner(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any] | None:
+        """Find the latest prepared or running run without expiring an active execution."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("conversation_id", conversation_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        scope = {
+            "organization_id": organization_id, "project_id": project_id,
+            "task_id": task_id, "conversation_id": conversation_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+        }
+        running = await self._collection.find_one(
+            {**scope, "status": "running"}, sort=[("created_at", -1)],
+        )
+        prepared = await self.find_latest_prepared_for_owner(**scope)
+        if running is None:
+            return prepared
+        if prepared is None or running.get("created_at") >= prepared.get("created_at"):
+            return running
+        return prepared
+
     async def get_for_owner(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
@@ -131,7 +157,10 @@ class MongoNexusParentRunStore:
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "status": "prepared", "expires_at": {"$gt": datetime.now(timezone.utc)},
             },
-            {"$set": {"status": "running", "started_at": datetime.now(timezone.utc)}},
+            {
+                "$set": {"status": "running", "started_at": datetime.now(timezone.utc)},
+                "$unset": {"expires_at": ""},
+            },
             return_document=ReturnDocument.AFTER,
         )
         if record is None:
@@ -185,7 +214,10 @@ class MongoNexusParentRunStore:
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "status": "running",
             },
-            {"$set": {"status": status, "finished_at": now}},
+            {"$set": {
+                "status": status, "finished_at": now,
+                "expires_at": now + timedelta(days=30),
+            }},
             return_document=ReturnDocument.AFTER, session=session,
         )
         if record is not None:
