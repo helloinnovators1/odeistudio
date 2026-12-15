@@ -484,9 +484,11 @@ export default function NexusChatPanel({
         setParentAgentRun(recovered.run);
         setParentMcpTools(tools);
         setParentMcpGrants(grants);
-        setNotice(recovered.run.status === "running"
-          ? "Reconnected to the existing running Agent execution. MCP permissions were not restored."
-          : "Recovered the prepared parent Agent run and its current owner-granted MCP permissions.");
+        setNotice(recovered.run.status === "prepared"
+          ? "Recovered the prepared parent Agent run and its current owner-granted MCP permissions."
+          : recovered.run.status === "running"
+            ? "Reconnected to the existing running Agent execution. MCP permissions were not restored."
+            : "Recovered the terminal Agent run state. Review the durable task report for its final results.");
       } catch (cause) {
         if (active && !controller.signal.aborted) setParentMcpError(errorMessage(cause));
       } finally {
@@ -3609,8 +3611,8 @@ export default function NexusChatPanel({
                 ) : (
                   <>
                     <small>{parentAgentRun.status === "running" ? "Running Agent execution: " : "Prepared run: "}{parentAgentRun.run_id}{parentAgentRun.expires_at ? " · Expires " + new Date(parentAgentRun.expires_at).toLocaleString() : " · Active execution has no preparation expiry"}</small>
-                    {parentAgentRun.status === "running" ? (
-                      <p className="nexus-muted">This session is reconnected to its existing execution. Its tool permissions are not reissued; progress and final results are shown from the durable task record.</p>
+                    {parentAgentRun.status !== "prepared" ? (
+                      <p className="nexus-muted">{parentAgentRun.status === "running" ? "This session is reconnected to its existing execution. Its tool permissions are not reissued; progress and final results are shown from the durable task record." : "This Agent run is terminal. Review the durable task report for its final results. No MCP permissions are restored."}</p>
                     ) : parentMcpTools.length === 0 ? (
                       <p className="nexus-muted">No deployment-owned read-only MCP tools are currently configured.</p>
                     ) : (
