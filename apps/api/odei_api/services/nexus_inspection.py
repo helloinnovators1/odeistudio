@@ -482,12 +482,32 @@ async def inspect_attached_project_excerpts(
     async def finish_parent_run(status: str) -> None:
         if not parent_run_started:
             return
-        await parent_run_store.finish(
-            organization_id=organization_id, project_id=project_id,
-            task_id=payload.parent_task_id, run_id=payload.parent_run_id,
-            actor_issuer=principal.issuer, actor_subject=principal.subject,
-            status=status,
-        )
+        mongo_client = getattr(request.app.state, "mongo_client", None)
+        grant_store = getattr(request.app.state, "nexus_parent_mcp_grant_store", None)
+        if mongo_client is None or grant_store is None:
+            raise RuntimeError("Parent-run completion stores are unavailable.")
+        async with mongo_client.start_session() as session, await session.start_transaction():
+            await parent_run_store.finish(
+                organization_id=organization_id, project_id=project_id,
+                task_id=payload.parent_task_id, run_id=payload.parent_run_id,
+                actor_issuer=principal.issuer, actor_subject=principal.subject,
+                status=status, session=session,
+            )
+            revoked_count = await grant_store.revoke_all_for_run(
+                organization_id=organization_id, project_id=project_id,
+                parent_task_id=payload.parent_task_id, parent_run_id=payload.parent_run_id,
+                revoked_by_issuer=principal.issuer, revoked_by_subject=principal.subject,
+                session=session,
+            )
+            await audit_store.append(
+                organization_id=organization_id, actor_issuer=principal.issuer,
+                actor_subject=principal.subject, action="nexus.parent_run.finished",
+                target_type="nexus_parent_agent_run", target_id=payload.parent_run_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={"project_id": project_id, "task_id": payload.parent_task_id,
+                          "status": status, "revoked_mcp_grants": revoked_count},
+                session=session,
+            )
 
     try:
         client, model = get_openai_client(payload.model_id)
