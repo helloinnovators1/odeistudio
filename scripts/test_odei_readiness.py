@@ -25,7 +25,7 @@ class ReadinessCheckerTests(unittest.TestCase):
                 result = self.run_checker("--provider", provider, "--json")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 payload = json.loads(result.stdout)
-                self.assertEqual(payload["readiness"], "packageable-not-publishable")
+                self.assertEqual(payload["readiness"], "configuration-ready-not-publishable")
                 self.assertFalse(payload["account_connected"])
                 self.assertEqual(payload["checks"][1]["status"], "not-connected")
 
