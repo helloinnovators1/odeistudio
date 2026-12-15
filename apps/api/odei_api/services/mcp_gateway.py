@@ -421,9 +421,6 @@ class McpGateway:
                     raise McpGatewayError("MCP tool is not explicitly annotated as read-only")
                 raw_schema = tool.get("inputSchema", {"type": "object"})
                 schema = _strict_tool_schema(raw_schema)
-                self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
-                    json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
-                ).hexdigest()
                 schema_digest = hashlib.sha256(
                     json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 ).hexdigest()
