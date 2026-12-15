@@ -34,6 +34,15 @@ class ReadinessCheckerTests(unittest.TestCase):
                         payload["checks"],
                     )
 
+    def test_every_worker_has_an_explicit_buildable_container_image(self):
+        manifest = json.loads((ROOT / "deploy" / "odei-deployment.json").read_text(encoding="utf-8"))
+        for worker in manifest["application"]["workers"]:
+            with self.subTest(worker=worker.get("name")):
+                dockerfile = worker.get("dockerfile")
+                self.assertIsInstance(dockerfile, str)
+                self.assertTrue((ROOT / dockerfile).is_file())
+                self.assertTrue(worker.get("entrypoint"))
+
     def test_model_report_distinguishes_implemented_and_unimplemented_adapters(self):
         result = self.run_checker("--models", "--json")
         self.assertEqual(result.returncode, 0, result.stderr)
