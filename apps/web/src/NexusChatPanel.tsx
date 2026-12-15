@@ -371,6 +371,12 @@ export default function NexusChatPanel({
   const [parentMcpGrants, setParentMcpGrants] = useState<Record<string, string>>({});
   const [parentMcpBusy, setParentMcpBusy] = useState(false);
   const [parentMcpError, setParentMcpError] = useState("");
+  const clearParentAgentRun = useCallback(() => {
+    setParentAgentRun(null);
+    setParentMcpTools([]);
+    setParentMcpGrants({});
+    setParentMcpError("");
+  }, []);
   const [executionProfiles, setExecutionProfiles] = useState<NexusExecutionProfile[]>([]);
   const [executionProfileId, setExecutionProfileId] = useState("");
   const [executionBusy, setExecutionBusy] = useState(false);
@@ -446,7 +452,7 @@ export default function NexusChatPanel({
       useLocalModelForAgent ||
       !["approved", "executing"].includes(taskPlan?.status ?? "")
     ) clearParentAgentRun();
-  }, [conversationId, taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent]);
+  }, [conversationId, taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, clearParentAgentRun]);
 
   useEffect(() => {
     setMergeApproval(null);
@@ -1196,13 +1202,6 @@ export default function NexusChatPanel({
       if (taskAbortRef.current === controller) taskAbortRef.current = null;
       setTaskBusy(false);
     }
-  }
-
-  function clearParentAgentRun() {
-    setParentAgentRun(null);
-    setParentMcpTools([]);
-    setParentMcpGrants({});
-    setParentMcpError("");
   }
 
   async function prepareParentAgentRun() {
