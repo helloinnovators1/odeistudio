@@ -1248,7 +1248,10 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
                 "description": "Owner-granted read-only documentation search.",
                 "parameters": {
                     "type": "object",
-                    "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 100}},
+                    "properties": {
+                        "query": {"type": "string", "minLength": 1, "maxLength": 100},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+                    },
                     "required": ["query"],
                     "additionalProperties": False,
                 },
