@@ -212,8 +212,9 @@ class MongoProviderConnectionStore:
         now = datetime.now(timezone.utc)
         result = await self.collection.update_one(
             {"connection_id": connection_id, "organization_id": organization_id,
-             "owner_id": owner_id, "environment": environment, "status": "authenticated"},
-            {"$set": {"last_health_check": now, "last_health_error": None if healthy else error_code,
+             "owner_id": owner_id, "environment": environment, "status": {"$in": ["authenticated", "degraded"]}},
+            {"$set": {"status": "authenticated" if healthy else "degraded",
+                      "last_health_check": now, "last_health_error": None if healthy else error_code,
                       "updated_at": now}},
         )
         if result.modified_count != 1:
@@ -231,7 +232,7 @@ class MongoProviderConnectionStore:
         now = datetime.now(timezone.utc)
         result = await self.collection.update_one(
             {"connection_id": connection_id, "organization_id": organization_id,
-             "owner_id": owner_id, "environment": environment, "status": "authenticated"},
+             "owner_id": owner_id, "environment": environment, "status": {"$in": ["authenticated", "degraded"]}},
             {"$set": {"status": "revoked", "credential_envelope": None,
                       "revoked_at": now, "updated_at": now}},
         )
