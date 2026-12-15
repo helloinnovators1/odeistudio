@@ -859,6 +859,7 @@ async def inspect_attached_project_excerpts(
                 cloud_model_consent=True, prior_messages=prior_messages,
                 mode=payload.mode, event_sink=persist_runtime_event,
                 governed_registry=governed_tools,
+                external_cancel_check=parent_run_lease_lost.is_set,
             )
         await finish_parent_run("completed")
     except ModelConfigurationError as exc:
