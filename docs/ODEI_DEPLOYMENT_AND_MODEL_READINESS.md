@@ -98,6 +98,41 @@ capability discovery, online preflight/dry-run and continuous drift/health
 reconciliation still need implementation and live acceptance. Do not label a
 provider connected or an online deployment operational until those gates pass.
 
+### First concrete online adapter: Vercel
+
+`apps/api/odei_api/services/mac_provider_adapters.py` now contains a Vercel
+Git-deployment adapter and a narrowly allowlisted environment secret resolver.
+The adapter uses the fixed `https://api.vercel.com` origin, bearer authentication,
+bounded response bodies/timeouts, no redirects, immutable Git commit references,
+deployment metadata carrying the MAC idempotency key, pre-retry reconciliation
+against recent project deployments, and a live `READY` state verification.
+
+To enable it on a MAC worker, configure the worker deployment (not the web
+frontend) with these operator-owned settings:
+
+```bash
+ODEI_MAC_PROVIDER_FACTORY=odei_api.services.mac_provider_adapters:create_vercel_provider_factory
+MAC_PROVIDER_FACTORY_ALLOWLIST_JSON='["odei_api.services.mac_provider_adapters:create_vercel_provider_factory"]'
+ODEI_MAC_SECRET_RESOLVER_FACTORY=odei_api.services.mac_provider_adapters:create_environment_secret_resolver
+MAC_SECRET_RESOLVER_FACTORY_ALLOWLIST_JSON='["odei_api.services.mac_provider_adapters:create_environment_secret_resolver"]'
+ODEI_VERCEL_TOKEN=<scoped-token-in-worker-secret-manager>
+```
+
+The approved MAC environment revision must include `provider=vercel` and a
+configuration containing `api_token: secret://env/ODEI_VERCEL_TOKEN`,
+`project_id`, `project_name`, `repository_id`, `git_ref`, and the immutable
+`commit_sha`; `team_id` is optional. The secret reference is resolved only
+inside the worker. Never put the actual token in a revision, browser setting,
+GitHub issue, log or deployment artifact.
+
+This is a first online adapter, not a claim that the user's Vercel account is
+connected or that a deployment has succeeded. The token must be provisioned
+and tested on the actual worker host. Pre-retry reconciliation searches the
+provider's recent project deployment list for the ODEI marker; live acceptance
+must still test provider consistency, concurrent lease expiry, team-scoped
+access, preview/production policy, and rollback. Namecheap, Bluehost, DNS
+automation and the other hosting profiles still need their own adapters.
+
 ## Hosting provider profiles
 
 | Provider profile | Suitable ODEI component | Offline readiness | Important boundary |
