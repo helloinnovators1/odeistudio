@@ -36,7 +36,9 @@ MODEL_ADAPTERS = {
 PROVIDER_REQUIREMENTS = {
     "vercel": ["web"],
     "namecheap-shared": ["web"],
+    "namecheap-vps": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
     "bluehost-shared": ["web"],
+    "bluehost-vps": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
     "docker-host": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
     "kubernetes": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"]
 }
