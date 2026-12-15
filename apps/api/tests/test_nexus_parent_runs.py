@@ -232,6 +232,9 @@ async def test_parent_run_lease_heartbeat_and_expired_lease_reconciliation(store
     assert renewed["lease_expires_at"] >= started["lease_expires_at"]
 
     store._collection.rows[0]["lease_expires_at"] -= timedelta(minutes=20)
+    with pytest.raises(ParentAgentRunError):
+        await store.finish(**args, status="completed", lease_generation=generation)
+    assert store._collection.rows[0]["status"] == "running"
     interrupted = await store.reconcile_expired_lease(**args)
     assert interrupted is not None
     assert interrupted["status"] == "interrupted"
