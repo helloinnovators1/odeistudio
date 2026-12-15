@@ -33,6 +33,14 @@ class FakeCollection:
                 return {"_id": row["grant_id"]}
         return None
 
+    async def update_many(self, query, update, **_kwargs):
+        modified = 0
+        for row in self.rows:
+            if all(row.get(key) == value for key, value in query.items()):
+                row.update(update.get("$set", {}))
+                modified += 1
+        return type("UpdateResult", (), {"modified_count": modified})()
+
     async def find_one_and_update(self, query, update, **_kwargs):
         for row in self.rows:
             matched = True
@@ -167,3 +175,19 @@ async def test_parent_run_grant_rejects_invalid_ids_identity_digest_and_expiry(s
             granted_by_issuer="https://identity.example.test", granted_by_subject="owner",
             expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
         )
+
+
+@pytest.mark.asyncio
+async def test_discarding_parent_run_revokes_all_its_active_grants(store):
+    first = await create_grant(store, run_id="run-1")
+    second = await create_grant(store, run_id="run-2")
+    revoked = await store.revoke_all_for_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+        revoked_by_issuer="https://identity.example.test",
+        revoked_by_subject="owner|one",
+    )
+    assert revoked == 1
+    assert await store.authorize(**binding(run_id="run-1")) is False
+    assert await store.authorize(**binding(run_id="run-2")) is True
+    assert first["grant_id"] != second["grant_id"]
