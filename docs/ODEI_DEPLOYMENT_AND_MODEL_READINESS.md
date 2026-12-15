@@ -17,6 +17,11 @@ python scripts/odei_readiness.py --provider bluehost-shared
 python scripts/odei_readiness.py --provider docker-host
 python scripts/odei_readiness.py --provider kubernetes
 python scripts/odei_readiness.py --models
+npm --prefix apps/web ci
+npm --prefix apps/web run build
+python scripts/package_odei_web.py --provider namecheap-shared --base-path /
+python scripts/package_odei_web.py --provider bluehost-shared --base-path /
+python scripts/package_odei_web.py --provider vercel --base-path /odeistudio/
 ```
 
 The checker reads repository files only. It does not access credentials,
@@ -59,6 +64,14 @@ public web roots.
 - Security: never put `MONGODB_URI`, provider keys, OIDC server credentials,
   signing keys or worker profiles in `VITE_*`, browser bundles, Docker build
   args or public artifacts.
+
+The static bundle builder writes a provider-labelled ZIP under `artifacts/deploy/`.
+It rejects credential-like filenames, private-key/database-URI/token markers, symlinks,
+empty builds and missing `index.html`. The bundle contains only public static assets
+and a metadata/readme pair; it explicitly records that API, workers and secrets are
+not included. Vercel can use Git integration or the static build output; Namecheap
+and Bluehost shared-hosting profiles provide document-root upload instructions.
+The tool does not connect or upload to those accounts.
 
 The deployment manifest is intentionally credential-free. A disconnected
 provider remains a valid planning target. No placeholders should be inserted
