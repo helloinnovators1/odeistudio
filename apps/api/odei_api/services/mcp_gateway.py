@@ -165,6 +165,28 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
             raise McpGatewayError("MCP tool string length bounds are inconsistent")
         if "minimum" in item and "maximum" in item and item["minimum"] > item["maximum"]:
             raise McpGatewayError("MCP tool numeric bounds are inconsistent")
+        if "enum" in item:
+            for candidate in item["enum"]:
+                valid_enum_type = (
+                    isinstance(candidate, str) if item["type"] == "string" else
+                    isinstance(candidate, bool) if item["type"] == "boolean" else
+                    isinstance(candidate, int) and not isinstance(candidate, bool)
+                    if item["type"] == "integer" else
+                    isinstance(candidate, (int, float)) and not isinstance(candidate, bool)
+                )
+                if not valid_enum_type:
+                    raise McpGatewayError("MCP tool enum values must match the declared primitive type")
+                if item["type"] == "string" and (
+                    len(candidate) < item.get("minLength", 0)
+                    or len(candidate) > item.get("maxLength", 2048)
+                ):
+                    raise McpGatewayError("MCP tool enum value violates string length bounds")
+                if item["type"] in {"integer", "number"} and (
+                    (isinstance(candidate, float) and not math.isfinite(candidate))
+                    or candidate < item.get("minimum", -1_000_000)
+                    or candidate > item.get("maximum", 1_000_000)
+                ):
+                    raise McpGatewayError("MCP tool enum value violates numeric bounds")
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
