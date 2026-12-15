@@ -755,6 +755,8 @@ async def recover_prepared_parent_agent_run(
         )
     except HTTPException:
         raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_PARENT_AGENT_RUN_SCOPE"}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"}) from exc
     return {
