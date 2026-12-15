@@ -147,21 +147,25 @@ class MacDeploymentWorker:
         try:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
-            # Resolve the approved revision and its scoped credential for both
-            # first execution and post-crash verification/reconciliation.
-            record = await self.environment_store.get(environment)
-            revision = next(
-                (item for item in record.get("versions", [])
-                 if item.get("version") == revision_number),
-                None,
-            )
-            if revision is None or revision.get("status") not in {"approved", "promoted"}:
-                raise ValueError("Approved configuration revision is no longer available")
-            config = await self._resolve_config(
-                revision.get("config", {}), environment=environment,
-                provider=provider_name, attempt_id=attempt_id,
-            )
             deployment_id = attempt.get("provider_deployment_id")
+            verify_with_config = getattr(adapter, "verify_with_config", None)
+            config: dict[str, Any] = {}
+            # A persisted deployment ID needs its scoped credential again only
+            # when the adapter's verification contract requires it. Legacy
+            # adapters keep their original no-secret recovery path.
+            if deployment_id is None or callable(verify_with_config):
+                record = await self.environment_store.get(environment)
+                revision = next(
+                    (item for item in record.get("versions", [])
+                     if item.get("version") == revision_number),
+                    None,
+                )
+                if revision is None or revision.get("status") not in {"approved", "promoted"}:
+                    raise ValueError("Approved configuration revision is no longer available")
+                config = await self._resolve_config(
+                    revision.get("config", {}), environment=environment,
+                    provider=provider_name, attempt_id=attempt_id,
+                )
             if deployment_id is None:
                 deployment_id = await asyncio.wait_for(
                     self._with_heartbeat(
@@ -173,7 +177,7 @@ class MacDeploymentWorker:
                     ),
                     timeout=self.operation_timeout_seconds,
                 )
-                if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+            if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
                     raise ValueError("Provider adapter returned an invalid deployment identifier")
                 await self.store.record_provider_deployment(
                     attempt_id=attempt_id, worker_id=self.worker_id,
