@@ -260,6 +260,20 @@ describe("NEXUS chat transport", () => {
     }, invalidPair)).rejects.toThrow("must be supplied together");
   });
 
+
+  it("reconnects a running parent run without restoring active grants", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      run: { run_id: "run-running", task_id: "task-1", conversation_id: "conversation-1", status: "running", expires_at: null, mcp_grants: "not_recovered" },
+      active_grants: [],
+    }), { status: 200 }));
+    const recovered = await recoverNexusParentAgentRun(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "task-1", "conversation-1", fetcher,
+    );
+    expect(recovered.run?.status).toBe("running");
+    expect(recovered.active_grants).toEqual([]);
+  });
+
   it("recovers only a validated owner-scoped prepared run and active grant metadata", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       run: { run_id: "run-1", task_id: "task-1", conversation_id: "conversation-1", status: "prepared", expires_at: "2026-12-15T15:00:00Z", mcp_grants: "recovered" },
