@@ -243,3 +243,37 @@ def test_mcp_gateway_accepts_valid_optional_arguments():
         "required": ["query"],
     })
     _validate_tool_arguments({"query": "docs", "limit": 10}, schema)
+
+
+def test_mcp_tool_schema_accepts_negative_numeric_bounds():
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {"temperature": {"type": "number", "minimum": -40, "maximum": -10}},
+        "required": ["temperature"],
+    })
+    _validate_tool_arguments({"temperature": -20}, schema)
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments({"temperature": -5}, schema)
+
+
+@pytest.mark.parametrize(
+    "property_schema",
+    [
+        {"type": "number", "minimum": float("nan")},
+        {"type": "number", "maximum": float("inf")},
+        {"type": "string", "minLength": 1.5},
+        {"type": "string", "minLength": 8, "maxLength": 3},
+        {"type": "number", "minimum": 10, "maximum": -10},
+    ],
+)
+def test_mcp_tool_schema_rejects_non_finite_or_inconsistent_bounds(property_schema):
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"value": property_schema},
+            "required": ["value"],
+        })
