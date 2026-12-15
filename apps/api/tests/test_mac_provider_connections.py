@@ -362,7 +362,8 @@ async def test_connection_rotation_health_and_revocation_lifecycle():
     )
     connection_id = connection["connection_id"]
     assert await store.mark_deployment_permission_verified(
-        connection_id, organization_id="org-123", environment="staging", provider="vercel",
+        connection_id, organization_id="org-123", environment="staging",
+        provider="vercel", credential="old-provider-token",
     )
     rotated = await store.rotate(
         connection_id, organization_id="org-123", owner_id="owner-hash",
@@ -371,6 +372,14 @@ async def test_connection_rotation_health_and_revocation_lifecycle():
     )
     assert rotated["credential_version"] == 2
     assert rotated["deployment_permission_verified"] is False
+    assert await store.mark_deployment_permission_verified(
+        connection_id, organization_id="org-123", environment="staging",
+        provider="vercel", credential="old-provider-token",
+    ) is False
+    assert await store.mark_deployment_permission_verified(
+        connection_id, organization_id="org-123", environment="staging",
+        provider="vercel", credential="new-provider-token",
+    )
     assert await store.get_worker_credential(
         connection_id, organization_id="org-123", environment="staging", provider="vercel",
     ) == "new-provider-token"
