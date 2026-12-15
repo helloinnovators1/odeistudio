@@ -33,7 +33,7 @@ def safe_files(dist: Path) -> list[Path]:
             raise ValueError(f"Refusing credential-like file in static artifact: {relative}")
         if relative.startswith("/") or ".." in PurePosixPath(relative).parts:
             raise ValueError(f"Unsafe artifact path: {relative}")
-        files.append(path)
+        content = path.read_bytes()\n        if any(marker.search(content) for marker in SECRET_MARKERS):\n            raise ValueError(f"Refusing likely credential material in static artifact: {relative}")\n        files.append(path)
     if not files:
         raise ValueError("Build output directory is empty")
     if not any(path.name == "index.html" for path in files):
