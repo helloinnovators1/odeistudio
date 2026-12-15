@@ -6,7 +6,7 @@ type ProviderId = keyof typeof deployment.providers;
 type ModelProvider = (typeof modelMatrix.providers)[number];
 const labels: Record<string,string> = { vercel:"Vercel", "namecheap-shared":"Namecheap · Shared", "bluehost-shared":"Bluehost · Shared", "namecheap-vps":"Namecheap · VPS", "bluehost-vps":"Bluehost · VPS", "docker-host":"Docker host", kubernetes:"Kubernetes" };
 const readable = (value:string) => value.replaceAll("-"," ");
-const status = (value:string) => value === "implemented" ? "Implemented" : value.includes("partial") ? "Partial · device acceptance required" : value.includes("not-implemented") ? "Not implemented" : value.includes("not-independently") ? "Unvalidated endpoint" : readable(value);
+const status = (value:string) => value === "implemented" ? "Implemented" : value === "implemented-with-contract-validation" ? "Implemented · contract validated" : value.includes("partial") ? "Partial · device acceptance required" : value.includes("not-implemented") ? "Not implemented" : value.includes("not-independently") ? "Unvalidated endpoint" : readable(value);
 
 export default function DeploymentReadinessPanel() {
   const [provider,setProvider] = useState<ProviderId>("vercel");
@@ -14,7 +14,7 @@ export default function DeploymentReadinessPanel() {
   const models = modelMatrix.providers as ModelProvider[];
   const groups = useMemo(() => ({
     native:models.filter((m) => m.adapter === "native" && m.status === "implemented"),
-    compatible:models.filter((m) => m.adapter === "compatible-endpoint"),
+    compatible:models.filter((m) => m.adapter === "compatible-endpoint" || m.adapter === "protocol-compatible"),
     local:models.filter((m) => m.adapter === "desktop-local"),
     missing:models.filter((m) => m.status === "not-implemented"),
   }),[models]);
