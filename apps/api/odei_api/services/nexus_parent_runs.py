@@ -240,18 +240,31 @@ class MongoNexusParentRunStore:
             _validate_id(value, field)
         _validate_identity(actor_issuer, actor_subject)
         now = datetime.now(timezone.utc)
+        scope = {
+            "organization_id": organization_id, "project_id": project_id,
+            "task_id": task_id, "run_id": run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "status": "running",
+        }
+        update = {"$set": {
+            "status": "interrupted", "finished_at": now,
+            "expires_at": now + self._TERMINAL_RETENTION,
+        }, "$unset": {"lease_expires_at": ""}}
+        record = await self._collection.find_one_and_update(
+            {**scope, "lease_expires_at": {"$lte": now}},
+            update, return_document=ReturnDocument.AFTER, session=session,
+        )
+        if record is not None:
+            return record
+        # Backward compatibility: running records created before lease rollout
+        # have no lease_expires_at. Reconcile only after the maximum lease window
+        # measured from their durable started_at timestamp.
         return await self._collection.find_one_and_update(
             {
-                "organization_id": organization_id, "project_id": project_id,
-                "task_id": task_id, "run_id": run_id,
-                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-                "status": "running", "lease_expires_at": {"$lte": now},
+                **scope, "lease_expires_at": {"$exists": False},
+                "started_at": {"$lte": now - self._LEASE_DURATION},
             },
-            {"$set": {
-                "status": "interrupted", "finished_at": now,
-                "expires_at": now + self._TERMINAL_RETENTION,
-            }, "$unset": {"lease_expires_at": ""}},
-            return_document=ReturnDocument.AFTER, session=session,
+            update, return_document=ReturnDocument.AFTER, session=session,
         )
 
     async def finish(
