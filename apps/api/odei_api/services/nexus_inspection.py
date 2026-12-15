@@ -636,6 +636,7 @@ async def inspect_attached_project_excerpts(
                     cloud_model_consent=True,
                     cloud_repository_context_consent=payload.cloud_repository_context_consent,
                     model_id=payload.model_id,
+                    conversation_id=payload.conversation_id,
                 )
                 future = asyncio.run_coroutine_threadsafe(
                     create_project_task(
