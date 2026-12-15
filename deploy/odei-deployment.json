@@ -1,0 +1,99 @@
+{
+  "$schema": "./odei-deployment.schema.json",
+  "schema_version": 1,
+  "application": {
+    "name": "odeistudio",
+    "web": {
+      "kind": "static",
+      "build_command": "npm ci && npm run build",
+      "working_directory": "apps/web",
+      "output_directory": "apps/web/dist",
+      "base_path_env": "VITE_BASE_PATH"
+    },
+    "api": {
+      "kind": "container",
+      "dockerfile": "apps/api/Dockerfile",
+      "port": 8000,
+      "health": {
+        "live": "/api/v1/health/live",
+        "ready": "/api/v1/health/ready"
+      }
+    },
+    "workers": [
+      {
+        "name": "nexus-specialist",
+        "kind": "persistent-container",
+        "dockerfile": "apps/api/Dockerfile.specialist-worker",
+        "entrypoint": "python -m odei_api.specialist_agent_worker"
+      },
+      {
+        "name": "nexus-execution",
+        "kind": "isolated-oci-worker",
+        "entrypoint": "odei-execution-worker"
+      },
+      {
+        "name": "nexus-parallel",
+        "kind": "persistent-container",
+        "entrypoint": "odei-parallel-worker"
+      }
+    ],
+    "required_services": [
+      "transaction-capable-mongodb",
+      "oidc-identity-provider",
+      "server-side-secret-manager",
+      "durable-worker-queue",
+      "oci-execution-runtime",
+      "object-storage-or-gridfs"
+    ]
+  },
+  "providers": {
+    "vercel": {
+      "role": "web-frontend",
+      "deployment_mode": "static",
+      "account_required_for_publish": true,
+      "capabilities": ["static-web", "preview-deployments", "custom-domain"],
+      "limitations": ["does-not-by-itself-provide-the-required-persistent-oci-worker-fleet"]
+    },
+    "namecheap-shared": {
+      "role": "web-frontend",
+      "deployment_mode": "static-upload",
+      "account_required_for_publish": true,
+      "capabilities": ["static-web", "custom-domain", "dns"],
+      "limitations": ["shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime"]
+    },
+    "bluehost-shared": {
+      "role": "web-frontend",
+      "deployment_mode": "static-upload",
+      "account_required_for_publish": true,
+      "capabilities": ["static-web", "custom-domain", "dns"],
+      "limitations": ["shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime"]
+    },
+    "docker-host": {
+      "role": "api-and-workers",
+      "deployment_mode": "containers",
+      "account_required_for_publish": true,
+      "capabilities": ["api-container", "persistent-workers", "oci-runtime"],
+      "limitations": ["operator-must-provision-isolation-network-storage-and-secret-management"]
+    },
+    "kubernetes": {
+      "role": "api-and-workers",
+      "deployment_mode": "orchestrated-containers",
+      "account_required_for_publish": true,
+      "capabilities": ["api-container", "persistent-workers", "oci-runtime", "autoscaling"],
+      "limitations": ["cluster-security-and-oci-worker-isolation-require-explicit-configuration"]
+    }
+  },
+  "secrets": {
+    "server_side_only": [
+      "MONGODB_URI",
+      "AUTH_ISSUER",
+      "AUTH_AUDIENCE",
+      "AUTH_JWKS_URL",
+      "OPENAI_API_KEY",
+      "ANTHROPIC_API_KEY",
+      "NEXUS_MODELS_JSON",
+      "EXECUTION_PROFILES_JSON"
+    ],
+    "never_expose_as_vite_variables": true
+  }
+}
