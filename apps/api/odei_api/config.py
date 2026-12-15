@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     execution_worker_id: str | None = None
     mad_metrics_token: SecretStr | None = None
     mac_platform_operators_json: str = Field(default="", max_length=262_144)
+    mac_provider_connection_encryption_key_b64: SecretStr | None = None
     mac_provider_factory_allowlist_json: str = Field(default="", max_length=8_192)
     mac_secret_resolver_factory_allowlist_json: str = Field(default="", max_length=8_192)
     auth_issuer: str | None = None
@@ -78,6 +79,17 @@ class Settings(BaseSettings):
                 raise ValueError("GITHUB_APP_PRIVATE_KEY_B64 must be valid base64") from exc
             if b"-----BEGIN" not in key or b"PRIVATE KEY-----" not in key:
                 raise ValueError("GITHUB_APP_PRIVATE_KEY_B64 must contain a PEM private key")
+        if self.mac_provider_connection_encryption_key_b64 is not None:
+            import base64
+            try:
+                connection_key = base64.b64decode(
+                    self.mac_provider_connection_encryption_key_b64.get_secret_value(),
+                    validate=True,
+                )
+            except (ValueError, TypeError) as exc:
+                raise ValueError("MAC_PROVIDER_CONNECTION_ENCRYPTION_KEY_B64 must be valid base64") from exc
+            if len(connection_key) != 32:
+                raise ValueError("MAC_PROVIDER_CONNECTION_ENCRYPTION_KEY_B64 must decode to exactly 32 bytes")
         if self.mac_platform_operators_json.strip():
             from odei_api.security.mac_rbac import parse_mac_operator_registry
             parse_mac_operator_registry(self.mac_platform_operators_json)
