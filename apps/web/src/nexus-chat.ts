@@ -733,7 +733,7 @@ export async function sendNexusChatInspection(
     "create_nexus_execution_plan",
   ]);
   const isAllowedToolName = (name: unknown): boolean =>
-    typeof name === "string" && (allowedTools.has(name) || /^mcp_[a-z0-9_]{1,60}$/.test(name));
+    typeof name === "string" && (allowedTools.has(name) || /^mcp_[a-z0-9_-]{1,60}$/.test(name));
   const proposal = payload.patch_proposal;
   const taskPlan = payload.task_plan;
   const taskPlanIsValid = taskPlan === undefined || taskPlan === null || (
@@ -924,7 +924,7 @@ export async function listNexusParentRunMcpTools(
     }
     const item = value as Record<string, unknown>;
     if (
-      typeof item.name !== "string" || !/^mcp_[a-z0-9_]{1,60}$/.test(item.name) ||
+      typeof item.name !== "string" || !/^mcp_[a-z0-9_-]{1,60}$/.test(item.name) ||
       typeof item.description !== "string" || item.description.length > 1_000 ||
       !item.parameters || typeof item.parameters !== "object" || Array.isArray(item.parameters) ||
       typeof item.server_id !== "string" || typeof item.tool_name !== "string" ||
