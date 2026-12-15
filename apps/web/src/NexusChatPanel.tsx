@@ -1319,22 +1319,35 @@ export default function NexusChatPanel({
       !["approved", "executing"].includes(taskPlan.status) || parentMcpBusy) return;
     setParentMcpBusy(true);
     setParentMcpError("");
+    let preparedRun: NexusParentAgentRun | null = null;
     try {
-      const run = await prepareNexusParentAgentRun(
+      preparedRun = await prepareNexusParentAgentRun(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         taskPlan.task_id, conversationId, fetch,
       );
       const tools = await listNexusParentRunMcpTools(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
-        taskPlan.task_id, run.run_id, fetch,
+        taskPlan.task_id, preparedRun.run_id, fetch,
       );
-      setParentAgentRun(run);
+      setParentAgentRun(preparedRun);
       setParentMcpTools(tools);
       setParentMcpGrants({});
       setNotice("Prepared a one-use parent Agent run. Grant only the read-only MCP tools this run needs; the run expires in 30 minutes.");
     } catch (cause) {
+      let cleanupFailure = "";
+      if (preparedRun) {
+        try {
+          await cancelNexusParentAgentRun(
+            config.apiBaseUrl, organizationId, projectId, access.accessToken,
+            taskPlan.task_id, preparedRun.run_id, fetch,
+          );
+        } catch (cleanupCause) {
+          cleanupFailure = " The unused prepared run could not be cancelled; it remains bounded by its 30-minute expiry: "
+            + errorMessage(cleanupCause);
+        }
+      }
       clearParentAgentRun();
-      setParentMcpError(errorMessage(cause));
+      setParentMcpError(errorMessage(cause) + cleanupFailure);
     } finally {
       setParentMcpBusy(false);
     }
