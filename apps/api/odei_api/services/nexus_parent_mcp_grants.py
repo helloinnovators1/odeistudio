@@ -134,6 +134,34 @@ class MongoParentRunMcpGrantStore:
         )
         return record is not None
 
+    async def revoke_all_for_run(
+        self, *, organization_id: str, project_id: str,
+        parent_task_id: str, parent_run_id: str,
+        revoked_by_issuer: str, revoked_by_subject: str,
+        session: Any | None = None,
+    ) -> int:
+        """Revoke every still-active grant when its prepared parent run is discarded."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("parent_task_id", parent_task_id), ("parent_run_id", parent_run_id),
+        ):
+            _identifier(value, field)
+        _identity(revoked_by_issuer, revoked_by_subject, issuer_field="revoker")
+        result = await self._collection.update_many(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": parent_task_id, "parent_run_id": parent_run_id,
+                "status": "active",
+            },
+            {"$set": {
+                "status": "revoked", "revoked_at": datetime.now(timezone.utc),
+                "revoked_by_issuer": revoked_by_issuer,
+                "revoked_by_subject": revoked_by_subject,
+            }},
+            session=session,
+        )
+        return int(result.modified_count)
+
     async def revoke(
         self, *, organization_id: str, project_id: str, parent_task_id: str,
         parent_run_id: str, grant_id: str, revoked_by_issuer: str,
