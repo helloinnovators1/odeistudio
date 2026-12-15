@@ -118,6 +118,7 @@ def inspection_state(monkeypatch):
         "workspace_snapshot_store": getattr(app.state, "workspace_snapshot_store", None),
         "nexus_parent_run_store": getattr(app.state, "nexus_parent_run_store", None),
         "nexus_mcp_grant_store": getattr(app.state, "nexus_mcp_grant_store", None),
+        "nexus_parent_mcp_grant_store": getattr(app.state, "nexus_parent_mcp_grant_store", None),
         "nexus_mcp_gateway": getattr(app.state, "nexus_mcp_gateway", None),
     }
     audit = FakeAuditStore()
@@ -1228,7 +1229,7 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
             return dict(self.record)
 
     class ParentGrantStore:
-        async def authorize_parent_run(self, **binding):
+        async def authorize(self, **binding):
             return (
                 binding["parent_task_id"] == "task-1"
                 and binding["parent_run_id"] == "parent-run-1"
@@ -1236,7 +1237,7 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
                 and binding["schema_sha256"] == "a" * 64
             )
 
-        async def consume_parent_run(self, **binding):
+        async def consume(self, **binding):
             calls.append(("consume", binding["tool_name"]))
             return True
 
@@ -1291,7 +1292,7 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
 
     app.state.task_store = ParentTaskStore()
     app.state.nexus_parent_run_store = parent_runs
-    app.state.nexus_mcp_grant_store = ParentGrantStore()
+    app.state.nexus_parent_mcp_grant_store = ParentGrantStore()
     app.state.nexus_mcp_gateway = ParentGateway()
     monkeypatch.setattr(
         "odei_api.services.nexus_inspection.get_openai_client",
