@@ -61,6 +61,14 @@ class MongoMcpGrantStore:
             unique=True,
             partialFilterExpression={"status": "active"},
         )
+        await self._collection.create_index(
+            [
+                ("organization_id", 1), ("project_id", 1), ("parent_task_id", 1),
+                ("parent_run_id", 1), ("server_id", 1), ("tool_name", 1),
+            ],
+            unique=True,
+            partialFilterExpression={"status": "active", "parent_run_id": {"$exists": True}},
+        )
 
     async def grant(
         self, *, organization_id: str, project_id: str, parent_task_id: str,
@@ -140,6 +148,148 @@ class MongoMcpGrantStore:
         if existing is not None:
             return existing
         await self._collection.insert_one(record, session=session)
+        return record
+
+    async def grant_parent_run(
+        self, *, organization_id: str, project_id: str, parent_task_id: str,
+        parent_run_id: str, actor_issuer: str, actor_subject: str,
+        server_id: str, tool_name: str, schema_sha256: str,
+        granted_by_issuer: str, granted_by_subject: str,
+        expires_at: datetime, max_calls: int = 100, session: Any | None = None,
+    ) -> dict[str, Any]:
+        """Create an owner-approved grant bound to one durable parent-agent run."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("parent_task_id", parent_task_id), ("parent_run_id", parent_run_id),
+            ("server_id", server_id), ("tool_name", tool_name),
+        ):
+            _identifier(value, field)
+        _identity(actor_subject, "actor_subject")
+        _identity(granted_by_subject, "granted_by_subject")
+        for field, issuer in (("actor_issuer", actor_issuer), ("granted_by_issuer", granted_by_issuer)):
+            if (
+                not isinstance(issuer, str) or not issuer.startswith("https://")
+                or len(issuer) > 512 or any(ord(ch) < 33 for ch in issuer)
+            ):
+                raise ValueError(f"{field} is invalid")
+        if not isinstance(schema_sha256, str) or not _DIGEST.fullmatch(schema_sha256):
+            raise ValueError("MCP tool schema digest is invalid")
+        if isinstance(max_calls, bool) or not isinstance(max_calls, int) or not 1 <= max_calls <= 10_000:
+            raise ValueError("MCP grant call limit must be between 1 and 10000")
+        if (
+            not isinstance(expires_at, datetime) or expires_at.tzinfo is None
+            or expires_at <= datetime.now(timezone.utc)
+        ):
+            raise ValueError("MCP grant expiry must be a future timezone-aware timestamp")
+        now = datetime.now(timezone.utc)
+        binding = {
+            "organization_id": organization_id, "project_id": project_id,
+            "parent_task_id": parent_task_id, "parent_run_id": parent_run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "server_id": server_id, "tool_name": tool_name,
+        }
+        existing = await self._collection.find_one_and_update(
+            {**binding, "schema_sha256": schema_sha256, "status": "active"},
+            {"$set": {
+                "max_calls": max_calls, "calls_used": 0,
+                "granted_by_issuer": granted_by_issuer,
+                "granted_by_subject": granted_by_subject,
+                "created_at": now, "expires_at": expires_at,
+                "revoked_at": None, "revoked_by_issuer": None,
+                "revoked_by_subject": None,
+            }},
+            return_document=ReturnDocument.AFTER, session=session,
+        )
+        if existing is not None:
+            return existing
+        # A changed schema or actor is a new authorization record. Never mutate
+        # an existing grant's scope to silently broaden a prior approval.
+        record = {
+            "grant_id": uuid4().hex, **binding,
+            "schema_sha256": schema_sha256, "max_calls": max_calls,
+            "calls_used": 0, "granted_by_issuer": granted_by_issuer,
+            "granted_by_subject": granted_by_subject, "status": "active",
+            "created_at": now, "expires_at": expires_at,
+            "revoked_at": None, "revoked_by_issuer": None,
+            "revoked_by_subject": None,
+        }
+        await self._collection.insert_one(record, session=session)
+        return record
+
+    async def authorize_parent_run(
+        self, *, organization_id: str, project_id: str, parent_task_id: str,
+        parent_run_id: str, actor_issuer: str, actor_subject: str,
+        server_id: str, tool_name: str, schema_sha256: str,
+    ) -> bool:
+        """Revalidate a parent-run grant immediately before MCP dispatch."""
+        record = await self._collection.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "parent_task_id": parent_task_id, "parent_run_id": parent_run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "server_id": server_id, "tool_name": tool_name,
+            "schema_sha256": schema_sha256, "status": "active",
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+            "$expr": {"$lt": ["$calls_used", "$max_calls"]},
+        }, {"_id": 1})
+        return record is not None
+
+    async def consume_parent_run(
+        self, *, organization_id: str, project_id: str, parent_task_id: str,
+        parent_run_id: str, actor_issuer: str, actor_subject: str,
+        server_id: str, tool_name: str, schema_sha256: str,
+    ) -> bool:
+        """Atomically reserve one invocation within a parent-run grant quota."""
+        record = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": parent_task_id, "parent_run_id": parent_run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "server_id": server_id, "tool_name": tool_name,
+                "schema_sha256": schema_sha256, "status": "active",
+                "expires_at": {"$gt": datetime.now(timezone.utc)},
+                "$expr": {"$lt": ["$calls_used", "$max_calls"]},
+            },
+            {"$inc": {"calls_used": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return record is not None
+
+    async def revoke_parent_run(
+        self, *, organization_id: str, project_id: str, parent_task_id: str,
+        parent_run_id: str, grant_id: str, revoked_by_issuer: str,
+        revoked_by_subject: str, session: Any | None = None,
+    ) -> dict[str, Any]:
+        """Revoke a parent-run grant without affecting sibling runs or children."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("parent_task_id", parent_task_id), ("parent_run_id", parent_run_id),
+            ("grant_id", grant_id),
+        ):
+            _identifier(value, field)
+        _identity(revoked_by_subject, "revoked_by_subject")
+        if (
+            not isinstance(revoked_by_issuer, str)
+            or not revoked_by_issuer.startswith("https://")
+            or len(revoked_by_issuer) > 512
+            or any(ord(ch) < 33 for ch in revoked_by_issuer)
+        ):
+            raise ValueError("MCP grant revoker issuer is invalid")
+        now = datetime.now(timezone.utc)
+        record = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "parent_task_id": parent_task_id, "parent_run_id": parent_run_id,
+                "grant_id": grant_id, "status": "active",
+            },
+            {"$set": {
+                "status": "revoked", "revoked_at": now,
+                "revoked_by_issuer": revoked_by_issuer,
+                "revoked_by_subject": revoked_by_subject,
+            }},
+            return_document=ReturnDocument.AFTER, session=session,
+        )
+        if record is None:
+            raise McpGrantError("MCP parent-run grant is not active or does not match this run")
         return record
 
     async def revoke(
