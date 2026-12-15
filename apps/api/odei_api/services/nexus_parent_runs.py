@@ -279,6 +279,7 @@ class MongoNexusParentRunStore:
         }
         if lease_generation is not None:
             query["lease_generation"] = lease_generation
+            query["lease_expires_at"] = {"$gt": now}
         record = await self._collection.find_one_and_update(
             query,
             {"$set": {
