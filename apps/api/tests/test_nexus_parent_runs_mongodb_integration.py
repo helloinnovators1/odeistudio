@@ -1,6 +1,7 @@
 """Replica-set MongoDB integration tests for parent-run leases and recovery."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -61,8 +62,6 @@ async def test_parent_run_lease_expiry_is_fenced_and_reconciled_atomically():
 
         # Two concurrent supervisors race to reconcile the same abandoned run.
         # The conditional update must allow exactly one to perform the transition.
-        import asyncio
-
         results = await asyncio.gather(
             store.reconcile_expired_lease(**args, run_id=created["run_id"]),
             store.reconcile_expired_lease(**args, run_id=created["run_id"]),
@@ -102,7 +101,7 @@ async def test_parent_run_reconciles_pre_lease_records_after_bounded_grace():
         created = await store.create(
             **args, conversation_id=f"conversation-{uuid4().hex}",
         )
-        started = await store.start(**args, run_id=created["run_id"])
+        await store.start(**args, run_id=created["run_id"])
         await database["nexus_parent_agent_runs"].update_one(
             {"run_id": created["run_id"]},
             {
