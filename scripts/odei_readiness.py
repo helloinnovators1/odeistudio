@@ -52,13 +52,13 @@ def load_manifest(path: Path = MANIFEST) -> dict[str, Any]:
     if data.get("secrets", {}).get("never_expose_as_vite_variables") is not True:
         raise ValueError("Secret boundary must prohibit VITE_* exposure")
     for component in (app["web"], app["api"]):
-        for key in ("working_directory", "output_directory", "dockerfile"):
+        for key in ("working_directory", "dockerfile", "output_directory"):
             value = component.get(key)
             if value:
                 candidate = (ROOT / value).resolve()
                 if ROOT not in candidate.parents and candidate != ROOT:
                     raise ValueError(f"Manifest path escapes repository: {value}")
-                if not candidate.exists():
+                if key != "output_directory" and not candidate.exists():
                     raise ValueError(f"Manifest references missing repository path: {value}")
     for worker in app["workers"]:
         dockerfile = worker.get("dockerfile")
