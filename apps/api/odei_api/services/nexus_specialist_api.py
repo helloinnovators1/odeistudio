@@ -719,7 +719,7 @@ async def prepare_parent_agent_run(
         if task is None or task.project_id != project_id:
             raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND"})
         status = getattr(task.status, "value", task.status)
-        if status not in {"approved", "running"}:
+        if status not in {"approved", "executing"}:
             raise HTTPException(status_code=409, detail={
                 "code": "TASK_NOT_APPROVED",
                 "message": "Approve the durable task before preparing a parent-agent MCP run.",
