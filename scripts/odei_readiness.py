@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -52,6 +51,19 @@ def load_manifest(path: Path = MANIFEST) -> dict[str, Any]:
         raise ValueError("Deployment manifest is missing required application components")
     if data.get("secrets", {}).get("never_expose_as_vite_variables") is not True:
         raise ValueError("Secret boundary must prohibit VITE_* exposure")
+    for component in (app["web"], app["api"]):
+        for key in ("working_directory", "output_directory", "dockerfile"):
+            value = component.get(key)
+            if value:
+                candidate = (ROOT / value).resolve()
+                if ROOT not in candidate.parents and candidate != ROOT:
+                    raise ValueError(f"Manifest path escapes repository: {value}")
+                if not candidate.exists():
+                    raise ValueError(f"Manifest references missing repository path: {value}")
+    for worker in app["workers"]:
+        dockerfile = worker.get("dockerfile")
+        if dockerfile and not (ROOT / dockerfile).is_file():
+            raise ValueError(f"Manifest references missing worker Dockerfile: {dockerfile}")
     return data
 
 
@@ -62,15 +74,15 @@ def deployment_report(data: dict[str, Any], provider: str) -> dict[str, Any]:
     profile = profiles[provider]
     role = profile["role"]
     checks = [
-        {"gate": "static-web-build-definition", "status": "defined"},
+        {"gate": "web-build-definition", "status": "defined"},
         {"gate": "provider-account", "status": "not-connected", "required_for": "publish"},
         {"gate": "provider-publish", "status": "not-attempted"},
     ]
-    if role in {"api-and-workers"}:
+    if role == "api-and-workers":
         checks.extend([
-            {"gate": "api-container", "status": "defined"},
-            {"gate": "persistent-workers", "status": "defined"},
-            {"gate": "isolated-oci-runtime", "status": "defined"},
+            {"gate": "api-container-definition", "status": "defined"},
+            {"gate": "persistent-worker-definitions", "status": "defined"},
+            {"gate": "isolated-oci-runtime", "status": "requires-host-validation"},
             {"gate": "database-identity-secrets-queue", "status": "external-provisioning-required"},
         ])
     else:
@@ -97,10 +109,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--provider", choices=sorted(PROVIDER_REQUIREMENTS), help="deployment target profile")
     parser.add_argument("--models", action="store_true", help="show model-provider adapter readiness")
+    parser.add_argument("--manifest", type=Path, default=MANIFEST, help="deployment manifest path")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
     try:
-        manifest = load_manifest()
+        manifest = load_manifest(args.manifest)
         if args.models:
             result: Any = model_report()
         elif args.provider:
