@@ -26,7 +26,7 @@ _ENVIRONMENTS = {"development", "staging", "production"}
 
 class VercelConnectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    organization_id: StrictStr = Field(min_length=1, max_length=128)
+    organization_id: StrictStr = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
     credential: SecretStr = Field(min_length=1, max_length=16_384)
     project_id: StrictStr = Field(min_length=8, max_length=128)
 
