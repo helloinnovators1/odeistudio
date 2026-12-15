@@ -150,9 +150,8 @@ class MacDeploymentWorker:
             deployment_id = attempt.get("provider_deployment_id")
             verify_with_config = getattr(adapter, "verify_with_config", None)
             config: dict[str, Any] = {}
-            # A persisted deployment ID needs its scoped credential again only
-            # when the adapter's verification contract requires it. Legacy
-            # adapters keep their original no-secret recovery path.
+            # Re-resolve a scoped connection for Vercel verification after a
+            # restart. Legacy adapters retain their original no-secret recovery.
             if deployment_id is None or callable(verify_with_config):
                 record = await self.environment_store.get(environment)
                 revision = next(
@@ -177,13 +176,14 @@ class MacDeploymentWorker:
                     ),
                     timeout=self.operation_timeout_seconds,
                 )
-            if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+                if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
                     raise ValueError("Provider adapter returned an invalid deployment identifier")
                 await self.store.record_provider_deployment(
                     attempt_id=attempt_id, worker_id=self.worker_id,
                     provider_deployment_id=deployment_id,
                 )
-            verify_with_config = getattr(adapter, "verify_with_config", None)
+            elif not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+                raise ValueError("Persisted provider deployment identifier is invalid")
             if callable(verify_with_config):
                 verify_operation = verify_with_config(
                     deployment_id, environment=environment, config=config,
