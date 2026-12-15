@@ -174,7 +174,7 @@ class GovernedToolRegistry:
         if not isinstance(definition.schema, Mapping):
             raise TypeError("tool schema must be an object")
         if not isinstance(definition.strict, bool):
-            raise ValueError("tool strict-schema mode is invalid")
+            raise TypeError("tool strict-schema mode must be a boolean")
         _validate_schema(definition.schema, strict=definition.strict)
         if not isinstance(definition.description, str) or not definition.description.strip() or len(definition.description) > 1_000:
             raise ValueError("tool description is invalid")
