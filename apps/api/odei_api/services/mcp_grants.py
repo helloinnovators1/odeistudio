@@ -58,7 +58,7 @@ class MongoMcpGrantStore:
         child_id: str, actor_issuer: str, actor_subject: str,
         server_id: str, tool_name: str, schema_sha256: str,
         granted_by_issuer: str, granted_by_subject: str,
-        expires_at: datetime,
+        expires_at: datetime, session: Any | None = None,
     ) -> dict[str, Any]:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
@@ -102,12 +102,13 @@ class MongoMcpGrantStore:
             "revoked_by_issuer": None,
             "revoked_by_subject": None,
         }
-        await self._collection.insert_one(record)
+        await self._collection.insert_one(record, session=session)
         return record
 
     async def revoke(
         self, *, organization_id: str, project_id: str, child_id: str,
         grant_id: str, revoked_by_issuer: str, revoked_by_subject: str,
+        session: Any | None = None,
     ) -> dict[str, Any]:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
@@ -128,7 +129,7 @@ class MongoMcpGrantStore:
                 "revoked_by_issuer": revoked_by_issuer,
                 "revoked_by_subject": revoked_by_subject,
             }},
-            return_document=ReturnDocument.AFTER,
+            return_document=ReturnDocument.AFTER, session=session,
         )
         if record is None:
             raise McpGrantError("MCP grant is not active or does not belong to this child")
