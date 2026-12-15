@@ -91,14 +91,18 @@ browser-submitted credentials or load arbitrary model-selected Python modules.
 
 The MAC API already provides authenticated environment revisions, approvals,
 promotion, rollback drafts and a durable idempotent deployment-attempt queue.
-The MAC worker already defines provider and secret-resolver plugin contracts,
-lease heartbeats and post-deployment verification. However, the current online slice is deliberately narrow: only a Vercel
-worker adapter is registered; account discovery is a worker-side probe, not a
-user-facing connection manager; no encrypted multi-account credential vault,
-OAuth/PKCE onboarding, provider permission-grant lifecycle, deployment preflight
-or continuous drift/health reconciler is wired yet. These remain implementation
-and live-acceptance gates, not implied capabilities. Do not label a
-provider connected or an online deployment operational until those gates pass.
+The MAC worker defines provider and secret-resolver contracts, lease heartbeats
+and post-deployment verification. The first MAC Provider Connection Manager
+slice is now implemented for Vercel: authenticated API routes, organization
+membership checks, platform RBAC, encrypted multi-account credential records,
+owner/environment/project binding, account and project discovery, redacted
+connection inventory, health probes, credential rotation and revocation. It
+does not implement OAuth/PKCE yet; the initial onboarding accepts a scoped
+provider token over the authenticated API. Deployment permission is explicitly
+reported as unverified until a real, approved deployment succeeds. The web
+connection UI, provider-specific permission challenge, Namecheap/Bluehost
+adapters, deployment preflight and continuous drift monitoring remain open.
+Do not label a provider deployment-ready until those gates pass.
 
 ### First concrete online adapter: Vercel
 
@@ -108,11 +112,16 @@ The adapter uses the fixed `https://api.vercel.com` origin, bearer authenticatio
 bounded response bodies/timeouts, no redirects, immutable Git commit references,
 deployment metadata carrying the MAC idempotency key, pre-retry reconciliation
 against recent project deployments, and a live `READY` state verification. It
-also exposes `inspect_account()` for a worker-side identity and project inventory
-probe. That probe redacts the token and explicitly does not claim deployment
-permission; account connection UI, durable connection records and a permission
-challenge are still required before marking an account connected. Development
-and staging map to Vercel Preview deployments; production maps to Production.
+also exposes `inspect_account()` for identity and project discovery. The
+authenticated `/api/v1/mac/provider-connections/{environment}/vercel` endpoint
+accepts a scoped token, verifies identity and visibility of the selected project,
+and stores the token only as AES-256-GCM ciphertext in MongoDB. Records are bound
+to the verified issuer/subject owner, organization, environment, Vercel account
+and selected project. List, health, rotate and revoke endpoints return redacted
+metadata only. A connection is labelled `authenticated`, not deployment-ready;
+`deployment_permission_verified` remains false until an approved deployment
+proves that capability. Development and staging map to Vercel Preview; production
+maps to Production.
 
 To enable it on a MAC worker, configure the worker deployment (not the web
 frontend) with these operator-owned settings:
@@ -122,19 +131,30 @@ ODEI_MAC_PROVIDER_FACTORY=odei_api.services.mac_provider_adapters:create_vercel_
 MAC_PROVIDER_FACTORY_ALLOWLIST_JSON='["odei_api.services.mac_provider_adapters:create_vercel_provider_factory"]'
 ODEI_MAC_SECRET_RESOLVER_FACTORY=odei_api.services.mac_provider_adapters:create_environment_secret_resolver
 MAC_SECRET_RESOLVER_FACTORY_ALLOWLIST_JSON='["odei_api.services.mac_provider_adapters:create_environment_secret_resolver"]'
-ODEI_VERCEL_TOKEN=<scoped-token-in-worker-secret-manager>
+MAC_PROVIDER_CONNECTION_ENCRYPTION_KEY_B64=<base64-encoded-32-byte-key-in-api-and-worker-secret-managers>
 ```
 
-The approved MAC environment revision must include `provider=vercel` and a
-configuration containing `api_token: secret://env/ODEI_VERCEL_TOKEN`,
-`project_id`, `project_name`, `repository_id`, `git_ref`, and the immutable
-`commit_sha`; `team_id` is optional. The secret reference is resolved only
-inside the worker. Never put the actual token in a revision, browser setting,
-GitHub issue, log or deployment artifact.
+Generate the encryption key once with
+`python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"`
+and provision the same value to the API and MAC worker secret managers as
+`MAC_PROVIDER_CONNECTION_ENCRYPTION_KEY_B64`. Keep it stable across restarts;
+key rotation requires an explicit credential re-encryption migration. Do not
+commit or paste the generated value into GitHub.
 
-This is a first online adapter, not a claim that the user's Vercel account is
-connected or that a deployment has succeeded. The token must be provisioned
-and tested on the actual worker host. Pre-retry reconciliation searches the
+After creating an authenticated connection, the approved MAC environment
+revision can reference its credential as
+`api_token: secret://mac/provider-connections/{organization_id}/{connection_id}`
+alongside `project_id`, `project_name`, `repository_id`, `git_ref`, and the
+immutable `commit_sha`; `team_id` is optional. The worker resolves that
+reference only when the connection is active and matches the exact organization,
+provider and environment. The legacy `secret://env/ODEI_VERCEL_TOKEN` remains
+available for controlled migration. Never put the actual token in a revision,
+browser setting, GitHub issue, log or deployment artifact.
+
+This is the first online account-connection and deployment adapter slice, not
+a claim that the user's account has been connected or that a deployment has
+succeeded. The encryption key and worker/API deployments must be provisioned
+and tested on the actual hosts. Pre-retry reconciliation searches the
 provider's recent project deployment list for the ODEI marker; live acceptance
 must still test provider consistency, concurrent lease expiry, team-scoped
 access, deploy permissions, preview/production policy, and rollback. Namecheap, Bluehost, DNS
