@@ -1,0 +1,120 @@
+"""Durable parent-agent run identities used by owner-scoped MCP grants."""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+from typing import Any
+from uuid import uuid4
+
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+
+
+class ParentAgentRunError(RuntimeError):
+    """A parent-agent run could not be created, found, or transitioned safely."""
+
+
+def _validate_id(value: str, field: str) -> str:
+    if not isinstance(value, str) or not _ID.fullmatch(value):
+        raise ValueError(f"{field} is invalid")
+    return value
+
+
+def _validate_identity(issuer: str, subject: str) -> None:
+    if (
+        not isinstance(issuer, str) or not issuer.startswith("https://")
+        or len(issuer) > 512 or any(ord(ch) < 33 for ch in issuer)
+        or not isinstance(subject, str) or not subject or len(subject) > 512
+        or subject != subject.strip()
+        or any(ord(ch) < 33 or ord(ch) == 127 for ch in subject)
+    ):
+        raise ValueError("parent-agent actor identity is invalid")
+
+
+class MongoNexusParentRunStore:
+    """Persist run identity and terminal state without storing prompts or model output."""
+
+    def __init__(self, collection: Any) -> None:
+        if collection is None:
+            raise ValueError("parent-agent run collection is required")
+        self._collection = collection
+
+    async def initialize(self) -> None:
+        await self._collection.create_index([("run_id", 1)], unique=True)
+        await self._collection.create_index([
+            ("organization_id", 1), ("project_id", 1), ("task_id", 1),
+            ("actor_issuer", 1), ("actor_subject", 1), ("created_at", -1),
+        ])
+
+    async def create(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("conversation_id", conversation_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        identifier = _validate_id(run_id or uuid4().hex, "run_id")
+        now = datetime.now(timezone.utc)
+        record = {
+            "run_id": identifier, "organization_id": organization_id,
+            "project_id": project_id, "task_id": task_id,
+            "conversation_id": conversation_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "status": "running", "created_at": now, "finished_at": None,
+        }
+        await self._collection.insert_one(record)
+        return record
+
+    async def get_for_owner(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        run_id: str, actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any] | None:
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("run_id", run_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        return await self._collection.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "task_id": task_id, "run_id": run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+        })
+
+    async def finish(
+        self, *, organization_id: str, project_id: str, task_id: str,
+        run_id: str, actor_issuer: str, actor_subject: str,
+        status: str,
+    ) -> dict[str, Any]:
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("task_id", task_id), ("run_id", run_id),
+        ):
+            _validate_id(value, field)
+        _validate_identity(actor_issuer, actor_subject)
+        if status not in {"completed", "failed", "cancelled"}:
+            raise ValueError("parent-agent run terminal status is invalid")
+        now = datetime.now(timezone.utc)
+        record = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "task_id": task_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "running",
+            },
+            {"$set": {"status": status, "finished_at": now}},
+            return_document=True,
+        )
+        if record is not None:
+            return record
+        existing = await self.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            task_id=task_id, run_id=run_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
+        if existing is not None and existing.get("status") == status:
+            return existing
+        raise ParentAgentRunError("parent-agent run is absent, terminal, or outside this actor scope")
