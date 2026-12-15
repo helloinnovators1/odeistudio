@@ -435,11 +435,12 @@ async def grant_specialist_mcp_tool(payload: SpecialistMcpGrantRequest, request:
     child = await specialist_store.get(organization_id=organization_id, project_id=project_id, child_id=child_id)
     if (child is None or child.get("parent_task_id") != task_id
         or child.get("role") not in {"planner", "researcher", "implementer", "reviewer"}
-        or child.get("status") not in {"queued", "running"}
+        or child.get("status") != "queued"
         or "mcp.read" not in child.get("capabilities", [])):
         raise HTTPException(status_code=409, detail={"code": "MCP_CHILD_NOT_ELIGIBLE"})
     try:
-        selected = next((x for x in await run_in_threadpool(gateway.catalogue) if
+        catalogue = await run_in_threadpool(gateway.catalogue)
+        selected = next((x for x in catalogue if
             x["server_id"] == payload.server_id and x["tool_name"] == payload.tool_name
             and x["schema_sha256"] == payload.schema_sha256), None)
         if selected is None:
