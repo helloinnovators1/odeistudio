@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -366,6 +366,11 @@ export default function NexusChatPanel({
   const [taskEventsBusy, setTaskEventsBusy] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskError, setTaskError] = useState("");
+  const [parentAgentRun, setParentAgentRun] = useState<NexusParentAgentRun | null>(null);
+  const [parentMcpTools, setParentMcpTools] = useState<NexusParentMcpTool[]>([]);
+  const [parentMcpGrants, setParentMcpGrants] = useState<Record<string, string>>({});
+  const [parentMcpBusy, setParentMcpBusy] = useState(false);
+  const [parentMcpError, setParentMcpError] = useState("");
   const [executionProfiles, setExecutionProfiles] = useState<NexusExecutionProfile[]>([]);
   const [executionProfileId, setExecutionProfileId] = useState("");
   const [executionBusy, setExecutionBusy] = useState(false);
