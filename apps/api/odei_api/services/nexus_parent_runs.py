@@ -230,6 +230,7 @@ class MongoNexusParentRunStore:
     async def reconcile_expired_lease(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
+        session: Any | None = None,
     ) -> dict[str, Any] | None:
         """Fence an abandoned running record and make it visible as interrupted."""
         for field, value in (
@@ -250,7 +251,7 @@ class MongoNexusParentRunStore:
                 "status": "interrupted", "finished_at": now,
                 "expires_at": now + self._TERMINAL_RETENTION,
             }, "$unset": {"lease_expires_at": ""}},
-            return_document=ReturnDocument.AFTER,
+            return_document=ReturnDocument.AFTER, session=session,
         )
 
     async def finish(
