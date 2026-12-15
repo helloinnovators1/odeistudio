@@ -25,7 +25,7 @@
     "providers": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "object", "required": ["role", "deployment_mode", "account_required_for_publish", "capabilities", "limitations"], "properties": {
       "role": {"type": "string"}, "deployment_mode": {"type": "string"}, "account_required_for_publish": {"type": "boolean"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "limitations": {"type": "array", "items": {"type": "string"}}
     }, "additionalProperties": false}},
-    "secrets": {"type": "object", "required": ["server_side_only", "never_expose_as_vite_variables"], "properties": {"server_side_only": {"type": "array", "items": {"type": "string"}}, "never_expose_as_vite_variables": {"const": true}}, "additionalProperties": false}
+    "secrets": {"type": "object", "required": ["server_side_only", "server_configuration_only", "never_expose_as_vite_variables"], "properties": {"server_side_only": {"type": "array", "items": {"type": "string"}}, "server_configuration_only": {"type": "array", "items": {"type": "string"}}, "never_expose_as_vite_variables": {"const": true}}, "additionalProperties": false}
   },
   "additionalProperties": false
 }
