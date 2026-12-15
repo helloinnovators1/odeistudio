@@ -49,12 +49,18 @@ async def test_parent_run_is_persisted_and_read_only_by_exact_owner_scope(store)
         actor_issuer="https://identity.example.test",
         actor_subject="auth0|owner-1", run_id="run-1",
     )
-    assert run["status"] == "running"
+    assert run["status"] == "prepared"
     assert await store.get_for_owner(
         organization_id="org-1", project_id="project-1", task_id="task-1",
         run_id="run-1", actor_issuer="https://identity.example.test",
         actor_subject="auth0|owner-1",
     ) is not None
+    started = await store.start(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        run_id="run-1", actor_issuer="https://identity.example.test",
+        actor_subject="auth0|owner-1",
+    )
+    assert started["status"] == "running"
     assert await store.get_for_owner(
         organization_id="org-2", project_id="project-1", task_id="task-1",
         run_id="run-1", actor_issuer="https://identity.example.test",
@@ -80,6 +86,7 @@ async def test_parent_run_terminal_transition_is_monotonic_and_idempotent(store)
         "task_id": "task-1", "run_id": run["run_id"],
         "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
     }
+    await store.start(**args)
     completed = await store.finish(**args, status="completed")
     assert completed["status"] == "completed"
     assert completed["finished_at"].tzinfo is not None
@@ -114,5 +121,6 @@ async def test_parent_run_rejects_invalid_ids_identity_and_terminal_state(store)
         "task_id": "task-1", "run_id": run["run_id"],
         "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
     }
+    await store.start(**args)
     with pytest.raises(ValueError):
         await store.finish(**args, status="running")
