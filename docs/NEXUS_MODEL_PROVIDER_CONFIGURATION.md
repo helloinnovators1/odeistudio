@@ -78,3 +78,29 @@ tool behavior, data handling, latency and cost must be separately verified.
 This adapter does not add usage metering, per-tenant budgets, provider failover,
 model health checks, tool calling, image input or embeddings. Those remain
 separate acceptance items in the NEXUS implementation register.
+
+## Additional compatible provider routes
+
+The server-side model route registry also accepts these provider IDs through
+the same OpenAI Responses-compatible transport adapter:
+
+- custom
+- deepseek
+- groq
+- together
+- fireworks
+- mistral
+- azure-openai
+- vllm
+- lm-studio
+- llama-cpp
+- litellm
+
+Each route requires a deployment-owned model ID, server-side api_key_env and
+an explicit safe base_url. HTTPS is required for remote endpoints; HTTP is
+allowed only for loopback development. This is protocol-level compatibility,
+not a provider-native adapter or proof of live provider compatibility.
+Run provider-specific authenticated staging tests for streaming, tool schemas,
+cancellation, quotas, data handling, latency and cost before enabling a model.
+Ollama remains a separate local desktop runtime and is not activated by these
+cloud-compatible routes.
