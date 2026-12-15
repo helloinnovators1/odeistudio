@@ -29,7 +29,13 @@ class FakeCollection:
 
     async def find_one_and_update(self, query, update, **_kwargs):
         for row in self.rows:
-            if all(row.get(key) == value for key, value in query.items()):
+            matched = True
+            for key, value in query.items():
+                if isinstance(value, dict) and "$gt" in value:
+                    matched = matched and row.get(key) is not None and row[key] > value["$gt"]
+                else:
+                    matched = matched and row.get(key) == value
+            if matched:
                 row.update(update.get("$set", {}))
                 return dict(row)
         return None
