@@ -11,11 +11,16 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictStr
 from pymongo.errors import DuplicateKeyError
 
 from odei_api.config import get_settings
-from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
+from odei_api.security.auth import (
+    Principal,
+    get_current_principal,
+    require_organization_membership,
+)
 from odei_api.security.mac_rbac import require_mac_permission, resolve_mac_access
 from odei_api.services.mac_provider_adapters import VercelProviderAdapter
 from odei_api.services.mac_provider_connections import (
-    ProviderConnectionError, ProviderConnectionNotFound,
+    ProviderConnectionError,
+    ProviderConnectionNotFound,
     owner_fingerprint,
 )
 
