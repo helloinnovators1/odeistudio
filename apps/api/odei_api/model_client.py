@@ -38,6 +38,11 @@ class ModelRoute:
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,127}$")
 _ALLOWED_KEYS = {"id", "label", "provider", "model", "api_key_env", "base_url", "default"}
+_COMPATIBLE_PROVIDERS = {
+    "openai-responses-compatible", "custom", "deepseek", "groq", "together",
+    "fireworks", "mistral", "azure-openai", "vllm", "lm-studio",
+    "llama-cpp", "litellm",
+}
 
 
 def _secret_for(env_name: str) -> str:
@@ -107,7 +112,7 @@ def _configured_routes() -> list[ModelRoute]:
             or model_id in seen
             or not isinstance(label, str) or not label.strip() or len(label) > 80
             or not isinstance(provider, str)
-            or provider not in {"openai", "openai-responses-compatible", "anthropic"}
+            or provider not in ({"openai", "anthropic"} | _COMPATIBLE_PROVIDERS)
             or not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 128
         ):
             raise ModelConfigurationError("A NEXUS model catalog entry is invalid")
@@ -117,7 +122,7 @@ def _configured_routes() -> list[ModelRoute]:
         if not isinstance(key_env, str) or not _ENV_NAME.fullmatch(key_env):
             raise ModelConfigurationError("A NEXUS model api_key_env is invalid")
         base_url = item.get("base_url")
-        if provider == "openai-responses-compatible":
+        if provider in _COMPATIBLE_PROVIDERS:
             base_url = _validate_base_url(base_url)
         elif base_url is not None:
             raise ModelConfigurationError("Only compatible providers may specify a custom base_url")
