@@ -83,6 +83,8 @@ def deployment_report(data: dict[str, Any], provider: str) -> dict[str, Any]:
         {"gate": "provider-publish", "status": "not-attempted"},
     ]
     if role == "api-and-workers":
+        if profile["deployment_mode"] == "vps-runtime-validation":
+            checks.append({"gate": "vps-plan-and-container-runtime", "status": "manual-host-validation-required"})
         checks.extend([
             {"gate": "api-container-definition", "status": "defined"},
             {"gate": "persistent-worker-definitions", "status": "defined"},
