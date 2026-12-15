@@ -256,7 +256,8 @@ class MongoNexusParentRunStore:
     async def finish(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
-        status: str, session: Any | None = None,
+        status: str, lease_generation: int | None = None,
+        session: Any | None = None,
     ) -> dict[str, Any]:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
@@ -266,18 +267,23 @@ class MongoNexusParentRunStore:
         _validate_identity(actor_issuer, actor_subject)
         if status not in {"completed", "failed", "cancelled"}:
             raise ValueError("parent-agent run terminal status is invalid")
+        if lease_generation is not None and (isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1):
+            raise ValueError("parent-agent lease generation is invalid")
         now = datetime.now(timezone.utc)
+        query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "task_id": task_id, "run_id": run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "status": "running",
+        }
+        if lease_generation is not None:
+            query["lease_generation"] = lease_generation
         record = await self._collection.find_one_and_update(
-            {
-                "organization_id": organization_id, "project_id": project_id,
-                "task_id": task_id, "run_id": run_id,
-                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-                "status": "running",
-            },
+            query,
             {"$set": {
                 "status": status, "finished_at": now,
                 "expires_at": now + self._TERMINAL_RETENTION,
-            }},
+            }, "$unset": {"lease_expires_at": ""}},
             return_document=ReturnDocument.AFTER, session=session,
         )
         if record is not None:
