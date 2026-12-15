@@ -33,6 +33,7 @@ from odei_api.services.indexed_repository_tools import (
     IndexedRepositoryTools,
 )
 from odei_api.services.mcp_gateway import McpGatewayError
+from odei_api.services.nexus_parent_runs import ParentAgentRunError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
@@ -127,6 +128,40 @@ async def inspect_attached_project_excerpts(
         project = await _authorize_project(request, organization_id, project_id, principal)
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
+
+    if (bool(payload.parent_task_id) != bool(payload.parent_run_id)):
+        raise HTTPException(status_code=422, detail={
+            "code": "PARENT_AGENT_RUN_BINDING_REQUIRED",
+            "message": "A parent task ID and prepared parent run ID must be supplied together.",
+        })
+    parent_run_store = None
+    parent_run_record = None
+    if payload.parent_run_id is not None:
+        if payload.mode != "agent":
+            raise HTTPException(status_code=403, detail={
+                "code": "NEXUS_MODE_FORBIDDEN",
+                "message": "Prepared parent-agent runs are available only in Agent mode.",
+            })
+        parent_run_store = getattr(request.app.state, "nexus_parent_run_store", None)
+        if parent_run_store is None:
+            raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"})
+        try:
+            parent_run_record = await parent_run_store.get_for_owner(
+                organization_id=organization_id, project_id=project_id,
+                task_id=payload.parent_task_id, run_id=payload.parent_run_id,
+                actor_issuer=principal.issuer, actor_subject=principal.subject,
+            )
+        except (PyMongoError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"}) from exc
+        if (
+            parent_run_record is None
+            or parent_run_record.get("status") != "prepared"
+            or parent_run_record.get("conversation_id") != payload.conversation_id
+        ):
+            raise HTTPException(status_code=409, detail={
+                "code": "PARENT_AGENT_RUN_NOT_PREPARED",
+                "message": "The prepared parent run is unavailable, already used, or bound to another conversation.",
+            })
 
     indexed_tools = None
     indexed_snapshot_archive = None
@@ -432,7 +467,31 @@ async def inspect_attached_project_excerpts(
                 "message": "NEXUS tool audit storage is not configured.",
             })
         event_loop = asyncio.get_running_loop()
-        agent_run_id = uuid4().hex
+        agent_run_id = payload.parent_run_id or uuid4().hex
+        parent_run_started = False
+        if parent_run_record is not None:
+            try:
+                await parent_run_store.start(
+                    organization_id=organization_id, project_id=project_id,
+                    task_id=payload.parent_task_id, run_id=payload.parent_run_id,
+                    actor_issuer=principal.issuer, actor_subject=principal.subject,
+                )
+                parent_run_started = True
+            except (ParentAgentRunError, PyMongoError, ValueError) as exc:
+                raise HTTPException(status_code=409, detail={
+                    "code": "PARENT_AGENT_RUN_ALREADY_USED",
+                    "message": "The prepared parent run could not be started; prepare a new run.",
+                }) from exc
+
+        async def finish_parent_run(status: str) -> None:
+            if not parent_run_started:
+                return
+            await parent_run_store.finish(
+                organization_id=organization_id, project_id=project_id,
+                task_id=payload.parent_task_id, run_id=payload.parent_run_id,
+                actor_issuer=principal.issuer, actor_subject=principal.subject,
+                status=status,
+            )
 
         def persist_audit_event(event: dict) -> None:
             event_name = event.get("event")
@@ -452,6 +511,9 @@ async def inspect_attached_project_excerpts(
                 "mode": payload.mode,
                 "model": model,
             }
+            if parent_run_record is not None:
+                metadata["parent_task_id"] = payload.parent_task_id
+                metadata["parent_run_id"] = payload.parent_run_id
             for key in ("arguments_sha256", "approval_id", "elapsed_ms", "tool_calls",
                         "tool_rounds", "timeout_seconds", "request_number"):
                 if key in event and event[key] is not None:
@@ -598,13 +660,63 @@ async def inspect_attached_project_excerpts(
                     description=definition["description"],
                     approval_required=False,
                 ))
-        # Deployment-configured MCP servers are not tenant/project grants.
-        # Do not expose their tools to the general project chat agent: the parent
-        # request has no child-scoped grant binding. The specialist worker is the
-        # only MCP dispatch path and revalidates owner-issued, task/child-scoped
-        # grants (including schema digest, expiry, revocation and call quota)
-        # immediately before each invocation. This deliberately fails closed
-        # until an equivalent grant lifecycle is implemented for parent runs.
+        if parent_run_record is not None:
+            grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+            gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
+            if grant_store is None or gateway is None:
+                raise HTTPException(status_code=503, detail={
+                    "code": "PARENT_MCP_UNAVAILABLE",
+                    "message": "Parent-run MCP authorization is not configured.",
+                })
+            try:
+                mcp_definitions = await run_in_threadpool(gateway.agent_tools)
+                for definition in mcp_definitions:
+                    server_id = definition["_server_id"]
+                    tool_name = definition["_tool_name"]
+                    schema_digest = definition["_schema_sha256"]
+                    binding = {
+                        "organization_id": organization_id, "project_id": project_id,
+                        "parent_task_id": payload.parent_task_id,
+                        "parent_run_id": payload.parent_run_id,
+                        "actor_issuer": principal.issuer, "actor_subject": principal.subject,
+                        "server_id": server_id, "tool_name": tool_name,
+                        "schema_sha256": schema_digest,
+                    }
+                    if not await grant_store.authorize_parent_run(**binding):
+                        continue
+
+                    def invoke_parent_mcp(arguments: dict, item=definition, scope=binding) -> str:
+                        future = asyncio.run_coroutine_threadsafe(
+                            grant_store.consume_parent_run(**scope), event_loop,
+                        )
+                        try:
+                            consumed = future.result(timeout=10)
+                        except Exception as exc:
+                            future.cancel()
+                            raise ValueError("Parent MCP grant could not be revalidated.") from exc
+                        if not consumed:
+                            raise ValueError("Parent MCP grant expired, was revoked, or exhausted its quota.")
+                        return item["handler"](arguments)
+
+                    governed_tools.register(ToolDefinition(
+                        name=definition["name"],
+                        capability="mcp.read",
+                        schema=definition["parameters"],
+                        handler=invoke_parent_mcp,
+                        description=definition["description"],
+                        approval_required=False,
+                    ))
+            except HTTPException:
+                raise
+            except (McpGatewayError, PyMongoError, ValueError) as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "PARENT_MCP_UNAVAILABLE",
+                    "message": "The approved parent-run MCP tools could not be safely initialized.",
+                }) from exc
+
+        # Specialist-child grants remain a separate authorization scope. Parent
+        # dispatch is enabled only for a prepared, owner-authorized run and the
+        # exact per-tool parent-run grants above. No child grant is inherited.
         # A proposal is review-only and does not consume an applied repair attempt.
         # The task store consumes exactly one iteration when the owner re-arms the
         # failed step after reviewing/applying the proposal.
@@ -671,7 +783,9 @@ async def inspect_attached_project_excerpts(
                 mode=payload.mode, event_sink=persist_runtime_event,
                 governed_registry=governed_tools,
             )
+        await finish_parent_run("completed")
     except ModelConfigurationError as exc:
+        await finish_parent_run("failed")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -679,6 +793,7 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
     except McpGatewayError as exc:
+        await finish_parent_run("failed")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -689,6 +804,7 @@ async def inspect_attached_project_excerpts(
             "message": "A configured MCP integration could not be safely initialized.",
         }) from exc
     except (AgentAuditError, GovernedToolAuditError) as exc:
+        await finish_parent_run("failed")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -699,6 +815,7 @@ async def inspect_attached_project_excerpts(
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
         }) from exc
     except AgentRunCancelled as exc:
+        await finish_parent_run("cancelled")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -709,6 +826,7 @@ async def inspect_attached_project_excerpts(
             "message": "The client disconnected; NEXUS stopped before starting another tool or provider operation.",
         }) from exc
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
+        await finish_parent_run("failed")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -716,8 +834,10 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=422, detail={"code": "NEXUS_INSPECTION_FAILED", "message": "NEXUS could not safely inspect the attached excerpts."}) from exc
     except HTTPException:
+        await finish_parent_run("failed")
         raise
     except Exception as exc:
+        await finish_parent_run("failed")
         logger.warning("NEXUS read-only inspection failed: %s", type(exc).__name__)
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
@@ -871,6 +991,7 @@ async def inspect_attached_project_excerpts(
     )
     return {
         "answer": result.answer, "model": result.model, "read_only": True,
+        "parent_run_id": payload.parent_run_id,
         "tools_executed": result.tool_calls, "tool_names": list(result.tool_names),
         "conversation_persisted": True, "conversation_id": conversation_id,
         "patch_proposal": patch_proposal,
