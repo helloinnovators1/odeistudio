@@ -44,6 +44,7 @@ from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evalu
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.mcp_grants import MongoMcpGrantStore
 from odei_api.services.nexus_parent_runs import MongoNexusParentRunStore
+from odei_api.services.nexus_parent_mcp_api import router as nexus_parent_mcp_router
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -293,6 +294,7 @@ app = FastAPI(
 )
 app.include_router(nexus_tasks_router)
 app.include_router(nexus_specialist_router)
+app.include_router(nexus_parent_mcp_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
