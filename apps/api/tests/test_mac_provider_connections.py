@@ -143,3 +143,108 @@ async def test_connection_store_persists_ciphertext_and_scopes_worker_resolution
             public["connection_id"], organization_id="org-123",
             environment="production", provider="vercel",
         )
+
+
+
+def test_provider_connection_api_requires_server_assigned_provider_permission(monkeypatch):
+    import json
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from odei_api.security.auth import Principal, get_current_principal
+    from odei_api.services import mac_provider_connections_api as api
+
+    principal = Principal(subject="auditor-1", issuer="https://identity.example.test/")
+    registry = json.dumps([{
+        "issuer": principal.issuer, "subject": principal.subject,
+        "roles": ["read_only_auditor"],
+    }])
+    monkeypatch.setattr(api, "get_settings",
+                        lambda: type("Settings", (), {"mac_platform_operators_json": registry})())
+
+    class Audit:
+        def __init__(self): self.events = []
+        async def append(self, **event): self.events.append(event)
+
+    app = FastAPI()
+    app.include_router(api.router)
+    audit = Audit()
+    app.state.audit_event_store = audit
+    app.dependency_overrides[get_current_principal] = lambda: principal
+    response = TestClient(app).post(
+        "/api/v1/mac/provider-connections/staging/vercel",
+        json={"organization_id": "org-123", "credential": "never-store-in-browser",
+              "project_id": "prj_12345678"},
+    )
+    assert response.status_code == 403
+    assert audit.events[0]["action"] == "mac.provider_connection.authorization"
+    assert audit.events[0]["outcome"] == "denied"
+
+
+def test_vercel_connection_api_stores_secret_and_returns_redacted_record(monkeypatch):
+    import json
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from odei_api.security.auth import Principal, get_current_principal
+    from odei_api.services import mac_provider_connections_api as api
+
+    principal = Principal(subject="owner-1", issuer="https://identity.example.test/")
+    registry = json.dumps([{
+        "issuer": principal.issuer, "subject": principal.subject,
+        "roles": ["platform_owner"],
+    }])
+    monkeypatch.setattr(api, "get_settings",
+                        lambda: type("Settings", (), {"mac_platform_operators_json": registry})())
+
+    class Audit:
+        def __init__(self): self.events = []
+        async def append(self, **event): self.events.append(event)
+
+    class Database:
+        def __getitem__(self, _name): return object()
+
+    class Store:
+        def __init__(self): self.arguments = None
+        async def create(self, **kwargs):
+            self.arguments = kwargs
+            return {
+                "connection_id": "a" * 32, "organization_id": kwargs["organization_id"],
+                "environment": kwargs["environment"], "provider": kwargs["provider"],
+                "account_id": kwargs["account_id"], "account_username": kwargs["account_username"],
+                "resource_id": kwargs["resource_id"], "resource_name": kwargs["resource_name"],
+                "status": "authenticated", "capabilities": kwargs["capabilities"],
+                "deployment_permission_verified": False, "credential_version": 1,
+                "last_health_check": None, "last_health_error": None,
+                "created_at": None, "updated_at": None, "revoked_at": None,
+            }
+
+    async def probe(_credential, _project_id):
+        return {"account_id": "vercel-user", "username": "odei",
+                "selected_project": {"id": "prj_12345678", "name": "odei-studio"}}
+
+    async def membership(*_args, **_kwargs):
+        return {"organization_id": "org-123", "role": "owner"}
+
+    monkeypatch.setattr(api, "_probe_vercel", probe)
+    monkeypatch.setattr(api, "require_organization_membership", membership)
+    app = FastAPI()
+    app.include_router(api.router)
+    audit = Audit()
+    store = Store()
+    app.state.audit_event_store = audit
+    app.state.mac_provider_connection_store = store
+    app.state.mongo_database = Database()
+    app.dependency_overrides[get_current_principal] = lambda: principal
+    secret = "provider-secret-never-return-this"
+    response = TestClient(app).post(
+        "/api/v1/mac/provider-connections/staging/vercel",
+        json={"organization_id": "org-123", "credential": secret,
+              "project_id": "prj_12345678"},
+    )
+    assert response.status_code == 201
+    assert store.arguments["credential"] == secret
+    assert secret not in response.text
+    assert response.json()["connection"]["deployment_permission_verified"] is False
+    assert audit.events[-1]["action"] == "mac.provider_connection.create"
+    assert audit.events[-1]["outcome"] == "success"
