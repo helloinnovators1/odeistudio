@@ -424,13 +424,35 @@ class McpGateway:
                 self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
                     json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 ).hexdigest()
+                schema_digest = hashlib.sha256(
+                    json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest()
+                self._tool_schema_digests[(server.server_id, tool_name)] = schema_digest
                 exposed.append({
                     "name": name,
                     "description": redact_secrets(description)[:1000],
                     "parameters": schema,
                     "handler": self._handler(server.server_id, tool_name),
+                    # Internal dispatch metadata; never copied into model-visible schemas.
+                    "_server_id": server.server_id,
+                    "_tool_name": tool_name,
+                    "_schema_sha256": schema_digest,
                 })
         return exposed
+
+    def catalogue(self) -> list[dict[str, Any]]:
+        """Return bounded server-owned tool metadata for owner grant management."""
+        return [
+            {
+                "name": item["name"],
+                "description": item["description"],
+                "parameters": item["parameters"],
+                "server_id": item["_server_id"],
+                "tool_name": item["_tool_name"],
+                "schema_sha256": item["_schema_sha256"],
+            }
+            for item in self.agent_tools()
+        ]
 
     def _handler(self, server_id: str, tool_name: str):
         def invoke(arguments: dict[str, Any]) -> str:
