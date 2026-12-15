@@ -288,6 +288,37 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     assert "print('ODEI')" not in str(tool_event)
 
 
+def test_project_chat_does_not_expose_deployment_global_mcp_tools(
+    inspection_state, monkeypatch,
+):
+    class GlobalMcpGateway:
+        configured = True
+
+        def __init__(self):
+            self.calls = 0
+
+        def agent_tools(self):
+            self.calls += 1
+            raise AssertionError("ungranted deployment-global MCP tools must not be exposed")
+
+    gateway = GlobalMcpGateway()
+    monkeypatch.setattr(app.state, "nexus_mcp_gateway", gateway, raising=False)
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["tool_names"] == ["read_attached_excerpt"]
+    assert gateway.calls == 0
+
+
 def test_inspection_fails_closed_before_tool_dispatch_when_audit_is_unavailable(
     inspection_state, monkeypatch,
 ):
