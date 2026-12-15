@@ -28,6 +28,11 @@ class ReadinessCheckerTests(unittest.TestCase):
                 self.assertEqual(payload["readiness"], "configuration-ready-not-publishable")
                 self.assertFalse(payload["account_connected"])
                 self.assertEqual(payload["checks"][1]["status"], "not-connected")
+                if provider.endswith("-vps"):
+                    self.assertIn(
+                        {"gate": "vps-plan-and-container-runtime", "status": "manual-host-validation-required"},
+                        payload["checks"],
+                    )
 
     def test_model_report_distinguishes_implemented_and_unimplemented_adapters(self):
         result = self.run_checker("--models", "--json")
