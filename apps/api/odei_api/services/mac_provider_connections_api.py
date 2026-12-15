@@ -149,7 +149,9 @@ async def connect_vercel(environment: str, payload: VercelConnectionRequest,
             resource_name=probe["selected_project"]["name"], credential=credential,
             capabilities=["account_identity", "project_inventory", "project_read"],
         )
-    except HTTPException:
+    except HTTPException as exc:
+        await _audit(audit, principal, payload.organization_id, "mac.provider_connection.create",
+                     "project:" + payload.project_id, "failure", {"reason": "provider_access_not_verified"})
         raise
     except DuplicateKeyError as exc:
         await _audit(audit, principal, payload.organization_id, "mac.provider_connection.create",
@@ -238,6 +240,8 @@ async def rotate_connection_credential(environment: str, connection_id: str,
             account_id=probe["account_id"], resource_id=probe["selected_project"]["id"],
         )
     except ProviderConnectionNotFound as exc:
+        await _audit(audit, principal, organization_id, "mac.provider_connection.rotate",
+                     connection_id, "failure", {"reason": "not_found_or_not_owned"})
         raise HTTPException(status_code=404, detail={"code": "PROVIDER_CONNECTION_NOT_FOUND"}) from exc
     except Exception as exc:
         logger.warning("MAC provider credential rotation failed (%s)", type(exc).__name__)
