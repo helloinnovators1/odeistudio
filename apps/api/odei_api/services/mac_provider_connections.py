@@ -193,7 +193,7 @@ class MongoProviderConnectionStore:
         result = await self.collection.update_one(
             {"connection_id": connection_id, "organization_id": organization_id,
              "owner_id": owner_id, "environment": environment,
-             "credential_version": record["credential_version"], "status": "authenticated"},
+             "credential_version": record["credential_version"], "status": {"$in": ["authenticated", "degraded"]}},
             {"$set": {"credential_envelope": envelope, "credential_version": version,
                       "last_health_check": now, "last_health_error": None, "updated_at": now}},
         )
