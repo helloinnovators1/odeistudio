@@ -16,6 +16,7 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.mcp_gateway import McpGatewayError
 from odei_api.services.mcp_grants import McpGrantError
 from odei_api.services.nexus_parent_mcp_grants import ParentMcpGrantError
+from odei_api.services.nexus_parent_runs import ParentAgentRunError
 from odei_api.services.nexus_specialist_agents import (
     SpecialistAgentError,
     _canonical_checkpoint,
