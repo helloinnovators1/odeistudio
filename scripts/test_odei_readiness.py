@@ -55,6 +55,21 @@ class ReadinessCheckerTests(unittest.TestCase):
         self.assertEqual(models["custom"]["status"], "compatible-transport-adapter-provider-validation-required")
         self.assertEqual(models["litellm"]["status"], "compatible-transport-adapter-provider-validation-required")
 
+    def test_every_api_example_environment_variable_is_classified(self):
+        example = (ROOT / "apps" / "api" / ".env.example").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "deploy" / "odei-deployment.json").read_text(encoding="utf-8"))
+        declared = set(manifest["secrets"]["server_side_only"]) | set(
+            manifest["secrets"]["server_configuration_only"]
+        )
+        keys = {
+            line.split("=", 1)[0]
+            for line in example.splitlines()
+            if line and not line.lstrip().startswith("#") and "=" in line
+        }
+        self.assertTrue(keys, "API environment example must declare runtime configuration")
+        self.assertEqual(keys - declared, set(), "Unclassified API environment variables")
+        self.assertEqual(declared & keys, keys)
+
     def test_manifest_declares_all_sensitive_runtime_configuration(self):
         manifest = json.loads((ROOT / "deploy" / "odei-deployment.json").read_text(encoding="utf-8"))
         secrets = manifest["secrets"]
