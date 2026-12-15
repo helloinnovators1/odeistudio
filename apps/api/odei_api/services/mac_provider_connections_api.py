@@ -150,7 +150,7 @@ async def discover_vercel_projects(
     environment: str, payload: VercelDiscoveryRequest, request: Request,
     principal: Principal = principal_dependency,
 ):
-    _store, audit = await _context_without_org(request, principal, environment)
+    _, audit = await _context_without_org(request, principal, environment)
     await _authorize_organization(request, principal, payload.organization_id)
     try:
         inventory = await VercelProviderAdapter().inspect_account(
