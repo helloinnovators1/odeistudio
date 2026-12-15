@@ -55,7 +55,7 @@ class CredentialCipher:
 
 
 def owner_fingerprint(issuer: str, subject: str) -> str:
-    return hashlib.sha256(f"{issuer}\0{subject}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{issuer}\0{subject}".encode()).hexdigest()
 
 
 class MongoProviderConnectionStore:
