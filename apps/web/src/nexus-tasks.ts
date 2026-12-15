@@ -56,6 +56,14 @@ function normalizeBase(value: string): string {
   return url.toString().replace(/\/+$/, "");
 }
 
+function requireIdentifier(value: string, label: string): string {
+  const identifier = value.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(identifier)) {
+    throw new TypeError(label + " must be a valid identifier.");
+  }
+  return identifier;
+}
+
 function validateTask(value: unknown): NexusTask {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new NexusChatTransportError("NEXUS returned an invalid task.", 200);
