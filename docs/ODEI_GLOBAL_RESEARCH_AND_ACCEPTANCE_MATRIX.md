@@ -77,7 +77,23 @@ Every model route declares an adapter type. The catalog must never imply native 
 - **Cloud-hosted self-hosted adapter:** vLLM or another inference server behind an operator-controlled endpoint and egress policy.
 - **Custom adapter:** disabled by default until its endpoint, TLS, DNS/egress, authentication, schema, capabilities and ownership are approved.
 
-### 3.2 Provider coverage and truth labels
+### 3.2 Extensible provider and model discovery
+
+The global AI ecosystem is too large and changes too quickly for a fixed hard-coded provider list to mean "all providers." ODEI must support all providers that implement a registered adapter contract, and all models exposed by each authenticated provider account, without pretending that every provider has the same capabilities.
+
+- Define a versioned `ModelProviderAdapter` contract for account validation, model discovery, capability probing, inference, streaming, cancellation, usage extraction and health.
+- Register adapters from a deployment-owned, reviewed allowlist. Do not dynamically import arbitrary code, URLs or plugin packages supplied by a model or browser.
+- Support three discovery sources: native provider catalogue APIs, a configured gateway catalogue (such as LiteLLM), and owner-supplied custom model manifests.
+- Persist a discovery snapshot with provider account, region, model ID, adapter version, source timestamp, capability evidence and deprecation state. Keep historical snapshots for audit and drift comparison.
+- Refresh catalogues on a bounded schedule and on explicit owner request. Respect provider pagination, rate limits, quotas and regional/account scope.
+- Treat model names and advertised capabilities as untrusted claims until a canary probe validates the exact endpoint/model/credential combination.
+- Permit custom/fine-tuned/private models through a custom adapter only after endpoint ownership, TLS, destination/egress policy, credential storage, data handling and model provenance are verified.
+- Unknown model capabilities remain unavailable. A model may be selectable for text chat while tools, vision, audio, embeddings or long-context use remain disabled.
+- Maintain a provider compatibility test suite so adapter upgrades cannot silently widen capabilities or alter privacy/cost semantics.
+
+This design provides extensible coverage rather than an impossible promise that a static catalogue contains every model ever published.
+
+### 3.3 Provider coverage and truth labels
 
 | Family | Current ODEI route foundation | Remaining validation |
 |---|---|---|
