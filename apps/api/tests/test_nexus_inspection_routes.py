@@ -1284,6 +1284,12 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
 
     parent_runs = ParentRunStore()
     fake_client = McpClient()
+
+    class ParentTaskStore:
+        async def get(self, **_binding):
+            return SimpleNamespace(project_id="project-1", status="approved")
+
+    app.state.task_store = ParentTaskStore()
     app.state.nexus_parent_run_store = parent_runs
     app.state.nexus_mcp_grant_store = ParentGrantStore()
     app.state.nexus_mcp_gateway = ParentGateway()
