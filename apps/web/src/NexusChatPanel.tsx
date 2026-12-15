@@ -487,7 +487,7 @@ export default function NexusChatPanel({
         const tools = recovered.run.status === "prepared"
           ? await listNexusParentRunMcpTools(
               config.apiBaseUrl, organizationId, projectId, access.accessToken,
-              taskPlan.task_id, recovered.run.run_id, fetch, controller.signal,
+              recoveredTask.task_id, recovered.run.run_id, fetch, controller.signal,
             )
           : [];
         if (!active) return;
