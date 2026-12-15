@@ -191,7 +191,7 @@ async def connect_vercel(environment: str, payload: VercelConnectionRequest,
             resource_name=probe["selected_project"]["name"], credential=credential,
             capabilities=["account_identity", "project_inventory", "project_read"],
         )
-    except HTTPException as exc:
+    except HTTPException:
         await _audit(audit, principal, payload.organization_id, "mac.provider_connection.create",
                      "project:" + payload.project_id, "failure", {"reason": "provider_access_not_verified"})
         raise
@@ -253,7 +253,7 @@ async def check_connection_health(environment: str, connection_id: str, organiza
                     owner_id=_owner_id(principal), environment=environment,
                     healthy=False, error_code="provider_probe_failed",
                 )
-            except Exception:
+            except Exception:  # noqa: BLE001 - health reporting must not mask the original probe failure
                 logger.warning("MAC provider health state update failed")
         logger.warning("MAC provider health probe failed (%s)", type(exc).__name__)
         await _audit(audit, principal, organization_id, "mac.provider_connection.health",
