@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pymongo.errors import PyMongoError
+from starlette.concurrency import run_in_threadpool
 
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, model_route_requires_cloud_consent
@@ -406,7 +407,7 @@ async def list_specialist_mcp_tools(request: Request,
     if child is None or child.get("parent_task_id") != task_id:
         raise HTTPException(status_code=404, detail={"code": "SPECIALIST_NOT_FOUND"})
     try:
-        return {"child_id": child_id, "tools": gateway.catalogue()[:128]}
+        return {"child_id": child_id, "tools": (await run_in_threadpool(gateway.catalogue))[:128]}
     except McpGatewayError as exc:
         raise HTTPException(status_code=503, detail={"code": "MCP_CATALOGUE_UNAVAILABLE"}) from exc
 
@@ -438,7 +439,7 @@ async def grant_specialist_mcp_tool(payload: SpecialistMcpGrantRequest, request:
         or "mcp.read" not in child.get("capabilities", [])):
         raise HTTPException(status_code=409, detail={"code": "MCP_CHILD_NOT_ELIGIBLE"})
     try:
-        selected = next((x for x in gateway.catalogue() if
+        selected = next((x for x in await run_in_threadpool(gateway.catalogue) if
             x["server_id"] == payload.server_id and x["tool_name"] == payload.tool_name
             and x["schema_sha256"] == payload.schema_sha256), None)
         if selected is None:
@@ -459,6 +460,8 @@ async def grant_specialist_mcp_tool(payload: SpecialistMcpGrantRequest, request:
                 "schema_sha256": payload.schema_sha256, "expires_at": expires_at.isoformat()}, session=session)
     except HTTPException:
         raise
+    except McpGatewayError as exc:
+        raise HTTPException(status_code=503, detail={"code": "MCP_CATALOGUE_UNAVAILABLE"}) from exc
     except (McpGrantError, ValueError) as exc:
         raise HTTPException(status_code=409, detail={"code": "MCP_GRANT_REJECTED"}) from exc
     except PyMongoError as exc:
