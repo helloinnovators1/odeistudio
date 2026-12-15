@@ -68,6 +68,20 @@
       "capabilities": ["static-web", "custom-domain", "dns"],
       "limitations": ["shared-hosting-is-not-the-odei-fastapi-or-persistent-worker-runtime"]
     },
+    "namecheap-vps": {
+      "role": "api-and-workers",
+      "deployment_mode": "vps-runtime-validation",
+      "account_required_for_publish": true,
+      "capabilities": ["api-container-candidate", "persistent-worker-candidate", "root-access-subject-to-plan"],
+      "limitations": ["verify-the-selected-vps-plan-allows-supported-container-and-oci-runtime", "no-provider-account-or-plan-was-inspected"]
+    },
+    "bluehost-vps": {
+      "role": "api-and-workers",
+      "deployment_mode": "vps-runtime-validation",
+      "account_required_for_publish": true,
+      "capabilities": ["api-container-candidate", "persistent-worker-candidate", "root-access-subject-to-plan"],
+      "limitations": ["verify-the-selected-vps-plan-allows-supported-container-and-oci-runtime", "no-provider-account-or-plan-was-inspected"]
+    },
     "docker-host": {
       "role": "api-and-workers",
       "deployment_mode": "containers",
