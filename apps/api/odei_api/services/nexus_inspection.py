@@ -178,7 +178,7 @@ async def inspect_attached_project_excerpts(
                 "code": "PARENT_AGENT_TASK_NOT_ACTIVE",
                 "message": "The parent run requires an approved or executing task in this project.",
             })
-        if parent_task.conversation_id != payload.conversation_id:
+        if getattr(parent_task, "conversation_id", None) != payload.conversation_id:
             raise HTTPException(status_code=409, detail={
                 "code": "PARENT_AGENT_TASK_CONVERSATION_MISMATCH",
                 "message": "The durable task is bound to a different saved conversation.",
