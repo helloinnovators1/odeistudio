@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
 from odei_api.services.governed_tool_registry import (
     GovernedToolError,
     GovernedToolRegistry,
     ToolDefinition,
 )
+from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
 from odei_api.services.nexus_agent_roles import (
     UnknownNexusAgentRole,
     specialist_capabilities,
