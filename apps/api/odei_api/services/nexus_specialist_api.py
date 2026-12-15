@@ -923,3 +923,59 @@ async def revoke_parent_run_mcp_tool(
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
     return {"grant_id": grant_id, "run_id": run_id, "status": "revoked"}
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/agent-runs/{{run_id}}/cancel",
+    tags=["nexus"],
+)
+async def cancel_prepared_parent_agent_run(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    run_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Discard a prepared parent run and revoke every grant bound to it."""
+    project = await _authorize_project(request, organization_id, project_id, principal)
+    _require_current_owner(project, principal)
+    runs = getattr(request.app.state, "nexus_parent_run_store", None)
+    grant_store = getattr(request.app.state, "nexus_parent_mcp_grant_store", None)
+    client = getattr(request.app.state, "mongo_client", None)
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if any(item is None for item in (runs, grant_store, client, audit)):
+        raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"})
+    run = await runs.get_for_owner(
+        organization_id=organization_id, project_id=project_id, task_id=task_id,
+        run_id=run_id, actor_issuer=principal.issuer, actor_subject=principal.subject,
+    )
+    if run is None:
+        raise HTTPException(status_code=404, detail={"code": "PARENT_AGENT_RUN_NOT_FOUND"})
+    try:
+        async with client.start_session() as session, await session.start_transaction():
+            cancelled = await runs.cancel(
+                organization_id=organization_id, project_id=project_id,
+                task_id=task_id, run_id=run_id,
+                actor_issuer=principal.issuer, actor_subject=principal.subject,
+                session=session,
+            )
+            revoked_count = await grant_store.revoke_all_for_run(
+                organization_id=organization_id, project_id=project_id,
+                parent_task_id=task_id, parent_run_id=run_id,
+                revoked_by_issuer=principal.issuer, revoked_by_subject=principal.subject,
+                session=session,
+            )
+            await audit.append(
+                organization_id=organization_id, actor_issuer=principal.issuer,
+                actor_subject=principal.subject, action="nexus.parent_run.cancelled",
+                target_type="nexus_parent_agent_run", target_id=run_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={"project_id": project_id, "task_id": task_id,
+                          "revoked_mcp_grants": revoked_count}, session=session,
+            )
+    except ParentAgentRunError as exc:
+        raise HTTPException(status_code=409, detail={"code": "PARENT_AGENT_RUN_NOT_PREPARED"}) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"}) from exc
+    return {"run_id": run_id, "status": cancelled["status"], "revoked_mcp_grants": revoked_count}
