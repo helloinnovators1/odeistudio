@@ -37,9 +37,12 @@ MODEL_ADAPTERS = {
 PROVIDER_REQUIREMENTS = {
     "vercel": ["web"],
     "namecheap-shared": ["web"],
+    "namecheap-dns": ["domain", "dns"],
     "namecheap-vps": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
     "bluehost-shared": ["web"],
+    "bluehost-cpanel": ["web", "domain", "database"],
     "bluehost-vps": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
+    "bluehost-whm-vps": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
     "docker-host": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"],
     "kubernetes": ["web", "api", "workers", "database", "identity", "secrets", "queue", "oci"]
 }
@@ -84,13 +87,19 @@ def deployment_report(data: dict[str, Any], provider: str) -> dict[str, Any]:
         {"gate": "provider-publish", "status": "not-attempted"},
     ]
     if role == "api-and-workers":
-        if profile["deployment_mode"] == "vps-runtime-validation":
-            checks.append({"gate": "vps-plan-and-container-runtime", "status": "manual-host-validation-required"})
+        if profile["deployment_mode"] not in {"containers", "orchestrated-containers"}:
+            checks.append({"gate": "host-plan-and-container-runtime", "status": "manual-host-validation-required"})
         checks.extend([
             {"gate": "api-container-definition", "status": "defined"},
             {"gate": "persistent-worker-definitions", "status": "defined"},
             {"gate": "isolated-oci-runtime", "status": "requires-host-validation"},
             {"gate": "database-identity-secrets-queue", "status": "external-provisioning-required"},
+        ])
+    elif role == "domain-and-dns":
+        checks.extend([
+            {"gate": "domain-ownership-and-zone", "status": "requires-authenticated-provider-discovery"},
+            {"gate": "dns-change-diff-and-preservation", "status": "approval-required"},
+            {"gate": "api-and-worker-hosting", "status": "separate-provider-required"},
         ])
     else:
         checks.append({"gate": "api-and-worker-hosting", "status": "separate-provider-required"})
