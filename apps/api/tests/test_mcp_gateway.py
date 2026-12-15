@@ -203,3 +203,43 @@ def test_mcp_gateway_rejects_unsupported_optional_schema_properties():
             },
             "required": ["query"],
         })
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"query": "docs", "unexpected": True},
+        {},
+        {"query": 42},
+        {"query": "x" * 101},
+        {"query": "docs", "limit": 0},
+        {"query": "docs", "limit": True},
+    ],
+)
+def test_mcp_gateway_rejects_arguments_outside_approved_schema(arguments):
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 25},
+        },
+        "required": ["query"],
+    })
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments(arguments, schema)
+
+
+def test_mcp_gateway_accepts_valid_optional_arguments():
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 25},
+        },
+        "required": ["query"],
+    })
+    _validate_tool_arguments({"query": "docs", "limit": 10}, schema)
