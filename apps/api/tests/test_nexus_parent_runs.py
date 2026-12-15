@@ -28,6 +28,8 @@ class FakeCollection:
             for key, value in query.items():
                 if isinstance(value, dict) and "$gt" in value:
                     matched = matched and row.get(key) is not None and row[key] > value["$gt"]
+                elif isinstance(value, dict) and "$lte" in value:
+                    matched = matched and row.get(key) is not None and row[key] <= value["$lte"]
                 else:
                     matched = matched and row.get(key) == value
             if matched:
@@ -204,3 +206,36 @@ async def test_latest_prepared_run_recovers_only_for_exact_owner_task_and_conver
     recovered_after_cancel = await store.find_latest_prepared_for_owner(**common)
     assert recovered_after_cancel is not None
     assert recovered_after_cancel["run_id"] == first["run_id"]
+
+
+@pytest.mark.asyncio
+async def test_parent_run_lease_heartbeat_and_expired_lease_reconciliation(store):
+    run = await store.create(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        run_id="lease-run",
+    )
+    args = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "task_id": "task-1", "run_id": run["run_id"],
+        "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
+    }
+    started = await store.start(**args)
+    generation = started["lease_generation"]
+    assert generation == 1
+    assert started["lease_expires_at"] > started["started_at"]
+
+    renewed = await store.heartbeat(**args, lease_generation=generation)
+    assert renewed["lease_expires_at"] >= started["lease_expires_at"]
+
+    store._collection.rows[0]["lease_expires_at"] -= timedelta(minutes=20)
+    interrupted = await store.reconcile_expired_lease(**args)
+    assert interrupted is not None
+    assert interrupted["status"] == "interrupted"
+    assert "lease_expires_at" not in interrupted
+    assert interrupted["expires_at"] > interrupted["finished_at"]
+
+    with pytest.raises(ParentAgentRunError):
+        await store.heartbeat(**args, lease_generation=generation)
+    assert await store.reconcile_expired_lease(**args) is None
