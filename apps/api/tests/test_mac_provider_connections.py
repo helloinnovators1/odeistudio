@@ -84,3 +84,62 @@ def test_public_connection_projection_never_exposes_credential_fields():
     assert "credential_envelope" not in public
     assert "owner_id" not in public
     assert public["deployment_permission_verified"] is False
+
+
+
+@pytest.mark.asyncio
+async def test_connection_store_persists_ciphertext_and_scopes_worker_resolution():
+    from copy import deepcopy
+
+    from odei_api.services.mac_provider_connections import (
+        MongoProviderConnectionStore,
+        ProviderConnectionNotFound,
+    )
+
+    class MemoryCollection:
+        def __init__(self):
+            self.records = []
+
+        async def create_index(self, *_args, **_kwargs):
+            return "index"
+
+        async def insert_one(self, record, **_kwargs):
+            self.records.append(deepcopy(record))
+
+        async def find_one(self, query, **_kwargs):
+            for record in self.records:
+                if all(record.get(key) == value for key, value in query.items()):
+                    return deepcopy(record)
+            return None
+
+    collection = MemoryCollection()
+    store = MongoProviderConnectionStore(
+        collection, encryption_key_b64=_key(),
+    )
+    await store.initialize()
+    public = await store.create(
+        organization_id="org-123", owner_id="owner-hash",
+        environment="staging", provider="vercel",
+        account_id="user-123", account_username="odei",
+        resource_id="prj_12345678", resource_name="odei-studio",
+        credential="provider-token-not-plaintext",
+        capabilities=["account_identity", "project_read"],
+    )
+    stored = collection.records[0]
+    assert "provider-token-not-plaintext" not in repr(stored)
+    assert stored["credential_envelope"] != "provider-token-not-plaintext"
+    assert "credential_envelope" not in public
+    assert await store.get_worker_credential(
+        public["connection_id"], organization_id="org-123",
+        environment="staging", provider="vercel",
+    ) == "provider-token-not-plaintext"
+    with pytest.raises(ProviderConnectionNotFound):
+        await store.get_worker_credential(
+            public["connection_id"], organization_id="another-org",
+            environment="staging", provider="vercel",
+        )
+    with pytest.raises(ProviderConnectionNotFound):
+        await store.get_worker_credential(
+            public["connection_id"], organization_id="org-123",
+            environment="production", provider="vercel",
+        )
