@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, cancelNexusParentAgentRun, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, recoverNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, cancelNexusParentAgentRun, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -453,6 +453,45 @@ export default function NexusChatPanel({
       !["approved", "executing"].includes(taskPlan?.status ?? "")
     ) clearParentAgentRun();
   }, [conversationId, taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, clearParentAgentRun]);
+
+  useEffect(() => {
+    if (!access?.accessToken || !config.apiBaseUrl || !conversationId || !taskPlan?.task_id ||
+      useLocalModelForAgent || demoMode || !["approved", "executing"].includes(taskPlan.status)) return;
+    const controller = new AbortController();
+    let active = true;
+    setParentMcpBusy(true);
+    setParentMcpError("");
+    void (async () => {
+      try {
+        const recovered = await recoverNexusParentAgentRun(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          taskPlan.task_id, conversationId, fetch, controller.signal,
+        );
+        if (!active || !recovered.run) return;
+        const tools = await listNexusParentRunMcpTools(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          taskPlan.task_id, recovered.run.run_id, fetch, controller.signal,
+        );
+        if (!active) return;
+        const grants: Record<string, string> = {};
+        for (const grant of recovered.active_grants) {
+          const tool = tools.find((item) => item.server_id === grant.server_id &&
+            item.tool_name === grant.tool_name && item.schema_sha256 === grant.schema_sha256);
+          if (tool) grants[tool.name] = grant.grant_id;
+        }
+        setParentAgentRun(recovered.run);
+        setParentMcpTools(tools);
+        setParentMcpGrants(grants);
+        setNotice("Recovered the prepared parent Agent run and its current owner-granted MCP permissions.");
+      } catch (cause) {
+        if (active && !controller.signal.aborted) setParentMcpError(errorMessage(cause));
+      } finally {
+        if (active) setParentMcpBusy(false);
+      }
+    })();
+    return () => { active = false; controller.abort(); };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, conversationId,
+    taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, demoMode]);
 
   useEffect(() => {
     setMergeApproval(null);
