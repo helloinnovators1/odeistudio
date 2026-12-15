@@ -48,6 +48,7 @@ from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
 from odei_api.services.nexus_parent_mcp_grants import MongoParentRunMcpGrantStore
 from odei_api.services.nexus_parent_runs import MongoNexusParentRunStore
+from odei_api.services.nexus_parent_run_reconciliation import run_parent_run_reconciliation
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_patch_proposals import router as nexus_patch_proposals_router
 from odei_api.services.nexus_privacy_preferences import MongoNexusPrivacyPreferenceStore
@@ -87,6 +88,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     client = None
     database_name = None
     snapshot_retention_task = None
+    parent_run_reconciliation_task = None
     http_client = httpx.AsyncClient(timeout=5.0)
     application.state.http_client = http_client
     mcp_gateway = McpGateway(load_mcp_servers(settings.nexus_mcp_servers_json))
@@ -244,6 +246,15 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await parent_mcp_grant_store.initialize()
             application.state.nexus_parent_mcp_grant_store = parent_mcp_grant_store
+            parent_run_reconciliation_task = asyncio.create_task(
+                run_parent_run_reconciliation(
+                    mongo_client=client,
+                    run_store=parent_run_store,
+                    grant_store=parent_mcp_grant_store,
+                    audit_store=audit_store,
+                ),
+                name="odei-nexus-parent-run-reconciliation",
+            )
             snapshot_store = MongoWorkspaceSnapshotStore(application.state.mongo_database)
             await snapshot_store.initialize()
             application.state.workspace_snapshot_store = snapshot_store
@@ -283,6 +294,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             snapshot_retention_task.cancel()
             try:
                 await snapshot_retention_task
+            except asyncio.CancelledError:
+                pass
+        if parent_run_reconciliation_task is not None:
+            parent_run_reconciliation_task.cancel()
+            try:
+                await parent_run_reconciliation_task
             except asyncio.CancelledError:
                 pass
         if client is not None:
