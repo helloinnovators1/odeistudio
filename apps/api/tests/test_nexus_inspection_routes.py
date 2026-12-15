@@ -116,6 +116,9 @@ def inspection_state(monkeypatch):
         "task_store": getattr(app.state, "task_store", None),
         "repository_index_store": getattr(app.state, "repository_index_store", None),
         "workspace_snapshot_store": getattr(app.state, "workspace_snapshot_store", None),
+        "nexus_parent_run_store": getattr(app.state, "nexus_parent_run_store", None),
+        "nexus_mcp_grant_store": getattr(app.state, "nexus_mcp_grant_store", None),
+        "nexus_mcp_gateway": getattr(app.state, "nexus_mcp_gateway", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
@@ -1189,3 +1192,119 @@ def test_agent_rejects_indexed_context_without_explicit_repository_consent(
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "ATTACHED_EXCERPT_REQUIRED"
     assert fake_client.responses.calls == 0
+
+
+def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
+    inspection_state, monkeypatch,
+):
+    audit = inspection_state
+    calls = []
+
+    class ParentRunStore:
+        def __init__(self):
+            self.record = {
+                "run_id": "parent-run-1", "task_id": "task-1",
+                "conversation_id": "conversation-1", "status": "prepared",
+            }
+
+        async def get_for_owner(self, **binding):
+            if (
+                binding["organization_id"] == "org-1"
+                and binding["project_id"] == "project-1"
+                and binding["task_id"] == "task-1"
+                and binding["run_id"] == "parent-run-1"
+                and binding["actor_subject"] == "user-1"
+            ):
+                return dict(self.record)
+            return None
+
+        async def start(self, **_binding):
+            assert self.record["status"] == "prepared"
+            self.record["status"] = "running"
+            return dict(self.record)
+
+        async def finish(self, **binding):
+            self.record["status"] = binding["status"]
+            return dict(self.record)
+
+    class ParentGrantStore:
+        async def authorize_parent_run(self, **binding):
+            return (
+                binding["parent_task_id"] == "task-1"
+                and binding["parent_run_id"] == "parent-run-1"
+                and binding["actor_subject"] == "user-1"
+                and binding["schema_sha256"] == "a" * 64
+            )
+
+        async def consume_parent_run(self, **binding):
+            calls.append(("consume", binding["tool_name"]))
+            return True
+
+    class ParentGateway:
+        def agent_tools(self):
+            return [{
+                "name": "mcp_docs_search_docs",
+                "description": "Owner-granted read-only documentation search.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 100}},
+                    "required": ["query"],
+                    "additionalProperties": False,
+                },
+                "handler": lambda arguments: calls.append(("invoke", arguments["query"])) or "Found docs.",
+                "_server_id": "docs",
+                "_tool_name": "search_docs",
+                "_schema_sha256": "a" * 64,
+            }]
+
+    class McpResponses:
+        def __init__(self):
+            self.calls = 0
+            self.requests = []
+
+        def create(self, **kwargs):
+            self.requests.append(kwargs)
+            self.calls += 1
+            if self.calls == 1:
+                return SimpleNamespace(
+                    output=[SimpleNamespace(
+                        type="function_call", name="mcp_docs_search_docs",
+                        arguments='{"query":"NEXUS policy"}', call_id="mcp-call-1",
+                    )],
+                    output_text="",
+                )
+            return SimpleNamespace(
+                output=[SimpleNamespace(type="message")],
+                output_text="The documentation search found relevant guidance.",
+            )
+
+    class McpClient:
+        def __init__(self):
+            self.responses = McpResponses()
+
+    parent_runs = ParentRunStore()
+    fake_client = McpClient()
+    app.state.nexus_parent_run_store = parent_runs
+    app.state.nexus_mcp_grant_store = ParentGrantStore()
+    app.state.nexus_mcp_gateway = ParentGateway()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = {
+        **_payload(),
+        "parent_task_id": "task-1",
+        "parent_run_id": "parent-run-1",
+    }
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=payload,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["parent_run_id"] == "parent-run-1"
+    assert parent_runs.record["status"] == "completed"
+    assert calls == [("consume", "search_docs"), ("invoke", "NEXUS policy")]
+    assert "mcp_docs_search_docs" in [
+        item["name"] for item in fake_client.responses.requests[0]["tools"]
+    ]
+    assert any(event["action"] == "nexus.tool.completed" for event in audit.events)
