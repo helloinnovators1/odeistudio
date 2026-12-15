@@ -145,6 +145,8 @@ jobs:
         uses: actions/checkout@v7
       - name: Test production smoke title compatibility
         run: bash scripts/test-production-smoke-title.sh
+      - name: Test provider-neutral deployment and model readiness
+        run: python -m unittest scripts.test_odei_readiness -v
 
   desktop-security:
     runs-on: ubuntu-latest
