@@ -58,6 +58,10 @@ class MongoTaskStore:
         await self._collection.create_index(
             [("organization_id", 1), ("project_id", 1), ("created_at", -1)]
         )
+        await self._collection.create_index([
+            ("organization_id", 1), ("project_id", 1), ("conversation_id", 1),
+            ("owner_id", 1), ("updated_at", -1),
+        ])
         await self._events.create_index(
             [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True
         )
@@ -155,6 +159,7 @@ class MongoTaskStore:
             "project_id": task.project_id,
             "owner_id": task.owner_id,
             "goal": task.goal,
+            "conversation_id": task.conversation_id,
             "status": task.status.value,
             "plan": task.plan,
             "plan_steps": [self._step_document(x) for x in task.plan_steps],
@@ -273,6 +278,22 @@ class MongoTaskStore:
         rows = await cursor.to_list(length=limit + 1)
         has_more = len(rows) > limit
         return rows[:limit], has_more
+
+    async def find_latest_for_conversation_owner(
+        self, *, organization_id: str, project_id: str,
+        conversation_id: str, owner_id: str,
+    ) -> TaskRecord | None:
+        if not all(isinstance(value, str) and value.strip() for value in (
+            organization_id, project_id, conversation_id, owner_id,
+        )):
+            raise ValueError("task conversation lookup scope is invalid")
+        document = await self._collection.find_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "conversation_id": conversation_id,
+            "owner_id": owner_id,
+        }, sort=[("updated_at", -1)])
+        return self._to_record(document) if document else None
 
     async def get(self, *, organization_id: str, task_id: str) -> TaskRecord | None:
         if not organization_id.strip() or not task_id.strip():
@@ -554,6 +575,7 @@ class MongoTaskStore:
             project_id=document["project_id"],
             owner_id=document["owner_id"],
             goal=document["goal"],
+            conversation_id=document.get("conversation_id"),
             status=TaskStatus(document["status"]),
             plan=document.get("plan"),
             version=document.get("version", 0),
