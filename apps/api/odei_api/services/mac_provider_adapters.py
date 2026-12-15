@@ -140,7 +140,7 @@ class VercelProviderAdapter:
         return deployment_id
 
     async def verify(self, deployment_id: str, *, environment: str) -> bool:
-        if not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+        if not isinstance(deployment_id, str) or not _SAFE_ID.fullmatch(deployment_id):
             return False
         # The token is intentionally not persisted in the deployment ledger.
         # Verification resolves it from the worker environment, never the browser.
