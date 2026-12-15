@@ -49,6 +49,8 @@ class FakeCollection:
                     matched = matched and row.get(key) is not None and row[key] > value["$gt"]
                 elif isinstance(value, dict) and "$lte" in value:
                     matched = matched and row.get(key) is not None and row[key] <= value["$lte"]
+                elif isinstance(value, dict) and "$exists" in value:
+                    matched = matched and ((key in row) is value["$exists"])
                 else:
                     matched = matched and row.get(key) == value
             if matched:
