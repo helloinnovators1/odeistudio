@@ -70,7 +70,9 @@ def load_manifest(path: Path = MANIFEST) -> dict[str, Any]:
                     raise ValueError(f"Manifest references missing repository path: {value}")
     for worker in app["workers"]:
         dockerfile = worker.get("dockerfile")
-        if dockerfile and not (ROOT / dockerfile).is_file():
+        if not isinstance(dockerfile, str) or not dockerfile.strip():
+            raise ValueError(f"Manifest worker {worker.get('name', '<unknown>')} is missing a Dockerfile")
+        if not (ROOT / dockerfile).is_file():
             raise ValueError(f"Manifest references missing worker Dockerfile: {dockerfile}")
     return data
 
