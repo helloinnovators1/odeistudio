@@ -126,3 +126,28 @@ async def test_invalid_schema_digest_and_naive_expiry_are_rejected(store):
         )
     with pytest.raises(ValueError):
         await make_grant(store, expires_at=datetime.now() + timedelta(hours=1))
+
+
+@pytest.mark.asyncio
+async def test_owner_regrant_rebinds_schema_and_accepts_opaque_oidc_subject(store):
+    first = await make_grant(store)
+    second = await store.grant(
+        organization_id="org-1", project_id="project-1", parent_task_id="task-1",
+        child_id="child-1", actor_issuer="https://identity.example.test",
+        actor_subject="nexus-specialist:child-1", server_id="docs",
+        tool_name="search_docs", schema_sha256="b" * 64,
+        granted_by_issuer="https://identity.example.test",
+        granted_by_subject="auth0|owner-1",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=2),
+    )
+    assert second["grant_id"] == first["grant_id"]
+    assert second["schema_sha256"] == "b" * 64
+    binding = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "child_id": "child-1",
+        "actor_issuer": "https://identity.example.test",
+        "actor_subject": "nexus-specialist:child-1", "server_id": "docs",
+        "tool_name": "search_docs",
+    }
+    assert await store.authorize(**binding, schema_sha256="a" * 64) is False
+    assert await store.authorize(**binding, schema_sha256="b" * 64) is True
