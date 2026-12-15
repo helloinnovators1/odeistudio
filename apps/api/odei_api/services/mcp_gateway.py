@@ -108,8 +108,13 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
 
 
 def _strict_tool_schema(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict) or value.get("type") != "object":
-        raise McpGatewayError("MCP tool input schema must be an object")
+    if (
+        not isinstance(value, dict) or value.get("type") != "object"
+        or set(value) - {"type", "properties", "required", "additionalProperties", "title", "description"}
+    ):
+        raise McpGatewayError("MCP tool input schema must be a supported object schema")
+    if value.get("additionalProperties", False) is not False:
+        raise McpGatewayError("MCP tool input schema cannot allow additional properties")
     properties = value.get("properties", {})
     required = value.get("required", [])
     if (
@@ -123,8 +128,11 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     for name, spec in properties.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
             raise McpGatewayError("MCP tool argument name is invalid")
-        if not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES:
-            raise McpGatewayError("MCP tool arguments must use supported primitive types")
+        if (
+            not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES
+            or set(spec) - {"type", "minLength", "maxLength", "minimum", "maximum", "enum", "title", "description"}
+        ):
+            raise McpGatewayError("MCP tool arguments must use supported primitive constraints")
         item = {"type": spec["type"]}
         for key in ("minLength", "maxLength", "minimum", "maximum", "enum"):
             if key in spec:
