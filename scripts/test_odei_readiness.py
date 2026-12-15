@@ -42,7 +42,9 @@ class ReadinessCheckerTests(unittest.TestCase):
         self.assertEqual(models["anthropic"]["status"], "native-adapter")
         self.assertEqual(models["ollama-desktop"]["status"], "local-desktop-runtime")
         self.assertEqual(models["google-gemini"]["status"], "adapter-not-implemented")
-        self.assertEqual(models["deepseek"]["status"], "compatible-endpoint-required")
+        self.assertEqual(models["deepseek"]["status"], "compatible-transport-adapter-provider-validation-required")
+        self.assertEqual(models["custom"]["status"], "compatible-transport-adapter-provider-validation-required")
+        self.assertEqual(models["litellm"]["status"], "compatible-transport-adapter-provider-validation-required")
 
     def test_invalid_manifest_fails_closed(self):
         bad = ROOT / "deploy" / ".invalid-readiness-test.json"
