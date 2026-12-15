@@ -25,6 +25,8 @@ export interface NexusChatRequest {
   executionRepairTaskId?: string;
   executionRepairRunId?: string;
   executionRepairConsent?: true;
+  parentTaskId?: string;
+  parentRunId?: string;
 }
 
 export interface NexusModel {
@@ -635,6 +637,11 @@ export async function sendNexusChatInspection(
   const organizationId = requireIdentifier(request.organizationId, "Organization ID");
   const projectId = requireIdentifier(request.projectId, "Project ID");
   const conversationId = requireIdentifier(request.conversationId ?? "", "Conversation ID");
+  if (Boolean(request.parentTaskId) !== Boolean(request.parentRunId)) {
+    throw new TypeError("A parent task ID and prepared parent run ID must be supplied together.");
+  }
+  if (request.parentTaskId) requireIdentifier(request.parentTaskId, "Parent task ID");
+  if (request.parentRunId) requireIdentifier(request.parentRunId, "Parent run ID");
   const accessToken = request.accessToken.trim();
   if (!accessToken || accessToken.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
@@ -681,6 +688,10 @@ export async function sendNexusChatInspection(
         conversation_id: conversationId,
         mode: "agent",
         ...(request.modelId ? { model_id: request.modelId } : {}),
+        ...(request.parentTaskId && request.parentRunId ? {
+          parent_task_id: request.parentTaskId,
+          parent_run_id: request.parentRunId,
+        } : {}),
         ...(request.executionRepairTaskId && request.executionRepairRunId && request.executionRepairConsent === true ? {
           execution_repair_task_id: request.executionRepairTaskId,
           execution_repair_run_id: request.executionRepairRunId,
@@ -721,6 +732,8 @@ export async function sendNexusChatInspection(
     "read_indexed_repository_file", "propose_indexed_repository_file_change",
     "create_nexus_execution_plan",
   ]);
+  const isAllowedToolName = (name: unknown): boolean =>
+    typeof name === "string" && (allowedTools.has(name) || /^mcp_[a-z0-9_]{1,60}$/.test(name));
   const proposal = payload.patch_proposal;
   const taskPlan = payload.task_plan;
   const taskPlanIsValid = taskPlan === undefined || taskPlan === null || (
@@ -752,7 +765,7 @@ export async function sendNexusChatInspection(
     payload.tools_executed < 0 || payload.tools_executed > 12 ||
     !Array.isArray(payload.tool_names) ||
     payload.tool_names.length > payload.tools_executed ||
-    payload.tool_names.some((name) => typeof name !== "string" || !allowedTools.has(name)) ||
+    payload.tool_names.some((name) => !isAllowedToolName(name)) ||
     payload.conversation_persisted !== true || payload.conversation_id !== conversationId
   ) {
     throw new NexusChatTransportError("NEXUS returned an invalid inspection response contract.", response.status);
