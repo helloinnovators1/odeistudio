@@ -224,9 +224,9 @@ async def test_discarding_parent_run_revokes_all_its_active_grants(store):
 @pytest.mark.asyncio
 async def test_active_grant_recovery_excludes_expired_exhausted_and_revoked_grants(store):
     active = await create_grant(store, run_id="run-1", max_calls=2)
-    exhausted = await create_grant(store, run_id="run-2", max_calls=1)
+    await create_grant(store, run_id="run-2", max_calls=1)
     await store.consume(**binding(run_id="run-2"))
-    expired = await create_grant(store, run_id="run-3")
+    await create_grant(store, run_id="run-3")
     store._collection.rows[-1]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
     revoked = await create_grant(store, run_id="run-4")
     await store.revoke(
