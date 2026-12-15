@@ -1227,6 +1227,7 @@ def test_parent_agent_dispatches_only_owner_granted_mcp_tool_for_prepared_run(
         async def start(self, **_binding):
             assert self.record["status"] == "prepared"
             self.record["status"] = "running"
+            self.record["lease_generation"] = 1
             return dict(self.record)
 
         async def finish(self, **binding):
@@ -1375,7 +1376,10 @@ def test_parent_agent_run_recovery_returns_only_current_owners_prepared_run_and_
 
     class TaskStore:
         async def get(self, **_kwargs):
-            return SimpleNamespace(project_id="project-1", status="approved")
+            return SimpleNamespace(
+                project_id="project-1", status="approved",
+                conversation_id="conversation-1",
+            )
 
     class RunStore:
         async def find_latest_recoverable_for_owner(self, **binding):
@@ -1430,7 +1434,10 @@ def test_parent_agent_run_recovery_reconnects_running_run_without_restoring_gran
 
     class TaskStore:
         async def get(self, **_kwargs):
-            return SimpleNamespace(project_id="project-1", status="executing")
+            return SimpleNamespace(
+                project_id="project-1", status="executing",
+                conversation_id="conversation-1",
+            )
 
     class RunStore:
         async def find_latest_recoverable_for_owner(self, **_binding):
