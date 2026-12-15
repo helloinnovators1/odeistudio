@@ -17,6 +17,13 @@ PROVIDERS = {
     "generic-static": "Upload the contents of this archive to the static document root and configure SPA fallback rewrites."
 }
 DENIED_NAME = re.compile(r"(^|/)(\.env(?:\..*)?|.*\.(?:pem|key|p12|pfx)|id_rsa|credentials?\.json|secrets?\.(?:json|ya?ml))$", re.I)
+SECRET_MARKERS = (
+    re.compile(rb"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"),
+    re.compile(rb"mongodb(?:\+srv)?://[^/\s:]+:[^@\s]+@", re.I),
+    re.compile(rb"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(rb"\bsk-[A-Za-z0-9]{24,}\b"),
+)
 
 
 def safe_files(dist: Path) -> list[Path]:
@@ -33,7 +40,10 @@ def safe_files(dist: Path) -> list[Path]:
             raise ValueError(f"Refusing credential-like file in static artifact: {relative}")
         if relative.startswith("/") or ".." in PurePosixPath(relative).parts:
             raise ValueError(f"Unsafe artifact path: {relative}")
-        content = path.read_bytes()\n        if any(marker.search(content) for marker in SECRET_MARKERS):\n            raise ValueError(f"Refusing likely credential material in static artifact: {relative}")\n        files.append(path)
+        content = path.read_bytes()
+        if any(marker.search(content) for marker in SECRET_MARKERS):
+            raise ValueError(f"Refusing likely credential material in static artifact: {relative}")
+        files.append(path)
     if not files:
         raise ValueError("Build output directory is empty")
     if not any(path.name == "index.html" for path in files):
@@ -47,9 +57,9 @@ def build_bundle(dist: Path, output: Path, provider: str, base_path: str) -> Pat
     if not base_path.startswith("/") or not base_path.endswith("/") or "//" in base_path:
         raise ValueError("base path must begin and end with one slash")
     files = safe_files(dist)
-    output.parent.mkdir(parents=True, exist_ok=True)
     if output.resolve() == dist.resolve() or dist.resolve() in output.resolve().parents:
         raise ValueError("Output archive must be outside the build output directory")
+    output.parent.mkdir(parents=True, exist_ok=True)
     readme = (
         "ODEI Studio static web artifact\n"
         f"Provider profile: {provider}\n"
