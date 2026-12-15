@@ -214,7 +214,8 @@ class MongoProviderConnectionStore:
              "owner_id": owner_id, "environment": environment,
              "credential_version": record["credential_version"], "status": {"$in": ["authenticated", "degraded"]}},
             {"$set": {"credential_envelope": envelope, "credential_version": version,
-                      "last_health_check": now, "last_health_error": None, "updated_at": now}},
+                      "status": "authenticated", "last_health_check": now,
+                      "last_health_error": None, "updated_at": now}},
         )
         if result.modified_count != 1:
             raise ProviderConnectionError("Provider credential changed concurrently; retry")
