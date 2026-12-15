@@ -13,8 +13,8 @@ from starlette.concurrency import run_in_threadpool
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, model_route_requires_cloud_consent
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.mcp_grants import McpGrantError
 from odei_api.services.mcp_gateway import McpGatewayError
+from odei_api.services.mcp_grants import McpGrantError
 from odei_api.services.nexus_specialist_agents import (
     SpecialistAgentError,
     _canonical_checkpoint,
