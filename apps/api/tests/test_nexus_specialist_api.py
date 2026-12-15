@@ -8,6 +8,7 @@ from odei_api.config import get_settings
 from odei_api.services.nexus_specialist_api import (
     SpecialistConsentRequest,
     SpecialistExecutionBindingRequest,
+    SpecialistMcpGrantRequest,
     SpecialistSpawnRequest,
     _canonical_checkpoint,
     _require_specialist_model_consent,
@@ -32,6 +33,9 @@ def test_specialist_routes_use_configured_api_prefix():
     ) in paths
     assert any(path.endswith("/specialists/consent/{consent_id}/revoke") for path in paths)
     assert any(path.endswith("/specialists/{child_id}/execution-run") for path in paths)
+    assert any(path.endswith("/specialists/{child_id}/mcp-tools") for path in paths)
+    assert any(path.endswith("/specialists/{child_id}/mcp-grants") for path in paths)
+    assert any(path.endswith("/specialists/{child_id}/mcp-grants/{grant_id}/revoke") for path in paths)
 
 
 @pytest.mark.parametrize("payload", [
@@ -347,3 +351,26 @@ def test_parent_specialist_summary_reports_empty_and_completed_groups():
     assert completed["state"] == "completed"
     assert completed["all_terminal"] is True
     assert completed["has_failures"] is False
+
+
+@pytest.mark.parametrize("payload", [
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64, "max_calls": True},
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64, "max_calls": 0},
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64, "max_calls": 10001},
+    {"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "short"},
+])
+def test_specialist_mcp_grant_rejects_invalid_or_non_strict_quotas(payload):
+    with pytest.raises(ValueError):
+        SpecialistMcpGrantRequest.model_validate(payload)
+
+
+def test_specialist_mcp_grant_accepts_bounded_call_budget():
+    payload = SpecialistMcpGrantRequest.model_validate({
+        "server_id": "docs",
+        "tool_name": "search_docs",
+        "schema_sha256": "a" * 64,
+        "expires_in_seconds": 1800,
+        "max_calls": 250,
+    })
+    assert payload.max_calls == 250
+    assert payload.expires_in_seconds == 1800
