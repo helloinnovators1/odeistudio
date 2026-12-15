@@ -66,6 +66,54 @@ async def test_vercel_adapter_creates_from_immutable_git_commit(config):
 
 
 @pytest.mark.asyncio
+async def test_vercel_development_and_staging_use_preview_target(config):
+    async def handler(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"deployments": []})
+        assert json.loads(request.content)["target"] == "preview"
+        return httpx.Response(200, json={"uid": "dpl_preview123"})
+
+    adapter = VercelProviderAdapter(transport=httpx.MockTransport(handler))
+    for environment in ("development", "staging"):
+        result = await adapter.deploy(
+            config, environment=environment,
+            idempotency_key=f"request-{environment}-1234",
+        )
+        assert result == "dpl_preview123"
+
+
+@pytest.mark.asyncio
+async def test_vercel_adapter_rejects_unknown_environment(config):
+    adapter = VercelProviderAdapter(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"deployments": []}))
+    )
+    with pytest.raises(ValueError, match="environment"):
+        await adapter.deploy(config, environment="qa", idempotency_key="request-12345678")
+
+
+@pytest.mark.asyncio
+async def test_vercel_account_probe_returns_redacted_identity_and_projects():
+    calls = []
+
+    async def handler(request):
+        calls.append(request.url.path)
+        if request.url.path == "/v2/user":
+            return httpx.Response(200, json={"user": {"id": "user_123", "username": "odei"}})
+        return httpx.Response(200, json={"projects": [
+            {"id": "prj_12345678", "name": "odei-studio"},
+            {"id": "invalid", "name": "../unsafe"},
+        ]})
+
+    adapter = VercelProviderAdapter(transport=httpx.MockTransport(handler))
+    result = await adapter.inspect_account("server-only-token")
+    assert calls == ["/v2/user", "/v9/projects"]
+    assert result["account_id"] == "user_123"
+    assert result["projects"] == [{"id": "prj_12345678", "name": "odei-studio"}]
+    assert result["deployment_permission_verified"] is False
+    assert "server-only-token" not in json.dumps(result)
+
+
+@pytest.mark.asyncio
 async def test_vercel_adapter_verifies_ready_state(monkeypatch):
     monkeypatch.setenv("ODEI_VERCEL_TOKEN", "server-only-token")
 
