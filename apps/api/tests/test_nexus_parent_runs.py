@@ -30,6 +30,8 @@ class FakeCollection:
                     matched = matched and row.get(key) is not None and row[key] > value["$gt"]
                 elif isinstance(value, dict) and "$lte" in value:
                     matched = matched and row.get(key) is not None and row[key] <= value["$lte"]
+                elif isinstance(value, dict) and "$exists" in value:
+                    matched = matched and ((key in row) is value["$exists"])
                 else:
                     matched = matched and row.get(key) == value
             if matched:
@@ -247,3 +249,28 @@ async def test_parent_run_lease_heartbeat_and_expired_lease_reconciliation(store
     with pytest.raises(ParentAgentRunError):
         await store.finish(**args, status="completed", lease_generation=generation)
     assert await store.reconcile_expired_lease(**args) is None
+
+
+@pytest.mark.asyncio
+async def test_parent_run_reconciles_legacy_running_record_after_lease_window(store):
+    run = await store.create(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        run_id="legacy-run",
+    )
+    args = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "task_id": "task-1", "run_id": run["run_id"],
+        "actor_issuer": "https://identity.example.test", "actor_subject": "owner-1",
+    }
+    await store.start(**args)
+    legacy = store._collection.rows[0]
+    legacy.pop("lease_expires_at")
+    legacy.pop("lease_generation")
+    legacy["started_at"] -= timedelta(minutes=20)
+
+    interrupted = await store.reconcile_expired_lease(**args)
+    assert interrupted is not None
+    assert interrupted["status"] == "interrupted"
+    assert interrupted["expires_at"] > interrupted["finished_at"]
