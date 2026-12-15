@@ -44,10 +44,21 @@ async def _authorize_organization(request: Request, principal: Principal, organi
     database = getattr(request.app.state, "mongo_database", None)
     if database is None:
         raise HTTPException(status_code=503, detail={"code": "ORGANIZATION_MEMBERSHIP_UNAVAILABLE"})
-    await require_organization_membership(
-        database["organization_memberships"], principal=principal,
-        organization_id=organization_id,
-    )
+    try:
+        await require_organization_membership(
+            database["organization_memberships"], principal=principal,
+            organization_id=organization_id,
+        )
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            audit = getattr(request.app.state, "audit_event_store", None)
+            if audit is None:
+                raise HTTPException(status_code=503, detail={"code": "AUDIT_STORE_UNAVAILABLE"}) from exc
+            await _audit(
+                audit, principal, organization_id, "mac.provider_connection.organization_access",
+                "organization", "denied", {"reason": "active_membership_required"},
+            )
+        raise
 
 
 async def _audit(audit: Any, principal: Principal, organization_id: str,
@@ -97,7 +108,18 @@ async def _context_without_org(request: Request, principal: Principal, environme
         access = resolve_mac_access(settings.mac_platform_operators_json,
                                     issuer=principal.issuer, subject=principal.subject)
         require_mac_permission(access, "mac:providers:manage")
-    except HTTPException:
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            audit_store = getattr(request.app.state, "audit_event_store", None)
+            if audit_store is None:
+                raise HTTPException(status_code=503, detail={"code": "AUDIT_STORE_UNAVAILABLE"}) from exc
+            await audit_store.append(
+                organization_id="platform", actor_issuer=principal.issuer,
+                actor_subject=principal.subject, action="mac.provider_connection.authorization",
+                target_type="mac_provider_connection", target_id=environment,
+                outcome="denied", request_id=uuid4().hex,
+                metadata={"required_permission": "mac:providers:manage"},
+            )
         raise
     except ValueError as exc:
         raise HTTPException(status_code=503, detail={"code": "MAC_OPERATOR_REGISTRY_INVALID"}) from exc
@@ -130,12 +152,17 @@ async def connect_vercel(environment: str, payload: VercelConnectionRequest,
     except HTTPException:
         raise
     except DuplicateKeyError as exc:
+        await _audit(audit, principal, payload.organization_id, "mac.provider_connection.create",
+                     "project:" + payload.project_id, "conflict", {"provider": "vercel"})
         raise HTTPException(status_code=409, detail={
             "code": "PROVIDER_CONNECTION_ALREADY_EXISTS",
             "message": "This provider account and project are already connected in this environment.",
         }) from exc
     except Exception as exc:
         logger.warning("MAC Vercel connection failed (%s)", type(exc).__name__)
+        await _audit(audit, principal, payload.organization_id, "mac.provider_connection.create",
+                     "project:" + payload.project_id, "failure",
+                     {"error_type": type(exc).__name__})
         raise HTTPException(status_code=502, detail={
             "code": "VERCEL_CONNECTION_PROBE_FAILED",
             "message": "Vercel authentication or project discovery failed; no connection was saved.",
@@ -214,6 +241,8 @@ async def rotate_connection_credential(environment: str, connection_id: str,
         raise HTTPException(status_code=404, detail={"code": "PROVIDER_CONNECTION_NOT_FOUND"}) from exc
     except Exception as exc:
         logger.warning("MAC provider credential rotation failed (%s)", type(exc).__name__)
+        await _audit(audit, principal, organization_id, "mac.provider_connection.rotate",
+                     connection_id, "failure", {"error_type": type(exc).__name__})
         raise HTTPException(status_code=422, detail={"code": "PROVIDER_CREDENTIAL_ROTATION_FAILED"}) from exc
     await _audit(audit, principal, organization_id, "mac.provider_connection.rotate",
                  connection_id, "success", {"credential_version": record["credential_version"]})
@@ -231,6 +260,8 @@ async def revoke_provider_connection(environment: str, connection_id: str, organ
             environment=environment,
         )
     except ProviderConnectionNotFound as exc:
+        await _audit(audit, principal, organization_id, "mac.provider_connection.revoke",
+                     connection_id, "failure", {"reason": "not_found_or_not_owned"})
         raise HTTPException(status_code=404, detail={"code": "PROVIDER_CONNECTION_NOT_FOUND"}) from exc
     await _audit(audit, principal, organization_id, "mac.provider_connection.revoke",
                  connection_id, "success", {"status": record["status"]})
