@@ -123,27 +123,28 @@ class VercelProviderAdapter:
         if params:
             url += "?" + urlencode(params)
         timeout = httpx.Timeout(self.timeout_seconds, connect=10.0)
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, transport=self.transport) as client:
-            async with client.stream(
-                method, url, headers={"Authorization": f"Bearer {token}",
-                                      "Accept": "application/json"},
-                json=payload,
-            ) as response:
-                body = bytearray()
-                async for chunk in response.aiter_bytes():
-                    body.extend(chunk)
-                    if len(body) > 1_048_576:
-                        raise ValueError("Vercel API response exceeded the size limit")
-                if response.status_code >= 400:
-                    # Do not persist or surface remote response text; it may contain
-                    # project data or credentials echoed by a provider.
-                    raise RuntimeError(f"Vercel API returned HTTP {response.status_code}")
+        async with httpx.AsyncClient(
+            timeout=timeout, follow_redirects=False, transport=self.transport,
+        ) as client, client.stream(
+            method, url,
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            json=payload,
+        ) as response:
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > 1_048_576:
+                    raise ValueError("Vercel API response exceeded the size limit")
+            if response.status_code >= 400:
+                # Do not persist or surface remote response text; it may contain
+                # project data or credentials echoed by a provider.
+                raise RuntimeError(f"Vercel API returned HTTP {response.status_code}")
         try:
             value = json.loads(body)
         except (ValueError, UnicodeDecodeError) as exc:
             raise ValueError("Vercel API returned invalid JSON") from exc
         if not isinstance(value, dict):
-            raise ValueError("Vercel API returned an unexpected response")
+            raise TypeError("Vercel API returned an unexpected response")
         return value
 
     async def inspect_account(self, token: str) -> dict[str, Any]:
@@ -165,7 +166,7 @@ class VercelProviderAdapter:
         )
         raw_projects = inventory.get("projects", [])
         if not isinstance(raw_projects, list):
-            raise ValueError("Vercel project inventory is invalid")
+            raise TypeError("Vercel project inventory is invalid")
         projects = []
         for project in raw_projects[:100]:
             if not isinstance(project, dict):
