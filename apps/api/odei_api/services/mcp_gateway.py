@@ -319,7 +319,7 @@ class McpGateway:
                 for line in event_text.splitlines() + [""]:
                     if line == "":
                         if data_lines:
-                            event_data = "\\n".join(data_lines)
+                            event_data = "\n".join(data_lines)
                             data_lines = []
                             try:
                                 event_value = json.loads(event_data)
