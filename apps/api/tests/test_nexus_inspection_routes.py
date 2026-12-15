@@ -1365,7 +1365,7 @@ def test_parent_agent_run_recovery_returns_only_current_owners_prepared_run_and_
             return SimpleNamespace(project_id="project-1", status="approved")
 
     class RunStore:
-        async def find_latest_prepared_for_owner(self, **binding):
+        async def find_latest_recoverable_for_owner(self, **binding):
             assert binding == {
                 "organization_id": "org-1", "project_id": "project-1",
                 "task_id": "task-1", "conversation_id": "conversation-1",
