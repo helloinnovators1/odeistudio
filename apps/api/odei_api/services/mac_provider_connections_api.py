@@ -41,6 +41,11 @@ def _owner_id(principal: Principal) -> str:
 
 
 async def _authorize_organization(request: Request, principal: Principal, organization_id: str):
+    import re
+    if not isinstance(organization_id, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", organization_id,
+    ):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_ORGANIZATION_ID"})
     database = getattr(request.app.state, "mongo_database", None)
     if database is None:
         raise HTTPException(status_code=503, detail={"code": "ORGANIZATION_MEMBERSHIP_UNAVAILABLE"})
