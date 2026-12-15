@@ -147,20 +147,22 @@ class MacDeploymentWorker:
         try:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
+            # Resolve the approved revision and its scoped credential for both
+            # first execution and post-crash verification/reconciliation.
+            record = await self.environment_store.get(environment)
+            revision = next(
+                (item for item in record.get("versions", [])
+                 if item.get("version") == revision_number),
+                None,
+            )
+            if revision is None or revision.get("status") not in {"approved", "promoted"}:
+                raise ValueError("Approved configuration revision is no longer available")
+            config = await self._resolve_config(
+                revision.get("config", {}), environment=environment,
+                provider=provider_name, attempt_id=attempt_id,
+            )
             deployment_id = attempt.get("provider_deployment_id")
             if deployment_id is None:
-                record = await self.environment_store.get(environment)
-                revision = next(
-                    (item for item in record.get("versions", [])
-                     if item.get("version") == revision_number),
-                    None,
-                )
-                if revision is None or revision.get("status") not in {"approved", "promoted"}:
-                    raise ValueError("Approved configuration revision is no longer available")
-                config = await self._resolve_config(
-                    revision.get("config", {}), environment=environment,
-                    provider=provider_name, attempt_id=attempt_id,
-                )
                 deployment_id = await asyncio.wait_for(
                     self._with_heartbeat(
                         adapter.deploy(
@@ -177,12 +179,16 @@ class MacDeploymentWorker:
                     attempt_id=attempt_id, worker_id=self.worker_id,
                     provider_deployment_id=deployment_id,
                 )
+            verify_with_config = getattr(adapter, "verify_with_config", None)
+            if callable(verify_with_config):
+                verify_operation = verify_with_config(
+                    deployment_id, environment=environment, config=config,
+                )
+            else:
+                verify_operation = adapter.verify(deployment_id, environment=environment)
             try:
                 verified = await asyncio.wait_for(
-                    self._with_heartbeat(
-                        adapter.verify(deployment_id, environment=environment),
-                        attempt_id=attempt_id,
-                    ),
+                    self._with_heartbeat(verify_operation, attempt_id=attempt_id),
                     timeout=self.operation_timeout_seconds,
                 )
             except asyncio.CancelledError:
