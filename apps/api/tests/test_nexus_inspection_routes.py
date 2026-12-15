@@ -1440,11 +1440,40 @@ def test_parent_agent_run_recovery_reconnects_running_run_without_restoring_gran
             )
 
     class RunStore:
+        record = {
+            "run_id": "parent-run-running", "status": "running",
+            "expires_at": None, "lease_expires_at": None,
+        }
+
         async def find_latest_recoverable_for_owner(self, **_binding):
-            return {
-                "run_id": "parent-run-running", "status": "running",
-                "expires_at": None,
-            }
+            return dict(self.record)
+
+        async def reconcile_expired_lease(self, **_binding):
+            return None
+
+        async def get_for_owner(self, **_binding):
+            return dict(self.record)
+
+    class FakeTransaction:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def start_transaction(self):
+            return FakeTransaction()
+
+    class FakeMongoClient:
+        def start_session(self):
+            return FakeSession()
 
     class GrantStore:
         async def list_active_for_run(self, **_kwargs):
@@ -1452,6 +1481,7 @@ def test_parent_agent_run_recovery_reconnects_running_run_without_restoring_gran
 
     monkeypatch.setattr(nexus_specialist_api, "_authorize_project", authorize_project)
     app.state.task_store = TaskStore()
+    app.state.mongo_client = FakeMongoClient()
     app.state.nexus_parent_run_store = RunStore()
     app.state.nexus_parent_mcp_grant_store = GrantStore()
     response = TestClient(app).get(
