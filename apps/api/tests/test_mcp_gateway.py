@@ -331,3 +331,37 @@ def test_mcp_gateway_enum_validation_does_not_confuse_booleans_with_numbers():
     _validate_tool_arguments({"count": 1}, schema)
     with pytest.raises(McpGatewayError):
         _validate_tool_arguments({"count": True}, schema)
+
+@pytest.mark.parametrize(
+    "property_schema",
+    [
+        {"type": "string", "enum": ["ok", 1]},
+        {"type": "integer", "enum": [1, True]},
+        {"type": "number", "minimum": 0, "maximum": 5, "enum": [-1, 2]},
+        {"type": "string", "minLength": 2, "maxLength": 4, "enum": ["x", "good"]},
+    ],
+)
+def test_mcp_gateway_rejects_enum_values_inconsistent_with_declared_type_or_bounds(property_schema):
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"value": property_schema},
+            "required": ["value"],
+        })
+
+
+def test_mcp_gateway_accepts_enum_values_matching_declared_type_and_bounds():
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "label": {"type": "string", "minLength": 2, "maxLength": 4, "enum": ["ok", "good"]},
+            "count": {"type": "integer", "minimum": 1, "maximum": 3, "enum": [1, 2, 3]},
+            "enabled": {"type": "boolean", "enum": [True, False]},
+        },
+        "required": ["label", "count", "enabled"],
+    })
+    _validate_tool_arguments({"label": "ok", "count": 2, "enabled": True}, schema)
