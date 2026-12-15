@@ -35,6 +35,26 @@ class EnvironmentSecretResolver:
                 encryption_key_b64=key.get_secret_value(),
             )
 
+    async def mark_deployment_permission_verified(
+        self, config: Mapping[str, Any], *, environment: str, provider: str,
+    ) -> None:
+        if self.connection_store is None:
+            return
+        organization_id = config.get("organization_id")
+        connection_id = config.get("provider_connection_id")
+        if not isinstance(organization_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", organization_id,
+        ):
+            return
+        if not isinstance(connection_id, str) or not re.fullmatch(r"[a-f0-9]{32}", connection_id):
+            return
+        marked = await self.connection_store.mark_deployment_permission_verified(
+            connection_id, organization_id=organization_id,
+            environment=environment, provider=provider,
+        )
+        if not marked:
+            raise ValueError("Verified provider permission could not be recorded")
+
     async def resolve(self, reference: str, *, environment: str, provider: str) -> str:
         prefix = "secret://mac/provider-connections/"
         if reference.startswith(prefix):
