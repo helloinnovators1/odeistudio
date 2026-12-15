@@ -731,9 +731,6 @@ async def recover_prepared_parent_agent_run(
         task = await tasks.get(organization_id=organization_id, task_id=task_id)
         if task is None or task.project_id != project_id:
             raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND"})
-        status = getattr(task.status, "value", task.status)
-        if status not in {"approved", "executing"}:
-            return {"run": None, "active_grants": []}
         conversation = await conversations.get_for_owner(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
