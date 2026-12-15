@@ -18,19 +18,20 @@ MANIFEST = ROOT / "deploy" / "odei-deployment.json"
 MODEL_ADAPTERS = {
     "openai": {"status": "native-adapter", "features": ["chat", "streaming", "governed-tools"]},
     "anthropic": {"status": "native-adapter", "features": ["chat", "streaming", "governed-tools"]},
-    "openai-responses-compatible": {"status": "compatible-adapter", "features": ["chat", "streaming", "governed-tools"]},
+    "openai-responses-compatible": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming", "governed-tools"]},
+    "custom": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
     "ollama-desktop": {"status": "local-desktop-runtime", "features": ["local-chat", "streaming"], "not_cloud_api": True},
     "google-gemini": {"status": "adapter-not-implemented", "features": []},
-    "mistral": {"status": "compatible-endpoint-required", "features": []},
-    "deepseek": {"status": "compatible-endpoint-required", "features": []},
-    "groq": {"status": "compatible-endpoint-required", "features": []},
-    "together": {"status": "compatible-endpoint-required", "features": []},
-    "fireworks": {"status": "compatible-endpoint-required", "features": []},
-    "azure-openai": {"status": "compatible-endpoint-required", "features": []},
-    "vllm": {"status": "compatible-endpoint-required", "features": []},
-    "lm-studio": {"status": "compatible-endpoint-required", "features": []},
-    "llama-cpp": {"status": "compatible-endpoint-required", "features": []},
-    "litellm": {"status": "compatible-endpoint-required", "features": []}
+    "mistral": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "deepseek": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "groq": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "together": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "fireworks": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "azure-openai": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "vllm": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "lm-studio": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "llama-cpp": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]},
+    "litellm": {"status": "compatible-transport-adapter-provider-validation-required", "features": ["chat", "streaming"]}
 }
 
 PROVIDER_REQUIREMENTS = {
