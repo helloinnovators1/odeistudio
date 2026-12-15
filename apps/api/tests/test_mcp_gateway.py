@@ -395,6 +395,8 @@ def test_mcp_gateway_accepts_streamable_http_sse_responses():
     def respond(request):
         body = json.loads(request.content)
         method = body.get("method")
+        if method == "notifications/initialized":
+            return httpx.Response(202)
         if method == "initialize":
             payload = {
                 "jsonrpc": "2.0", "id": body["id"],
