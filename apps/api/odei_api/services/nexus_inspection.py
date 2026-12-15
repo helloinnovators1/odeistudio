@@ -173,10 +173,17 @@ async def inspect_attached_project_excerpts(
         except PyMongoError as exc:
             raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE"}) from exc
         task_status = getattr(parent_task.status, "value", parent_task.status) if parent_task else None
-        if (
-            parent_task is None or parent_task.project_id != project_id
-            or task_status not in {"approved", "executing"}
-        ):
+        if parent_task is None or parent_task.project_id != project_id:
+            raise HTTPException(status_code=409, detail={
+                "code": "PARENT_AGENT_TASK_NOT_ACTIVE",
+                "message": "The parent run requires an approved or executing task in this project.",
+            })
+        if parent_task.conversation_id != payload.conversation_id:
+            raise HTTPException(status_code=409, detail={
+                "code": "PARENT_AGENT_TASK_CONVERSATION_MISMATCH",
+                "message": "The durable task is bound to a different saved conversation.",
+            })
+        if task_status not in {"approved", "executing"}:
             raise HTTPException(status_code=409, detail={
                 "code": "PARENT_AGENT_TASK_NOT_ACTIVE",
                 "message": "The parent run requires an approved or executing task in this project.",
