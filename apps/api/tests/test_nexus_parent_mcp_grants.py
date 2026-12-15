@@ -9,6 +9,18 @@ from odei_api.services.nexus_parent_mcp_grants import (
 )
 
 
+class FakeCursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length=None):
+        return [dict(row) for row in self.rows[:length]]
+
+
 class FakeCollection:
     def __init__(self):
         self.rows = []
@@ -32,6 +44,23 @@ class FakeCollection:
             if matched:
                 return {"_id": row["grant_id"]}
         return None
+
+    def find(self, query, projection=None):
+        rows = []
+        for row in self.rows:
+            matched = True
+            for key, expected in query.items():
+                if isinstance(expected, dict) and "$gt" in expected:
+                    matched = matched and row.get(key) is not None and row[key] > expected["$gt"]
+                elif key == "$expr":
+                    matched = matched and row.get("calls_used", 0) < row.get("max_calls", 0)
+                else:
+                    matched = matched and row.get(key) == expected
+            if matched:
+                rows.append(row)
+        if projection:
+            rows = [{key: value for key, value in row.items() if key != "_id" and projection.get(key, 0)} for row in rows]
+        return FakeCursor(rows)
 
     async def update_many(self, query, update, **_kwargs):
         modified = 0
@@ -191,3 +220,25 @@ async def test_discarding_parent_run_revokes_all_its_active_grants(store):
     assert await store.authorize(**binding(run_id="run-1")) is False
     assert await store.authorize(**binding(run_id="run-2")) is True
     assert first["grant_id"] != second["grant_id"]
+
+@pytest.mark.asyncio
+async def test_active_grant_recovery_excludes_expired_exhausted_and_revoked_grants(store):
+    active = await create_grant(store, run_id="run-1", max_calls=2)
+    exhausted = await create_grant(store, run_id="run-2", max_calls=1)
+    await store.consume(**binding(run_id="run-2"))
+    expired = await create_grant(store, run_id="run-3")
+    store._collection.rows[-1]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    revoked = await create_grant(store, run_id="run-4")
+    await store.revoke(
+        organization_id="org-1", project_id="project-1", parent_task_id="task-1",
+        parent_run_id="run-4", grant_id=revoked["grant_id"],
+        revoked_by_issuer="https://identity.example.test",
+        revoked_by_subject="owner|one",
+    )
+    recovered = await store.list_active_for_run(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="task-1", parent_run_id="run-1",
+    )
+    assert [item["grant_id"] for item in recovered] == [active["grant_id"]]
+    assert recovered[0]["schema_sha256"] == "a" * 64
+
