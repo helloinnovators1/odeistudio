@@ -174,3 +174,20 @@ async def test_secret_resolver_rejects_malformed_connection_reference():
             "secret://mac/provider-connections/org-123/not-a-connection-id",
             environment="staging", provider="vercel",
         )
+
+
+
+@pytest.mark.asyncio
+async def test_vercel_verification_uses_resolved_connection_credential(monkeypatch):
+    monkeypatch.delenv("ODEI_VERCEL_TOKEN", raising=False)
+
+    async def handler(request):
+        assert request.headers["authorization"] == "Bearer connection-scoped-token"
+        assert request.url.path == "/v13/deployments/dpl_created123"
+        return httpx.Response(200, json={"state": "READY"})
+
+    adapter = VercelProviderAdapter(transport=httpx.MockTransport(handler))
+    assert await adapter.verify_with_config(
+        "dpl_created123", environment="staging",
+        config={"api_token": "connection-scoped-token"},
+    ) is True
