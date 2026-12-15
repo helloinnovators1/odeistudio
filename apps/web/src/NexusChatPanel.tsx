@@ -497,6 +497,55 @@ export default function NexusChatPanel({
     taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, demoMode]);
 
   useEffect(() => {
+    const taskId = taskPlan?.task_id;
+    const shouldPoll = taskPlan && (
+      ["executing", "validating", "repairing"].includes(taskPlan.status) ||
+      (taskPlan.status === "approved" && taskPlan.autonomous_continuation?.enabled === true)
+    );
+    if (!access?.accessToken || !config.apiBaseUrl || !taskId || !shouldPoll ||
+      useLocalModelForAgent || demoMode) return;
+    const controller = new AbortController();
+    let active = true;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const updated = await getNexusTask(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          taskId, fetch, controller.signal,
+        );
+        if (!active || controller.signal.aborted) return;
+        if (updated.task_id !== taskId || updated.organization_id !== organizationId ||
+          updated.project_id !== projectId) {
+          throw new Error("The recovered task no longer belongs to the active project.");
+        }
+        setTaskPlan((current) => current?.task_id === taskId && updated.version >= current.version
+          ? updated : current);
+        try {
+          const events = await listNexusTaskEvents(
+            config.apiBaseUrl, organizationId, projectId, access.accessToken,
+            taskId, -1, fetch, controller.signal,
+          );
+          if (active && !controller.signal.aborted) setTaskEvents(events);
+        } catch {
+          // Task state remains authoritative; retry the event feed on the next poll.
+        }
+        const stillActive = ["approved", "executing", "validating", "repairing"].includes(updated.status) &&
+          (updated.status !== "approved" || updated.autonomous_continuation?.enabled === true);
+        if (active && stillActive) timer = window.setTimeout(() => void poll(), 2_500);
+      } catch {
+        if (active && !controller.signal.aborted) timer = window.setTimeout(() => void poll(), 5_000);
+      }
+    };
+    timer = window.setTimeout(() => void poll(), 500);
+    return () => {
+      active = false;
+      controller.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, taskPlan?.task_id,
+    taskPlan?.status, taskPlan?.autonomous_continuation?.enabled, useLocalModelForAgent, demoMode]);
+
+  useEffect(() => {
     setMergeApproval(null);
     setMergeResult(null);
     setMergeError("");
