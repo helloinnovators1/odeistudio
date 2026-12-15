@@ -44,6 +44,8 @@ PROVIDER_REQUIREMENTS = {
 
 def load_manifest(path: Path = MANIFEST) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Deployment manifest root must be an object")
     if data.get("schema_version") != 1:
         raise ValueError("Unsupported deployment manifest schema_version")
     app = data.get("application")
@@ -91,7 +93,7 @@ def deployment_report(data: dict[str, Any], provider: str) -> dict[str, Any]:
         "provider": provider,
         "role": role,
         "deployment_mode": profile["deployment_mode"],
-        "readiness": "packageable-not-publishable",
+        "readiness": "configuration-ready-not-publishable",
         "account_connected": False,
         "checks": checks,
         "capabilities": profile["capabilities"],
