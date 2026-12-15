@@ -42,6 +42,8 @@ from odei_api.services.indexed_repository_tools import (
     IndexedRepositoryTools,
 )
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
+from odei_api.services.mcp_gateway import McpGateway, McpGatewayError, load_mcp_servers
+from odei_api.services.mcp_grants import MongoMcpGrantStore
 from odei_api.services.nexus_agent_roles import specialist_capabilities
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_specialist_agents import (
@@ -86,6 +88,8 @@ class SpecialistWorker:
                  heartbeats: MongoWorkerHeartbeatStore | None = None,
                  execution_runs: MongoExecutionRunStore | None = None,
                  execution_artifacts: MongoExecutionArtifactStore | None = None,
+                 mcp_gateway: McpGateway | None = None,
+                 mcp_grants: MongoMcpGrantStore | None = None,
                  lease_seconds: int = 60, heartbeat_seconds: int = 15):
         if not 5 <= lease_seconds <= 600 or not 1 <= heartbeat_seconds < lease_seconds:
             raise ValueError("specialist worker lease configuration is invalid")
@@ -97,6 +101,10 @@ class SpecialistWorker:
         self.heartbeats = heartbeats
         self.execution_runs = execution_runs
         self.execution_artifacts = execution_artifacts
+        self.mcp_gateway = mcp_gateway
+        self.mcp_grants = mcp_grants
+        if (mcp_gateway is None) != (mcp_grants is None):
+            raise ValueError("MCP gateway and grant store must be configured together")
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.heartbeat_seconds = heartbeat_seconds
@@ -165,6 +173,7 @@ class SpecialistWorker:
         self, child: dict[str, Any], indexed: IndexedRepositoryTools,
         loop: asyncio.AbstractEventLoop, lease: dict[str, Any],
         lease_lock: asyncio.Lock,
+        mcp_tools: list[dict[str, Any]] | None = None,
     ) -> GovernedToolRegistry:
         def audit_sink(event: dict[str, Any]) -> None:
             future = asyncio.run_coroutine_threadsafe(self._audit(child, event), loop)
@@ -194,6 +203,60 @@ class SpecialistWorker:
                 schema=item["parameters"],
                 handler=lambda arguments, tool_name=name: indexed.execute(tool_name, arguments),
                 description=item["description"],
+                approval_required=False,
+            ))
+        for mcp_tool in mcp_tools or []:
+            server_id = mcp_tool.get("_server_id")
+            tool_name = mcp_tool.get("_tool_name")
+            schema_digest = mcp_tool.get("_schema_sha256")
+            exposed_name = mcp_tool.get("name")
+            if (
+                not isinstance(server_id, str) or not isinstance(tool_name, str)
+                or not isinstance(schema_digest, str) or not isinstance(exposed_name, str)
+                or self.mcp_grants is None or self.mcp_gateway is None
+                or "mcp.read" not in specialist_capabilities(child["role"])
+            ):
+                continue
+            binding = {
+                "organization_id": child["organization_id"],
+                "project_id": child["project_id"],
+                "parent_task_id": child["parent_task_id"],
+                "child_id": child["child_id"],
+                "actor_issuer": child["child_issuer"],
+                "actor_subject": child["child_subject"],
+                "server_id": server_id,
+                "tool_name": tool_name,
+                "schema_sha256": schema_digest,
+            }
+            try:
+                authorized = asyncio.run_coroutine_threadsafe(
+                    self.mcp_grants.authorize(**binding), loop,
+                ).result(timeout=10)
+            except Exception as exc:
+                raise SpecialistAgentError("MCP grant authorization is unavailable") from exc
+            if not authorized:
+                continue
+
+            def invoke_mcp(arguments: dict[str, Any], *, bound=binding) -> str:
+                try:
+                    still_authorized = asyncio.run_coroutine_threadsafe(
+                        self.mcp_grants.authorize(**bound), loop,
+                    ).result(timeout=10)
+                except Exception as exc:
+                    raise SpecialistAgentError("MCP grant revalidation failed closed") from exc
+                if not still_authorized:
+                    raise SpecialistAgentError("MCP grant expired or was revoked")
+                assert self.mcp_gateway is not None
+                return self.mcp_gateway.call_tool(
+                    bound["server_id"], bound["tool_name"], arguments,
+                )
+
+            registry.register(ToolDefinition(
+                name=exposed_name,
+                capability="mcp.read",
+                schema=mcp_tool["parameters"],
+                handler=invoke_mcp,
+                description=mcp_tool["description"],
                 approval_required=False,
             ))
         if (
@@ -558,7 +621,15 @@ class SpecialistWorker:
             )
             indexed.bind_snapshot(record.path, file_hashes)
             loop = asyncio.get_running_loop()
-            registry = self._registry(child, indexed, loop, lease, lease_lock)
+            mcp_tools = []
+            if self.mcp_gateway is not None and self.mcp_grants is not None:
+                try:
+                    mcp_tools = await asyncio.to_thread(self.mcp_gateway.agent_tools)
+                except McpGatewayError as exc:
+                    raise SpecialistAgentError("configured MCP tools could not be validated") from exc
+            registry = self._registry(
+                child, indexed, loop, lease, lease_lock, mcp_tools=mcp_tools,
+            )
             client, model = get_openai_client(child["model_id"])
 
             def audit_event(event: dict[str, Any]) -> None:
@@ -821,11 +892,15 @@ async def _main() -> None:
     await execution_runs.initialize()
     execution_artifacts = MongoExecutionArtifactStore(database)
     await execution_artifacts.initialize()
+    mcp_gateway = McpGateway(load_mcp_servers(settings.nexus_mcp_servers_json))
+    mcp_grants = MongoMcpGrantStore(database["nexus_mcp_grants"])
+    await mcp_grants.initialize()
     worker = SpecialistWorker(
         store=store, snapshots=snapshots, indexes=indexes,
         audit=audit, worker_id=worker_id, proposals=proposals,
         heartbeats=heartbeats, execution_runs=execution_runs,
         execution_artifacts=execution_artifacts,
+        mcp_gateway=mcp_gateway, mcp_grants=mcp_grants,
     )
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -838,6 +913,7 @@ async def _main() -> None:
         logger.info("NEXUS specialist worker started")
         await worker.serve(stop)
     finally:
+        mcp_gateway.close()
         await client.close()
 
 
