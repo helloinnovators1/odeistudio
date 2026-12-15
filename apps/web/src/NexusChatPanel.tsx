@@ -10,7 +10,7 @@ import {
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, prepareNexusParentAgentRun, recoverNexusParentAgentRun, listNexusParentRunMcpTools, grantNexusParentRunMcpTool, revokeNexusParentRunMcpTool, cancelNexusParentAgentRun, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusParentAgentRun, type NexusParentMcpTool } from "./nexus-chat";
-import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
+import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, recoverNexusTaskForConversation, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
 import {
@@ -452,7 +452,7 @@ export default function NexusChatPanel({
   }, [conversationId, taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, clearParentAgentRun]);
 
   useEffect(() => {
-    if (!access?.accessToken || !config.apiBaseUrl || !conversationId || !taskPlan?.task_id ||
+    if (!access?.accessToken || !config.apiBaseUrl || !conversationId ||
       useLocalModelForAgent || demoMode) return;
     const controller = new AbortController();
     let active = true;
@@ -460,11 +460,30 @@ export default function NexusChatPanel({
     setParentMcpError("");
     void (async () => {
       try {
+        const recoveredTask = await recoverNexusTaskForConversation(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          conversationId, fetch, controller.signal,
+        );
+        if (!active || !recoveredTask) return;
+        setTaskPlan(recoveredTask);
+        try {
+          const events = await listNexusTaskEvents(
+            config.apiBaseUrl, organizationId, projectId, access.accessToken,
+            recoveredTask.task_id, -1, fetch, controller.signal,
+          );
+          if (active && !controller.signal.aborted) setTaskEvents(events);
+        } catch {
+          // The task itself remains recoverable even if its event feed is temporarily unavailable.
+        }
         const recovered = await recoverNexusParentAgentRun(
           config.apiBaseUrl, organizationId, projectId, access.accessToken,
-          taskPlan.task_id, conversationId, fetch, controller.signal,
+          recoveredTask.task_id, conversationId, fetch, controller.signal,
         );
-        if (!active || !recovered.run) return;
+        if (!active) return;
+        if (!recovered.run) {
+          setNotice("Recovered the durable task plan and lifecycle history for this conversation.");
+          return;
+        }
         const tools = recovered.run.status === "prepared"
           ? await listNexusParentRunMcpTools(
               config.apiBaseUrl, organizationId, projectId, access.accessToken,
@@ -494,7 +513,7 @@ export default function NexusChatPanel({
     })();
     return () => { active = false; controller.abort(); };
   }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, conversationId,
-    taskPlan?.task_id, taskPlan?.status, useLocalModelForAgent, demoMode]);
+    useLocalModelForAgent, demoMode]);
 
   useEffect(() => {
     const taskId = taskPlan?.task_id;
@@ -1244,7 +1263,7 @@ export default function NexusChatPanel({
       const task = await createNexusTask(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
-        useIndexedRepositoryContext,
+        useIndexedRepositoryContext, conversationId || undefined,
       );
       setTaskPlan(task);
       if (useIndexedRepositoryContext) setRepositoryAgentContextConsent(false);
