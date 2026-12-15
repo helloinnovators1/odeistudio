@@ -314,7 +314,7 @@ body{min-height:0}
 .mac-provider-connections h2{margin:0;font-size:15px}.mac-provider-connections h3{margin:0;font-size:12px}
 .mac-provider-fields{display:grid;grid-template-columns:2fr 1fr;gap:9px}
 .mac-provider-fields label,.mac-provider-connect-form label,.mac-provider-rotation-field{display:grid;gap:5px;color:var(--muted,#aab4c1);font-size:11px}
-.mac-provider-fields input,.mac-provider-fields select,.mac-provider-connect-form input,.mac-provider-rotation-field input{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid var(--border,#64748b);border-radius:6px;background:var(--surface,#111821);color:var(--text,#e5e7eb)}
+.mac-provider-fields input,.mac-provider-fields select,.mac-provider-connect-form input,.mac-provider-connect-form select,.mac-provider-rotation-field input{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid var(--border,#64748b);border-radius:6px;background:var(--surface,#111821);color:var(--text,#e5e7eb)}
 .mac-provider-connect-form{display:grid;gap:9px;padding-top:11px;border-top:1px solid var(--border,#39404a)}
 .mac-provider-actions{display:flex;flex-wrap:wrap;gap:7px}
 .mac-provider-actions button{padding:7px 10px;border:1px solid var(--border,#64748b);border-radius:6px;background:var(--surface,#111821);color:inherit;font-size:11px}
