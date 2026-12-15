@@ -214,7 +214,7 @@ def test_model_catalog_marks_loopback_compatible_routes_as_local(monkeypatch):
 
 
 @pytest.mark.parametrize("provider", [
-    "deepseek", "groq", "together", "fireworks", "mistral", "azure-openai",
+    "deepseek", "groq", "together", "fireworks", "mistral", "gemini", "azure-openai",
     "vllm", "lm-studio", "llama-cpp", "litellm", "custom",
 ])
 def test_additional_compatible_provider_routes_use_server_credentials_and_fixed_base_url(monkeypatch, provider):
