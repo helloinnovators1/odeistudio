@@ -1,0 +1,55 @@
+"""Regression tests for the offline ODEI readiness checker."""
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECKER = ROOT / "scripts" / "odei_readiness.py"
+
+
+class ReadinessCheckerTests(unittest.TestCase):
+    def run_checker(self, *args):
+        return subprocess.run(
+            [sys.executable, str(CHECKER), *args],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+
+    def test_all_documented_deployment_profiles_are_assessable_offline(self):
+        for provider in ("vercel", "namecheap-shared", "bluehost-shared", "docker-host", "kubernetes"):
+            with self.subTest(provider=provider):
+                result = self.run_checker("--provider", provider, "--json")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                payload = json.loads(result.stdout)
+                self.assertEqual(payload["readiness"], "packageable-not-publishable")
+                self.assertFalse(payload["account_connected"])
+                self.assertEqual(payload["checks"][1]["status"], "not-connected")
+
+    def test_model_report_distinguishes_implemented_and_unimplemented_adapters(self):
+        result = self.run_checker("--models", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        models = {item["provider"]: item for item in json.loads(result.stdout)}
+        self.assertEqual(models["openai"]["status"], "native-adapter")
+        self.assertEqual(models["anthropic"]["status"], "native-adapter")
+        self.assertEqual(models["ollama-desktop"]["status"], "local-desktop-runtime")
+        self.assertEqual(models["google-gemini"]["status"], "adapter-not-implemented")
+        self.assertEqual(models["deepseek"]["status"], "compatible-endpoint-required")
+
+    def test_invalid_manifest_fails_closed(self):
+        bad = ROOT / "deploy" / ".invalid-readiness-test.json"
+        try:
+            bad.write_text(json.dumps({"schema_version": 999}), encoding="utf-8")
+            result = self.run_checker("--manifest", str(bad), "--json")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Unsupported", result.stderr)
+        finally:
+            bad.unlink(missing_ok=True)
+
+    def test_unknown_provider_is_rejected_by_argument_parser(self):
+        result = self.run_checker("--provider", "imaginary-host")
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
