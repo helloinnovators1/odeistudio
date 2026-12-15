@@ -47,6 +47,8 @@ class FakeCollection:
                     matched = matched and row.get(key) == value
             if matched:
                 row.update(update.get("$set", {}))
+                for key in update.get("$unset", {}):
+                    row.pop(key, None)
                 return dict(row)
         return None
 
@@ -77,6 +79,13 @@ async def test_parent_run_is_persisted_and_read_only_by_exact_owner_scope(store)
         actor_subject="auth0|owner-1",
     )
     assert started["status"] == "running"
+    assert "expires_at" not in started
+    recovered_running = await store.find_latest_recoverable_for_owner(
+        organization_id="org-1", project_id="project-1", task_id="task-1",
+        conversation_id="conversation-1", actor_issuer="https://identity.example.test",
+        actor_subject="auth0|owner-1",
+    )
+    assert recovered_running is not None and recovered_running["run_id"] == "run-1"
     assert await store.get_for_owner(
         organization_id="org-2", project_id="project-1", task_id="task-1",
         run_id="run-1", actor_issuer="https://identity.example.test",
@@ -105,6 +114,7 @@ async def test_parent_run_terminal_transition_is_monotonic_and_idempotent(store)
     await store.start(**args)
     completed = await store.finish(**args, status="completed")
     assert completed["status"] == "completed"
+    assert completed["expires_at"] > completed["finished_at"]
     assert completed["finished_at"].tzinfo is not None
     assert completed["finished_at"].utcoffset() == timezone.utc.utcoffset(completed["finished_at"])
     assert (await store.finish(**args, status="completed"))["status"] == "completed"
