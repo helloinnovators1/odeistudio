@@ -61,6 +61,7 @@ class SpecialistMcpGrantRequest(BaseModel):
     tool_name: StrictStr = Field(min_length=1, max_length=64)
     schema_sha256: StrictStr = Field(min_length=64, max_length=64)
     expires_in_seconds: StrictInt = Field(default=3600, ge=60, le=28_800)
+    max_calls: StrictInt = Field(default=100, ge=1, le=10_000)
 
 
 class SpecialistSpawnRequest(BaseModel):
@@ -452,13 +453,14 @@ async def grant_specialist_mcp_tool(payload: SpecialistMcpGrantRequest, request:
                 child_id=child_id, actor_issuer=child["child_issuer"], actor_subject=child["child_subject"],
                 server_id=payload.server_id, tool_name=payload.tool_name, schema_sha256=payload.schema_sha256,
                 granted_by_issuer=principal.issuer, granted_by_subject=principal.subject,
-                expires_at=expires_at, session=session)
+                expires_at=expires_at, max_calls=payload.max_calls, session=session)
             await audit.append(organization_id=organization_id, actor_issuer=principal.issuer,
                 actor_subject=principal.subject, action="nexus.mcp.grant.created",
                 target_type="specialist_child", target_id=child_id, outcome="success",
                 request_id=uuid4().hex, metadata={"project_id": project_id, "parent_task_id": task_id,
                 "server_id": payload.server_id, "tool_name": payload.tool_name,
-                "schema_sha256": payload.schema_sha256, "expires_at": expires_at.isoformat()}, session=session)
+                "schema_sha256": payload.schema_sha256, "expires_at": expires_at.isoformat(),
+                "max_calls": payload.max_calls}, session=session)
     except HTTPException:
         raise
     except McpGatewayError as exc:
@@ -469,7 +471,7 @@ async def grant_specialist_mcp_tool(payload: SpecialistMcpGrantRequest, request:
         raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
     return {"grant_id": grant["grant_id"], "child_id": child_id, "server_id": payload.server_id,
         "tool_name": payload.tool_name, "schema_sha256": payload.schema_sha256,
-        "expires_at": expires_at.isoformat(), "status": "active"}
+        "expires_at": expires_at.isoformat(), "max_calls": payload.max_calls, "status": "active"}
 
 
 @router.post(
