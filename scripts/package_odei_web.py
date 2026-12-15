@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS = {
-    "vercel": "Use Vercel Git integration or import the static build output. Configure the documented base path and a separately hosted API origin.",
+    "vercel": "Use Vercel Git integration or its supported repository deployment workflow. This ZIP is portable static output, not a replacement for Vercel project configuration. Configure the documented base path and a separately hosted API origin.",
     "namecheap-shared": "Upload the contents of this archive to the domain document root using cPanel File Manager or SFTP/FTP. Configure SPA fallback rewrites and a separately hosted API origin.",
     "bluehost-shared": "Upload the contents of this archive to the domain document root using File Manager or SFTP/FTP. Configure SPA fallback rewrites and a separately hosted API origin.",
     "generic-static": "Upload the contents of this archive to the static document root and configure SPA fallback rewrites."
