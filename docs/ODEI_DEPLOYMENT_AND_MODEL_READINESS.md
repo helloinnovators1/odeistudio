@@ -92,10 +92,12 @@ browser-submitted credentials or load arbitrary model-selected Python modules.
 The MAC API already provides authenticated environment revisions, approvals,
 promotion, rollback drafts and a durable idempotent deployment-attempt queue.
 The MAC worker already defines provider and secret-resolver plugin contracts,
-lease heartbeats and post-deployment verification. However, provider-specific
-production adapters, secure account-connection UX/API, connection inventory,
-capability discovery, online preflight/dry-run and continuous drift/health
-reconciliation still need implementation and live acceptance. Do not label a
+lease heartbeats and post-deployment verification. However, the current online slice is deliberately narrow: only a Vercel
+worker adapter is registered; account discovery is a worker-side probe, not a
+user-facing connection manager; no encrypted multi-account credential vault,
+OAuth/PKCE onboarding, provider permission-grant lifecycle, deployment preflight
+or continuous drift/health reconciler is wired yet. These remain implementation
+and live-acceptance gates, not implied capabilities. Do not label a
 provider connected or an online deployment operational until those gates pass.
 
 ### First concrete online adapter: Vercel
@@ -105,7 +107,12 @@ Git-deployment adapter and a narrowly allowlisted environment secret resolver.
 The adapter uses the fixed `https://api.vercel.com` origin, bearer authentication,
 bounded response bodies/timeouts, no redirects, immutable Git commit references,
 deployment metadata carrying the MAC idempotency key, pre-retry reconciliation
-against recent project deployments, and a live `READY` state verification.
+against recent project deployments, and a live `READY` state verification. It
+also exposes `inspect_account()` for a worker-side identity and project inventory
+probe. That probe redacts the token and explicitly does not claim deployment
+permission; account connection UI, durable connection records and a permission
+challenge are still required before marking an account connected. Development
+and staging map to Vercel Preview deployments; production maps to Production.
 
 To enable it on a MAC worker, configure the worker deployment (not the web
 frontend) with these operator-owned settings:
@@ -130,7 +137,7 @@ connected or that a deployment has succeeded. The token must be provisioned
 and tested on the actual worker host. Pre-retry reconciliation searches the
 provider's recent project deployment list for the ODEI marker; live acceptance
 must still test provider consistency, concurrent lease expiry, team-scoped
-access, preview/production policy, and rollback. Namecheap, Bluehost, DNS
+access, deploy permissions, preview/production policy, and rollback. Namecheap, Bluehost, DNS
 automation and the other hosting profiles still need their own adapters.
 
 ## Hosting provider profiles
