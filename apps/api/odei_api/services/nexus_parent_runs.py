@@ -140,7 +140,7 @@ class MongoNexusParentRunStore:
     async def finish(
         self, *, organization_id: str, project_id: str, task_id: str,
         run_id: str, actor_issuer: str, actor_subject: str,
-        status: str,
+        status: str, session: Any | None = None,
     ) -> dict[str, Any]:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
@@ -159,7 +159,7 @@ class MongoNexusParentRunStore:
                 "status": "running",
             },
             {"$set": {"status": status, "finished_at": now}},
-            return_document=ReturnDocument.AFTER,
+            return_document=ReturnDocument.AFTER, session=session,
         )
         if record is not None:
             return record
