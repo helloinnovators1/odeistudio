@@ -310,3 +310,57 @@
 .nexus-specialist-summary small {
   color: var(--nexus-muted, #aab4c3);
 }
+
+
+/* Owner-scoped, one-use parent Agent MCP permissions */
+.nexus-parent-mcp-controls {
+  display: grid;
+  gap: 9px;
+  margin: 12px 0;
+  padding: 11px;
+  border: 1px solid #465366;
+  border-radius: 7px;
+  background: #121a24;
+}
+.nexus-parent-mcp-controls > strong {
+  color: #b9c8db;
+  font-size: 10px;
+  letter-spacing: .08em;
+}
+.nexus-parent-mcp-controls > p {
+  margin: 0;
+  color: #aab6c4;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.nexus-parent-mcp-controls > small {
+  color: #8d9bad;
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+.nexus-parent-mcp-controls .nexus-specialist-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nexus-parent-mcp-controls .nexus-specialist-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.nexus-parent-mcp-controls .nexus-specialist-list > li > div {
+  min-width: 0;
+}
+.nexus-parent-mcp-controls .nexus-specialist-list small {
+  display: block;
+  color: #8d9bad;
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+.nexus-parent-mcp-controls .nexus-specialist-list p {
+  margin: 3px 0 0;
+  font-size: 10px;
+}
