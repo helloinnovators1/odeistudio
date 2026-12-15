@@ -3551,7 +3551,7 @@ export default function NexusChatPanel({
             ) : <p className="nexus-muted">No task activity has been loaded yet.</p>}
             {!demoMode && !useLocalModelForAgent
               && ["approved", "executing"].includes(taskPlan.status) && (
-              <section className="nexus-execution-controls" aria-label="Parent Agent MCP permissions">
+              <section className="nexus-parent-mcp-controls" aria-label="Parent Agent MCP permissions">
                 <strong>PARENT AGENT MCP ACCESS</strong>
                 <p className="nexus-muted">
                   Prepare a one-use Agent run, then explicitly grant only the read-only MCP tools this run needs.
