@@ -237,7 +237,8 @@ class MongoTaskStore:
         document = {
             "_id": planned.id, "organization_id": planned.organization_id,
             "project_id": planned.project_id, "owner_id": planned.owner_id,
-            "goal": planned.goal, "status": planned.status.value, "plan": planned.plan,
+            "goal": planned.goal, "conversation_id": planned.conversation_id,
+            "status": planned.status.value, "plan": planned.plan,
             "plan_steps": [self._step_document(x) for x in plan_steps],
             "repair_iterations": planned.repair_iterations,
             "autonomous_continuation_enabled": planned.autonomous_continuation_enabled,
