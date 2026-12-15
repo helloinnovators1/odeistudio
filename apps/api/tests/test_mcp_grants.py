@@ -31,8 +31,20 @@ class FakeCollection:
 
     async def find_one_and_update(self, query, update, **kwargs):
         for row in self.rows:
-            if all(row.get(key) == value for key, value in query.items()):
-                row.update(update["$set"])
+            matched = True
+            for key, expected in query.items():
+                if key == "$expr":
+                    matched = matched and row.get("calls_used", 0) < row.get("max_calls", 0)
+                elif isinstance(expected, dict) and "$gt" in expected:
+                    matched = matched and row.get(key) is not None and row[key] > expected["$gt"]
+                else:
+                    matched = matched and row.get(key) == expected
+            if matched:
+                if "$set" in update:
+                    row.update(update["$set"])
+                if "$inc" in update:
+                    for key, amount in update["$inc"].items():
+                        row[key] = row.get(key, 0) + amount
                 return dict(row)
         return None
 
@@ -42,7 +54,7 @@ def store():
     return MongoMcpGrantStore(FakeCollection())
 
 
-async def make_grant(store, *, expires_at=None):
+async def make_grant(store, *, expires_at=None, max_calls=100):
     return await store.grant(
         organization_id="org-1", project_id="project-1", parent_task_id="task-1",
         child_id="child-1", actor_issuer="https://identity.example.test",
@@ -51,6 +63,7 @@ async def make_grant(store, *, expires_at=None):
         granted_by_issuer="https://identity.example.test",
         granted_by_subject="owner-1",
         expires_at=expires_at or datetime.now(timezone.utc) + timedelta(hours=1),
+        max_calls=max_calls,
     )
 
 
@@ -156,3 +169,29 @@ async def test_owner_regrant_rebinds_schema_and_accepts_opaque_oidc_subject(stor
     }
     assert await store.authorize(**binding, schema_sha256="a" * 64) is False
     assert await store.authorize(**binding, schema_sha256="b" * 64) is True
+
+
+
+@pytest.mark.asyncio
+async def test_invocation_quota_is_atomic_and_exhausts_grant(store):
+    await make_grant(store, max_calls=2)
+    binding = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": "task-1", "child_id": "child-1",
+        "actor_issuer": "https://identity.example.test",
+        "actor_subject": "nexus-specialist:child-1", "server_id": "docs",
+        "tool_name": "search_docs", "schema_sha256": "a" * 64,
+    }
+    assert await store.authorize(**binding) is True
+    assert await store.consume(**binding) is True
+    assert await store.consume(**binding) is True
+    assert await store.consume(**binding) is False
+    assert store._collection.rows[0]["calls_used"] == 2
+
+
+@pytest.mark.asyncio
+async def test_invocation_quota_rejects_invalid_limits(store):
+    with pytest.raises(ValueError):
+        await make_grant(store, max_calls=0)
+    with pytest.raises(ValueError):
+        await make_grant(store, max_calls=True)
