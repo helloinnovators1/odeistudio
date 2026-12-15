@@ -211,3 +211,43 @@ def test_model_catalog_marks_loopback_compatible_routes_as_local(monkeypatch):
     monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
     monkeypatch.setenv("NEXUS_LOCAL_KEY", "local-placeholder")
     assert model_client.list_available_models()[0]["requires_cloud_consent"] is False
+
+
+@pytest.mark.parametrize("provider", [
+    "deepseek", "groq", "together", "fireworks", "mistral", "azure-openai",
+    "vllm", "lm-studio", "llama-cpp", "litellm", "custom",
+])
+def test_additional_compatible_provider_routes_use_server_credentials_and_fixed_base_url(monkeypatch, provider):
+    catalog = json.dumps([{
+        "id": "selected",
+        "label": provider.title() + " model",
+        "provider": provider,
+        "model": "provider-model",
+        "api_key_env": "NEXUS_PROVIDER_KEY",
+        "base_url": "https://gateway.example/v1",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_PROVIDER_KEY", "server-secret")
+    monkeypatch.setattr(model_client, "OpenAI", FakeOpenAI)
+
+    client, model = model_client.get_openai_client("selected")
+    assert client.api_key == "server-secret"
+    assert client.base_url == "https://gateway.example/v1"
+    assert model == "provider-model"
+    assert model_client.list_available_models()[0]["provider"] == provider
+
+
+def test_custom_compatible_provider_requires_an_explicit_safe_base_url(monkeypatch):
+    catalog = json.dumps([{
+        "id": "custom",
+        "label": "Custom endpoint",
+        "provider": "custom",
+        "model": "custom-model",
+        "api_key_env": "CUSTOM_MODEL_KEY",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("CUSTOM_MODEL_KEY", "server-secret")
+    with pytest.raises(model_client.ModelConfigurationError, match="HTTPS"):
+        model_client.list_available_models()
