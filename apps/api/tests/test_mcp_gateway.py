@@ -306,3 +306,28 @@ def test_mcp_gateway_rejects_constraints_it_cannot_enforce(schema):
 
     with pytest.raises(McpGatewayError):
         _strict_tool_schema(schema)
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_mcp_gateway_rejects_non_finite_numeric_arguments(value):
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {"score": {"type": "number", "minimum": -10, "maximum": 10}},
+        "required": ["score"],
+    })
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments({"score": value}, schema)
+
+
+def test_mcp_gateway_enum_validation_does_not_confuse_booleans_with_numbers():
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {"count": {"type": "integer", "enum": [1]}},
+        "required": ["count"],
+    })
+    _validate_tool_arguments({"count": 1}, schema)
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments({"count": True}, schema)
