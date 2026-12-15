@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
 
+from odei_api.services.mac_provider_connections import MongoProviderConnectionStore
+
 import httpx
 
 _API = "https://api.vercel.com"
@@ -22,9 +24,32 @@ _SHA = re.compile(r"^[a-f0-9]{40,64}$")
 
 
 class EnvironmentSecretResolver:
-    """Resolve a tiny explicit set of deployment-owned environment secret refs."""
+    """Resolve only worker-env or organization/environment-bound MAC credentials."""
+
+    def __init__(self, *, settings: Any | None = None, database: Any | None = None):
+        self.connection_store = None
+        key = getattr(settings, "mac_provider_connection_encryption_key_b64", None)
+        if database is not None and key is not None:
+            self.connection_store = MongoProviderConnectionStore(
+                database["mac_provider_connections"],
+                encryption_key_b64=key.get_secret_value(),
+            )
 
     async def resolve(self, reference: str, *, environment: str, provider: str) -> str:
+        prefix = "secret://mac/provider-connections/"
+        if reference.startswith(prefix):
+            parts = reference[len(prefix):].split("/")
+            if (
+                len(parts) != 2
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", parts[0])
+                or not re.fullmatch(r"[a-f0-9]{32}", parts[1])
+                or self.connection_store is None
+            ):
+                raise ValueError("MAC provider connection reference is invalid or unavailable")
+            return await self.connection_store.get_worker_credential(
+                parts[1], organization_id=parts[0],
+                environment=environment, provider=provider,
+            )
         if provider != "vercel" or reference != _TOKEN_REF:
             raise ValueError("Secret reference is not allowlisted for this provider")
         value = os.environ.get("ODEI_VERCEL_TOKEN", "")
@@ -183,16 +208,23 @@ class VercelProviderAdapter:
             raise ValueError("Vercel did not return a valid deployment identifier")
         return deployment_id
 
-    async def verify(self, deployment_id: str, *, environment: str) -> bool:
+    async def verify_with_config(
+        self, deployment_id: str, *, environment: str, config: Mapping[str, Any],
+    ) -> bool:
         if not isinstance(deployment_id, str) or not _SAFE_ID.fullmatch(deployment_id):
             return False
-        # The token is intentionally not persisted in the deployment ledger.
-        # Verification resolves it from the worker environment, never the browser.
-        token = os.environ.get("ODEI_VERCEL_TOKEN", "")
-        if not token or len(token) > 16_384:
+        token = config.get("api_token")
+        if not isinstance(token, str) or not token or len(token) > 16_384:
             return False
         result = await self._request("GET", f"/v13/deployments/{deployment_id}", token=token)
         return result.get("state") == "READY"
+
+    async def verify(self, deployment_id: str, *, environment: str) -> bool:
+        # Backward-compatible fallback for legacy worker environment credentials.
+        token = os.environ.get("ODEI_VERCEL_TOKEN", "")
+        return await self.verify_with_config(
+            deployment_id, environment=environment, config={"api_token": token},
+        )
 
 
 def create_vercel_provider_factory(*, settings: Any, database: Any) -> dict[str, VercelProviderAdapter]:
@@ -201,4 +233,4 @@ def create_vercel_provider_factory(*, settings: Any, database: Any) -> dict[str,
 
 
 def create_environment_secret_resolver(*, settings: Any, database: Any) -> EnvironmentSecretResolver:
-    return EnvironmentSecretResolver()
+    return EnvironmentSecretResolver(settings=settings, database=database)
