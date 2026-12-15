@@ -1440,10 +1440,11 @@ def test_parent_agent_run_recovery_reconnects_running_run_without_restoring_gran
             )
 
     class RunStore:
-        record = {
-            "run_id": "parent-run-running", "status": "running",
-            "expires_at": None, "lease_expires_at": None,
-        }
+        def __init__(self):
+            self.record = {
+                "run_id": "parent-run-running", "status": "running",
+                "expires_at": None, "lease_expires_at": None,
+            }
 
         async def find_latest_recoverable_for_owner(self, **_binding):
             return dict(self.record)
@@ -1501,6 +1502,7 @@ def test_parent_agent_run_recovery_reconciles_expired_lease_and_revokes_grants(
     inspection_state, monkeypatch,
 ):
     from datetime import datetime, timedelta, timezone
+
     from odei_api.services import nexus_specialist_api
 
     async def authorize_project(*_args, **_kwargs):
