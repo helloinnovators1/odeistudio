@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
@@ -704,6 +704,69 @@ async def join_specialists(
         "created_at": item["created_at"].isoformat(),
         "updated_at": item["updated_at"].isoformat(),
     } for item in children]}
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tasks/{{task_id}}/agent-runs",
+    tags=["nexus"],
+)
+async def recover_prepared_parent_agent_run(
+    request: Request,
+    conversation_id: str = Query(min_length=1, max_length=128),
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    task_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Recover the current owner's prepared run and active grants for one saved conversation."""
+    project = await _authorize_project(request, organization_id, project_id, principal)
+    _require_current_owner(project, principal)
+    tasks = getattr(request.app.state, "task_store", None)
+    conversations = getattr(request.app.state, "conversation_store", None)
+    runs = getattr(request.app.state, "nexus_parent_run_store", None)
+    grants = getattr(request.app.state, "nexus_parent_mcp_grant_store", None)
+    if any(item is None for item in (tasks, conversations, runs, grants)):
+        raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"})
+    try:
+        task = await tasks.get(organization_id=organization_id, task_id=task_id)
+        if task is None or task.project_id != project_id:
+            raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND"})
+        status = getattr(task.status, "value", task.status)
+        if status not in {"approved", "executing"}:
+            return {"run": None, "active_grants": []}
+        conversation = await conversations.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=conversation_id,
+        )
+        if conversation is None:
+            raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND"})
+        run = await runs.find_latest_prepared_for_owner(
+            organization_id=organization_id, project_id=project_id, task_id=task_id,
+            conversation_id=conversation_id, actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+        )
+        if run is None:
+            return {"run": None, "active_grants": []}
+        active_grants = await grants.list_active_for_run(
+            organization_id=organization_id, project_id=project_id,
+            parent_task_id=task_id, parent_run_id=run["run_id"],
+        )
+    except HTTPException:
+        raise
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "PARENT_AGENT_RUN_UNAVAILABLE"}) from exc
+    return {
+        "run": {
+            "run_id": run["run_id"], "task_id": task_id,
+            "conversation_id": conversation_id, "status": run["status"],
+            "expires_at": run["expires_at"].isoformat(), "mcp_grants": "recovered",
+        },
+        "active_grants": [
+            {**item, "expires_at": item["expires_at"].isoformat()}
+            for item in active_grants
+        ],
+    }
 
 
 @router.post(
