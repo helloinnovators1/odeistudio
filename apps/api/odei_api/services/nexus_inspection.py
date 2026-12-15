@@ -458,6 +458,18 @@ async def inspect_attached_project_excerpts(
         outcome="started", message_count=message_count,
         file_count=len(payload.workspace_files), mode=payload.mode,
     )
+    parent_run_started = False
+
+    async def finish_parent_run(status: str) -> None:
+        if not parent_run_started:
+            return
+        await parent_run_store.finish(
+            organization_id=organization_id, project_id=project_id,
+            task_id=payload.parent_task_id, run_id=payload.parent_run_id,
+            actor_issuer=principal.issuer, actor_subject=principal.subject,
+            status=status,
+        )
+
     try:
         client, model = get_openai_client(payload.model_id)
         audit_store = getattr(request.app.state, "audit_event_store", None)
@@ -468,7 +480,6 @@ async def inspect_attached_project_excerpts(
             })
         event_loop = asyncio.get_running_loop()
         agent_run_id = payload.parent_run_id or uuid4().hex
-        parent_run_started = False
         if parent_run_record is not None:
             try:
                 await parent_run_store.start(
@@ -482,16 +493,6 @@ async def inspect_attached_project_excerpts(
                     "code": "PARENT_AGENT_RUN_ALREADY_USED",
                     "message": "The prepared parent run could not be started; prepare a new run.",
                 }) from exc
-
-        async def finish_parent_run(status: str) -> None:
-            if not parent_run_started:
-                return
-            await parent_run_store.finish(
-                organization_id=organization_id, project_id=project_id,
-                task_id=payload.parent_task_id, run_id=payload.parent_run_id,
-                actor_issuer=principal.issuer, actor_subject=principal.subject,
-                status=status,
-            )
 
         def persist_audit_event(event: dict) -> None:
             event_name = event.get("event")
