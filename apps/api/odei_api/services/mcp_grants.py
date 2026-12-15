@@ -67,7 +67,7 @@ class MongoMcpGrantStore:
         child_id: str, actor_issuer: str, actor_subject: str,
         server_id: str, tool_name: str, schema_sha256: str,
         granted_by_issuer: str, granted_by_subject: str,
-        expires_at: datetime, session: Any | None = None,
+        expires_at: datetime, max_calls: int = 100, session: Any | None = None,
     ) -> dict[str, Any]:
         for field, value in (
             ("organization_id", organization_id), ("project_id", project_id),
@@ -87,6 +87,8 @@ class MongoMcpGrantStore:
             raise ValueError("MCP grant issuer is invalid")
         if not isinstance(schema_sha256, str) or not _DIGEST.fullmatch(schema_sha256):
             raise ValueError("MCP tool schema digest is invalid")
+        if isinstance(max_calls, bool) or not isinstance(max_calls, int) or not 1 <= max_calls <= 10_000:
+            raise ValueError("MCP grant call limit must be between 1 and 10000")
         if (
             not isinstance(expires_at, datetime) or expires_at.tzinfo is None
             or expires_at <= datetime.now(timezone.utc)
@@ -104,6 +106,8 @@ class MongoMcpGrantStore:
             "server_id": server_id,
             "tool_name": tool_name,
             "schema_sha256": schema_sha256,
+            "max_calls": max_calls,
+            "calls_used": 0,
             "granted_by_issuer": granted_by_issuer,
             "granted_by_subject": granted_by_subject,
             "status": "active",
@@ -124,6 +128,7 @@ class MongoMcpGrantStore:
             {"$set": {
                 "parent_task_id": parent_task_id, "actor_issuer": actor_issuer,
                 "actor_subject": actor_subject, "schema_sha256": schema_sha256,
+                "max_calls": max_calls, "calls_used": 0,
                 "granted_by_issuer": granted_by_issuer,
                 "granted_by_subject": granted_by_subject,
                 "created_at": now, "expires_at": expires_at,
@@ -187,4 +192,31 @@ class MongoMcpGrantStore:
             "status": "active",
             "expires_at": {"$gt": now},
         }, {"_id": 1})
+        return record is not None
+
+    async def consume(
+        self, *, organization_id: str, project_id: str, parent_task_id: str,
+        child_id: str, actor_issuer: str, actor_subject: str,
+        server_id: str, tool_name: str, schema_sha256: str,
+    ) -> bool:
+        """Atomically reserve one invocation against the grant's lifetime quota."""
+        now = datetime.now(timezone.utc)
+        record = await self._collection.find_one_and_update(
+            {
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "parent_task_id": parent_task_id,
+                "child_id": child_id,
+                "actor_issuer": actor_issuer,
+                "actor_subject": actor_subject,
+                "server_id": server_id,
+                "tool_name": tool_name,
+                "schema_sha256": schema_sha256,
+                "status": "active",
+                "expires_at": {"$gt": now},
+                "$expr": {"$lt": ["$calls_used", "$max_calls"]},
+            },
+            {"$inc": {"calls_used": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
         return record is not None
