@@ -110,6 +110,8 @@ class NexusChatRequest(BaseModel):
     cloud_repository_context_consent: StrictBool = False
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    parent_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    parent_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     mode: Literal["ask", "debug", "agent"] = "ask"
     execution_repair_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     execution_repair_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
