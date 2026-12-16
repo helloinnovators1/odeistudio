@@ -20,7 +20,7 @@ async def test_shared_training_leases_are_atomic_durable_and_fenced():
     if not uri:
         pytest.skip("MONGODB_TEST_URI is not configured")
     client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
-    database_name = f"odei_training_lease_integration_{uuid4().hex}"
+    database_name = f"odei_trainlease_{uuid4().hex}"
     database = client[database_name]
     store = MongoTrainingLeaseStore(database["worker_leases"])
     now = datetime.now(timezone.utc)
