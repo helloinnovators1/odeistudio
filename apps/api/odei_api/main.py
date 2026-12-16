@@ -34,9 +34,6 @@ from odei_api.services.mac_demo_data_api import router as mac_demo_data_router
 from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
-from odei_api.services.model_training import MongoTrainingDatasetStore, router as model_training_router
-from odei_api.services.model_training_jobs import MongoTrainingJobStore, router as model_training_jobs_router
-from odei_api.services.model_training_leases import MongoTrainingLeaseStore
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
     MadIncidentNotFound,
@@ -45,6 +42,9 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
+from odei_api.services.model_training import MongoTrainingDatasetStore, router as model_training_router
+from odei_api.services.model_training_jobs import MongoTrainingJobStore, router as model_training_jobs_router
+from odei_api.services.model_training_leases import MongoTrainingLeaseStore
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
