@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
@@ -23,9 +23,6 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
-
-_DATASET_PURPOSES = {"training", "validation", "evaluation"}
-_DATASET_STATUSES = {"draft", "quarantined", "retired"}
 
 
 class DatasetCreateRequest(BaseModel):
