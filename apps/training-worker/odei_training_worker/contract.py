@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 import time
 from dataclasses import asdict, dataclass
@@ -19,7 +20,6 @@ from pathlib import Path
 from typing import Any, Mapping
 
 _JOB_ID = re.compile(r"^[a-f0-9]{16,64}$")
-_SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _REQUIRED = {
     "schema_version", "job_id", "organization_id", "project_id",
     "dataset_fingerprint", "base_model_revision", "recipe_id",
@@ -97,6 +97,52 @@ def verify_envelope(
         raise ContractError("envelope is expired or outside its permitted lifetime")
     payload["resource_limits"] = asdict(ResourceLimits.parse(payload["resource_limits"]))
     return payload
+
+
+class EnvelopeReplayGuard:
+    """Persistently reject reuse of a verified organization/idempotency key."""
+
+    def __init__(self, database: str | Path):
+        self.database = str(database)
+        with self._connect() as connection:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS consumed_envelopes (
+                    organization_id TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    job_id TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    PRIMARY KEY (organization_id, idempotency_key),
+                    UNIQUE (job_id)
+                )
+            """)
+
+    def _connect(self):
+        return sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
+
+    def consume(self, verified_payload: Mapping[str, Any], *, now: int | None = None) -> None:
+        """Consume a payload returned by verify_envelope exactly once."""
+        required = ("organization_id", "idempotency_key", "job_id", "expires_at")
+        if any(not isinstance(verified_payload.get(key), (str, int)) for key in required):
+            raise ContractError("verified envelope identity is incomplete")
+        current = int(time.time()) if now is None else now
+        if verified_payload["expires_at"] <= current:
+            raise ContractError("cannot consume an expired envelope")
+        with self._connect() as connection:
+            connection.execute("DELETE FROM consumed_envelopes WHERE expires_at<=?", (current,))
+            try:
+                connection.execute(
+                    """INSERT INTO consumed_envelopes
+                       (organization_id, idempotency_key, job_id, expires_at)
+                       VALUES (?, ?, ?, ?)""",
+                    (
+                        verified_payload["organization_id"],
+                        verified_payload["idempotency_key"],
+                        verified_payload["job_id"],
+                        verified_payload["expires_at"],
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ContractError("job envelope replay or duplicate job identity rejected") from exc
 
 
 def stage_artifact(source_root: str | Path, relative_path: str, destination_root: str | Path) -> dict[str, Any]:
