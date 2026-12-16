@@ -1,7 +1,4 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-
-const MonacoEditor = lazy(() => import("@monaco-editor/react"));
-const NexusChatPanel = lazy(() => import("./NexusChatPanel"));
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
@@ -30,6 +27,9 @@ import {
   type ChatPanelSide,
 } from "./ide-preferences";
 import "./styles.css";
+
+const MonacoEditor = lazy(() => import("@monaco-editor/react"));
+const NexusChatPanel = lazy(() => import("./NexusChatPanel"));
 
 interface OpenTab {
   path: string;
@@ -830,7 +830,7 @@ export default function App() {
                 contextmenu: false,
                 domReadOnly: true,
               }}
-            /> : <div className="editor-welcome"><div className="editor-logo">O</div><h2>OIPTECH Core</h2><p>Select a file from Explorer or open the Browser Tab.</p><div className="shortcut-hint"><kbd>⌘ / Ctrl + I</kbd> Open NEXUS chat</div></div>}
+            /></Suspense> : <div className="editor-welcome"><div className="editor-logo">O</div><h2>OIPTECH Core</h2><p>Select a file from Explorer or open the Browser Tab.</p><div className="shortcut-hint"><kbd>⌘ / Ctrl + I</kbd> Open NEXUS chat</div></div>}
           </div>
           <section className="bottom-panel">
             <div className="bottom-tabs">
