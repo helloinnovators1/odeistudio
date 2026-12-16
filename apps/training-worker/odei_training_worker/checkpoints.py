@@ -1,8 +1,7 @@
 """Crash-consistent checkpoint manifests for the isolated worker.
 
-Training frameworks write their checkpoint payloads. This module inventories
-those files, commits a manifest atomically, and verifies the manifest before
-recovery. It does not deserialize model or optimizer state.
+Training frameworks write checkpoint payloads. This module commits a manifest
+only after validating artifact paths and hashes; it never deserializes weights.
 """
 from __future__ import annotations
 
@@ -30,6 +29,8 @@ def _sha256(path: Path) -> str:
 
 
 def _safe_artifact(root: Path, relative_path: str) -> Path:
+    if not isinstance(relative_path, str) or not relative_path or Path(relative_path).is_absolute():
+        raise CheckpointError("artifact path must be a non-empty relative path")
     candidate = root / relative_path
     try:
         resolved = candidate.resolve(strict=True)
@@ -57,11 +58,15 @@ class CheckpointStore:
         dataset_fingerprint: str,
         artifact_paths: list[str],
     ) -> dict[str, Any]:
-        if not _JOB_ID.fullmatch(job_id):
+        if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
             raise CheckpointError("invalid job identifier")
-        if sequence < 1 or not base_model_revision or not dataset_fingerprint:
-            raise CheckpointError("checkpoint identity and sequence are required")
-        if not artifact_paths or len(set(artifact_paths)) != len(artifact_paths):
+        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+            raise CheckpointError("checkpoint sequence must be a positive integer")
+        if not isinstance(base_model_revision, str) or not base_model_revision:
+            raise CheckpointError("base model revision is required")
+        if not isinstance(dataset_fingerprint, str) or not dataset_fingerprint:
+            raise CheckpointError("dataset fingerprint is required")
+        if not isinstance(artifact_paths, list) or not artifact_paths or len(set(artifact_paths)) != len(artifact_paths):
             raise CheckpointError("at least one unique artifact is required")
 
         artifacts = []
@@ -82,21 +87,27 @@ class CheckpointStore:
             "artifacts": artifacts,
         }
         destination = self.root / f"{job_id}.{sequence}.checkpoint.json"
-        if destination.exists():
-            raise CheckpointError("checkpoint sequence already committed")
-
         fd, temporary_name = tempfile.mkstemp(prefix=".checkpoint-", dir=self.root)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 json.dump(manifest, stream, sort_keys=True, separators=(",", ":"))
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary_name, destination)
+            # Hard-link is an atomic create-if-absent commit point; unlike
+            # os.replace it cannot silently overwrite an existing sequence.
+            os.link(temporary_name, destination)
+            os.unlink(temporary_name)
             directory_fd = os.open(self.root, os.O_RDONLY)
             try:
                 os.fsync(directory_fd)
             finally:
                 os.close(directory_fd)
+        except FileExistsError as exc:
+            try:
+                os.unlink(temporary_name)
+            except FileNotFoundError:
+                pass
+            raise CheckpointError("checkpoint sequence already committed") from exc
         except Exception:
             try:
                 os.unlink(temporary_name)
@@ -112,14 +123,15 @@ class CheckpointStore:
         expected_base_model_revision: str,
         expected_dataset_fingerprint: str,
     ) -> dict[str, Any] | None:
-        if not _JOB_ID.fullmatch(job_id):
+        if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
             raise CheckpointError("invalid job identifier")
-        manifests = sorted(
-            self.root.glob(f"{job_id}.*.checkpoint.json"),
-            key=lambda item: int(item.name.split(".")[1]),
-            reverse=True,
-        )
-        for manifest_path in manifests:
+        manifests = []
+        for path in self.root.glob(f"{job_id}.*.checkpoint.json"):
+            match = re.fullmatch(rf"{re.escape(job_id)}\.(\d+)\.checkpoint\.json", path.name)
+            if match:
+                manifests.append((int(match.group(1)), path))
+        manifests.sort(key=lambda item: item[0], reverse=True)
+        for _, manifest_path in manifests:
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                 if manifest.get("schema_version") != 1 or manifest.get("job_id") != job_id:
@@ -134,7 +146,12 @@ class CheckpointStore:
                 verified = True
                 for artifact in artifacts:
                     path = _safe_artifact(self.root, artifact["path"])
-                    if path.stat().st_size != artifact["size_bytes"] or _sha256(path) != artifact["sha256"]:
+                    if (
+                        not isinstance(artifact.get("size_bytes"), int)
+                        or path.stat().st_size != artifact["size_bytes"]
+                        or not re.fullmatch(r"[a-f0-9]{64}", artifact.get("sha256", ""))
+                        or _sha256(path) != artifact["sha256"]
+                    ):
                         verified = False
                         break
                 if verified:
