@@ -70,9 +70,9 @@ test("workspace and NEXUS remain within common narrow and desktop viewports", as
     if (width <= 900) {
       await page.getByRole("navigation", { name: "Workspace views" })
         .getByRole("button", { name: "NEXUS" }).click();
-    } else if (!(await nexusPanel.isVisible())) {
-      await page.locator(".titlebar-actions").getByRole("button", { name: /^NEXUS/ }).click();
     }
+    // The home composer already opens NEXUS on desktop. Do not toggle it
+    // closed while the lazy-loaded panel is still mounting.
     await expect(nexusPanel).toBeVisible();
 
     const dimensions = await page.evaluate(() => ({
