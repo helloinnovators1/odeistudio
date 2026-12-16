@@ -85,6 +85,8 @@ export default function App() {
       return false;
     }
   });
+  const [nexusMounted, setNexusMounted] = useState(() => chatOpen);
+  useEffect(() => { if (chatOpen) setNexusMounted(true); }, [chatOpen]);
   const [chatSide, setChatSide] = useState<ChatPanelSide>(() => readChatPanelSide());
   const [mobileView, setMobileView] = useState<"explorer" | "editor" | "nexus">(() => chatOpen ? "nexus" : "editor");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -935,7 +937,7 @@ export default function App() {
         </section>
       </div>}
       </>}
-      {chatPanel}
+      {nexusMounted && chatPanel}
     </main>
   );
 }
