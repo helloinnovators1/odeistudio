@@ -82,7 +82,7 @@ test("MAC and MAD authentication gates can open the lazy NEXUS sign-in panel", a
   await mac.getByRole("button", { name: "Open NEXUS sign-in" }).click();
   await expect(page.getByRole("complementary", { name: "NEXUS AI chat panel" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Close NEXUS chat" }).click();
+  await page.goto("/");
   await page.getByRole("button", { name: "Show apps" }).click();
   await page.getByRole("button", { name: "MAD", exact: true }).click();
   const mad = page.getByRole("dialog", { name: "MAD OPERATIONS & OBSERVABILITY" });
