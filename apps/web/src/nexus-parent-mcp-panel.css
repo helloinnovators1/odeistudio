@@ -1,0 +1,24 @@
+.nexus-parent-mcp-panel{display:grid;gap:12px;max-height:min(72vh,720px);overflow:auto;padding:14px;color:#dce4eb;background:#171d24;border:1px solid #35414c;border-radius:10px;box-shadow:0 16px 48px #0006}
+.nexus-parent-mcp-panel>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.nexus-parent-mcp-panel>header>div{display:grid;gap:4px}
+.nexus-parent-mcp-panel>header strong{font-size:13px}
+.nexus-parent-mcp-panel>header small,.nexus-parent-mcp-toolbar,.nexus-parent-mcp-list article>small{color:#91a0ad;font-size:10px}
+.nexus-parent-mcp-panel button{padding:7px 10px;border:1px solid #465460;border-radius:6px;background:#242e38;color:#dce4eb;font-size:10px}
+.nexus-parent-mcp-panel button:disabled{opacity:.5;cursor:wait}
+.nexus-parent-mcp-notice{margin:0;color:#aab7c2;font-size:10px;line-height:1.55}
+.nexus-parent-mcp-toolbar{display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid #35414c}
+.nexus-parent-mcp-list{display:grid;gap:8px}
+.nexus-parent-mcp-list article{display:grid;gap:7px;padding:10px;border:1px solid #35414c;border-radius:8px;background:#1c252e}
+.nexus-parent-mcp-tool-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nexus-parent-mcp-tool-title strong{font-size:12px}
+.nexus-parent-mcp-tool-title span{color:#aab7c2;font-size:10px}
+.nexus-parent-mcp-list article p{margin:0;color:#b5c0c9;font-size:10px;line-height:1.5}
+.nexus-parent-mcp-list article>small{overflow-wrap:anywhere}
+.nexus-parent-mcp-list code{color:#9eb6c8;font-size:9px}
+.nexus-parent-mcp-grant{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.nexus-parent-mcp-grant span{color:#a6cdb5;font-size:10px}
+.nexus-parent-mcp-grant-button{justify-self:start}
+.nexus-parent-mcp-error,.nexus-parent-mcp-success,.nexus-parent-mcp-empty{margin:0;padding:9px 10px;border-radius:6px;font-size:10px;line-height:1.5}
+.nexus-parent-mcp-error{background:#442a2a;color:#ffb8b3}
+.nexus-parent-mcp-success{background:#203b2c;color:#b4e4c4}
+.nexus-parent-mcp-empty{color:#9caab6;background:#202a33}
