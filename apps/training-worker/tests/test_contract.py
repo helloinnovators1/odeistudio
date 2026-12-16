@@ -4,7 +4,8 @@ import time
 import pytest
 
 from odei_training_worker.contract import (
-    ContractError, ResourceLimits, sign_envelope, stage_artifact, verify_envelope,
+    ContractError, EnvelopeReplayGuard, ResourceLimits, sign_envelope,
+    stage_artifact, verify_envelope,
 )
 
 SECRET = b"x" * 32
@@ -44,6 +45,30 @@ def test_signature_expiry_and_resource_bounds_are_enforced():
     envelope["resource_limits"]["cpu_cores"] = 999
     with pytest.raises(ContractError):
         verify_envelope(envelope, SECRET)
+
+
+def test_verified_envelope_can_only_be_consumed_once(tmp_path):
+    body = payload()
+    envelope = {**body, "signature": sign_envelope(body, SECRET)}
+    verified = verify_envelope(envelope, SECRET)
+    guard = EnvelopeReplayGuard(tmp_path / "replay.sqlite")
+    guard.consume(verified)
+    with pytest.raises(ContractError):
+        guard.consume(verified)
+
+
+def test_replay_guard_scopes_idempotency_to_organization(tmp_path):
+    guard = EnvelopeReplayGuard(tmp_path / "replay.sqlite")
+    first = {
+        "organization_id": "org-a", "idempotency_key": "same",
+        "job_id": "a" * 32, "expires_at": 500,
+    }
+    second = {
+        "organization_id": "org-b", "idempotency_key": "same",
+        "job_id": "b" * 32, "expires_at": 500,
+    }
+    guard.consume(first, now=100)
+    guard.consume(second, now=100)
 
 
 def test_artifact_staging_is_hashed_and_copies_bytes(tmp_path):
