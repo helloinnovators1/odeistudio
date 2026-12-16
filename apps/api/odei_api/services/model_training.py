@@ -12,7 +12,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
@@ -37,6 +37,14 @@ class DatasetCreateRequest(BaseModel):
     permitted_purposes: list[Literal["training", "validation", "evaluation"]] = Field(min_length=1, max_length=3)
     consent_reference: StrictStr | None = Field(default=None, max_length=256)
     retention_days: int = Field(default=365, ge=1, le=3_650)
+
+    @model_validator(mode="after")
+    def require_user_contribution_consent(self):
+        if self.source_kind == "user_contributed" and not (
+            isinstance(self.consent_reference, str) and self.consent_reference.strip()
+        ):
+            raise ValueError("user-contributed datasets require an explicit consent reference")
+        return self
 
 
 def _fingerprint_payload(payload: DatasetCreateRequest) -> str:
