@@ -61,7 +61,7 @@ export default function App() {
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [odidAccessToken, setOdidAccessToken] = useState<string | null>(null);
+  const [odidAccessToken, setOdidAccessToken] = useState<{ accessToken: string; expiresAt: number } | null>(null);
   const [code, setCode] = useState("");
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
   const [nativeWorkspaceName, setNativeWorkspaceName] = useState("");
@@ -657,6 +657,8 @@ export default function App() {
     writeChatPanelSide(side);
   }
 
+  const validODIDAccessToken = odidAccessToken && odidAccessToken.expiresAt > Date.now() ? odidAccessToken.accessToken : null;
+
   const chatPanel = (
     <Suspense fallback={<div className="nexus-loading" role="status" aria-live="polite">Loading NEXUS…</div>}>
     <NexusChatPanel
@@ -907,7 +909,7 @@ export default function App() {
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
           <hr />
           <DeploymentReadinessPanel />
-          {odidAccessToken ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
+          {validODIDAccessToken ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
         </section>
       </div>}
@@ -916,10 +918,10 @@ export default function App() {
         <section className="settings-dialog mac-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mac-console-title">
           <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
           <p className="settings-note">Platform administration · Every operation is authenticated, organization-scoped and audited. Provider credentials are encrypted server-side.</p>
-          {odidAccessToken ? <>
-            <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
-            <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
-          </> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
+          {validODIDAccessToken ? <>
+            <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
+            <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
+          </> : <p className="settings-note">MAC controls require a current ODID operator session. Open NEXUS, sign in, and reopen this console. Local companion pairing alone does not grant operator access.</p>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
         </section>
       </div>}
@@ -928,7 +930,7 @@ export default function App() {
         <section className="settings-dialog mad-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mad-console-title">
           <div className="pane-heading"><strong id="mad-console-title">MAD OPERATIONS & OBSERVABILITY</strong><button className="icon-button" onClick={() => setMadConsoleOpen(false)} aria-label="Close MAD Console">×</button></div>
           <p className="settings-note">Live execution telemetry, worker health, queue state, alerts and auditable incident response. Data is loaded from the authenticated ODEI API.</p>
-          <MadOperationsPanel apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
+          <MadOperationsPanel apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
           <button className="primary-button" onClick={() => setMadConsoleOpen(false)}>Done</button>
         </section>
       </div>}
