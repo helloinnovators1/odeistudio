@@ -210,6 +210,14 @@ class TaskStore:
         task = self.tasks.get(task_id)
         return task if task and task.organization_id == organization_id else None
 
+    async def find_latest_for_conversation_owner(self, *, organization_id, project_id, conversation_id, owner_id):
+        candidates = [
+            task for task in self.tasks.values()
+            if task.organization_id == organization_id and task.project_id == project_id
+            and task.conversation_id == conversation_id and task.owner_id == owner_id
+        ]
+        return max(candidates, key=lambda task: task.updated_at or task.created_at) if candidates else None
+
     async def transition(self, *, organization_id, task_id, next_status, expected_version, actor_id=None, audit_event=None):
         current = await self.get(organization_id=organization_id, task_id=task_id)
         if current is None:
@@ -347,6 +355,35 @@ def test_task_response_exposes_durable_final_report_and_run_correlation():
     assert body["final_report"]["outcome"] == "review_ready"
     assert body["final_report"]["steps"][0]["execution_id"] == "run-verify-1"
     assert body["final_report"]["evidence_refs"] == ["execution-artifact://artifact-1/stdout"]
+
+
+
+
+def test_saved_conversation_recovers_its_owner_scoped_durable_task(route_state):
+    _, audit, tasks, conversations = route_state
+    async def create():
+        conversation = await conversations.create(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example/", owner_subject="user-1",
+            title="Agent workflow",
+        )
+        task = TaskRecord(
+            id="task-conversation-1", organization_id="org-1",
+            project_id="project-1",
+            owner_id=identity_owner_key("https://identity.example/", "user-1"),
+            goal="Implement the requested workflow",
+            conversation_id=conversation["conversation_id"],
+        )
+        await tasks.create_planned(task, plan="Inspect, implement, verify.")
+        return conversation["conversation_id"]
+    conversation_id = __import__("asyncio").run(create())
+    response = TestClient(app).get(
+        f"/api/v1/organizations/org-1/projects/project-1/nexus/conversations/{conversation_id}/task",
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["task"]["task_id"] == "task-conversation-1"
+    assert response.json()["task"]["conversation_id"] == conversation_id
+    assert audit.events[-1]["action"] == "nexus.task.read"
 
 
 def test_project_task_requires_cloud_consent(route_state):

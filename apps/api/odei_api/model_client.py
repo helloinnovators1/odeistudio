@@ -40,7 +40,7 @@ _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,127}$")
 _ALLOWED_KEYS = {"id", "label", "provider", "model", "api_key_env", "base_url", "default"}
 _COMPATIBLE_PROVIDERS = {
     "openai-responses-compatible", "custom", "deepseek", "groq", "together",
-    "fireworks", "mistral", "azure-openai", "vllm", "lm-studio",
+    "fireworks", "mistral", "gemini", "azure-openai", "vllm", "lm-studio",
     "llama-cpp", "litellm",
 }
 

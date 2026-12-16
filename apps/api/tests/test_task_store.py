@@ -92,14 +92,20 @@ class FakeCollection:
         ]
         return FakeCursor(rows)
 
-    async def find_one(self, query, session=None):
+    async def find_one(self, query, session=None, sort=None):
         if "_id" in query:
             candidates = [self.documents.get(query["_id"])]
         else:
             candidates = list(self.documents.values())
-        for document in candidates:
-            if document and all(document.get(key) == value for key, value in query.items()):
-                return deepcopy(document)
+        matches = [
+            document for document in candidates
+            if document and all(document.get(key) == value for key, value in query.items())
+        ]
+        if sort and matches:
+            field, direction = sort[0]
+            matches.sort(key=lambda row: row.get(field), reverse=direction < 0)
+        if matches:
+            return deepcopy(matches[0])
         return None
 
     async def find_one_and_update(self, query, update, return_document=None, session=None):
@@ -173,6 +179,30 @@ def make_store(events_collection=None, audit_collection=None):
     return MongoTaskStore(
         tasks, events, client, audit_store=audit_store, projects=projects,
     ), tasks, events
+
+
+
+
+@pytest.mark.asyncio
+async def test_task_store_recovers_latest_task_by_exact_saved_conversation_and_owner():
+    store, _, _ = make_store()
+    task = replace(make_task(), conversation_id="conversation-1")
+    created = await store.create_planned(task, plan="Inspect, implement, and verify.")
+    recovered = await store.find_latest_for_conversation_owner(
+        organization_id="org-1", project_id="project-1",
+        conversation_id="conversation-1", owner_id="user-1",
+    )
+    assert recovered is not None
+    assert recovered.id == created.id
+    assert recovered.conversation_id == "conversation-1"
+    assert await store.find_latest_for_conversation_owner(
+        organization_id="org-1", project_id="project-1",
+        conversation_id="conversation-1", owner_id="different-owner",
+    ) is None
+    assert await store.find_latest_for_conversation_owner(
+        organization_id="org-2", project_id="project-1",
+        conversation_id="conversation-1", owner_id="user-1",
+    ) is None
 
 
 @pytest.mark.asyncio
