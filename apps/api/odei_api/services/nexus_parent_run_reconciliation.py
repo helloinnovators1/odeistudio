@@ -19,7 +19,7 @@ async def reconcile_expired_parent_runs_once(
     for candidate in candidates:
         try:
             async with mongo_client.start_session() as session:
-                async def transaction(active_session: Any) -> bool:
+                async def transaction(active_session: Any, candidate: Any = candidate) -> bool:
                     record = await run_store.reconcile_expired_lease(
                         organization_id=candidate["organization_id"],
                         project_id=candidate["project_id"],
