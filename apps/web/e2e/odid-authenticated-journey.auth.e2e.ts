@@ -349,6 +349,44 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
 
+  let parentMcpGrantActive = false;
+  const parentMcpToolsUrl = `${api}/api/v1/organizations/org-e2e/projects/project-e2e/nexus/conversations/indexed-agent-e2e/mcp-tools`;
+  await page.route(parentMcpToolsUrl, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    const grant = parentMcpGrantActive ? {
+      grant_id: "grant-parent-e2e", server_id: "docs", tool_name: "search_docs",
+      schema_sha256: "a".repeat(64), max_calls: 100, calls_used: 0,
+      expires_at: "2026-12-17T00:00:00Z", status: "active",
+    } : null;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      conversation_id: "indexed-agent-e2e",
+      tools: [{
+        name: "mcp_docs_search", description: "Search approved documentation.",
+        parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
+        server_id: "docs", tool_name: "search_docs", schema_sha256: "a".repeat(64),
+        granted: parentMcpGrantActive, grant,
+      }],
+    }) });
+  });
+  await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/nexus/conversations/indexed-agent-e2e/mcp-grants`, async (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    expect(payload).toMatchObject({ server_id: "docs", tool_name: "search_docs", schema_sha256: "a".repeat(64), expires_in_seconds: 3600, max_calls: 100 });
+    parentMcpGrantActive = true;
+    await route.fulfill({ status: 201, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      grant_id: "grant-parent-e2e", conversation_id: "indexed-agent-e2e",
+      server_id: "docs", tool_name: "search_docs", schema_sha256: "a".repeat(64),
+      expires_at: "2026-12-17T00:00:00Z", max_calls: 100, status: "active",
+    }) });
+  });
+  await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/nexus/conversations/indexed-agent-e2e/mcp-grants/grant-parent-e2e/revoke`, async (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    parentMcpGrantActive = false;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({ grant_id: "grant-parent-e2e", status: "revoked" }) });
+  });
+
   await page.route(`${api}/api/v1/organizations/org-e2e/projects/project-e2e/repository-index/search**`, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     await route.fulfill({
@@ -741,6 +779,16 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(page.getByText(/I searched the current indexed project and found the tenant authorization boundary/)).toBeVisible();
   await expect.poll(() => indexedAgentRequestSeen).toBe(true);
   expect(cloudAgentRequests).toBe(1);
+
+  // Parent-run MCP access is an explicit, conversation-scoped owner grant.
+  await page.getByRole("button", { name: "MCP Tools" }).click();
+  const mcpDialog = page.getByRole("dialog", { name: "Governed MCP tools" });
+  await expect(mcpDialog).toBeVisible();
+  await mcpDialog.getByRole("button", { name: /Grant read-only access/ }).click();
+  await expect(mcpDialog.getByText(/Granted · 0\/100 calls/)).toBeVisible();
+  await mcpDialog.getByRole("button", { name: "Revoke" }).click();
+  await expect(mcpDialog.getByRole("button", { name: /Grant read-only access/ })).toBeVisible();
+  await mcpDialog.getByRole("button", { name: "Close MCP tools" }).click();
 
   // Exercise the cloud-planned task approval boundary and the separately
   // consented, server-profile-selected execution dispatch.
