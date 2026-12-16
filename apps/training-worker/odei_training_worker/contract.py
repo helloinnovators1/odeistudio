@@ -1,0 +1,136 @@
+"""Authenticated worker job envelope, resource policy and artifact staging.
+
+HMAC provides integrity/authenticity only when the signing secret is protected
+and provisioned out-of-band. Production deployments should use asymmetric
+signatures backed by a managed key service and short-lived worker identities.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import shutil
+import tempfile
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Mapping
+
+_JOB_ID = re.compile(r"^[a-f0-9]{16,64}$")
+_SHA256 = re.compile(r"^[a-f0-9]{64}$")
+_REQUIRED = {
+    "schema_version", "job_id", "organization_id", "project_id",
+    "dataset_fingerprint", "base_model_revision", "recipe_id",
+    "issued_at", "expires_at", "idempotency_key", "resource_limits",
+}
+
+
+class ContractError(ValueError):
+    """An envelope or artifact violates the worker execution contract."""
+
+
+@dataclass(frozen=True)
+class ResourceLimits:
+    cpu_cores: int
+    memory_mb: int
+    gpu_count: int
+    disk_mb: int
+    wall_time_seconds: int
+
+    @classmethod
+    def parse(cls, value: Mapping[str, Any]) -> "ResourceLimits":
+        try:
+            limits = cls(**{key: value[key] for key in cls.__dataclass_fields__})
+        except (KeyError, TypeError) as exc:
+            raise ContractError("resource limits are incomplete") from exc
+        bounds = {
+            "cpu_cores": (1, 256),
+            "memory_mb": (512, 1_048_576),
+            "gpu_count": (0, 16),
+            "disk_mb": (256, 4_194_304),
+            "wall_time_seconds": (60, 604_800),
+        }
+        for name, (minimum, maximum) in bounds.items():
+            item = getattr(limits, name)
+            if isinstance(item, bool) or not isinstance(item, int) or not minimum <= item <= maximum:
+                raise ContractError(f"resource limit {name} is outside policy")
+        return limits
+
+
+def canonical_json(payload: Mapping[str, Any]) -> bytes:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sign_envelope(payload: Mapping[str, Any], secret: bytes) -> str:
+    if len(secret) < 32:
+        raise ContractError("signing secret must contain at least 32 bytes")
+    return hmac.new(secret, canonical_json(payload), hashlib.sha256).hexdigest()
+
+
+def verify_envelope(
+    envelope: Mapping[str, Any],
+    secret: bytes,
+    *,
+    now: int | None = None,
+    max_lifetime_seconds: int = 900,
+) -> dict[str, Any]:
+    if len(secret) < 32:
+        raise ContractError("worker signing secret is not configured securely")
+    if set(envelope) != _REQUIRED | {"signature"}:
+        raise ContractError("envelope fields do not match the contract")
+    payload = {key: envelope[key] for key in _REQUIRED}
+    signature = envelope.get("signature")
+    if not isinstance(signature, str) or not hmac.compare_digest(sign_envelope(payload, secret), signature):
+        raise ContractError("invalid envelope signature")
+    if payload["schema_version"] != 1 or not _JOB_ID.fullmatch(str(payload["job_id"])):
+        raise ContractError("unsupported schema or invalid job identifier")
+    for field in ("organization_id", "project_id", "dataset_fingerprint", "base_model_revision", "recipe_id", "idempotency_key"):
+        if not isinstance(payload[field], str) or not payload[field].strip() or len(payload[field]) > 512:
+            raise ContractError(f"invalid {field}")
+    current = int(time.time()) if now is None else now
+    issued, expires = payload["issued_at"], payload["expires_at"]
+    if isinstance(issued, bool) or isinstance(expires, bool) or not isinstance(issued, int) or not isinstance(expires, int):
+        raise ContractError("envelope timestamps must be integer Unix seconds")
+    if issued > current + 30 or expires <= current or expires <= issued or expires - issued > max_lifetime_seconds:
+        raise ContractError("envelope is expired or outside its permitted lifetime")
+    payload["resource_limits"] = asdict(ResourceLimits.parse(payload["resource_limits"]))
+    return payload
+
+
+def stage_artifact(source_root: str | Path, relative_path: str, destination_root: str | Path) -> dict[str, Any]:
+    """Copy one regular file into a private staging area and verify its digest."""
+    source_root = Path(source_root).resolve(strict=True)
+    source = source_root / relative_path
+    try:
+        resolved = source.resolve(strict=True)
+        resolved.relative_to(source_root)
+    except (OSError, ValueError) as exc:
+        raise ContractError("artifact source is missing or escapes the allowed root") from exc
+    if source.is_symlink() or not resolved.is_file():
+        raise ContractError("only regular non-symlink artifacts may be staged")
+
+    destination_root = Path(destination_root)
+    destination_root.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".odei-stage-", dir=destination_root))
+    destination = staging / resolved.name
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with resolved.open("rb") as reader, destination.open("xb") as writer:
+            for chunk in iter(lambda: reader.read(1024 * 1024), b""):
+                writer.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+            writer.flush()
+            os.fsync(writer.fileno())
+        return {
+            "staging_directory": str(staging),
+            "artifact_path": str(destination),
+            "size_bytes": size,
+            "sha256": digest.hexdigest(),
+        }
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
