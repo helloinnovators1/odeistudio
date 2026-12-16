@@ -689,7 +689,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
 
   // The Studio Projects launcher must use the ODID token, then hand the
   // selected tenant/project directly into the already-mounted NEXUS panel.
-  await page.getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("button", { name: "Open ODEI Studio Window" }).click();
   await page.getByRole("button", { name: "Show apps" }).click();
   const apps = page.getByRole("dialog", { name: "Apps" });
   await apps.getByRole("button", { name: /Projects/ }).click();
@@ -850,7 +850,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
 
   // ODID identity must remain distinct from the companion token after NEXUS
   // is hidden. The Studio shell's MAD console must use the ODID bearer.
-  await page.getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("button", { name: "Open ODEI Studio Window" }).click();
   await page.getByRole("button", { name: "Show apps" }).click();
   await page.getByRole("button", { name: /MAD/ }).click();
   await expect(page.getByText("Operational health")).toBeVisible();
