@@ -64,7 +64,7 @@ async def reconcile_expired_parent_runs_once(
                 reconciled_count += 1
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - isolate a failed candidate; keep the supervisor alive.
             # A failed transaction leaves the run/grants untouched and is retried
             # on a later sweep. Do not log owner data, run IDs or provider payloads.
             logger.warning("NEXUS parent-run reconciliation attempt failed (%s)", type(exc).__name__)
@@ -88,6 +88,6 @@ async def run_parent_run_reconciliation(
             )
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - a transient sweep failure must not kill the supervisor.
             logger.warning("NEXUS parent-run reconciliation sweep failed (%s)", type(exc).__name__)
         await asyncio.sleep(interval_seconds)
