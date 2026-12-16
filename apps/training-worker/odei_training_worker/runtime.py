@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Mapping
 
 from .contract import EnvelopeReplayGuard, verify_envelope
@@ -17,9 +18,18 @@ class WorkerAdmissionError(RuntimeError):
     """A worker job could not be safely admitted."""
 
 
+def _freeze(value: Any) -> Any:
+    """Recursively freeze admitted data so callers cannot rewrite its identity."""
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 @dataclass(frozen=True)
 class WorkerSession:
-    payload: dict[str, Any]
+    payload: Mapping[str, Any]
     owner_id: str
     fencing_token: int
 
@@ -53,7 +63,11 @@ class WorkerCoordinator:
         except Exception:
             self.leases.release(payload["job_id"], owner_id, token)
             raise
-        return WorkerSession(payload=payload, owner_id=owner_id, fencing_token=token)
+        return WorkerSession(
+            payload=_freeze(payload),
+            owner_id=owner_id,
+            fencing_token=token,
+        )
 
     def assert_current(self, session: WorkerSession, *, now: int | None = None) -> None:
         self.leases.assert_current(
