@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import "./studio-home.css";
 import DownloadsDialog from "./DownloadsDialog";
+import StudioProjectsPanel from "./StudioProjectsPanel";
 
 interface SpeechRecognitionLike { continuous: boolean; interimResults: boolean; lang: string; onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string; isFinal: boolean }>> }) => void) | null; onerror: ((event: { error?: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; }
 
@@ -11,6 +12,9 @@ interface Props {
   onCustomize: () => void;
   onOpenMac: () => void;
   onOpenMad: () => void;
+  apiBase: string;
+  token: string | null;
+  onSelectProject: (organizationId: string, projectId: string) => void;
   workspaceName: string;
   companionConnected: boolean;
 }
@@ -23,7 +27,7 @@ const suggestions = [
 ] as const;
 
 export default function ODEIStudioHome({
-  onOpenWorkspace, onStartChat, onCustomize, onOpenMac, onOpenMad, workspaceName, companionConnected, workspaceFiles,
+  onOpenWorkspace, onStartChat, onCustomize, onOpenMac, onOpenMad, apiBase, token, onSelectProject, workspaceName, companionConnected, workspaceFiles,
 }: Props) {
   const [prompt, setPrompt] = useState("");
   const [composerMode, setComposerMode] = useState<"ask" | "plan" | "agent" | "debug">("ask");
@@ -40,6 +44,7 @@ export default function ODEIStudioHome({
   const [helpOpen, setHelpOpen] = useState(false);
   const [automationsOpen, setAutomationsOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState("ODEI NEXUS");
@@ -61,7 +66,7 @@ export default function ODEIStudioHome({
   }, [selectedModel]);
 
   useEffect(() => {
-    if (!automationsOpen && !githubOpen && !helpOpen && !downloadsOpen) return;
+    if (!automationsOpen && !githubOpen && !projectsOpen && !helpOpen && !downloadsOpen) return;
     const dialog = document.querySelector<HTMLElement>(".studio-feature-dialog, .studio-help-dialog");
     if (!dialog) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -75,6 +80,7 @@ export default function ODEIStudioHome({
         event.preventDefault();
         if (automationsOpen) setAutomationsOpen(false);
         else if (githubOpen) setGithubOpen(false);
+        else if (projectsOpen) setProjectsOpen(false);
         else if (downloadsOpen) setDownloadsOpen(false);
         else setHelpOpen(false);
         return;
@@ -97,7 +103,7 @@ export default function ODEIStudioHome({
       document.removeEventListener("keydown", onKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [automationsOpen, githubOpen, helpOpen, downloadsOpen]);
+  }, [automationsOpen, githubOpen, projectsOpen, helpOpen, downloadsOpen]);
 
   function openIndependentIDE() {
     const url = new URL(window.location.href);
@@ -261,7 +267,7 @@ export default function ODEIStudioHome({
               <div className="studio-popover-heading">Your apps</div>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenWorkspace(); }}><span>▱</span><strong>IDE Workspace</strong></button>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onStartChat(""); }}><span>✧</span><strong>NEXUS</strong></button>
-              <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenWorkspace(); }}><span>▦</span><strong>Projects</strong></button>
+              <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); setProjectsOpen(true); }}><span>▦</span><strong>Projects</strong></button>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenMac(); }}><span>▤</span><strong>MAC</strong></button>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenMad(); }}><span>◉</span><strong>MAD</strong></button>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onCustomize(); }}><span>⚙</span><strong>Settings</strong></button>
@@ -299,7 +305,7 @@ export default function ODEIStudioHome({
           </div>
 
           <section className="studio-sidebar-section">
-            <div className="studio-sidebar-heading"><span>Projects</span><button title="New Project" aria-label="New Project" onClick={onOpenWorkspace}>＋ New Project</button></div>
+            <div className="studio-sidebar-heading"><span>Projects</span><button title="Manage Projects" aria-label="Manage Projects" onClick={() => setProjectsOpen(true)}>＋ New Project</button></div>
             <button className="studio-project-row" onClick={onOpenWorkspace}>
               <span className="studio-project-icon">▱</span>
               <span><strong>{workspaceName || "Open a workspace"}</strong><small>{companionConnected ? "Local companion connected" : "No project open yet"}</small></span>
@@ -357,6 +363,7 @@ export default function ODEIStudioHome({
           <div className="studio-home-status"><span>{companionConnected ? "Local companion connected" : "Local workspace not connected"}</span><span>ODEI Studio Window</span></div>
         </section>
       </div>}
+      {projectsOpen && <div className="studio-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProjectsOpen(false); }}><section className="studio-feature-dialog studio-projects-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-projects-title"><div className="studio-dialog-heading"><strong id="studio-projects-title">Projects</strong><button type="button" aria-label="Close projects" onClick={() => setProjectsOpen(false)}>×</button></div><p>Manage projects in your authorized ODEI organization. Select a project to open its NEXUS workspace.</p><StudioProjectsPanel apiBase={apiBase} token={token} onSelect={(organizationId, projectId) => { setProjectsOpen(false); onSelectProject(organizationId, projectId); }} /></section></div>}
       {automationsOpen && <div className="studio-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAutomationsOpen(false); }}><section className="studio-feature-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-automations-title"><div className="studio-dialog-heading"><strong id="studio-automations-title">Automations</strong><button type="button" aria-label="Close automations" onClick={() => setAutomationsOpen(false)}>×</button></div><p>Save automation drafts. Live scheduling and background execution require the automation service to be configured.</p><form onSubmit={saveAutomationDraft}><label htmlFor="studio-automation-name">Automation name</label><input id="studio-automation-name" value={automationName} onChange={(event) => setAutomationName(event.target.value)} placeholder="Review open pull requests" required /><label htmlFor="studio-automation-schedule">Schedule</label><select id="studio-automation-schedule" value={automationSchedule} onChange={(event) => setAutomationSchedule(event.target.value)}><option>Daily</option><option>Weekly</option><option>On repository update</option><option>Manual</option></select><button type="submit" disabled={!automationName.trim()}>Save automation draft</button></form></section></div>}
       {downloadsOpen && <DownloadsDialog onClose={() => setDownloadsOpen(false)} />}
       {githubOpen && <div className="studio-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setGithubOpen(false); }}><section className="studio-feature-dialog" role="dialog" aria-modal="true" aria-labelledby="studio-github-title"><div className="studio-dialog-heading"><strong id="studio-github-title">Connect GitHub</strong><button type="button" aria-label="Close GitHub connection dialog" onClick={() => setGithubOpen(false)}>×</button></div><p>GitHub repository access requires a configured ODEI GitHub OAuth application or GitHub App installation. This deployment has not supplied that connection, so no repository permissions are requested here.</p><button type="button" onClick={() => { setGithubOpen(false); onOpenWorkspace(); }}>Open local workspace instead</button><button type="button" className="studio-secondary-action" onClick={() => window.open("https://github.com/settings/apps", "_blank", "noopener,noreferrer")}>Review GitHub app settings ↗</button></section></div>}
