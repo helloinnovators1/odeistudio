@@ -6,8 +6,9 @@ host memory, OS and optional NVIDIA/ROCm CLI inventory:
 
 ```bash
 cd apps/training-worker
-python -m pip install -e .
+python -m pip install -e ".[test]"
 odei-training-capabilities
+python -m pytest
 ```
 
 A successful vendor CLI probe is inventory evidence, not proof that a training
@@ -23,32 +24,44 @@ framework-specific allocation smoke test and resource-limit validation pass.
   is a bootstrap mechanism; production should use asymmetric signatures and
   managed key rotation. Never place the signing secret in a job envelope.
 - `leases.py` uses SQLite transactions and monotonically increasing fencing
-  tokens to reject stale local worker processes after lease expiry/reclaim.
-  This is single-host coordination only; multi-host scheduling must use a
-  shared transactional store or scheduler with equivalent compare-and-set
-  fencing. Every heartbeat and side effect must re-check the current token.
+  tokens. Released rows are retained so a token is never reused. This is
+  single-host coordination only; multi-host scheduling must use a shared
+  transactional store or scheduler with equivalent compare-and-set fencing.
+  Every heartbeat and side effect must re-check the current token.
 - `stage_artifact` accepts only regular files under an explicitly allowed
   source root, copies them into a private staging directory and records size
-  and SHA-256 digest. A production object-store adapter still needs immutable
-  object versions, tenant-scoped credentials, retention policy and signed
-  upload/download grants.
+  and SHA-256 digest. Production object storage still needs immutable versions,
+  tenant-scoped credentials, retention policy and signed transfer grants.
 
 ## Checkpoint commit and recovery
 
-`odei_training_worker.checkpoints.CheckpointStore` commits a manifest only
-after checking each artifact's location, size and SHA-256 digest. The manifest
-is written to a temporary file, fsynced and atomically renamed; recovery scans
-newest-first and accepts only a manifest whose job ID, pinned base-model
-revision, dataset provenance fingerprint and every artifact digest match.
-Corrupt or incompatible checkpoints are skipped. The module never deserializes
-model state and does not claim that framework-level resume has succeeded.
+`CheckpointStore` commits a manifest only after checking artifact location,
+size and SHA-256 digest. It fsyncs a temporary manifest and uses an atomic
+create-if-absent hard link as the commit point, preventing sequence overwrite.
+Recovery scans valid sequences newest-first and accepts only a manifest whose
+job ID, pinned base-model revision, dataset provenance fingerprint and every
+artifact digest match. Corrupt or incompatible checkpoints are skipped. This
+does not deserialize model state or prove framework-level resume.
+
+## Evaluation and model package evidence
+
+- `evaluation.py` creates a deterministic evidence report from executed
+  benchmark results and explicit per-metric min/max thresholds. Missing metrics
+  produce an `incomplete` gate; failed thresholds produce `failed`.
+- `registry.py` creates immutable, content-hashed local model-package
+  manifests only when the evaluation evidence digest verifies and the gate is
+  `passed`. The manifest pins the base model, dataset and artifact hashes.
+- A package marked `promotion_eligible` is only a handoff candidate. It is
+  explicitly `not_deployed`; this is not the central tenant-scoped model
+  registry, deployment authorization, or a production model release.
 
 ## Explicitly not enabled
 
 No process launcher, arbitrary command execution, model/dataset downloader,
 GPU scheduler, distributed lease service, network artifact store, training
-framework, evaluation gate or model registry is enabled by this package yet.
-Before execution is enabled, add container/VM isolation, non-root identity,
-read-only mounts, network egress policy, OS-enforced CPU/RAM/GPU/disk/time
-limits, signed worker identity, shared lease fencing, idempotent artifact
-promotion, audit/outbox integration and end-to-end crash/restart tests.
+framework, benchmark runner, central registry API, or deployment worker is
+enabled by this package. Before training execution is enabled, add container/VM
+isolation, non-root identity, read-only mounts, network egress policy,
+OS-enforced CPU/RAM/GPU/disk/time limits, signed worker identity, shared lease
+fencing, idempotent remote artifact promotion, audit/outbox integration and
+end-to-end crash/restart and evaluation tests.
