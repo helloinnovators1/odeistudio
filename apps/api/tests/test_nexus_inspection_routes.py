@@ -276,6 +276,8 @@ def inspection_state(monkeypatch):
     app.state.nexus_mcp_gateway = None
     app.state.nexus_mcp_grant_store = None
     app.state.mongo_client = None
+    app.state.nexus_parent_run_store = None
+    app.state.nexus_parent_mcp_grant_store = None
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example.test/",
     )
