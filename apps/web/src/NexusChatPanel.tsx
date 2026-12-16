@@ -56,6 +56,7 @@ import {
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
 import { NexusSpecialistPanel } from "./NexusSpecialistPanel";
+import NexusParentMcpPanel from "./NexusParentMcpPanel";
 import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalAgentActivity, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
 import { formatNexusTaskContext, isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
@@ -358,6 +359,7 @@ export default function NexusChatPanel({
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState("");
   const [madOpen, setMadOpen] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
   const [madMetrics, setMadMetrics] = useState<MadMetrics | null>(null);
   const [madIncidents, setMadIncidents] = useState<MadIncident[]>([]);
   const [madBusy, setMadBusy] = useState(false);
@@ -2760,7 +2762,7 @@ export default function NexusChatPanel({
           {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
           {demoMode && <><button className="nexus-link-button" type="button" disabled={sending} onClick={startLocalConversation}>＋ New chat</button><button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button></>}
           {access && organizationId && <button className="nexus-link-button" type="button" aria-expanded={privacyOpen} onClick={() => setPrivacyOpen((open) => !open)}>Privacy</button>}
-          {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button><button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
+          {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button>{organizationId && projectId && conversationId && <button className="nexus-link-button" aria-expanded={mcpOpen} onClick={() => setMcpOpen((open) => !open)}>MCP Tools</button>}<button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
           <button className="icon-button" aria-label="Close NEXUS chat" onClick={onClose}>×</button>
         </div>
       </div>
@@ -3265,6 +3267,20 @@ export default function NexusChatPanel({
           ))}
           <p className="nexus-disclaimer">The API enforces mad:read for telemetry and incident listing, and mad:incident:manage for transitions. The browser never supplies or asserts operator roles.</p>
         </section>
+      )}
+      {access && mcpOpen && organizationId && projectId && conversationId && (
+        <div className="nexus-parent-mcp-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setMcpOpen(false);
+        }}>
+          <NexusParentMcpPanel
+            apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""}
+            organizationId={organizationId}
+            projectId={projectId}
+            conversationId={conversationId}
+            accessToken={access.accessToken}
+            onClose={() => setMcpOpen(false)}
+          />
+        </div>
       )}
         {messages.length === 0 && (
           <div className="nexus-empty-state">
