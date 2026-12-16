@@ -53,7 +53,11 @@ export default function MadOperationsPanel({ apiBase, token }: Props) {
     if (!configured) return;
     const controller = new AbortController();
     void refresh(controller.signal);
-    return () => controller.abort();
+    const poll = window.setInterval(() => void refresh(), 30_000);
+    return () => {
+      window.clearInterval(poll);
+      controller.abort();
+    };
   }, [configured, refresh]);
 
   async function transition(incident: MadIncident, action: "acknowledge" | "resolve" | "reopen") {
@@ -63,8 +67,8 @@ export default function MadOperationsPanel({ apiBase, token }: Props) {
     setNotice("");
     try {
       await transitionMadIncident(apiBase, token, incident, action);
-      setNotice("Incident " + incident.incident_id + " updated. The list has been refreshed.");
       await refresh();
+      setNotice("Incident " + incident.incident_id + " updated and audited.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The incident transition failed.");
     } finally {
