@@ -1343,3 +1343,133 @@ def test_agent_rejects_indexed_context_without_explicit_repository_consent(
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "ATTACHED_EXCERPT_REQUIRED"
     assert fake_client.responses.calls == 0
+
+
+
+def test_parent_mcp_grants_are_owner_scoped_audited_and_revocable(inspection_state):
+    audit = inspection_state
+    app.state.nexus_mcp_gateway = FakeMcpGateway()
+    app.state.nexus_mcp_grant_store = FakeParentMcpGrantStore()
+    app.state.mongo_client = FakeMongoClient()
+    client = TestClient(app)
+    base = "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1"
+
+    listed = client.get(base + "/mcp-tools")
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["tools"][0]["granted"] is False
+
+    created = client.post(base + "/mcp-grants", json={
+        "server_id": "docs", "tool_name": "search_docs",
+        "schema_sha256": "a" * 64, "expires_in_seconds": 3600, "max_calls": 3,
+    })
+    assert created.status_code == 201, created.text
+    grant_id = created.json()["grant_id"]
+
+    listed = client.get(base + "/mcp-tools")
+    assert listed.status_code == 200
+    assert listed.json()["tools"][0]["granted"] is True
+    assert listed.json()["tools"][0]["grant"]["grant_id"] == grant_id
+
+    revoked = client.post(base + "/mcp-grants/" + grant_id + "/revoke")
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["status"] == "revoked"
+    assert [event["action"] for event in audit.events if event["action"].startswith("nexus.mcp.parent_grant.")] == [
+        "nexus.mcp.parent_grant.created", "nexus.mcp.parent_grant.revoked",
+    ]
+
+
+def test_parent_mcp_grant_requires_current_project_owner(inspection_state, monkeypatch):
+    from odei_api.services import nexus_inspection
+
+    async def not_owner(*_args, **_kwargs):
+        return {
+            "owner_issuer": "https://identity.example.test/",
+            "owner_subject": "different-owner",
+        }
+
+    monkeypatch.setattr(nexus_inspection, "_authorize_project", not_owner)
+    app.state.nexus_mcp_gateway = FakeMcpGateway()
+    app.state.nexus_mcp_grant_store = FakeParentMcpGrantStore()
+    app.state.mongo_client = FakeMongoClient()
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/mcp-grants",
+        json={"server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "MCP_PARENT_OWNER_REQUIRED"
+
+
+def test_parent_agent_dispatches_only_explicitly_granted_mcp_tools(inspection_state, monkeypatch):
+    from odei_api.services import nexus_inspection
+
+    audit = inspection_state
+    gateway = FakeMcpGateway()
+    grants = FakeParentMcpGrantStore()
+    parent_task_id, child_id = nexus_inspection._parent_mcp_scope("conversation-1")
+    grants.grants.append({
+        "grant_id": "grant-parent-agent",
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": parent_task_id, "child_id": child_id,
+        "actor_issuer": "https://identity.example.test/", "actor_subject": "user-1",
+        "server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64,
+        "max_calls": 2, "calls_used": 0,
+        "granted_by_issuer": "https://identity.example.test/",
+        "granted_by_subject": "user-1", "status": "active",
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+    })
+    app.state.nexus_mcp_gateway = gateway
+    app.state.nexus_mcp_grant_store = grants
+    fake_client = FakeMcpClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+
+    assert response.status_code == 200, response.text
+    assert "mcp_docs_search" in response.json()["tool_names"]
+    assert gateway.calls == [("docs", "search_docs", {"query": "ODEI"})]
+    assert grants.consumed == 1
+    assert any(event["action"] == "nexus.mcp.parent_tool.consumed" for event in audit.events)
+    tool_schemas = fake_client.responses.requests[0]["tools"]
+    assert any(item["name"] == "mcp_docs_search" for item in tool_schemas)
+
+
+def test_parent_agent_mcp_tool_is_not_exposed_after_grant_revocation(inspection_state, monkeypatch):
+    from odei_api.services import nexus_inspection
+
+    gateway = FakeMcpGateway()
+    grants = FakeParentMcpGrantStore()
+    parent_task_id, child_id = nexus_inspection._parent_mcp_scope("conversation-1")
+    grants.grants.append({
+        "grant_id": "grant-parent-revoked",
+        "organization_id": "org-1", "project_id": "project-1",
+        "parent_task_id": parent_task_id, "child_id": child_id,
+        "actor_issuer": "https://identity.example.test/", "actor_subject": "user-1",
+        "server_id": "docs", "tool_name": "search_docs", "schema_sha256": "a" * 64,
+        "max_calls": 2, "calls_used": 0,
+        "granted_by_issuer": "https://identity.example.test/",
+        "granted_by_subject": "user-1", "status": "revoked",
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+    })
+    app.state.nexus_mcp_gateway = gateway
+    app.state.nexus_mcp_grant_store = grants
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["tool_names"] == ["read_attached_excerpt"]
+    assert gateway.calls == []
+    assert grants.consumed == 0
