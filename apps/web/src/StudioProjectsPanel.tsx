@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createNexusProject, listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import "./studio-projects-panel.css";
 
@@ -59,7 +59,7 @@ export default function StudioProjectsPanel({ apiBase, token, onSelect }: Props)
     return () => controller.abort();
   }, [apiBase, organizationId, token]);
 
-  async function createProject(event: React.FormEvent<HTMLFormElement>) {
+  async function createProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token || !organizationId || !name.trim()) return;
     setCreating(true);
