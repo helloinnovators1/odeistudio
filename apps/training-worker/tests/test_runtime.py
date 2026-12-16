@@ -31,38 +31,42 @@ def envelope(job_id=None, key="idem-1"):
     return {**payload, "signature": sign_envelope(payload, SECRET)}
 
 
-def test_coordinator_admits_once_and_fences_stale_session(tmp_path):
-    coordinator = WorkerCoordinator(
+def coordinator(tmp_path):
+    return WorkerCoordinator(
         lease_database=tmp_path / "leases.sqlite",
         replay_database=tmp_path / "replay.sqlite",
         signing_secret=SECRET,
     )
-    first = coordinator.admit(envelope(), owner_id="worker-a")
-    coordinator.assert_current(first)
-    coordinator.release(first)
+
+
+def test_coordinator_admits_once_and_fences_stale_session(tmp_path):
+    worker = coordinator(tmp_path)
+    first = worker.admit(envelope(), owner_id="worker-a")
+    worker.assert_current(first)
+    worker.release(first)
     with pytest.raises(LeaseError):
-        coordinator.assert_current(first)
+        worker.assert_current(first)
     with pytest.raises(ContractError):
-        coordinator.admit(envelope(), owner_id="worker-b")
+        worker.admit(envelope(), owner_id="worker-b")
 
 
 def test_coordinator_rejects_duplicate_job_admission(tmp_path):
-    coordinator = WorkerCoordinator(
-        lease_database=tmp_path / "leases.sqlite",
-        replay_database=tmp_path / "replay.sqlite",
-        signing_secret=SECRET,
-    )
-    coordinator.admit(envelope(), owner_id="worker-a")
+    worker = coordinator(tmp_path)
+    worker.admit(envelope(), owner_id="worker-a")
     with pytest.raises(LeaseError):
-        coordinator.admit(envelope(key="idem-2"), owner_id="worker-b")
+        worker.admit(envelope(key="idem-2"), owner_id="worker-b")
 
 
 def test_coordinator_renews_only_current_session(tmp_path):
-    coordinator = WorkerCoordinator(
-        lease_database=tmp_path / "leases.sqlite",
-        replay_database=tmp_path / "replay.sqlite",
-        signing_secret=SECRET,
-    )
-    session = coordinator.admit(envelope(), owner_id="worker-a")
-    coordinator.renew(session, ttl_seconds=90)
-    coordinator.assert_current(session)
+    worker = coordinator(tmp_path)
+    session = worker.admit(envelope(), owner_id="worker-a")
+    worker.renew(session, ttl_seconds=90)
+    worker.assert_current(session)
+
+
+def test_admitted_session_payload_is_deeply_immutable(tmp_path):
+    session = coordinator(tmp_path).admit(envelope(), owner_id="worker-a")
+    with pytest.raises(TypeError):
+        session.payload["job_id"] = "attacker-controlled"
+    with pytest.raises(TypeError):
+        session.payload["resource_limits"]["cpu_cores"] = 256
