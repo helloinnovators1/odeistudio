@@ -1098,6 +1098,8 @@ export default function NexusChatPanel({
       );
       if (!projectLoadGenerationRef.current.isCurrent(generation)) return;
       setProjects(result.projects);
+      const requestedProject = result.projects.find((project) => project.project_id === initialProjectId);
+      if (requestedProject) setProjectId(requestedProject.project_id);
       setNotice(result.projects.length ? "Choose a project to begin a read-only NEXUS conversation." : "No active projects are available to this identity in that organization.");
     } catch (cause) {
       if (projectLoadGenerationRef.current.isCurrent(generation)) {
@@ -1107,6 +1109,12 @@ export default function NexusChatPanel({
       if (projectLoadGenerationRef.current.isCurrent(generation)) setProjectBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (!access || !config.apiBaseUrl || !initialOrganizationId || !initialProjectId
+      || organizationId !== initialOrganizationId) return;
+    void loadProjects();
+  }, [access?.accessToken, config.apiBaseUrl, initialOrganizationId, initialProjectId, organizationId]);
 
   async function planTask() {
     const goal = draft.trim();
