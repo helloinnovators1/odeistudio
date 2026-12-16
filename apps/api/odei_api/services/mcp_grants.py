@@ -172,6 +172,39 @@ class MongoMcpGrantStore:
             raise McpGrantError("MCP grant is not active or does not belong to this child")
         return record
 
+    async def list_active_for_parent(
+        self, *, organization_id: str, project_id: str,
+        parent_task_id: str, child_id: str, limit: int = 128,
+    ) -> list[dict[str, Any]]:
+        """List bounded active grants for one exact parent-run binding."""
+        for field, value in (
+            ("organization_id", organization_id), ("project_id", project_id),
+            ("parent_task_id", parent_task_id), ("child_id", child_id),
+        ):
+            _identifier(value, field)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 128:
+            raise ValueError("MCP grant listing limit must be between 1 and 128")
+        now = datetime.now(timezone.utc)
+        cursor = self._collection.find({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "parent_task_id": parent_task_id,
+            "child_id": child_id,
+            "status": "active",
+            "expires_at": {"$gt": now},
+        }).sort("created_at", -1)
+        records = await cursor.to_list(length=limit)
+        return [{
+            "grant_id": item["grant_id"],
+            "server_id": item["server_id"],
+            "tool_name": item["tool_name"],
+            "schema_sha256": item["schema_sha256"],
+            "max_calls": item["max_calls"],
+            "calls_used": item["calls_used"],
+            "expires_at": item["expires_at"],
+            "status": item["status"],
+        } for item in records]
+
     async def authorize(
         self, *, organization_id: str, project_id: str, parent_task_id: str,
         child_id: str, actor_issuer: str, actor_subject: str,
