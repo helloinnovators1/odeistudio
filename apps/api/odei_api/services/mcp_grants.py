@@ -1,6 +1,6 @@
 """Tenant-, project-, task- and child-scoped durable MCP tool grants.
 
-A grant is bound to the exact child identity and approved tool-schema digest.
+A grant is bound to the exact parent-run or child identity and approved tool-schema digest.
 Authorization is checked immediately before each invocation so revocation and
 expiry take effect without waiting for a worker restart.
 """
