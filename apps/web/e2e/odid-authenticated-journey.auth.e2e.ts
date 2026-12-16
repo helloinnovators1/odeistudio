@@ -875,6 +875,7 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   // MAC provider operations must receive the ODID bearer, never the local
   // companion pairing token held by the workspace connector.
   await page.getByRole("button", { name: "Close MAD Console" }).click();
+  await page.getByRole("button", { name: "Open ODEI Studio Window" }).click();
   await page.getByRole("button", { name: "Show apps" }).click();
   const macApps = page.getByRole("dialog", { name: "Apps" });
   await macApps.getByRole("button", { name: /MAC/ }).click();
