@@ -34,5 +34,5 @@ jobs:
         run: python -m pip install -e ".[test]"
       - name: Verify package CLI
         run: odei-training-capabilities
-      - name: Run worker contract, lease and checkpoint tests
+      - name: Run worker contract, lease, checkpoint, evaluation and registry tests
         run: python -m pytest
