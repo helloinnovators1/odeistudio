@@ -36,6 +36,7 @@ from odei_api.services.mac_environment_api import router as mac_environment_rout
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
 from odei_api.services.model_training import MongoTrainingDatasetStore, router as model_training_router
 from odei_api.services.model_training_jobs import MongoTrainingJobStore, router as model_training_jobs_router
+from odei_api.services.model_training_leases import MongoTrainingLeaseStore
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
     MadIncidentNotFound,
@@ -105,6 +106,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mad_incident_store = None
         application.state.model_training_dataset_store = None
         application.state.model_training_job_store = None
+        application.state.model_training_lease_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -119,6 +121,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await training_job_store.initialize()
             application.state.model_training_job_store = training_job_store
+            training_lease_store = MongoTrainingLeaseStore(
+                application.state.mongo_database["model_training_worker_leases"]
+            )
+            await training_lease_store.initialize()
+            application.state.model_training_lease_store = training_lease_store
             mac_environment_store = MongoMacRevisionEnvironmentStore(
                 application.state.mongo_database["mac_environments"],
                 application.state.mongo_database["mac_environment_revisions"],
@@ -222,6 +229,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.mac_environment_store = None
             application.state.model_training_dataset_store = None
             application.state.model_training_job_store = None
+            application.state.model_training_lease_store = None
             application.state.mac_deployment_store = None
             application.state.task_store = None
             application.state.conversation_store = None
