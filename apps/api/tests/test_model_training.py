@@ -1,5 +1,5 @@
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
 
 from odei_api.services.model_training import DatasetCreateRequest, _fingerprint_payload
 

@@ -1,11 +1,13 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 from pymongo.errors import DuplicateKeyError
+import pytest
 
 from odei_api.services.model_training_leases import (
-    MongoTrainingLeaseStore, TrainingLease, TrainingLeaseError,
+    MongoTrainingLeaseStore,
+    TrainingLease,
+    TrainingLeaseError,
 )
 
 
