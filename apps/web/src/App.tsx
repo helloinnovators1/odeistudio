@@ -3,6 +3,7 @@ import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
 import MacProviderConnections from "./MacProviderConnections";
+import MadOperationsPanel from "./MadOperationsPanel";
 import DeploymentReadinessPanel from "./DeploymentReadinessPanel";
 import CodeDiffPreview from "./CodeDiffPreview";
 import {
@@ -88,6 +89,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [macConsoleOpen, setMacConsoleOpen] = useState(false);
+  const [madConsoleOpen, setMadConsoleOpen] = useState(false);
   const [bottomPanel, setBottomPanel] = useState<"output" | "problems" | "terminal">("output");
   const [activeWorkbenchMenu, setActiveWorkbenchMenu] = useState<string | null>(null);
   const isIDEWindow = new URLSearchParams(window.location.search).get("window") === "ide";
@@ -123,7 +125,7 @@ export default function App() {
   // Keep modal dialogs keyboard-operable: move focus in, contain Tab navigation,
   // close on Escape, and restore focus to the control that opened the dialog.
   useEffect(() => {
-    if (!patchDialogOpen && !settingsOpen && !macConsoleOpen && !downloadsOpen) return;
+    if (!patchDialogOpen && !settingsOpen && !macConsoleOpen && !madConsoleOpen && !downloadsOpen) return;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     if (!dialog) return;
     const activeDialog = dialog;
@@ -141,6 +143,7 @@ export default function App() {
         if (patchDialogOpen) setPatchDialogOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (downloadsOpen) setDownloadsOpen(false);
+        else if (madConsoleOpen) setMadConsoleOpen(false);
         else setMacConsoleOpen(false);
         return;
       }
@@ -166,7 +169,7 @@ export default function App() {
       document.removeEventListener("keydown", onKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [patchDialogOpen, settingsOpen, macConsoleOpen, downloadsOpen]);
+  }, [patchDialogOpen, settingsOpen, macConsoleOpen, madConsoleOpen, downloadsOpen]);
 
   useEffect(() => {
     if (!isIDEWindow || activeEditorView !== "browser" || !window.odeiDesktop?.browser || !browserSurfaceRef.current) return;
@@ -676,6 +679,8 @@ export default function App() {
         onOpenWorkspace={() => setHomeOpen(false)}
         onStartChat={(prompt, mode = "ask", contextPaths = []) => { setInitialPrompt(prompt); setInitialMode(mode); setInitialContextPaths(contextPaths); setHomeOpen(false); setChatOpen(true); }}
         onCustomize={() => { setHomeOpen(false); setSettingsOpen(true); }}
+        onOpenMac={() => { setHomeOpen(false); setMacConsoleOpen(true); }}
+        onOpenMad={() => { setHomeOpen(false); setMadConsoleOpen(true); }}
         workspaceName={workspaceName === "No folder open" ? "" : workspaceName}
         companionConnected={Boolean(token)}
         workspaceFiles={files}
@@ -915,6 +920,15 @@ export default function App() {
             <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} />
           </> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
+        </section>
+      </div>}
+
+      {madConsoleOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMadConsoleOpen(false); }}>
+        <section className="settings-dialog mad-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mad-console-title">
+          <div className="pane-heading"><strong id="mad-console-title">MAD OPERATIONS & OBSERVABILITY</strong><button className="icon-button" onClick={() => setMadConsoleOpen(false)} aria-label="Close MAD Console">×</button></div>
+          <p className="settings-note">Live execution telemetry, worker health, queue state, alerts and auditable incident response. Data is loaded from the authenticated ODEI API.</p>
+          <MadOperationsPanel apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} />
+          <button className="primary-button" onClick={() => setMadConsoleOpen(false)}>Done</button>
         </section>
       </div>}
       </>}
