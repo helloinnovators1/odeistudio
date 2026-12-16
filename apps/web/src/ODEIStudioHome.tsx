@@ -9,6 +9,8 @@ interface Props {
   onStartChat: (prompt: string, mode?: "ask" | "plan" | "agent" | "debug", contextPaths?: string[]) => void;
   workspaceFiles: Array<{ path: string }>;
   onCustomize: () => void;
+  onOpenMac: () => void;
+  onOpenMad: () => void;
   workspaceName: string;
   companionConnected: boolean;
 }
@@ -21,7 +23,7 @@ const suggestions = [
 ] as const;
 
 export default function ODEIStudioHome({
-  onOpenWorkspace, onStartChat, onCustomize, workspaceName, companionConnected, workspaceFiles,
+  onOpenWorkspace, onStartChat, onCustomize, onOpenMac, onOpenMad, workspaceName, companionConnected, workspaceFiles,
 }: Props) {
   const [prompt, setPrompt] = useState("");
   const [composerMode, setComposerMode] = useState<"ask" | "plan" | "agent" | "debug">("ask");
@@ -260,6 +262,8 @@ export default function ODEIStudioHome({
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenWorkspace(); }}><span>▱</span><strong>IDE Workspace</strong></button>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onStartChat(""); }}><span>✧</span><strong>NEXUS</strong></button>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenWorkspace(); }}><span>▦</span><strong>Projects</strong></button>
+              <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenMac(); }}><span>▤</span><strong>MAC</strong></button>
+              <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onOpenMad(); }}><span>◉</span><strong>MAD</strong></button>
               <button type="button" className="studio-app-tile" onClick={() => { setShowApps(false); onCustomize(); }}><span>⚙</span><strong>Settings</strong></button>
             </div>}
           </div>
