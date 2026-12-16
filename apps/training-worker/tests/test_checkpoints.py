@@ -1,0 +1,75 @@
+import pytest
+
+from odei_training_worker.checkpoints import CheckpointError, CheckpointStore
+
+
+JOB = "a" * 32
+
+
+def test_checkpoint_manifest_is_committed_and_recovered(tmp_path):
+    artifact = tmp_path / "adapter.bin"
+    artifact.write_bytes(b"verified adapter payload")
+    store = CheckpointStore(tmp_path)
+
+    committed = store.commit(
+        job_id=JOB,
+        sequence=1,
+        base_model_revision="model@sha256:abc",
+        dataset_fingerprint="dataset:sha256:def",
+        artifact_paths=["adapter.bin"],
+    )
+    recovered = store.recover(
+        job_id=JOB,
+        expected_base_model_revision="model@sha256:abc",
+        expected_dataset_fingerprint="dataset:sha256:def",
+    )
+
+    assert recovered == committed
+    assert recovered["artifacts"][0]["size_bytes"] == len(b"verified adapter payload")
+
+
+def test_corrupt_artifact_is_not_recovered(tmp_path):
+    artifact = tmp_path / "adapter.bin"
+    artifact.write_bytes(b"original")
+    store = CheckpointStore(tmp_path)
+    store.commit(
+        job_id=JOB,
+        sequence=1,
+        base_model_revision="model-r1",
+        dataset_fingerprint="dataset-r1",
+        artifact_paths=["adapter.bin"],
+    )
+    artifact.write_bytes(b"tampered")
+
+    assert store.recover(
+        job_id=JOB,
+        expected_base_model_revision="model-r1",
+        expected_dataset_fingerprint="dataset-r1",
+    ) is None
+
+
+def test_checkpoint_rejects_paths_outside_root(tmp_path):
+    outside = tmp_path.parent / "outside-checkpoint.bin"
+    outside.write_bytes(b"not allowed")
+    store = CheckpointStore(tmp_path)
+
+    with pytest.raises(CheckpointError):
+        store.commit(
+            job_id=JOB,
+            sequence=1,
+            base_model_revision="model-r1",
+            dataset_fingerprint="dataset-r1",
+            artifact_paths=["../outside-checkpoint.bin"],
+        )
+
+
+def test_checkpoint_sequence_cannot_be_overwritten(tmp_path):
+    (tmp_path / "adapter.bin").write_bytes(b"payload")
+    store = CheckpointStore(tmp_path)
+    args = dict(
+        job_id=JOB, sequence=1, base_model_revision="model-r1",
+        dataset_fingerprint="dataset-r1", artifact_paths=["adapter.bin"],
+    )
+    store.commit(**args)
+    with pytest.raises(CheckpointError):
+        store.commit(**args)
