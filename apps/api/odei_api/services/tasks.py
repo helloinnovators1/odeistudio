@@ -255,12 +255,18 @@ class TaskRecord:
     autonomous_continuation_revoked_at: datetime | None = None
     autonomous_continuation_workspace_upload_consent: bool = False
     autonomous_continuation_execution_consent: bool = False
+    conversation_id: str | None = None
 
     def __post_init__(self) -> None:
         for field_name in ("id", "organization_id", "project_id", "owner_id", "goal"):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} must not be empty")
+        if self.conversation_id is not None and (
+            not isinstance(self.conversation_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", self.conversation_id)
+        ):
+            raise ValueError("conversation_id must be a bounded identifier")
         if isinstance(self.version, bool) or not isinstance(self.version, int) or self.version < 0:
             raise ValueError("version must not be negative")
         if isinstance(self.repair_iterations, bool) or not isinstance(self.repair_iterations, int) or not 0 <= self.repair_iterations <= 3:

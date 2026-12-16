@@ -405,7 +405,7 @@ class McpGateway:
                 tool = by_name.get(tool_name)
                 if tool is None:
                     raise McpGatewayError("A configured MCP tool is not available")
-                name = "mcp_" + server.server_id + "_" + re.sub(r"[^a-zA-Z0-9_]", "_", tool_name)
+                name = "mcp_" + re.sub(r"[^a-zA-Z0-9_]", "_", server.server_id) + "_" + re.sub(r"[^a-zA-Z0-9_]", "_", tool_name)
                 name = name.lower()[:64]
                 if name in names:
                     raise McpGatewayError("MCP tool names collide after namespacing")
