@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import threading
+from datetime import datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
@@ -33,6 +36,7 @@ from odei_api.services.indexed_repository_tools import (
     IndexedRepositoryTools,
 )
 from odei_api.services.mcp_gateway import McpGatewayError
+from odei_api.services.mcp_grants import McpGrantError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
@@ -59,6 +63,193 @@ _MAX_REPAIR_ITERATIONS = 3
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
+
+
+class ParentMcpGrantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    server_id: StrictStr = Field(min_length=1, max_length=16)
+    tool_name: StrictStr = Field(min_length=1, max_length=64)
+    schema_sha256: StrictStr = Field(min_length=64, max_length=64)
+    expires_in_seconds: StrictInt = Field(default=3600, ge=60, le=28_800)
+    max_calls: StrictInt = Field(default=100, ge=1, le=10_000)
+
+
+def _parent_mcp_scope(conversation_id: str) -> tuple[str, str]:
+    digest = hashlib.sha256(conversation_id.encode("utf-8")).hexdigest()
+    return "conversation-" + digest, "parent-" + digest
+
+
+async def _require_parent_mcp_owner(
+    request: Request, organization_id: str, project_id: str,
+    conversation_id: str, principal: Principal,
+) -> tuple[dict, dict]:
+    project = await _authorize_project(request, organization_id, project_id, principal)
+    if (project.get("owner_issuer") != principal.issuer
+            or project.get("owner_subject") != principal.subject):
+        raise HTTPException(status_code=403, detail={
+            "code": "MCP_PARENT_OWNER_REQUIRED",
+            "message": "Only the current project owner may grant MCP tools to a parent NEXUS conversation.",
+        })
+    store = getattr(request.app.state, "conversation_store", None)
+    if store is None:
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE"})
+    conversation = await store.get_for_owner(
+        organization_id=organization_id, project_id=project_id,
+        owner_issuer=principal.issuer, owner_subject=principal.subject,
+        conversation_id=conversation_id,
+    )
+    if conversation is None:
+        raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND"})
+    return project, conversation
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/mcp-tools",
+    tags=["nexus"],
+)
+async def list_parent_mcp_tools(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """List deployment-allowlisted read-only tools and active grants for one owner conversation."""
+    await _require_parent_mcp_owner(request, organization_id, project_id, conversation_id, principal)
+    gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
+    grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+    if gateway is None or grant_store is None:
+        raise HTTPException(status_code=503, detail={"code": "MCP_GRANTS_UNAVAILABLE"})
+    parent_task_id, child_id = _parent_mcp_scope(conversation_id)
+    try:
+        catalogue = await run_in_threadpool(gateway.catalogue)
+        grants = await grant_store.list_active_for_parent(
+            organization_id=organization_id, project_id=project_id,
+            parent_task_id=parent_task_id, child_id=child_id,
+        )
+    except McpGatewayError as exc:
+        raise HTTPException(status_code=503, detail={"code": "MCP_CATALOGUE_UNAVAILABLE"}) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
+    active = {(item["server_id"], item["tool_name"]): item for item in grants}
+    tools = []
+    for item in catalogue[:128]:
+        grant = active.get((item["server_id"], item["tool_name"]))
+        tools.append({
+            **item,
+            "granted": bool(grant and grant["schema_sha256"] == item["schema_sha256"]),
+            "grant": grant if grant and grant["schema_sha256"] == item["schema_sha256"] else None,
+        })
+    return {"conversation_id": conversation_id, "tools": tools}
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/mcp-grants",
+    status_code=201, tags=["nexus"],
+)
+async def grant_parent_mcp_tool(
+    payload: ParentMcpGrantRequest, request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Grant one exact read-only MCP tool to the authenticated parent conversation."""
+    await _require_parent_mcp_owner(request, organization_id, project_id, conversation_id, principal)
+    gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
+    grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+    client = getattr(request.app.state, "mongo_client", None)
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if any(item is None for item in (gateway, grant_store, client, audit)):
+        raise HTTPException(status_code=503, detail={"code": "MCP_GRANTS_UNAVAILABLE"})
+    try:
+        catalogue = await run_in_threadpool(gateway.catalogue)
+        selected = next((item for item in catalogue if
+            item["server_id"] == payload.server_id
+            and item["tool_name"] == payload.tool_name
+            and item["schema_sha256"] == payload.schema_sha256), None)
+        if selected is None:
+            raise HTTPException(status_code=409, detail={"code": "MCP_TOOL_SCHEMA_NOT_CURRENT"})
+        parent_task_id, child_id = _parent_mcp_scope(conversation_id)
+        expires_at = datetime.now(timezone.utc) + timedelta(seconds=payload.expires_in_seconds)
+        async with client.start_session() as session, await session.start_transaction():
+            grant = await grant_store.grant(
+                organization_id=organization_id, project_id=project_id,
+                parent_task_id=parent_task_id, child_id=child_id,
+                actor_issuer=principal.issuer, actor_subject=principal.subject,
+                server_id=payload.server_id, tool_name=payload.tool_name,
+                schema_sha256=payload.schema_sha256,
+                granted_by_issuer=principal.issuer, granted_by_subject=principal.subject,
+                expires_at=expires_at, max_calls=payload.max_calls, session=session,
+            )
+            await audit.append(
+                organization_id=organization_id, actor_issuer=principal.issuer,
+                actor_subject=principal.subject, action="nexus.mcp.parent_grant.created",
+                target_type="nexus_conversation", target_id=conversation_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={"project_id": project_id, "grant_id": grant["grant_id"],
+                    "server_id": payload.server_id, "tool_name": payload.tool_name,
+                    "schema_sha256": payload.schema_sha256,
+                    "expires_at": expires_at.isoformat(), "max_calls": payload.max_calls},
+                session=session,
+            )
+    except HTTPException:
+        raise
+    except McpGatewayError as exc:
+        raise HTTPException(status_code=503, detail={"code": "MCP_CATALOGUE_UNAVAILABLE"}) from exc
+    except (McpGrantError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail={"code": "MCP_GRANT_REJECTED"}) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
+    return {"grant_id": grant["grant_id"], "conversation_id": conversation_id,
+        "server_id": payload.server_id, "tool_name": payload.tool_name,
+        "schema_sha256": payload.schema_sha256, "expires_at": expires_at.isoformat(),
+        "max_calls": payload.max_calls, "status": "active"}
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/mcp-grants/{{grant_id}}/revoke",
+    tags=["nexus"],
+)
+async def revoke_parent_mcp_tool(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    grant_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Revoke one parent-conversation MCP grant; dispatch revalidates it on every call."""
+    await _require_parent_mcp_owner(request, organization_id, project_id, conversation_id, principal)
+    grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+    client = getattr(request.app.state, "mongo_client", None)
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if any(item is None for item in (grant_store, client, audit)):
+        raise HTTPException(status_code=503, detail={"code": "MCP_GRANTS_UNAVAILABLE"})
+    parent_task_id, child_id = _parent_mcp_scope(conversation_id)
+    try:
+        async with client.start_session() as session, await session.start_transaction():
+            grant = await grant_store.revoke(
+                organization_id=organization_id, project_id=project_id,
+                child_id=child_id, grant_id=grant_id,
+                revoked_by_issuer=principal.issuer,
+                revoked_by_subject=principal.subject, session=session,
+            )
+            await audit.append(
+                organization_id=organization_id, actor_issuer=principal.issuer,
+                actor_subject=principal.subject, action="nexus.mcp.parent_grant.revoked",
+                target_type="nexus_conversation", target_id=conversation_id,
+                outcome="success", request_id=uuid4().hex,
+                metadata={"project_id": project_id, "parent_task_id": parent_task_id,
+                    "grant_id": grant_id, "server_id": grant["server_id"],
+                    "tool_name": grant["tool_name"]},
+                session=session,
+            )
+    except McpGrantError as exc:
+        raise HTTPException(status_code=409, detail={"code": "MCP_GRANT_NOT_ACTIVE"}) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
+    return {"grant_id": grant_id, "status": "revoked"}
 
 
 async def _run_agent_with_disconnect(request: Request, client, **kwargs):
