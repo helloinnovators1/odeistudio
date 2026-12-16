@@ -31,3 +31,5 @@
 .mad-ops-empty p{color:#6f7a84;font-size:11px;line-height:1.55}
 .mad-ops-footnote{margin:0;line-height:1.5}
 @media(max-width:560px){.mad-ops-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mad-ops-incident-title>strong{flex-basis:100%}}
+
+.mad-console-dialog{width:min(920px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
