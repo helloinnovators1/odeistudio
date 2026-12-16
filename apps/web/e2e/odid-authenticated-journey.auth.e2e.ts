@@ -208,6 +208,26 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
     }) });
   });
 
+  let madMetricsRequestSeen = false;
+  let madIncidentsRequestSeen = false;
+  await page.route(`${api}/api/v1/mad/execution-metrics`, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    madMetricsRequestSeen = true;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({
+      observed_at: "2026-12-16T00:00:00Z", freshness: "fresh", worker_stale_after_seconds: 60,
+      workers: { state: "healthy", known: 1, fresh: 1, stale: 0, stopping: 0 },
+      queue: { state: "healthy", queued: 0, active: 1, oldest_queued_at: null },
+      specialist_workers: { state: "healthy", known: 1, fresh: 1, stale: 0, stopping: 0 },
+      specialist_queue: { state: "healthy", queued: 0, running: 1 },
+      executions_24h: { completed: 2, failed: 0, cancelled: 0 }, alerts: [],
+    }) });
+  });
+  await page.route(`${api}/api/v1/mad/incidents**`, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    madIncidentsRequestSeen = true;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({ incidents: [] }) });
+  });
+
   const proposalUrl = "https://api.example.test/api/v1/organizations/org-e2e/projects/project-e2e/nexus/patch-proposals";
   const proposalSummary = {
     proposal_id: "proposal-local-e2e", title: "Improve main module", status: "pending",
@@ -776,4 +796,13 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   expect(artifactsRequestSeen, "terminal artifacts must be retrieved").toBe(true);
   expect(diagnosticsRequestSeen, "terminal diagnostics must be retrieved").toBe(true);
   expect(taskReconciliationRequestSeen, "durable task detail must be reconciled").toBe(true);
+
+  // ODID identity must remain distinct from the companion token after NEXUS
+  // is hidden. The Studio shell's MAD console must use the ODID bearer.
+  await page.getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("button", { name: "Show apps" }).click();
+  await page.getByRole("button", { name: /MAD/ }).click();
+  await expect(page.getByText("Operational health")).toBeVisible();
+  await expect.poll(() => madMetricsRequestSeen).toBe(true);
+  await expect.poll(() => madIncidentsRequestSeen).toBe(true);
 });
