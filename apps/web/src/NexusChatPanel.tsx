@@ -70,6 +70,8 @@ interface Props {
   initialPrompt?: string;
   initialMode?: "ask" | "plan" | "agent" | "debug";
   initialContextPaths?: string[];
+  initialOrganizationId?: string;
+  initialProjectId?: string;
   onAccessTokenChange?: (session: { accessToken: string; expiresAt: number } | null) => void;
 }
 
@@ -112,7 +114,7 @@ function newMessageId(): string {
 }
 
 export default function NexusChatPanel({
-  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [], onAccessTokenChange,
+  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [], initialOrganizationId = "", initialProjectId = "", onAccessTokenChange,
 }: Props) {
   const config = useMemo(environmentConfig, []);
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
@@ -215,7 +217,7 @@ export default function NexusChatPanel({
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [organizations, setOrganizations] = useState<NexusOrganization[]>([]);
-  const [organizationId, setOrganizationId] = useState("");
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [organizationBusy, setOrganizationBusy] = useState(false);
   const [organizationError, setOrganizationError] = useState("");
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -236,13 +238,17 @@ export default function NexusChatPanel({
   const [projects, setProjects] = useState<NexusProject[]>([]);
   const projectLoadGenerationRef = useRef(new RequestGeneration());
   const macRequestGenerationRef = useRef(new RequestGeneration());
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(initialProjectId);
   const [availableModels, setAvailableModels] = useState<NexusModel[]>([]);
   const [selectedModelId, setSelectedModelId] = useState("");
   const [modelsBusy, setModelsBusy] = useState(false);
   const [modelCatalogError, setModelCatalogError] = useState("");
   const [projectBusy, setProjectBusy] = useState(false);
   const [projectError, setProjectError] = useState("");
+  useEffect(() => {
+    if (initialOrganizationId) setOrganizationId(initialOrganizationId);
+    if (initialProjectId) setProjectId(initialProjectId);
+  }, [initialOrganizationId, initialProjectId]);
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
   const [localAgentActivity, setLocalAgentActivity] = useState<NexusLocalAgentActivity[]>([]);
   const [conversations, setConversations] = useState<NexusConversationSummary[]>([]);
