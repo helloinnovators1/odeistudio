@@ -35,6 +35,7 @@ from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
 from odei_api.services.model_training import MongoTrainingDatasetStore, router as model_training_router
+from odei_api.services.model_training_jobs import MongoTrainingJobStore, router as model_training_jobs_router
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
     MadIncidentNotFound,
@@ -103,6 +104,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
         application.state.model_training_dataset_store = None
+        application.state.model_training_job_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -112,6 +114,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await training_dataset_store.initialize()
             application.state.model_training_dataset_store = training_dataset_store
+            training_job_store = MongoTrainingJobStore(
+                application.state.mongo_database["model_training_jobs"]
+            )
+            await training_job_store.initialize()
+            application.state.model_training_job_store = training_job_store
             mac_environment_store = MongoMacRevisionEnvironmentStore(
                 application.state.mongo_database["mac_environments"],
                 application.state.mongo_database["mac_environment_revisions"],
@@ -214,6 +221,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         else:
             application.state.mac_environment_store = None
             application.state.model_training_dataset_store = None
+            application.state.model_training_job_store = None
             application.state.mac_deployment_store = None
             application.state.task_store = None
             application.state.conversation_store = None
@@ -257,6 +265,7 @@ app.include_router(nexus_repository_bindings_router)
 app.include_router(projects_router)
 app.include_router(mac_environment_router)
 app.include_router(model_training_router)
+app.include_router(model_training_jobs_router)
 app.include_router(mac_demo_data_router)
 
 # Keep origins empty until the deployment's exact web origins are configured.
