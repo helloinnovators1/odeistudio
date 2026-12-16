@@ -61,8 +61,6 @@ export default function App() {
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
   const [initialOrganizationId, setInitialOrganizationId] = useState("");
   const [initialProjectId, setInitialProjectId] = useState("");
-  const [initialOrganizationId, setInitialOrganizationId] = useState("");
-  const [initialProjectId, setInitialProjectId] = useState("");
   const [connected, setConnected] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [odidAccessToken, setOdidAccessToken] = useState<{ accessToken: string; expiresAt: number } | null>(null);
@@ -679,8 +677,6 @@ export default function App() {
       initialPrompt={initialPrompt}
       initialMode={initialMode}
       initialContextPaths={initialContextPaths}
-      initialOrganizationId={initialOrganizationId}
-      initialProjectId={initialProjectId}
       initialOrganizationId={initialOrganizationId}
       initialProjectId={initialProjectId}
     />
