@@ -360,6 +360,7 @@ export default function NexusChatPanel({
   const [chatError, setChatError] = useState("");
   const [madOpen, setMadOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
+  useEffect(() => { if (!access) setMcpOpen(false); }, [access]);
   const [madMetrics, setMadMetrics] = useState<MadMetrics | null>(null);
   const [madIncidents, setMadIncidents] = useState<MadIncident[]>([]);
   const [madBusy, setMadBusy] = useState(false);
