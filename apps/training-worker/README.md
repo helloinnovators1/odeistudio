@@ -36,6 +36,10 @@ framework-specific allocation smoke test and resource-limit validation pass.
   and SHA-256 digest. Production object storage still needs immutable versions,
   tenant-scoped credentials, retention policy and signed transfer grants.
 
+## Admission and fenced worker sessions
+
+`runtime.py` composes signature verification, persistent one-time envelope consumption and lease acquisition into one admission boundary. It returns a session with a fencing token; callers must invoke `assert_current` before each externally visible side effect and renew before expiry. Failed replay consumption releases the just-acquired lease. This is still single-host SQLite coordination and does not launch processes or enforce OS quotas.
+
 ## Checkpoint commit and recovery
 
 `CheckpointStore` commits a manifest only after checking artifact location,
