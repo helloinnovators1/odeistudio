@@ -6,6 +6,17 @@ import pytest
 from odei_api.services.mcp_grants import McpGrantError, MongoMcpGrantStore
 
 
+class FakeCursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def sort(self, *_args, **_kwargs):
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
 class FakeCollection:
     def __init__(self):
         self.rows = []
@@ -15,6 +26,20 @@ class FakeCollection:
 
     async def insert_one(self, row, session=None):
         self.rows.append(dict(row))
+
+    def find(self, query):
+        rows = []
+        for row in self.rows:
+            matched = True
+            for key, expected in query.items():
+                actual = row.get(key)
+                if isinstance(expected, dict) and "$gt" in expected:
+                    matched = matched and actual is not None and actual > expected["$gt"]
+                else:
+                    matched = matched and actual == expected
+            if matched:
+                rows.append(dict(row))
+        return FakeCursor(rows)
 
     async def find_one(self, query, projection=None):
         for row in self.rows:
@@ -205,3 +230,34 @@ async def test_invocation_quota_rejects_invalid_limits(store):
         await make_grant(store, max_calls=0)
     with pytest.raises(ValueError):
         await make_grant(store, max_calls=True)
+
+
+@pytest.mark.asyncio
+async def test_parent_grant_listing_is_bounded_and_scoped_to_exact_conversation():
+    collection = FakeCollection()
+    store = MongoMcpGrantStore(collection)
+    first = await store.grant(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="conversation-a", child_id="parent-a",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        server_id="docs", tool_name="search_docs", schema_sha256="a" * 64,
+        granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    )
+    await store.grant(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="conversation-b", child_id="parent-b",
+        actor_issuer="https://identity.example.test", actor_subject="owner-1",
+        server_id="docs", tool_name="search_docs", schema_sha256="a" * 64,
+        granted_by_issuer="https://identity.example.test", granted_by_subject="owner-1",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    )
+    rows = await store.list_active_for_parent(
+        organization_id="org-1", project_id="project-1",
+        parent_task_id="conversation-a", child_id="parent-a",
+    )
+    assert len(rows) == 1
+    assert rows[0]["grant_id"] == first["grant_id"]
+    assert rows[0]["server_id"] == "docs"
+    assert "actor_subject" not in rows[0]
+    assert "granted_by_subject" not in rows[0]
