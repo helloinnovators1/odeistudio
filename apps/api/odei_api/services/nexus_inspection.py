@@ -253,6 +253,8 @@ async def revoke_parent_mcp_tool(
             )
     except McpGrantError as exc:
         raise HTTPException(status_code=409, detail={"code": "MCP_GRANT_NOT_ACTIVE"}) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"code": "MCP_GRANT_ID_INVALID"}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "MCP_GRANT_STORE_UNAVAILABLE"}) from exc
     return {"grant_id": grant_id, "status": "revoked"}
@@ -1003,8 +1005,8 @@ async def inspect_attached_project_excerpts(
             file_count=len(payload.workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={
-            "code": "MCP_GRANT_STORE_UNAVAILABLE",
-            "message": "NEXUS stopped because its owner-grant or audit storage is unavailable.",
+            "code": "NEXUS_STORAGE_UNAVAILABLE",
+            "message": "NEXUS stopped because a required durable task, grant or audit store is unavailable.",
         }) from exc
     except HTTPException:
         raise
