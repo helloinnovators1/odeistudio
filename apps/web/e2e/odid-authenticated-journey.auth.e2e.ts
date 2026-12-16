@@ -648,14 +648,17 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await page.getByRole("button", { name: "Sign in with ODID" }).click();
 
   await expect(page.getByText(/Signed in · access and optional refresh tokens held in memory/)).toBeVisible();
-  const organization = page.locator("#nexus-org-id");
-  await expect(organization).toContainText("org-e2e · owner");
-  await organization.selectOption("org-e2e");
-  await page.getByRole("button", { name: "Load projects" }).click();
 
-  const project = page.locator("#nexus-project-id");
-  await expect(project).toContainText("Authenticated E2E Project");
-  await project.selectOption("project-e2e");
+  // The Studio Projects launcher must use the ODID token, then hand the
+  // selected tenant/project directly into the already-mounted NEXUS panel.
+  await page.getByRole("button", { name: /Home/ }).click();
+  await page.getByRole("button", { name: "Show apps" }).click();
+  const apps = page.getByRole("dialog", { name: "Apps" });
+  await apps.getByRole("button", { name: /Projects/ }).click();
+  const projectsDialog = page.getByRole("dialog", { name: "Projects" });
+  await expect(projectsDialog).toBeVisible();
+  await projectsDialog.getByRole("button", { name: "Open in NEXUS" }).click();
+
   await expect(page.getByText("Project: Authenticated E2E Project")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
