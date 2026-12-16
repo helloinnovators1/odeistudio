@@ -86,6 +86,7 @@ class CreateProjectTaskRequest(BaseModel):
     cloud_model_consent: StrictBool
     cloud_repository_context_consent: StrictBool = False
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
+    conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
 
 
 class AutonomousContinuationRequest(BaseModel):
@@ -110,6 +111,8 @@ class NexusChatRequest(BaseModel):
     cloud_repository_context_consent: StrictBool = False
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    parent_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    parent_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     mode: Literal["ask", "debug", "agent"] = "ask"
     execution_repair_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     execution_repair_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
@@ -249,6 +252,7 @@ def _task_response(task: TaskRecord) -> dict:
         "task_id": task.id, "organization_id": task.organization_id,
         "project_id": task.project_id, "owner_id": task.owner_id,
         "goal": task.goal, "status": task.status.value, "plan": task.plan,
+        "conversation_id": task.conversation_id,
         "plan_steps": [{
             "id": step.id, "capability_id": step.capability_id,
             "title": step.title, "description": step.description,
@@ -313,6 +317,20 @@ async def create_project_task(
     except PyMongoError as exc:
         logger.warning("NEXUS project authorization lookup failed: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
+    if payload.conversation_id is not None:
+        conversations = getattr(request.app.state, "conversation_store", None)
+        if conversations is None:
+            raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
+        try:
+            conversation = await conversations.get_for_owner(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                conversation_id=payload.conversation_id,
+            )
+        except PyMongoError as exc:
+            raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
+        if conversation is None:
+            raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
     task_store = getattr(request.app.state, "task_store", None)
     if task_store is None:
         raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE", "message": "NEXUS task storage is not configured."})
@@ -360,6 +378,7 @@ async def create_project_task(
             TaskRecord(
                 id=task_id, organization_id=organization_id, project_id=project_id,
                 owner_id=identity_owner_key(principal.issuer, principal.subject), goal=payload.task,
+                conversation_id=payload.conversation_id,
             ),
             plan=plan.text, plan_steps=plan.steps,
             audit_event=_task_audit_event(
@@ -410,6 +429,49 @@ async def _load_authorized_task(
         )
         raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND", "message": "Task was not found."})
     return project, store, task
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/task",
+    tags=["nexus"],
+)
+async def recover_conversation_task(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Recover the current actor's latest durable task associated with a saved conversation."""
+    try:
+        await _authorize_project(request, organization_id, project_id, principal)
+        conversations = getattr(request.app.state, "conversation_store", None)
+        store = getattr(request.app.state, "task_store", None)
+        if conversations is None or store is None:
+            raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE"})
+        conversation = await conversations.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=conversation_id,
+        )
+        if conversation is None:
+            raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND"})
+        task = await store.find_latest_for_conversation_owner(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id,
+            owner_id=identity_owner_key(principal.issuer, principal.subject),
+        )
+    except HTTPException:
+        raise
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "TASK_STORE_UNAVAILABLE"}) from exc
+    if task is None:
+        return {"task": None}
+    await _append_task_audit_decision(
+        request, principal, organization_id, task.id, "nexus.task.read",
+        "success", metadata={"source": "conversation_recovery"},
+    )
+    return {"task": _task_response(task)}
 
 
 @router.get(
