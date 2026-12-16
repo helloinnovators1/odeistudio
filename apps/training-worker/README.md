@@ -10,9 +10,28 @@ python -m pip install -e .
 odei-training-capabilities
 ```
 
-The JSON output distinguishes visible hardware from actual training readiness.
-A successful `nvidia-smi` or `rocm-smi` probe is not sufficient to claim that
-a training framework can use the device.
+A successful vendor CLI probe is inventory evidence, not proof that a training
+framework can use the accelerator. Execution readiness remains false until a
+framework-specific allocation smoke test and resource-limit validation pass.
+
+## Worker execution contract
+
+- `contract.py` verifies a canonical-JSON HMAC-SHA256 signed job envelope,
+  short issue/expiry window, schema, job identity, pinned dataset/model/recipe
+  references and bounded CPU/RAM/GPU/disk/wall-time limits.
+- The signing key must be at least 256 bits and provisioned out-of-band. HMAC
+  is a bootstrap mechanism; production should use asymmetric signatures and
+  managed key rotation. Never place the signing secret in a job envelope.
+- `leases.py` uses SQLite transactions and monotonically increasing fencing
+  tokens to reject stale local worker processes after lease expiry/reclaim.
+  This is single-host coordination only; multi-host scheduling must use a
+  shared transactional store or scheduler with equivalent compare-and-set
+  fencing. Every heartbeat and side effect must re-check the current token.
+- `stage_artifact` accepts only regular files under an explicitly allowed
+  source root, copies them into a private staging directory and records size
+  and SHA-256 digest. A production object-store adapter still needs immutable
+  object versions, tenant-scoped credentials, retention policy and signed
+  upload/download grants.
 
 ## Checkpoint commit and recovery
 
@@ -22,17 +41,14 @@ is written to a temporary file, fsynced and atomically renamed; recovery scans
 newest-first and accepts only a manifest whose job ID, pinned base-model
 revision, dataset provenance fingerprint and every artifact digest match.
 Corrupt or incompatible checkpoints are skipped. The module never deserializes
-model state and does not claim that a training framework can resume successfully.
+model state and does not claim that framework-level resume has succeeded.
 
-## Security boundary
+## Explicitly not enabled
 
-- Do not import the FastAPI application or load its credentials.
-- Do not accept arbitrary shell commands, user-supplied Python, or untrusted
-  model/dataset paths as executable input.
-- Run as a non-root identity in a dedicated container/VM with restricted
-  filesystem, network egress, CPU, RAM, GPU and wall-clock limits.
-- The API submits signed, versioned job envelopes; the worker verifies scope,
-  expiry, idempotency and lease ownership before execution.
-- Capability discovery is informational only. Framework-specific device
-  allocation tests, scheduler lease fencing, artifact staging and an end-to-end
-  resume test are still required before training execution is enabled.
+No process launcher, arbitrary command execution, model/dataset downloader,
+GPU scheduler, distributed lease service, network artifact store, training
+framework, evaluation gate or model registry is enabled by this package yet.
+Before execution is enabled, add container/VM isolation, non-root identity,
+read-only mounts, network egress policy, OS-enforced CPU/RAM/GPU/disk/time
+limits, signed worker identity, shared lease fencing, idempotent artifact
+promotion, audit/outbox integration and end-to-end crash/restart tests.
