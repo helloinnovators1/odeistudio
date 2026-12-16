@@ -16,7 +16,7 @@ from pymongo.errors import PyMongoError
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.model_training import _authorize_training_project, _audit_dataset_event
+from odei_api.services.model_training import _authorize_training_project
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
