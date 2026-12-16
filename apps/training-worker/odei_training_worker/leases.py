@@ -1,8 +1,8 @@
 """SQLite-backed local fencing tokens for a single worker host.
 
-This prevents stale local processes from renewing or completing a newer lease.
-It is not a distributed scheduler: production multi-host claims must be backed
-by a transactional shared database or scheduler with equivalent CAS semantics.
+Released and expired rows are retained so fencing tokens are never reused.
+This is single-host coordination only; multi-host claims require a shared
+transactional lease service with equivalent compare-and-set semantics.
 """
 from __future__ import annotations
 
@@ -13,6 +13,11 @@ from pathlib import Path
 
 class LeaseError(RuntimeError):
     """Lease ownership or fencing validation failed."""
+
+
+def _validate_ttl(ttl_seconds: int) -> None:
+    if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 3600:
+        raise LeaseError("lease TTL must be between 1 and 3600 seconds")
 
 
 class LeaseStore:
@@ -35,7 +40,8 @@ class LeaseStore:
         return connection
 
     def claim(self, job_id: str, owner_id: str, ttl_seconds: int, *, now: int | None = None) -> int:
-        if not job_id or not owner_id or not 1 <= ttl_seconds <= 3600:
+        _validate_ttl(ttl_seconds)
+        if not job_id or not owner_id or len(job_id) > 128 or len(owner_id) > 128:
             raise LeaseError("invalid lease claim")
         current = int(time.time()) if now is None else now
         with self._connect() as connection:
@@ -57,6 +63,7 @@ class LeaseStore:
             return token
 
     def renew(self, job_id: str, owner_id: str, fencing_token: int, ttl_seconds: int, *, now: int | None = None) -> None:
+        _validate_ttl(ttl_seconds)
         current = int(time.time()) if now is None else now
         with self._connect() as connection:
             result = connection.execute("""
@@ -77,9 +84,12 @@ class LeaseStore:
             raise LeaseError("lease lost; stale worker is fenced")
 
     def release(self, job_id: str, owner_id: str, fencing_token: int) -> None:
+        # Retain the row and fencing token. Deleting it would allow a future
+        # claimant to reuse token 1 and could make stale work indistinguishable.
         with self._connect() as connection:
             result = connection.execute("""
-                DELETE FROM worker_leases WHERE job_id=? AND owner_id=? AND fencing_token=?
+                UPDATE worker_leases SET expires_at=0
+                WHERE job_id=? AND owner_id=? AND fencing_token=?
             """, (job_id, owner_id, fencing_token))
             if result.rowcount != 1:
                 raise LeaseError("cannot release a lease owned by another worker")
