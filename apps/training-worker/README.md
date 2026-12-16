@@ -23,6 +23,9 @@ framework-specific allocation smoke test and resource-limit validation pass.
 - The signing key must be at least 256 bits and provisioned out-of-band. HMAC
   is a bootstrap mechanism; production should use asymmetric signatures and
   managed key rotation. Never place the signing secret in a job envelope.
+- `EnvelopeReplayGuard` persists organization-scoped idempotency consumption
+  and rejects reuse of a signed envelope until its expiry. Verify the signature
+  before consuming the payload; persist this guard on durable worker storage.
 - `leases.py` uses SQLite transactions and monotonically increasing fencing
   tokens. Released rows are retained so a token is never reused. This is
   single-host coordination only; multi-host scheduling must use a shared
