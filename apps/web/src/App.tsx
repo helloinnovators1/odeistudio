@@ -61,6 +61,7 @@ export default function App() {
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const [odidAccessToken, setOdidAccessToken] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
   const [nativeWorkspaceName, setNativeWorkspaceName] = useState("");
@@ -663,7 +664,8 @@ export default function App() {
         setChatOpen(false);
         setMobileView("editor");
       }}
-      isOpen={chatOpen}
+      isOpen={chatOpen && !homeOpen}
+      onAccessTokenChange={setOdidAccessToken}
       activeFile={activeTab ? { path: activeTab.path, content: activeTab.content } : null}
       workspaceContext={token && workspace ? { accessToken: token, workspaceId: workspace, files } : null}
       initialPrompt={initialPrompt}
@@ -689,7 +691,7 @@ export default function App() {
         <div className="brand-lockup"><div className="brand-mark">◆</div><div><b>{isIDEWindow ? "OIPTECH Core" : "ODEI STUDIO"}</b><small>{isIDEWindow ? "Workspace" : "Development workspace"}</small></div></div>
         <div className="titlebar-project"><span className="status-dot" />{workspaceName}</div>
         <div className="titlebar-actions">
-          <button className="toolbar-button" onClick={() => setHomeOpen(true)} aria-label="Open ODEI Studio Window">⌂ Home</button>
+          <button className="toolbar-button" onClick={() => { setChatOpen(false); setHomeOpen(true); }} aria-label="Open ODEI Studio Window">⌂ Home</button>
           <button className={chatOpen ? "toolbar-button selected" : "toolbar-button"} onClick={() => {
             const next = !chatOpen;
             setChatOpen(next);
@@ -857,7 +859,6 @@ export default function App() {
           <footer className="statusbar"><span>{token ? "Companion connected" : "No local workspace"}</span><span>{activeTab ? languageForPath(activeTab.path) : "Plain Text"}</span><span>UTF-8</span><span>READ ONLY</span></footer>
         </section>
 
-        {chatPanel}
       </div>
 
       {patchDialogOpen && activeTab && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPatchDialogOpen(false); }}>
@@ -906,7 +907,7 @@ export default function App() {
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
           <hr />
           <DeploymentReadinessPanel />
-          {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
+          {odidAccessToken ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
         </section>
       </div>}
@@ -916,8 +917,8 @@ export default function App() {
           <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
           <p className="settings-note">Platform administration · Every operation is authenticated, organization-scoped and audited. Provider credentials are encrypted server-side.</p>
           {token ? <>
-            <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} />
-            <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} />
+            <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
+            <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
           </> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
         </section>
@@ -927,11 +928,12 @@ export default function App() {
         <section className="settings-dialog mad-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mad-console-title">
           <div className="pane-heading"><strong id="mad-console-title">MAD OPERATIONS & OBSERVABILITY</strong><button className="icon-button" onClick={() => setMadConsoleOpen(false)} aria-label="Close MAD Console">×</button></div>
           <p className="settings-note">Live execution telemetry, worker health, queue state, alerts and auditable incident response. Data is loaded from the authenticated ODEI API.</p>
-          <MadOperationsPanel apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} />
+          <MadOperationsPanel apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
           <button className="primary-button" onClick={() => setMadConsoleOpen(false)}>Done</button>
         </section>
       </div>}
       </>}
+      {chatPanel}
     </main>
   );
 }
