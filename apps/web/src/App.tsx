@@ -923,7 +923,7 @@ export default function App() {
           {validODIDAccessToken ? <>
             <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
             <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
-          </> : <p className="settings-note">MAC controls require a current ODID operator session. Open NEXUS, sign in, and reopen this console. Local companion pairing alone does not grant operator access.</p>}
+          </> : <div><p className="settings-note">MAC controls require a current ODID operator session. Local companion pairing alone does not grant operator access.</p><button className="primary-button" onClick={() => { setMacConsoleOpen(false); setChatOpen(true); }}>Open NEXUS sign-in</button></div>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
         </section>
       </div>}
@@ -932,6 +932,7 @@ export default function App() {
         <section className="settings-dialog mad-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mad-console-title">
           <div className="pane-heading"><strong id="mad-console-title">MAD OPERATIONS & OBSERVABILITY</strong><button className="icon-button" onClick={() => setMadConsoleOpen(false)} aria-label="Close MAD Console">×</button></div>
           <p className="settings-note">Live execution telemetry, worker health, queue state, alerts and auditable incident response. Data is loaded from the authenticated ODEI API.</p>
+          {!validODIDAccessToken && <button className="primary-button" onClick={() => { setMadConsoleOpen(false); setChatOpen(true); }}>Open NEXUS sign-in</button>}
           <MadOperationsPanel apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
           <button className="primary-button" onClick={() => setMadConsoleOpen(false)}>Done</button>
         </section>
