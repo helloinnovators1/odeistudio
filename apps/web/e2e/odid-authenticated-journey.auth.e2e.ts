@@ -744,7 +744,16 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   expect(inventory.files?.some((file) => file.path === "src/main.ts")).toBe(true);
   const workspaceFile = page.locator('[data-tree-path="src/main.ts"]');
   await expect(workspaceFile).toBeVisible();
+  // On narrow layouts the NEXUS pane occupies the active workspace view.
+  // Switch to Explorer before selecting a file, then return to NEXUS.
+  await page.getByRole("button", { name: "Close NEXUS chat" }).click();
+  const explorerTab = page.getByRole("button", { name: "Explorer", exact: true });
+  if (await explorerTab.isVisible()) await explorerTab.click();
   await workspaceFile.click();
+  const nexusRailButton = page.locator('.activity-rail button[aria-label="Open Agents and NEXUS"]');
+  if (await nexusRailButton.isVisible()) await nexusRailButton.click();
+  else await page.getByRole("button", { name: "NEXUS", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "NEXUS AI chat panel" })).toBeVisible();
   await page.getByLabel("Attach active file excerpt: src/main.ts").check();
 
   await page.getByLabel("NEXUS mode", { exact: true }).selectOption("agent");
