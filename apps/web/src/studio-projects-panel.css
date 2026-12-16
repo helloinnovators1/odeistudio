@@ -21,3 +21,5 @@
 .studio-projects-empty strong{font-size:12px}
 .studio-projects-empty p{font-size:11px;line-height:1.55;color:#707b85}
 @media(max-width:560px){.studio-projects-toolbar{align-items:stretch;flex-direction:column}.studio-projects-toolbar select{min-width:0}.studio-projects-list article{align-items:stretch;flex-direction:column}.studio-projects-list article button{align-self:flex-start}}
+
+.studio-projects-dialog{width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
