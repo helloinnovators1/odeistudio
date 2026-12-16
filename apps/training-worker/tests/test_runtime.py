@@ -54,7 +54,7 @@ def test_coordinator_rejects_duplicate_job_admission(tmp_path):
     )
     coordinator.admit(envelope(), owner_id="worker-a")
     with pytest.raises(LeaseError):
-        coordinator.admit(envelope(job_id="d" * 32), owner_id="worker-b")
+        coordinator.admit(envelope(key="idem-2"), owner_id="worker-b")
 
 
 def test_coordinator_renews_only_current_session(tmp_path):
