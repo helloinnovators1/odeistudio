@@ -789,13 +789,97 @@ async def inspect_attached_project_excerpts(
                     description=definition["description"],
                     approval_required=False,
                 ))
-        # Deployment-configured MCP servers are not tenant/project grants.
-        # Do not expose their tools to the general project chat agent: the parent
-        # request has no child-scoped grant binding. The specialist worker is the
-        # only MCP dispatch path and revalidates owner-issued, task/child-scoped
-        # grants (including schema digest, expiry, revocation and call quota)
-        # immediately before each invocation. This deliberately fails closed
-        # until an equivalent grant lifecycle is implemented for parent runs.
+        # Parent-run MCP is exposed only when the project owner has granted
+        # this exact read-only server/tool/schema to this saved conversation.
+        # No deployment-global tool is ever surfaced without a tenant grant.
+        mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
+        mcp_grant_store = getattr(request.app.state, "nexus_mcp_grant_store", None)
+        if payload.mode == "agent" and mcp_gateway is not None and mcp_grant_store is not None:
+            parent_task_id, parent_child_id = _parent_mcp_scope(conversation_id)
+            active_grants = await mcp_grant_store.list_active_for_parent(
+                organization_id=organization_id, project_id=project_id,
+                parent_task_id=parent_task_id, child_id=parent_child_id,
+            )
+            if active_grants:
+                mcp_catalogue = await run_in_threadpool(mcp_gateway.catalogue)
+                current_tools = {
+                    (item["server_id"], item["tool_name"], item["schema_sha256"]): item
+                    for item in mcp_catalogue
+                }
+                for grant in active_grants:
+                    item = current_tools.get((
+                        grant["server_id"], grant["tool_name"], grant["schema_sha256"],
+                    ))
+                    if item is None:
+                        # A changed/removed tool schema invalidates the old grant.
+                        continue
+                    binding = {
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "parent_task_id": parent_task_id,
+                        "child_id": parent_child_id,
+                        "actor_issuer": principal.issuer,
+                        "actor_subject": principal.subject,
+                        "server_id": grant["server_id"],
+                        "tool_name": grant["tool_name"],
+                        "schema_sha256": grant["schema_sha256"],
+                    }
+                    if not await mcp_grant_store.authorize(**binding):
+                        continue
+                    exposed_name = item["name"]
+                    server_id = grant["server_id"]
+                    tool_name = grant["tool_name"]
+                    grant_id = grant["grant_id"]
+
+                    def invoke_parent_mcp(
+                        arguments: dict, *, bound=binding, selected_server=server_id,
+                        selected_tool=tool_name, selected_grant=grant_id,
+                    ) -> str:
+                        future = asyncio.run_coroutine_threadsafe(
+                            mcp_grant_store.consume(**bound), event_loop,
+                        )
+                        try:
+                            consumed = future.result(timeout=10)
+                        except TimeoutError as exc:
+                            future.cancel()
+                            raise ValueError("MCP grant revalidation timed out; tool dispatch stopped.") from exc
+                        if not consumed:
+                            raise ValueError("MCP grant expired, was revoked, or exhausted its invocation quota.")
+                        audit_future = asyncio.run_coroutine_threadsafe(
+                            audit_store.append(
+                                organization_id=organization_id,
+                                actor_issuer=principal.issuer,
+                                actor_subject=principal.subject,
+                                action="nexus.mcp.parent_tool.consumed",
+                                target_type="nexus_mcp_grant",
+                                target_id=selected_grant,
+                                outcome="success",
+                                request_id=uuid4().hex,
+                                metadata={
+                                    "project_id": project_id,
+                                    "conversation_id": conversation_id,
+                                    "server_id": selected_server,
+                                    "tool_name": selected_tool,
+                                    "schema_sha256": bound["schema_sha256"],
+                                },
+                            ),
+                            event_loop,
+                        )
+                        try:
+                            audit_future.result(timeout=10)
+                        except TimeoutError as exc:
+                            audit_future.cancel()
+                            raise ValueError("MCP grant consumption could not be durably audited.") from exc
+                        return mcp_gateway.call_tool(selected_server, selected_tool, arguments)
+
+                    governed_tools.register(ToolDefinition(
+                        name=exposed_name,
+                        capability="mcp.read",
+                        schema=item["parameters"],
+                        handler=invoke_parent_mcp,
+                        description=item["description"],
+                        approval_required=False,
+                    ))
         # A proposal is review-only and does not consume an applied repair attempt.
         # The task store consumes exactly one iteration when the owner re-arms the
         # failed step after reviewing/applying the proposal.
