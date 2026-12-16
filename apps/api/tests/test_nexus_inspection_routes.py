@@ -4,6 +4,7 @@ import io
 import threading
 import time
 import zipfile
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -74,6 +75,153 @@ class FakeClient:
         self.responses = FakeResponses()
 
 
+class FakeMcpResponses:
+    def __init__(self):
+        self.calls = 0
+        self.requests = []
+
+    def create(self, **kwargs):
+        self.requests.append(kwargs)
+        self.calls += 1
+        if self.calls == 1:
+            return SimpleNamespace(
+                output=[SimpleNamespace(
+                    type="function_call",
+                    name="mcp_docs_search",
+                    arguments='{"query":"ODEI"}',
+                    call_id="mcp_call_1",
+                )],
+                output_text="",
+            )
+        return SimpleNamespace(output=[SimpleNamespace(type="message")],
+                               output_text="The approved documentation tool found the ODEI reference.")
+
+
+class FakeMcpClient:
+    def __init__(self):
+        self.responses = FakeMcpResponses()
+
+
+class FakeMcpGateway:
+    def __init__(self):
+        self.calls = []
+
+    def catalogue(self):
+        return [{
+            "name": "mcp_docs_search",
+            "description": "Search the approved documentation corpus.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200}},
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+            "server_id": "docs",
+            "tool_name": "search_docs",
+            "schema_sha256": "a" * 64,
+        }]
+
+    def call_tool(self, server_id, tool_name, arguments):
+        self.calls.append((server_id, tool_name, arguments))
+        return "Read-only documentation result."
+
+
+class FakeParentMcpGrantStore:
+    def __init__(self):
+        self.grants = []
+        self.consumed = 0
+
+    async def list_active_for_parent(self, **binding):
+        now = datetime.now(timezone.utc)
+        return [dict(item) for item in self.grants if
+            all(item.get(key) == binding[key] for key in (
+                "organization_id", "project_id", "parent_task_id", "child_id",
+            ))
+            and item.get("status") == "active"
+            and item.get("expires_at") > now]
+
+    async def grant(self, **kwargs):
+        record = {
+            **{key: value for key, value in kwargs.items() if key != "session"},
+            "grant_id": "grant-parent-1", "calls_used": 0, "status": "active",
+            "created_at": datetime.now(timezone.utc), "revoked_at": None,
+        }
+        self.grants = [item for item in self.grants if not (
+            item.get("organization_id") == record["organization_id"]
+            and item.get("project_id") == record["project_id"]
+            and item.get("child_id") == record["child_id"]
+            and item.get("server_id") == record["server_id"]
+            and item.get("tool_name") == record["tool_name"]
+            and item.get("status") == "active"
+        )]
+        self.grants.append(record)
+        return dict(record)
+
+    async def revoke(self, **kwargs):
+        grant = next((item for item in self.grants if
+            item.get("organization_id") == kwargs["organization_id"]
+            and item.get("project_id") == kwargs["project_id"]
+            and item.get("child_id") == kwargs["child_id"]
+            and item.get("grant_id") == kwargs["grant_id"]
+            and item.get("status") == "active"), None)
+        if grant is None:
+            from odei_api.services.mcp_grants import McpGrantError
+            raise McpGrantError("not active")
+        grant["status"] = "revoked"
+        grant["revoked_by_issuer"] = kwargs["revoked_by_issuer"]
+        grant["revoked_by_subject"] = kwargs["revoked_by_subject"]
+        return dict(grant)
+
+    async def authorize(self, **binding):
+        now = datetime.now(timezone.utc)
+        return any(item.get("status") == "active"
+            and item.get("expires_at") > now
+            and all(item.get(key) == binding[key] for key in (
+                "organization_id", "project_id", "parent_task_id", "child_id",
+                "actor_issuer", "actor_subject", "server_id", "tool_name", "schema_sha256",
+            )) for item in self.grants)
+
+    async def consume(self, **binding):
+        for item in self.grants:
+            if (item.get("status") == "active"
+                and item.get("expires_at") > datetime.now(timezone.utc)
+                and item.get("calls_used", 0) < item.get("max_calls", 0)
+                and all(item.get(key) == binding[key] for key in (
+                    "organization_id", "project_id", "parent_task_id", "child_id",
+                    "actor_issuer", "actor_subject", "server_id", "tool_name", "schema_sha256",
+                ))):
+                item["calls_used"] += 1
+                self.consumed += 1
+                return True
+        return False
+
+
+class FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return False
+
+
+class FakeMongoSession:
+    async def start_transaction(self):
+        return FakeTransaction()
+
+
+class FakeMongoClient:
+    def start_session(self):
+        return FakeMongoSessionContext()
+
+
+class FakeMongoSessionContext:
+    async def __aenter__(self):
+        return FakeMongoSession()
+
+    async def __aexit__(self, *_args):
+        return False
+
+
 class FakeStream:
     def __init__(self, events):
         self.events = events
@@ -116,10 +264,16 @@ def inspection_state(monkeypatch):
         "task_store": getattr(app.state, "task_store", None),
         "repository_index_store": getattr(app.state, "repository_index_store", None),
         "workspace_snapshot_store": getattr(app.state, "workspace_snapshot_store", None),
+        "nexus_mcp_gateway": getattr(app.state, "nexus_mcp_gateway", None),
+        "nexus_mcp_grant_store": getattr(app.state, "nexus_mcp_grant_store", None),
+        "mongo_client": getattr(app.state, "mongo_client", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
     app.state.conversation_store = FakeConversationStore()
+    app.state.nexus_mcp_gateway = None
+    app.state.nexus_mcp_grant_store = None
+    app.state.mongo_client = None
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example.test/",
     )
