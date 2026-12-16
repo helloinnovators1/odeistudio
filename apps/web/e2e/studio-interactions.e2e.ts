@@ -75,7 +75,8 @@ test("home dialogs trap keyboard focus and restore it when dismissed", async ({ 
 test("MAC and MAD authentication gates can open the lazy NEXUS sign-in panel", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Show apps" }).click();
-  await page.getByRole("button", { name: "MAC", exact: true }).click();
+  const macApps = page.getByRole("dialog", { name: "Apps" });
+  await macApps.getByRole("button", { name: /MAC/ }).click();
   const mac = page.getByRole("dialog", { name: "MAC PLATFORM CONSOLE" });
   await expect(mac).toBeVisible();
   await expect(mac).toContainText("Local companion pairing alone does not grant operator access");
@@ -84,7 +85,8 @@ test("MAC and MAD authentication gates can open the lazy NEXUS sign-in panel", a
 
   await page.goto("/");
   await page.getByRole("button", { name: "Show apps" }).click();
-  await page.getByRole("button", { name: "MAD", exact: true }).click();
+  const madApps = page.getByRole("dialog", { name: "Apps" });
+  await madApps.getByRole("button", { name: /MAD/ }).click();
   const mad = page.getByRole("dialog", { name: "MAD OPERATIONS & OBSERVABILITY" });
   await expect(mad).toBeVisible();
   await mad.getByRole("button", { name: "Open NEXUS sign-in" }).click();
