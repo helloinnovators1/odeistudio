@@ -6,9 +6,10 @@ interface Props {
   apiBase: string;
   token: string | null;
   onSelect: (organizationId: string, projectId: string) => void;
+  onSignIn: () => void;
 }
 
-export default function StudioProjectsPanel({ apiBase, token, onSelect }: Props) {
+export default function StudioProjectsPanel({ apiBase, token, onSelect, onSignIn }: Props) {
   const [organizations, setOrganizations] = useState<NexusOrganization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [projects, setProjects] = useState<NexusProject[]>([]);
@@ -81,7 +82,7 @@ export default function StudioProjectsPanel({ apiBase, token, onSelect }: Props)
   if (!configured) {
     return <section className="studio-projects-panel"><div className="studio-projects-empty">
       <strong>Projects require an authenticated ODID session</strong>
-      <p>Sign in to NEXUS with an organization identity. Projects are loaded from the tenant-scoped API; local companion pairing is not an organization identity.</p>
+      <p>Sign in to NEXUS with an organization identity. Projects are loaded from the tenant-scoped API; local companion pairing is not an organization identity.</p><button type="button" onClick={onSignIn}>Open NEXUS sign-in</button>
     </div></section>;
   }
 
