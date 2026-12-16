@@ -136,9 +136,9 @@ export default function NexusParentMcpPanel({
     }
   }
 
-  return <section className="nexus-parent-mcp-panel" aria-label="MCP conversation grants">
+  return <section className="nexus-parent-mcp-panel" role="dialog" aria-modal="true" aria-labelledby="nexus-parent-mcp-title" aria-label="MCP conversation grants">
     <header>
-      <div><strong>Governed MCP tools</strong><small>Project owner grants · read-only tools · one conversation</small></div>
+      <div><strong id="nexus-parent-mcp-title">Governed MCP tools</strong><small>Project owner grants · read-only tools · one conversation</small></div>
       <button type="button" onClick={onClose} aria-label="Close MCP tools">×</button>
     </header>
     <p className="nexus-parent-mcp-notice">Tools are deployment-allowlisted and schema-checked. Granting permits NEXUS Agent mode to call only the selected read-only tool for this conversation. Each call consumes a quota and is audited.</p>
