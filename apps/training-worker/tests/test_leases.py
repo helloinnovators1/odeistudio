@@ -24,3 +24,22 @@ def test_only_current_owner_can_renew_or_release(tmp_path):
         store.release("job-2", "worker-b", token)
     store.renew("job-2", "worker-a", token, 10, now=101)
     store.release("job-2", "worker-a", token)
+    with pytest.raises(LeaseError):
+        store.assert_current("job-2", "worker-a", token, now=102)
+    next_token = store.claim("job-2", "worker-b", 10, now=102)
+    assert next_token == token + 1
+
+
+def test_release_never_resets_fencing_token(tmp_path):
+    store = LeaseStore(tmp_path / "leases.sqlite")
+    first = store.claim("job-3", "worker-a", 30, now=100)
+    store.release("job-3", "worker-a", first)
+    second = store.claim("job-3", "worker-b", 30, now=101)
+    assert second > first
+
+
+def test_lease_renewal_rejects_invalid_ttl(tmp_path):
+    store = LeaseStore(tmp_path / "leases.sqlite")
+    token = store.claim("job-4", "worker-a", 10, now=100)
+    with pytest.raises(LeaseError):
+        store.renew("job-4", "worker-a", token, 0, now=101)
