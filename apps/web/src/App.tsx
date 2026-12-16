@@ -59,6 +59,8 @@ export default function App() {
   const [initialPrompt, setInitialPrompt] = useState("");
   const [initialMode, setInitialMode] = useState<"ask" | "plan" | "agent" | "debug">("ask");
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
+  const [initialOrganizationId, setInitialOrganizationId] = useState("");
+  const [initialProjectId, setInitialProjectId] = useState("");
   const [connected, setConnected] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [odidAccessToken, setOdidAccessToken] = useState<{ accessToken: string; expiresAt: number } | null>(null);
@@ -675,6 +677,8 @@ export default function App() {
       initialPrompt={initialPrompt}
       initialMode={initialMode}
       initialContextPaths={initialContextPaths}
+      initialOrganizationId={initialOrganizationId}
+      initialProjectId={initialProjectId}
     />
     </Suspense>
   );
@@ -687,6 +691,17 @@ export default function App() {
         onCustomize={() => { setHomeOpen(false); setSettingsOpen(true); }}
         onOpenMac={() => { setHomeOpen(false); setMacConsoleOpen(true); }}
         onOpenMad={() => { setHomeOpen(false); setMadConsoleOpen(true); }}
+        apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""}
+        token={validODIDAccessToken}
+        onSelectProject={(organizationId, projectId) => {
+          setInitialOrganizationId(organizationId);
+          setInitialProjectId(projectId);
+          setInitialPrompt("");
+          setHomeOpen(false);
+          setNexusMounted(true);
+          setChatOpen(true);
+          setMobileView("nexus");
+        }}
         workspaceName={workspaceName === "No folder open" ? "" : workspaceName}
         companionConnected={Boolean(token)}
         workspaceFiles={files}
