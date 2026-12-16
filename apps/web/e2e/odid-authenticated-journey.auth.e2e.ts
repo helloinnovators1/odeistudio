@@ -210,6 +210,12 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
 
   let madMetricsRequestSeen = false;
   let madIncidentsRequestSeen = false;
+  let macConnectionsRequestSeen = false;
+  await page.route(`${api}/api/v1/mac/provider-connections/staging**`, async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
+    macConnectionsRequestSeen = true;
+    await route.fulfill({ status: 200, headers: apiCors, contentType: "application/json", body: JSON.stringify({ connections: [] }) });
+  });
   await page.route(`${api}/api/v1/mad/execution-metrics`, async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer e2e-access-token");
     madMetricsRequestSeen = true;
@@ -865,4 +871,16 @@ test("ODID PKCE browser journey authenticates and loads tenant-scoped projects",
   await expect(page.getByText("Operational health")).toBeVisible();
   await expect.poll(() => madMetricsRequestSeen).toBe(true);
   await expect.poll(() => madIncidentsRequestSeen).toBe(true);
+
+  // MAC provider operations must receive the ODID bearer, never the local
+  // companion pairing token held by the workspace connector.
+  await page.getByRole("button", { name: "Close MAD Console" }).click();
+  await page.getByRole("button", { name: "Show apps" }).click();
+  const macApps = page.getByRole("dialog", { name: "Apps" });
+  await macApps.getByRole("button", { name: /MAC/ }).click();
+  const macDialog = page.getByRole("dialog", { name: "MAC PLATFORM CONSOLE" });
+  await expect(macDialog).toBeVisible();
+  await macDialog.getByLabel("Organization ID").fill("org-e2e");
+  await macDialog.getByRole("button", { name: "Refresh connections" }).click();
+  await expect.poll(() => macConnectionsRequestSeen).toBe(true);
 });
