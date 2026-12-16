@@ -5,7 +5,9 @@ import pytest
 from pymongo.errors import DuplicateKeyError
 
 from odei_api.services.model_training_leases import (
-    MongoTrainingLeaseStore, TrainingLease, TrainingLeaseError,
+    MongoTrainingLeaseStore,
+    TrainingLease,
+    TrainingLeaseError,
 )
 
 
