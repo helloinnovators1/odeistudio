@@ -2,8 +2,8 @@ import pytest
 from pydantic import ValidationError
 
 from odei_api.services.model_training_jobs import (
-    TrainingJobCreateRequest,
     _ALLOWED_TRANSITIONS,
+    TrainingJobCreateRequest,
 )
 
 
