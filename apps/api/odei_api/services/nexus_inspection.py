@@ -83,7 +83,10 @@ async def _require_parent_mcp_owner(
     request: Request, organization_id: str, project_id: str,
     conversation_id: str, principal: Principal,
 ) -> tuple[dict, dict]:
-    project = await _authorize_project(request, organization_id, project_id, principal)
+    try:
+        project = await _authorize_project(request, organization_id, project_id, principal)
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE"}) from exc
     if (project.get("owner_issuer") != principal.issuer
             or project.get("owner_subject") != principal.subject):
         raise HTTPException(status_code=403, detail={
@@ -93,11 +96,14 @@ async def _require_parent_mcp_owner(
     store = getattr(request.app.state, "conversation_store", None)
     if store is None:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE"})
-    conversation = await store.get_for_owner(
-        organization_id=organization_id, project_id=project_id,
-        owner_issuer=principal.issuer, owner_subject=principal.subject,
-        conversation_id=conversation_id,
-    )
+    try:
+        conversation = await store.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=conversation_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE"}) from exc
     if conversation is None:
         raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND"})
     return project, conversation
@@ -990,6 +996,16 @@ async def inspect_attached_project_excerpts(
             file_count=len(payload.workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=422, detail={"code": "NEXUS_INSPECTION_FAILED", "message": "NEXUS could not safely inspect the attached excerpts."}) from exc
+    except (McpGrantError, PyMongoError) as exc:
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="failure", message_count=message_count,
+            file_count=len(payload.workspace_files), mode=payload.mode,
+        )
+        raise HTTPException(status_code=503, detail={
+            "code": "MCP_GRANT_STORE_UNAVAILABLE",
+            "message": "NEXUS stopped because its owner-grant or audit storage is unavailable.",
+        }) from exc
     except HTTPException:
         raise
     except Exception as exc:
