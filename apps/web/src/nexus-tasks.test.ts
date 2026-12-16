@@ -5,6 +5,7 @@ import {
   cancelNexusTask,
   createNexusTask,
   getNexusTask,
+  recoverNexusTaskForConversation,
   listNexusTaskEvents,
   retryNexusTaskStep,
   setNexusTaskAutonomousContinuation,
@@ -38,11 +39,33 @@ function task(status = "awaiting_approval") {
 }
 
 describe("NEXUS task transport", () => {
+
+  it("recovers a durable task by its saved conversation without needing an in-memory task id", async () => {
+    const savedTask = { ...task(), conversation_id: "conversation-1" };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      task: savedTask,
+    }), { status: 200 }));
+    const recovered = await recoverNexusTaskForConversation(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "conversation-1", fetcher,
+    );
+    expect(recovered?.task_id).toBe("task-one");
+    expect(String(fetcher.mock.calls[0][0])).toContain(
+      "/nexus/conversations/conversation-1/task",
+    );
+    expect(fetcher.mock.calls[0][1]?.cache).toBe("no-store");
+    const empty = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ task: null }), { status: 200 }));
+    expect(await recoverNexusTaskForConversation(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "conversation-1", empty,
+    )).toBeNull();
+  });
+
   it("creates an approval-ready task with explicit cloud consent", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(task()), { status: 200 }));
     const result = await createNexusTask(
       base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
-      "Add robust tests", "Selected file excerpt", undefined, fetcher, "fast",
+      "Add robust tests", "Selected file excerpt", undefined, fetcher, "fast", false, "conversation-1",
     );
     expect(result.status).toBe("awaiting_approval");
     expect(result.plan_steps[0].id).toBe("inspect");
@@ -54,6 +77,7 @@ describe("NEXUS task transport", () => {
       cloud_model_consent: true,
       cloud_repository_context_consent: false,
       model_id: "fast",
+      conversation_id: "conversation-1",
     });
     expect(init?.credentials).toBe("omit");
     expect(init?.cache).toBe("no-store");

@@ -214,7 +214,7 @@ def test_model_catalog_marks_loopback_compatible_routes_as_local(monkeypatch):
 
 
 @pytest.mark.parametrize("provider", [
-    "deepseek", "groq", "together", "fireworks", "mistral", "azure-openai",
+    "deepseek", "groq", "together", "fireworks", "mistral", "gemini", "azure-openai",
     "vllm", "lm-studio", "llama-cpp", "litellm", "custom",
 ])
 def test_additional_compatible_provider_routes_use_server_credentials_and_fixed_base_url(monkeypatch, provider):
@@ -251,3 +251,26 @@ def test_custom_compatible_provider_requires_an_explicit_safe_base_url(monkeypat
     monkeypatch.setenv("CUSTOM_MODEL_KEY", "server-secret")
     with pytest.raises(model_client.ModelConfigurationError, match="HTTPS"):
         model_client.list_available_models()
+
+
+
+def test_gemini_provider_uses_google_openai_compatible_endpoint(monkeypatch):
+    catalog = json.dumps([{
+        "id": "gemini-flash",
+        "label": "Gemini Flash",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "api_key_env": "GEMINI_API_KEY",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("GEMINI_API_KEY", "server-side-gemini-key")
+    monkeypatch.setattr(model_client, "OpenAI", FakeOpenAI)
+
+    client, model = model_client.get_openai_client("gemini-flash")
+
+    assert client.api_key == "server-side-gemini-key"
+    assert client.base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert model == "gemini-2.5-flash"
+    assert model_client.model_route_requires_cloud_consent("gemini-flash") is True
