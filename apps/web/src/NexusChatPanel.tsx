@@ -70,6 +70,7 @@ interface Props {
   initialPrompt?: string;
   initialMode?: "ask" | "plan" | "agent" | "debug";
   initialContextPaths?: string[];
+  onAccessTokenChange?: (accessToken: string | null) => void;
 }
 
 interface TranscriptMessage extends NexusChatMessage {
@@ -111,7 +112,7 @@ function newMessageId(): string {
 }
 
 export default function NexusChatPanel({
-  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [],
+  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [], onAccessTokenChange,
 }: Props) {
   const config = useMemo(environmentConfig, []);
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
@@ -119,6 +120,7 @@ export default function NexusChatPanel({
   const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(!isDesktopHost);
   const authAvailable = Boolean(config.auth) && (!isDesktopHost || (desktopSettingsLoaded && desktopAuthEnabled));
   const [access, setAccess] = useState<ODidAccessToken | null>(null);
+  useEffect(() => { onAccessTokenChange?.(access?.accessToken ?? null); }, [access?.accessToken, onAccessTokenChange]);
   // When ODID is not configured, expose a clearly isolated local-only chat harness.
   // It never fabricates an identity or calls the authenticated API.
   const [demoMode, setDemoMode] = useState(!config.auth && !isDesktopHost);
