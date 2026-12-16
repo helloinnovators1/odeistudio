@@ -22,3 +22,7 @@
 .nexus-parent-mcp-error{background:#442a2a;color:#ffb8b3}
 .nexus-parent-mcp-success{background:#203b2c;color:#b4e4c4}
 .nexus-parent-mcp-empty{color:#9caab6;background:#202a33}
+
+.nexus-parent-mcp-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:rgba(5,9,13,.68);backdrop-filter:blur(3px)}
+.nexus-parent-mcp-panel{width:min(760px,100%)}
+@media(max-width:560px){.nexus-parent-mcp-overlay{padding:8px}.nexus-parent-mcp-panel{max-height:calc(100dvh - 16px);padding:10px}}
