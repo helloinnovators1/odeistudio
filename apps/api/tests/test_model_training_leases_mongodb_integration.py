@@ -9,7 +9,8 @@ import pytest
 from pymongo import AsyncMongoClient
 
 from odei_api.services.model_training_leases import (
-    MongoTrainingLeaseStore, TrainingLeaseError,
+    MongoTrainingLeaseStore,
+    TrainingLeaseError,
 )
 
 
