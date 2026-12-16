@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import MonacoEditor from "@monaco-editor/react";
-import NexusChatPanel from "./NexusChatPanel";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+
+const MonacoEditor = lazy(() => import("@monaco-editor/react"));
+const NexusChatPanel = lazy(() => import("./NexusChatPanel"));
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
@@ -653,6 +654,7 @@ export default function App() {
   }
 
   const chatPanel = (
+    <Suspense fallback={<div className="nexus-loading" role="status" aria-live="polite">Loading NEXUS…</div>}>
     <NexusChatPanel
       onClose={() => {
         setChatOpen(false);
@@ -665,6 +667,7 @@ export default function App() {
       initialMode={initialMode}
       initialContextPaths={initialContextPaths}
     />
+    </Suspense>
   );
 
   return (
@@ -809,7 +812,7 @@ export default function App() {
               </form>
               {browserToolsOpen && <div className="browser-tools-note" role="status">Browser developer tools are provided by the host browser. Press F12 or Ctrl+Shift+I to inspect this tab.</div>}
               {window.odeiDesktop?.browser ? <div ref={browserSurfaceRef} className="browser-frame native-browser-surface" aria-label="Native Chromium browser surface" /> : <iframe key={browserReloadKey} title="Embedded browser preview" src={browserUrl} className="browser-frame" referrerPolicy="no-referrer" sandbox="allow-forms allow-scripts allow-popups" />}
-            </section> : activeTab ? <MonacoEditor
+            </section> : activeTab ? <Suspense fallback={<div className="editor-loading" role="status" aria-live="polite">Loading editor…</div>}><MonacoEditor
               height="100%"
               path={activeTab.path}
               language={languageForPath(activeTab.path)}
