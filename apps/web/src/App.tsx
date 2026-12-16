@@ -916,7 +916,7 @@ export default function App() {
         <section className="settings-dialog mac-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mac-console-title">
           <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
           <p className="settings-note">Platform administration · Every operation is authenticated, organization-scoped and audited. Provider credentials are encrypted server-side.</p>
-          {token ? <>
+          {odidAccessToken ? <>
             <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
             <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={odidAccessToken} />
           </> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
