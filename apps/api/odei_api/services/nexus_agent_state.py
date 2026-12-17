@@ -15,6 +15,7 @@ from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.nexus_tasks import _authorize_project
 from odei_api.services.secret_redaction import redact_secrets
+from odei_api.services.project_lifecycle import fence_project_write
 
 settings = get_settings()
 router = APIRouter()
@@ -143,9 +144,9 @@ async def put_agent_preferences(
     values["requireApprovalForWorkspaceChanges"] = True
     try:
         async with database.client.start_session() as session, await session.start_transaction():
-            await database["projects"].find_one_and_update(
-                {"organization_id": organization_id, "project_id": project_id, "status": {"$nin": ["deleting", "deleted"]}},
-                {"$set": {"_agent_preferences_write_fence": now}}, projection={"_id": 1}, session=session,
+            await fence_project_write(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
             )
             document = await database["nexus_agent_preferences"].find_one_and_update(
                 key,
@@ -196,11 +197,12 @@ async def enqueue_agent_message(
         "version": 0, "created_at": now, "updated_at": now,
     }
     try:
-        await queue.create_index(
-            [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("idempotency_key", 1)],
-            unique=True, name="nexus_agent_queue_idempotency",
-        )
-        await queue.insert_one(item)
+        async with database.client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            await queue.insert_one(item, session=session)
     except DuplicateKeyError:
         existing = await queue.find_one({
             "organization_id": organization_id, "project_id": project_id,
