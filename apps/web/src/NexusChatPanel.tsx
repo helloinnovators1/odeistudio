@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, requestNexusAgentControl, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -1425,15 +1425,20 @@ export default function NexusChatPanel({
       if (content.length > 8_000) { setChatError("Messages are limited to 8,000 characters."); return; }
       try {
         const behavior = agentPreferences.newMessages;
-        const item = await enqueueNexusAgentMessage(
-          config.apiBaseUrl, organizationId, projectId, access.accessToken,
-          conversationId, content, behavior, newMessageId() + newMessageId(),
-        );
+        const item = behavior === "interrupt"
+          ? await requestNexusAgentControl(
+              config.apiBaseUrl, organizationId, projectId, access.accessToken,
+              conversationId, content, "interrupt",
+            )
+          : await enqueueNexusAgentMessage(
+              config.apiBaseUrl, organizationId, projectId, access.accessToken,
+              conversationId, content, behavior, newMessageId() + newMessageId(),
+            );
         setDraft("");
         setConsent(false);
         if (behavior === "interrupt") abortRef.current?.abort();
         setNotice(behavior === "interrupt"
-          ? "Interruption request saved durably. The current browser stream was asked to stop; server-side cancellation is best-effort."
+          ? "Interruption intent saved durably and the local stream was aborted. A server worker must consume the control event to stop remote execution."
           : behavior === "steer"
             ? "Steering message saved durably. It will be available to the NEXUS queue consumer when runtime dispatch is enabled."
             : "Message saved to the durable NEXUS queue.");
