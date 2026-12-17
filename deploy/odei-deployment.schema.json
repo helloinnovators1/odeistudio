@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://odeistudio.vercel.app/schemas/odei-deployment.schema.json",
+  "title": "ODEI Studio deployment manifest",
+  "type": "object",
+  "required": ["schema_version", "application", "providers", "secrets"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schema_version": {"const": 1},
+    "application": {
+      "type": "object",
+      "required": ["name", "web", "api", "workers", "required_services"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "web": {"type": "object", "required": ["kind", "build_command", "working_directory", "output_directory"], "properties": {
+          "kind": {"const": "static"}, "build_command": {"type": "string"}, "working_directory": {"type": "string"}, "output_directory": {"type": "string"}, "base_path_env": {"type": "string"}
+        }, "additionalProperties": false},
+        "api": {"type": "object", "required": ["kind", "dockerfile", "port", "health"], "properties": {
+          "kind": {"const": "container"}, "dockerfile": {"type": "string"}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}, "health": {"type": "object", "required": ["live", "ready"], "properties": {"live": {"type": "string"}, "ready": {"type": "string"}}, "additionalProperties": false}
+        }, "additionalProperties": false},
+        "workers": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["name", "kind", "dockerfile", "entrypoint"], "properties": {"name": {"type": "string"}, "kind": {"enum": ["persistent-container", "isolated-oci-worker"]}, "dockerfile": {"type": "string"}, "entrypoint": {"type": "string"}}, "additionalProperties": false}},
+        "required_services": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+      }, "additionalProperties": false
+    },
+    "providers": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "object", "required": ["role", "deployment_mode", "account_required_for_publish", "capabilities", "limitations"], "properties": {
+      "role": {"type": "string"}, "deployment_mode": {"type": "string"}, "account_required_for_publish": {"type": "boolean"}, "capabilities": {"type": "array", "items": {"type": "string"}}, "limitations": {"type": "array", "items": {"type": "string"}}
+    }, "additionalProperties": false}},
+    "secrets": {"type": "object", "required": ["server_side_only", "server_configuration_only", "never_expose_as_vite_variables"], "properties": {"server_side_only": {"type": "array", "items": {"type": "string"}}, "server_configuration_only": {"type": "array", "items": {"type": "string"}}, "never_expose_as_vite_variables": {"const": true}}, "additionalProperties": false}
+  },
+  "additionalProperties": false
+}

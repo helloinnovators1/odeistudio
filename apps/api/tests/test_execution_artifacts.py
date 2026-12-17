@@ -244,7 +244,9 @@ class FakeBucket:
         if blob_id not in self.blobs:
             from gridfs.errors import NoFile
             raise NoFile(blob_id)
-        return SimpleNamespace(read=lambda: self.blobs[blob_id]["content"])
+        async def read():
+            return self.blobs[blob_id]["content"]
+        return SimpleNamespace(read=read)
 
 
 @pytest.mark.asyncio
@@ -254,6 +256,7 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     buckets = {
         "execution_stdout": FakeBucket("stdout"),
         "execution_stderr": FakeBucket("stderr"),
+        "execution_workspace_changes": FakeBucket("workspace-changes"),
     }
     monkeypatch.setattr(
         artifacts_module, "AsyncGridFSBucket",
@@ -284,6 +287,7 @@ async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkey
     buckets = {
         "execution_stdout": FakeBucket("stdout"),
         "execution_stderr": FakeBucket("stderr"),
+        "execution_workspace_changes": FakeBucket("workspace-changes"),
     }
     monkeypatch.setattr(
         artifacts_module, "AsyncGridFSBucket",
@@ -304,3 +308,158 @@ async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkey
     assert buckets["execution_stderr"].blobs == {}
     assert buckets["execution_stdout"].deleted == ["stdout-1"]
     assert buckets["execution_stderr"].deleted == ["stderr-1"]
+
+
+@pytest.mark.asyncio
+async def test_workspace_change_artifact_is_tenant_bound_redacted_and_retrievable(monkeypatch):
+    client = FakeClient()
+    database = FakeDatabase(client)
+    buckets = {
+        "execution_stdout": FakeBucket("stdout"),
+        "execution_stderr": FakeBucket("stderr"),
+        "execution_workspace_changes": FakeBucket("workspace-changes"),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+    await store.initialize()
+
+    payload = {
+        "status": "ready",
+        "base_files": {"main.py": "print('before')\n"},
+        "changes": {"main.py": "print('after')\n"},
+        "expected_base_hashes": {"main.py": "a" * 64},
+        "changed_file_count": 1,
+        "content_bytes": 30,
+        "snapshot_sha256": "b" * 64,
+    }
+    metadata = await store.put(
+        organization_id="org", project_id="project", task_id="task", run_id="run",
+        exit_code=0, duration_ms=12, timed_out=False,
+        stdout="hello", stderr="warning", stdout_truncated=False, stderr_truncated=False,
+        workspace_changes=payload,
+    )
+
+    stored = database["execution_artifacts"].row
+    blob_id = stored["workspace_changes_blob_id"]
+    assert stored["organization_id"] == "org"
+    assert stored["project_id"] == "project"
+    assert stored["task_id"] == "task"
+    assert stored["run_id"] == "run"
+    assert blob_id in buckets["execution_workspace_changes"].blobs
+    assert metadata["workspace_changes_status"] == "ready"
+
+    ordinary_retrieval = await store.get_for_tenant(
+        organization_id="org", project_id="project", task_id="task", run_id="run",
+    )
+    assert ordinary_retrieval["workspace_changes_status"] == "ready"
+    assert "workspace_changes" not in ordinary_retrieval
+
+    retrieved = await store.get_for_tenant(
+        organization_id="org", project_id="project", task_id="task", run_id="run",
+        include_workspace_changes=True,
+    )
+    assert retrieved["workspace_changes"] == payload
+    assert retrieved["workspace_changes_status"] == "ready"
+    assert await store.get_for_tenant(
+        organization_id="other-org", project_id="project", task_id="task", run_id="run",
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_workspace_change_secret_redaction_disables_review_payload(monkeypatch):
+    client = FakeClient()
+    database = FakeDatabase(client)
+    buckets = {
+        "execution_stdout": FakeBucket("stdout"),
+        "execution_stderr": FakeBucket("stderr"),
+        "execution_workspace_changes": FakeBucket("workspace-changes"),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+    await store.initialize()
+
+    payload = {
+        "status": "ready",
+        "base_files": {"settings.py": "TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz123456'\n"},
+        "changes": {"settings.py": "TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz123456'\n"},
+        "expected_base_hashes": {"settings.py": "c" * 64},
+        "changed_file_count": 1,
+        "content_bytes": 80,
+        "snapshot_sha256": "d" * 64,
+    }
+    await store.put(
+        organization_id="org", project_id="project", task_id="task", run_id="run",
+        exit_code=0, duration_ms=12, timed_out=False,
+        stdout="hello", stderr="", stdout_truncated=False, stderr_truncated=False,
+        workspace_changes=payload,
+    )
+    retrieved = await store.get_for_tenant(
+        organization_id="org", project_id="project", task_id="task", run_id="run",
+        include_workspace_changes=True,
+    )
+    assert retrieved["workspace_changes_status"] == "redacted_unreviewable"
+    assert retrieved["workspace_changes"]["status"] == "redacted_unreviewable"
+    assert "base_files" not in retrieved["workspace_changes"]
+
+
+
+@pytest.mark.asyncio
+async def test_list_for_task_filters_metadata_to_selected_run_ids(monkeypatch):
+    created_at = datetime.now(timezone.utc)
+    document = {
+        "_id": "artifact-selected", "run_id": "run-selected",
+        "exit_code": 0, "duration_ms": 120, "timed_out": False,
+        "stdout_truncated": False, "stderr_truncated": False,
+        "stdout_bytes": 12, "stderr_bytes": 0, "created_at": created_at,
+    }
+    metadata = Mock()
+    metadata.find.return_value = _Cursor([document])
+    database = MagicMock()
+    database.__getitem__.side_effect = lambda name: metadata if name == "execution_artifacts" else Mock()
+    monkeypatch.setattr(
+        artifact_module, "AsyncGridFSBucket",
+        lambda *_args, **_kwargs: SimpleNamespace(),
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    rows = await store.list_for_task(
+        organization_id="org-a", project_id="project-a", task_id="task-a",
+        run_ids=["run-selected", "run-another"], limit=8,
+    )
+
+    assert [row["run_id"] for row in rows] == ["run-selected"]
+    metadata.find.assert_called_once_with({
+        "organization_id": "org-a", "project_id": "project-a",
+        "task_id": "task-a", "state": "available",
+        "run_id": {"$in": ["run-selected", "run-another"]},
+    })
+
+
+@pytest.mark.asyncio
+async def test_list_for_task_rejects_unbounded_or_invalid_run_id_selections(monkeypatch):
+    metadata = Mock()
+    database = MagicMock()
+    database.__getitem__.side_effect = lambda name: metadata if name == "execution_artifacts" else Mock()
+    monkeypatch.setattr(
+        artifact_module, "AsyncGridFSBucket",
+        lambda *_args, **_kwargs: SimpleNamespace(),
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    with pytest.raises(ValueError, match="run ID selection"):
+        await store.list_for_task(
+            organization_id="org-a", project_id="project-a", task_id="task-a",
+            run_ids=["run-1"] * 9,
+        )
+    with pytest.raises(ValueError, match="run ID selection"):
+        await store.list_for_task(
+            organization_id="org-a", project_id="project-a", task_id="task-a",
+            run_ids=["run-1", ""],
+        )
+    metadata.find.assert_not_called()

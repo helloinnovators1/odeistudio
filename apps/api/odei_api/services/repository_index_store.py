@@ -38,6 +38,7 @@ class MongoRepositoryIndexStore:
         self._imports = database["repository_index_imports"]
         self._chunks = database["repository_index_chunks"]
         self._state = database["repository_index_state"]
+        self._revisions = database["repository_index_revisions"]
         self._projects = database["projects"]
         self._client = database.client
 
@@ -45,6 +46,11 @@ class MongoRepositoryIndexStore:
         await self._state.create_index(
             [("organization_id", 1), ("project_id", 1)], unique=True
         )
+        await self._revisions.create_index(
+            [("organization_id", 1), ("project_id", 1), ("revision", 1), ("revision_id", 1)],
+            unique=True,
+        )
+        await self._revisions.create_index([("expires_at", 1)], expireAfterSeconds=0)
         for collection in (
             self._files, self._symbols, self._references, self._imports, self._chunks,
         ):
@@ -122,6 +128,107 @@ class MongoRepositoryIndexStore:
         }, {"_id": 0}).limit(limit)
         return await cursor.to_list(length=limit)
 
+    async def _get_pinned_revision_state(
+        self, *, organization_id: str, project_id: str, revision: int,
+        revision_id: str, snapshot_id: str, snapshot_sha256: str,
+    ) -> dict[str, Any] | None:
+        query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id, "snapshot_sha256": snapshot_sha256,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        }
+        state = await self._revisions.find_one(query)
+        if state is not None:
+            return state
+        # Backfill the active revision during rolling upgrades before the next
+        # publish retires the pointer. Older retired revisions without manifests
+        # remain unavailable and are rejected rather than guessed.
+        active = await self._state.find_one(query)
+        if active is None:
+            return None
+        await self._revisions.update_one(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "revision": revision, "revision_id": revision_id,
+            },
+            {"$setOnInsert": active},
+            upsert=True,
+        )
+        return active
+
+    async def get_pinned_file_hashes(
+        self, *, organization_id: str, project_id: str, revision: int,
+        revision_id: str, snapshot_id: str, snapshot_sha256: str,
+    ) -> dict[str, str]:
+        """Load file hashes from one exact, unexpired immutable index revision."""
+        if (
+            isinstance(revision, bool) or not isinstance(revision, int) or revision < 1
+            or not all(isinstance(value, str) and value for value in (
+                revision_id, snapshot_id, snapshot_sha256,
+            ))
+        ):
+            raise ValueError("pinned repository index identity is invalid")
+        state = await self._get_pinned_revision_state(
+            organization_id=organization_id, project_id=project_id,
+            revision=revision, revision_id=revision_id,
+            snapshot_id=snapshot_id, snapshot_sha256=snapshot_sha256,
+        )
+        if state is None:
+            raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
+        now = datetime.now(timezone.utc)
+        cursor = self._files.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id, "expires_at": {"$gt": now},
+        }, {"_id": 0, "path": 1, "sha256": 1, "snapshot_sha256": 1}).limit(5_000)
+        rows = await cursor.to_list(length=5_000)
+        if any(
+            item.get("snapshot_sha256") not in (None, snapshot_sha256)
+            for item in rows
+        ):
+            raise RepositoryIndexStoreError("pinned repository file digest binding is inconsistent")
+        hashes = {
+            item["path"]: item["sha256"] for item in rows
+            if isinstance(item.get("path"), str)
+            and isinstance(item.get("sha256"), str)
+        }
+        if len(hashes) != state.get("file_count"):
+            raise RepositoryIndexStoreError("pinned repository index file manifest is incomplete")
+        return hashes
+
+    async def get_pinned_chunks(
+        self, *, organization_id: str, project_id: str, revision: int,
+        revision_id: str, snapshot_id: str, snapshot_sha256: str,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Load bounded chunks from the exact immutable revision, never the active pointer."""
+        if not 1 <= limit <= 500:
+            raise ValueError("pinned repository chunk limit is invalid")
+        state = await self._get_pinned_revision_state(
+            organization_id=organization_id, project_id=project_id,
+            revision=revision, revision_id=revision_id,
+            snapshot_id=snapshot_id, snapshot_sha256=snapshot_sha256,
+        )
+        if state is None:
+            raise RepositoryIndexStoreError("pinned repository index revision is unavailable")
+        now = datetime.now(timezone.utc)
+        cursor = self._chunks.find({
+            "organization_id": organization_id, "project_id": project_id,
+            "revision": revision, "revision_id": revision_id,
+            "snapshot_id": snapshot_id,
+            "expires_at": {"$gt": now},
+        }, {"_id": 0}).limit(limit)
+        chunks = await cursor.to_list(length=limit)
+        if any(
+            item.get("snapshot_sha256") not in (None, snapshot_sha256)
+            for item in chunks
+        ):
+            raise RepositoryIndexStoreError("pinned repository chunk digest binding is inconsistent")
+        if len(chunks) != min(state.get("chunk_count", 0), limit):
+            raise RepositoryIndexStoreError("pinned repository index chunks are incomplete")
+        return chunks
+
     async def publish(
         self,
         *,
@@ -156,6 +263,7 @@ class MongoRepositoryIndexStore:
             "revision": revision,
             "revision_id": revision_id,
             "snapshot_id": snapshot["_id"],
+            "snapshot_sha256": snapshot["sha256"],
             "expires_at": expires_at,
         }
 
@@ -207,6 +315,24 @@ class MongoRepositoryIndexStore:
                         retire_at = now + timedelta(hours=1)
                         if isinstance(previous.get("expires_at"), datetime):
                             retire_at = min(retire_at, previous["expires_at"])
+                        previous_manifest = {
+                            key: value for key, value in previous.items()
+                            if key not in {"_id", "expires_at"}
+                        }
+                        await self._revisions.update_one(
+                            {
+                                "organization_id": organization_id,
+                                "project_id": project_id,
+                                "revision": previous["revision"],
+                                "revision_id": previous["revision_id"],
+                            },
+                            {
+                                "$setOnInsert": previous_manifest,
+                                "$set": {"expires_at": retire_at},
+                            },
+                            upsert=True,
+                            session=active_session,
+                        )
                         for collection in (
                             self._files, self._symbols, self._references,
                             self._imports, self._chunks,
@@ -220,6 +346,7 @@ class MongoRepositoryIndexStore:
                                 {"$set": {"expires_at": retire_at}},
                                 session=active_session,
                             )
+                    await self._revisions.insert_one(dict(state), session=active_session)
                     if previous is None:
                         await self._state.insert_one(state, session=active_session)
                     else:
@@ -289,6 +416,11 @@ class MongoRepositoryIndexStore:
                 }, session=session)
                 if active is not None:
                     return
+                await self._revisions.delete_many({
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "revision_id": revision_id,
+                }, session=session)
                 for collection in (
                     self._files, self._symbols, self._references, self._imports, self._chunks,
                 ):
@@ -324,6 +456,11 @@ class MongoRepositoryIndexStore:
                 "project_id": project_id,
             }, session=session)
             deleted["state"] = state_result.deleted_count
+            revision_result = await self._revisions.delete_many({
+                "organization_id": organization_id,
+                "project_id": project_id,
+            }, session=session)
+            deleted["revisions"] = revision_result.deleted_count
             for name, collection in (
                 ("files", self._files),
                 ("symbols", self._symbols),

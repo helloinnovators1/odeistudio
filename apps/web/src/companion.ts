@@ -211,7 +211,10 @@ export interface CompanionApplyResult {
   proposal_id: string;
   proposal_version: number;
   applied: true;
-  transaction_semantics: "per-file-atomic-with-compensating-rollback";
+  transaction_id: string | null;
+  transaction_semantics:
+    | "durable-write-ahead-journal-with-crash-recovery"
+    | "per-file-atomic-with-compensating-rollback";
   rollback_required: false;
   files: Array<{
     path: string;
@@ -315,7 +318,13 @@ export async function applyApprovedWorkspacePatch(
     result.proposal_id !== request.proposalId ||
     result.proposal_version !== request.proposalVersion ||
     result.applied !== true ||
-    result.transaction_semantics !== "per-file-atomic-with-compensating-rollback" ||
+    ![
+      "durable-write-ahead-journal-with-crash-recovery",
+      "per-file-atomic-with-compensating-rollback",
+    ].includes(result.transaction_semantics) ||
+    (result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
+      && (typeof result.transaction_id !== "string" || !result.transaction_id)) ||
+    !(typeof result.transaction_id === "string" || result.transaction_id === null) ||
     result.rollback_required !== false ||
     !Array.isArray(result.files) || result.files.length !== request.files.length ||
     result.files.some((file, index) => {

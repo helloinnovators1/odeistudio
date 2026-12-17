@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import MonacoEditor from "@monaco-editor/react";
-import NexusChatPanel from "./NexusChatPanel";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
 import MacDemoDataControls from "./MacDemoDataControls";
+import MacProviderConnections from "./MacProviderConnections";
+import MadOperationsPanel from "./MadOperationsPanel";
+import DeploymentReadinessPanel from "./DeploymentReadinessPanel";
+import CodeDiffPreview from "./CodeDiffPreview";
 import {
   connectToCompanion,
   disconnectFromCompanion,
@@ -26,6 +28,9 @@ import {
   type ChatPanelSide,
 } from "./ide-preferences";
 import "./styles.css";
+
+const MonacoEditor = lazy(() => import("@monaco-editor/react"));
+const NexusChatPanel = lazy(() => import("./NexusChatPanel"));
 
 interface OpenTab {
   path: string;
@@ -54,8 +59,11 @@ export default function App() {
   const [initialPrompt, setInitialPrompt] = useState("");
   const [initialMode, setInitialMode] = useState<"ask" | "plan" | "agent" | "debug">("ask");
   const [initialContextPaths, setInitialContextPaths] = useState<string[]>([]);
+  const [initialOrganizationId, setInitialOrganizationId] = useState("");
+  const [initialProjectId, setInitialProjectId] = useState("");
   const [connected, setConnected] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const [odidAccessToken, setOdidAccessToken] = useState<{ accessToken: string; expiresAt: number } | null>(null);
   const [code, setCode] = useState("");
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
   const [nativeWorkspaceName, setNativeWorkspaceName] = useState("");
@@ -79,11 +87,14 @@ export default function App() {
       return false;
     }
   });
+  const [nexusMounted, setNexusMounted] = useState(() => chatOpen);
+  useEffect(() => { if (chatOpen) setNexusMounted(true); }, [chatOpen]);
   const [chatSide, setChatSide] = useState<ChatPanelSide>(() => readChatPanelSide());
   const [mobileView, setMobileView] = useState<"explorer" | "editor" | "nexus">(() => chatOpen ? "nexus" : "editor");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [macConsoleOpen, setMacConsoleOpen] = useState(false);
+  const [madConsoleOpen, setMadConsoleOpen] = useState(false);
   const [bottomPanel, setBottomPanel] = useState<"output" | "problems" | "terminal">("output");
   const [activeWorkbenchMenu, setActiveWorkbenchMenu] = useState<string | null>(null);
   const isIDEWindow = new URLSearchParams(window.location.search).get("window") === "ide";
@@ -119,7 +130,7 @@ export default function App() {
   // Keep modal dialogs keyboard-operable: move focus in, contain Tab navigation,
   // close on Escape, and restore focus to the control that opened the dialog.
   useEffect(() => {
-    if (!patchDialogOpen && !settingsOpen && !macConsoleOpen && !downloadsOpen) return;
+    if (!patchDialogOpen && !settingsOpen && !macConsoleOpen && !madConsoleOpen && !downloadsOpen) return;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     if (!dialog) return;
     const activeDialog = dialog;
@@ -137,6 +148,7 @@ export default function App() {
         if (patchDialogOpen) setPatchDialogOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (downloadsOpen) setDownloadsOpen(false);
+        else if (madConsoleOpen) setMadConsoleOpen(false);
         else setMacConsoleOpen(false);
         return;
       }
@@ -162,7 +174,7 @@ export default function App() {
       document.removeEventListener("keydown", onKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [patchDialogOpen, settingsOpen, macConsoleOpen, downloadsOpen]);
+  }, [patchDialogOpen, settingsOpen, macConsoleOpen, madConsoleOpen, downloadsOpen]);
 
   useEffect(() => {
     if (!isIDEWindow || activeEditorView !== "browser" || !window.odeiDesktop?.browser || !browserSurfaceRef.current) return;
@@ -649,19 +661,26 @@ export default function App() {
     writeChatPanelSide(side);
   }
 
+  const validODIDAccessToken = odidAccessToken && odidAccessToken.expiresAt > Date.now() ? odidAccessToken.accessToken : null;
+
   const chatPanel = (
+    <Suspense fallback={<div className="nexus-loading" role="status" aria-live="polite">Loading NEXUS…</div>}>
     <NexusChatPanel
       onClose={() => {
         setChatOpen(false);
         setMobileView("editor");
       }}
-      isOpen={chatOpen}
+      isOpen={chatOpen && !homeOpen}
+      onAccessTokenChange={setOdidAccessToken}
       activeFile={activeTab ? { path: activeTab.path, content: activeTab.content } : null}
       workspaceContext={token && workspace ? { accessToken: token, workspaceId: workspace, files } : null}
       initialPrompt={initialPrompt}
       initialMode={initialMode}
       initialContextPaths={initialContextPaths}
+      initialOrganizationId={initialOrganizationId}
+      initialProjectId={initialProjectId}
     />
+    </Suspense>
   );
 
   return (
@@ -670,6 +689,19 @@ export default function App() {
         onOpenWorkspace={() => setHomeOpen(false)}
         onStartChat={(prompt, mode = "ask", contextPaths = []) => { setInitialPrompt(prompt); setInitialMode(mode); setInitialContextPaths(contextPaths); setHomeOpen(false); setChatOpen(true); }}
         onCustomize={() => { setHomeOpen(false); setSettingsOpen(true); }}
+        onOpenMac={() => { setHomeOpen(false); setMacConsoleOpen(true); }}
+        onOpenMad={() => { setHomeOpen(false); setMadConsoleOpen(true); }}
+        apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""}
+        token={validODIDAccessToken}
+        onSelectProject={(organizationId, projectId) => {
+          setInitialOrganizationId(organizationId);
+          setInitialProjectId(projectId);
+          setInitialPrompt("");
+          setHomeOpen(false);
+          setNexusMounted(true);
+          setChatOpen(true);
+          setMobileView("nexus");
+        }}
         workspaceName={workspaceName === "No folder open" ? "" : workspaceName}
         companionConnected={Boolean(token)}
         workspaceFiles={files}
@@ -678,7 +710,7 @@ export default function App() {
         <div className="brand-lockup"><div className="brand-mark">◆</div><div><b>{isIDEWindow ? "OIPTECH Core" : "ODEI STUDIO"}</b><small>{isIDEWindow ? "Workspace" : "Development workspace"}</small></div></div>
         <div className="titlebar-project"><span className="status-dot" />{workspaceName}</div>
         <div className="titlebar-actions">
-          <button className="toolbar-button" onClick={() => setHomeOpen(true)} aria-label="Open ODEI Studio Window">⌂ Home</button>
+          <button className="toolbar-button" onClick={() => { setChatOpen(false); setHomeOpen(true); }} aria-label="Open ODEI Studio Window">⌂ Home</button>
           <button className={chatOpen ? "toolbar-button selected" : "toolbar-button"} onClick={() => {
             const next = !chatOpen;
             setChatOpen(next);
@@ -806,7 +838,7 @@ export default function App() {
               </form>
               {browserToolsOpen && <div className="browser-tools-note" role="status">Browser developer tools are provided by the host browser. Press F12 or Ctrl+Shift+I to inspect this tab.</div>}
               {window.odeiDesktop?.browser ? <div ref={browserSurfaceRef} className="browser-frame native-browser-surface" aria-label="Native Chromium browser surface" /> : <iframe key={browserReloadKey} title="Embedded browser preview" src={browserUrl} className="browser-frame" referrerPolicy="no-referrer" sandbox="allow-forms allow-scripts allow-popups" />}
-            </section> : activeTab ? <MonacoEditor
+            </section> : activeTab ? <Suspense fallback={<div className="editor-loading" role="status" aria-live="polite">Loading editor…</div>}><MonacoEditor
               height="100%"
               path={activeTab.path}
               language={languageForPath(activeTab.path)}
@@ -824,7 +856,7 @@ export default function App() {
                 contextmenu: false,
                 domReadOnly: true,
               }}
-            /> : <div className="editor-welcome"><div className="editor-logo">O</div><h2>OIPTECH Core</h2><p>Select a file from Explorer or open the Browser Tab.</p><div className="shortcut-hint"><kbd>⌘ / Ctrl + I</kbd> Open NEXUS chat</div></div>}
+            /></Suspense> : <div className="editor-welcome"><div className="editor-logo">O</div><h2>OIPTECH Core</h2><p>Select a file from Explorer or open the Browser Tab.</p><div className="shortcut-hint"><kbd>⌘ / Ctrl + I</kbd> Open NEXUS chat</div></div>}
           </div>
           <section className="bottom-panel">
             <div className="bottom-tabs">
@@ -846,7 +878,6 @@ export default function App() {
           <footer className="statusbar"><span>{token ? "Companion connected" : "No local workspace"}</span><span>{activeTab ? languageForPath(activeTab.path) : "Plain Text"}</span><span>UTF-8</span><span>READ ONLY</span></footer>
         </section>
 
-        {chatPanel}
       </div>
 
       {patchDialogOpen && activeTab && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPatchDialogOpen(false); }}>
@@ -875,7 +906,7 @@ export default function App() {
           {patchPreviewError && <p className="inline-error patch-preview-error" role="alert">{patchPreviewError}</p>}
           {patchDiff !== null && <div className="patch-diff-wrap">
             <strong>UNIFIED DIFF · PREVIEW ONLY</strong>
-            <pre className="patch-diff">{patchDiff || "No textual differences."}</pre>
+            <CodeDiffPreview filename={activeTab.path} diff={patchDiff} />
           </div>}
           <p className="settings-note">Preview only. No files are written, deleted or approved. Applying changes is not enabled.</p>
         </section>
@@ -894,7 +925,8 @@ export default function App() {
           </fieldset>
           <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
           <hr />
-          {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
+          <DeploymentReadinessPanel />
+          {validODIDAccessToken ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
         </section>
       </div>}
@@ -902,12 +934,26 @@ export default function App() {
       {macConsoleOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMacConsoleOpen(false); }}>
         <section className="settings-dialog mac-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mac-console-title">
           <div className="pane-heading"><strong id="mac-console-title">MAC PLATFORM CONSOLE</strong><button className="icon-button" onClick={() => setMacConsoleOpen(false)} aria-label="Close MAC Console">×</button></div>
-          <p className="settings-note">Platform administration · Access is verified by the MAC API for every operation. Only synthetic demo fixtures are managed here.</p>
-          {token ? <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={token} /> : <p className="settings-note">MAC controls require a connected ODID session. Re-authenticate to continue.</p>}
+          <p className="settings-note">Platform administration · Every operation is authenticated, organization-scoped and audited. Provider credentials are encrypted server-side.</p>
+          {validODIDAccessToken ? <>
+            <MacProviderConnections apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
+            <MacDemoDataControls apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
+          </> : <div><p className="settings-note">MAC controls require a current ODID operator session. Local companion pairing alone does not grant operator access.</p><button className="primary-button" onClick={() => { setMacConsoleOpen(false); setNexusMounted(true); setChatOpen(true); }}>Open NEXUS sign-in</button></div>}
           <button className="primary-button" onClick={() => setMacConsoleOpen(false)}>Done</button>
         </section>
       </div>}
+
+      {madConsoleOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMadConsoleOpen(false); }}>
+        <section className="settings-dialog mad-console-dialog" role="dialog" aria-modal="true" aria-labelledby="mad-console-title">
+          <div className="pane-heading"><strong id="mad-console-title">MAD OPERATIONS & OBSERVABILITY</strong><button className="icon-button" onClick={() => setMadConsoleOpen(false)} aria-label="Close MAD Console">×</button></div>
+          <p className="settings-note">Live execution telemetry, worker health, queue state, alerts and auditable incident response. Data is loaded from the authenticated ODEI API.</p>
+          {!validODIDAccessToken && <button className="primary-button" onClick={() => { setMadConsoleOpen(false); setNexusMounted(true); setChatOpen(true); }}>Open NEXUS sign-in</button>}
+          <MadOperationsPanel apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""} token={validODIDAccessToken} />
+          <button className="primary-button" onClick={() => setMadConsoleOpen(false)}>Done</button>
+        </section>
+      </div>}
       </>}
+      {nexusMounted && chatPanel}
     </main>
   );
 }

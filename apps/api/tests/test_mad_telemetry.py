@@ -84,10 +84,12 @@ class MetricsCollection:
 
 
 class MetricsDatabase:
-    def __init__(self, runs, workers):
+    def __init__(self, runs, workers, specialist_workers=None, specialist_agents=None):
         self.collections = {
             "execution_runs": MetricsCollection(runs),
             "execution_worker_heartbeats": MetricsCollection(workers),
+            "nexus_specialist_worker_heartbeats": MetricsCollection(specialist_workers or []),
+            "nexus_specialist_agents": MetricsCollection(specialist_agents or []),
         }
 
     def __getitem__(self, name):
@@ -392,3 +394,67 @@ def test_mad_operator_route_fails_closed_when_access_audit_write_fails():
         app.state.mongo_client = previous_client
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "MAD_INCIDENTS_UNAVAILABLE"
+
+
+
+@pytest.mark.asyncio
+async def test_mad_metrics_alert_when_specialist_queue_has_no_fresh_worker():
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    now = datetime.now(timezone.utc)
+    metrics = await collect_mad_execution_metrics(MetricsDatabase(
+        runs=[],
+        workers=[],
+        specialist_workers=[{
+            "status": "busy",
+            "last_seen_at": now - timedelta(minutes=5),
+            "worker_id": "specialist-worker-stale",
+        }],
+        specialist_agents=[
+            {"status": "queued"},
+            {"status": "running"},
+            {"status": "completed"},
+        ],
+    ))
+
+    assert metrics["specialist_workers"] == {
+        "state": "degraded", "known": 1, "fresh": 0, "stale": 1, "stopping": 0,
+    }
+    assert metrics["specialist_queue"] == {
+        "state": "degraded", "queued": 1, "running": 1,
+    }
+    alerts = evaluate_mad_alerts(metrics)
+    specialist_alerts = [
+        alert for alert in alerts
+        if alert["id"].startswith("mad.nexus.specialist_worker_pool_")
+    ]
+    assert len(specialist_alerts) == 1
+    assert specialist_alerts[0]["id"] == "mad.nexus.specialist_worker_pool_unavailable"
+    assert specialist_alerts[0]["severity"] == "critical"
+    assert "specialist-worker-stale" not in repr(metrics)
+
+
+
+@pytest.mark.asyncio
+async def test_mad_does_not_alert_on_stopped_specialist_pool_when_queue_is_idle():
+    from odei_api.services.mad_telemetry import evaluate_mad_alerts
+
+    now = datetime.now(timezone.utc)
+    metrics = await collect_mad_execution_metrics(MetricsDatabase(
+        runs=[],
+        workers=[],
+        specialist_workers=[{
+            "status": "stopping",
+            "last_seen_at": now - timedelta(minutes=5),
+            "worker_id": "specialist-worker-stopped",
+        }],
+        specialist_agents=[],
+    ))
+
+    assert metrics["specialist_workers"]["state"] == "degraded"
+    assert metrics["specialist_queue"]["queued"] == 0
+    assert metrics["specialist_queue"]["running"] == 0
+    assert not [
+        alert for alert in evaluate_mad_alerts(metrics)
+        if alert["id"].startswith("mad.nexus.specialist_worker_pool_")
+    ]

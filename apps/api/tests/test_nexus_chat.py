@@ -124,6 +124,45 @@ def test_chat_stream_yields_incremental_secret_redacted_deltas():
     assert "tool_choice" not in call
 
 
+def test_chat_stream_checks_cancellation_before_starting_provider_request():
+    client = FakeStreamingClient([])
+    with pytest.raises(NexusChatError, match="cancelled"):
+        list(stream_nexus_chat(
+            client, model="test-model",
+            messages=[{"role": "user", "content": "Explain this source."}],
+            cancel_check=lambda: True,
+        ))
+    assert client.responses.calls == []
+
+
+def test_chat_stream_cancels_between_provider_events():
+    cancellation_checks = {"count": 0}
+
+    def cancel_after_first_event():
+        cancellation_checks["count"] += 1
+        return cancellation_checks["count"] >= 3
+
+    # The streaming redactor intentionally holds its final 160 characters
+    # to detect credentials split across provider event boundaries.
+    first_delta = "A" * 200
+    second_delta = "B" * 200
+    events = [
+        SimpleNamespace(type="response.output_text.delta", delta=first_delta),
+        SimpleNamespace(type="response.output_text.delta", delta=second_delta),
+    ]
+    client = FakeStreamingClient(events)
+    chunks = stream_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Explain this source."}],
+        cancel_check=cancel_after_first_event,
+    )
+    assert next(chunks) == first_delta[:40]
+    with pytest.raises(NexusChatError, match="cancelled"):
+        next(chunks)
+    assert cancellation_checks["count"] == 3
+    assert len(client.responses.calls) == 1
+
+
 def test_chat_stream_rejects_incomplete_provider_response():
     client = FakeStreamingClient([
         SimpleNamespace(type="response.output_text.delta", delta="Partial answer"),

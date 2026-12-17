@@ -49,16 +49,17 @@ missing_status="$(fetch_status "/odeistudio/assets/odei-smoke-missing-${GITHUB_R
 [[ "$missing_status" == "404" ]] || fail "Missing JavaScript asset returned HTTP $missing_status instead of 404"
 pass "Missing assets are not rewritten to HTML"
 
-api_status="$(fetch_status "/odeistudio/api/v1/health/live")"
-api_type="$(fetch_type "/odeistudio/api/v1/health/live")"
-if [[ "$api_status" == "404" ]]; then
-  [[ "$api_type" != text/html* ]] || fail "Missing API route returned HTML"
-  pass "API route fails closed (404) until dedicated ODEI API is deployed"
-elif [[ "$api_status" == "200" || "$api_status" == "503" ]]; then
-  [[ "$api_type" == application/json* ]] || fail "API health route returned non-JSON Content-Type: $api_type"
-  pass "API health route responds with JSON (HTTP $api_status)"
-else
-  fail "API health route returned unexpected HTTP $api_status"
-fi
+# The API may be deployed on a dedicated origin or under the integrated ODEI
+# subpath. A missing API is a release failure, never a passing smoke result.
+ODEI_API_BASE_URL="${ODEI_API_BASE_URL:-$BASE_URL/odeistudio}"
+ODEI_API_BASE_URL="${ODEI_API_BASE_URL%/}"
 
-echo "Production smoke checks passed for $BASE_URL"
+for health_path in "/api/v1/health/live" "/api/v1/health/ready"; do
+  health_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$ODEI_API_BASE_URL$health_path")"
+  health_type="$(curl --silent --show-error --output /dev/null --write-out '%{content_type}' "$ODEI_API_BASE_URL$health_path")"
+  [[ "$health_status" == "200" ]] || fail "ODEI API $health_path returned HTTP $health_status; expected 200"
+  [[ "$health_type" == application/json* ]] || fail "ODEI API $health_path returned non-JSON Content-Type: $health_type"
+  pass "ODEI API $health_path is healthy (HTTP 200 JSON)"
+done
+
+echo "Production frontend and API readiness smoke checks passed for $BASE_URL (API: $ODEI_API_BASE_URL)"

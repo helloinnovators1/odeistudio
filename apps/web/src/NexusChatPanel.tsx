@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   beginODIDLogin,
   completeODIDLogin,
@@ -10,10 +10,18 @@ import {
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
 import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
-import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
-import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
+import { approveNexusTask, cancelNexusTask, createNexusTask, getNexusTask, listNexusTaskEvents, retryNexusTaskStep, setNexusTaskAutonomousContinuation, type NexusTask, type NexusTaskEvent } from "./nexus-tasks";
+import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, listWorkspaceFiles, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
-import { searchNexusRepository, type NexusRepositorySearchResponse } from "./repository-intelligence";
+import {
+  getNexusRepositoryIndexState,
+  refreshNexusRepositoryIndex,
+  searchNexusRepository,
+  searchNexusRepositorySemantically,
+  type NexusRepositoryIndexState,
+  type NexusRepositorySemanticResponse,
+  type NexusRepositorySearchResponse,
+} from "./repository-intelligence";
 import {
   cancelNexusExecution,
   createNexusExecution,
@@ -36,7 +44,9 @@ import {
 } from "./nexus-executions";
 import {
   approveNexusPatchProposal,
+  createLocalNexusPatchProposal,
   createNexusPatchApplyCapability,
+  createNexusPatchProposalFromExecution,
   getNexusPatchProposal,
   listNexusPatchProposals,
   rejectNexusPatchProposal,
@@ -45,9 +55,12 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
-import { buildNexusLocalDemoReply } from "./nexus-demo";
-import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
+import { NexusSpecialistPanel } from "./NexusSpecialistPanel";
+import NexusParentMcpPanel from "./NexusParentMcpPanel";
+import { loadLocalNexusConversation, listLocalNexusConversations, listLocalNexusModels, runLocalNexusAgent, saveLocalNexusConversation, streamLocalNexusChat, type NexusLocalAgentActivity, type NexusLocalConversationSummary, type NexusLocalMessage, type NexusLocalModel } from "./nexus-local-runtime";
+import { formatNexusTaskContext, isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
+import { LocalBuildRunner } from "./LocalBuildRunner";
 import "./nexus-chat-panel.css";
 
 interface Props {
@@ -58,6 +71,9 @@ interface Props {
   initialPrompt?: string;
   initialMode?: "ask" | "plan" | "agent" | "debug";
   initialContextPaths?: string[];
+  initialOrganizationId?: string;
+  initialProjectId?: string;
+  onAccessTokenChange?: (session: { accessToken: string; expiresAt: number } | null) => void;
 }
 
 interface TranscriptMessage extends NexusChatMessage {
@@ -99,7 +115,7 @@ function newMessageId(): string {
 }
 
 export default function NexusChatPanel({
-  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [],
+  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [], initialOrganizationId = "", initialProjectId = "", onAccessTokenChange,
 }: Props) {
   const config = useMemo(environmentConfig, []);
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
@@ -107,26 +123,135 @@ export default function NexusChatPanel({
   const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(!isDesktopHost);
   const authAvailable = Boolean(config.auth) && (!isDesktopHost || (desktopSettingsLoaded && desktopAuthEnabled));
   const [access, setAccess] = useState<ODidAccessToken | null>(null);
+  useEffect(() => {
+    onAccessTokenChange?.(access ? { accessToken: access.accessToken, expiresAt: access.expiresAt } : null);
+  }, [access?.accessToken, access?.expiresAt, onAccessTokenChange]);
   // When ODID is not configured, expose a clearly isolated local-only chat harness.
   // It never fabricates an identity or calls the authenticated API.
   const [demoMode, setDemoMode] = useState(!config.auth && !isDesktopHost);
+  const [localModelBaseUrl, setLocalModelBaseUrl] = useState("http://127.0.0.1:11434");
+  const [localModels, setLocalModels] = useState<NexusLocalModel[]>([]);
+  const [localModelId, setLocalModelId] = useState("");
+  const [localModelBusy, setLocalModelBusy] = useState(false);
+  const [localModelError, setLocalModelError] = useState("");
+  const [useLocalModelForAgent, setUseLocalModelForAgent] = useState(false);
+  const [localProposalStorageConsent, setLocalProposalStorageConsent] = useState(false);
+  const [localHistoryReady, setLocalHistoryReady] = useState(false);
+  const [localConversations, setLocalConversations] = useState<NexusLocalConversationSummary[]>([]);
+  const [localConversationId, setLocalConversationId] = useState("local-demo");
+  const [desktopWorkspaceName, setDesktopWorkspaceName] = useState<string | null>(null);
+  const [desktopContextFiles, setDesktopContextFiles] = useState<CompanionFile[]>([]);
+  const [companionWorkspaceFiles, setCompanionWorkspaceFiles] = useState<CompanionFile[] | null>(null);
+  const [desktopWorkspaceFilesLoading, setDesktopWorkspaceFilesLoading] = useState(false);
+  const [desktopWorkspaceError, setDesktopWorkspaceError] = useState("");
+
+  useEffect(() => {
+    // When ODID is disabled in the desktop MAC, keep the isolated local model
+    // demo available for testing rather than locking NEXUS behind sign-in.
+    if (desktopSettingsLoaded && !authAvailable) setDemoMode(true);
+  }, [desktopSettingsLoaded, authAvailable]);
+  useEffect(() => {
+    if (!demoMode) return;
+    let active = true;
+    void listLocalNexusConversations()
+      .then(async (items) => {
+        const selectedId = items[0]?.id ?? "local-demo";
+        const history = await loadLocalNexusConversation(selectedId);
+        if (!active) return;
+        setLocalConversations(items);
+        setLocalConversationId(selectedId);
+        setMessages(history.map((item) => ({ ...item })));
+        setNotice(history.length ? "Restored your most recent local NEXUS conversation." : "Connect a local model to begin.");
+      })
+      .catch((cause: unknown) => { if (active) setLocalModelError(errorMessage(cause)); })
+      .finally(() => { if (active) setLocalHistoryReady(true); });
+    return () => { active = false; };
+  }, [demoMode]);
+
+  useEffect(() => {
+    if (!isDesktopHost) return;
+    let active = true;
+    setDesktopWorkspaceFilesLoading(true);
+    void window.odeiDesktop!.workspace.current()
+      .then(async (current) => {
+        const files = current ? await window.odeiDesktop!.workspace.files() : [];
+        if (!active) return;
+        setDesktopWorkspaceName(current?.name ?? null);
+        setDesktopContextFiles(files.map((file) => ({ path: file.path, size: file.size })));
+        setDesktopWorkspaceError("");
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setDesktopWorkspaceName(null);
+        setDesktopContextFiles([]);
+        setDesktopWorkspaceError(errorMessage(cause));
+      })
+      .finally(() => { if (active) setDesktopWorkspaceFilesLoading(false); });
+    return () => { active = false; };
+  }, [isDesktopHost]);
+
+  const refreshDesktopWorkspaceFiles = async () => {
+    if (!window.odeiDesktop) return;
+    setDesktopWorkspaceFilesLoading(true);
+    setDesktopWorkspaceError("");
+    try {
+      const current = await window.odeiDesktop.workspace.current();
+      const files = current ? await window.odeiDesktop.workspace.files() : [];
+      setDesktopWorkspaceName(current?.name ?? null);
+      setDesktopContextFiles(files.map((file) => ({ path: file.path, size: file.size })));
+    } catch (cause) {
+      setDesktopWorkspaceError(errorMessage(cause));
+      setDesktopWorkspaceName(null);
+      setDesktopContextFiles([]);
+    } finally {
+      setDesktopWorkspaceFilesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isDesktopHost) return;
+    const onWorkspaceChanged = () => { void refreshDesktopWorkspaceFiles(); };
+    window.addEventListener("odei:workspace-changed", onWorkspaceChanged);
+    return () => window.removeEventListener("odei:workspace-changed", onWorkspaceChanged);
+  }, [isDesktopHost]);
+
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [organizations, setOrganizations] = useState<NexusOrganization[]>([]);
-  const [organizationId, setOrganizationId] = useState("");
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
   const [organizationBusy, setOrganizationBusy] = useState(false);
   const [organizationError, setOrganizationError] = useState("");
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [privacyPreferences, setPrivacyPreferences] = useState({
+    share_chats: false, share_coding_sessions: false, share_code_snippets: false,
+  });
+  const [privacyVersion, setPrivacyVersion] = useState(0);
+  const [privacyNoticeVersion, setPrivacyNoticeVersion] = useState("2026-12-10");
+  const [privacyUpdatedAt, setPrivacyUpdatedAt] = useState<string | null>(null);
+  const [privacySaved, setPrivacySaved] = useState(false);
+  const [privacyLoaded, setPrivacyLoaded] = useState(false);
+  const [privacyReloadNonce, setPrivacyReloadNonce] = useState(0);
+  const [privacyLoading, setPrivacyLoading] = useState(false);
+  const [privacySaving, setPrivacySaving] = useState(false);
+  const [privacyError, setPrivacyError] = useState("");
+  const privacyScopeRef = useRef("");
+  privacyScopeRef.current = organizationId + "\u0000" + (access?.accessToken ?? "");
   const [projects, setProjects] = useState<NexusProject[]>([]);
   const projectLoadGenerationRef = useRef(new RequestGeneration());
   const macRequestGenerationRef = useRef(new RequestGeneration());
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(initialProjectId);
   const [availableModels, setAvailableModels] = useState<NexusModel[]>([]);
   const [selectedModelId, setSelectedModelId] = useState("");
   const [modelsBusy, setModelsBusy] = useState(false);
   const [modelCatalogError, setModelCatalogError] = useState("");
   const [projectBusy, setProjectBusy] = useState(false);
   const [projectError, setProjectError] = useState("");
+  useEffect(() => {
+    if (initialOrganizationId) setOrganizationId(initialOrganizationId);
+    if (initialProjectId) setProjectId(initialProjectId);
+  }, [initialOrganizationId, initialProjectId]);
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
+  const [localAgentActivity, setLocalAgentActivity] = useState<NexusLocalAgentActivity[]>([]);
   const [conversations, setConversations] = useState<NexusConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
@@ -146,7 +271,43 @@ export default function NexusChatPanel({
   const [repositorySearchBusy, setRepositorySearchBusy] = useState(false);
   const [repositorySearchError, setRepositorySearchError] = useState("");
   const repositorySearchAbortRef = useRef<AbortController | null>(null);
+  const [repositoryIndexState, setRepositoryIndexState] = useState<NexusRepositoryIndexState | null>(null);
+  const [repositoryIndexBusy, setRepositoryIndexBusy] = useState(false);
+  const [repositoryIndexError, setRepositoryIndexError] = useState("");
+  const [repositoryEmbeddingConsent, setRepositoryEmbeddingConsent] = useState(false);
+  const [repositoryAgentContextConsent, setRepositoryAgentContextConsent] = useState(false);
+  const repositoryIndexAbortRef = useRef<AbortController | null>(null);
+  const [repositorySemanticQuery, setRepositorySemanticQuery] = useState("");
+  const [repositorySemanticResults, setRepositorySemanticResults] = useState<NexusRepositorySemanticResponse | null>(null);
+  const [repositorySemanticBusy, setRepositorySemanticBusy] = useState(false);
+  const [repositorySemanticError, setRepositorySemanticError] = useState("");
+  const [repositorySemanticConsent, setRepositorySemanticConsent] = useState(false);
+  const repositorySemanticAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
+  useEffect(() => { setLocalProposalStorageConsent(false); }, [organizationId, projectId, access?.accessToken]);
+  useEffect(() => {
+    if (demoMode || !useLocalModelForAgent || !projectId) return;
+    let active = true;
+    const defaultHistoryId = "local-project-" + projectId;
+    setLocalHistoryReady(false);
+    void listLocalNexusConversations()
+      .then(async (items) => {
+        const projectItems = items.filter((item) => item.id.startsWith(defaultHistoryId));
+        const historyId = projectItems[0]?.id ?? defaultHistoryId;
+        const history = await loadLocalNexusConversation(historyId);
+        if (!active) return;
+        setLocalConversations(items);
+        setLocalConversationId(historyId);
+        setMessages(history.map((item) => ({ ...item })));
+        setLocalAgentActivity([]);
+        setNotice(history.length
+          ? "Restored this project's device-local Ollama Agent conversation."
+          : "Local Ollama Agent is ready. Project chat remains separate from cloud-provider conversations.");
+      })
+      .catch((cause: unknown) => { if (active) setLocalModelError(errorMessage(cause)); })
+      .finally(() => { if (active) setLocalHistoryReady(true); });
+    return () => { active = false; };
+  }, [demoMode, useLocalModelForAgent, projectId]);
   useEffect(() => {
     repositorySearchAbortRef.current?.abort();
     repositorySearchAbortRef.current = null;
@@ -154,8 +315,43 @@ export default function NexusChatPanel({
     setRepositorySearchResults(null);
     setRepositorySearchError("");
     setRepositorySearchBusy(false);
-    return () => repositorySearchAbortRef.current?.abort();
-  }, [access?.accessToken, organizationId, projectId]);
+    repositoryIndexAbortRef.current?.abort();
+    repositoryIndexAbortRef.current = null;
+    repositorySemanticAbortRef.current?.abort();
+    repositorySemanticAbortRef.current = null;
+    setRepositorySemanticQuery("");
+    setRepositorySemanticResults(null);
+    setRepositorySemanticError("");
+    setRepositorySemanticBusy(false);
+    setRepositorySemanticConsent(false);
+    setRepositoryIndexState(null);
+    setRepositoryIndexError("");
+    setRepositoryIndexBusy(false);
+    setRepositoryEmbeddingConsent(false);
+    setRepositoryAgentContextConsent(false);
+    if (!access?.accessToken || !config.apiBaseUrl || !organizationId || !projectId || demoMode) {
+      return () => repositoryIndexAbortRef.current?.abort();
+    }
+    const controller = new AbortController();
+    repositoryIndexAbortRef.current = controller;
+    let active = true;
+    setRepositoryIndexBusy(true);
+    void getNexusRepositoryIndexState(
+      config.apiBaseUrl, organizationId, projectId, access.accessToken, fetch, controller.signal,
+    ).then((state) => {
+      if (active) setRepositoryIndexState(state);
+    }).catch((cause) => {
+      if (active && !controller.signal.aborted) setRepositoryIndexError(errorMessage(cause));
+    }).finally(() => {
+      if (active) setRepositoryIndexBusy(false);
+    });
+    return () => {
+      active = false;
+      controller.abort();
+      if (repositoryIndexAbortRef.current === controller) repositoryIndexAbortRef.current = null;
+      repositorySearchAbortRef.current?.abort();
+    };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, demoMode]);
   const [contextSearch, setContextSearch] = useState("");
   const [useAttachedTools, setUseAttachedTools] = useState(false);
   const [mode, setMode] = useState<"ask" | "plan" | "agent" | "debug">(initialMode);
@@ -163,6 +359,8 @@ export default function NexusChatPanel({
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState("");
   const [madOpen, setMadOpen] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
+  useEffect(() => { if (!access) setMcpOpen(false); }, [access]);
   const [madMetrics, setMadMetrics] = useState<MadMetrics | null>(null);
   const [madIncidents, setMadIncidents] = useState<MadIncident[]>([]);
   const [madBusy, setMadBusy] = useState(false);
@@ -177,6 +375,8 @@ export default function NexusChatPanel({
   const [macConfigText, setMacConfigText] = useState("{\n  \"replicas\": 2\n}");
   const [macChangeSummary, setMacChangeSummary] = useState("");
   const [taskPlan, setTaskPlan] = useState<NexusTask | null>(null);
+  const [taskEvents, setTaskEvents] = useState<NexusTaskEvent[]>([]);
+  const [taskEventsBusy, setTaskEventsBusy] = useState(false);
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskError, setTaskError] = useState("");
   const [executionProfiles, setExecutionProfiles] = useState<NexusExecutionProfile[]>([]);
@@ -185,6 +385,7 @@ export default function NexusChatPanel({
   const [executionError, setExecutionError] = useState("");
   const [workspaceUploadConsent, setWorkspaceUploadConsent] = useState(false);
   const [codeExecutionConsent, setCodeExecutionConsent] = useState(false);
+  const [autonomousPlanConsent, setAutonomousPlanConsent] = useState(false);
   const [repositoryPublishConsent, setRepositoryPublishConsent] = useState(false);
   const [executionRun, setExecutionRun] = useState<NexusExecutionRun | null>(null);
   const [mergeApproval, setMergeApproval] = useState<NexusRepositoryMergeApproval | null>(null);
@@ -195,16 +396,25 @@ export default function NexusChatPanel({
   const [executionEvents, setExecutionEvents] = useState<NexusExecutionEvent[]>([]);
   const executionEventVersionRef = useRef(-1);
   const [executionArtifacts, setExecutionArtifacts] = useState<NexusExecutionArtifacts | null>(null);
+  const [finalReportArtifacts, setFinalReportArtifacts] = useState<Record<string, NexusExecutionArtifacts>>({});
+  const [finalReportArtifactBusy, setFinalReportArtifactBusy] = useState<string | null>(null);
   const [executionDiagnostics, setExecutionDiagnostics] = useState<NexusExecutionDiagnostics | null>(null);
   const [executionHistory, setExecutionHistory] = useState<NexusExecutionRun[]>([]);
   const [executionHistoryCursor, setExecutionHistoryCursor] = useState<NexusExecutionHistoryCursor | null>(null);
   const [executionHistoryHasMore, setExecutionHistoryHasMore] = useState(false);
   const [executionHistoryBusy, setExecutionHistoryBusy] = useState(false);
   const [executionHistoryError, setExecutionHistoryError] = useState("");
+  const [executionRestoreBusy, setExecutionRestoreBusy] = useState(false);
+  const [executionRestoreError, setExecutionRestoreError] = useState("");
   const executionHistoryGenerationRef = useRef(0);
+  const executionRestoreGenerationRef = useRef(0);
+  const executionRestoreAbortRef = useRef<AbortController | null>(null);
   const [snapshotSummary, setSnapshotSummary] = useState("");
   const executionAbortRef = useRef<AbortController | null>(null);
   const executionGenerationRef = useRef(0);
+  const autoDispatchRunRef = useRef<string | null>(null);
+  const autoProposalRunRef = useRef<string | null>(null);
+  const appliedProposalRunRef = useRef<string | null>(null);
   const [patchProposals, setPatchProposals] = useState<NexusPatchProposalSummary[]>([]);
   const [selectedPatch, setSelectedPatch] = useState<NexusPatchProposal | null>(null);
   const [patchBusy, setPatchBusy] = useState(false);
@@ -217,6 +427,23 @@ export default function NexusChatPanel({
   const refreshAbortRef = useRef<AbortController | null>(null);
   const refreshPromiseRef = useRef<Promise<ODidAccessToken> | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setCompanionWorkspaceFiles(null);
+    if (!workspaceContext) return;
+    let active = true;
+    void listWorkspaceFiles(workspaceContext.accessToken, workspaceContext.workspaceId)
+      .then((files) => { if (active) setCompanionWorkspaceFiles(files); })
+      .catch(() => { if (active) setCompanionWorkspaceFiles(null); });
+    return () => { active = false; };
+  }, [workspaceContext?.workspaceId, workspaceContext?.accessToken]);
+
+  useEffect(() => {
+    setAutonomousPlanConsent(Boolean(taskPlan?.autonomous_continuation?.enabled));
+    autoDispatchRunRef.current = null;
+    autoProposalRunRef.current = null;
+    appliedProposalRunRef.current = null;
+  }, [taskPlan?.task_id, taskPlan?.autonomous_continuation?.enabled]);
 
   useEffect(() => {
     setRepairContext(null);
@@ -313,6 +540,132 @@ export default function NexusChatPanel({
         setAuthBusy(false);
       });
   }, [config.auth, authAvailable, desktopSettingsLoaded, desktopAuthEnabled, isDesktopHost]);
+
+  useEffect(() => {
+    if (!access || !config.apiBaseUrl || !organizationId || demoMode) {
+      setPrivacyPreferences({ share_chats: false, share_coding_sessions: false, share_code_snippets: false });
+      setPrivacyVersion(0);
+      setPrivacyUpdatedAt(null);
+      setPrivacySaved(false);
+      setPrivacyLoaded(false);
+      setPrivacyError("");
+      setPrivacyLoading(false);
+      if (!access) setPrivacyOpen(false);
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+    setPrivacyPreferences({ share_chats: false, share_coding_sessions: false, share_code_snippets: false });
+    setPrivacyVersion(0);
+    setPrivacyUpdatedAt(null);
+    setPrivacySaved(false);
+    setPrivacyLoaded(false);
+    setPrivacyLoading(true);
+    setPrivacyError("");
+    const url = config.apiBaseUrl.replace(/\/+$/, "") + "/api/v1/organizations/"
+      + encodeURIComponent(organizationId) + "/nexus/privacy-preferences";
+    void fetch(url, {
+      method: "GET",
+      headers: { Authorization: "Bearer " + access.accessToken, Accept: "application/json" },
+      cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
+    }).then(async (response) => {
+      const raw = await response.text();
+      if (raw.length > 16_000) throw new Error("NEXUS returned oversized privacy preference data.");
+      let body: Record<string, unknown>;
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : {};
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+        body = parsed as Record<string, unknown>;
+      } catch { throw new Error("NEXUS returned invalid privacy preference data."); }
+      if (!response.ok) {
+        const detail = body.detail && typeof body.detail === "object" ? body.detail as Record<string, unknown> : body;
+        throw new Error(typeof detail.message === "string" ? detail.message : "Privacy preferences could not be loaded.");
+      }
+      const preferences = body.preferences;
+      if (!preferences || typeof preferences !== "object" || Array.isArray(preferences)) {
+        throw new Error("NEXUS returned an invalid privacy preference contract.");
+      }
+      const values = preferences as Record<string, unknown>;
+      if (["share_chats", "share_coding_sessions", "share_code_snippets"].some((key) => typeof values[key] !== "boolean")
+        || !Number.isSafeInteger(body.version) || (body.version as number) < 0
+        || body.collection_active !== false || typeof body.collection_status !== "string") {
+        throw new Error("NEXUS returned an unsupported privacy preference contract.");
+      }
+      if (!active) return;
+      setPrivacyPreferences({
+        share_chats: values.share_chats as boolean,
+        share_coding_sessions: values.share_coding_sessions as boolean,
+        share_code_snippets: values.share_code_snippets as boolean,
+      });
+      setPrivacyVersion(body.version as number);
+      setPrivacyNoticeVersion(typeof body.notice_version === "string" ? body.notice_version : "unknown");
+      setPrivacyUpdatedAt(typeof body.updated_at === "string" ? body.updated_at : null);
+      setPrivacySaved(body.saved === true);
+      setPrivacyLoaded(true);
+    }).catch((cause: unknown) => {
+      if (active && !controller.signal.aborted) { setPrivacyLoaded(false); setPrivacyError(errorMessage(cause)); }
+    }).finally(() => {
+      if (active) setPrivacyLoading(false);
+    });
+    return () => { active = false; controller.abort(); };
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, demoMode, privacyReloadNonce]);
+
+  async function savePrivacyPreferences() {
+    if (!access || !config.apiBaseUrl || !organizationId || !privacyLoaded || privacyLoading || privacySaving) return;
+    const requestScope = privacyScopeRef.current;
+    setPrivacySaving(true);
+    setPrivacyError("");
+    const url = config.apiBaseUrl.replace(/\/+$/, "") + "/api/v1/organizations/"
+      + encodeURIComponent(organizationId) + "/nexus/privacy-preferences";
+    try {
+      const response = await fetch(url, {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer " + access.accessToken,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ expected_version: privacyVersion, ...privacyPreferences }),
+        cache: "no-store", credentials: "omit", redirect: "error",
+      });
+      const raw = await response.text();
+      if (privacyScopeRef.current !== requestScope) return;
+      if (raw.length > 16_000) throw new Error("NEXUS returned oversized privacy preference data.");
+      let body: Record<string, unknown>;
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : {};
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+        body = parsed as Record<string, unknown>;
+      } catch { throw new Error("NEXUS returned invalid privacy preference data."); }
+      if (!response.ok) {
+        const detail = body.detail && typeof body.detail === "object" ? body.detail as Record<string, unknown> : body;
+        throw new Error(typeof detail.message === "string" ? detail.message : "Privacy preferences could not be saved.");
+      }
+      const values = body.preferences;
+      if (!values || typeof values !== "object" || Array.isArray(values)
+        || !Number.isSafeInteger(body.version) || body.collection_active !== false) {
+        throw new Error("NEXUS returned an invalid saved privacy preference contract.");
+      }
+      const saved = values as Record<string, unknown>;
+      if (["share_chats", "share_coding_sessions", "share_code_snippets"].some((key) => typeof saved[key] !== "boolean")) {
+        throw new Error("NEXUS returned invalid saved privacy preferences.");
+      }
+      setPrivacyPreferences({
+        share_chats: saved.share_chats as boolean,
+        share_coding_sessions: saved.share_coding_sessions as boolean,
+        share_code_snippets: saved.share_code_snippets as boolean,
+      });
+      setPrivacyVersion(body.version as number);
+      setPrivacyNoticeVersion(typeof body.notice_version === "string" ? body.notice_version : privacyNoticeVersion);
+      setPrivacyUpdatedAt(typeof body.updated_at === "string" ? body.updated_at : null);
+      setPrivacySaved(true);
+      setNotice("Privacy preferences saved for future ODEI contribution features only. No contribution collection is active.");
+    } catch (cause) {
+      if (privacyScopeRef.current === requestScope) setPrivacyError(errorMessage(cause));
+    } finally {
+      setPrivacySaving(false);
+    }
+  }
 
   useEffect(() => {
     if (!access || !config.apiBaseUrl) return;
@@ -425,7 +778,8 @@ export default function NexusChatPanel({
       setExecutionHistoryBusy(false);
       setExecutionError(""); setExecutionBusy(false); setSnapshotSummary("");
       setWorkspaceUploadConsent(false); setCodeExecutionConsent(false);
-      setRepositoryPublishConsent(false);
+    setAutonomousPlanConsent(false);
+    setRepositoryPublishConsent(false);
       macRequestGenerationRef.current.invalidate();
       setMacOpen(false); setMacRecord(null); setMacError(""); setMacBusy(false);
       setNotice(message);
@@ -518,6 +872,14 @@ export default function NexusChatPanel({
   }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId]);
 
   useEffect(() => {
+    executionRestoreAbortRef.current?.abort();
+    executionRestoreAbortRef.current = null;
+    executionRestoreGenerationRef.current += 1;
+    setExecutionRestoreBusy(false);
+    setExecutionRestoreError("");
+  }, [access?.accessToken, organizationId, projectId]);
+
+  useEffect(() => {
     const accessToken = access?.accessToken ?? "";
     const apiBaseUrl = config.apiBaseUrl ?? "";
     const selectedOrganizationId = organizationId ?? "";
@@ -573,15 +935,24 @@ export default function NexusChatPanel({
         );
         if (!active) return;
         setExecutionRun(updated);
-        const eventPage = await listNexusExecutionEvents(
-          apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
-          accessToken, executionEventVersionRef.current, fetch, controller.signal,
-        );
+        // Event history is supplementary to run state. A transient event-page
+        // failure must never prevent a terminal run from retrieving its durable
+        // artifacts, diagnostics, and reconciled task report.
+        let eventPage: { events: NexusExecutionEvent[]; next_after_version: number } | null = null;
+        try {
+          eventPage = await listNexusExecutionEvents(
+            apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
+            accessToken, executionEventVersionRef.current, fetch, controller.signal,
+          );
+        } catch {
+          // Keep polling the authoritative run resource and continue terminal
+          // reconciliation even when the optional event timeline is unavailable.
+        }
         if (!active) return;
-        if (eventPage.events.length > 0) {
+        if (eventPage && eventPage.events.length > 0) {
           setExecutionEvents((current) => {
             const known = new Set(current.map((event) => event.event_id));
-            return [...current, ...eventPage.events.filter((event) => !known.has(event.event_id))]
+            return [...current, ...eventPage!.events.filter((event) => !known.has(event.event_id))]
               .sort((left, right) => left.version - right.version).slice(-100);
           });
           executionEventVersionRef.current = Math.max(
@@ -590,23 +961,53 @@ export default function NexusChatPanel({
         }
         const terminal = ["completed", "failed", "cancelled", "expired"].includes(updated.status);
         if (terminal) {
+          // Artifacts and diagnostics are separate evidence resources. A
+          // missing/truncated artifact response must not suppress diagnostic
+          // retrieval or durable task reconciliation.
           try {
             const artifacts = await getNexusExecutionArtifacts(
               apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
               accessToken, fetch, controller.signal,
             );
             if (active) setExecutionArtifacts(artifacts);
-            try {
-              const diagnostics = await getNexusExecutionDiagnostics(
-                apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
-                accessToken, fetch, controller.signal,
-              );
-              if (active) setExecutionDiagnostics(diagnostics);
-            } catch {
-              if (active) setExecutionDiagnostics(null);
+          } catch {
+            if (active) setExecutionArtifacts(null);
+          }
+          if (!active) return;
+          try {
+            const diagnostics = await getNexusExecutionDiagnostics(
+              apiBaseUrl, selectedOrganizationId, selectedProjectId, taskId, runId,
+              accessToken, fetch, controller.signal,
+            );
+            if (active) setExecutionDiagnostics(diagnostics);
+          } catch {
+            if (active) setExecutionDiagnostics(null);
+          }
+          if (!active) return;
+          try {
+            const reconciledTask = await getNexusTask(
+              apiBaseUrl, selectedOrganizationId, selectedProjectId, accessToken,
+              taskId, fetch, controller.signal,
+            );
+            if (!active) return;
+            if (reconciledTask.plan_steps.length > 0) {
+              setTaskPlan(reconciledTask);
+              if (reconciledTask.plan_steps.some((step) => step.status === "validating")) {
+                timer = window.setTimeout(() => void pollRun(), 2_000);
+                return;
+              }
+              setNotice(reconciledTask.status === "review_ready"
+                ? "Every plan step passed artifact-backed verification. The task is ready for owner review."
+                : reconciledTask.status === "repairing"
+                  ? "The completed step failed acceptance verification and was moved into bounded repair."
+                  : reconciledTask.plan_steps.some((step) => step.status === "ready")
+                    ? "The step was reconciled. A dependency-ready plan step is available for the next authorized execution."
+                    : "Execution and task state were refreshed from the durable server records.");
+              return;
             }
           } catch {
-            if (active) setExecutionArtifacts(null); setExecutionDiagnostics(null);
+            if (active) timer = window.setTimeout(() => void pollRun(), 2_000);
+            return;
           }
           const taskStatus = updated.status === "completed" ? "validating"
             : updated.status === "cancelled" ? "cancelled" : "repairing";
@@ -639,9 +1040,13 @@ export default function NexusChatPanel({
     executionGenerationRef.current += 1;
     setWorkspaceUploadConsent(false);
     setCodeExecutionConsent(false);
-      setRepositoryPublishConsent(false);
+    setAutonomousPlanConsent(Boolean(taskPlan?.autonomous_continuation?.enabled));
+    autoDispatchRunRef.current = null;
+    autoProposalRunRef.current = null;
+    appliedProposalRunRef.current = null;
+    setRepositoryPublishConsent(false);
     setExecutionError("");
-  }, [workspaceContext?.workspaceId]);
+  }, [workspaceContext?.workspaceId, taskPlan?.autonomous_continuation?.enabled]);
 
   async function signIn() {
     if (!authAvailable || !config.auth || (isDesktopHost && !desktopSettingsLoaded)) {
@@ -693,6 +1098,8 @@ export default function NexusChatPanel({
       );
       if (!projectLoadGenerationRef.current.isCurrent(generation)) return;
       setProjects(result.projects);
+      const requestedProject = result.projects.find((project) => project.project_id === initialProjectId);
+      if (requestedProject) setProjectId(requestedProject.project_id);
       setNotice(result.projects.length ? "Choose a project to begin a read-only NEXUS conversation." : "No active projects are available to this identity in that organization.");
     } catch (cause) {
       if (projectLoadGenerationRef.current.isCurrent(generation)) {
@@ -703,6 +1110,12 @@ export default function NexusChatPanel({
     }
   }
 
+  useEffect(() => {
+    if (!access || !config.apiBaseUrl || !initialOrganizationId || !initialProjectId
+      || organizationId !== initialOrganizationId) return;
+    void loadProjects();
+  }, [access?.accessToken, config.apiBaseUrl, initialOrganizationId, initialProjectId, organizationId]);
+
   async function planTask() {
     const goal = draft.trim();
     if (!access || !projectId || !consent || !goal || taskBusy || sending || !config.apiBaseUrl) return;
@@ -710,20 +1123,49 @@ export default function NexusChatPanel({
       setTaskError("Task descriptions are limited to 8,000 characters.");
       return;
     }
-    const projectContext = attachActiveFile && activeFile
-      ? "Selected file: " + activeFile.path + "\n" + activeFile.content.slice(0, 8_000)
-      : "";
+    const requestedPaths = [...new Set([
+      ...(attachActiveFile && activeFile ? [activeFile.path] : []),
+      ...selectedContextPaths,
+    ])];
     const controller = new AbortController();
     taskAbortRef.current = controller;
     setTaskBusy(true);
     setTaskError("");
     setChatError("");
     try {
+      // Plan context must match the files the user explicitly selected in the
+      // composer. Do not silently enumerate or upload the workspace.
+      const excerpts = requestedPaths.length > 0
+        ? await loadNexusWorkspaceExcerpts(
+          requestedPaths,
+          async (path, signal) => {
+            if (workspaceContext && workspaceContext.files.some((file) => file.path === path)) {
+              return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            }
+            if (isDesktopHost) return window.odeiDesktop!.workspace.readFile(path);
+            if (workspaceContext) return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            throw new Error("Pair the local companion before attaching additional workspace files.");
+          },
+          activeFile,
+          controller.signal,
+        )
+        : [];
+      const projectContext = formatNexusTaskContext(excerpts);
+      const useIndexedRepositoryContext = repositoryAgentContextConsent &&
+        repositoryIndexState?.indexed === true && repositoryIndexState.stale === false;
       const task = await createNexusTask(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
         goal, projectContext, controller.signal, fetch, selectedModelId || undefined,
+        useIndexedRepositoryContext,
       );
       setTaskPlan(task);
+      if (useIndexedRepositoryContext) setRepositoryAgentContextConsent(false);
+      setTaskEvents([]);
+      try {
+        const events = await listNexusTaskEvents(config.apiBaseUrl, organizationId, projectId,
+          access.accessToken, task.task_id, -1, fetch, controller.signal);
+        if (!controller.signal.aborted) setTaskEvents(events);
+      } catch { /* Plan creation succeeds even if history is temporarily unavailable. */ }
       setExecutionRun(null); setExecutionEvents([]); executionEventVersionRef.current = -1;
       setExecutionArtifacts(null); setExecutionDiagnostics(null);
       setSnapshotSummary("");
@@ -751,12 +1193,78 @@ export default function NexusChatPanel({
       );
       if (controller.signal.aborted) return;
       setTaskPlan(updated);
+      try {
+        const events = await listNexusTaskEvents(config.apiBaseUrl, organizationId, projectId,
+          access.accessToken, updated.task_id, -1, fetch, controller.signal);
+        if (!controller.signal.aborted) setTaskEvents(events);
+      } catch { /* Approval succeeded; history can be refreshed separately. */ }
       setNotice("Project owner approval recorded. You may now select a local workspace snapshot and explicitly authorize isolated execution.");
     } catch (cause) {
       if (!controller.signal.aborted) setTaskError(errorMessage(cause));
     } finally {
       if (taskAbortRef.current === controller) taskAbortRef.current = null;
       setTaskBusy(false);
+    }
+  }
+
+  async function updateAutonomousPlanConsent(enabled: boolean) {
+    if (!access || !taskPlan || !config.apiBaseUrl || taskBusy) return;
+    const controller = new AbortController();
+    taskAbortRef.current = controller;
+    setTaskBusy(true);
+    setTaskError("");
+    try {
+      const updated = await setNexusTaskAutonomousContinuation(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, taskPlan.version, enabled, fetch, controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setTaskPlan(updated);
+      setAutonomousPlanConsent(Boolean(updated.autonomous_continuation?.enabled));
+      if (enabled) {
+        setWorkspaceUploadConsent(true);
+        setCodeExecutionConsent(true);
+        setNotice("Project-owner continuation consent is durably recorded. This authorizes only the bounded, verified continuation policy; it does not bypass execution approval, fresh snapshots, or owner review.");
+      } else {
+        autoDispatchRunRef.current = null;
+        autoProposalRunRef.current = null;
+        setNotice("Autonomous continuation consent was revoked on the server.");
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setTaskError(errorMessage(cause));
+    } finally {
+      if (taskAbortRef.current === controller) taskAbortRef.current = null;
+      setTaskBusy(false);
+    }
+  }
+
+  const stopAutonomousPlanConsent = useCallback(async (message: string) => {
+    setAutonomousPlanConsent(false);
+    setNotice(message);
+    if (!access || !taskPlan?.autonomous_continuation?.enabled || !config.apiBaseUrl) return;
+    try {
+      const updated = await setNexusTaskAutonomousContinuation(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, taskPlan.version, false, fetch,
+      );
+      setTaskPlan((current) => current?.task_id === updated.task_id ? updated : current);
+    } catch (cause) {
+      setTaskError("Automatic continuation stopped locally, but server consent could not be confirmed as revoked: " + errorMessage(cause));
+    }
+  }, [access, taskPlan, config.apiBaseUrl, organizationId, projectId]);
+
+  async function refreshTaskHistory() {
+    if (!access || !taskPlan || !config.apiBaseUrl || taskEventsBusy) return;
+    const controller = new AbortController();
+    setTaskEventsBusy(true);
+    try {
+      const events = await listNexusTaskEvents(config.apiBaseUrl, organizationId, projectId,
+        access.accessToken, taskPlan.task_id, -1, fetch, controller.signal);
+      setTaskEvents(events);
+    } catch (cause) {
+      setTaskError(errorMessage(cause));
+    } finally {
+      setTaskEventsBusy(false);
     }
   }
 
@@ -788,12 +1296,103 @@ export default function NexusChatPanel({
     }
   }
 
-  async function startExecution() {
+  async function restoreExecutionHistory(runSummary: NexusExecutionRun) {
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId || executionRestoreBusy) return;
+    executionRestoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    executionRestoreAbortRef.current = controller;
+    const generation = ++executionRestoreGenerationRef.current;
+    setExecutionRestoreBusy(true);
+    setExecutionRestoreError("");
+    setExecutionError("");
+    setExecutionArtifacts(null);
+    setExecutionDiagnostics(null);
+    setExecutionEvents([]);
+    executionEventVersionRef.current = -1;
+    setMergeApproval(null);
+    setMergeResult(null);
+    setMergeError("");
+    try {
+      const [task, run] = await Promise.all([
+        getNexusTask(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          runSummary.task_id, fetch, controller.signal,
+        ),
+        getNexusExecution(
+          config.apiBaseUrl, organizationId, projectId, runSummary.task_id,
+          runSummary.run_id, access.accessToken, fetch, controller.signal,
+        ),
+      ]);
+      if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
+      if (task.task_id !== run.task_id || task.organization_id !== organizationId
+        || task.project_id !== projectId || run.run_id !== runSummary.run_id
+        || run.organization_id !== organizationId || run.project_id !== projectId) {
+        throw new Error("The selected execution does not belong to the active project.");
+      }
+      const restoredEvents: NexusExecutionEvent[] = [];
+      let afterVersion = -1;
+      let hasMore = true;
+      // Restore a bounded recent event window after reload; live polling continues
+      // from the last fetched version for active runs.
+      for (let pageNumber = 0; pageNumber < 5 && hasMore; pageNumber += 1) {
+        const page = await listNexusExecutionEvents(
+          config.apiBaseUrl, organizationId, projectId, run.task_id, run.run_id,
+          access.accessToken, afterVersion, fetch, controller.signal,
+        );
+        if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
+        restoredEvents.push(...page.events);
+        const previousAfterVersion = afterVersion;
+        afterVersion = Math.max(afterVersion, page.next_after_version);
+        hasMore = page.has_more && page.events.length > 0 && afterVersion > previousAfterVersion;
+      }
+      const uniqueEvents = [...new Map(restoredEvents.map((event) => [event.event_id, event])).values()]
+        .sort((left, right) => left.version - right.version).slice(-100);
+      let artifacts: NexusExecutionArtifacts | null = null;
+      let diagnostics: NexusExecutionDiagnostics | null = null;
+      if (["completed", "failed", "cancelled", "expired"].includes(run.status)) {
+        try {
+          artifacts = await getNexusExecutionArtifacts(
+            config.apiBaseUrl, organizationId, projectId, run.task_id, run.run_id,
+            access.accessToken, fetch, controller.signal,
+          );
+        } catch { artifacts = null; }
+        try {
+          diagnostics = await getNexusExecutionDiagnostics(
+            config.apiBaseUrl, organizationId, projectId, run.task_id, run.run_id,
+            access.accessToken, fetch, controller.signal,
+          );
+        } catch { diagnostics = null; }
+      }
+      if (controller.signal.aborted || generation !== executionRestoreGenerationRef.current) return;
+      setTaskPlan(task);
+      setExecutionRun(run);
+      setExecutionEvents(uniqueEvents);
+      executionEventVersionRef.current = afterVersion;
+      setExecutionArtifacts(artifacts);
+      setExecutionDiagnostics(diagnostics);
+      setSnapshotSummary("Restored from project execution history · " + run.snapshot_sha256.slice(0, 12));
+      setNotice("Restored task and execution run from durable project history. Active runs will continue updating.");
+    } catch (cause) {
+      if (!controller.signal.aborted && generation === executionRestoreGenerationRef.current) {
+        setExecutionRestoreError(errorMessage(cause));
+      }
+    } finally {
+      if (executionRestoreAbortRef.current === controller) executionRestoreAbortRef.current = null;
+      if (generation === executionRestoreGenerationRef.current) setExecutionRestoreBusy(false);
+    }
+  }
+
+  async function startExecution(autoAuthorized = false): Promise<boolean> {
+    const hasStructuredPlan = (taskPlan?.plan_steps.length ?? 0) > 0;
+    const readyPlanStep = taskPlan?.plan_steps.find((step) => step.status === "ready") ?? null;
     if (
-      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || !workspaceContext
-      || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent
+      !access || !taskPlan || !["approved", "repairing", "executing"].includes(taskPlan.status)
+      || (!workspaceContext && executionWorkspaceFiles.length === 0)
+      || (hasStructuredPlan && (!readyPlanStep || taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")))
+      || (!hasStructuredPlan && !executionProfileId)
+      || (!(autoAuthorized || autonomousPlanConsent) && (!workspaceUploadConsent || !codeExecutionConsent))
       || executionBusy || !config.apiBaseUrl
-    ) return;
+    ) return false;
     const generation = executionGenerationRef.current;
     const controller = new AbortController();
     executionAbortRef.current = controller;
@@ -801,32 +1400,45 @@ export default function NexusChatPanel({
     setExecutionError("");
     setExecutionArtifacts(null); setExecutionDiagnostics(null);
     try {
+      const currentWorkspaceFiles = workspaceContext
+        ? await listWorkspaceFiles(workspaceContext.accessToken, workspaceContext.workspaceId)
+        : isDesktopHost ? await window.odeiDesktop!.workspace.files() : executionWorkspaceFiles;
+      if (workspaceContext) setCompanionWorkspaceFiles(currentWorkspaceFiles);
+      else if (isDesktopHost) setDesktopContextFiles(currentWorkspaceFiles);
+      if (currentWorkspaceFiles.length === 0) {
+        throw new Error("The selected workspace has no readable files for a fresh execution snapshot.");
+      }
       const snapshot = await buildWorkspaceArchive(
-        workspaceContext.files,
-        (path) => readWorkspaceFile(
-          workspaceContext.accessToken, workspaceContext.workspaceId, path,
-        ),
+        currentWorkspaceFiles,
+        (path) => {
+          if (workspaceContext) {
+            return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path);
+          }
+          if (isDesktopHost) return window.odeiDesktop!.workspace.readFile(path);
+          throw new Error("Connect the local companion before reading the selected workspace.");
+        },
       );
-      if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
-      if (snapshot.skippedCount > 0) {
+      if (controller.signal.aborted || generation !== executionGenerationRef.current) return false;
+      if (snapshot.skippedCount > 0 && !(autoAuthorized || autonomousPlanConsent)) {
         const examples = snapshot.skippedPaths.slice(0, 8).join("\n");
         const message = snapshot.skippedCount + " file(s) will be excluded from this snapshot."
           + (examples ? "\n\nExamples:\n" + examples : "")
           + "\n\nContinue with the partial, filtered workspace snapshot?";
-        if (!window.confirm(message)) return;
+        if (!window.confirm(message)) return false;
       }
       const created = await createNexusExecution(
         config.apiBaseUrl, organizationId, projectId, taskPlan.task_id,
         access.accessToken,
         {
-          profileId: executionProfileId,
+          profileId: hasStructuredPlan ? undefined : executionProfileId,
+          planStepId: readyPlanStep?.id,
           expectedTaskVersion: taskPlan.version,
           snapshotZipBase64: snapshot.base64,
           repositoryPublishConsent,
         },
         fetch, controller.signal,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return false;
       if (generation !== executionGenerationRef.current) {
         try {
           await cancelNexusExecution(
@@ -836,7 +1448,7 @@ export default function NexusChatPanel({
         } catch {
           // The run remains tenant-scoped and the backend lease/retention controls still apply.
         }
-        return;
+        return false;
       }
       const now = new Date().toISOString();
       executionEventVersionRef.current = -1;
@@ -844,14 +1456,23 @@ export default function NexusChatPanel({
       setMergeApproval(null);
       setMergeResult(null);
       setMergeError("");
+      if (!created.snapshot?.sha256) {
+        throw new Error("The execution API did not return the immutable snapshot digest.");
+      }
       setExecutionRun({
         run_id: created.run_id, organization_id: organizationId,
         project_id: projectId, task_id: taskPlan.task_id,
         profile_id: created.profile_id, snapshot_sha256: created.snapshot.sha256,
-        status: "queued", version: 0, attempts: 0, max_attempts: 3,
+        status: created.status, version: 0, attempts: 0, max_attempts: 3,
         cancel_requested: false, created_at: now, updated_at: now,
       });
-      setTaskPlan({ ...taskPlan, status: "executing", version: taskPlan.version + 1 });
+      setTaskPlan({
+        ...taskPlan, status: "executing", version: taskPlan.version + 1,
+        plan_steps: readyPlanStep ? taskPlan.plan_steps.map((step) => step.id === readyPlanStep.id
+          ? { ...step, status: "running" as const, attempts: step.attempts + 1,
+              execution_id: created.run_id, idempotency_key: created.idempotency_key ?? null }
+          : step) : taskPlan.plan_steps,
+      });
       setWorkspaceUploadConsent(false);
       setCodeExecutionConsent(false);
       setRepositoryPublishConsent(false);
@@ -860,10 +1481,12 @@ export default function NexusChatPanel({
         + (snapshot.skippedCount ? " · " + snapshot.skippedCount + " skipped" : ""),
       );
       setNotice("Workspace snapshot uploaded. The approved server profile has been queued for isolated execution.");
+      return true;
     } catch (cause) {
       if (!controller.signal.aborted && generation === executionGenerationRef.current) {
         setExecutionError(errorMessage(cause));
       }
+      return false;
     } finally {
       if (executionAbortRef.current === controller) executionAbortRef.current = null;
       setExecutionBusy(false);
@@ -871,6 +1494,82 @@ export default function NexusChatPanel({
   }
 
 
+
+  useEffect(() => {
+    if (!autonomousPlanConsent || !taskPlan || !executionRun
+      || taskPlan.task_id !== executionRun.task_id) return;
+    if (["cancelled", "expired"].includes(executionRun.status)
+      || ["failed", "cancelled"].includes(taskPlan.status)) {
+      void stopAutonomousPlanConsent("Autonomous continuation stopped because this run or task was cancelled or exhausted its repair budget.");
+      return;
+    }
+    if (!["completed", "failed"].includes(executionRun.status) || !executionArtifacts) return;
+    if (taskPlan.status === "repairing") {
+      if (appliedProposalRunRef.current === executionRun.run_id) {
+        const failedStep = taskPlan.plan_steps.find(
+          (step) => step.status === "failed" && step.execution_id === executionRun.run_id,
+        );
+        if (!failedStep || taskPlan.repair_iterations >= 3) {
+          void stopAutonomousPlanConsent("Autonomous repair stopped because the failed step is unavailable or the bounded repair budget is exhausted.");
+          return;
+        }
+        if (taskBusy || autoDispatchRunRef.current === executionRun.run_id) return;
+        autoDispatchRunRef.current = executionRun.run_id;
+        void retryFailedPlanStep(failedStep.id, true).then((prepared) => {
+          if (!prepared) {
+            autoDispatchRunRef.current = null;
+            void stopAutonomousPlanConsent("The approved repair could not be re-armed. Review the task error before continuing.");
+          }
+        });
+      } else if (executionArtifacts.workspace_changes_status === "ready"
+        && autoProposalRunRef.current !== executionRun.run_id && !patchBusy) {
+        autoProposalRunRef.current = executionRun.run_id;
+        void stopAutonomousPlanConsent("Verification needs repair. NEXUS captured the worker changes as a review-only proposal; inspect and approve it before any retry.");
+        void createPatchProposalFromExecution();
+      } else {
+        void stopAutonomousPlanConsent("Autonomous continuation stopped because verification needs repair. Inspect the stored output and prepare a bounded retry explicitly.");
+      }
+      return;
+    }
+    if (executionRun.status === "failed") {
+      void stopAutonomousPlanConsent("The worker run failed before task repair reconciliation. Automatic dispatch is stopped; inspect its terminal status and artifacts.");
+      return;
+    }
+    if (taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")) return;
+
+    const effectiveChangesStatus = appliedProposalRunRef.current === executionRun.run_id
+      ? "unchanged" : executionArtifacts.workspace_changes_status;
+    if (effectiveChangesStatus === "ready") {
+      if (autoProposalRunRef.current === executionRun.run_id || patchBusy) return;
+      autoProposalRunRef.current = executionRun.run_id;
+      void stopAutonomousPlanConsent("Worker changes were detected. Automatic execution is paused while NEXUS creates a review-only proposal for the project owner.");
+      void createPatchProposalFromExecution();
+      return;
+    }
+    if (effectiveChangesStatus !== "unchanged") {
+      void stopAutonomousPlanConsent("Autonomous continuation stopped because the worker diff is unavailable, redacted or not safely reviewable. Inspect the execution artifact before proceeding.");
+      return;
+    }
+    const nextStep = taskPlan.plan_steps.find((step) => step.status === "ready");
+    if (!nextStep) {
+      setAutonomousPlanConsent(false);
+      if (taskPlan.status === "review_ready") {
+        setNotice("Every plan step passed artifact-backed verification. Autonomous execution stopped at the owner-review boundary.");
+      }
+      return;
+    }
+    if (autoDispatchRunRef.current === executionRun.run_id || executionBusy) return;
+    autoDispatchRunRef.current = executionRun.run_id;
+    void startExecution(true).then((started) => {
+      if (!started) {
+        void stopAutonomousPlanConsent("Autonomous continuation stopped before the next step was queued. Review the execution error and re-authorize if appropriate.");
+      }
+    });
+  }, [
+    autonomousPlanConsent, taskPlan, executionRun, executionArtifacts,
+    patchBusy, executionBusy, taskBusy, startExecution,
+    createPatchProposalFromExecution, retryFailedPlanStep, stopAutonomousPlanConsent,
+  ]);
 
   async function createMergeApproval() {
     if (!access || !executionRun || !config.apiBaseUrl || mergeBusy
@@ -952,10 +1651,12 @@ export default function NexusChatPanel({
       if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
       setExecutionRun(updated);
       if (updated.status === "cancelled") {
-        setTaskPlan((current) => current && current.task_id === updated.task_id
-          && current.status !== "cancelled"
-          ? { ...current, status: "cancelled", version: current.version + 1 }
-          : current);
+        const cancelledTask = await getNexusTask(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          updated.task_id, fetch, controller.signal,
+        );
+        if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
+        setTaskPlan(cancelledTask);
       }
       setNotice(updated.status === "cancelled"
         ? "Queued execution and task were cancelled."
@@ -972,10 +1673,20 @@ export default function NexusChatPanel({
 
 
   function prepareExecutionRepair() {
-    if (!executionRun || executionRun.status !== "failed" || !executionDiagnostics
-      || executionDiagnostics.category === "succeeded" || sending || !access) return;
+    if (!executionRun || !["failed", "completed"].includes(executionRun.status)
+      || !executionDiagnostics || sending || !access) return;
+    const currentFailedStep = taskPlan?.task_id === executionRun.task_id
+      ? taskPlan.plan_steps.find((step) => step.execution_id === executionRun.run_id)
+      : undefined;
+    if (executionDiagnostics.category === "succeeded" && !executionVerificationFailed) return;
+    if (taskPlan?.task_id === executionRun.task_id
+      && (taskPlan.status !== "repairing" || !currentFailedStep || currentFailedStep.status !== "failed")) return;
+    if (taskPlan?.task_id === executionRun.task_id && taskPlan.repair_iterations >= 3) {
+      setTaskError("The three applied repair attempts are exhausted for this task.");
+      return;
+    }
     if (!window.confirm(
-      "Allow NEXUS to use the bounded, redacted diagnostics from failed run "
+      "Allow NEXUS to use the bounded, redacted diagnostics from failed run or failed verification "
       + executionRun.run_id + " as untrusted repair context? This only creates a proposal. "
       + "It will not apply files or execute commands. The task is limited to three repair iterations.",
     )) return;
@@ -991,6 +1702,53 @@ export default function NexusChatPanel({
     setNotice("Repair context consent recorded for this submission. Select at least one relevant file excerpt, then submit to create a review-only proposal.");
   }
 
+
+  async function retryFailedPlanStep(stepId: string, autoAuthorized = false): Promise<boolean> {
+    if (!access || !taskPlan || taskPlan.status !== "repairing" || !config.apiBaseUrl || taskBusy) return false;
+    if (taskPlan.repair_iterations >= 3) {
+      setTaskError("The three applied repair attempts are exhausted. Cancel this task or create a new approved task.");
+      return false;
+    }
+    if (!autoAuthorized && !window.confirm(
+      "Prepare one bounded retry for plan step " + stepId + "? This consumes one repair iteration, "
+      + "re-arms only this failed step, and still requires a fresh workspace snapshot plus explicit execution consent.",
+    )) return false;
+    setTaskBusy(true);
+    setTaskError("");
+    try {
+      const updated = await retryNexusTaskStep(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        taskPlan.task_id, stepId, taskPlan.version, fetch,
+      );
+      if (autoAuthorized) autoDispatchRunRef.current = null;
+      setTaskPlan(updated);
+      setNotice("Bounded retry prepared. A fresh immutable snapshot will be created before the isolated verification run.");
+      return true;
+    } catch (cause) {
+      setTaskError(errorMessage(cause));
+      return false;
+    } finally {
+      setTaskBusy(false);
+    }
+  }
+
+  async function loadFinalReportArtifacts(stepId: string, runId: string) {
+    if (!access || !taskPlan || !config.apiBaseUrl || !runId || finalReportArtifactBusy) return;
+    const key = taskPlan.task_id + ":" + stepId;
+    setFinalReportArtifactBusy(key);
+    setTaskError("");
+    try {
+      const artifacts = await getNexusExecutionArtifacts(
+        config.apiBaseUrl, organizationId, projectId, taskPlan.task_id,
+        runId, access.accessToken, fetch,
+      );
+      setFinalReportArtifacts((current) => ({ ...current, [key]: artifacts }));
+    } catch (cause) {
+      setTaskError(errorMessage(cause));
+    } finally {
+      setFinalReportArtifactBusy(null);
+    }
+  }
 
   async function cancelTaskPlan() {
     if (!access || !taskPlan || !config.apiBaseUrl || taskBusy) return;
@@ -1203,6 +1961,7 @@ export default function NexusChatPanel({
     setChatError(""); setProjectError(""); setOrganizationError("");
     setMadOpen(false); setMadMetrics(null); setMadIncidents([]); setMadError(""); setMadAssignee("");
     setPatchProposals([]); setSelectedPatch(null); setPatchError("");
+    setUseLocalModelForAgent(false); setLocalProposalStorageConsent(false);
     setNotice("Signed out. In-memory access/refresh tokens and conversation were cleared.");
   }
 
@@ -1215,6 +1974,35 @@ export default function NexusChatPanel({
         config.apiBaseUrl, organizationId, projectId, access.accessToken, proposalId,
       );
       setSelectedPatch(item);
+    } catch (cause) {
+      setPatchError(errorMessage(cause));
+    } finally {
+      setPatchBusy(false);
+    }
+  }
+
+  async function createPatchProposalFromExecution() {
+    if (!access || !config.apiBaseUrl || !executionRun
+      || !["completed", "failed"].includes(executionRun.status) || patchBusy) return;
+    setPatchBusy(true);
+    setPatchError("");
+    try {
+      const created = await createNexusPatchProposalFromExecution(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        executionRun.task_id, executionRun.run_id,
+      );
+      const detail = await getNexusPatchProposal(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken,
+        created.proposal.proposal_id,
+      );
+      setSelectedPatch(detail);
+      setPatchProposals((items) => [
+        created.proposal,
+        ...items.filter((item) => item.proposal_id !== created.proposal.proposal_id),
+      ].slice(0, 30));
+      setNotice(created.already_exists
+        ? "A review proposal already exists for this execution run. Open it below to inspect or decide."
+        : "Worker changes were captured as a persistent review-only proposal. No local files were changed.");
     } catch (cause) {
       setPatchError(errorMessage(cause));
     } finally {
@@ -1259,10 +2047,11 @@ export default function NexusChatPanel({
     const files = selectedPatch.files;
     const fileSummary = files.map((file) => `• ${file.operation.toUpperCase()} ${file.path}`).join("\\n");
     if (!window.confirm(
-      `Apply all ${files.length} approved file operation(s) to the selected local workspace?\\n\\n${fileSummary}\\n\\nEach file operation is atomic. If a later operation fails, NEXUS attempts hash-guarded rollback of earlier operations. A process crash or failed rollback can still require manual recovery.`,
+      `Apply all ${files.length} approved file operation(s) to the selected local workspace?\\n\\n${fileSummary}\\n\\nEach file operation is atomic and the companion records bounded before-images in a private durable write-ahead journal before the first write. If the companion exits mid-transaction, reopening this same workspace triggers hash-guarded recovery; external edits are never overwritten and may require manual inspection.`,
     )) return;
     setPatchBusy(true);
     setPatchError("");
+    let inventoryRefreshFailed = false;
     try {
       const challenge = await createWorkspaceApplyChallenge(
         workspaceContext.accessToken, workspaceContext.workspaceId,
@@ -1280,16 +2069,87 @@ export default function NexusChatPanel({
           capability: capability.capability, files,
         },
       );
-      const durable = result.files.every((file) => file.durability_confirmed);
-      if (!durable) {
-        setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.`);
+      const durableJournal = result.transaction_semantics === "durable-write-ahead-journal-with-crash-recovery"
+        && Boolean(result.transaction_id) && result.files.length > 0
+        && result.files.every((file) => file.durability_confirmed);
+      const atomicFallback = result.transaction_semantics === "per-file-atomic-with-compensating-rollback"
+        && result.files.length > 0
+        && result.files.every((file) => file.durability_confirmed);
+      if (durableJournal && selectedPatch.source_run_id) {
+        appliedProposalRunRef.current = selectedPatch.source_run_id;
+      }
+      if (workspaceContext) {
+        try {
+          const refreshedFiles = await listWorkspaceFiles(
+            workspaceContext.accessToken, workspaceContext.workspaceId,
+          );
+          setCompanionWorkspaceFiles(refreshedFiles);
+        } catch {
+          inventoryRefreshFailed = true;
+        }
+      }
+      const inventoryNote = inventoryRefreshFailed
+        ? " The companion file inventory could not be refreshed; refresh it before the next execution."
+        : " A fresh inventory is loaded. Before a retry or next plan step, renew task-scoped continuation consent; NEXUS will capture a new immutable snapshot.";
+      if (durableJournal) {
+        setNotice(
+          `Applied all ${result.files.length} approved file operation(s). Durable write-ahead transaction ${result.transaction_id} was committed. If the companion exits during a future apply, pending recovery is performed when this workspace is reopened.${inventoryNote}`,
+        );
+      } else if (atomicFallback) {
+        setNotice(
+          `Applied all ${result.files.length} approved file operation(s) using per-file atomic writes and compensating rollback. No multi-file crash-recovery journal receipt was returned; inspect the workspace before continuing.${inventoryNote}`,
+        );
       } else {
-        setNotice(`Applied all ${result.files.length} approved file operation(s). Individual file writes were atomic; compensation is attempted if a later operation fails. A durable crash-recovery journal is not yet implemented.`);
+        setNotice(
+          `NEXUS reports that the patch was applied, but one or more file durability confirmations are missing. Inspect the workspace and recover before continuing.${inventoryNote}`,
+        );
       }
     } catch (cause) {
       setPatchError(errorMessage(cause));
     } finally {
       setPatchBusy(false);
+    }
+  }
+
+  async function submitRepositorySemanticSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
+    if (!repositorySemanticConsent) {
+      setRepositorySemanticError("Confirm cloud model consent before semantic search.");
+      return;
+    }
+    const query = repositorySemanticQuery.trim();
+    if (!query) {
+      setRepositorySemanticError("Enter a semantic repository question.");
+      return;
+    }
+    repositorySemanticAbortRef.current?.abort();
+    const controller = new AbortController();
+    repositorySemanticAbortRef.current = controller;
+    const requestedOrganization = organizationId;
+    const requestedProject = projectId;
+    const requestedToken = access.accessToken;
+    setRepositorySemanticBusy(true);
+    setRepositorySemanticError("");
+    setRepositorySemanticResults(null);
+    try {
+      const result = await searchNexusRepositorySemantically(
+        config.apiBaseUrl, requestedOrganization, requestedProject,
+        requestedToken, query, true, 10, fetch, controller.signal,
+      );
+      if (!controller.signal.aborted &&
+          organizationId === requestedOrganization && projectId === requestedProject &&
+          access?.accessToken === requestedToken) {
+        setRepositorySemanticResults(result);
+        setRepositorySemanticConsent(false);
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setRepositorySemanticError(errorMessage(cause));
+    } finally {
+      if (repositorySemanticAbortRef.current === controller) {
+        repositorySemanticAbortRef.current = null;
+        setRepositorySemanticBusy(false);
+      }
     }
   }
 
@@ -1330,9 +2190,46 @@ export default function NexusChatPanel({
     }
   }
 
+  async function refreshProjectRepositoryIndex() {
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
+    if (!repositoryEmbeddingConsent) {
+      setRepositoryIndexError("Confirm cloud embedding consent before indexing repository content.");
+      return;
+    }
+    repositoryIndexAbortRef.current?.abort();
+    const controller = new AbortController();
+    repositoryIndexAbortRef.current = controller;
+    const requestedOrganization = organizationId;
+    const requestedProject = projectId;
+    const requestedToken = access.accessToken;
+    setRepositoryIndexBusy(true);
+    setRepositoryIndexError("");
+    try {
+      const state = await refreshNexusRepositoryIndex(
+        config.apiBaseUrl, requestedOrganization, requestedProject,
+        requestedToken, true, fetch, controller.signal,
+      );
+      if (!controller.signal.aborted &&
+          organizationId === requestedOrganization && projectId === requestedProject &&
+          access?.accessToken === requestedToken) {
+        setRepositoryIndexState(state);
+        setRepositorySearchResults(null);
+        setRepositoryEmbeddingConsent(false);
+        setNotice("Repository index refreshed from the latest immutable workspace snapshot.");
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setRepositoryIndexError(errorMessage(cause));
+    } finally {
+      if (repositoryIndexAbortRef.current === controller) {
+        repositoryIndexAbortRef.current = null;
+        setRepositoryIndexBusy(false);
+      }
+    }
+  }
+
   async function submitWorkspaceSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!workspaceContext || demoMode) return;
+    if (!workspaceContext) return;
     const query = workspaceSearchQuery.trim();
     if (!query) {
       setWorkspaceSearchError("Enter a search term.");
@@ -1362,18 +2259,299 @@ export default function NexusChatPanel({
     }
   }
 
+  async function selectLocalConversation(id: string) {
+    if (sending || id === localConversationId) return;
+    setLocalHistoryReady(false);
+    try {
+      const history = await loadLocalNexusConversation(id);
+      setLocalConversationId(id);
+      setMessages(history.map((item) => ({ ...item })));
+      setLocalAgentActivity([]);
+      setChatError("");
+      setNotice("Loaded saved local conversation.");
+    } catch (cause) {
+      setLocalModelError(errorMessage(cause));
+    } finally { setLocalHistoryReady(true); }
+  }
+
+  function startLocalConversation() {
+    if (sending) return;
+    setLocalConversationId("local-" + newMessageId());
+    setMessages([]);
+    setLocalAgentActivity([]);
+    setDraft("");
+    setChatError("");
+    setNotice("New local conversation ready.");
+  }
+
+  function startLocalProjectConversation() {
+    if (sending || !projectId) return;
+    setLocalConversationId("local-project-" + projectId + "-" + newMessageId());
+    setMessages([]);
+    setLocalAgentActivity([]);
+    setDraft("");
+    setConsent(false);
+    setLocalProposalStorageConsent(false);
+    setChatError("");
+    setNotice("New device-local Agent conversation ready for this project.");
+  }
+
+  async function connectLocalModel() {
+    setLocalModelBusy(true);
+    setLocalModelError("");
+    try {
+      const models = await listLocalNexusModels(localModelBaseUrl);
+      setLocalModels(models);
+      setLocalModelId((current) => models.some((item) => item.name === current) ? current : models[0]?.name ?? "");
+      if (models.length === 0) setLocalModelError("Ollama is reachable, but no models are installed. Pull a model locally, then refresh.");
+    } catch (cause) {
+      setLocalModels([]);
+      setLocalModelId("");
+      setLocalModelError(errorMessage(cause));
+    } finally { setLocalModelBusy(false); }
+  }
+
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
     if (demoMode) {
-      if (!content || !consent || sending || content.length > 8_000) return;
-      const userMessage: TranscriptMessage = { id: newMessageId(), role: "user", content, mode };
-      const demoReply = buildNexusLocalDemoReply(mode);
-      setMessages((current) => [...current, userMessage, { id: newMessageId(), role: "assistant" as const, content: demoReply, mode }].slice(-20));
-      setDraft("");
-      setConsent(false);
+      if (!content || !consent || sending || !localModelId || !localHistoryReady || content.length > 8_000) return;
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setSending(true);
+      setLocalAgentActivity([]);
       setChatError("");
-      setNotice("Local demo only · messages are not sent to an AI model or saved.");
+      const requestedPaths = [...new Set([
+        ...(attachActiveFile && activeFile ? [activeFile.path] : []),
+        ...selectedContextPaths,
+      ])];
+      let assistantContent = "";
+      let persistenceQueue: Promise<void> = Promise.resolve();
+      let persistPartialAssistant: (() => void) | null = null;
+      let localTranscript: TranscriptMessage[] | null = null;
+      const assistantId = "local-" + newMessageId();
+      try {
+        let excerpt: Array<{ path: string; content: string }> = [];
+        if (requestedPaths.length) {
+          excerpt = await loadNexusWorkspaceExcerpts(
+            requestedPaths,
+            async (path, signal) => {
+              if (window.odeiDesktop) return window.odeiDesktop.workspace.readFile(path);
+              if (!workspaceContext) throw new Error("Pair the desktop companion before attaching repository files.");
+              return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            }, activeFile, controller.signal,
+          );
+        }
+        const availableWorkspaceFiles = isDesktopHost
+          ? desktopContextFiles
+          : workspaceContext?.files ?? [];
+        if (mode === "agent" && excerpt.length === 0 && availableWorkspaceFiles.length === 0) {
+          throw new Error("Local Agent mode requires a selected workspace or at least one explicitly attached file.");
+        }
+        const userMessage: TranscriptMessage = { id: newMessageId(), role: "user", content, mode };
+        const next = [...messages, userMessage].slice(-20);
+        localTranscript = next;
+        setMessages(next);
+        setDraft("");
+        setConsent(false);
+        await saveLocalNexusConversation(next.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)), localConversationId);
+        setLocalConversations(await listLocalNexusConversations());
+        if (mode === "agent") {
+          const agent = await runLocalNexusAgent({
+            baseUrl: localModelBaseUrl, model: localModelId,
+            messages: next.map(({ role, content: text }) => ({ role, content: text })),
+            workspaceFiles: excerpt,
+            availableWorkspaceFiles,
+            readWorkspaceFile: async (path, signal) => {
+              if (window.odeiDesktop) return window.odeiDesktop.workspace.readFile(path);
+              if (!workspaceContext) throw new Error("Pair the desktop companion before reading workspace files.");
+              return readWorkspaceFile(
+                workspaceContext.accessToken, workspaceContext.workspaceId, path, signal,
+              );
+            },
+            onToolActivity: (activity) => setLocalAgentActivity((current) => [...current, activity]),
+            signal: controller.signal,
+          });
+          const completed = [...next, {
+            id: "local-agent-" + newMessageId(), role: "assistant" as const,
+            content: agent.answer, mode,
+          }].slice(-20);
+          setMessages(completed);
+          await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)), localConversationId);
+          setLocalConversations(await listLocalNexusConversations());
+          setNotice("Local Agent completed " + agent.tool_calls + " read-only tool call(s): " + (agent.tool_names.join(", ") || "no tools requested") + ". No files were changed.");
+          return;
+        }
+        let assistantStarted = false;
+        let persistedAssistantLength = 0;
+        persistPartialAssistant = () => {
+          const targetLength = assistantContent.length;
+          if (!targetLength || targetLength <= persistedAssistantLength) return;
+          const snapshot = [...next, {
+            id: assistantId, role: "assistant" as const, content: assistantContent, mode,
+          }].slice(-20).map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage));
+          persistenceQueue = persistenceQueue.catch(() => {}).then(async () => {
+            if (targetLength <= persistedAssistantLength) return;
+            await saveLocalNexusConversation(snapshot, localConversationId);
+            persistedAssistantLength = targetLength;
+          });
+        };
+        await streamLocalNexusChat({
+          baseUrl: localModelBaseUrl, model: localModelId,
+          messages: next.map(({ role, content: text }) => ({ role, content: text })),
+          workspaceFiles: excerpt, signal: controller.signal,
+          onDelta: (delta) => {
+            assistantContent += delta;
+            if (assistantContent.length - persistedAssistantLength >= 512) persistPartialAssistant?.();
+            setMessages((current) => {
+              if (!assistantStarted) {
+                assistantStarted = true;
+                return [...current, { id: assistantId, role: "assistant" as const, content: delta, mode }].slice(-20);
+              }
+              return current.map((item) => item.id === assistantId ? { ...item, content: assistantContent } : item);
+            });
+          },
+        });
+        const completed = assistantContent
+          ? [...next, { id: assistantId, role: "assistant" as const, content: assistantContent, mode }].slice(-20)
+          : next;
+        persistPartialAssistant?.();
+        await persistenceQueue;
+        await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "ask" } as NexusLocalMessage)), localConversationId);
+        setLocalConversations(await listLocalNexusConversations());
+        setNotice("Local AI response generated by " + localModelId + " · conversation saved on this device.");
+      } catch (cause) {
+        if (assistantContent) {
+          // A stream may reject immediately after delivering its last chunk.
+          // Commit the accumulated transcript explicitly in the rejection path:
+          // this makes the partial answer visible even if React has not yet
+          // flushed the per-delta functional state update.
+          if (localTranscript) {
+            setMessages([...localTranscript, {
+              id: assistantId, role: "assistant" as const, content: assistantContent, mode,
+            }].slice(-20));
+          }
+          try {
+            persistPartialAssistant?.();
+            await persistenceQueue;
+            setLocalConversations(await listLocalNexusConversations());
+          } catch (persistenceError) {
+            setLocalModelError("The interrupted response could not be fully saved: " + errorMessage(persistenceError));
+          }
+        }
+        if (!controller.signal.aborted) setChatError(errorMessage(cause));
+        setNotice(controller.signal.aborted ? "Local model request cancelled." : "Local model request did not complete.");
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        setSending(false);
+      }
+      return;
+    }
+    if (useLocalModelForAgent && mode === "agent") {
+      if (!access || !organizationId || !projectId || !config.apiBaseUrl ||
+          !localModelId || !localHistoryReady || !consent || !content || sending || conversationBusy) return;
+      if (localProposalStorageConsent && !isDesktopHost && !workspaceContext) {
+        setChatError("Pair the authenticated project workspace before enabling local proposal uploads.");
+        return;
+      }
+      const accessToken = access.accessToken;
+      const activeApiBaseUrl = config.apiBaseUrl;
+      const activeOrganizationId = organizationId;
+      const activeProjectId = projectId;
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setSending(true);
+      setLocalAgentActivity([]);
+      setChatError("");
+      const requestedPaths = [...new Set([
+        ...(attachActiveFile && activeFile ? [activeFile.path] : []),
+        ...selectedContextPaths,
+      ])];
+      const readProjectWorkspaceFile = async (path: string, signal?: AbortSignal) => {
+        if (window.odeiDesktop) return window.odeiDesktop.workspace.readFile(path);
+        if (!workspaceContext) throw new Error("Pair the local companion before reading project workspace files.");
+        return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+      };
+      let localTranscript: TranscriptMessage[] | null = null;
+      try {
+        const excerpt = requestedPaths.length
+          ? await loadNexusWorkspaceExcerpts(requestedPaths, readProjectWorkspaceFile, activeFile, controller.signal)
+          : [];
+        const availableWorkspaceFiles = isDesktopHost ? desktopContextFiles : workspaceContext?.files ?? [];
+        if (excerpt.length === 0 && availableWorkspaceFiles.length === 0) {
+          throw new Error("Local Agent mode requires an explicitly selected project workspace or attached file.");
+        }
+        const next: TranscriptMessage[] = [
+          ...messages, { id: newMessageId(), role: "user" as const, content, mode },
+        ].slice(-20);
+        localTranscript = next;
+        setMessages(next);
+        setDraft("");
+        setConsent(false);
+        setLocalProposalStorageConsent(false);
+        const agent = await runLocalNexusAgent({
+          baseUrl: localModelBaseUrl,
+          model: localModelId,
+          messages: next.map(({ role, content: text }) => ({ role, content: text })),
+          workspaceFiles: excerpt,
+          availableWorkspaceFiles,
+          readWorkspaceFile: readProjectWorkspaceFile,
+          localModelStorageConsent: localProposalStorageConsent,
+          ...(localProposalStorageConsent ? {
+            onProposeChanges: async (title: string, changes: Record<string, string>) => {
+              const baseFiles: Record<string, string> = {};
+              for (const path of Object.keys(changes)) {
+                const current = await readProjectWorkspaceFile(path, controller.signal);
+                if (current.length > 8_000) throw new Error("A proposed base file exceeds the 8,000-character safety limit.");
+                baseFiles[path] = current;
+              }
+              const created = await createLocalNexusPatchProposal(
+                activeApiBaseUrl, activeOrganizationId, activeProjectId, accessToken,
+                { title, baseFiles, changes, localModelStorageConsent: true },
+                fetch, controller.signal,
+              );
+              const detail = await getNexusPatchProposal(
+                activeApiBaseUrl, activeOrganizationId, activeProjectId, accessToken, created.proposal_id,
+                fetch, controller.signal,
+              );
+              setSelectedPatch(detail);
+              const listed = await listNexusPatchProposals(
+                activeApiBaseUrl, activeOrganizationId, activeProjectId, accessToken,
+                fetch, controller.signal,
+              );
+              setPatchProposals(listed.proposals);
+              return { proposal_id: created.proposal_id, title: created.title };
+            },
+          } : {}),
+          onToolActivity: (activity) => setLocalAgentActivity((current) => [...current, activity]),
+          signal: controller.signal,
+        });
+        const completed = [...next, {
+          id: "local-agent-" + newMessageId(), role: "assistant" as const,
+          content: agent.answer, mode,
+        }].slice(-20);
+        setMessages(completed);
+        const defaultHistoryId = "local-project-" + projectId;
+        const historyId = localConversationId.startsWith(defaultHistoryId)
+          ? localConversationId : defaultHistoryId;
+        setLocalConversationId(historyId);
+        await saveLocalNexusConversation(completed.map((item) => ({ ...item, mode: item.mode ?? "agent" } as NexusLocalMessage)), historyId);
+        setLocalConversations(await listLocalNexusConversations());
+        setNotice(
+          "Authenticated local Agent completed " + agent.tool_calls + " tool call(s)." +
+          (agent.proposal_ids.length
+            ? " Created " + agent.proposal_ids.length + " pending review-only proposal(s)."
+            : " No proposal was uploaded.") +
+          " No workspace files were changed.",
+        );
+      } catch (cause) {
+        if (!controller.signal.aborted) setChatError(errorMessage(cause));
+        setNotice(controller.signal.aborted ? "Local Agent request cancelled." : "Local Agent request did not complete.");
+        if (localTranscript) setMessages(localTranscript);
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        setSending(false);
+      }
       return;
     }
     if (mode === "plan") { void planTask(); return; }
@@ -1408,9 +2586,12 @@ export default function NexusChatPanel({
         return;
       }
     }
-    if ((mode === "agent" || useAttachedTools) && excerpt.length === 0) {
+    const useIndexedRepositoryContext = mode === "agent" &&
+      repositoryAgentContextConsent && repositoryIndexState?.indexed === true &&
+      repositoryIndexState.stale === false && !useLocalModelForAgent;
+    if ((mode === "agent" || useAttachedTools) && excerpt.length === 0 && !useIndexedRepositoryContext) {
       setSending(false);
-      setChatError("Agent inspection requires at least one explicitly selected file excerpt.");
+      setChatError("Attach file excerpts or explicitly consent to the current indexed repository context before starting Agent mode.");
       return;
     }
     const next: TranscriptMessage[] = [
@@ -1421,7 +2602,7 @@ export default function NexusChatPanel({
     setDraft("");
     setConsent(false);
     setChatError("");
-    const isInspection = (mode === "agent" || useAttachedTools) && excerpt.length > 0;
+    const isInspection = (mode === "agent" || useAttachedTools) && (excerpt.length > 0 || useIndexedRepositoryContext);
     setInspectionRunning(isInspection);
     try {
       let activeConversationId = conversationId;
@@ -1441,6 +2622,7 @@ export default function NexusChatPanel({
           messages: next.map(({ role, content: text }) => ({ role, content: text })),
           workspaceFiles: excerpt,
           cloudModelConsent: true,
+          ...(useIndexedRepositoryContext ? { cloudRepositoryContextConsent: true as const } : {}),
           mode: "agent",
           modelId: selectedModelId || undefined,
           ...(repairContext ? {
@@ -1450,6 +2632,7 @@ export default function NexusChatPanel({
           } : {}),
           signal: controller.signal,
         });
+        if (useIndexedRepositoryContext) setRepositoryAgentContextConsent(false);
         setMessages((current) => [...current, {
           id: "inspect-" + newMessageId(), role: "assistant" as const, content: inspected.answer, mode: "agent" as const,
         }].slice(-20));
@@ -1476,15 +2659,20 @@ export default function NexusChatPanel({
           ].slice(0, 30));
           await loadPatchProposal(inspected.patch_proposal.proposal_id);
           setNotice(repairContext && inspected.repair_iteration
-            ? "Repair proposal created · iteration " + inspected.repair_iteration + " of "
+            ? "Repair proposal created · proposed attempt " + inspected.repair_iteration + " of "
               + (inspected.max_repair_iterations ?? 3)
-              + ". Review and approve the patch, then explicitly apply it and rerun the approved verification profile."
+              + ". Review and approve the patch, explicitly apply it, then prepare the failed step for retry. The budget is charged once at retry preparation."
             : "NEXUS created a persistent review-only patch proposal. Approval does not apply it to local files.");
         } else {
           setNotice(repairContext && inspected.repair_iteration
-            ? "Repair iteration " + inspected.repair_iteration + " of " + (inspected.max_repair_iterations ?? 3)
-              + " was used, but NEXUS did not create a patch proposal. Review the response before deciding whether to request another iteration."
-            : "Read-only inspection completed with " + inspected.tools_executed + " tool calls (" + (inspected.tool_names.join(", ") || "no tools requested") + "). Only the attached excerpt was available.");
+            ? "Repair proposal attempt " + inspected.repair_iteration + " of " + (inspected.max_repair_iterations ?? 3)
+              + " did not create a patch proposal. No applied-repair attempt was consumed; review the diagnostics and adjust the request."
+            : "Agent inspection completed with " + inspected.tools_executed + " governed tool calls (" + (inspected.tool_names.join(", ") || "no tools requested") + "). Context was limited to attached excerpts or the separately consented current repository snapshot.");
+        }
+        if (inspected.task_plan) {
+          setTaskPlan(inspected.task_plan);
+          setTaskEvents([]);
+          setNotice("NEXUS created a durable dependency-aware task plan. Review and approve it before any execution begins.");
         }
         return;
       }
@@ -1518,7 +2706,9 @@ export default function NexusChatPanel({
     } catch (cause) {
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
       if (controller.signal.aborted) {
-        setNotice(isInspection ? "Inspection cancelled in the browser; server-side model work may finish." : "Stream cancelled. The submitted user turn remains saved; provider cancellation is best-effort.");
+        setNotice(isInspection
+          ? "Inspection cancelled. The submitted user turn remains saved; any in-flight provider request is bounded by its timeout, and no subsequent Agent tool call is started."
+          : "Stream cancelled. The submitted user turn remains saved; server-side streaming stops after disconnect is observed, subject to the current provider request timeout.");
       } else {
         setChatError(errorMessage(cause));
       }
@@ -1534,7 +2724,31 @@ export default function NexusChatPanel({
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
     ...selectedContextPaths,
   ]).size;
-  const availableContextFiles = (workspaceContext?.files ?? [])
+  // A transient empty companion inventory must not hide the workspace file
+  // list already captured when the workspace was paired/selected.
+  const pairedWorkspaceFiles = workspaceContext
+    ? (companionWorkspaceFiles && companionWorkspaceFiles.length > 0
+      ? companionWorkspaceFiles : workspaceContext.files)
+    : [];
+  const sourceContextFiles = workspaceContext
+    ? pairedWorkspaceFiles
+    : isDesktopHost ? desktopContextFiles : [];
+  const executionWorkspaceFiles = workspaceContext
+    ? pairedWorkspaceFiles
+    : isDesktopHost ? desktopContextFiles : [];
+  const executionVerificationFailed = Boolean(
+    executionRun && taskPlan?.task_id === executionRun.task_id
+    && taskPlan.status === "repairing"
+    && taskPlan.plan_steps.some((step) => step.execution_id === executionRun.run_id && step.status === "failed"),
+  );
+  const displayedExecutionDiagnosticCategory = executionVerificationFailed
+    && executionDiagnostics?.category === "succeeded"
+    ? "verification_failed" : executionDiagnostics?.category;
+  const displayedExecutionDiagnosticSummary = executionVerificationFailed
+    && executionDiagnostics?.category === "succeeded"
+    ? "The worker command completed, but artifact-backed acceptance verification marked this plan step as failed."
+    : executionDiagnostics?.summary;
+  const availableContextFiles = sourceContextFiles
     .filter((file) => isNexusContextPathAllowed(file.path))
     .slice(0, 100);
   const normalizedContextSearch = contextSearch.trim().replace(/^@/, "").toLocaleLowerCase("en-US");
@@ -1555,11 +2769,52 @@ export default function NexusChatPanel({
         <div><span className="pane-kicker">Tab · ODEI NEXUS</span><strong>{selectedProject?.name ?? "AI Chat"}</strong></div>
         <div className="nexus-header-actions">
           {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
-          {demoMode && <button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button>}
-          {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button><button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
+          {demoMode && <><button className="nexus-link-button" type="button" disabled={sending} onClick={startLocalConversation}>＋ New chat</button><button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button></>}
+          {access && organizationId && <button className="nexus-link-button" type="button" aria-expanded={privacyOpen} onClick={() => setPrivacyOpen((open) => !open)}>Privacy</button>}
+          {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button>{config.apiBaseUrl && organizationId && projectId && conversationId && <button className="nexus-link-button" aria-expanded={mcpOpen} onClick={() => setMcpOpen((open) => !open)}>MCP Tools</button>}<button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
           <button className="icon-button" aria-label="Close NEXUS chat" onClick={onClose}>×</button>
         </div>
       </div>
+
+      {privacyOpen && access && organizationId && !demoMode && (
+        <section className="nexus-privacy-settings" aria-label="NEXUS contribution privacy preferences">
+          <div className="nexus-privacy-settings-heading">
+            <strong>Contribution preferences</strong>
+            <button type="button" className="nexus-link-button" onClick={() => setPrivacyOpen(false)}>Close</button>
+          </div>
+          <p>These settings are saved to your account within the selected organization. Each category is independent and defaults to OFF. They do not change the retention, review, or training practices of the configured model provider.</p>
+          <p className="nexus-privacy-status" role="status">
+            <strong>No ODEI contribution collection is active.</strong> Saving an ON preference records your choice for future features only. It does not send chats, code, or coding sessions to an ODEI training pipeline.
+          </p>
+          {privacyLoading ? <p className="nexus-muted">Loading saved privacy preferences…</p> : (
+            <>
+              <label className="nexus-privacy-choice">
+                <input type="checkbox" checked={privacyPreferences.share_chats}
+                  onChange={(event) => setPrivacyPreferences((current) => ({ ...current, share_chats: event.target.checked }))} />
+                <span><strong>Share chats for model improvement</strong><small>Conversation content and feedback. OFF prevents future ODEI contribution eligibility.</small></span>
+              </label>
+              <label className="nexus-privacy-choice">
+                <input type="checkbox" checked={privacyPreferences.share_coding_sessions}
+                  onChange={(event) => setPrivacyPreferences((current) => ({ ...current, share_coding_sessions: event.target.checked }))} />
+                <span><strong>Share coding sessions</strong><small>Selected coding interactions and development feedback.</small></span>
+              </label>
+              <label className="nexus-privacy-choice">
+                <input type="checkbox" checked={privacyPreferences.share_code_snippets}
+                  onChange={(event) => setPrivacyPreferences((current) => ({ ...current, share_code_snippets: event.target.checked }))} />
+                <span><strong>Share code snippets</strong><small>Even if enabled, a snippet would still require explicit selection and confirmation. No repository-wide sharing.</small></span>
+              </label>
+              <div className="nexus-privacy-settings-actions">
+                <span>{privacySaved ? "Saved" : "Defaults not yet saved"} · Version {privacyVersion} · Notice {privacyNoticeVersion} · Last changed {privacyUpdatedAt ? new Date(privacyUpdatedAt).toLocaleString() : "never"}</span>
+                <button type="button" className="nexus-secondary-button" disabled={privacyLoading || privacySaving}
+                  onClick={() => setPrivacyReloadNonce((version) => version + 1)}>Reload</button>
+                <button type="button" disabled={privacySaving || privacyLoading || !privacyLoaded}
+                  onClick={() => void savePrivacyPreferences()}>{privacySaving ? "Saving…" : "Save preferences"}</button>
+              </div>
+            </>
+          )}
+          {privacyError && <p className="nexus-error" role="alert">{privacyError}</p>}
+        </section>
+      )}
 
       {!access && !demoMode && (
         <section className="nexus-connection">
@@ -1706,6 +2961,40 @@ export default function NexusChatPanel({
           {selectedProject && <p className="nexus-selected-project">Project: <strong>{selectedProject.name}</strong></p>}
           {selectedProject && (
             <section className="nexus-repository-search" aria-label="Project repository search">
+              <div className="nexus-repository-index-status" aria-live="polite">
+                <strong>Repository intelligence</strong>
+                {repositoryIndexBusy && <p className="nexus-muted">Checking or refreshing the project index…</p>}
+                {!repositoryIndexBusy && repositoryIndexState?.indexed && (
+                  <p className="nexus-muted">
+                    {repositoryIndexState.stale ? "Index is stale · refresh required" : "Index current"}
+                    {" · "}{repositoryIndexState.file_count} files · {repositoryIndexState.symbol_count ?? 0} symbols
+                    {" · "}{repositoryIndexState.chunk_count} semantic chunks · revision {repositoryIndexState.revision}
+                  </p>
+                )}
+                {!repositoryIndexBusy && repositoryIndexState && !repositoryIndexState.indexed && (
+                  <p className="nexus-muted">This project has no repository index yet. Upload a workspace snapshot, then build the index.</p>
+                )}
+                {repositoryIndexState?.analysis_truncated && (
+                  <p className="nexus-muted">Indexing limits were reached; some repository analysis may be incomplete.</p>
+                )}
+                <label className="nexus-consent-row">
+                  <input type="checkbox" checked={repositoryEmbeddingConsent}
+                    disabled={repositoryIndexBusy || conversationBusy}
+                    onChange={(event) => setRepositoryEmbeddingConsent(event.target.checked)} />
+                  I explicitly consent to sending eligible repository text chunks to the configured cloud embedding provider to build this project's searchable index.
+                </label>
+                <label className="nexus-consent-row">
+                  <input type="checkbox" checked={repositoryAgentContextConsent}
+                    disabled={!repositoryIndexState?.indexed || repositoryIndexState.stale || repositoryIndexBusy || conversationBusy}
+                    onChange={(event) => setRepositoryAgentContextConsent(event.target.checked)} />
+                  I explicitly consent to sending this project's indexed source chunks and any requested eligible source files to cloud NEXUS for Agent inspection or task planning.
+                </label>
+                <button type="button" disabled={!repositoryEmbeddingConsent || repositoryIndexBusy || conversationBusy}
+                  onClick={() => void refreshProjectRepositoryIndex()}>
+                  {repositoryIndexBusy ? "Indexing…" : repositoryIndexState?.indexed ? "Refresh repository index" : "Build repository index"}
+                </button>
+                {repositoryIndexError && <p className="nexus-error" role="alert">{repositoryIndexError}</p>}
+              </div>
               <form className="nexus-workspace-search" onSubmit={(event) => void submitRepositorySearch(event)}>
                 <label htmlFor="nexus-repository-search">SEARCH PROJECT REPOSITORY</label>
                 <div className="nexus-workspace-search-row">
@@ -1718,6 +3007,39 @@ export default function NexusChatPanel({
                   </button>
                 </div>
                 <p className="nexus-muted">Authenticated exact search of this project's current index. Results include source hash, index revision and immutable snapshot provenance.</p>
+              </form>
+              <form className="nexus-workspace-search" onSubmit={(event) => void submitRepositorySemanticSearch(event)}>
+                <label htmlFor="nexus-repository-semantic-search">SEMANTIC REPOSITORY SEARCH</label>
+                <div className="nexus-workspace-search-row">
+                  <input id="nexus-repository-semantic-search" type="search" value={repositorySemanticQuery}
+                    maxLength={512} disabled={repositorySemanticBusy || conversationBusy || !repositoryIndexState?.indexed || repositoryIndexState.stale}
+                    placeholder="Ask a question about the indexed code…" 
+                    onChange={(event) => setRepositorySemanticQuery(event.target.value)} />
+                  <button type="submit" disabled={repositorySemanticBusy || conversationBusy || !repositoryIndexState?.indexed || repositoryIndexState.stale || !repositorySemanticQuery.trim() || !repositorySemanticConsent}>
+                    {repositorySemanticBusy ? "Searching…" : "Semantic search"}
+                  </button>
+                </div>
+                <label className="nexus-consent-row">
+                  <input type="checkbox" checked={repositorySemanticConsent}
+                    disabled={repositorySemanticBusy || conversationBusy}
+                    onChange={(event) => setRepositorySemanticConsent(event.target.checked)} />
+                  I explicitly consent to sending this search query to the configured cloud embedding provider.
+                </label>
+                <p className="nexus-muted">Semantic search compares your question with indexed code chunks. Each result includes its source hash and snapshot provenance.</p>
+                {repositorySemanticError && <p className="nexus-error" role="alert">{repositorySemanticError}</p>}
+                {repositorySemanticResults && (
+                  <div className="nexus-repository-search-results" aria-live="polite">
+                    <p className="nexus-muted">{repositorySemanticResults.results.length} semantic matches · {repositorySemanticResults.embedding_model}</p>
+                    {repositorySemanticResults.results.map((result, index) => (
+                      <article className="nexus-repository-search-result" key={result.path + ":" + result.line_start + ":" + index}>
+                        <strong>{result.path}:{result.line_start} · score {result.score.toFixed(3)}</strong>
+                        <pre>{result.snippet}</pre>
+                        <small>SHA-256 {result.sha256} · Snapshot {result.snapshot_id} · Revision {result.revision}</small>
+                      </article>
+                    ))}
+                    {repositorySemanticResults.results.length === 0 && <p className="nexus-muted">No semantically related indexed code chunks.</p>}
+                  </div>
+                )}
               </form>
               {repositorySearchError && <p className="nexus-error" role="alert">{repositorySearchError}</p>}
               {repositorySearchResults && (
@@ -1783,7 +3105,67 @@ export default function NexusChatPanel({
       )}
 
       <div className="nexus-transcript" role="log" aria-label="Conversation" aria-live="polite">
-      {demoMode && <div className="nexus-demo-banner" role="status"><strong>LOCAL DEMO MODE</strong><span>Chat UI testing only. No sign-in, backend, AI model, repository, tools, or external network requests.</span><small>To enable real NEXUS access, configure: {config.missing.join(", ") || "the ODID/API deployment settings"}.</small></div>}
+      {!demoMode && access && projectId && (
+        <section className="nexus-demo-banner" aria-label="Authenticated local Agent provider">
+          <strong>LOCAL OLLAMA AGENT</strong>
+          <span>Optional local model for Agent mode. Chat stays on this device. A separate consent below is required before any locally generated proposal is sent to this authenticated ODEI project for owner review.</span>
+          <label className="nexus-attach-toggle">
+            <input type="checkbox" checked={useLocalModelForAgent} disabled={sending || localModelBusy}
+              onChange={(event) => {
+              setUseLocalModelForAgent(event.target.checked);
+              setLocalProposalStorageConsent(false);
+              setConsent(false);
+              setLocalHistoryReady(false);
+              setMessages([]);
+              setLocalAgentActivity([]);
+            }} />
+            Use local Ollama for Agent mode
+          </label>
+          {useLocalModelForAgent && (
+            <>
+              <div className="nexus-local-model-row">
+                <input aria-label="Local Ollama URL" value={localModelBaseUrl} disabled={localModelBusy || sending}
+                  onChange={(event) => setLocalModelBaseUrl(event.target.value)} />
+                <button type="button" onClick={() => void connectLocalModel()} disabled={localModelBusy || sending}>
+                  {localModelBusy ? "Connecting…" : "Connect / refresh"}
+                </button>
+              </div>
+              {localModels.length > 0 && (
+                <label>LOCAL MODEL
+                  <select aria-label="Local Agent model" value={localModelId} disabled={sending}
+                    onChange={(event) => setLocalModelId(event.target.value)}>
+                    {localModels.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}
+              <div className="nexus-local-model-row">
+                <button type="button" onClick={startLocalProjectConversation} disabled={sending || !localHistoryReady}>
+                  New local Agent conversation
+                </button>
+                {localConversations.some((item) => item.id.startsWith("local-project-" + projectId)) && (
+                  <select aria-label="Saved local Agent conversations" value={localConversationId}
+                    disabled={sending || !localHistoryReady}
+                    onChange={(event) => void selectLocalConversation(event.target.value)}>
+                    {localConversations.filter((item) => item.id.startsWith("local-project-" + projectId)).map((item) => (
+                      <option key={item.id} value={item.id}>{item.title} · {item.message_count} messages</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              {mode === "agent" && (
+                <label className="nexus-attach-toggle">
+                  <input type="checkbox" checked={localProposalStorageConsent}
+                    onChange={(event) => setLocalProposalStorageConsent(event.target.checked)}
+                    disabled={sending || !access || !organizationId || !projectId || !config.apiBaseUrl} />
+                  I explicitly consent to sending locally generated diffs and their current base files to this ODEI project server for review-only storage. This does not authorize applying changes.
+                </label>
+              )}
+            </>
+          )}
+        </section>
+      )}
+      {demoMode && <section className="nexus-demo-banner" aria-label="Local AI demo connection"><strong>LOCAL AI DEMO</strong><span>Connect to Ollama running on this computer. Model requests stay on loopback; Agent can inspect the selected workspace through bounded read-only tools.</span><div className="nexus-local-model-row"><input aria-label="Local Ollama URL" value={localModelBaseUrl} disabled={localModelBusy || sending} onChange={(event) => setLocalModelBaseUrl(event.target.value)} /><button type="button" onClick={() => void connectLocalModel()} disabled={localModelBusy || sending}>{localModelBusy ? "Connecting…" : "Connect / refresh"}</button></div>{localModels.length > 0 && <label>LOCAL MODEL<select aria-label="Local model" value={localModelId} disabled={sending} onChange={(event) => setLocalModelId(event.target.value)}>{localModels.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>}{localConversations.length > 0 && <label>SAVED CONVERSATIONS<select aria-label="Saved local conversations" value={localConversationId} disabled={sending || !localHistoryReady} onChange={(event) => void selectLocalConversation(event.target.value)}>{localConversations.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.message_count} messages</option>)}</select></label>}<small>{localHistoryReady ? "Saved conversations stay on this browser/device." : "Loading local conversation history…"}</small>{localModelError && <p className="nexus-error" role="alert">{localModelError}</p>}</section>}
       {access && macOpen && (
         <section className="mac-environment-panel" aria-label="MAC environment governance">
           <div className="nexus-task-heading">
@@ -1895,11 +3277,25 @@ export default function NexusChatPanel({
           <p className="nexus-disclaimer">The API enforces mad:read for telemetry and incident listing, and mad:incident:manage for transitions. The browser never supplies or asserts operator roles.</p>
         </section>
       )}
+      {access && mcpOpen && organizationId && projectId && conversationId && (
+        <div className="nexus-parent-mcp-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setMcpOpen(false);
+        }}>
+          <NexusParentMcpPanel
+            apiBase={import.meta.env.VITE_ODEI_API_BASE_URL || ""}
+            organizationId={organizationId}
+            projectId={projectId}
+            conversationId={conversationId}
+            accessToken={access.accessToken}
+            onClose={() => setMcpOpen(false)}
+          />
+        </div>
+      )}
         {messages.length === 0 && (
           <div className="nexus-empty-state">
             <div className="nexus-mark">N</div>
-            <h2>Your coding agent</h2>
-            <p>{demoMode ? "Send a test message to exercise the NEXUS composer and transcript. Responses are local UI fixtures, not generated by an AI model." : selectedProject ? "Ask NEXUS to explain your project, inspect explicitly selected files, prepare review-only proposals, plan tasks or run separately approved executions." : notice}</p>
+            <h2>{demoMode ? "Your local AI workspace" : "Your coding agent"}</h2>
+            <p>{demoMode ? (isDesktopHost ? "Connect Ollama above and open a local workspace. Agent can inspect safe files read-only; optionally attach up to five excerpts for direct chat context. Local conversation history is retained on this device." : "Connect Ollama above and pair the desktop companion. Agent can inspect safe files in the paired workspace read-only; optionally attach up to five excerpts for direct chat context. Local conversation history is retained on this device.") : selectedProject ? "Ask NEXUS to explain your project, inspect explicitly selected files, prepare review-only proposals, plan tasks or run separately approved executions." : notice}</p>
           </div>
         )}
         {messages.map((message) => (
@@ -1908,6 +3304,19 @@ export default function NexusChatPanel({
             <p>{message.content}</p>
           </article>
         ))}
+        {localAgentActivity.length > 0 && (
+          <section className="nexus-local-agent-timeline" aria-label="Local Agent tool activity" aria-live="polite">
+            <strong>LOCAL AGENT TOOL ACTIVITY</strong>
+            <ol>
+              {localAgentActivity.map((activity) => (
+                <li key={activity.call_number + "-" + activity.status}>
+                  <span>#{activity.call_number} · {activity.tool_name.replaceAll("_", " ")}</span>
+                  <small>{activity.status === "started" ? "Running" : activity.status === "completed" ? "Completed" : "Failed"} · {activity.tool_name === "propose_workspace_changes" ? "review-only proposal tool" : "read-only local tool"}</small>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         {selectedPatch && (
           <section className="nexus-patch-review" aria-label="NEXUS patch proposal review">
             <div className="nexus-task-heading">
@@ -1915,6 +3324,9 @@ export default function NexusChatPanel({
               <span>{selectedPatch.status}</span>
             </div>
             <p>{selectedPatch.title}</p>
+            {selectedPatch.proposal_source && (
+              <small>Proposal origin: {selectedPatch.proposal_source === "local_model" ? "local Ollama Agent" : "cloud model / governed worker"}</small>
+            )}
             {selectedPatch.files.map((file) => (
               <details key={file.path} className="nexus-patch-file">
                 <summary>{file.operation.toUpperCase()} · {file.path}</summary>
@@ -1942,7 +3354,13 @@ export default function NexusChatPanel({
             ) : selectedPatch.status === "approved" && !workspaceContext ? (
               <p className="nexus-task-safety">Pair the local companion and select the target workspace before applying this approved change.</p>
             ) : null}
-            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. Each file write is atomic; failed batches attempt reverse-order compensation. Crash-safe journal recovery is still pending.</p>
+            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. When supported by the paired companion, a durable write-ahead journal records before-images before the first write and enables hash-guarded crash recovery when the same workspace is reopened; unrelated external edits are never overwritten and conflicts require manual inspection. Otherwise, the companion reports per-file atomic writes with compensating rollback. The apply receipt below identifies which guarantee was actually confirmed.</p>
+            {selectedPatch.source_run_id && (
+              <small>Source execution: {selectedPatch.source_run_id}
+                {selectedPatch.source_kind ? " · " + (selectedPatch.source_kind === "agent_repair" ? "Agent repair" : "Worker diff") : ""}
+                {selectedPatch.source_snapshot_sha256 ? " · Snapshot " + selectedPatch.source_snapshot_sha256 : ""}
+              </small>
+            )}
             <small>Proposal ID: {selectedPatch.proposal_id} · Version {selectedPatch.version}</small>
           </section>
         )}
@@ -1966,9 +3384,96 @@ export default function NexusChatPanel({
             <div className="nexus-task-heading">
               <strong>APPROVAL-READY PLAN</strong>
               <span>{taskPlan.status.replaceAll("_", " ")}</span>
+              <small>Applied repair attempts: {taskPlan.repair_iterations}/3</small>
             </div>
             <p>{taskPlan.goal}</p>
             <pre>{taskPlan.plan ?? "No plan text is available."}</pre>
+            {taskPlan.plan_steps.length > 0 && (
+              <ol className="nexus-plan-steps" aria-label="Structured task steps">
+                {taskPlan.plan_steps.map((step, index) => (
+                  <li key={step.id}>
+                    <div className="nexus-task-heading">
+                      <strong>{index + 1}. {step.title}</strong>
+                      <span>{step.status.replaceAll("_", " ")}</span>
+                    </div>
+                    <p>{step.description}</p>
+                    {step.depends_on.length > 0 && <small>Depends on: {step.depends_on.join(", ")}</small>}
+                    <ul>{step.acceptance_criteria.map((criterion) => (
+                      <li key={criterion}>{step.verified_criteria.includes(criterion) ? "✓ " : "○ "}{criterion}</li>
+                    ))}</ul>
+                    {step.output_summary && <p className="nexus-muted">Latest step output: {step.output_summary}</p>}
+                    {taskPlan.status === "repairing" && step.status === "failed" && (
+                      <button type="button" className="nexus-secondary-button"
+                        onClick={() => void retryFailedPlanStep(step.id)}
+                        disabled={taskBusy || executionBusy || step.attempts >= 4 || taskPlan.repair_iterations >= 3}>
+                        {taskBusy ? "Preparing retry…" : taskPlan.repair_iterations >= 3 ? "Repair budget exhausted" : "Prepare bounded retry"}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+            {taskPlan.final_report && (
+              <section className="nexus-task-final-report" aria-label="Durable task final report">
+                <div className="nexus-task-heading">
+                  <strong>VERIFICATION REPORT</strong>
+                  <span>{taskPlan.final_report.outcome.replaceAll("_", " ")}</span>
+                </div>
+                <p>{taskPlan.final_report.summary}</p>
+                <small>Generated {new Date(taskPlan.final_report.generated_at).toLocaleString()}</small>
+                <ol>
+                  {taskPlan.final_report.steps.map((result) => (
+                    <li key={result.id}>
+                      <strong>{result.title}</strong> · {result.status} · {result.attempts} attempt(s)
+                      {result.verified_criteria.length > 0 && <p>Verified: {result.verified_criteria.join("; ")}</p>}
+                      {result.output_summary && <p className="nexus-muted">{result.output_summary}</p>}
+                      {result.evidence_refs.length > 0 && <small>Evidence: {result.evidence_refs.join(", ")}</small>}
+                      {result.execution_id && result.evidence_refs.length > 0 && (
+                        <button type="button" className="nexus-secondary-button"
+                          onClick={() => void loadFinalReportArtifacts(result.id, result.execution_id!)}
+                          disabled={finalReportArtifactBusy !== null}>
+                          {finalReportArtifactBusy === taskPlan.task_id + ":" + result.id
+                            ? "Loading artifact…" : "View stored execution artifact"}
+                        </button>
+                      )}
+                      {finalReportArtifacts[taskPlan.task_id + ":" + result.id] && (
+                        <div className="nexus-execution-artifacts">
+                          <p>Exit code: {finalReportArtifacts[taskPlan.task_id + ":" + result.id].exit_code}
+                            {finalReportArtifacts[taskPlan.task_id + ":" + result.id].timed_out ? " · Timed out" : ""}</p>
+                          <strong>stdout</strong>
+                          <pre>{finalReportArtifacts[taskPlan.task_id + ":" + result.id].stdout || "(empty)"}</pre>
+                          <strong>stderr</strong>
+                          <pre>{finalReportArtifacts[taskPlan.task_id + ":" + result.id].stderr || "(empty)"}</pre>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+                {taskPlan.final_report.unresolved_criteria.length > 0 && (
+                  <p>Unresolved: {taskPlan.final_report.unresolved_criteria.join("; ")}</p>
+                )}
+                <small>{taskPlan.final_report.evidence_refs.length} artifact evidence reference(s) recorded.</small>
+              </section>
+            )}
+            <div className="nexus-task-activity-heading">
+              <strong>ACTIVITY HISTORY</strong>
+              <button type="button" className="nexus-secondary-button" onClick={() => void refreshTaskHistory()}
+                disabled={taskEventsBusy || taskBusy}>
+                {taskEventsBusy ? "Refreshing…" : "Refresh history"}
+              </button>
+            </div>
+            {taskEvents.length > 0 ? (
+              <ol className="nexus-task-events">
+                {taskEvents.map((event) => (
+                  <li key={event.event_id}>
+                    <span>{event.type.replaceAll(".", " · ")}</span>
+                    {event.step_id && <strong>{event.step_id}</strong>}
+                    {event.released_step_ids.length > 0 && <span>Unblocked: {event.released_step_ids.join(", ")}</span>}
+                    <small>{event.to_status ?? "Recorded"} · v{event.version}</small>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="nexus-muted">No task activity has been loaded yet.</p>}
             {taskPlan.status === "awaiting_approval" && (
               <button type="button" className="nexus-secondary-button" onClick={() => void approveTaskPlan()} disabled={taskBusy}>
                 {taskBusy ? "Saving…" : "Approve plan"}
@@ -1979,37 +3484,58 @@ export default function NexusChatPanel({
                 Cancel task
               </button>
             )}
-            {["approved", "repairing"].includes(taskPlan.status)
-              && (!executionRun || executionRun.status === "failed") && (
+            {["approved", "repairing", "executing"].includes(taskPlan.status)
+              && (executionRun?.task_id !== taskPlan.task_id
+                || !executionRun || ["completed", "failed", "cancelled", "expired"].includes(executionRun.status)) && (
               <div className="nexus-execution-controls">
                 <strong>{taskPlan.status === "repairing" ? "REPAIR VERIFICATION" : "ISOLATED EXECUTION"}</strong>
-                {!workspaceContext ? (
-                  <p className="nexus-muted">Connect the local companion and select a workspace before creating an execution snapshot.</p>
+                {executionWorkspaceFiles.length === 0 ? (
+                  <p className="nexus-muted">{isDesktopHost ? "Open a local workspace in the desktop Explorer before creating an execution snapshot." : "Connect the local companion and select a workspace before creating an execution snapshot."}</p>
                 ) : (
                   <>
-                    <p>{workspaceContext.files.length} local files are visible to the companion. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
-                    {workspaceContext.files.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
-                    <label className="nexus-execution-label" htmlFor="nexus-execution-profile">Server-approved execution profile</label>
-                    <select id="nexus-execution-profile" value={executionProfileId}
-                      onChange={(event) => setExecutionProfileId(event.target.value)}
-                      disabled={executionBusy || executionProfiles.length === 0}>
-                      <option value="">Select an approved profile…</option>
-                      {executionProfiles.map((profile) => (
-                        <option key={profile.profile_id} value={profile.profile_id}>{profile.profile_id}</option>
-                      ))}
-                    </select>
+                    <p>{executionWorkspaceFiles.length} local files are visible{workspaceContext ? " to the paired companion" : " through the desktop workspace bridge"}. A fresh filtered snapshot is created only after the required consent and confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
+                    {executionWorkspaceFiles.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
+                    {taskPlan.plan_steps.length > 0 ? (
+                      <p className="nexus-selected-project">
+                        {taskPlan.plan_steps.find((step) => step.status === "ready")
+                          ? "Next authorized step: " + taskPlan.plan_steps.find((step) => step.status === "ready")!.title
+                            + " · capability " + (taskPlan.plan_steps.find((step) => step.status === "ready")!.capability_id ?? "unassigned")
+                          : "No dependency-ready step is currently available. Refresh the task after the active step is verified."}
+                        {" · The server selects the approved execution profile from the step capability."}
+                      </p>
+                    ) : (
+                      <>
+                        <label className="nexus-execution-label" htmlFor="nexus-execution-profile">Server-approved execution profile</label>
+                        <select id="nexus-execution-profile" value={executionProfileId}
+                          onChange={(event) => setExecutionProfileId(event.target.value)}
+                          disabled={executionBusy || executionProfiles.length === 0}>
+                          <option value="">Select an approved profile…</option>
+                          {executionProfiles.map((profile) => (
+                            <option key={profile.profile_id} value={profile.profile_id}>{profile.profile_id}</option>
+                          ))}
+                        </select>
+                      </>
+                    )}
                     <label className="nexus-consent nexus-execution-consent">
-                      <input type="checkbox" checked={workspaceUploadConsent}
+                      <input type="checkbox" checked={workspaceUploadConsent || autonomousPlanConsent}
                         onChange={(event) => setWorkspaceUploadConsent(event.target.checked)}
-                        disabled={executionBusy} />
+                        disabled={executionBusy || autonomousPlanConsent} />
                       I explicitly authorize uploading a filtered snapshot of this selected workspace to ODEI for this task.
                     </label>
                     <label className="nexus-consent nexus-execution-consent">
-                      <input type="checkbox" checked={codeExecutionConsent}
+                      <input type="checkbox" checked={codeExecutionConsent || autonomousPlanConsent}
                         onChange={(event) => setCodeExecutionConsent(event.target.checked)}
-                        disabled={executionBusy} />
+                        disabled={executionBusy || autonomousPlanConsent} />
                       I explicitly authorize running the selected server-approved command profile against that snapshot in an isolated sandbox.
                     </label>
+                    {taskPlan.plan_steps.length > 0 && (
+                      <label className="nexus-consent nexus-execution-consent">
+                        <input type="checkbox" checked={autonomousPlanConsent}
+                          onChange={(event) => void updateAutonomousPlanConsent(event.target.checked)}
+                          disabled={taskBusy} />
+                        I explicitly authorize both workspace-upload and code-execution consent for task-scoped continuation. The project owner grant is saved to the task; the standalone worker may dispatch the next dependency-ready step only after verified no-change results and only with a fresh immutable snapshot. It stops on failures, unsupported checks, or any workspace change. After I approve and locally apply a repair proposal, I must renew this consent before a bounded retry. No patch is applied without owner approval and my explicit local apply.
+                      </label>
+                    )}
                     <label className="nexus-consent nexus-execution-consent">
                       <input type="checkbox" checked={repositoryPublishConsent}
                         onChange={(event) => setRepositoryPublishConsent(event.target.checked)}
@@ -2019,15 +3545,22 @@ export default function NexusChatPanel({
                     <p className="nexus-task-safety">The snapshot excludes known credential paths, dependency/build folders and files larger than 2 MiB. Unreadable files are skipped. No local files are modified.</p>
                     <button type="button" className="nexus-secondary-button"
                       onClick={() => void startExecution()}
-                      disabled={executionBusy || workspaceContext.files.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
+                      disabled={executionBusy || executionWorkspaceFiles.length === 0
+                        || (taskPlan.plan_steps.length > 0
+                          ? !taskPlan.plan_steps.some((step) => step.status === "ready")
+                          : !executionProfileId)
+                        || taskPlan.plan_steps.some((step) => step.status === "running" || step.status === "validating")
+                        || (!autonomousPlanConsent && (!workspaceUploadConsent || !codeExecutionConsent))}>
                       {executionBusy ? "Preparing snapshot and queueing…"
-                        : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
+                        : taskPlan.plan_steps.length > 0 ? "Run next ready plan step"
+                          : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
                     </button>
                   </>
                 )}
               </div>
             )}
             {executionError && <p className="nexus-error" role="alert">{executionError}</p>}
+            {patchError && <p className="nexus-error" role="alert">{patchError}</p>}
             {snapshotSummary && <p className="nexus-selected-project">Snapshot: {snapshotSummary}</p>}
             {executionRun && executionRun.task_id === taskPlan.task_id && (
               <div className="nexus-execution-result" aria-live="polite">
@@ -2038,6 +3571,15 @@ export default function NexusChatPanel({
                 <small>Run: {executionRun.run_id}</small>
                 <small>Profile: {executionRun.profile_id} · Attempt {executionRun.attempts}/{executionRun.max_attempts}</small>
                 <small>Snapshot SHA-256: {executionRun.snapshot_sha256}</small>
+                {["completed", "failed"].includes(executionRun.status) && (
+                  <div className="nexus-execution-controls">
+                    <button type="button" className="nexus-secondary-button"
+                      onClick={() => void createPatchProposalFromExecution()} disabled={patchBusy}>
+                      {patchBusy ? "Preparing review proposal…" : "Create review proposal from worker changes"}
+                    </button>
+                    <p className="nexus-muted">Builds a tenant- and snapshot-bound proposal from the worker's stored diff. The project owner must review and approve it; this action never applies code.</p>
+                  </div>
+                )}
                 {executionRun.repository_review?.pull_request_url && (
                   <p><a href={executionRun.repository_review.pull_request_url} target="_blank" rel="noopener noreferrer">
                     Review worker changes on GitHub · PR #{executionRun.repository_review.pull_request_number}
@@ -2100,6 +3642,9 @@ export default function NexusChatPanel({
                 {executionArtifacts && (
                   <div className="nexus-execution-artifacts">
                     <p>Exit code: {executionArtifacts.exit_code} · Duration: {executionArtifacts.duration_ms} ms{executionArtifacts.timed_out ? " · Timed out" : ""}</p>
+                    <p>Workspace change capture: {executionArtifacts.workspace_changes_status.replaceAll("_", " ")}</p>
+                    {["unavailable", "redacted_unreviewable", "not_captured"].includes(executionArtifacts.workspace_changes_status)
+                      && <p className="nexus-task-safety">NEXUS will not auto-advance from this run because a safe, reviewable workspace diff is unavailable.</p>}
                     <strong>Standard output</strong>
                     <pre>{executionArtifacts.stdout || "(empty)"}</pre>
                     <strong>Standard error</strong>
@@ -2110,27 +3655,50 @@ export default function NexusChatPanel({
                 )}
                 {executionDiagnostics && (
                   <section className="nexus-execution-diagnostics" aria-label="Execution diagnostics">
-                    <strong>DIAGNOSTICS · {executionDiagnostics.category.replace("_", " ").toUpperCase()}</strong>
-                    <p>{executionDiagnostics.summary}</p>
+                    <strong>DIAGNOSTICS · {(displayedExecutionDiagnosticCategory ?? executionDiagnostics.category).replace("_", " ").toUpperCase()}</strong>
+                    <p>{displayedExecutionDiagnosticSummary ?? executionDiagnostics.summary}</p>
                     {executionDiagnostics.signals.length > 0 && <p>Signals: {executionDiagnostics.signals.join(" · ")}</p>}
                     {executionDiagnostics.evidence.map((line, index) => <pre key={index}>{line}</pre>)}
                     <p className="nexus-muted">{executionDiagnostics.next_step}</p>
                   </section>
                 )}
-                {executionRun.status === "failed" && executionDiagnostics
-                  && executionDiagnostics.category !== "succeeded" && (
+                {executionRun && ["failed", "completed"].includes(executionRun.status)
+                  && executionDiagnostics
+                  && (executionDiagnostics.category !== "succeeded" || executionVerificationFailed) && (
                     <div className="nexus-execution-controls">
                       <button type="button" className="nexus-secondary-button"
-                        onClick={prepareExecutionRepair} disabled={sending || !access}>
+                        onClick={prepareExecutionRepair} disabled={sending || !access
+                          || (taskPlan?.task_id === executionRun.task_id && (taskPlan.status !== "repairing" || taskPlan.repair_iterations >= 3
+                          || !taskPlan.plan_steps.some((step) => step.execution_id === executionRun.run_id && step.status === "failed")))}>
                         Propose repair with NEXUS
                       </button>
-                      <p className="nexus-muted">Uses bounded, redacted failure diagnostics as untrusted context. Maximum three proposals per task. Every patch still requires owner approval and explicit local apply; verification runs separately in the isolated worker.</p>
+                      <p className="nexus-muted">Uses bounded, redacted failure diagnostics as untrusted context. Maximum three applied repair attempts per task; review-only proposals do not consume the budget. Every patch still requires owner approval and explicit local apply; verification runs separately in the isolated worker.</p>
                     </div>
                   )}
               </div>
             )}
             <p className="nexus-task-safety">Execution is limited to the server-approved profile and immutable snapshot. Results require validation and review; successful sandbox exit does not automatically complete the task.</p>
             <small>Task ID: {taskPlan.task_id} · Version {taskPlan.version}</small>
+            {!demoMode && access?.accessToken && config.apiBaseUrl && organizationId && projectId && (
+              <NexusSpecialistPanel
+                apiBaseUrl={config.apiBaseUrl}
+                organizationId={organizationId}
+                projectId={projectId}
+                accessToken={access.accessToken}
+                task={taskPlan}
+                models={availableModels}
+                selectedModelId={selectedModelId}
+                onProposalCreated={(proposalId) => {
+                  void (async () => {
+                    await loadPatchProposal(proposalId);
+                    const listed = await listNexusPatchProposals(
+                      config.apiBaseUrl, organizationId, projectId, access.accessToken,
+                    );
+                    setPatchProposals(listed.proposals);
+                  })().catch((cause: unknown) => setPatchError(errorMessage(cause)));
+                }}
+              />
+            )}
           </section>
         )}
         {access && projectId && (
@@ -2144,6 +3712,8 @@ export default function NexusChatPanel({
               </button>
             </div>
             {executionHistoryError && <p className="nexus-error" role="alert">{executionHistoryError}</p>}
+            {executionRestoreError && <p className="nexus-error" role="alert">{executionRestoreError}</p>}
+            {executionRestoreBusy && <p className="nexus-muted" role="status">Restoring task, execution events and results…</p>}
             {executionHistory.length === 0 && !executionHistoryBusy
               ? <p className="nexus-muted">No execution runs are visible in this project yet.</p>
               : <ol>
@@ -2155,6 +3725,11 @@ export default function NexusChatPanel({
                     </div>
                     <small>Task {run.task_id} · {run.created_at ? new Date(run.created_at).toLocaleString() : "Creation time unavailable"}</small>
                     <small>Run {run.run_id} · Attempt {run.attempts}/{run.max_attempts}</small>
+                    <button type="button" className="nexus-link-button"
+                      onClick={() => void restoreExecutionHistory(run)}
+                      disabled={executionRestoreBusy || (executionRun?.run_id === run.run_id)}>
+                      {executionRun?.run_id === run.run_id ? "Currently selected" : "Restore task and run"}
+                    </button>
                   </li>
                 ))}
               </ol>}
@@ -2168,13 +3743,25 @@ export default function NexusChatPanel({
       <div className="nexus-composer-wrap">
         {(access && projectId) || demoMode ? (
           <>
-            {!demoMode && activeFile && (
+            {activeFile && (
               <label className="nexus-attach-toggle">
                 <input type="checkbox" checked={attachActiveFile} disabled={!isNexusContextPathAllowed(activeFile.path) || (!attachActiveFile && selectedContextCount >= 5 && !selectedContextPaths.includes(activeFile.path))} onChange={(event) => { setAttachActiveFile(event.target.checked); if (!event.target.checked) setUseAttachedTools(false); }} />
                 Attach active file excerpt: {activeFile.path}{!isNexusContextPathAllowed(activeFile.path) ? " · excluded from AI context for security" : ""}
               </label>
             )}
-            {!demoMode && workspaceContext && (
+            {isDesktopHost && <LocalBuildRunner />}
+            {isDesktopHost && (
+              <div className="nexus-workspace-search">
+                <div className="nexus-workspace-search-row">
+                  <span className="nexus-muted">{desktopWorkspaceName ? "Local workspace: " + desktopWorkspaceName : "Open a local workspace in the desktop Explorer to attach files."}</span>
+                  <button type="button" onClick={() => void refreshDesktopWorkspaceFiles()} disabled={desktopWorkspaceFilesLoading || sending}>
+                    {desktopWorkspaceFilesLoading ? "Refreshing…" : "Refresh files"}
+                  </button>
+                </div>
+                {desktopWorkspaceError && <p className="nexus-error" role="alert">{desktopWorkspaceError}</p>}
+              </div>
+            )}
+            {workspaceContext && (
               <form className="nexus-workspace-search" onSubmit={(event) => void submitWorkspaceSearch(event)}>
                 <label htmlFor="nexus-workspace-search">Search local workspace</label>
                 <div className="nexus-workspace-search-row">
@@ -2223,7 +3810,7 @@ export default function NexusChatPanel({
                 )}
               </form>
             )}
-            {!demoMode && workspaceContext && availableContextFiles.length > 0 && (
+            {(workspaceContext || isDesktopHost) && availableContextFiles.length > 0 && (
               <details className="nexus-context-picker">
                 <summary>Select workspace files to attach ({selectedContextCount}/5)</summary>
                 <p className="nexus-muted">Only checked files are read and sent. Hidden files and the rest of the workspace are not included automatically.</p>
@@ -2291,17 +3878,28 @@ export default function NexusChatPanel({
                     {file.path} <span className="nexus-muted">({file.size.toLocaleString()} bytes)</span>
                   </label>
                 ))}
-                {workspaceContext.files.filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
+                {sourceContextFiles.filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
               </details>
             )}
             <label className="nexus-attach-toggle nexus-tools-toggle">
               <span>Mode</span>
               <select aria-label="NEXUS mode" value={mode} disabled={sending || taskBusy}
-                onChange={(event) => { const next = event.target.value as "ask" | "plan" | "agent" | "debug"; setMode(next); setUseAttachedTools(next === "agent"); }}>
+                onChange={(event) => {
+                  const next = event.target.value as "ask" | "plan" | "agent" | "debug";
+                  setMode(next);
+                  setUseAttachedTools(next === "agent");
+                  if (useLocalModelForAgent && next !== "agent") {
+                    setUseLocalModelForAgent(false);
+                    setLocalProposalStorageConsent(false);
+                    setConsent(false);
+                    setMessages([]);
+                    setLocalAgentActivity([]);
+                  }
+                }}>
                 <option value="ask">Ask · read only</option>
-                <option value="plan">Plan · approval required</option>
-                <option value="agent">Agent · inspect and propose</option>
-                <option value="debug">Debug · diagnostics only</option>
+                <option value="plan">{demoMode ? "Plan · local response only" : "Plan · approval required"}</option>
+                <option value="agent">{demoMode ? "Agent · local read-only tools" : "Agent · inspect and propose"}</option>
+                <option value="debug">{demoMode ? "Debug · local response only" : "Debug · diagnostics only"}</option>
               </select>
             </label>
             {!demoMode && (
@@ -2331,18 +3929,26 @@ export default function NexusChatPanel({
                 Allow NEXUS inspection and review-only change proposals for the selected excerpts
               </label>
             )}
+            {!demoMode && <p className="nexus-privacy-notice" role="note">
+              {useLocalModelForAgent && mode === "agent"
+                ? "Local privacy: Agent prompts and selected excerpts are sent to Ollama on this device, not the configured cloud model provider. Local conversation history is stored on this device. Only if the separate proposal-storage consent is enabled may a locally generated diff and its current base files be sent to the authenticated ODEI project server as a pending review-only proposal; no file is applied."
+                : "Privacy notice: Your prompt and explicitly selected excerpts are sent to the configured cloud model provider, and authenticated conversations are saved in your ODEI project conversation history. This build does not provide an ODEI model-improvement contribution pipeline. Provider retention, review, and training practices are separate and depend on the provider and account configuration; verify those terms before sending confidential information."}
+            </p>}
             <label className="nexus-consent">
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-              {demoMode ? "I understand this is a local UI test; my message will not be sent to an AI model or external service." : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
+              {demoMode || (useLocalModelForAgent && mode === "agent")
+                ? `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} selected file excerpt(s)` : ""} to the local Ollama model on this device only.`
+                : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
             </label>
             <form className="chat-composer" onSubmit={(event) => void submitMessage(event)}>
               <textarea
                 aria-label="NEXUS message"
-                placeholder={demoMode ? "Type a message to test the NEXUS chat…" : "Ask NEXUS about this project…"}
+                placeholder={demoMode ? "Ask your local model about this repository…" : "Ask NEXUS about this project…"}
                 rows={3}
                 maxLength={8_000}
                 value={draft}
-                disabled={sending || taskBusy || conversationBusy || !consent}
+                disabled={sending || taskBusy || conversationBusy || !consent ||
+                  (useLocalModelForAgent && mode === "agent" && (!localHistoryReady || !localModelId))}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -2352,14 +3958,20 @@ export default function NexusChatPanel({
                 }}
               />
               <div>
-                <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
+                <span>{demoMode ? "Local Ollama · device-only history" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
                   ? <button type="button" onClick={() => abortRef.current?.abort()}>{inspectionRunning ? "Cancel inspection" : "Stop"}</button>
-                  : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy}>Send</button>}
-                <button type="button" className="nexus-secondary-button" onClick={() => void planTask()}
-                  disabled={demoMode || !draft.trim() || !consent || conversationBusy || sending || taskBusy} title={demoMode ? "Task planning requires authenticated API access" : "Plan task"}>
-                  {taskBusy ? "Working…" : "Plan task"}
-                </button>
+                  : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy ||
+                    (demoMode && !localHistoryReady) ||
+                    (useLocalModelForAgent && mode === "agent" && (!localHistoryReady || !localModelId))}>
+                    {demoMode || mode !== "plan" ? "Send" : "Create plan"}
+                  </button>}
+                {!demoMode && mode !== "plan" && (
+                  <button type="button" className="nexus-secondary-button" onClick={() => void planTask()}
+                    disabled={!draft.trim() || !consent || conversationBusy || sending || taskBusy} title="Create an approval-ready task plan">
+                    {taskBusy ? "Working…" : "Plan task"}
+                  </button>
+                )}
               </div>
             </form>
           </>

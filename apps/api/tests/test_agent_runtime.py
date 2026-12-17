@@ -358,3 +358,99 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+
+
+def test_agent_allows_local_workspace_context_without_cloud_consent(tmp_path):
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+    client = FakeClient([_response([SimpleNamespace(type="message")], "Local review complete.")])
+    result = run_nexus_agent(
+        client,
+        model="local-model",
+        task="Review the workspace",
+        workspace_tools=tools,
+        cloud_model_consent=False,
+        workspace_context_is_local=True,
+    )
+    assert result.answer == "Local review complete."
+    assert len(client.responses.calls) == 1
+
+
+def test_agent_records_redacted_terminal_event_when_provider_fails(tmp_path):
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+
+    class FailingResponses:
+        def __init__(self):
+            self.calls = 0
+
+        def create(self, **kwargs):
+            self.calls += 1
+            raise RuntimeError("provider error contains sensitive prompt material")
+
+    class FailingClient:
+        def __init__(self):
+            self.responses = FailingResponses()
+
+    events = []
+    client = FailingClient()
+    try:
+        with pytest.raises(AgentRuntimeError, match="provider request failed"):
+            run_nexus_agent(
+                client, model="test-model", task="Inspect workspace",
+                workspace_tools=tools, cloud_model_consent=True,
+                event_sink=events.append,
+            )
+        assert [event["event"] for event in events] == [
+            "agent.run.started", "agent.provider.requested", "agent.provider.failed",
+        ]
+        assert events[-1]["request_number"] == 1
+        assert events[-1]["error_type"] == "RuntimeError"
+        assert "sensitive" not in str(events)
+        assert "prompt material" not in str(events)
+    finally:
+        registry.close()
+
+
+def test_agent_records_failure_for_later_provider_round(tmp_path):
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+
+    class FailingSecondResponses:
+        def __init__(self):
+            self.calls = 0
+
+        def create(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return _response([
+                    SimpleNamespace(
+                        type="function_call", name="list_project_files",
+                        arguments="{}", call_id="provider_failure_call",
+                    )
+                ])
+            raise TimeoutError("provider timeout")
+
+    class FailingSecondClient:
+        def __init__(self):
+            self.responses = FailingSecondResponses()
+
+    events = []
+    try:
+        with pytest.raises(AgentRuntimeError, match="provider request failed"):
+            run_nexus_agent(
+                FailingSecondClient(), model="test-model",
+                task="Inspect workspace", workspace_tools=tools,
+                cloud_model_consent=True, event_sink=events.append,
+            )
+        assert [event["event"] for event in events][-2:] == [
+            "agent.provider.requested", "agent.provider.failed",
+        ]
+        assert events[-1]["request_number"] == 2
+        assert events[-1]["error_type"] == "TimeoutError"
+    finally:
+        registry.close()

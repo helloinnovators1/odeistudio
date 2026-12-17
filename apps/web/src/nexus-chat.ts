@@ -1,3 +1,4 @@
+import type { NexusTask } from "./nexus-tasks";
 export interface NexusChatMessage {
   role: "user" | "assistant";
   content: string;
@@ -16,6 +17,7 @@ export interface NexusChatRequest {
   messages: NexusChatMessage[];
   workspaceFiles?: NexusWorkspaceExcerpt[];
   cloudModelConsent: true;
+  cloudRepositoryContextConsent?: true;
   signal?: AbortSignal;
   conversationId?: string;
   modelId?: string;
@@ -31,6 +33,7 @@ export interface NexusModel {
   provider: string;
   model: string;
   is_default: boolean;
+  requires_cloud_consent: boolean;
 }
 
 export async function listNexusModels(
@@ -66,7 +69,7 @@ export async function listNexusModels(
   const models = payload.models.map((value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new NexusChatTransportError("NEXUS returned an invalid model entry.", response.status);
     const item = value as Record<string, unknown>;
-    if (typeof item.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(item.id) || ids.has(item.id) || typeof item.label !== "string" || !item.label.trim() || item.label.length > 80 || typeof item.provider !== "string" || typeof item.model !== "string" || typeof item.is_default !== "boolean") throw new NexusChatTransportError("NEXUS returned an invalid model entry contract.", response.status);
+    if (typeof item.id !== "string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(item.id) || ids.has(item.id) || typeof item.label !== "string" || !item.label.trim() || item.label.length > 80 || typeof item.provider !== "string" || typeof item.model !== "string" || typeof item.is_default !== "boolean" || typeof item.requires_cloud_consent !== "boolean") throw new NexusChatTransportError("NEXUS returned an invalid model entry contract.", response.status);
     ids.add(item.id);
     return item as unknown as NexusModel;
   });
@@ -621,6 +624,7 @@ export interface NexusChatInspectionResponse {
   repair_iteration?: number | null;
   max_repair_iterations?: number | null;
   patch_proposal?: NexusChatInspectionProposal | null;
+  task_plan?: NexusTask | null;
 }
 
 export async function sendNexusChatInspection(
@@ -639,8 +643,9 @@ export async function sendNexusChatInspection(
     throw new TypeError("A bounded conversation ending in a user message is required.");
   }
   const workspaceFiles = request.workspaceFiles ?? [];
-  if (!Array.isArray(workspaceFiles) || workspaceFiles.length < 1 || workspaceFiles.length > 5) {
-    throw new TypeError("Attach between one and five file excerpts before enabling inspection.");
+  if (!Array.isArray(workspaceFiles) || workspaceFiles.length > 5 ||
+      (workspaceFiles.length < 1 && request.cloudRepositoryContextConsent !== true)) {
+    throw new TypeError("Attach file excerpts or explicitly consent to the indexed repository context.");
   }
   let total = 0;
   for (const message of request.messages) {
@@ -672,6 +677,7 @@ export async function sendNexusChatInspection(
         messages: request.messages,
         workspace_files: workspaceFiles,
         cloud_model_consent: true,
+        cloud_repository_context_consent: request.cloudRepositoryContextConsent === true,
         conversation_id: conversationId,
         mode: "agent",
         ...(request.modelId ? { model_id: request.modelId } : {}),
@@ -711,8 +717,20 @@ export async function sendNexusChatInspection(
   const allowedTools = new Set([
     "list_attached_excerpts", "read_attached_excerpt", "search_attached_excerpts",
     "propose_attached_file_change",
+    "list_indexed_repository_files", "search_indexed_repository", "read_indexed_repository_chunk",
+    "read_indexed_repository_file", "propose_indexed_repository_file_change",
+    "create_nexus_execution_plan",
   ]);
   const proposal = payload.patch_proposal;
+  const taskPlan = payload.task_plan;
+  const taskPlanIsValid = taskPlan === undefined || taskPlan === null || (
+    typeof taskPlan === "object" && !Array.isArray(taskPlan) &&
+    typeof (taskPlan as Record<string, unknown>).task_id === "string" &&
+    typeof (taskPlan as Record<string, unknown>).status === "string" &&
+    typeof (taskPlan as Record<string, unknown>).version === "number" &&
+    Number.isInteger((taskPlan as Record<string, unknown>).version) &&
+    Array.isArray((taskPlan as Record<string, unknown>).plan_steps)
+  );
   const proposalIsValid = proposal === undefined || proposal === null || (
     typeof proposal === "object" && !Array.isArray(proposal) &&
     typeof (proposal as Record<string, unknown>).proposal_id === "string" &&
@@ -727,7 +745,7 @@ export async function sendNexusChatInspection(
     typeof (proposal as Record<string, unknown>).can_decide === "boolean" &&
     (proposal as Record<string, unknown>).application_enabled === false
   );
-  if (!proposalIsValid || 
+  if (!proposalIsValid || !taskPlanIsValid ||
     typeof payload.answer !== "string" || !payload.answer.trim() ||
     typeof payload.model !== "string" || payload.read_only !== true ||
     typeof payload.tools_executed !== "number" || !Number.isInteger(payload.tools_executed) ||

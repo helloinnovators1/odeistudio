@@ -51,6 +51,7 @@ def test_catalog_lists_only_models_with_configured_server_credentials(monkeypatc
         "provider": "openai-responses-compatible",
         "model": "vendor/fast",
         "is_default": True,
+        "requires_cloud_consent": True,
     }]
 
 
@@ -141,6 +142,7 @@ def test_legacy_openai_configuration_remains_the_default(monkeypatch):
         "provider": "openai",
         "model": "legacy-model",
         "is_default": True,
+        "requires_cloud_consent": True,
     }]
     assert client.api_key == "legacy-secret"
     assert client.base_url is None
@@ -158,3 +160,94 @@ def test_multiple_routes_require_an_explicit_or_default_model(monkeypatch):
 
     with pytest.raises(model_client.ModelConfigurationError, match="Select a NEXUS model"):
         model_client.get_openai_client()
+
+
+
+@pytest.mark.parametrize(("base_url", "expected"), [
+    ("http://127.0.0.1:11434/v1", False),
+    ("http://localhost:8000/v1", False),
+    ("https://gateway.example/v1", True),
+])
+def test_model_route_cloud_consent_classification(monkeypatch, base_url, expected):
+    catalog = json.dumps([{
+        "id": "selected",
+        "label": "Selected model",
+        "provider": "openai-responses-compatible",
+        "model": "model",
+        "api_key_env": "NEXUS_KEY",
+        "base_url": base_url,
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_KEY", "server-secret")
+    assert model_client.model_route_requires_cloud_consent("selected") is expected
+
+
+def test_openai_route_requires_explicit_cloud_context_consent(monkeypatch):
+    catalog = json.dumps([{
+        "id": "openai",
+        "label": "OpenAI",
+        "provider": "openai",
+        "model": "model",
+        "api_key_env": "NEXUS_KEY",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_KEY", "server-secret")
+    assert model_client.model_route_requires_cloud_consent("openai") is True
+
+
+
+def test_model_catalog_marks_loopback_compatible_routes_as_local(monkeypatch):
+    catalog = json.dumps([{
+        "id": "ollama",
+        "label": "Local Ollama",
+        "provider": "openai-responses-compatible",
+        "model": "llama3.1",
+        "api_key_env": "NEXUS_LOCAL_KEY",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_LOCAL_KEY", "local-placeholder")
+    assert model_client.list_available_models()[0]["requires_cloud_consent"] is False
+
+
+@pytest.mark.parametrize("provider", [
+    "deepseek", "groq", "together", "fireworks", "mistral", "azure-openai",
+    "vllm", "lm-studio", "llama-cpp", "litellm", "custom",
+])
+def test_additional_compatible_provider_routes_use_server_credentials_and_fixed_base_url(monkeypatch, provider):
+    catalog = json.dumps([{
+        "id": "selected",
+        "label": provider.title() + " model",
+        "provider": provider,
+        "model": "provider-model",
+        "api_key_env": "NEXUS_PROVIDER_KEY",
+        "base_url": "https://gateway.example/v1",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_PROVIDER_KEY", "server-secret")
+    monkeypatch.setattr(model_client, "OpenAI", FakeOpenAI)
+
+    client, model = model_client.get_openai_client("selected")
+    assert client.api_key == "server-secret"
+    assert client.base_url == "https://gateway.example/v1"
+    assert model == "provider-model"
+    assert model_client.list_available_models()[0]["provider"] == provider
+
+
+def test_custom_compatible_provider_requires_an_explicit_safe_base_url(monkeypatch):
+    catalog = json.dumps([{
+        "id": "custom",
+        "label": "Custom endpoint",
+        "provider": "custom",
+        "model": "custom-model",
+        "api_key_env": "CUSTOM_MODEL_KEY",
+        "default": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("CUSTOM_MODEL_KEY", "server-secret")
+    with pytest.raises(model_client.ModelConfigurationError, match="HTTPS"):
+        model_client.list_available_models()

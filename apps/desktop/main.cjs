@@ -5,7 +5,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
-const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
+const { isTrustedAppFrame, literalGitPath, validateLocalOllamaBaseUrl, validateLocalOllamaChatPayload } = require("./security.cjs");
 const { pathToFileURL } = require("node:url");
 
 const execFileAsync = promisify(execFile);
@@ -17,6 +17,7 @@ const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged
   : "https://zurios.vercel.app/odeistudio?window=ide");
 const MAX_TERMINALS = 4;
 const terminals = new Map();
+const localModelRequests = new Map();
 let mainWindow;
 let selectedWorkspace = null;
 let browserView = null;
@@ -92,6 +93,28 @@ function writeDesktopSettings(settings) {
   return { odidSignInEnabled: settings.odidSignInEnabled };
 }
 
+async function readLocalModelResponse(response, maxBytes) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error("Local model response exceeded its size limit");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, totalBytes).toString("utf8");
+}
+
 function publishBrowserState() {
   if (!browserView || !mainWindow) return;
   browserState = {
@@ -129,6 +152,8 @@ function createMainWindow() {
   mainWindow.on("closed", () => {
     for (const terminal of terminals.values()) terminal.kill();
     terminals.clear();
+    for (const controller of localModelRequests.values()) controller.abort();
+    localModelRequests.clear();
     if (browserView) { browserView.webContents.close(); browserView = null; }
     mainWindow = null;
   });
@@ -139,6 +164,148 @@ handle("odei:settings:get", () => readDesktopSettings());
 handle("odei:settings:set-odid-sign-in", (enabled) => {
   if (typeof enabled !== "boolean") throw new Error("ODID sign-in setting must be a boolean");
   return writeDesktopSettings({ ...readDesktopSettings(), odidSignInEnabled: enabled });
+});
+
+handle("odei:local-model:list", async (baseUrl) => {
+  const base = validateLocalOllamaBaseUrl(baseUrl);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await fetch(base + "/api/tags", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const body = await readLocalModelResponse(response, 64 * 1024);
+    if (!response.ok) throw new Error("Ollama model discovery failed");
+    let payload;
+    try { payload = JSON.parse(body); } catch { throw new Error("Ollama returned invalid model metadata"); }
+    if (!payload || !Array.isArray(payload.models) || payload.models.length > 100) {
+      throw new Error("Ollama returned an invalid model list");
+    }
+    const seen = new Set();
+    return payload.models.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item) ||
+          typeof item.name !== "string" || !item.name.trim() ||
+          item.name.length > 200 || seen.has(item.name)) {
+        throw new Error("Ollama returned an invalid model entry");
+      }
+      seen.add(item.name);
+      return {
+        name: item.name,
+        ...(typeof item.modified_at === "string" ? { modified_at: item.modified_at } : {}),
+        ...(typeof item.size === "number" && Number.isFinite(item.size) ? { size: item.size } : {}),
+      };
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+handle("odei:local-model:chat", async (baseUrl, payload, requestId) => {
+  const base = validateLocalOllamaBaseUrl(baseUrl);
+  if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(requestId)) {
+    throw new Error("Local model request ID is invalid");
+  }
+  if (localModelRequests.has(requestId)) throw new Error("Local model request ID is already active");
+  if (localModelRequests.size >= 2) throw new Error("Too many local model requests are already active");
+  const safePayload = validateLocalOllamaChatPayload(payload);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5 * 60 * 1000);
+  localModelRequests.set(requestId, controller);
+  try {
+    const response = await fetch(base + "/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: safePayload.stream ? "application/x-ndjson" : "application/json" },
+      body: JSON.stringify(safePayload),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const body = await readLocalModelResponse(response, safePayload.stream ? 1024 * 1024 : 96 * 1024);
+    return {
+      status: response.status,
+      contentType: response.headers.get("content-type") || "application/json",
+      body,
+    };
+  } catch (cause) {
+    if (controller.signal.aborted) throw new Error("Local model request was cancelled or timed out");
+    throw new Error("Could not reach Ollama on this device");
+  } finally {
+    clearTimeout(timeout);
+    localModelRequests.delete(requestId);
+  }
+});
+ipcMain.handle("odei:local-model:chat-stream", async (event, baseUrl, payload, requestId) => {
+  trusted(event);
+  const base = validateLocalOllamaBaseUrl(baseUrl);
+  if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(requestId)) {
+    throw new Error("Local model request ID is invalid");
+  }
+  if (localModelRequests.has(requestId)) throw new Error("Local model request ID is already active");
+  if (localModelRequests.size >= 2) throw new Error("Too many local model requests are already active");
+  const safePayload = validateLocalOllamaChatPayload(payload);
+  if (!safePayload.stream) throw new Error("Streaming transport requires a streaming Ollama request");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5 * 60 * 1000);
+  localModelRequests.set(requestId, controller);
+  try {
+    const response = await fetch(base + "/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+      body: JSON.stringify(safePayload),
+      redirect: "error",
+      signal: controller.signal,
+    });
+    const sender = event.sender;
+    void (async () => {
+      let totalBytes = 0;
+      try {
+        if (response.body) {
+          const reader = response.body.getReader();
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              totalBytes += value.byteLength;
+              if (totalBytes > 1024 * 1024) {
+                await reader.cancel();
+                throw new Error("Local model response exceeded its size limit");
+              }
+              if (!sender.isDestroyed()) sender.send("odei:local-model:chunk", { requestId, chunk: value });
+            }
+          } finally {
+            reader.releaseLock();
+          }
+        }
+        if (!sender.isDestroyed()) sender.send("odei:local-model:chunk", { requestId, done: true });
+      } catch (cause) {
+        if (!sender.isDestroyed()) sender.send("odei:local-model:chunk", {
+          requestId,
+          error: controller.signal.aborted ? "Local model request was cancelled or timed out" :
+            (cause instanceof Error ? cause.message : "Local model streaming failed"),
+        });
+      } finally {
+        clearTimeout(timeout);
+        localModelRequests.delete(requestId);
+      }
+    })();
+    return {
+      status: response.status,
+      contentType: response.headers.get("content-type") || "application/x-ndjson",
+    };
+  } catch (cause) {
+    clearTimeout(timeout);
+    localModelRequests.delete(requestId);
+    if (controller.signal.aborted) throw new Error("Local model request was cancelled or timed out");
+    throw new Error("Could not reach Ollama on this device");
+  }
+});
+handle("odei:local-model:cancel", (requestId) => {
+  if (typeof requestId !== "string") return false;
+  const controller = localModelRequests.get(requestId);
+  if (!controller) return false;
+  controller.abort();
+  return true;
 });
 
 handle("odei:window:minimize", () => { mainWindow.minimize(); return true; });
@@ -179,7 +346,7 @@ function safeWorkspaceFile(relativePath) {
     throw new Error("Invalid workspace-relative file path");
   }
   const parts = relativePath.split(String.fromCharCode(92)).join("/").split("/");
-  if (parts.some((part) => !part || part === "." || part === "..")) throw new Error("Path traversal is not allowed");
+  if (parts.some((part) => !part || part === "." || part === ".." || part.includes(":"))) throw new Error("Path traversal or alternate data streams are not allowed");
   let current = root;
   for (const part of parts) {
     current = path.join(current, part);
@@ -197,6 +364,151 @@ handle("odei:workspace:select", async () => {
   selectedWorkspace = fs.realpathSync(result.filePaths[0]);
   return { name: path.basename(selectedWorkspace) };
 });
+
+
+const LOCAL_ODEI_REPOSITORY = "https://github.com/helloinnovators1/odeistudio.git";
+const localBuildState = { status: "idle", task: null, startedAt: null, finishedAt: null, exitCode: null, output: "" };
+let localBuildActive = false;
+let localBuildStarting = false;
+let localCheckoutPromise = null;
+
+function localRunnerEnvironment() {
+  const allowedKeys = [
+    "PATH", "Path", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+    "TEMP", "TMP", "TMPDIR", "SystemRoot", "WINDIR", "APPDATA",
+    "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "ComSpec", "PATHEXT",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+  ];
+  const env = {};
+  for (const key of allowedKeys) {
+    if (typeof process.env[key] === "string") env[key] = process.env[key];
+  }
+  return { ...env, GIT_TERMINAL_PROMPT: "0", CI: "1", npm_config_fund: "false", npm_config_audit: "false" };
+}
+async function runLocalProcess(command, args, cwd, timeout = 15 * 60 * 1000) {
+  try {
+    const result = await execFileAsync(command, args, {
+      cwd, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024,
+      env: localRunnerEnvironment(),
+    });
+    return { stdout: result.stdout || "", stderr: result.stderr || "", exitCode: 0 };
+  } catch (error) {
+    const stdout = String(error.stdout || "");
+    const stderr = String(error.stderr || error.message || "Local process failed");
+    return { stdout, stderr, exitCode: Number.isInteger(error.code) ? error.code : 1, timedOut: error.killed === true };
+  }
+}
+async function verifyODEIRepository(root) {
+  const top = (await runLocalProcess("git", ["rev-parse", "--show-toplevel"], root, 15000));
+  if (top.exitCode !== 0 || fs.realpathSync(String(top.stdout).trim()) !== fs.realpathSync(root)) {
+    throw new Error("The selected folder must be the ODEI Studio repository root");
+  }
+  const remote = await runLocalProcess("git", ["remote", "get-url", "origin"], root, 15000);
+  if (remote.exitCode !== 0 || String(remote.stdout).trim().replace(/\.git$/, "") !== LOCAL_ODEI_REPOSITORY.replace(/\.git$/, "")) {
+    throw new Error("Local build runner only accepts the helloinnovators1/odeistudio origin");
+  }
+}
+handle("odei:workspace:checkout-odei", async () => {
+  if (localBuildActive || localBuildStarting) throw new Error("Wait for the active local build task to finish before updating the checkout");
+  if (localCheckoutPromise) return localCheckoutPromise;
+  localCheckoutPromise = (async () => {
+  const workspaces = path.join(app.getPath("userData"), "workspaces");
+  const destination = path.join(workspaces, "odeistudio");
+  fs.mkdirSync(workspaces, { recursive: true });
+  if (fs.existsSync(destination)) {
+    if (fs.lstatSync(destination).isSymbolicLink()) throw new Error("The managed ODEI checkout cannot be a symbolic link");
+    if (!fs.existsSync(path.join(destination, ".git"))) throw new Error("The ODEI checkout destination exists but is not a Git repository; move it before retrying");
+    await verifyODEIRepository(destination);
+    const status = await runLocalProcess("git", ["status", "--porcelain"], destination, 15000);
+    if (status.exitCode !== 0) throw new Error("Could not inspect the existing ODEI checkout");
+    if (String(status.stdout).trim()) throw new Error("The existing ODEI checkout has local changes. Commit or preserve them before updating; no files were overwritten");
+    const currentBranch = await runLocalProcess("git", ["branch", "--show-current"], destination, 15000);
+    if (currentBranch.exitCode !== 0 || String(currentBranch.stdout).trim() !== "main") {
+      throw new Error("The existing ODEI checkout is not on main. Switch it to main manually; no branch was changed.");
+    }
+    const pull = await runLocalProcess("git", ["pull", "--ff-only", "origin", "main"], destination, 120000);
+    if (pull.exitCode !== 0) throw new Error((pull.stderr || pull.stdout || "Could not fast-forward the ODEI checkout").slice(0, 3000));
+  } else {
+    const clone = await runLocalProcess("git", ["clone", "--depth", "1", "--branch", "main", LOCAL_ODEI_REPOSITORY, destination], workspaces, 180000);
+    if (clone.exitCode !== 0) {
+      try { fs.rmSync(destination, { recursive: true, force: true }); } catch {}
+      throw new Error((clone.stderr || clone.stdout || "Could not clone ODEI Studio").slice(0, 3000));
+    }
+    await verifyODEIRepository(destination);
+  }
+  selectedWorkspace = fs.realpathSync(destination);
+  return { name: path.basename(destination), path: destination, branch: "main", repository: "helloinnovators1/odeistudio" };
+  })();
+  try { return await localCheckoutPromise; } finally { localCheckoutPromise = null; }
+});
+handle("odei:build:status", () => ({ ...localBuildState }));
+handle("odei:build:run", async (task) => {
+  if (localCheckoutPromise) throw new Error("Wait for the ODEI checkout to finish before starting a build");
+  const pathEntries = String(process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  const systemNode = process.platform === "win32"
+    ? (process.env.ODEI_NODE_EXECUTABLE && fs.existsSync(process.env.ODEI_NODE_EXECUTABLE)
+      ? process.env.ODEI_NODE_EXECUTABLE
+      : pathEntries.map((entry) => path.join(entry, "node.exe")).find((candidate) => fs.existsSync(candidate)))
+    : null;
+  const npmCliCandidates = [
+    process.env.npm_execpath,
+    ...(systemNode ? [path.join(path.dirname(systemNode), "node_modules", "npm", "bin", "npm-cli.js")] : []),
+    ...pathEntries.map((entry) => path.join(entry, "node_modules", "npm", "bin", "npm-cli.js")),
+  ];
+  const npmCli = process.platform === "win32"
+    ? npmCliCandidates.find((candidate) => typeof candidate === "string" && fs.existsSync(candidate))
+    : null;
+  if (process.platform === "win32" && (!systemNode || !npmCli)) {
+    throw new Error("Could not locate the system Node.js and npm CLI. Install Node.js 22 with npm 10, ensure it is on PATH, and restart ODEI Studio.");
+  }
+  const npmCommand = process.platform === "win32" ? systemNode : "npm";
+  const npmPrefix = process.platform === "win32" ? [npmCli] : [];
+  const allowed = {
+    "web:install": { command: npmCommand, args: [...npmPrefix, "ci"], cwd: "apps/web", timeout: 15 * 60 * 1000 },
+    "web:test": { command: npmCommand, args: [...npmPrefix, "run", "test"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
+    "web:build": { command: npmCommand, args: [...npmPrefix, "run", "build"], cwd: "apps/web", timeout: 10 * 60 * 1000 },
+  };
+  if (typeof task !== "string" || !Object.prototype.hasOwnProperty.call(allowed, task)) {
+    throw new Error("Choose one of the approved local tasks: web:install, web:test, web:build");
+  }
+  if (localBuildActive || localBuildStarting) throw new Error("A local build task is already running");
+  localBuildStarting = true;
+  let root;
+  let spec;
+  let workingDirectory;
+  try {
+    root = fs.realpathSync(requireWorkspace());
+    await verifyODEIRepository(root);
+    spec = allowed[task];
+    workingDirectory = path.join(root, spec.cwd);
+    if (!fs.existsSync(path.join(workingDirectory, "package.json"))) throw new Error("The expected ODEI web package is missing");
+    if (task !== "web:install" && !fs.existsSync(path.join(workingDirectory, "node_modules"))) {
+      throw new Error("Web dependencies are not installed. Run web:install first");
+    }
+  } catch (error) {
+    localBuildStarting = false;
+    throw error;
+  }
+  localBuildActive = true;
+  localBuildStarting = false;
+  Object.assign(localBuildState, { status: "running", task, startedAt: new Date().toISOString(), finishedAt: null, exitCode: null, output: "" });
+  mainWindow?.webContents.send("odei:build:state", { ...localBuildState });
+  try {
+    const result = await runLocalProcess(spec.command, spec.args, workingDirectory, spec.timeout);
+    const output = [result.stdout, result.stderr].filter(Boolean).join("\n").slice(-500000);
+    Object.assign(localBuildState, {
+      status: result.exitCode === 0 ? "succeeded" : "failed",
+      finishedAt: new Date().toISOString(),
+      exitCode: result.exitCode,
+      output,
+    });
+    return { ...localBuildState, timedOut: result.timedOut === true };
+  } finally {
+    localBuildActive = false;
+    mainWindow?.webContents.send("odei:build:state", { ...localBuildState });
+  }
+});
+
 handle("odei:workspace:current", () => selectedWorkspace ? ({ name: path.basename(selectedWorkspace) }) : null);
 handle("odei:workspace:files", () => listWorkspaceFiles(requireWorkspace()));
 handle("odei:workspace:read-file", (relativePath) => {

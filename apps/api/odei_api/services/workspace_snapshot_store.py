@@ -34,6 +34,7 @@ class MongoWorkspaceSnapshotStore:
             [("organization_id", 1), ("task_id", 1), ("created_at", -1)]
         )
         await self._metadata.create_index([("expires_at", 1)])
+        await self._metadata.create_index([("state", 1), ("created_at", 1)])
 
     async def put(
         self, *, organization_id: str, project_id: str, task_id: str,
@@ -105,6 +106,28 @@ class MongoWorkspaceSnapshotStore:
             },
             sort=[("created_at", -1)],
         )
+
+    async def get_archive_for_tenant(
+        self, *, organization_id: str, project_id: str, snapshot_id: str,
+    ) -> tuple[dict[str, Any], bytes] | None:
+        """Read one unexpired snapshot archive only within its authorized tenant/project."""
+        document = await self._metadata.find_one({
+            "_id": snapshot_id,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "state": "available",
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        if document is None:
+            return None
+        try:
+            stream = await self._bucket.open_download_stream(document["blob_id"])
+            archive = await stream.read()
+        except NoFile as exc:
+            raise SnapshotStoreError("Snapshot blob is missing") from exc
+        if len(archive) != document["archive_bytes"]:
+            raise SnapshotStoreError("Snapshot blob size does not match metadata")
+        return document, archive
 
     async def get_archive_for_worker(self, *, snapshot_id: str) -> tuple[dict[str, Any], bytes] | None:
         document = await self._metadata.find_one({
@@ -194,6 +217,58 @@ class MongoWorkspaceSnapshotStore:
                         ],
                     },
                     {"$set": {"state": "deleting", "deleting_at": now}},
+                    session=session,
+                )
+                if not marked.matched_count:
+                    continue
+            try:
+                await self._bucket.delete(row["blob_id"])
+            except NoFile:
+                pass
+            removed = await self._metadata.delete_one({
+                "_id": row["_id"], "organization_id": row["organization_id"],
+                "project_id": row["project_id"], "state": "deleting",
+            })
+            deleted += removed.deleted_count
+        return deleted
+
+    async def delete_orphaned(self, *, limit: int = 100, grace_seconds: int = 3600) -> int:
+        """Delete old snapshots that were never attached to any execution run.
+
+        The grace period prevents racing a supervisor between snapshot upload and
+        durable run creation. Every run status is checked, not only active runs,
+        because completed runs may still need their immutable input snapshot for
+        audit and replay.
+        """
+        if not 1 <= limit <= 1000 or not 300 <= grace_seconds <= 604800:
+            raise ValueError("orphan snapshot cleanup bounds are invalid")
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=grace_seconds)
+        cursor = self._metadata.find({
+            "created_at": {"$lte": cutoff},
+            "state": {"$in": ["available", "deleting"]},
+        }).sort("created_at", 1).limit(limit)
+        rows = await cursor.to_list(length=limit)
+        deleted = 0
+        for row in rows:
+            async with self._client.start_session() as session, await session.start_transaction():
+                await fence_project_write(
+                    self._projects, organization_id=row["organization_id"],
+                    project_id=row["project_id"], session=session, allow_deleting=True,
+                )
+                referenced = await self._runs.find_one(
+                    {"snapshot_id": row["_id"]}, session=session,
+                )
+                if referenced is not None:
+                    continue
+                marked = await self._metadata.update_one(
+                    {
+                        "_id": row["_id"],
+                        "organization_id": row["organization_id"],
+                        "project_id": row["project_id"],
+                        "created_at": {"$lte": cutoff},
+                        "state": {"$in": ["available", "deleting"]},
+                    },
+                    {"$set": {"state": "deleting", "deleting_at": datetime.now(timezone.utc)}},
                     session=session,
                 )
                 if not marked.matched_count:

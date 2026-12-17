@@ -33,6 +33,8 @@ from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mac_demo_data_api import router as mac_demo_data_router
 from odei_api.services.mac_deployments import MongoMacDeploymentStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
+from odei_api.services.mac_provider_connections import MongoProviderConnectionStore
+from odei_api.services.mac_provider_connections_api import router as mac_provider_connections_router
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
 from odei_api.services.mad_incidents import (
     MadIncidentConflict,
@@ -42,16 +44,23 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
+from odei_api.services.mcp_grants import MongoMcpGrantStore
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_patch_proposals import router as nexus_patch_proposals_router
+from odei_api.services.nexus_privacy_preferences import MongoNexusPrivacyPreferenceStore
+from odei_api.services.nexus_privacy_preferences import router as nexus_privacy_preferences_router
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
+from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+from odei_api.services.nexus_specialist_api import router as nexus_specialist_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
+from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
+from odei_api.services.project_index_migrations import ensure_unique_project_identity_index
 from odei_api.services.projects import router as projects_router
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 from odei_api.services.repository_intelligence import router as repository_intelligence_router
@@ -91,20 +100,36 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.jwks_cache = None
     application.state.jwks_lock = asyncio.Lock()
     application.state.execution_profile_registry = load_execution_profiles(settings)
+    application.state.nexus_tool_router = (
+        NexusToolRouter(
+            registry=application.state.execution_profile_registry,
+            mappings=parse_capability_profile_map(settings.nexus_capability_profiles_json),
+        ) if application.state.execution_profile_registry is not None
+        and settings.nexus_capability_profiles_json.strip() else None
+    )
     try:
         if settings.mongodb_uri is not None and settings.mongodb_uri.get_secret_value():
             client, database_name = create_mongo_client(settings)
         application.state.mongo_client = client
         application.state.mongo_database = client[database_name] if client and database_name else None
         application.state.audit_event_store = None
+        application.state.nexus_privacy_preference_store = None
         application.state.mac_environment_store = None
         application.state.mac_deployment_store = None
+        application.state.mac_provider_connection_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.specialist_agent_store = None
+        application.state.nexus_mcp_grant_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
             application.state.audit_event_store = audit_store
+            privacy_preference_store = MongoNexusPrivacyPreferenceStore(
+                application.state.mongo_database["nexus_privacy_preferences"]
+            )
+            await privacy_preference_store.initialize()
+            application.state.nexus_privacy_preference_store = privacy_preference_store
             mac_environment_store = MongoMacRevisionEnvironmentStore(
                 application.state.mongo_database["mac_environments"],
                 application.state.mongo_database["mac_environment_revisions"],
@@ -117,6 +142,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await mac_deployment_store.initialize()
             application.state.mac_deployment_store = mac_deployment_store
+            if settings.mac_provider_connection_encryption_key_b64 is not None:
+                provider_connection_store = MongoProviderConnectionStore(
+                    application.state.mongo_database["mac_provider_connections"],
+                    encryption_key_b64=settings.mac_provider_connection_encryption_key_b64.get_secret_value(),
+                )
+                await provider_connection_store.initialize()
+                application.state.mac_provider_connection_store = provider_connection_store
             demo_data_store = MongoDemoDataStore(
                 application.state.mongo_database["mac_demo_data_settings"],
                 application.state.mongo_database["mac_demo_fixtures"],
@@ -126,8 +158,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             incident_store = MongoMadIncidentStore(application.state.mongo_database["mad_incidents"])
             await incident_store.initialize()
             application.state.mad_incident_store = incident_store
-            await application.state.mongo_database["projects"].create_index(
-                [("organization_id", 1), ("project_id", 1)], unique=True
+            await ensure_unique_project_identity_index(
+                application.state.mongo_database["projects"]
             )
             await application.state.mongo_database["projects"].create_index(
                 [("organization_id", 1), ("status", 1), ("created_at", -1)]
@@ -169,6 +201,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 client,
                 audit_store=audit_store,
                 projects=application.state.mongo_database["projects"],
+                snapshots=application.state.mongo_database["workspace_snapshots"],
             )
             await execution_run_store.initialize()
             application.state.execution_run_store = execution_run_store
@@ -188,6 +221,26 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await parallel_job_store.initialize()
             application.state.parallel_job_store = parallel_job_store
+            specialist_agent_store = MongoSpecialistAgentStore(
+                consents=application.state.mongo_database["nexus_specialist_consents"],
+                agents=application.state.mongo_database["nexus_specialist_agents"],
+                events=application.state.mongo_database["nexus_specialist_agent_events"],
+                tasks=application.state.mongo_database["tasks"],
+                projects=application.state.mongo_database["projects"],
+                snapshots=application.state.mongo_database["workspace_snapshots"],
+                index_state=application.state.mongo_database["repository_index_state"],
+                client=client,
+                audit_store=audit_store,
+                execution_runs=application.state.mongo_database["execution_runs"],
+                execution_run_events=application.state.mongo_database["execution_run_events"],
+            )
+            await specialist_agent_store.initialize()
+            application.state.specialist_agent_store = specialist_agent_store
+            mcp_grant_store = MongoMcpGrantStore(
+                application.state.mongo_database["nexus_mcp_grants"]
+            )
+            await mcp_grant_store.initialize()
+            application.state.nexus_mcp_grant_store = mcp_grant_store
             snapshot_store = MongoWorkspaceSnapshotStore(application.state.mongo_database)
             await snapshot_store.initialize()
             application.state.workspace_snapshot_store = snapshot_store
@@ -205,6 +258,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             await artifact_store.initialize()
             application.state.execution_artifact_store = artifact_store
         else:
+            application.state.nexus_privacy_preference_store = None
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
             application.state.task_store = None
@@ -213,6 +267,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.execution_run_store = None
             application.state.repository_merge_approval_store = None
             application.state.parallel_job_store = None
+            application.state.specialist_agent_store = None
             application.state.workspace_snapshot_store = None
             application.state.repository_index_store = None
             application.state.execution_artifact_store = None
@@ -239,15 +294,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(nexus_tasks_router)
+app.include_router(nexus_specialist_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
 app.include_router(nexus_inspection_router)
+app.include_router(nexus_privacy_preferences_router)
 app.include_router(nexus_patch_proposals_router)
 app.include_router(repository_intelligence_router)
 app.include_router(nexus_repository_bindings_router)
 app.include_router(projects_router)
 app.include_router(mac_environment_router)
+app.include_router(mac_provider_connections_router)
 app.include_router(mac_demo_data_router)
 
 # Keep origins empty until the deployment's exact web origins are configured.

@@ -30,6 +30,11 @@ from odei_api.services.execution_runs import (
 from odei_api.services.execution_sandbox import ContainerSandbox
 from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mad_telemetry import MongoWorkerHeartbeatStore
+from odei_api.services.nexus_specialist_agents import MongoSpecialistAgentStore
+from odei_api.services.nexus_step_supervisor import NexusStepSupervisor
+from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capability_profile_map
+from odei_api.services.task_store import MongoTaskStore
+from odei_api.services.workspace_changes import WorkspaceChangeError, capture_workspace_changes
 from odei_api.services.workspace_snapshot_store import MongoWorkspaceSnapshotStore
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
 
@@ -41,13 +46,14 @@ def _create_execution_run_store(database, client, audit):
     return MongoExecutionRunStore(
         database["execution_runs"], database["execution_run_events"], client,
         audit_store=audit, projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
     )
 
 
 class ExecutionWorker:
     """Lease-supervised worker that verifies immutable snapshots before sandbox execution."""
 
-    def __init__(self, *, worker_id, runs, snapshots, artifacts, registry, sandbox, workspace_root, tasks, task_events, heartbeats=None, github_app=None, repository_bindings=None):
+    def __init__(self, *, worker_id, runs, snapshots, artifacts, registry, sandbox, workspace_root, tasks, task_events, heartbeats=None, github_app=None, repository_bindings=None, step_supervisor=None, specialist_store=None):
         self.worker_id = worker_id
         self.runs = runs
         self.snapshots = snapshots
@@ -60,6 +66,8 @@ class ExecutionWorker:
         self.heartbeats = heartbeats
         self.github_app = github_app
         self.repository_bindings = repository_bindings
+        self.step_supervisor = step_supervisor
+        self.specialist_store = specialist_store
 
     async def _publish_heartbeat(self, *, status: str, active_run_id: str | None = None) -> None:
         if self.heartbeats is None:
@@ -70,6 +78,45 @@ class ExecutionWorker:
             )
         except (PyMongoError, OSError, RuntimeError, ValueError, TypeError) as exc:
             logger.warning("Worker heartbeat write failed (%s)", type(exc).__name__)
+
+    async def _heartbeat_specialist(self, child: dict | None) -> None:
+        if child is None or self.specialist_store is None:
+            return
+        updated = await self.specialist_store.heartbeat(
+            organization_id=child["organization_id"],
+            child_id=child["child_id"],
+            worker_id=self.worker_id,
+            lease_token=child["lease_token"],
+            expected_version=child["version"],
+            lease_seconds=60,
+        )
+        child.update(updated)
+
+    async def _finish_specialist(self, child: dict | None, *, outcome: str, summary: str) -> None:
+        if child is None or self.specialist_store is None:
+            return
+        current = await self.specialist_store.get(
+            organization_id=child["organization_id"],
+            project_id=child["project_id"],
+            child_id=child["child_id"],
+        )
+        if (
+            current is None
+            or current.get("worker_id") != self.worker_id
+            or current.get("lease_token") != child.get("lease_token")
+            or current.get("status") != "running"
+        ):
+            return
+        final_outcome = "cancelled" if current.get("cancel_requested") is True else outcome
+        await self.specialist_store.finish(
+            organization_id=child["organization_id"],
+            child_id=child["child_id"],
+            worker_id=self.worker_id,
+            lease_token=child["lease_token"],
+            expected_version=current["version"],
+            outcome=final_outcome,
+            output_summary=summary,
+        )
 
     def _audit(self, run: ExecutionRun, *, action: str, outcome: str, metadata=None):
         from uuid import uuid4
@@ -85,8 +132,39 @@ class ExecutionWorker:
             "metadata": metadata or {},
         }
 
-    async def run_once(self) -> bool:
-        run = await self.runs.claim_next(worker_id=self.worker_id, lease_seconds=45)
+    async def run_once(self, *, specialist_child: dict | None = None) -> bool:
+        if specialist_child is None:
+            run = await self.runs.claim_next(worker_id=self.worker_id, lease_seconds=45)
+        else:
+            run = await self.runs.claim_specialist_run(
+                child=specialist_child, worker_id=self.worker_id, lease_seconds=45,
+            )
+            if run is None:
+                current = await self.runs.get(
+                    organization_id=specialist_child["organization_id"],
+                    run_id=specialist_child["execution_run_id"],
+                )
+                if current is None:
+                    await self._finish_specialist(
+                        specialist_child, outcome="failed",
+                        summary="The bound approved execution run could not be recovered.",
+                    )
+                    return True
+                if current.status in {
+                    ExecutionRunStatus.COMPLETED, ExecutionRunStatus.FAILED,
+                    ExecutionRunStatus.CANCELLED, ExecutionRunStatus.EXPIRED,
+                }:
+                    child_outcome = (
+                        "completed" if current.status is ExecutionRunStatus.COMPLETED
+                        else "cancelled" if current.status is ExecutionRunStatus.CANCELLED
+                        else "failed"
+                    )
+                    await self._finish_specialist(
+                        specialist_child, outcome=child_outcome,
+                        summary=f"Recovered terminal approved execution run: {current.status.value}.",
+                    )
+                    return True
+                return False
         if run is None:
             return False
         lease_token = run.lease_token
@@ -97,6 +175,23 @@ class ExecutionWorker:
         sandbox_task: asyncio.Task | None = None
         await self._publish_heartbeat(status="busy", active_run_id=run.id)
         try:
+            if specialist_child is not None:
+                router = getattr(self.step_supervisor, "tool_router", None)
+                if (
+                    specialist_child.get("role") != "test_engineer"
+                    or "execution.run" not in specialist_child.get("capabilities", [])
+                    or router is None
+                ):
+                    raise RuntimeError("Specialist execution capability or approved profile router is unavailable")
+                approved_profiles = set()
+                for capability in ("tests.run", "build.run", "lint.run"):
+                    try:
+                        approved_profiles.add(router.resolve(capability))
+                    except ValueError:
+                        continue
+                if run.profile_id not in approved_profiles:
+                    raise RuntimeError("Specialist execution run is outside the approved test/build/lint profile set")
+                await self._heartbeat_specialist(specialist_child)
             profile = self.registry.get(run.profile_id)
             if not run.snapshot_id:
                 raise RuntimeError("Execution run has no immutable snapshot reference")
@@ -119,7 +214,10 @@ class ExecutionWorker:
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
-            sandbox_task = asyncio.create_task(self.sandbox.run(profile, workspace, arguments=()))
+            await self._heartbeat_specialist(specialist_child)
+            sandbox_task = asyncio.create_task(
+                self.sandbox.run(profile, workspace, arguments=run.arguments)
+            )
             while not sandbox_task.done():
                 done, _ = await asyncio.wait({sandbox_task}, timeout=5)
                 if done:
@@ -128,6 +226,7 @@ class ExecutionWorker:
                     organization_id=run.organization_id, run_id=run.id,
                     worker_id=self.worker_id, lease_token=lease_token, lease_seconds=45,
                 )
+                await self._heartbeat_specialist(specialist_child)
                 await self._publish_heartbeat(status="busy", active_run_id=run.id)
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
                 if current is None:
@@ -146,12 +245,29 @@ class ExecutionWorker:
                                                 outcome="success", metadata={"phase": "sandbox"}),
                         tasks=self.tasks, task_events=self.task_events,
                     )
+                    await self._finish_specialist(
+                        specialist_child, outcome="cancelled",
+                        summary="Approved execution run was cancelled by its owner.",
+                    )
                     return True
             result = await sandbox_task
             await self.runs.mark_collecting(
                 organization_id=run.organization_id, run_id=run.id,
                 worker_id=self.worker_id, lease_token=lease_token,
             )
+            try:
+                workspace_changes = capture_workspace_changes(archive, workspace)
+                workspace_changes["snapshot_sha256"] = run.snapshot_sha256
+            except (WorkspaceChangeError, OSError):
+                # Preserve an explicit non-reviewable result rather than silently
+                # dropping worker changes or storing unsafe source content.
+                workspace_changes = {
+                    "status": "unavailable",
+                    "reason_code": "unsafe_or_unrepresentable",
+                    "changed_file_count": None,
+                    "content_bytes": None,
+                    "snapshot_sha256": run.snapshot_sha256,
+                }
             await self.artifacts.put(
                 organization_id=run.organization_id, project_id=run.project_id,
                 task_id=run.task_id, run_id=run.id, exit_code=result.exit_code,
@@ -159,6 +275,7 @@ class ExecutionWorker:
                 stdout=result.stdout, stderr=result.stderr,
                 stdout_truncated=result.stdout_truncated,
                 stderr_truncated=result.stderr_truncated,
+                workspace_changes=workspace_changes,
             )
             current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
             outcome = (
@@ -183,6 +300,7 @@ class ExecutionWorker:
                     organization_id=run.organization_id, run_id=run.id,
                     worker_id=self.worker_id, lease_token=lease_token, lease_seconds=300,
                 )
+                await self._heartbeat_specialist(specialist_child)
                 provenance = await self.github_app.create_workspace_pull_request(
                     binding=binding, workspace=workspace, run_id=run.id,
                     base_sha=run.repository_base_sha,
@@ -192,6 +310,7 @@ class ExecutionWorker:
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token, lease_seconds=300,
                     )
+                    await self._heartbeat_specialist(specialist_child)
                     await self.runs.record_worker_provenance(
                         organization_id=run.organization_id, run_id=run.id,
                         worker_id=self.worker_id, lease_token=lease_token,
@@ -221,6 +340,18 @@ class ExecutionWorker:
                 ),
                 tasks=self.tasks, task_events=self.task_events,
             )
+            await self._finish_specialist(
+                specialist_child,
+                outcome=(
+                    "completed" if outcome is ExecutionRunStatus.COMPLETED
+                    else "cancelled" if outcome is ExecutionRunStatus.CANCELLED
+                    else "failed"
+                ),
+                summary=(
+                    f"Approved execution run finished with status {outcome.value}, "
+                    f"exit code {result.exit_code}."
+                ),
+            )
             return True
         except asyncio.CancelledError:
             if sandbox_task is not None and not sandbox_task.done():
@@ -231,6 +362,17 @@ class ExecutionWorker:
                     pass
             raise
         except (PyMongoError, OSError, RuntimeError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+            # Lease, heartbeat, artifact or audit failure invalidates execution authority.
+            # Stop the sandbox before releasing its workspace so it cannot outlive its lease.
+            if sandbox_task is not None and not sandbox_task.done():
+                sandbox_task.cancel()
+                try:
+                    await sandbox_task
+                except asyncio.CancelledError:
+                    pass
+                except Exception as sandbox_error:  # noqa: BLE001 - redact sandbox details
+                    logger.warning("Sandbox cancellation cleanup failed for run %s (%s)",
+                                   run.id, type(sandbox_error).__name__)
             logger.warning("Execution run %s failed (%s)", run.id, type(exc).__name__)
             try:
                 current = await self.runs.get(organization_id=run.organization_id, run_id=run.id)
@@ -242,6 +384,11 @@ class ExecutionWorker:
                         audit_event=self._audit(run, action="nexus.execution.failed",
                                                 outcome="failure", metadata={"error_type": type(exc).__name__}),
                         tasks=self.tasks, task_events=self.task_events,
+                    )
+                    await self._finish_specialist(
+                        specialist_child,
+                        outcome="cancelled" if outcome is ExecutionRunStatus.CANCELLED else "failed",
+                        summary=f"Approved execution run ended with status {outcome.value}.",
                     )
             except (PyMongoError, OSError, RuntimeError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as finish_error:
                 logger.warning("Could not finalize execution run %s (%s)", run.id, type(finish_error).__name__)
@@ -263,11 +410,32 @@ class ExecutionWorker:
                     last_heartbeat = now
                 await self.runs.expire_exhausted(actor_id=self.worker_id, limit=50,
                                                  tasks=self.tasks, task_events=self.task_events)
+                if self.step_supervisor is not None:
+                    try:
+                        await self.step_supervisor.reconcile_once(limit=25)
+                    except Exception as exc:  # noqa: BLE001 - isolate reconciler faults without killing the worker loop
+                        # A malformed task or unexpected verifier/adapter failure must
+                        # not take the entire execution fleet offline. The durable task
+                        # remains recoverable on the next pass; log the exception class
+                        # without leaking task content, prompts, paths or secrets.
+                        logger.error(
+                            "NEXUS step reconciliation pass failed (%s)",
+                            type(exc).__name__,
+                        )
                 if now - last_cleanup >= 60:
                     await self.snapshots.delete_expired(limit=50)
                     await self.artifacts.delete_expired(limit=50)
                     last_cleanup = now
-                worked = await self.run_once()
+                specialist_child = None
+                if self.specialist_store is not None:
+                    specialist_child = await self.specialist_store.claim_next(
+                        worker_id=self.worker_id,
+                        lease_seconds=60,
+                        allowed_roles=("test_engineer",),
+                        require_pinned_context=True,
+                        require_execution_binding=True,
+                    )
+                worked = await self.run_once(specialist_child=specialist_child) if specialist_child else await self.run_once()
                 if not worked:
                     await asyncio.sleep(idle_seconds)
         finally:
@@ -312,13 +480,43 @@ async def _main() -> None:
         runtime_path=settings.execution_runtime_path,
         workspace_root=workspace_root,
     )
+    task_store = MongoTaskStore(
+        database["tasks"], database["task_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    await task_store.initialize()
+    specialist_store = MongoSpecialistAgentStore(
+        consents=database["nexus_specialist_consents"],
+        agents=database["nexus_specialist_agents"],
+        events=database["nexus_specialist_agent_events"],
+        tasks=database["tasks"],
+        projects=database["projects"],
+        snapshots=database["workspace_snapshots"],
+        index_state=database["repository_index_state"],
+        client=client,
+        audit_store=audit,
+        execution_runs=database["execution_runs"],
+        execution_run_events=database["execution_run_events"],
+    )
+    await specialist_store.initialize()
     worker_id = settings.execution_worker_id or ("worker-" + uuid.uuid4().hex)
+    tool_router = NexusToolRouter(
+        registry=registry,
+        mappings=parse_capability_profile_map(settings.nexus_capability_profiles_json),
+    )
+    step_supervisor = NexusStepSupervisor(
+        tasks=database["tasks"], task_store=task_store, runs=runs,
+        artifacts=artifacts, worker_id=worker_id, snapshots=snapshots,
+        registry=registry, tool_router=tool_router, task_events=database["task_events"],
+    )
     worker = ExecutionWorker(
         worker_id=worker_id, runs=runs, snapshots=snapshots, artifacts=artifacts,
         registry=registry, sandbox=sandbox, workspace_root=workspace_root,
         tasks=database["tasks"], task_events=database["task_events"],
         heartbeats=heartbeats, github_app=github_app,
         repository_bindings=database["nexus_repository_bindings"],
+        step_supervisor=step_supervisor,
+        specialist_store=specialist_store,
     )
     try:
         await worker.serve()

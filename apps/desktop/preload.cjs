@@ -5,6 +5,35 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     get: () => ipcRenderer.invoke("odei:settings:get"),
     setODIDSignIn: (enabled) => ipcRenderer.invoke("odei:settings:set-odid-sign-in", enabled),
   }),
+  localModel: Object.freeze({
+    listModels: (baseUrl) => ipcRenderer.invoke("odei:local-model:list", baseUrl),
+    chat: (baseUrl, payload, requestId) => ipcRenderer.invoke("odei:local-model:chat", baseUrl, payload, requestId),
+    chatStream: async (baseUrl, payload, requestId, onChunk, onDone) => {
+      if (typeof onChunk !== "function" || typeof onDone !== "function") {
+        throw new TypeError("Local model stream callbacks are required");
+      }
+      const handler = (_event, message) => {
+        if (!message || message.requestId !== requestId) return;
+        if (message.chunk instanceof Uint8Array) onChunk(message.chunk);
+        if (message.done === true) {
+          ipcRenderer.removeListener("odei:local-model:chunk", handler);
+          onDone();
+        } else if (typeof message.error === "string") {
+          ipcRenderer.removeListener("odei:local-model:chunk", handler);
+          onDone(message.error);
+        }
+      };
+      ipcRenderer.on("odei:local-model:chunk", handler);
+      try {
+        return await ipcRenderer.invoke("odei:local-model:chat-stream", baseUrl, payload, requestId);
+      } catch (error) {
+        ipcRenderer.removeListener("odei:local-model:chunk", handler);
+        onDone(error instanceof Error ? error.message : "Local model streaming failed");
+        throw error;
+      }
+    },
+    cancel: (requestId) => ipcRenderer.invoke("odei:local-model:cancel", requestId),
+  }),
   window: Object.freeze({
     minimize: () => ipcRenderer.invoke("odei:window:minimize"),
     toggleMaximize: () => ipcRenderer.invoke("odei:window:toggle-maximize"),
@@ -16,6 +45,8 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     current: () => ipcRenderer.invoke("odei:workspace:current"),
     files: () => ipcRenderer.invoke("odei:workspace:files"),
     readFile: (relativePath) => ipcRenderer.invoke("odei:workspace:read-file", relativePath),
+    checkoutODEI: () => ipcRenderer.invoke("odei:workspace:checkout-odei"),
+
   }),
   git: Object.freeze({
     status: () => ipcRenderer.invoke("odei:git:status"),
@@ -23,6 +54,16 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     stage: (paths) => ipcRenderer.invoke("odei:git:stage", paths),
     unstage: (paths) => ipcRenderer.invoke("odei:git:unstage", paths),
     commit: (message) => ipcRenderer.invoke("odei:git:commit", message),
+  }),
+  build: Object.freeze({
+    run: (task) => ipcRenderer.invoke("odei:build:run", task),
+    status: () => ipcRenderer.invoke("odei:build:status"),
+    onState: (listener) => {
+      if (typeof listener !== "function") throw new TypeError("A build state listener is required");
+      const handler = (_event, payload) => listener(payload);
+      ipcRenderer.on("odei:build:state", handler);
+      return () => ipcRenderer.removeListener("odei:build:state", handler);
+    },
   }),
   terminal: Object.freeze({
     open: (options) => ipcRenderer.invoke("odei:terminal:open", options),

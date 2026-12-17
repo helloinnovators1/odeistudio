@@ -148,7 +148,11 @@ class MacDeploymentWorker:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
             deployment_id = attempt.get("provider_deployment_id")
-            if deployment_id is None:
+            verify_with_config = getattr(adapter, "verify_with_config", None)
+            config: dict[str, Any] = {}
+            # Re-resolve a scoped connection for Vercel verification after a
+            # restart. Legacy adapters retain their original no-secret recovery.
+            if deployment_id is None or callable(verify_with_config):
                 record = await self.environment_store.get(environment)
                 revision = next(
                     (item for item in record.get("versions", [])
@@ -161,6 +165,7 @@ class MacDeploymentWorker:
                     revision.get("config", {}), environment=environment,
                     provider=provider_name, attempt_id=attempt_id,
                 )
+            if deployment_id is None:
                 deployment_id = await asyncio.wait_for(
                     self._with_heartbeat(
                         adapter.deploy(
@@ -177,12 +182,17 @@ class MacDeploymentWorker:
                     attempt_id=attempt_id, worker_id=self.worker_id,
                     provider_deployment_id=deployment_id,
                 )
+            elif not isinstance(deployment_id, str) or not 1 <= len(deployment_id) <= 200:
+                raise ValueError("Persisted provider deployment identifier is invalid")
+            if callable(verify_with_config):
+                verify_operation = verify_with_config(
+                    deployment_id, environment=environment, config=config,
+                )
+            else:
+                verify_operation = adapter.verify(deployment_id, environment=environment)
             try:
                 verified = await asyncio.wait_for(
-                    self._with_heartbeat(
-                        adapter.verify(deployment_id, environment=environment),
-                        attempt_id=attempt_id,
-                    ),
+                    self._with_heartbeat(verify_operation, attempt_id=attempt_id),
                     timeout=self.operation_timeout_seconds,
                 )
             except asyncio.CancelledError:
@@ -193,6 +203,14 @@ class MacDeploymentWorker:
                 verified = False
             if not isinstance(verified, bool):
                 verified = False
+            if verified:
+                permission_recorder = getattr(
+                    self.secret_resolver, "mark_deployment_permission_verified", None,
+                )
+                if callable(permission_recorder):
+                    await permission_recorder(
+                        config, environment=environment, provider=provider_name,
+                    )
             if not verified:
                 return await self.store.finish(
                     attempt_id=attempt_id, worker_id=self.worker_id,

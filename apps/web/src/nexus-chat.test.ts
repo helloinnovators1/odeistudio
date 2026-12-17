@@ -35,13 +35,13 @@ function okResponse(overrides: Record<string, unknown> = {}) {
 describe("NEXUS chat transport", () => {
   it("loads a project-authorized model catalog without exposing credentials", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
-      models: [{ id: "fast", label: "Fast model", provider: "openai-compatible", model: "vendor/fast", is_default: true }],
+      models: [{ id: "fast", label: "Fast model", provider: "openai-compatible", model: "vendor/fast", is_default: true, requires_cloud_consent: true }],
       default_model_id: "fast",
     }), { status: 200 }));
     const models = await listNexusModels(
       base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, fetcher,
     );
-    expect(models[0]).toMatchObject({ id: "fast", label: "Fast model", is_default: true });
+    expect(models[0]).toMatchObject({ id: "fast", label: "Fast model", is_default: true, requires_cloud_consent: true });
     const [url, init] = fetcher.mock.calls[0];
     expect(String(url)).toContain("/nexus/models");
     expect(init?.method).toBe("GET");
@@ -154,6 +154,21 @@ describe("NEXUS chat transport", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
   });
 
+  it("forwards the caller AbortSignal to the streaming request", async () => {
+    const controller = new AbortController();
+    const events = 'event: delta\ndata: {"delta":"hello"}\n\n' +
+      'event: done\ndata: {"model":"test","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0}\n\n';
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(events, {
+      status: 200, headers: { "Content-Type": "text/event-stream" },
+    }));
+    await sendNexusChatStream(
+      { ...base, conversationId: "chat-one", signal: controller.signal },
+      () => undefined,
+      fetcher,
+    );
+    expect(fetcher.mock.calls[0][1]?.signal).toBe(controller.signal);
+  });
+
   it("parses CRLF-delimited SSE and rejects oversized event blocks", async () => {
     const crlf = [
       `event: delta\r\ndata: ${JSON.stringify({ delta: "hello" })}\r\n\r\n`,
@@ -166,7 +181,7 @@ describe("NEXUS chat transport", () => {
     await sendNexusChatStream({ ...base, conversationId: "chat-one" }, (delta) => { answer += delta; }, fetcher);
     expect(answer).toBe("hello");
     const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response(
-      `event: delta\\ndata: ${"x".repeat(70_000)}\\n\\n`,
+      `event: delta\ndata: ${"x".repeat(70_000)}\n\n`,
       { status: 200, headers: { "Content-Type": "text/event-stream" } },
     ));
     await expect(sendNexusChatStream(
@@ -215,6 +230,35 @@ describe("NEXUS chat transport", () => {
   });
 
 
+
+  it("allows indexed-repository-only Agent inspection only with explicit context consent", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      answer: "I searched the current indexed repository.",
+      model: "test-model",
+      read_only: true,
+      tools_executed: 2,
+      tool_names: ["search_indexed_repository", "read_indexed_repository_chunk"],
+      conversation_persisted: true,
+      conversation_id: "conversation-1",
+    }), { status: 200 }));
+    await expect(sendNexusChatInspection({
+      ...base, conversationId: "conversation-1", workspaceFiles: [],
+    }, fetcher)).rejects.toThrow("Attach file excerpts or explicitly consent");
+    expect(fetcher).not.toHaveBeenCalled();
+
+    const result = await sendNexusChatInspection({
+      ...base, conversationId: "conversation-1", workspaceFiles: [],
+      cloudRepositoryContextConsent: true,
+    }, fetcher);
+    expect(result.tool_names).toContain("search_indexed_repository");
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body).toMatchObject({
+      workspace_files: [],
+      cloud_repository_context_consent: true,
+      cloud_model_consent: true,
+      mode: "agent",
+    });
+  });
 
   it("sends explicit failed-run repair consent and validates the bounded iteration response", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
@@ -273,7 +317,7 @@ describe("NEXUS chat transport", () => {
   it("requires explicit attached excerpts before repository inspection", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(sendNexusChatInspection({ ...base, conversationId: "chat-one" }, fetcher))
-      .rejects.toThrow("Attach between one and five");
+      .rejects.toThrow("Attach file excerpts or explicitly consent");
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("allows HTTP only for loopback development endpoints", async () => {

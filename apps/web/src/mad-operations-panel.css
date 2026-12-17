@@ -1,0 +1,35 @@
+.mad-ops-panel{display:grid;gap:14px;min-width:0;color:#303840}
+.mad-ops-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mad-ops-toolbar>div{display:grid;gap:4px}
+.mad-ops-toolbar strong{font-size:13px}
+.mad-ops-toolbar small,.mad-ops-muted,.mad-ops-footnote{color:#737d87;font-size:11px}
+.mad-ops-toolbar button,.mad-ops-actions button{padding:7px 10px;border:1px solid #d8dde2;border-radius:6px;background:#f5f7f8;color:#38434c;font-size:11px}
+.mad-ops-toolbar button:disabled,.mad-ops-actions button:disabled{opacity:.55;cursor:wait}
+.mad-ops-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mad-ops-grid article{display:grid;gap:5px;min-width:0;padding:11px;border:1px solid #e2e6e9;border-radius:8px;background:#fafbfc}
+.mad-ops-grid article small{color:#6f7a84;font-size:10px}
+.mad-ops-grid article strong{font-size:17px;overflow-wrap:anywhere}
+.mad-ops-grid article span{color:#6f7a84;font-size:10px}
+.mad-ops-incidents-heading{padding-top:10px;border-top:1px solid #e4e7ea}
+.mad-ops-incidents-heading label{display:flex;align-items:center;gap:6px;color:#68737d;font-size:10px}
+.mad-ops-incidents{display:grid;gap:8px}
+.mad-ops-incident{display:grid;gap:7px;padding:11px;border:1px solid #e1e5e8;border-radius:8px;background:#fff}
+.mad-ops-incident-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mad-ops-incident-title>strong{flex:1;min-width:120px;font-size:12px}
+.mad-ops-severity,.mad-ops-status{padding:3px 6px;border-radius:4px;background:#f0f2f4;color:#59636d;font-size:9px;text-transform:uppercase}
+.mad-ops-severity.critical{background:#fff0ef;color:#a52b27}
+.mad-ops-severity.warning{background:#fff7e8;color:#8a5a08}
+.mad-ops-incident>small{color:#737d87;font-size:10px;overflow-wrap:anywhere}
+.mad-ops-incident p{margin:0;color:#59636d;font-size:10px;overflow-wrap:anywhere}
+.mad-ops-incident code{font-size:10px}
+.mad-ops-actions{display:flex;gap:7px;flex-wrap:wrap}
+.mad-ops-error,.mad-ops-notice{padding:9px 11px;border-radius:6px;font-size:11px}
+.mad-ops-error{background:#fff0ef;color:#9b2d29}
+.mad-ops-notice{background:#eef7f1;color:#28613f}
+.mad-ops-empty{padding:16px;border:1px dashed #d6dce1;border-radius:8px}
+.mad-ops-empty strong{font-size:12px}
+.mad-ops-empty p{color:#6f7a84;font-size:11px;line-height:1.55}
+.mad-ops-footnote{margin:0;line-height:1.5}
+@media(max-width:560px){.mad-ops-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mad-ops-incident-title>strong{flex-basis:100%}}
+
+.mad-console-dialog{width:min(920px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}

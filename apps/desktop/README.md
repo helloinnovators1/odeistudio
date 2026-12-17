@@ -54,3 +54,12 @@ Release artifacts include Windows NSIS, macOS DMG and Linux AppImage packages pl
 The renderer receives a narrow `contextBridge` API. Node integration is disabled, context isolation and Chromium sandboxing are enabled, and IPC accepts only the configured application route. In packaged builds the trusted renderer must be inside the bundled `resources/web` directory; unrelated local files and remote origins cannot invoke desktop IPC. Embedded browser pages have no preload and no Node integration.
 
 Terminal commands execute with the current desktop user's permissions. Only use this local desktop app with workspaces and commands you trust. The terminal is not exposed through the public ODEI web deployment. Git commits use the user's configured Git identity and normal Git hooks.
+
+
+## Local repository checkout and build runner
+
+The native desktop NEXUS panel includes a guarded local checkout/build runner. **Checkout ODEI Studio** clones only the public `helloinnovators1/odeistudio` repository (`main`) into the app's per-user workspaces directory. An existing checkout is updated only when its working tree is clean and Git can fast-forward; local modifications are never reset or overwritten. The verified checkout becomes the active workspace.
+
+The fixed allowlist currently offers `web:install` (locked `npm ci`), `web:test` and `web:build`. It uses argument-array process execution (no shell interpolation), a fixed package working directory, one active task at a time, bounded execution time/output, and a verified Git origin. Arbitrary command strings, repository URLs, credentials and user-provided working directories are not accepted. The interactive terminal remains a separate user-controlled feature.
+
+This is a device-local desktop capability, not something a GitHub repository connector or browser-only deployment can invoke. It is available when this desktop build is installed and running on the target machine. Windows 10 build 18362 device acceptance remains required.

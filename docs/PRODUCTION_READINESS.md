@@ -1,5 +1,38 @@
 # Production and Deployment Readiness
 
+## Current NEXUS release snapshot — 2026-12-13
+
+**Candidate branch:** `feat/nexus-real-local-demo-runtime`  
+**Candidate commit:** `e11f1fc5a9ac111c2caf9a15f8c99471d1eb30c3`  
+**Protected-main PR:** [#202](https://github.com/helloinnovators1/odeistudio/pull/202) — open, not merged.  
+**Reviewer evidence integration:** PR [#240](https://github.com/helloinnovators1/odeistudio/pull/240) squash-merged into the candidate branch at `04d678129ed6c57dcf91a3f7ea19a0e0086cc315`. This is not a merge to `main`.
+
+### Exact-head CI observation
+
+The following is a point-in-time GitHub Actions observation for candidate commit `5c7e5ede296f0a2a881978dd3a9ee1171c40e95e`, not a final CI attestation:
+
+- API Container Build: passed (`build-and-smoke`).
+- API CI: still running; Ubuntu Python 3.10/3.12, MongoDB integration, desktop security and production smoke script had passed; Windows Python 3.10/3.12 and web browser E2E were still running.
+- Security Scanning: still running; web dependency audit, Python dependency audit, secret scanning and desktop dependency audit had passed; CodeQL analysis was still running.
+- Desktop Release: still running; Linux and macOS packaging had passed; Windows native application packaging was still running.
+
+Re-query the exact commit's workflow runs before release. Do not infer success from earlier candidate commits or individual completed jobs.
+
+### Latest production smoke regression guard — 2026-12-13
+
+Candidate commit `e11f1fc5a9ac111c2caf9a15f8c99471d1eb30c3` adds assertions that the production smoke regression test requires both ODEI API liveness and readiness checks and rejects the former missing-API pass condition. Exact-head API CI and security workflow runs were still in progress at the latest inspection; completed web, MongoDB integration, Ubuntu Python matrix, Windows Python 3.12, smoke-script and dependency/secret-audit jobs were successful. Do not treat the candidate as fully green until CodeQL and the remaining Windows Python job complete.
+
+### Live authenticated lifecycle acceptance
+
+**Status: NOT ACCEPTED.** The mocked ODID browser journey is a frontend integration test only; it intercepts the issuer, token endpoint, API, companion and model endpoints. It does not demonstrate a real ODID sign-in, production token validation, a live provider request, or an authenticated execution-worker lifecycle.
+
+The release remains blocked until an independently reviewed, deployment-backed run records redacted evidence for: real ODID PKCE login and API JWT verification; tenant-scoped durable conversation create/reload/resume; Ask/Plan/Agent/Debug and provider routing; snapshot-bound owner approval; dispatch to a deployed isolated OCI worker; test-engineer artifact receipts; same-task/snapshot reviewer findings; owner-approved repair proposal; re-verification; append-only audit evidence; cancellation; lease expiry; worker restart/recovery; and cross-tenant denial.
+
+The currently inspected frontend Vercel configuration still lacks the production API origin and complete public ODID client configuration. The API/worker deployment, real ODID trust settings, OCI worker host, approved immutable execution profiles, provider credentials and safe MongoDB credential rotation remain external provisioning/acceptance gates. Do not fill these with placeholders, expose server-side secrets through `VITE_*`, or connect the unrelated Zuri OS API as a substitute.
+
+**Decision remains NO-GO for full product production use.** CI success and feature-branch integration are necessary but not sufficient for production acceptance.
+
+
 **Assessment date:** 2026-11-29  
 **External deployment evidence last reported:** 2026-11-23 (current live status unverified)
 **Assessed main baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8`  
@@ -16,9 +49,15 @@
 - The container runs as UID/GID 10001, with a read-only filesystem, dropped capabilities, bounded resources, successful liveness and fail-closed readiness when MongoDB is absent. This proves container behavior, not production readiness.
 - The separate Vercel project `odeistudio` (`prj_NWP3i6HFCJb7UKpbyy79lWOPqnUd`) is now connected to `helloinnovators1/odeistudio`, with production alias `odeistudio.vercel.app`, Vite framework, Node 22 and `VITE_BASE_PATH=/odeistudio/`. Production deployment `dpl_BW8C1zJAJPve2NXeRpxSXDGe5Gc2` is READY at commit `1fdaaa2405682ad7839773e3aecbbc0f60349de8`.
 - The public host `https://zurios.vercel.app/odeistudio` returns the ODEI HTML shell and its current JavaScript/CSS assets. The host root still returns the Zuri OS HTML shell. The existing ZURIOS project and SSO settings must not be overwritten or disabled.
-- The ODEI project currently has exactly one configured environment variable: `VITE_BASE_PATH=/odeistudio/`. No `VITE_ODEI_API_BASE_URL`, ODID issuer/client/redirect/resource/scopes are configured, and no dedicated `odeistudio-api` project exists. The team has a separate `zurios-api` project; it is not assumed to be ODEI's API and must not be wired into ODEI without verified ownership and API contract.
+- **Vercel configuration rechecked 2026-12-12 (values not decrypted):** the Vite `odeistudio` project has four environment-variable entries: `MONGODB_URI` (Secret, targets production/preview/development; value not retrieved), `MONGODB_DATABASE=odei_studio` (all targets), `VITE_ODID_REDIRECT_URI=https://odeistudio.vercel.app/auth/callback` (production only), and `VITE_BASE_PATH=/odeistudio/` (all targets). It still lacks `VITE_ODEI_API_BASE_URL`, `VITE_ODID_ISSUER`, `VITE_ODID_CLIENT_ID`, `VITE_ODID_API_RESOURCE`, and `VITE_ODID_SCOPES`. It also has no `EXECUTION_PROFILES_JSON` or `NEXUS_CAPABILITY_PROFILES_JSON` entries. The Vercel project is configured as a Vite static frontend; its environment listing is not evidence of a deployed FastAPI API or execution worker. No separate Vercel project matching `odei` other than `odeistudio` was returned. The separate `zurios-api` project is not assumed to be ODEI's API and must not be wired into ODEI without verified ownership and API contract.
 - A direct request to `/odeistudio/api/v1/health/live` now returns HTTP 404 with a plain-text Vercel NOT_FOUND response, not the SPA HTML. PR #95 excludes `/api/*` from the frontend fallback. This is an intentional fail-closed result until a dedicated ODEI API origin is deployed and explicitly routed. The live API health endpoint is not yet operational.
 - Live smoke evidence on 2026-11-23: `https://zurios.vercel.app/odeistudio` returns HTTP 200 and references `/odeistudio/assets/index-Bn6UXHJR.js` and `/odeistudio/assets/index-DHHSUk2o.css`; `/odeistudio/nexus` returns the ODEI SPA shell; `/odeistudio/api/v1/health/live` and a deliberately missing asset return 404; `https://zurios.vercel.app/` still returns the Zuri OS shell. A repeatable scheduled/manual smoke workflow is being added in PR #97. The static frontend deployment does not prove authenticated NEXUS, database persistence, model execution, MAC/MAD provider operations or agent execution are operational. Production identity, transaction-capable MongoDB, managed secrets/KMS, hardened worker fleet, staging acceptance, backup restoration, target-device acceptance and rollback drills remain unverified. Full product production remains NO-GO.
+
+
+
+### NEXUS API and worker deployment verification — 2026-12-12
+
+The Vercel project was queried without decrypting any environment values. The frontend project contains no API origin, no complete ODID public-client configuration, and no digest-pinned execution profile or capability mapping. The repository's API environment template leaves `EXECUTION_PROFILES_JSON` and `NEXUS_CAPABILITY_PROFILES_JSON` empty by default. Therefore the local/cloud Agent code and durable worker continuation primitives remain repository implementations; they are not evidence of a running authenticated API or a production worker fleet. Do not fill these variables with placeholder values: deployment requires a separately selected API/worker host, real OIDC trust configuration, a transaction-capable database connection, immutable profile image digests, and security-reviewed capability-to-profile mappings. The static Vercel frontend must not receive the worker's execution-profile configuration or MongoDB credentials through any `VITE_*` variable.
 
 ## Provider landscape
 

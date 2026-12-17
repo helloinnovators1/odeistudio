@@ -15,6 +15,7 @@ from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_artifacts import MongoExecutionArtifactStore
 from odei_api.services.execution_runs import (
     ExecutionRun,
+    ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
@@ -42,7 +43,7 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
     artifacts = MongoExecutionArtifactStore(database)
     runs = MongoExecutionRunStore(
         database["execution_runs"], database["execution_run_events"], client,
-        audit_store=audit, projects=database["projects"],
+        audit_store=audit, projects=database["projects"], snapshots=database["workspace_snapshots"],
     )
     task_id, run_id = uuid4().hex, uuid4().hex
     now = datetime.now(timezone.utc)
@@ -98,10 +99,29 @@ async def test_snapshot_gridfs_and_approved_task_run_are_tenant_scoped_and_durab
             "outcome": "success", "request_id": f"req-{uuid4().hex}",
             "metadata": {"task_id": task_id, "profile_id": "python-tests"},
         }
+        # A cleanup worker may mark a snapshot deleting before dispatch. The
+        # transactional snapshot claim must reject it without consuming task approval.
+        await database["workspace_snapshots"].update_one(
+            {"_id": snapshot["snapshot_id"]}, {"$set": {"state": "deleting"}},
+        )
+        with pytest.raises(ExecutionRunConflict, match="workspace snapshot"):
+            await runs.create_approved_task_run(
+                run, tasks=database["tasks"], task_events=database["task_events"],
+                expected_task_version=4, audit_event=audit_event,
+            )
+        assert (await database["tasks"].find_one({"_id": task_id}))["status"] == "approved"
+        assert await database["execution_runs"].count_documents({"task_id": task_id}) == 0
+        await database["workspace_snapshots"].update_one(
+            {"_id": snapshot["snapshot_id"]}, {"$set": {"state": "available"}},
+        )
         created = await runs.create_approved_task_run(
             run, tasks=database["tasks"], task_events=database["task_events"],
             expected_task_version=4, audit_event=audit_event,
         )
+        referenced_snapshot = await database["workspace_snapshots"].find_one(
+            {"_id": snapshot["snapshot_id"]},
+        )
+        assert referenced_snapshot["last_referenced_at"] is not None
         assert created.status is ExecutionRunStatus.QUEUED
         assert created.snapshot_id == snapshot["snapshot_id"]
         changed_task = await database["tasks"].find_one({"_id": task_id})

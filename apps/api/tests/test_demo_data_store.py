@@ -16,9 +16,10 @@ class FakeCursor:
 class FakeCollection:
     def __init__(self):
         self.records = {}
+        self.indexes = []
 
-    async def create_index(self, *_args, **_kwargs):
-        return None
+    async def create_index(self, *args, **kwargs):
+        self.indexes.append((args, kwargs))
 
     async def find_one(self, query, **_kwargs):
         return self.records.get(query["_id"])
@@ -49,6 +50,15 @@ class FakeCollection:
 @pytest.fixture
 def store():
     return MongoDemoDataStore(FakeCollection(), FakeCollection())
+
+
+@pytest.mark.asyncio
+async def test_initialize_does_not_recreate_mongodb_automatic_id_index(store):
+    await store.initialize()
+    assert store.settings.indexes == []
+    assert store.fixtures.indexes == [
+        (([("demo_marker", 1), ("kind", 1)],), {})
+    ]
 
 
 @pytest.mark.asyncio

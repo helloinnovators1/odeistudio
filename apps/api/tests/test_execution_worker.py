@@ -7,10 +7,26 @@ from pathlib import Path
 
 import pytest
 
-from odei_api.execution_worker import ExecutionWorker
+from odei_api import execution_worker as execution_worker_module
+from odei_api.execution_worker import ExecutionWorker, _create_execution_run_store
 from odei_api.services.execution_runs import ExecutionRun, ExecutionRunStatus
 from odei_api.services.execution_sandbox import SandboxResult
 from odei_api.services.workspace_snapshots import WorkspaceSnapshotIngestor
+
+
+def test_standalone_worker_run_store_includes_snapshot_claim_collection(monkeypatch):
+    class Database:
+        def __getitem__(self, name):
+            return f"collection:{name}"
+
+    class CapturedStore:
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.kwargs = kwargs
+
+    monkeypatch.setattr(execution_worker_module, "MongoExecutionRunStore", CapturedStore)
+    store = _create_execution_run_store(Database(), object(), object())
+    assert store.kwargs["snapshots"] == "collection:workspace_snapshots"
 
 
 def make_archive():
@@ -88,16 +104,19 @@ class Registry:
 
 
 class Sandbox:
+    def __init__(self):
+        self.arguments = None
+
     async def run(self, profile, workspace, *, arguments):
         assert Path(workspace, "README.md").read_bytes() == b"workspace"
-        assert arguments == ()
+        self.arguments = arguments
         return SandboxResult(
             exit_code=0, stdout="passed", stderr="", duration_ms=10,
             timed_out=False, stdout_truncated=False, stderr_truncated=False,
         )
 
 
-def make_run(digest, *, snapshot_id="snapshot-1", bound=False):
+def make_run(digest, *, snapshot_id="snapshot-1", bound=False, arguments=()):
     repository = {
         "repository_binding_version": 4,
         "repository_id": 123,
@@ -112,7 +131,7 @@ def make_run(digest, *, snapshot_id="snapshot-1", bound=False):
         id="run-1", organization_id="org-1", project_id="project-1",
         task_id="task-1", requester_issuer="https://identity.example/",
         requester_subject="owner", profile_id="python-tests",
-        snapshot_sha256=digest, snapshot_id=snapshot_id, arguments=(),
+        snapshot_sha256=digest, snapshot_id=snapshot_id, arguments=arguments,
         status=ExecutionRunStatus.LEASED, version=1, attempts=1,
         worker_id="worker-test", lease_token="a" * 32,
         lease_expires_at=datetime.now(timezone.utc),
@@ -132,7 +151,7 @@ async def test_worker_verifies_snapshot_runs_sandbox_and_persists_result(tmp_pat
             shutil.rmtree(child)
     workspace_root = tmp_path / "worker"
     workspace_root.mkdir()
-    run = make_run(digest)
+    run = make_run(digest, arguments=("--strict", "suite"))
     runs, artifacts, heartbeats = Runs(run), Artifacts(), Heartbeats()
     worker = ExecutionWorker(
         worker_id="worker-test", runs=runs,
@@ -148,6 +167,7 @@ async def test_worker_verifies_snapshot_runs_sandbox_and_persists_result(tmp_pat
     assert runs.finished["outcome"] is ExecutionRunStatus.COMPLETED
     assert runs.finished["tasks"] is worker.tasks
     assert artifacts.values["stdout"] == "passed"
+    assert worker.sandbox.arguments == ("--strict", "suite")
     assert heartbeats.values[0] == {"worker_id": "worker-test", "status": "busy", "active_run_id": "run-1"}
     assert heartbeats.values[-1] == {"worker_id": "worker-test", "status": "idle", "active_run_id": None}
     assert list(workspace_root.iterdir()) == []
@@ -216,6 +236,53 @@ async def test_bound_worker_records_verified_commit_and_review_pr_before_complet
 
 
 @pytest.mark.asyncio
+async def test_worker_cancels_sandbox_when_lease_heartbeat_fails(tmp_path):
+    import asyncio
+    import shutil
+
+    archive = make_archive()
+    digest_root = tmp_path / "digest-heartbeat"
+    digest_root.mkdir()
+    digest = WorkspaceSnapshotIngestor(digest_root).ingest(archive).sha256
+    for child in digest_root.iterdir():
+        if child.is_dir():
+            shutil.rmtree(child)
+    workspace_root = tmp_path / "worker-heartbeat"
+    workspace_root.mkdir()
+    run = make_run(digest)
+
+    class LeaseLostRuns(Runs):
+        async def heartbeat(self, **_kwargs):
+            raise RuntimeError("lease lost")
+
+    class BlockingSandbox(Sandbox):
+        def __init__(self):
+            super().__init__()
+            self.cancelled = False
+
+        async def run(self, profile, workspace, *, arguments):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                self.cancelled = True
+                raise
+
+    runs, sandbox = LeaseLostRuns(run), BlockingSandbox()
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=runs,
+        snapshots=Snapshots({
+            "organization_id": "org-1", "project_id": "project-1",
+            "task_id": "task-1", "sha256": digest,
+        }, archive),
+        artifacts=Artifacts(), registry=Registry(), sandbox=sandbox,
+        workspace_root=workspace_root, tasks=object(), task_events=object(),
+    )
+    assert await worker.run_once() is True
+    assert sandbox.cancelled is True
+    assert runs.finished["outcome"] is ExecutionRunStatus.FAILED
+    assert list(workspace_root.iterdir()) == []
+
+@pytest.mark.asyncio
 async def test_worker_fails_closed_when_snapshot_digest_does_not_match(tmp_path):
     archive = make_archive()
     workspace_root = tmp_path / "worker"
@@ -235,3 +302,97 @@ async def test_worker_fails_closed_when_snapshot_digest_does_not_match(tmp_path)
     assert runs.finished["outcome"] is ExecutionRunStatus.FAILED
     assert artifacts.values is None
     assert list(workspace_root.iterdir()) == []
+
+
+
+class StopWorkerLoop(Exception):
+    """Stop the worker loop after asserting its first recovery pass."""
+
+
+@pytest.mark.asyncio
+async def test_worker_reconciles_persisted_steps_before_claiming_new_execution(tmp_path):
+    class WorkerRuns:
+        async def expire_exhausted(self, **_kwargs):
+            return 0
+
+    class CleanupStore:
+        async def delete_expired(self, **_kwargs):
+            return 0
+
+    class Supervisor:
+        def __init__(self):
+            self.calls = []
+
+        async def reconcile_once(self, **kwargs):
+            self.calls.append(kwargs)
+            return 1
+
+    class StopHeartbeat(Heartbeats):
+        async def mark_stopped(self, **values):
+            self.values.append({**values, "status": "stopping"})
+
+    workspace_root = tmp_path / "worker-loop"
+    workspace_root.mkdir()
+    supervisor = Supervisor()
+    heartbeats = StopHeartbeat()
+    worker = ExecutionWorker(
+        worker_id="worker-recovery", runs=WorkerRuns(),
+        snapshots=CleanupStore(), artifacts=CleanupStore(),
+        registry=Registry(), sandbox=Sandbox(), workspace_root=workspace_root,
+        tasks=object(), task_events=object(), heartbeats=heartbeats,
+        step_supervisor=supervisor,
+    )
+    claimed = False
+
+    async def stop_before_claim():
+        nonlocal claimed
+        claimed = True
+        raise StopWorkerLoop()
+
+    worker.run_once = stop_before_claim
+    with pytest.raises(StopWorkerLoop):
+        await worker.serve(idle_seconds=0)
+
+    assert supervisor.calls == [{"limit": 25}]
+    assert claimed is True
+    assert heartbeats.values[-1] == {
+        "worker_id": "worker-recovery", "status": "stopping",
+    }
+
+
+@pytest.mark.asyncio
+async def test_unexpected_reconciliation_error_does_not_stop_execution_worker(tmp_path, caplog):
+    class WorkerRuns:
+        async def expire_exhausted(self, **_kwargs):
+            return 0
+
+    class CleanupStore:
+        async def delete_expired(self, **_kwargs):
+            return 0
+
+    class BrokenSupervisor:
+        async def reconcile_once(self, **_kwargs):
+            raise AssertionError("sensitive-provider-token-must-not-be-logged")
+
+    workspace_root = tmp_path / "worker-resilience"
+    workspace_root.mkdir()
+    worker = ExecutionWorker(
+        worker_id="worker-resilience", runs=WorkerRuns(),
+        snapshots=CleanupStore(), artifacts=CleanupStore(),
+        registry=Registry(), sandbox=Sandbox(), workspace_root=workspace_root,
+        tasks=object(), task_events=object(), step_supervisor=BrokenSupervisor(),
+    )
+    claimed = False
+
+    async def stop_after_reconciliation():
+        nonlocal claimed
+        claimed = True
+        raise StopWorkerLoop()
+
+    worker.run_once = stop_after_reconciliation
+    with pytest.raises(StopWorkerLoop):
+        await worker.serve(idle_seconds=0)
+
+    assert claimed is True
+    assert "AssertionError" in caplog.text
+    assert "sensitive-provider-token-must-not-be-logged" not in caplog.text

@@ -7,6 +7,10 @@ on:
         description: Public ODEI host base URL
         required: false
         default: https://zurios.vercel.app
+      odei_api_base_url:
+        description: Dedicated ODEI API origin/base path (defaults to BASE_URL/odeistudio)
+        required: false
+        default: ""
   schedule:
     - cron: "17 */6 * * *"
 
@@ -24,6 +28,7 @@ jobs:
     timeout-minutes: 5
     env:
       BASE_URL: ${{ inputs.base_url || 'https://zurios.vercel.app' }}
+      ODEI_API_BASE_URL: ${{ inputs.odei_api_base_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

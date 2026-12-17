@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadNexusWorkspaceExcerpts } from "./nexus-context";
+import { formatNexusTaskContext, loadNexusWorkspaceExcerpts } from "./nexus-context";
 
 describe("loadNexusWorkspaceExcerpts", () => {
   it("reads only explicitly selected files and preserves their order", async () => {
@@ -48,8 +48,12 @@ describe("loadNexusWorkspaceExcerpts", () => {
   it("excludes credential files, sensitive directories and private-key formats", async () => {
     const readFile = vi.fn(async () => "must not read");
     for (const path of [
-      ".env", ".env.staging", ".ssh/id_ed25519", ".aws/credentials",
-      ".git/config", "secrets.json", "config/service.pem", "private/client.key",
+      ".env", ".env.staging", ".env.production.local", ".ssh/id_ed25519",
+      ".aws/credentials", ".docker/config.json", ".kube/config", ".terraform/terraform.tfstate",
+      ".config/gcloud/application_default_credentials.json", ".git/config",
+      "secrets.json", "secret.json", "config/service.pem", "private/client.key",
+      "config/api_key.json", "config/client_secret.json", "keys/access_key_id", "config/password.txt", "config/connection_string.txt", "keys/id_ecdsa",
+      "certs/server.p12", ".netrc", ".git-credentials", "config/token.txt", "src/app.ts:secret",
     ]) {
       await expect(loadNexusWorkspaceExcerpts([path], readFile))
         .rejects.toThrow("workspace-relative");
@@ -79,3 +83,19 @@ describe("loadNexusWorkspaceExcerpts", () => {
     )).rejects.toThrow("40,000-character");
   });
 });
+
+describe("formatNexusTaskContext", () => {
+  it("includes only explicitly selected file paths and contents in selection order", () => {
+    expect(formatNexusTaskContext([
+      { path: "src/main.ts", content: "unsaved editor buffer" },
+      { path: "tests/main.test.ts", content: "selected test source" },
+    ])).toBe("Selected file: src/main.ts\nunsaved editor buffer\n\nSelected file: tests/main.test.ts\nselected test source");
+  });
+
+  it("rejects task context beyond the API's 24,000-character limit", () => {
+    expect(() => formatNexusTaskContext([
+      { path: "src/main.ts", content: "x".repeat(24_000) },
+    ])).toThrow("24,000-character task limit");
+  });
+});
+
