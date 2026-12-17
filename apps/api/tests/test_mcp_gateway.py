@@ -170,3 +170,40 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+
+def test_mcp_gateway_uses_isolated_per_user_bearer_credential():
+    seen = []
+
+    def respond(request):
+        seen.append(request.headers.get("Authorization"))
+        body = json.loads(request.content)
+        if body.get("method") == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if body.get("method") == "notifications/initialized":
+            return httpx.Response(202)
+        return httpx.Response(200, json={
+            "jsonrpc": "2.0", "id": body["id"],
+            "result": {"tools": [{
+                "name": "search_docs",
+                "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+                "annotations": {"readOnlyHint": True},
+            }]},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client, credential_overrides={"docs": "user-token-0123456789"})
+    assert gateway.agent_tools()[0]["name"] == "mcp_docs_search_docs"
+    assert seen and all(value == "Bearer user-token-0123456789" for value in seen)
+    client.close()
+
+
+def test_mcp_gateway_rejects_invalid_per_user_bearer_credential():
+    client = httpx.Client(transport=httpx.MockTransport(lambda _request: httpx.Response(200)), trust_env=False)
+    gateway = McpGateway(config(), client=client, credential_overrides={"docs": "bad token"})
+    with pytest.raises(McpGatewayError, match="credentials"):
+        gateway.agent_tools()
+    client.close()
