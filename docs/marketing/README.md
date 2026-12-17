@@ -17,6 +17,7 @@ This is a communications workstream, not a product release declaration. It must 
 - [Positioning, audience and claim rules](POSITIONING_AND_CLAIMS.md)
 - [30-day campaign calendar](CAMPAIGN_CALENDAR.md)
 - [Social copy starter kit](SOCIAL_COPY_KIT.md)
+- [Launch-ready publishing package](PUBLISHING_PACKAGE.md)
 - [Demo and evidence publishing checklist](DEMO_EVIDENCE_CHECKLIST.md)
 - [Monthly public progress report template](PUBLIC_PROGRESS_TEMPLATE.md)
 
@@ -76,4 +77,4 @@ Before the first coordinated launch post:
 
 ## Current limitation
 
-This repository work establishes campaign materials and publishing controls only. It does not create social accounts, connect external accounts, publish posts, run advertisements, or open an early-access programme. Those require account ownership, explicit approvals and operational readiness.
+This repository work establishes campaign materials and publishing controls only. It does not create social accounts, connect external accounts, publish posts, run advertisements, or open an early-access programme. Metricool connection and profile verification are pending. Those steps require the account owner to connect the service and confirm the intended social profiles.
