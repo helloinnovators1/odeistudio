@@ -1438,7 +1438,6 @@ export default function NexusChatPanel({
         }
         setDraft("");
         setConsent(false);
-        if (behavior === "interrupt") abortRef.current?.abort();
         setNotice(behavior === "interrupt"
           ? "Interruption intent saved durably. The server checks for it between provider and tool operations; an in-flight provider request may finish before cancellation takes effect."
           : behavior === "steer"
