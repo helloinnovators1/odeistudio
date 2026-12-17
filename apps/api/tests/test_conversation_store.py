@@ -258,7 +258,7 @@ async def test_conversation_append_supports_idempotent_queue_source_ids():
     )
     common = {
         "organization_id": "org-a", "project_id": "project-a",
-        "owner_issuer": "https://id.example/", owner_subject: "alice",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
         "conversation_id": created["conversation_id"], "role": "user",
         "content": "Continue the queued task", "mode": "agent",
         "source_id": "queue-item-1",
