@@ -1,3 +1,4 @@
+# isort: skip_file  # This focused lease test preserves explicit dependency grouping.
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
