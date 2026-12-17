@@ -188,6 +188,9 @@ def run_nexus_agent(
     invoked_tools: list[str] = []
 
     while True:
+        # Observe interrupts immediately after each provider turn, including a
+        # final-answer turn that would otherwise return without another tool.
+        remaining_seconds()
         output_items = _field(response, "output", []) or []
         function_calls = [
             item for item in output_items
