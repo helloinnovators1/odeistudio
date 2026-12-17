@@ -241,7 +241,7 @@ async def load_enabled_skills(
     rows = await database["nexus_skills"].find(
         query,
         {"_id": 0, "skill_id": 1, "name": 1, "instructions": 1, "source": 1, "capabilities": 1},
-    ).sort("updated_at", -1).limit(10).to_list(length=10)
+    ).sort("updated_at", -1).limit(5).to_list(length=5)
     return rows
 
 
