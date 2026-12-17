@@ -42,7 +42,7 @@ export default function AgentSettingsPanel() {
   }
 
   return <div className="agent-settings">
-    <div className="agent-settings-heading"><div><h2>Agent preferences</h2><p>Configure how NEXUS conversations, tools and approvals behave.</p></div><span className="agent-save-state">{saved ? "Saved to your authenticated project" : "Saving…"}</span></div>
+    <div className="agent-settings-heading"><div><h2>Agent preferences</h2><p>Configure how NEXUS conversations, tools and approvals behave.</p></div><span className="agent-save-state">{saved ? "Saved locally · synced when signed in" : "Saving…"}</span></div>
     <section className="agent-settings-section"><h3>Conversation</h3>
       <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-text-size">Text size</label><p>Adjust conversation text size.</p></div><select id="agent-text-size" value={preferences.textSize} onChange={e => update("textSize", e.target.value as AgentPreferences["textSize"])}><option value="small">Small</option><option value="default">Default</option><option value="large">Large</option></select></div>
       {toggle("submitWithCtrlEnter", "Submit with Ctrl + Enter", "Ctrl + Enter submits; Enter inserts a new line.")}
@@ -65,8 +65,8 @@ export default function AgentSettingsPanel() {
       {toggle("syncSkillsForCloudAgents", "Sync skills for cloud agents", "Allow eligible local skills to be synchronized to cloud-agent workspaces.")}
     </section>
     <section className="agent-settings-section"><h3>Execution and approvals</h3>
-      {toggle("requireApprovalForTools", "Require approval before tool execution", "Keep tool execution gated until an authorized approval is recorded.")}
-      {toggle("requireApprovalForWorkspaceChanges", "Require approval for workspace changes", "Require review before proposed file changes can be applied.")}
+      {toggle("requireApprovalForTools", "Require approval before write-capable tools", "Write-capable operations require server-side approval; read-only inspection remains governed by mode and project permissions.")}
+      {toggle("requireApprovalForWorkspaceChanges", "Require approval for workspace changes", "File changes must pass the separate authenticated patch-review and apply-approval workflow.")}
       <p className="agent-settings-notice">Security boundary: preferences sync to your authenticated project profile. Server policy keeps automatic approvals disabled and requires tool and workspace-change approvals. These safeguards cannot be switched off from the client.</p>
     </section>
     <div className="agent-settings-footer"><button type="button" onClick={() => setPreferences(DEFAULT_AGENT_PREFERENCES)}>Restore defaults</button><span>Preferences version 1</span></div>
