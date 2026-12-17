@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import httpx
 from pymongo import ReturnDocument
+from pymongo.errors import PyMongoError
 
 from odei_api.config import Settings
 
@@ -184,7 +185,7 @@ class CloudAgentSyncWorker:
         while not stop_event.is_set():
             try:
                 worked = await self.run_once()
-            except Exception as exc:
+            except (PyMongoError, httpx.HTTPError, ValueError, RuntimeError) as exc:
                 logger.warning("Cloud-agent sync worker iteration failed: %s", type(exc).__name__)
                 worked = False
             if not worked:
