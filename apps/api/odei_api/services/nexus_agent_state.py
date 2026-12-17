@@ -67,6 +67,12 @@ class QueueMessagePayload(BaseModel):
     idempotency_key: StrictStr = Field(min_length=16, max_length=128)
 
 
+class AgentControlPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["steer", "interrupt"]
+    content: StrictStr = Field(min_length=1, max_length=8_000)
+
+
 def _secure_preferences(payload: AgentPreferencesPayload) -> dict:
     values = payload.model_dump()
     # Browser preferences never grant capabilities or bypass approval requirements.
@@ -227,6 +233,59 @@ async def enqueue_agent_message(
         raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_UNAVAILABLE", "message": "NEXUS message queue is temporarily unavailable."}) from exc
     await _audit_state(request, principal, organization_id, project_id, "nexus.agent_queue.enqueue", item["queue_id"], {"behavior": item["behavior"], "status": item["status"]})
     return {"item": {k: v for k, v in item.items() if k not in {"_id", "owner_issuer", "owner_subject", "content"} } | {"content": item["content"]}}
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/control",
+    tags=["nexus"],
+)
+async def request_agent_control(
+    payload: AgentControlPayload,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    database = await _authorized_context(request, organization_id, project_id, principal)
+    conversations = getattr(request.app.state, "conversation_store", None)
+    if conversations is None:
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "Conversation storage is unavailable."})
+    try:
+        conversation = await conversations.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=conversation_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_READ_FAILED", "message": "Conversation could not be verified."}) from exc
+    if conversation is None:
+        raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
+    control_id = uuid4().hex
+    now = datetime.now(timezone.utc)
+    control = {
+        "control_id": control_id, "organization_id": organization_id,
+        "project_id": project_id, "conversation_id": conversation_id,
+        **_identity(principal), "action": payload.action,
+        "content": redact_secrets(payload.content), "status": "requested",
+        "version": 0, "created_at": now, "updated_at": now,
+    }
+    try:
+        async with database.client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            await database["nexus_agent_controls"].insert_one(control, session=session)
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "AGENT_CONTROL_UNAVAILABLE", "message": "NEXUS run-control request could not be persisted."}) from exc
+    await _audit_state(request, principal, organization_id, project_id, "nexus.agent_control.request", control_id, {"action": payload.action})
+    return {
+        "queue_item_id": control_id, "status": control["status"],
+        "action": payload.action, "conversation_id": conversation_id,
+        "version": control["version"],
+    }
+
 
 
 @router.get(
