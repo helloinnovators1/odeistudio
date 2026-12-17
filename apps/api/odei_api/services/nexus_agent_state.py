@@ -91,6 +91,21 @@ def _preference_key(organization_id: str, project_id: str, principal: Principal)
     }
 
 
+async def _audit_state(request: Request, principal: Principal, organization_id: str, project_id: str, action: str, target_id: str, metadata: dict | None = None) -> None:
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if audit is None:
+        raise HTTPException(status_code=503, detail={"code": "AUDIT_STORE_UNAVAILABLE", "message": "NEXUS agent state audit storage is unavailable."})
+    try:
+        await audit.append(
+            organization_id=organization_id, actor_issuer=principal.issuer,
+            actor_subject=principal.subject, action=action,
+            target_type="nexus_agent_state", target_id=target_id,
+            outcome="success", request_id=uuid4().hex, metadata=metadata or {},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={"code": "AUDIT_STORE_UNAVAILABLE", "message": "NEXUS agent state audit could not be recorded."}) from exc
+
+
 @router.get(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/agent-preferences",
     tags=["nexus"],
@@ -108,6 +123,7 @@ async def get_agent_preferences(
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "AGENT_PREFERENCES_UNAVAILABLE", "message": "NEXUS preferences could not be loaded."}) from exc
+    await _audit_state(request, principal, organization_id, project_id, "nexus.agent_preferences.read", project_id)
     return {"preferences": {**DEFAULT_PREFERENCES, **(document or {}).get("preferences", {})}, "version": (document or {}).get("version", 0)}
 
 
@@ -146,6 +162,7 @@ async def put_agent_preferences(
             )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "AGENT_PREFERENCES_WRITE_FAILED", "message": "NEXUS preferences could not be saved."}) from exc
+    await _audit_state(request, principal, organization_id, project_id, "nexus.agent_preferences.update", project_id, {"version": document["version"]})
     return {"preferences": document["preferences"], "version": document["version"]}
 
 
@@ -203,6 +220,7 @@ async def enqueue_agent_message(
         item = existing
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_UNAVAILABLE", "message": "NEXUS message queue is temporarily unavailable."}) from exc
+    await _audit_state(request, principal, organization_id, project_id, "nexus.agent_queue.enqueue", item["queue_id"], {"behavior": item["behavior"], "status": item["status"]})
     return {"item": {k: v for k, v in item.items() if k not in {"_id", "owner_issuer", "owner_subject", "content"} } | {"content": item["content"]}}
 
 
@@ -226,6 +244,7 @@ async def list_agent_queue(
         items = await database["nexus_agent_queue"].find(query, {"_id": 0, "owner_issuer": 0, "owner_subject": 0}).sort("created_at", 1).limit(100).to_list(length=100)
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_UNAVAILABLE", "message": "NEXUS queue history is temporarily unavailable."}) from exc
+    await _audit_state(request, principal, organization_id, project_id, "nexus.agent_queue.read", conversation_id, {"count": len(items)})
     return {"items": items}
 
 
@@ -264,4 +283,5 @@ async def cancel_agent_queue_item(
         raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_WRITE_FAILED", "message": "NEXUS queue item could not be cancelled."}) from exc
     if item is None:
         raise HTTPException(status_code=409, detail={"code": "QUEUE_ITEM_NOT_PENDING", "message": "Queue item is not pending or is not owned by this user."})
+    await _audit_state(request, principal, organization_id, project_id, "nexus.agent_queue.cancel", queue_id, {"version": item["version"]})
     return {"item": item}
