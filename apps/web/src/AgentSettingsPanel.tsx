@@ -1,35 +1,7 @@
 import { useEffect, useState } from "react";
 import "./agent-settings.css";
 
-export type AgentPreferences = {
-  textSize: "small" | "default" | "large";
-  submitWithCtrlEnter: boolean;
-  defaultModel: string;
-  newMessages: "steer" | "queue" | "interrupt";
-  queuedMessages: "interrupt" | "queue";
-  codeBlockWordWrap: boolean;
-  usageSummary: "auto" | "always" | "never";
-  autocomplete: boolean;
-  autoApproveModeTransitions: boolean;
-  importThirdPartyConfigs: boolean;
-  webSearch: boolean;
-  autoAcceptWebSearch: boolean;
-  webFetch: boolean;
-  waitForMcpAuthentication: boolean;
-  syncSkillsForCloudAgents: boolean;
-  requireApprovalForTools: boolean;
-  requireApprovalForWorkspaceChanges: boolean;
-};
-
-const STORAGE_KEY = "odei.nexus.agent-preferences.v1";
-const defaults: AgentPreferences = {
-  textSize: "default", submitWithCtrlEnter: false, defaultModel: "provider-default",
-  newMessages: "steer", queuedMessages: "interrupt", codeBlockWordWrap: false,
-  usageSummary: "auto", autocomplete: true, autoApproveModeTransitions: false,
-  importThirdPartyConfigs: false, webSearch: true, autoAcceptWebSearch: false,
-  webFetch: true, waitForMcpAuthentication: true, syncSkillsForCloudAgents: false,
-  requireApprovalForTools: true, requireApprovalForWorkspaceChanges: true,
-};
+import { DEFAULT_AGENT_PREFERENCES, readAgentPreferences, saveAgentPreferences, type AgentPreferences } from "./agent-preferences";
 
 function readPreferences(): AgentPreferences {
   try {
@@ -41,12 +13,11 @@ function readPreferences(): AgentPreferences {
 }
 
 export default function AgentSettingsPanel() {
-  const [preferences, setPreferences] = useState<AgentPreferences>(readPreferences);
+  const [preferences, setPreferences] = useState<AgentPreferences>(readAgentPreferences);
   const [saved, setSaved] = useState(true);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
-    window.dispatchEvent(new CustomEvent("odei:agent-preferences-changed", { detail: preferences }));
+    saveAgentPreferences(preferences);
     setSaved(true);
   }, [preferences]);
 
@@ -68,7 +39,7 @@ export default function AgentSettingsPanel() {
     <section className="agent-settings-section"><h3>Conversation</h3>
       <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-text-size">Text size</label><p>Adjust conversation text size.</p></div><select id="agent-text-size" value={preferences.textSize} onChange={e => update("textSize", e.target.value as AgentPreferences["textSize"])}><option value="small">Small</option><option value="default">Default</option><option value="large">Large</option></select></div>
       {toggle("submitWithCtrlEnter", "Submit with Ctrl + Enter", "Ctrl + Enter submits; Enter inserts a new line.")}
-      <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-default-model">Default model</label><p>Preferred model for new agent conversations. Availability depends on configured providers.</p></div><select id="agent-default-model" value={preferences.defaultModel} onChange={e => update("defaultModel", e.target.value)}><option value="provider-default">Provider default</option><option value="local-first">Local first</option><option value="cloud-first">Cloud first</option></select></div>
+      <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-default-model">Default model</label><p>Preferred model for new agent conversations. Availability depends on configured providers.</p></div><select id="agent-default-model" value={preferences.defaultModel} onChange={e => update("defaultModel", e.target.value)}><option value="provider-default">Provider default</option><option value="local-first">Prefer local model</option><option value="cloud-first">Prefer cloud model</option></select></div>
       <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-new-messages">New messages</label><p>How messages sent while the agent is working are handled.</p></div><select id="agent-new-messages" value={preferences.newMessages} onChange={e => update("newMessages", e.target.value as AgentPreferences["newMessages"])}><option value="steer">Steer current task</option><option value="queue">Add to queue</option><option value="interrupt">Interrupt current task</option></select></div>
       <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-queued-messages">Messages sent from queue</label><p>Behavior when a queued message is submitted manually.</p></div><select id="agent-queued-messages" value={preferences.queuedMessages} onChange={e => update("queuedMessages", e.target.value as AgentPreferences["queuedMessages"])}><option value="interrupt">Interrupt current task</option><option value="queue">Keep in queue</option></select></div>
       {toggle("codeBlockWordWrap", "Code block word wrap", "Wrap long lines in Agent conversation code blocks.")}
@@ -91,6 +62,6 @@ export default function AgentSettingsPanel() {
       {toggle("requireApprovalForWorkspaceChanges", "Require approval for workspace changes", "Require review before proposed file changes can be applied.")}
       <p className="agent-settings-notice">Security boundary: these preferences are saved locally for the current browser. Tool permissions and approvals must also be enforced by the NEXUS API; changing a switch here does not grant server-side authorization.</p>
     </section>
-    <div className="agent-settings-footer"><button type="button" onClick={() => setPreferences(defaults)}>Restore defaults</button><span>Preferences version 1</span></div>
+    <div className="agent-settings-footer"><button type="button" onClick={() => setPreferences(DEFAULT_AGENT_PREFERENCES)}>Restore defaults</button><span>Preferences version 1</span></div>
   </div>;
 }
