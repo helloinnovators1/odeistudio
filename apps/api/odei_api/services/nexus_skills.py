@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
@@ -33,14 +33,14 @@ class SkillImportPayload(BaseModel):
     name: StrictStr = Field(min_length=1, max_length=96)
     description: StrictStr = Field(min_length=1, max_length=500)
     instructions: StrictStr = Field(min_length=1, max_length=12_000)
-    source: str = Field(default="local", pattern="^(local|third-party)$")
+    source: Literal["local", "third-party"] = "local"
     version: StrictStr = Field(default="1.0.0", min_length=1, max_length=32)
     capabilities: list[StrictStr] = Field(default_factory=list, max_length=5)
 
 
 class SkillStatePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    enabled: bool
+    enabled: StrictBool
 
 
 def _owner_scope(organization_id: str, project_id: str, principal: Principal) -> dict:
@@ -131,17 +131,20 @@ async def import_skill(
         "trust": "untrusted", "created_at": now, "updated_at": now, "revision": 1,
     }
     try:
-        count = await collection.count_documents(scope)
-        existing = await collection.find_one({**scope, "skill_id": payload.skill_id}, {"_id": 1})
-        if existing is None and count >= _MAX_SKILLS_PER_OWNER:
-            raise HTTPException(status_code=409, detail={"code": "SKILL_LIMIT_REACHED", "message": "This project has reached its skill registry limit."})
-        if existing is not None:
-            raise HTTPException(status_code=409, detail={"code": "SKILL_ALREADY_EXISTS", "message": "A skill with this identifier already exists."})
-        await fence_project_write(
-            database["projects"], organization_id=organization_id,
-            project_id=project_id, session=None,
-        )
-        await collection.insert_one(skill)
+        async with database.client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            count = await collection.count_documents(scope, session=session)
+            existing = await collection.find_one(
+                {**scope, "skill_id": payload.skill_id}, {"_id": 1}, session=session,
+            )
+            if existing is None and count >= _MAX_SKILLS_PER_OWNER:
+                raise HTTPException(status_code=409, detail={"code": "SKILL_LIMIT_REACHED", "message": "This project has reached its skill registry limit."})
+            if existing is not None:
+                raise HTTPException(status_code=409, detail={"code": "SKILL_ALREADY_EXISTS", "message": "A skill with this identifier already exists."})
+            await collection.insert_one(skill, session=session)
     except DuplicateKeyError as exc:
         raise HTTPException(status_code=409, detail={"code": "SKILL_ALREADY_EXISTS", "message": "A skill with this identifier already exists."}) from exc
     except PyMongoError as exc:
@@ -167,10 +170,12 @@ async def set_skill_state(
         raise HTTPException(status_code=422, detail={"code": "INVALID_SKILL_ID", "message": "Skill identifier is invalid."})
     scope = {**_owner_scope(organization_id, project_id, principal), "skill_id": skill_id}
     try:
-        await fence_project_write(database["projects"], organization_id=organization_id, project_id=project_id, session=None)
-        result = await database["nexus_skills"].update_one(
-            scope, {"$set": {"enabled": payload.enabled, "updated_at": datetime.now(timezone.utc)}, "$inc": {"revision": 1}},
-        )
+        async with database.client.start_session() as session, await session.start_transaction():
+            await fence_project_write(database["projects"], organization_id=organization_id, project_id=project_id, session=session)
+            result = await database["nexus_skills"].update_one(
+                scope, {"$set": {"enabled": payload.enabled, "updated_at": datetime.now(timezone.utc)}, "$inc": {"revision": 1}},
+                session=session,
+            )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "SKILL_UPDATE_FAILED", "message": "NEXUS could not update this skill."}) from exc
     if not result.matched_count:
@@ -194,10 +199,11 @@ async def delete_skill(
     if not _SKILL_ID.fullmatch(skill_id):
         raise HTTPException(status_code=422, detail={"code": "INVALID_SKILL_ID", "message": "Skill identifier is invalid."})
     try:
-        await fence_project_write(database["projects"], organization_id=organization_id, project_id=project_id, session=None)
-        result = await database["nexus_skills"].delete_one({
-            **_owner_scope(organization_id, project_id, principal), "skill_id": skill_id,
-        })
+        async with database.client.start_session() as session, await session.start_transaction():
+            await fence_project_write(database["projects"], organization_id=organization_id, project_id=project_id, session=session)
+            result = await database["nexus_skills"].delete_one({
+                **_owner_scope(organization_id, project_id, principal), "skill_id": skill_id,
+            }, session=session)
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "SKILL_DELETE_FAILED", "message": "NEXUS could not remove this skill."}) from exc
     if not result.deleted_count:
