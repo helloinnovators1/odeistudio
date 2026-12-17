@@ -6,9 +6,11 @@ import json
 import logging
 import threading
 from contextlib import suppress
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
@@ -389,10 +391,11 @@ async def inspect_attached_project_excerpts(
                 })
             agent_task += diagnostic_context
 
-        queue_store = getattr(request.app.state, "nexus_message_queue", None)
-        if queue_store is None:
+        database = getattr(request.app.state, "mongo_database", None)
+        controls = database["nexus_agent_controls"] if database is not None else None
+        if controls is None:
             raise HTTPException(status_code=503, detail={
-                "code": "NEXUS_QUEUE_UNAVAILABLE",
+                "code": "NEXUS_CONTROL_UNAVAILABLE",
                 "message": "Durable NEXUS run-control storage is unavailable.",
             })
         cancel_event = threading.Event()
@@ -400,16 +403,35 @@ async def inspect_attached_project_excerpts(
 
         async def watch_interrupt_requests() -> None:
             while not poller_done.is_set():
-                control = await queue_store.claim_interrupt_for_owner(
-                    organization_id=organization_id, project_id=project_id,
-                    owner_issuer=principal.issuer, owner_subject=principal.subject,
-                    conversation_id=conversation_id, worker_id=agent_run_id,
+                now = datetime.now(timezone.utc)
+                control = await controls.find_one_and_update(
+                    {
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "conversation_id": conversation_id,
+                        "owner_issuer": principal.issuer,
+                        "owner_subject": principal.subject,
+                        "action": "interrupt",
+                        "$or": [
+                            {"status": "requested"},
+                            {"status": "claimed", "lease_expires_at": {"$lte": now}},
+                        ],
+                    },
+                    {"$set": {
+                        "status": "claimed", "worker_id": agent_run_id,
+                        "claimed_at": now, "lease_expires_at": now + timedelta(seconds=30),
+                        "updated_at": now,
+                    }, "$inc": {"attempts": 1}},
+                    sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
                 )
                 if control is not None:
                     cancel_event.set()
-                    await queue_store.finish_claim(
-                        queue_item_id=control["queue_item_id"],
-                        worker_id=agent_run_id, status="cancelled",
+                    await controls.update_one(
+                        {"control_id": control["control_id"], "status": "claimed", "worker_id": agent_run_id},
+                        {"$set": {
+                            "status": "cancelled", "updated_at": datetime.now(timezone.utc),
+                            "worker_id": None, "lease_expires_at": None,
+                        }},
                     )
                     return
                 await asyncio.sleep(0.5)
