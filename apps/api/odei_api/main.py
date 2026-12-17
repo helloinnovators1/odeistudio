@@ -43,6 +43,9 @@ from odei_api.services.mad_incidents import (
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
+from odei_api.services.nexus_preferences import router as nexus_preferences_router
+from odei_api.services.nexus_queue_api import router as nexus_queue_router
+from odei_api.services.nexus_message_queue import MongoNexusMessageQueueStore
 from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -157,6 +160,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await conversation_store.initialize()
             application.state.conversation_store = conversation_store
+            preferences_collection = application.state.mongo_database["nexus_agent_preferences"]
+            await preferences_collection.create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1)], unique=True,
+            )
+            application.state.nexus_preferences = preferences_collection
+            message_queue_store = MongoNexusMessageQueueStore(
+                application.state.mongo_database["nexus_message_queue"], client,
+                application.state.mongo_database["projects"],
+            )
+            await message_queue_store.initialize()
+            application.state.nexus_message_queue = message_queue_store
             await application.state.mongo_database["nexus_agent_preferences"].create_index(
                 [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1)],
                 unique=True, name="nexus_agent_preferences_owner",
@@ -222,6 +236,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.mac_deployment_store = None
             application.state.task_store = None
             application.state.conversation_store = None
+            application.state.nexus_preferences = None
+            application.state.nexus_message_queue = None
             application.state.patch_proposal_store = None
             application.state.execution_run_store = None
             application.state.repository_merge_approval_store = None
@@ -255,6 +271,8 @@ app.include_router(nexus_tasks_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
+app.include_router(nexus_preferences_router)
+app.include_router(nexus_queue_router)
 app.include_router(nexus_agent_state_router)
 app.include_router(nexus_inspection_router)
 app.include_router(nexus_patch_proposals_router)
