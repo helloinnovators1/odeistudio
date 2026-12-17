@@ -3,6 +3,7 @@ import MonacoEditor from "@monaco-editor/react";
 import NexusChatPanel from "./NexusChatPanel";
 import ODEIStudioHome from "./ODEIStudioHome";
 import DownloadsDialog from "./DownloadsDialog";
+import AgentSettingsPanel from "./AgentSettingsPanel";
 import MacDemoDataControls from "./MacDemoDataControls";
 import {
   connectToCompanion,
@@ -884,15 +885,16 @@ export default function App() {
       {downloadsOpen && <DownloadsDialog onClose={() => setDownloadsOpen(false)} />}
 
       {settingsOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
-        <section className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-          <div className="pane-heading"><strong id="settings-title">WORKSPACE SETTINGS</strong><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
+        <section className="settings-dialog agent-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <div className="pane-heading"><strong id="settings-title">NEXUS AGENT SETTINGS</strong><button className="icon-button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
           <h2>NEXUS chat panel</h2>
           <p>Choose which side of the editor the AI chat panel opens on when you press Command+I (macOS) or Ctrl+I (Windows/Linux).</p>
           <fieldset className="side-options"><legend>Open chat panel on</legend>
             <label><input type="radio" name="chat-side" value="left" checked={chatSide === "left"} onChange={() => updateChatSide("left")} /> Left side</label>
             <label><input type="radio" name="chat-side" value="right" checked={chatSide === "right"} onChange={() => updateChatSide("right")} /> Right side</label>
           </fieldset>
-          <p className="settings-note">Preference is saved in this browser. Default: Right.</p>
+          <p className="settings-note">Panel placement is saved in this browser. Default: Right.</p>
+          <AgentSettingsPanel />
           <hr />
           {token ? <button type="button" className="primary-button mac-console-open" onClick={() => { setSettingsOpen(false); setMacConsoleOpen(true); }}>Open MAC Console</button> : <p className="settings-note">MAC demo-data controls require a connected ODID session and configured ODEI API URL.</p>}
           <button className="primary-button" onClick={() => setSettingsOpen(false)}>Done</button>
