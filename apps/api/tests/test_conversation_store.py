@@ -86,6 +86,10 @@ class Collection:
                 return None
         if "version" in query and row["version"] != query["version"]:
             return None
+        source_filter = query.get("messages.source_id")
+        if isinstance(source_filter, dict) and "$ne" in source_filter:
+            if any(message.get("source_id") == source_filter["$ne"] for message in row["messages"]):
+                return None
         if len(row["messages"]) >= MAX_CONVERSATION_MESSAGES:
             return None
         if sum(len(item["content"]) for item in row["messages"]) + len(update["$push"]["messages"]["content"]) > 1_000_000:
@@ -239,3 +243,26 @@ async def test_conversation_store_redacts_secret_like_titles_and_messages():
     )
     assert "super_secret_token_12345" not in saved["title"]
     assert "super_secret_token_12345" not in saved["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_conversation_append_supports_idempotent_queue_source_ids():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Queue recovery",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", owner_subject: "alice",
+        "conversation_id": created["conversation_id"], "role": "user",
+        "content": "Continue the queued task", "mode": "agent",
+        "source_id": "queue-item-1",
+    }
+    first = await store.append(**common, expected_version=0)
+    assert first["version"] == 1
+    assert first["messages"][0]["source_id"] == "queue-item-1"
+    duplicate = await store.append(**common, expected_version=1)
+    assert duplicate is None
+    assert len(collection.documents[created["conversation_id"]]["messages"]) == 1
