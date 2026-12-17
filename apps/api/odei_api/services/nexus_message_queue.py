@@ -92,15 +92,17 @@ class MongoNexusMessageQueueStore:
 
     async def request_control(
         self, *, organization_id: str, project_id: str, owner_issuer: str,
-        owner_subject: str, conversation_id: str, action: str,
+        owner_subject: str, conversation_id: str, action: str, content: str = "",
     ) -> dict:
         if action not in {"steer", "interrupt"}:
             raise NexusQueueError("Run control action is invalid")
+        if not isinstance(content, str) or len(content) > MAX_QUEUE_MESSAGE_CHARS:
+            raise NexusQueueError("Control message exceeds the size limit")
         now = datetime.now(timezone.utc)
         document = {
             **self._scope(organization_id, project_id, owner_issuer, owner_subject),
             "queue_item_id": uuid4().hex, "conversation_id": conversation_id,
-            "content": "", "mode": "agent", "action": action,
+            "content": redact_secrets(content.strip()), "mode": "agent", "action": action,
             "status": "requested", "created_at": now, "updated_at": now,
             "attempts": 0, "lease_owner": None, "lease_expires_at": None,
         }
@@ -131,7 +133,7 @@ class MongoNexusMessageQueueStore:
         now = datetime.now(timezone.utc)
         return await self._collection.find_one_and_update(
             {"$or": [
-                {"status": "queued"},
+                {"status": {"$in": ["queued", "requested"]}},
                 {"status": "claimed", "lease_expires_at": {"$lte": now}},
             ]},
             {"$set": {
