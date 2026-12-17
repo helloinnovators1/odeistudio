@@ -1,8 +1,6 @@
 """Tests for safe project identity index migrations."""
 
-from odei_api.services.project_index_migrations import (
-    ensure_unique_project_identity_index,
-)
+import odei_api.services.project_index_migrations as project_index_migrations
 
 
 KEYS = [("organization_id", 1), ("project_id", 1)]
@@ -43,7 +41,7 @@ async def test_replaces_legacy_non_unique_project_identity_index():
         "organization_id_1_project_id_1": {"key": KEYS, "unique": False},
     })
 
-    await ensure_unique_project_identity_index(collection)
+    await project_index_migrations.ensure_unique_project_identity_index(collection)
 
     assert collection.dropped == ["organization_id_1_project_id_1"]
     assert collection.created == [(KEYS, True)]
