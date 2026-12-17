@@ -43,6 +43,7 @@ from odei_api.services.mad_incidents import (
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
+from odei_api.services.nexus_cloud_sync import CloudAgentSyncWorker
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -81,6 +82,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     client = None
     database_name = None
     snapshot_retention_task = None
+    cloud_sync_worker = None
+    cloud_sync_task = None
+    cloud_sync_stop_event = asyncio.Event()
     http_client = httpx.AsyncClient(timeout=5.0)
     application.state.http_client = http_client
     mcp_gateway = McpGateway(load_mcp_servers(settings.nexus_mcp_servers_json))
@@ -230,6 +234,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             artifact_store = MongoExecutionArtifactStore(application.state.mongo_database)
             await artifact_store.initialize()
             application.state.execution_artifact_store = artifact_store
+            if settings.nexus_cloud_agent_sync_url and settings.nexus_cloud_agent_sync_token:
+                cloud_sync_worker = CloudAgentSyncWorker(
+                    application.state.mongo_database, settings=settings,
+                )
+                cloud_sync_task = asyncio.create_task(
+                    cloud_sync_worker.run_forever(cloud_sync_stop_event),
+                    name="odei-nexus-cloud-agent-sync",
+                )
         else:
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
@@ -246,6 +258,18 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.execution_artifact_store = None
         yield
     finally:
+        cloud_sync_stop_event.set()
+        if cloud_sync_task is not None:
+            try:
+                await asyncio.wait_for(cloud_sync_task, timeout=5.0)
+            except TimeoutError:
+                cloud_sync_task.cancel()
+                try:
+                    await cloud_sync_task
+                except asyncio.CancelledError:
+                    pass
+        if cloud_sync_worker is not None:
+            await cloud_sync_worker.close()
         if snapshot_retention_task is not None:
             snapshot_retention_task.cancel()
             try:
