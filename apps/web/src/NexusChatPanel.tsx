@@ -359,12 +359,14 @@ export default function NexusChatPanel({
         if (!active) return;
         setAvailableModels(items);
         setSelectedModelId((current) => {
-          if (items.some((item) => item.id === current)) return current;
           const local = items.find((item) => /ollama|local|vllm|lmstudio/i.test(item.provider + " " + item.label));
           const cloud = items.find((item) => !/ollama|local|vllm|lmstudio/i.test(item.provider + " " + item.label));
           const preferred = agentPreferences.defaultModel === "local-first" ? local
             : agentPreferences.defaultModel === "cloud-first" ? cloud : undefined;
-          return preferred?.id ?? items.find((item) => item.is_default)?.id ?? (items.length === 1 ? items[0].id : "");
+          return preferred?.id
+            ?? (agentPreferences.defaultModel === "provider-default" && items.some((item) => item.id === current) ? current : undefined)
+            ?? items.find((item) => item.is_default)?.id
+            ?? (items.length === 1 ? items[0].id : "");
         });
       })
       .catch((cause: unknown) => {
