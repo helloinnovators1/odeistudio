@@ -29,7 +29,7 @@ class FakeCollection:
     async def index_information(self):
         return self.indexes
 
-    def aggregate(self, _pipeline):
+    async def aggregate(self, _pipeline):
         return FakeCursor(self.duplicates)
 
     async def drop_index(self, name):
