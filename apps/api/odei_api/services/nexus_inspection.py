@@ -256,13 +256,21 @@ async def inspect_attached_project_excerpts(
             if queued is None:
                 break
             try:
-                saved_queued = await store.append(
-                    organization_id=organization_id, project_id=project_id,
-                    owner_issuer=principal.issuer, owner_subject=principal.subject,
-                    conversation_id=conversation_id, role="user",
-                    content=queued["content"], mode=queued.get("mode", "agent"),
-                    expected_version=conversation["version"],
+                already_saved = any(
+                    message.get("source_id") == queued["queue_id"]
+                    for message in conversation.get("messages", [])
                 )
+                if already_saved:
+                    saved_queued = conversation
+                else:
+                    saved_queued = await store.append(
+                        organization_id=organization_id, project_id=project_id,
+                        owner_issuer=principal.issuer, owner_subject=principal.subject,
+                        conversation_id=conversation_id, role="user",
+                        content=queued["content"], mode=queued.get("mode", "agent"),
+                        expected_version=conversation["version"],
+                        source_id=queued["queue_id"],
+                    )
             except Exception:
                 await queue_collection.update_one(
                     {"queue_id": queued["queue_id"], "status": "claimed", "worker_id": queue_worker_id},
@@ -270,14 +278,25 @@ async def inspect_attached_project_excerpts(
                 )
                 raise
             if saved_queued is None:
-                await queue_collection.update_one(
-                    {"queue_id": queued["queue_id"], "status": "claimed", "worker_id": queue_worker_id},
-                    {"$set": {"status": "pending", "worker_id": None, "lease_expires_at": None}},
+                latest = await store.get_for_owner(
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    conversation_id=conversation_id,
                 )
-                raise HTTPException(status_code=409, detail={
-                    "code": "CONVERSATION_VERSION_CONFLICT",
-                    "message": "Queued messages could not be safely replayed because the conversation changed.",
-                })
+                if latest is not None and any(
+                    message.get("source_id") == queued["queue_id"]
+                    for message in latest.get("messages", [])
+                ):
+                    saved_queued = latest
+                else:
+                    await queue_collection.update_one(
+                        {"queue_id": queued["queue_id"], "status": "claimed", "worker_id": queue_worker_id},
+                        {"$set": {"status": "pending", "worker_id": None, "lease_expires_at": None}},
+                    )
+                    raise HTTPException(status_code=409, detail={
+                        "code": "CONVERSATION_VERSION_CONFLICT",
+                        "message": "Queued messages could not be safely replayed because the conversation changed.",
+                    })
             conversation = saved_queued
             await queue_collection.update_one(
                 {"queue_id": queued["queue_id"], "status": "claimed", "worker_id": queue_worker_id},
