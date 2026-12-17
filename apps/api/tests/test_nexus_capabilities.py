@@ -11,6 +11,9 @@ def test_capability_policy_fails_closed_for_unknown_modes_and_capabilities():
     assert not NexusCapabilityPolicy.allows("unknown", "workspace.read")
     assert not NexusCapabilityPolicy.allows("agent", "shell.execute")
     assert not NexusCapabilityPolicy.allows("ask", "workspace.write")
+    assert not NexusCapabilityPolicy.allows("agent", "workspace.write")
+    assert not NexusCapabilityPolicy.allows("agent", "mcp.admin")
+    assert not NexusCapabilityPolicy.allows("agent", "skills.install")
 
 
 @pytest.mark.parametrize(
@@ -22,6 +25,10 @@ def test_capability_policy_fails_closed_for_unknown_modes_and_capabilities():
         ("agent", "workspace.read"),
         ("agent", "patch.propose"),
         ("agent", "execution.run"),
+        ("agent", "mcp.read"),
+        ("agent", "web.search"),
+        ("agent", "web.fetch"),
+        ("agent", "skills.read"),
         ("debug", "chat.debug"),
     ],
 )
