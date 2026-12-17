@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import queue
 import threading
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
@@ -393,13 +394,21 @@ async def inspect_attached_project_excerpts(
 
         database = getattr(request.app.state, "mongo_database", None)
         controls = database["nexus_agent_controls"] if database is not None else None
-        if controls is None:
+        queued_messages = database["nexus_agent_queue"] if database is not None else None
+        if controls is None or queued_messages is None:
             raise HTTPException(status_code=503, detail={
                 "code": "NEXUS_CONTROL_UNAVAILABLE",
                 "message": "Durable NEXUS run-control storage is unavailable.",
             })
         cancel_event = threading.Event()
+        steering_messages: queue.SimpleQueue[str] = queue.SimpleQueue()
         poller_done = asyncio.Event()
+
+        def next_steering_message() -> str | None:
+            try:
+                return steering_messages.get_nowait()
+            except queue.Empty:
+                return None
 
         async def watch_interrupt_requests() -> None:
             while not poller_done.is_set():
@@ -434,6 +443,36 @@ async def inspect_attached_project_excerpts(
                         }},
                     )
                     return
+                steering = await queued_messages.find_one_and_update(
+                    {
+                        "organization_id": organization_id,
+                        "project_id": project_id,
+                        "conversation_id": conversation_id,
+                        "owner_issuer": principal.issuer,
+                        "owner_subject": principal.subject,
+                        "behavior": "steer",
+                        "$or": [
+                            {"status": "pending"},
+                            {"status": "claimed", "lease_expires_at": {"$lte": now}},
+                        ],
+                    },
+                    {"$set": {
+                        "status": "claimed", "worker_id": agent_run_id,
+                        "claimed_at": now, "lease_expires_at": now + timedelta(seconds=30),
+                        "updated_at": now,
+                    }, "$inc": {"attempts": 1}},
+                    sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
+                )
+                if steering is not None:
+                    steering_messages.put(steering["content"])
+                    await queued_messages.update_one(
+                        {"queue_id": steering["queue_id"], "status": "claimed", "worker_id": agent_run_id},
+                        {"$set": {
+                            "status": "completed", "updated_at": datetime.now(timezone.utc),
+                            "worker_id": None, "lease_expires_at": None,
+                        }, "$inc": {"version": 1}},
+                    )
+                    continue
                 await asyncio.sleep(0.5)
 
         interrupt_watcher = asyncio.create_task(watch_interrupt_requests())
@@ -445,6 +484,7 @@ async def inspect_attached_project_excerpts(
                 mode=payload.mode, event_sink=persist_runtime_event,
                 governed_registry=governed_tools,
                 cancel_check=cancel_event.is_set,
+                steer_check=next_steering_message,
             )
         finally:
             poller_done.set()
