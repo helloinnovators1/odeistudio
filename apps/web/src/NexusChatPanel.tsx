@@ -1425,15 +1425,17 @@ export default function NexusChatPanel({
       if (content.length > 8_000) { setChatError("Messages are limited to 8,000 characters."); return; }
       try {
         const behavior = agentPreferences.newMessages;
-        const item = behavior === "interrupt"
-          ? await requestNexusAgentControl(
+        if (behavior === "interrupt") {
+          await requestNexusAgentControl(
               config.apiBaseUrl, organizationId, projectId, access.accessToken,
               conversationId, content, "interrupt",
-            )
-          : await enqueueNexusAgentMessage(
-              config.apiBaseUrl, organizationId, projectId, access.accessToken,
-              conversationId, content, behavior, newMessageId() + newMessageId(),
-            );
+          );
+        } else {
+          await enqueueNexusAgentMessage(
+            config.apiBaseUrl, organizationId, projectId, access.accessToken,
+            conversationId, content, behavior, newMessageId() + newMessageId(),
+          );
+        }
         setDraft("");
         setConsent(false);
         if (behavior === "interrupt") abortRef.current?.abort();
