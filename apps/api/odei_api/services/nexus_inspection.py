@@ -18,7 +18,12 @@ from starlette.concurrency import run_in_threadpool
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, get_openai_client
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.agent_runtime import AgentAuditError, AgentRunCancelled, AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import (
+    AgentAuditError,
+    AgentRunCancelled,
+    AgentRuntimeError,
+    run_nexus_agent,
+)
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.governed_tool_registry import (
