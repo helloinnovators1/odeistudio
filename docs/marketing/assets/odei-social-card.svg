@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">ODEI Studio — Building the future of AI-native software engineering</title>
+  <desc id="desc">Draft social announcement graphic for ODEI Studio, an African-built AI-native Development Operating System in active development.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101827"/>
+      <stop offset="1" stop-color="#263449"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22C7B8"/>
+      <stop offset="1" stop-color="#F2B84B"/>
+    </linearGradient>
+    <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse">
+      <path d="M42 0H0V42" fill="none" stroke="#FFFFFF" stroke-opacity=".055" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <circle cx="1015" cy="160" r="240" fill="#22C7B8" opacity=".08"/>
+  <circle cx="1090" cy="520" r="230" fill="#F2B84B" opacity=".07"/>
+  <g transform="translate(88 72)">
+    <circle cx="36" cy="36" r="29" fill="none" stroke="url(#accent)" stroke-width="7"/>
+    <circle cx="36" cy="7" r="6" fill="#22C7B8"/>
+    <circle cx="65" cy="36" r="6" fill="#F2B84B"/>
+    <circle cx="36" cy="65" r="6" fill="#22C7B8"/>
+    <circle cx="7" cy="36" r="6" fill="#F2B84B"/>
+    <text x="88" y="47" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing=".5">ODEI Studio</text>
+  </g>
+  <g transform="translate(92 238)">
+    <rect x="0" y="0" width="218" height="38" rx="19" fill="#22C7B8" fill-opacity=".16" stroke="#22C7B8" stroke-opacity=".55"/>
+    <text x="18" y="25" fill="#8CF0E6" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="2">IN DEVELOPMENT</text>
+    <text x="0" y="120" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="58" font-weight="800">Building the future of</text>
+    <text x="0" y="190" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="58" font-weight="800">AI-native software</text>
+    <text x="0" y="260" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="58" font-weight="800">engineering.</text>
+    <text x="2" y="322" fill="#C8D3E1" font-family="Inter, Arial, sans-serif" font-size="24">An African-built AI-native Development Operating System.</text>
+  </g>
+  <g transform="translate(94 574)">
+    <text x="0" y="0" fill="#8CF0E6" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="600">Follow the journey • Explore the code • Help shape what's next</text>
+    <text x="1105" y="0" text-anchor="end" fill="#C8D3E1" font-family="Inter, Arial, sans-serif" font-size="15">github.com/helloinnovators1/odeistudio</text>
+  </g>
+</svg>

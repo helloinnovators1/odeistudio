@@ -51,6 +51,10 @@ Start with [`docs/INDEX.md`](docs/INDEX.md) for the complete documentation map a
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for implementation status. The checked-in [deployment artifacts and provider setup](docs/DEPLOYMENT_ARTIFACTS.md) describe the Vercel web build, API container and remaining provider acceptance gates. Documentation describes intended behavior; it does not imply that a feature is already implemented or operational.
 
 
+## Marketing and community
+
+ODEI Studio is sharing its development journey through an evidence-led build-in-public campaign. The [marketing and community hub](docs/marketing/README.md) contains the positioning, public-claims rules, 30-day campaign calendar, social copy drafts, demo evidence checklist and public progress report template. ODEI Studio remains in active development; prototypes, open pull requests and CI results must not be presented as general availability or production acceptance.
+
 ## API local development
 
 The initial API service lives in `apps/api`.

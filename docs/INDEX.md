@@ -63,6 +63,16 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 - [Autonomous continuation status (2026-12-02)](CONTINUATION_STATUS_2026-12-02.md) — exact-head CI state, deliverables, priorities #86–#90, privacy implementation gap, offline handoff and release gates.
 
+## Marketing and community
+- [Marketing and community hub](marketing/README.md) — build-in-public strategy, audiences, channel priorities and editorial governance.
+- [Positioning and public claims](marketing/POSITIONING_AND_CLAIMS.md) — approved narrative, audience messaging and evidence-based claim boundaries.
+- [30-day campaign calendar](marketing/CAMPAIGN_CALENDAR.md) — proposed weekly cadence and channel-specific content themes.
+- [Social copy starter kit](marketing/SOCIAL_COPY_KIT.md) — draft launch, NEXUS, weekly update and community posts.
+- [Demo and evidence checklist](marketing/DEMO_EVIDENCE_CHECKLIST.md) — safeguards and evidence required before publishing product demonstrations.
+- [Public progress report](marketing/PROGRESS.md) — initial evidence-based baseline and ongoing milestone record.
+- [Public progress report template](marketing/PUBLIC_PROGRESS_TEMPLATE.md) — repeatable verified engineering updates.
+- [Draft visual identity kit](marketing/BRAND_KIT.md) — proposed visual direction and editable social-card asset.
+
 ## Documentation rules
 1. Treat this index as the canonical documentation entry point.
 2. Mark unimplemented capabilities as planned or experimental; never imply that a design document proves implementation.
