@@ -87,8 +87,11 @@ class Collection:
         if "version" in query and row["version"] != query["version"]:
             return None
         source_filter = query.get("messages.source_id")
-        if isinstance(source_filter, dict) and "$ne" in source_filter:
-            if any(message.get("source_id") == source_filter["$ne"] for message in row["messages"]):
+        if (
+            isinstance(source_filter, dict)
+            and "$ne" in source_filter
+            and any(message.get("source_id") == source_filter["$ne"] for message in row["messages"])
+        ):
                 return None
         if len(row["messages"]) >= MAX_CONVERSATION_MESSAGES:
             return None
