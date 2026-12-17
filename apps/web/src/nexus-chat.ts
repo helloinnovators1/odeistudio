@@ -741,3 +741,54 @@ export async function sendNexusChatInspection(
   }
   return payload as unknown as NexusChatInspectionResponse;
 }
+
+import type { AgentPreferences } from "./agent-preferences";
+
+export async function getNexusAgentPreferences(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<AgentPreferences> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const response = await fetcher(`${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-preferences`, {
+    method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized agent preferences.", response.status);
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid agent preferences.", response.status); }
+  if (!response.ok || !payload.preferences || typeof payload.preferences !== "object" || Array.isArray(payload.preferences)) {
+    throw new NexusChatTransportError("NEXUS could not load account preferences.", response.status);
+  }
+  return payload.preferences as AgentPreferences;
+}
+
+export async function putNexusAgentPreferences(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, preferences: AgentPreferences,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<AgentPreferences> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const response = await fetcher(`${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-preferences`, {
+    method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(preferences), cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized agent preferences.", response.status);
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid agent preferences.", response.status); }
+  if (!response.ok || !payload.preferences || typeof payload.preferences !== "object" || Array.isArray(payload.preferences)) {
+    throw new NexusChatTransportError("NEXUS could not save account preferences.", response.status);
+  }
+  return payload.preferences as AgentPreferences;
+}
