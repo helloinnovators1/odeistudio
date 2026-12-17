@@ -37,7 +37,7 @@ test("visible interactive controls have programmatic accessible names", async ({
 test("dialogs expose an accessible name and modal state when opened", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Settings", exact: true }).last().click();
-  const dialog = page.getByRole("dialog", { name: "WORKSPACE SETTINGS" });
+  const dialog = page.getByRole("dialog", { name: "NEXUS AGENT SETTINGS" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute("aria-modal", "true");
   const accessibleNameSource = await dialog.evaluate((element) => ({
