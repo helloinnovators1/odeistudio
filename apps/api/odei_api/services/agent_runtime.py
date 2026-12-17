@@ -83,6 +83,7 @@ def run_nexus_agent(
     mode: str = "agent",
     timeout_seconds: int = 90,
     cancel_check: Callable[[], bool] | None = None,
+    steer_check: Callable[[], str | None] | None = None,
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
 ) -> AgentRunResult:
@@ -98,6 +99,8 @@ def run_nexus_agent(
         raise ValueError(f"timeout_seconds must be between 1 and {MAX_AGENT_WALL_SECONDS}")
     if cancel_check is not None and not callable(cancel_check):
         raise TypeError("cancel_check must be callable")
+    if steer_check is not None and not callable(steer_check):
+        raise TypeError("steer_check must be callable")
     if event_sink is not None and not callable(event_sink):
         raise TypeError("event_sink must be callable")
     deadline = time.monotonic() + timeout_seconds
@@ -194,6 +197,24 @@ def run_nexus_agent(
             answer = _field(response, "output_text", "")
             if not isinstance(answer, str) or not answer.strip():
                 raise AgentRuntimeError("The model returned no final answer")
+            steering_message = steer_check() if steer_check is not None else None
+            if steering_message is not None:
+                if not isinstance(steering_message, str) or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
+                    raise AgentRuntimeError("A queued steering message is invalid")
+                history.append({"role": "assistant", "content": redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS])})
+                history.append({"role": "user", "content": redact_secrets(steering_message.strip())})
+                history_chars += len(answer) + len(steering_message)
+                if history_chars > MAX_AGENT_HISTORY_CHARS:
+                    raise AgentRuntimeError("NEXUS exceeded the maximum context budget")
+                emit_event("agent.run.steered", steering_characters=len(steering_message))
+                emit_event("agent.provider.requested", request_number=rounds + total_calls + 2)
+                response = client.responses.create(
+                    timeout=remaining_seconds(), model=model,
+                    instructions=AGENT_INSTRUCTIONS, input=history,
+                    tools=tools, tool_choice="auto",
+                    max_output_tokens=MAX_AGENT_OUTPUT_TOKENS, store=False,
+                )
+                continue
             emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
             return AgentRunResult(
                 answer=redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS]),
@@ -256,6 +277,15 @@ def run_nexus_agent(
         history.extend(output_items)
         history.extend(outputs)
         rounds += 1
+        steering_message = steer_check() if steer_check is not None else None
+        if steering_message is not None:
+            if not isinstance(steering_message, str) or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
+                raise AgentRuntimeError("A queued steering message is invalid")
+            history.append({"role": "user", "content": redact_secrets(steering_message.strip())})
+            history_chars += len(steering_message)
+            if history_chars > MAX_AGENT_HISTORY_CHARS:
+                raise AgentRuntimeError("NEXUS exceeded the maximum context budget")
+            emit_event("agent.run.steered", steering_characters=len(steering_message))
         emit_event("agent.provider.requested", request_number=rounds + 2)
         response = client.responses.create(
             timeout=remaining_seconds(),
