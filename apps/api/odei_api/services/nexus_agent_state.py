@@ -198,8 +198,8 @@ async def enqueue_agent_message(
             "owner_issuer": principal.issuer, "owner_subject": principal.subject,
             "idempotency_key": payload.idempotency_key,
         }, {"_id": 0})
-        if existing is None:
-            raise HTTPException(status_code=409, detail={"code": "QUEUE_IDEMPOTENCY_CONFLICT", "message": "Queue request conflicts with an existing request."})
+        if existing is None or existing.get("content") != redact_secrets(payload.content) or existing.get("behavior") != payload.behavior or existing.get("conversation_id") != conversation_id:
+            raise HTTPException(status_code=409, detail={"code": "QUEUE_IDEMPOTENCY_CONFLICT", "message": "Idempotency key was already used for a different queue request."})
         item = existing
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_UNAVAILABLE", "message": "NEXUS message queue is temporarily unavailable."}) from exc
@@ -249,10 +249,17 @@ async def cancel_agent_queue_item(
         "status": "pending",
     }
     try:
-        item = await database["nexus_agent_queue"].find_one_and_update(
-            query, {"$set": {"status": "cancelled", "updated_at": now}, "$inc": {"version": 1}},
-            return_document=ReturnDocument.AFTER, projection={"_id": 0, "owner_issuer": 0, "owner_subject": 0},
-        )
+        async with database.client.start_session() as session, await session.start_transaction():
+            await fence_project_write(
+                database["projects"], organization_id=organization_id,
+                project_id=project_id, session=session,
+            )
+            item = await database["nexus_agent_queue"].find_one_and_update(
+                query, {"$set": {"status": "cancelled", "updated_at": now}, "$inc": {"version": 1}},
+                return_document=ReturnDocument.AFTER,
+                projection={"_id": 0, "owner_issuer": 0, "owner_subject": 0},
+                session=session,
+            )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_WRITE_FAILED", "message": "NEXUS queue item could not be cancelled."}) from exc
     if item is None:
