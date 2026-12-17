@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -12,7 +12,6 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.nexus_tasks import _authorize_project
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.project_lifecycle import fence_project_write
@@ -40,16 +39,6 @@ DEFAULT_PREFERENCES = {
     "requireApprovalForTools": True,
     "requireApprovalForWorkspaceChanges": True,
 }
-_ALLOWED = {
-    "textSize": {"small", "default", "large"},
-    "defaultModel": {"provider-default", "local-first", "cloud-first"},
-    "newMessages": {"steer", "queue", "interrupt"},
-    "queuedMessages": {"interrupt", "queue"},
-    "usageSummary": {"auto", "always", "never"},
-}
-_BOOL_FIELDS = set(DEFAULT_PREFERENCES) - set(_ALLOWED)
-
-
 class AgentPreferencesPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     textSize: Literal["small", "default", "large"] = "default"
