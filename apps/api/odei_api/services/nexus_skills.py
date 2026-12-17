@@ -182,6 +182,13 @@ async def set_skill_state(
         raise HTTPException(status_code=503, detail={"code": "SKILL_UPDATE_FAILED", "message": "NEXUS could not update this skill."}) from exc
     if not result.matched_count:
         raise HTTPException(status_code=404, detail={"code": "SKILL_NOT_FOUND", "message": "Skill was not found."})
+    try:
+        await enqueue_cloud_skill_snapshot(
+            database, settings=settings, organization_id=organization_id,
+            project_id=project_id, principal=principal,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "CLOUD_SKILL_SYNC_QUEUE_FAILED", "message": "The skill state changed, but its cloud synchronization event could not be queued."}) from exc
     await _audit(request, principal, organization_id, project_id, "nexus.skill_registry.state", skill_id)
     return {"skill_id": skill_id, "enabled": payload.enabled}
 
@@ -210,6 +217,13 @@ async def delete_skill(
         raise HTTPException(status_code=503, detail={"code": "SKILL_DELETE_FAILED", "message": "NEXUS could not remove this skill."}) from exc
     if not result.deleted_count:
         raise HTTPException(status_code=404, detail={"code": "SKILL_NOT_FOUND", "message": "Skill was not found."})
+    try:
+        await enqueue_cloud_skill_snapshot(
+            database, settings=settings, organization_id=organization_id,
+            project_id=project_id, principal=principal,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "CLOUD_SKILL_SYNC_QUEUE_FAILED", "message": "The skill was removed, but its cloud synchronization event could not be queued."}) from exc
     await _audit(request, principal, organization_id, project_id, "nexus.skill_registry.delete", skill_id)
     return {"deleted": True, "skill_id": skill_id}
 
