@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
+from contextlib import suppress
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -13,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, get_openai_client
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import AgentAuditError, AgentRunCancelled, AgentRuntimeError, run_nexus_agent
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.governed_tool_registry import (
@@ -387,13 +389,46 @@ async def inspect_attached_project_excerpts(
                 })
             agent_task += diagnostic_context
 
-        result = await run_in_threadpool(
-            run_nexus_agent, client, model=model,
-            task=agent_task, workspace_tools=tools,
-            cloud_model_consent=True, prior_messages=prior_messages,
-            mode=payload.mode, event_sink=persist_runtime_event,
-            governed_registry=governed_tools,
-        )
+        queue_store = getattr(request.app.state, "nexus_message_queue", None)
+        if queue_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_QUEUE_UNAVAILABLE",
+                "message": "Durable NEXUS run-control storage is unavailable.",
+            })
+        cancel_event = threading.Event()
+        poller_done = asyncio.Event()
+
+        async def watch_interrupt_requests() -> None:
+            while not poller_done.is_set():
+                control = await queue_store.claim_interrupt_for_owner(
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    conversation_id=conversation_id, worker_id=agent_run_id,
+                )
+                if control is not None:
+                    cancel_event.set()
+                    await queue_store.finish_claim(
+                        queue_item_id=control["queue_item_id"],
+                        worker_id=agent_run_id, status="cancelled",
+                    )
+                    return
+                await asyncio.sleep(0.5)
+
+        interrupt_watcher = asyncio.create_task(watch_interrupt_requests())
+        try:
+            result = await run_in_threadpool(
+                run_nexus_agent, client, model=model,
+                task=agent_task, workspace_tools=tools,
+                cloud_model_consent=True, prior_messages=prior_messages,
+                mode=payload.mode, event_sink=persist_runtime_event,
+                governed_registry=governed_tools,
+                cancel_check=cancel_event.is_set,
+            )
+        finally:
+            poller_done.set()
+            interrupt_watcher.cancel()
+            with suppress(asyncio.CancelledError):
+                await interrupt_watcher
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
@@ -420,6 +455,16 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=503, detail={
             "code": "AUDIT_STORE_UNAVAILABLE",
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
+        }) from exc
+    except AgentRunCancelled as exc:
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="failure", message_count=message_count,
+            file_count=len(payload.workspace_files), mode=payload.mode,
+        )
+        raise HTTPException(status_code=409, detail={
+            "code": "NEXUS_RUN_INTERRUPTED",
+            "message": "The NEXUS run was interrupted by an authenticated control request.",
         }) from exc
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
         await _append_nexus_chat_audit(
