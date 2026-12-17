@@ -12,6 +12,18 @@ export default function AgentSettingsPanel() {
     setSaved(true);
   }, [preferences]);
 
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const incoming = (event as CustomEvent<AgentPreferences>).detail;
+      if (incoming && JSON.stringify(incoming) !== JSON.stringify(preferences)) {
+        setPreferences(incoming);
+      }
+    };
+    window.addEventListener("odei:agent-preferences-changed", refresh);
+    window.addEventListener("storage", () => setPreferences(readAgentPreferences()));
+    return () => window.removeEventListener("odei:agent-preferences-changed", refresh);
+  }, [preferences]);
+
   function update<K extends keyof AgentPreferences>(key: K, value: AgentPreferences[K]) {
     setSaved(false);
     setPreferences(current => ({ ...current, [key]: value }));
@@ -27,7 +39,7 @@ export default function AgentSettingsPanel() {
   }
 
   return <div className="agent-settings">
-    <div className="agent-settings-heading"><div><h2>Agent preferences</h2><p>Configure how NEXUS conversations, tools and approvals behave.</p></div><span className="agent-save-state">{saved ? "Saved in this browser" : "Saving…"}</span></div>
+    <div className="agent-settings-heading"><div><h2>Agent preferences</h2><p>Configure how NEXUS conversations, tools and approvals behave.</p></div><span className="agent-save-state">{saved ? "Saved to your authenticated project" : "Saving…"}</span></div>
     <section className="agent-settings-section"><h3>Conversation</h3>
       <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-text-size">Text size</label><p>Adjust conversation text size.</p></div><select id="agent-text-size" value={preferences.textSize} onChange={e => update("textSize", e.target.value as AgentPreferences["textSize"])}><option value="small">Small</option><option value="default">Default</option><option value="large">Large</option></select></div>
       {toggle("submitWithCtrlEnter", "Submit with Ctrl + Enter", "Ctrl + Enter submits; Enter inserts a new line.")}
