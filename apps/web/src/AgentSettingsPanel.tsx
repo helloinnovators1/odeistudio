@@ -62,8 +62,8 @@ export default function AgentSettingsPanel() {
       {toggle("webSearch", "Web search tool", "Allow the agent to search the web for relevant information.")}
       {toggle("autoAcceptWebSearch", "Auto-accept web search", "Automatic web-search approval is not enabled; server policy remains authoritative.", true)}
       {toggle("webFetch", "Web fetch tool", "Allow the agent to retrieve content from URLs.")}
-      {toggle("waitForMcpAuthentication", "Wait for MCP authentication", "Per-user interactive MCP OAuth is not available; configured credentials remain deployment-managed.", true)}
-      {toggle("syncSkillsForCloudAgents", "Sync skills for cloud agents", "Cloud-agent skill registry and synchronization worker are not available yet.", true)}
+      {toggle("waitForMcpAuthentication", "Wait for MCP authentication", "Per-user encrypted bearer credentials are supported for allowlisted servers; interactive OAuth and refresh are not implemented.", true)}
+      {toggle("syncSkillsForCloudAgents", "Sync skills for cloud agents", "A durable cloud-sync worker is implemented; enable this only after the deployment configures its HTTPS endpoint and token.", true)}
     </section>
     <section className="agent-settings-section"><h3>Execution and approvals</h3>
       {toggle("requireApprovalForTools", "Require approval before write-capable tools", "Server-enforced for write-capable operations; this safeguard cannot be disabled here.", true)}
