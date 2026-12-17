@@ -9,7 +9,7 @@ MODES: Final[frozenset[str]] = frozenset({"ask", "plan", "agent", "debug"})
 _MODE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
     "ask": frozenset({"chat.read"}),
     "plan": frozenset({"task.plan"}),
-    "agent": frozenset({"workspace.inspect", "workspace.read", "patch.propose", "execution.run"}),
+    "agent": frozenset({"workspace.inspect", "workspace.read", "patch.propose", "execution.run", "mcp.read", "web.search", "web.fetch", "skills.read"}),
     "debug": frozenset({"chat.debug"}),
 }
 
