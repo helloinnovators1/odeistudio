@@ -556,7 +556,7 @@ def _queued_message(*, status="pending", expired=True, queue_id="queue-replay-1"
         "status": status,
         "worker_id": "crashed-worker" if status == "claimed" else None,
         "lease_expires_at": now - timedelta(seconds=60) if expired else now + timedelta(seconds=60),
-        "attempts": 1,
+        "attempts": 1 if status == "claimed" else 0,
         "version": 0,
         "created_at": now - timedelta(minutes=1),
         "updated_at": now,
