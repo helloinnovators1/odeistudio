@@ -42,6 +42,11 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
+from odei_api.services.model_training import MongoTrainingDatasetStore
+from odei_api.services.model_training import router as model_training_router
+from odei_api.services.model_training_jobs import MongoTrainingJobStore
+from odei_api.services.model_training_jobs import router as model_training_jobs_router
+from odei_api.services.model_training_leases import MongoTrainingLeaseStore
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -101,10 +106,28 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.model_training_dataset_store = None
+        application.state.model_training_job_store = None
+        application.state.model_training_lease_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
             application.state.audit_event_store = audit_store
+            training_dataset_store = MongoTrainingDatasetStore(
+                application.state.mongo_database["model_training_datasets"]
+            )
+            await training_dataset_store.initialize()
+            application.state.model_training_dataset_store = training_dataset_store
+            training_job_store = MongoTrainingJobStore(
+                application.state.mongo_database["model_training_jobs"]
+            )
+            await training_job_store.initialize()
+            application.state.model_training_job_store = training_job_store
+            training_lease_store = MongoTrainingLeaseStore(
+                application.state.mongo_database["model_training_worker_leases"]
+            )
+            await training_lease_store.initialize()
+            application.state.model_training_lease_store = training_lease_store
             mac_environment_store = MongoMacRevisionEnvironmentStore(
                 application.state.mongo_database["mac_environments"],
                 application.state.mongo_database["mac_environment_revisions"],
@@ -206,6 +229,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.execution_artifact_store = artifact_store
         else:
             application.state.mac_environment_store = None
+            application.state.model_training_dataset_store = None
+            application.state.model_training_job_store = None
+            application.state.model_training_lease_store = None
             application.state.mac_deployment_store = None
             application.state.task_store = None
             application.state.conversation_store = None
@@ -248,6 +274,8 @@ app.include_router(repository_intelligence_router)
 app.include_router(nexus_repository_bindings_router)
 app.include_router(projects_router)
 app.include_router(mac_environment_router)
+app.include_router(model_training_router)
+app.include_router(model_training_jobs_router)
 app.include_router(mac_demo_data_router)
 
 # Keep origins empty until the deployment's exact web origins are configured.
