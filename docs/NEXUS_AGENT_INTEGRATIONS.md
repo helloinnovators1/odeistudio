@@ -1,0 +1,53 @@
+# NEXUS Agent Integrations
+
+This document describes the authenticated integration surfaces added to NEXUS.
+
+## Skill registry
+
+All endpoints require an ODID bearer token and project membership.
+
+- `GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/skills`
+- `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/skills`
+- `PATCH /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/skills/{skill_id}`
+- `DELETE /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/skills/{skill_id}`
+
+Imports are declarative manifests. The API rejects unknown fields and unsupported capabilities. Imported instructions are bounded, redacted, disabled by default, and never executed as code. Third-party manifests require the user's `importThirdPartyConfigs` preference. A manifest's declared capabilities do not grant server-side tool access.
+
+## Per-user MCP credentials
+
+Configure the deployment-owned allowlist with `NEXUS_MCP_SERVERS_JSON`. Client requests cannot supply MCP URLs, tool names or server configuration.
+
+Set `NEXUS_MCP_CREDENTIALS_ENCRYPTION_KEY` to the base64 encoding of exactly 32 random bytes. Generate a key with:
+
+```sh
+python -c "import base64,secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+```
+
+Authenticated APIs:
+
+- `GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/mcp-connections`
+- `PUT /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/mcp-connections/{server_id}/credential`
+- `DELETE /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/mcp-connections/{server_id}/credential`
+
+The PUT body accepts an `access_token`. Tokens are encrypted with AES-256-GCM and associated with the exact organization, project, identity issuer, identity subject and allowlisted server ID. Read APIs return connection status only. The current implementation supports bearer credentials; interactive OAuth authorization-code flow and refresh-token rotation are not included.
+
+## Cloud-agent skill synchronization
+
+Cloud synchronization is opt-in and disabled by default. Configure both:
+
+- `NEXUS_CLOUD_AGENT_SYNC_URL`: public HTTPS endpoint implementing the ODEI sync event contract.
+- `NEXUS_CLOUD_AGENT_SYNC_TOKEN`: a random secret of at least 32 ASCII characters.
+
+The worker sends JSON with `event_id`, `organization_id`, `project_id`, `owner_key`, `event_type` and `payload`. It sends the event ID as `Idempotency-Key` and the protocol version as `X-ODEI-Sync-Version: 1`. The receiver must deduplicate repeated event IDs because delivery is at-least-once. Successful 2xx responses acknowledge delivery. Non-retryable 4xx responses fail the event; network errors, 408, 425, 429 and 5xx responses are retried with bounded backoff.
+
+The worker sends only enabled skill manifests and a pseudonymous owner key. Disabling synchronization queues an empty, revoking snapshot. The remote endpoint must enforce tenant and owner scoping and must not interpret skill instructions as executable code.
+
+The endpoint and token must be configured in the API deployment before cloud synchronization can be enabled. No external cloud provider is assumed by this protocol.
+
+## Remaining integration work
+
+- Add Studio settings UI for importing, browsing and managing skill manifests.
+- Add Studio UI for managing per-user MCP credentials.
+- Implement interactive MCP OAuth and token refresh if required by selected providers.
+- Connect the cloud sync endpoint to the actual cloud-agent service and verify delivery end-to-end.
+- Add the generic tool-approval inbox and approval/resume interaction for write-capable agent tools.
