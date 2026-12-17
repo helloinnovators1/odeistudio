@@ -1,5 +1,5 @@
-import pytest
 from pydantic import ValidationError
+import pytest
 
 from odei_api.services.nexus_skills import (
     SkillImportPayload,
@@ -18,7 +18,7 @@ def test_skill_import_accepts_bounded_declarative_manifest():
         source="third-party",
         capabilities=["workspace.read"],
     )
-    assert skill.enabled if hasattr(skill, "enabled") else skill.source == "third-party"
+    assert skill.source == "third-party"
     assert set(skill.capabilities) <= _ALLOWED_CAPABILITIES
 
 
