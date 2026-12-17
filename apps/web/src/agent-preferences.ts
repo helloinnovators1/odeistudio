@@ -22,9 +22,9 @@ export const AGENT_PREFERENCES_KEY = "odei.nexus.agent-preferences.v1";
 export const DEFAULT_AGENT_PREFERENCES: AgentPreferences = {
   textSize: "default", submitWithCtrlEnter: false, defaultModel: "provider-default",
   newMessages: "steer", queuedMessages: "interrupt", codeBlockWordWrap: false,
-  usageSummary: "auto", autocomplete: true, autoApproveModeTransitions: false,
+  usageSummary: "auto", autocomplete: false, autoApproveModeTransitions: false,
   importThirdPartyConfigs: false, webSearch: true, autoAcceptWebSearch: false,
-  webFetch: true, waitForMcpAuthentication: true, syncSkillsForCloudAgents: false,
+  webFetch: true, waitForMcpAuthentication: false, syncSkillsForCloudAgents: false,
   requireApprovalForTools: true, requireApprovalForWorkspaceChanges: true,
 };
 
