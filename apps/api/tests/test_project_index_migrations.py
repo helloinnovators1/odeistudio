@@ -78,7 +78,7 @@ async def test_keeps_existing_unique_project_identity_index():
 async def test_creates_unique_project_identity_index_when_missing():
     collection = FakeCollection()
 
-    await ensure_unique_project_identity_index(collection)
+    await project_index_migrations.ensure_unique_project_identity_index(collection)
 
     assert collection.dropped == []
     assert collection.created == [(KEYS, True)]
