@@ -30,6 +30,7 @@ class QueueMessageRequest(BaseModel):
 class QueueControlRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: str = Field(pattern="^(steer|interrupt)$")
+    content: StrictStr = Field(default="", max_length=8_000)
 
 
 async def _context(request: Request, organization_id: str, project_id: str, conversation_id: str, principal: Principal):
@@ -118,6 +119,7 @@ async def control_agent_run(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             conversation_id=conversation_id, action=payload.action,
+            content=payload.content,
         )
     except NexusQueueError as exc:
         raise HTTPException(status_code=422, detail={"code": "INVALID_RUN_CONTROL", "message": str(exc)}) from exc
