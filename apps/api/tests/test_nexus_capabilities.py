@@ -11,6 +11,8 @@ def test_capability_policy_fails_closed_for_unknown_modes_and_capabilities():
     assert not NexusCapabilityPolicy.allows("unknown", "workspace.read")
     assert not NexusCapabilityPolicy.allows("agent", "shell.execute")
     assert not NexusCapabilityPolicy.allows("ask", "workspace.write")
+    assert not NexusCapabilityPolicy.allows("ask", "mcp.read")
+    assert not NexusCapabilityPolicy.allows("debug", "web.fetch")
     assert not NexusCapabilityPolicy.allows("agent", "workspace.write")
     assert not NexusCapabilityPolicy.allows("agent", "mcp.admin")
     assert not NexusCapabilityPolicy.allows("agent", "skills.install")
