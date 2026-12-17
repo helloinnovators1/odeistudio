@@ -22,7 +22,7 @@ async def ensure_unique_project_identity_index(collection: Any) -> None:
         if specification.get("unique") is True:
             return
 
-        duplicates = await collection.aggregate([
+        cursor = await collection.aggregate([
             {
                 "$group": {
                     "_id": {
@@ -34,7 +34,8 @@ async def ensure_unique_project_identity_index(collection: Any) -> None:
             },
             {"$match": {"count": {"$gt": 1}}},
             {"$limit": 1},
-        ]).to_list(length=1)
+        ])
+        duplicates = await cursor.to_list(length=1)
         if duplicates:
             raise RuntimeError(
                 "Cannot enforce unique organization/project identity: "
