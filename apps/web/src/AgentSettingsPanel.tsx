@@ -35,9 +35,10 @@ export default function AgentSettingsPanel() {
   function toggle(key: "submitWithCtrlEnter" | "codeBlockWordWrap" | "autocomplete" | "autoApproveModeTransitions" | "importThirdPartyConfigs" | "webSearch" | "autoAcceptWebSearch" | "webFetch" | "waitForMcpAuthentication" | "syncSkillsForCloudAgents" | "requireApprovalForTools" | "requireApprovalForWorkspaceChanges", label: string, description: string, disabled = false) {
     const checked = Boolean(preferences[key]);
     const policyLocked = key === "autoApproveModeTransitions" || key === "autoAcceptWebSearch" || key === "requireApprovalForTools" || key === "requireApprovalForWorkspaceChanges";
+    const locked = disabled || policyLocked;
     return <div className="agent-setting-row" key={key}>
       <div className="agent-setting-copy"><label htmlFor={key}>{label}</label><p>{description}</p></div>
-      <button id={key} type="button" role="switch" aria-checked={checked} aria-disabled={policyLocked} disabled={policyLocked} title={policyLocked ? "Enforced by server-side security policy" : undefined} className={checked ? "agent-switch is-on" : "agent-switch"} onClick={() => update(key, !checked)}><span /></button>
+      <button id={key} type="button" role="switch" aria-checked={checked} aria-disabled={locked} disabled={locked} title={locked ? "Unavailable until its runtime capability is implemented" : undefined} className={checked ? "agent-switch is-on" : "agent-switch"} onClick={() => update(key, !checked)}><span /></button>
     </div>;
   }
 
