@@ -51,3 +51,17 @@ The endpoint and token must be configured in the API deployment before cloud syn
 - Implement interactive MCP OAuth and token refresh if required by selected providers.
 - Connect the cloud sync endpoint to the actual cloud-agent service and verify delivery end-to-end.
 - Add the generic tool-approval inbox and approval/resume interaction for write-capable agent tools.
+
+
+## Generic tool approvals
+
+Authenticated project-scoped endpoints:
+
+- `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tool-approvals` — persist a pending request with tool name, description, exact arguments and canonical SHA-256 digest.
+- `GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tool-approvals?status=pending` — list the caller's approval inbox.
+- `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tool-approvals/{approval_id}/decision` — approve or deny using the current record version.
+- `POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tool-approvals/{approval_id}/consume` — atomically consume an approved, unexpired, exact-argument authorization once.
+
+Approval requests expire after 15 minutes. The API rejects unknown request fields, non-canonical JSON, stale decision versions, mismatched arguments and repeated consumption. The inbox is scoped to the authenticated owner identity, organization and project. The decision and consumption events are audited.
+
+The API currently supplies the durable approval control plane. The model-tool dispatcher must still be connected to create requests, suspend the corresponding run, await the decision and consume authorization immediately before executing a write-capable handler. Studio inbox UI and end-to-end pause/resume verification remain outstanding.
