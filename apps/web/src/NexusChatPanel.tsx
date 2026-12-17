@@ -1440,10 +1440,10 @@ export default function NexusChatPanel({
         setConsent(false);
         if (behavior === "interrupt") abortRef.current?.abort();
         setNotice(behavior === "interrupt"
-          ? "Interruption intent saved durably and the local stream was aborted. A server worker must consume the control event to stop remote execution."
+          ? "Interruption intent saved durably. The server checks for it between provider and tool operations; an in-flight provider request may finish before cancellation takes effect."
           : behavior === "steer"
-            ? "Steering message saved durably. It will be available to the NEXUS queue consumer when runtime dispatch is enabled."
-            : "Message saved to the durable NEXUS queue.");
+            ? "Steering message saved durably and will be injected into the active agent between model turns."
+            : "Message saved to the durable NEXUS queue and will be replayed into the next conversation turn.");
         setChatError("");
       } catch (cause) { setChatError(errorMessage(cause)); }
       return;
