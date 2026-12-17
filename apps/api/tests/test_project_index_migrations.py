@@ -1,6 +1,4 @@
 """Tests for safe project identity index migrations."""
-from __future__ import annotations
-
 import pytest
 
 from odei_api.services.project_index_migrations import (
