@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:auth": "playwright test --config=playwright.auth.config.ts"
+    "test:e2e:auth": "playwright test --config=playwright.auth.config.ts",
+    "postinstall": "node scripts/patch-monaco-dompurify.cjs"
   },
   "dependencies": {
     "react": "^19.1.0",
@@ -29,5 +30,10 @@
   "engines": {
     "node": ">=22 <23",
     "npm": ">=10 <11"
+  },
+  "overrides": {
+    "monaco-editor": {
+      "dompurify": "^3.5.1"
+    }
   }
 }
