@@ -111,7 +111,6 @@ class Settings(BaseSettings):
         if any(github_configured) and not all(github_configured):
             raise ValueError("GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_B64 must be configured together")
         if self.github_app_private_key_b64 is not None:
-            import base64
             try:
                 key = base64.b64decode(
                     self.github_app_private_key_b64.get_secret_value(), validate=True,
