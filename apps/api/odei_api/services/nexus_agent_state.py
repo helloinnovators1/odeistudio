@@ -12,6 +12,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.nexus_skills import enqueue_cloud_skill_snapshot
 from odei_api.services.nexus_tasks import _authorize_project
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
@@ -156,8 +157,22 @@ async def put_agent_preferences(
     principal: Principal = principal_dependency,
 ) -> dict:
     database = await _authorized_context(request, organization_id, project_id, principal)
-    now = datetime.now(timezone.utc)
+    if payload.syncSkillsForCloudAgents and (
+        not settings.nexus_cloud_agent_sync_url or not settings.nexus_cloud_agent_sync_token
+    ):
+        raise HTTPException(status_code=503, detail={
+            "code": "CLOUD_SYNC_NOT_CONFIGURED",
+            "message": "Cloud-agent skill synchronization is not configured for this deployment.",
+        })
     key = _preference_key(organization_id, project_id, principal)
+    try:
+        previous = await database["nexus_agent_preferences"].find_one(
+            key, {"_id": 0, "preferences.syncSkillsForCloudAgents": 1},
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={"code": "AGENT_PREFERENCES_UNAVAILABLE", "message": "NEXUS preferences could not be loaded."}) from exc
+    previous_sync = (previous or {}).get("preferences", {}).get("syncSkillsForCloudAgents") is True
+    now = datetime.now(timezone.utc)
     values = _secure_preferences(payload)
     try:
         async with database.client.start_session() as session, await session.start_transaction():
@@ -174,6 +189,20 @@ async def put_agent_preferences(
             )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "AGENT_PREFERENCES_WRITE_FAILED", "message": "NEXUS preferences could not be saved."}) from exc
+    if settings.nexus_cloud_agent_sync_url and settings.nexus_cloud_agent_sync_token and (
+        payload.syncSkillsForCloudAgents or previous_sync
+    ):
+        try:
+            await enqueue_cloud_skill_snapshot(
+                database, settings=settings, organization_id=organization_id,
+                project_id=project_id, principal=principal,
+                revoked=not payload.syncSkillsForCloudAgents,
+            )
+        except PyMongoError as exc:
+            raise HTTPException(status_code=503, detail={
+                "code": "CLOUD_SYNC_QUEUE_FAILED",
+                "message": "Preferences were saved, but the cloud-agent synchronization event could not be queued.",
+            }) from exc
     await _audit_state(request, principal, organization_id, project_id, "nexus.agent_preferences.update", project_id, {"version": document["version"]})
     return {"preferences": document["preferences"], "version": document["version"]}
 
