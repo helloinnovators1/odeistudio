@@ -9,7 +9,9 @@
     "test:security": "node --test tests/security.test.cjs",
     "rebuild": "electron-rebuild -f -w node-pty",
     "dist:dir": "electron-builder --dir",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "postinstall": "node scripts/patch-node-gyp.cjs",
+    "patch:node-gyp": "node scripts/patch-node-gyp.cjs"
   },
   "dependencies": {
     "node-pty": "1.1.0"
@@ -86,6 +88,7 @@
   },
   "overrides": {
     "minimatch": "^11.0.9",
-    "node-gyp": "^13.1.0"
+    "node-gyp": "^13.1.0",
+    "tar": "8.0.5"
   }
 }
