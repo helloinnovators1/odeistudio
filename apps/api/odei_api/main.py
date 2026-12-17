@@ -44,8 +44,8 @@ from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evalu
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
 from odei_api.services.nexus_cloud_sync import CloudAgentSyncWorker
-from odei_api.services.nexus_mcp_credentials import router as nexus_mcp_credentials_router
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
+from odei_api.services.nexus_mcp_credentials import router as nexus_mcp_credentials_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
