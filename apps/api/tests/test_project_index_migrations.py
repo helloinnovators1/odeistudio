@@ -1,6 +1,6 @@
 """Tests for safe project identity index migrations."""
 
-import odei_api.services.project_index_migrations as project_index_migrations
+from odei_api.services import project_index_migrations
 
 
 KEYS = [("organization_id", 1), ("project_id", 1)]
@@ -54,7 +54,7 @@ async def test_refuses_to_replace_non_unique_index_when_duplicate_projects_exist
     )
 
     try:
-        await ensure_unique_project_identity_index(collection)
+        await project_index_migrations.ensure_unique_project_identity_index(collection)
     except RuntimeError as exc:
         assert "duplicate project records" in str(exc)
     else:
