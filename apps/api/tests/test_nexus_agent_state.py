@@ -48,7 +48,7 @@ def test_queue_message_requires_bounded_content_and_idempotency_key():
     assert payload.behavior == "steer"
 
 
-def test_preferences_are_persisted_but_do_not_change_server_authority():
+def test_server_enforces_approval_safeguards_even_if_client_requests_bypass():
     supplied = AgentPreferencesPayload.model_validate({
         "autoApproveModeTransitions": True,
         "autoAcceptWebSearch": True,
@@ -56,10 +56,10 @@ def test_preferences_are_persisted_but_do_not_change_server_authority():
         "requireApprovalForWorkspaceChanges": False,
     })
     saved = _secure_preferences(supplied)
-    assert saved["autoApproveModeTransitions"] is True
-    assert saved["autoAcceptWebSearch"] is True
-    assert saved["requireApprovalForTools"] is False
-    assert saved["requireApprovalForWorkspaceChanges"] is False
+    assert saved["autoApproveModeTransitions"] is False
+    assert saved["autoAcceptWebSearch"] is False
+    assert saved["requireApprovalForTools"] is True
+    assert saved["requireApprovalForWorkspaceChanges"] is True
 
 
 @pytest.mark.parametrize("action", ["steer", "interrupt"])
