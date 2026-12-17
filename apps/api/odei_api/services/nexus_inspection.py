@@ -437,9 +437,14 @@ async def inspect_attached_project_excerpts(
                     and any(token in normalized_name for token in ("web_fetch", "fetch_url", "browser_fetch"))
                 ):
                     continue
+                capability = (
+                    "web.search" if any(token in normalized_name for token in ("web_search", "search_web", "browser_search"))
+                    else "web.fetch" if any(token in normalized_name for token in ("web_fetch", "fetch_url", "browser_fetch"))
+                    else "mcp.read"
+                )
                 governed_tools.register(ToolDefinition(
                     name=definition["name"],
-                    capability="mcp.read",
+                    capability=capability,
                     schema=definition["parameters"],
                     handler=definition["handler"],
                     description=definition["description"],
