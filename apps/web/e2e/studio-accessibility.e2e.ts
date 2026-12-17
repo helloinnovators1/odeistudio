@@ -5,8 +5,10 @@ const viewports = [
   { name: "mobile-360", width: 360, height: 800 },
   { name: "mobile-390", width: 390, height: 844 },
   { name: "tablet-768", width: 768, height: 1024 },
-  { name: "desktop-1024", width: 1024, height: 900 },
+  { name: "tablet-1024", width: 1024, height: 768 },
+  { name: "desktop-short-1366", width: 1366, height: 687 },
   { name: "desktop-1440", width: 1440, height: 1000 },
+  { name: "desktop-1920", width: 1920, height: 1080 },
 ];
 
 test("visible interactive controls have programmatic accessible names", async ({ page }) => {
@@ -64,6 +66,22 @@ test("responsive visual evidence has no horizontal overflow at supported breakpo
     expect(dimensions.body, `body overflow at ${viewport.name}: ${JSON.stringify(dimensions)}`)
       .toBeLessThanOrEqual(dimensions.viewport);
     await testInfo.attach(`odei-home-${viewport.name}`, {
+      body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+      contentType: "image/png",
+    });
+
+    await page.goto("/?window=ide");
+    await expect(page.locator(".ide-titlebar")).toBeVisible();
+    const ideDimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      shell: document.querySelector(".ide-shell")?.getBoundingClientRect().width ?? 0,
+    }));
+    expect(ideDimensions.document, `IDE document overflow at ${viewport.name}: ${JSON.stringify(ideDimensions)}`)
+      .toBeLessThanOrEqual(ideDimensions.viewport);
+    expect(ideDimensions.shell, `IDE shell width mismatch at ${viewport.name}`)
+      .toBeLessThanOrEqual(ideDimensions.viewport);
+    await testInfo.attach(`odei-ide-${viewport.name}`, {
       body: await page.screenshot({ fullPage: true, animations: "disabled" }),
       contentType: "image/png",
     });
