@@ -43,7 +43,21 @@ class FakeConversationStore:
         return {"messages": deepcopy(self.messages), "version": self.version}
 
 
+class FakeCursor:
+    def sort(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    async def to_list(self, length):
+        return []
+
+
 class FakeStateCollection:
+    def find(self, *_args, **_kwargs):
+        return FakeCursor()
+
     async def find_one(self, *_args, **_kwargs):
         return None
 
