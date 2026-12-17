@@ -228,6 +228,64 @@ async def inspect_attached_project_excerpts(
         )
         if conversation is None:
             raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
+        database = getattr(request.app.state, "mongo_database", None)
+        if database is None:
+            raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_UNAVAILABLE", "message": "Durable queue storage is unavailable."})
+        queue_collection = database["nexus_agent_queue"]
+        queue_worker_id = uuid4().hex
+        for _ in range(20):
+            now = datetime.now(timezone.utc)
+            queued = await queue_collection.find_one_and_update(
+                {
+                    "organization_id": organization_id, "project_id": project_id,
+                    "conversation_id": conversation_id,
+                    "owner_issuer": principal.issuer, "owner_subject": principal.subject,
+                    "behavior": "queue",
+                    "$or": [
+                        {"status": "pending"},
+                        {"status": "claimed", "lease_expires_at": {"$lte": now}},
+                    ],
+                },
+                {"$set": {
+                    "status": "claimed", "worker_id": queue_worker_id,
+                    "claimed_at": now, "lease_expires_at": now + timedelta(seconds=30),
+                    "updated_at": now,
+                }, "$inc": {"attempts": 1}},
+                sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
+            )
+            if queued is None:
+                break
+            try:
+                saved_queued = await store.append(
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    conversation_id=conversation_id, role="user",
+                    content=queued["content"], mode=queued.get("mode", "agent"),
+                    expected_version=conversation["version"],
+                )
+            except Exception:
+                await queue_collection.update_one(
+                    {"queue_id": queued["queue_id"], "status": "claimed", "worker_id": queue_worker_id},
+                    {"$set": {"status": "pending", "worker_id": None, "lease_expires_at": None}},
+                )
+                raise
+            if saved_queued is None:
+                await queue_collection.update_one(
+                    {"queue_id": queued["queue_id"], "status": "claimed", "worker_id": queue_worker_id},
+                    {"$set": {"status": "pending", "worker_id": None, "lease_expires_at": None}},
+                )
+                raise HTTPException(status_code=409, detail={
+                    "code": "CONVERSATION_VERSION_CONFLICT",
+                    "message": "Queued messages could not be safely replayed because the conversation changed.",
+                })
+            conversation = saved_queued
+            await queue_collection.update_one(
+                {"queue_id": queued["queue_id"], "status": "claimed", "worker_id": queue_worker_id},
+                {"$set": {
+                    "status": "completed", "worker_id": None, "lease_expires_at": None,
+                    "updated_at": datetime.now(timezone.utc),
+                }, "$inc": {"version": 1}},
+            )
         prior_messages = []
         prior_characters = 0
         for item in reversed(conversation["messages"][-19:]):
