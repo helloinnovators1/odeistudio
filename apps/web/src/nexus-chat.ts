@@ -842,20 +842,28 @@ export async function enqueueNexusAgentMessage(
     const detail = payload.detail && typeof payload.detail === "object" ? payload.detail as Record<string, unknown> : payload;
     throw new NexusChatTransportError("NEXUS could not persist the queued message.", response.status, typeof detail.code === "string" ? detail.code : undefined);
   }
-  return payload as unknown as NexusAgentQueueItem;
+  return payload as unknown as NexusAgentControlRequest;
+}
+
+export interface NexusAgentControlRequest {
+  queue_item_id: string;
+  status: "requested" | "claimed" | "completed" | "cancelled" | "failed";
+  action: "steer" | "interrupt";
+  conversation_id: string;
+  version: number;
 }
 
 export async function requestNexusAgentControl(
   apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
   accessTokenValue: string, conversationIdValue: string, content: string,
   action: "steer" | "interrupt", fetcher: typeof fetch = fetch, signal?: AbortSignal,
-): Promise<NexusAgentQueueItem> {
+): Promise<NexusAgentControlRequest> {
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
   const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384 || content.length > 8_000) {
+  if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000) {
     throw new TypeError("Run-control request is invalid.");
   }
   const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations/${encodeURIComponent(conversationId)}/control`;
