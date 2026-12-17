@@ -1,4 +1,6 @@
 """Authenticated NEXUS inspection uses the governed registry and durable audit sink."""
+from datetime import datetime, timedelta, timezone
+from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
@@ -23,13 +25,22 @@ class FakeAuditStore:
 class FakeConversationStore:
     def __init__(self):
         self.version = 0
+        self.messages = []
 
     async def get_for_owner(self, **_kwargs):
-        return {"messages": [], "version": self.version}
+        return {"messages": deepcopy(self.messages), "version": self.version}
 
-    async def append(self, **_kwargs):
+    async def append(self, **kwargs):
         self.version += 1
-        return {"version": self.version}
+        message = {
+            "role": kwargs["role"],
+            "content": kwargs["content"],
+            "mode": kwargs.get("mode", "agent"),
+        }
+        if kwargs.get("source_id"):
+            message["source_id"] = kwargs["source_id"]
+        self.messages.append(message)
+        return {"messages": deepcopy(self.messages), "version": self.version}
 
 
 class FakeStateCollection:
@@ -43,9 +54,38 @@ class FakeStateCollection:
         return SimpleNamespace(modified_count=1)
 
 
+class FakeQueueCollection:
+    def __init__(self):
+        self.item = None
+
+    async def find_one_and_update(self, _query, update, **_kwargs):
+        if self.item is None or self.item.get("status") not in {"pending", "claimed"}:
+            return None
+        if self.item.get("status") == "claimed" and self.item.get("lease_expires_at") > datetime.now(timezone.utc):
+            return None
+        self.item.update(deepcopy(update["$set"]))
+        for key, value in update.get("$inc", {}).items():
+            self.item[key] = self.item.get(key, 0) + value
+        return deepcopy(self.item)
+
+    async def update_one(self, query, update, **_kwargs):
+        if self.item is None or self.item.get("queue_id") != query.get("queue_id"):
+            return SimpleNamespace(modified_count=0)
+        if self.item.get("status") != query.get("status") or self.item.get("worker_id") != query.get("worker_id"):
+            return SimpleNamespace(modified_count=0)
+        self.item.update(deepcopy(update.get("$set", {})))
+        for key, value in update.get("$inc", {}).items():
+            self.item[key] = self.item.get(key, 0) + value
+        return SimpleNamespace(modified_count=1)
+
+
 class FakeStateDatabase:
-    def __getitem__(self, _name):
-        return FakeStateCollection()
+    def __init__(self):
+        self.queue = FakeQueueCollection()
+        self.generic = FakeStateCollection()
+
+    def __getitem__(self, name):
+        return self.queue if name == "nexus_agent_queue" else self.generic
 
 
 class FakeResponses:
@@ -484,3 +524,82 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
         app.state.execution_artifact_store = previous_artifact_store
         app.state.task_store = previous_task_store
 
+
+
+def _queued_message(*, status="pending", expired=True, queue_id="queue-replay-1"):
+    now = datetime.now(timezone.utc)
+    return {
+        "queue_id": queue_id,
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "conversation_id": "conversation-1",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "user-1",
+        "idempotency_key": "queue-idempotency-0001",
+        "content": "Please include the queued acceptance test.",
+        "behavior": "queue",
+        "mode": "agent",
+        "status": status,
+        "worker_id": "crashed-worker" if status == "claimed" else None,
+        "lease_expires_at": now - timedelta(seconds=60) if expired else now + timedelta(seconds=60),
+        "attempts": 1,
+        "version": 0,
+        "created_at": now - timedelta(minutes=1),
+        "updated_at": now,
+    }
+
+
+def test_inspection_replays_pending_queue_item_once_before_current_turn(
+    inspection_state, monkeypatch,
+):
+    database = app.state.mongo_database
+    database.queue.item = _queued_message()
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 200, response.text
+    queued_messages = [
+        item for item in app.state.conversation_store.messages
+        if item.get("source_id") == "queue-replay-1"
+    ]
+    assert len(queued_messages) == 1
+    assert queued_messages[0]["content"] == "Please include the queued acceptance test."
+    assert database.queue.item["status"] == "completed"
+    assert database.queue.item["attempts"] == 1
+
+
+def test_inspection_recovers_expired_queue_lease_without_duplicate_append(
+    inspection_state, monkeypatch,
+):
+    database = app.state.mongo_database
+    database.queue.item = _queued_message(status="claimed", expired=True)
+    app.state.conversation_store.messages.append({
+        "role": "user",
+        "content": "Please include the queued acceptance test.",
+        "mode": "agent",
+        "source_id": "queue-replay-1",
+    })
+    app.state.conversation_store.version = 1
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 200, response.text
+    queued_messages = [
+        item for item in app.state.conversation_store.messages
+        if item.get("source_id") == "queue-replay-1"
+    ]
+    assert len(queued_messages) == 1
+    assert database.queue.item["status"] == "completed"
+    assert database.queue.item["worker_id"] is None
