@@ -32,7 +32,7 @@ export default function AgentSettingsPanel() {
     setPreferences(current => ({ ...current, [key]: value }));
   }
 
-  function toggle(key: "submitWithCtrlEnter" | "codeBlockWordWrap" | "autocomplete" | "autoApproveModeTransitions" | "importThirdPartyConfigs" | "webSearch" | "autoAcceptWebSearch" | "webFetch" | "waitForMcpAuthentication" | "syncSkillsForCloudAgents" | "requireApprovalForTools" | "requireApprovalForWorkspaceChanges", label: string, description: string) {
+  function toggle(key: "submitWithCtrlEnter" | "codeBlockWordWrap" | "autocomplete" | "autoApproveModeTransitions" | "importThirdPartyConfigs" | "webSearch" | "autoAcceptWebSearch" | "webFetch" | "waitForMcpAuthentication" | "syncSkillsForCloudAgents" | "requireApprovalForTools" | "requireApprovalForWorkspaceChanges", label: string, description: string, disabled = false) {
     const checked = Boolean(preferences[key]);
     const policyLocked = key === "autoApproveModeTransitions" || key === "autoAcceptWebSearch" || key === "requireApprovalForTools" || key === "requireApprovalForWorkspaceChanges";
     return <div className="agent-setting-row" key={key}>
@@ -50,23 +50,23 @@ export default function AgentSettingsPanel() {
       <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-new-messages">New messages</label><p>How messages sent while the agent is working are handled.</p></div><select id="agent-new-messages" value={preferences.newMessages} onChange={e => update("newMessages", e.target.value as AgentPreferences["newMessages"])}><option value="steer">Steer current task</option><option value="queue">Add to queue</option><option value="interrupt">Interrupt current task</option></select></div>
       <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-queued-messages">Messages sent from queue</label><p>Behavior when a queued message is submitted manually.</p></div><select id="agent-queued-messages" value={preferences.queuedMessages} onChange={e => update("queuedMessages", e.target.value as AgentPreferences["queuedMessages"])}><option value="interrupt">Interrupt current task</option><option value="queue">Keep in queue</option></select></div>
       {toggle("codeBlockWordWrap", "Code block word wrap", "Wrap long lines in Agent conversation code blocks.")}
-      <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-usage-summary">Usage summary</label><p>When to show usage information at the bottom of the chat pane.</p></div><select id="agent-usage-summary" value={preferences.usageSummary} onChange={e => update("usageSummary", e.target.value as AgentPreferences["usageSummary"])}><option value="auto">Auto</option><option value="always">Always</option><option value="never">Never</option></select></div>
-      {toggle("autocomplete", "Agent autocomplete", "Show contextual suggestions while prompting Agent.")}
-      {toggle("autoApproveModeTransitions", "Auto-approve mode transitions", "Allow transitions between Ask, Plan, Debug and Agent without asking.")}
+      <div className="agent-setting-row"><div className="agent-setting-copy"><label htmlFor="agent-usage-summary">Usage summary</label><p>Usage metering is not yet connected to the chat panel.</p></div><select id="agent-usage-summary" disabled value={preferences.usageSummary} onChange={e => update("usageSummary", e.target.value as AgentPreferences["usageSummary"])}><option value="auto">Auto</option><option value="always">Always</option><option value="never">Never</option></select></div>
+      {toggle("autocomplete", "Agent autocomplete", "Contextual prompt suggestions are not connected yet.", true)}
+      {toggle("autoApproveModeTransitions", "Auto-approve mode transitions", "Agent-driven mode transitions are not exposed by the current API.", true)}
     </section>
     <section className="agent-settings-section"><h3>Third-party imports</h3>
       {toggle("importThirdPartyConfigs", "Include third-party plugins, skills and configs", "Import agent configurations from other tools. Imported tools remain subject to ODEI permissions.")}
     </section>
     <section className="agent-settings-section"><h3>Context and tools</h3>
       {toggle("webSearch", "Web search tool", "Allow the agent to search the web for relevant information.")}
-      {toggle("autoAcceptWebSearch", "Auto-accept web search", "Skip individual approval for web searches.")}
+      {toggle("autoAcceptWebSearch", "Auto-accept web search", "Automatic web-search approval is not enabled; server policy remains authoritative.", true)}
       {toggle("webFetch", "Web fetch tool", "Allow the agent to retrieve content from URLs.")}
-      {toggle("waitForMcpAuthentication", "Wait for MCP authentication", "Keep the agent waiting while an MCP connection requires sign-in.")}
-      {toggle("syncSkillsForCloudAgents", "Sync skills for cloud agents", "Allow eligible local skills to be synchronized to cloud-agent workspaces.")}
+      {toggle("waitForMcpAuthentication", "Wait for MCP authentication", "Per-user interactive MCP OAuth is not available; configured credentials remain deployment-managed.", true)}
+      {toggle("syncSkillsForCloudAgents", "Sync skills for cloud agents", "Cloud-agent skill registry and synchronization worker are not available yet.", true)}
     </section>
     <section className="agent-settings-section"><h3>Execution and approvals</h3>
-      {toggle("requireApprovalForTools", "Require approval before write-capable tools", "Write-capable operations require server-side approval; read-only inspection remains governed by mode and project permissions.")}
-      {toggle("requireApprovalForWorkspaceChanges", "Require approval for workspace changes", "File changes must pass the separate authenticated patch-review and apply-approval workflow.")}
+      {toggle("requireApprovalForTools", "Require approval before write-capable tools", "Server-enforced for write-capable operations; this safeguard cannot be disabled here.", true)}
+      {toggle("requireApprovalForWorkspaceChanges", "Require approval for workspace changes", "Server-enforced through the authenticated patch-review and apply-approval workflow.", true)}
       <p className="agent-settings-notice">Security boundary: preferences sync to your authenticated project profile. Server policy keeps automatic approvals disabled and requires tool and workspace-change approvals. These safeguards cannot be switched off from the client.</p>
     </section>
     <div className="agent-settings-footer"><button type="button" onClick={() => setPreferences(DEFAULT_AGENT_PREFERENCES)}>Restore defaults</button><span>Preferences version 1</span></div>
