@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from odei_api.services.nexus_agent_state import (
+    AgentControlPayload,
     AgentPreferencesPayload,
     QueueMessagePayload,
     _secure_preferences,
@@ -59,3 +60,18 @@ def test_server_overrides_client_attempts_to_disable_approvals():
     assert saved["autoAcceptWebSearch"] is False
     assert saved["requireApprovalForTools"] is True
     assert saved["requireApprovalForWorkspaceChanges"] is True
+
+
+@pytest.mark.parametrize("action", ["steer", "interrupt"])
+def test_agent_control_accepts_only_explicit_control_actions(action):
+    control = AgentControlPayload.model_validate({
+        "action": action, "content": "please focus on the failing test",
+    })
+    assert control.action == action
+
+
+def test_agent_control_rejects_unknown_actions_and_empty_content():
+    with pytest.raises(ValidationError):
+        AgentControlPayload.model_validate({"action": "execute", "content": "run"})
+    with pytest.raises(ValidationError):
+        AgentControlPayload.model_validate({"action": "interrupt", "content": " "})
