@@ -206,12 +206,18 @@ async def delete_skill(
     return {"deleted": True, "skill_id": skill_id}
 
 
-async def load_enabled_skills(database, organization_id: str, project_id: str, principal: Principal) -> list[dict]:
+async def load_enabled_skills(
+    database, organization_id: str, project_id: str, principal: Principal,
+    *, include_third_party: bool = False,
+) -> list[dict]:
     """Return bounded, owner-scoped enabled instruction manifests for the active agent run."""
     if database is None:
         return []
+    query = {**_owner_scope(organization_id, project_id, principal), "enabled": True}
+    if not include_third_party:
+        query["source"] = {"$ne": "third-party"}
     rows = await database["nexus_skills"].find(
-        {**_owner_scope(organization_id, project_id, principal), "enabled": True},
+        query,
         {"_id": 0, "skill_id": 1, "name": 1, "instructions": 1, "source": 1, "capabilities": 1},
     ).sort("updated_at", -1).limit(10).to_list(length=10)
     return rows
