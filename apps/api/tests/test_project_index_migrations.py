@@ -1,7 +1,9 @@
 """Tests for safe project identity index migrations."""
 from odei_api.services.project_index_migrations import ensure_unique_project_identity_index
 
+
 KEYS = [("organization_id", 1), ("project_id", 1)]
+
 
 class FakeCursor:
     def __init__(self, rows):
@@ -9,6 +11,7 @@ class FakeCursor:
 
     async def to_list(self, length):
         return self.rows[:length]
+
 
 class FakeCollection:
     def __init__(self, indexes=None, duplicates=None):
@@ -31,6 +34,7 @@ class FakeCollection:
         self.created.append((keys, unique))
         return "organization_id_1_project_id_1"
 
+
 async def test_replaces_legacy_non_unique_project_identity_index():
     collection = FakeCollection({
         "organization_id_1_project_id_1": {"key": KEYS, "unique": False},
@@ -40,6 +44,7 @@ async def test_replaces_legacy_non_unique_project_identity_index():
 
     assert collection.dropped == ["organization_id_1_project_id_1"]
     assert collection.created == [(KEYS, True)]
+
 
 async def test_refuses_to_replace_non_unique_index_when_duplicate_projects_exist():
     collection = FakeCollection(
@@ -57,6 +62,7 @@ async def test_refuses_to_replace_non_unique_index_when_duplicate_projects_exist
     assert collection.dropped == []
     assert collection.created == []
 
+
 async def test_keeps_existing_unique_project_identity_index():
     collection = FakeCollection({
         "custom_project_identity": {"key": KEYS, "unique": True},
@@ -66,6 +72,7 @@ async def test_keeps_existing_unique_project_identity_index():
 
     assert collection.dropped == []
     assert collection.created == []
+
 
 async def test_creates_unique_project_identity_index_when_missing():
     collection = FakeCollection()
