@@ -376,7 +376,7 @@ export default function NexusChatPanel({
       })
       .finally(() => { if (active) setModelsBusy(false); });
     return () => { active = false; };
-  }, [access, config.apiBaseUrl, organizationId, projectId]);
+  }, [access, config.apiBaseUrl, organizationId, projectId, agentPreferences.defaultModel]);
 
   useEffect(() => {
     if (!access || !config.apiBaseUrl || !organizationId || !projectId) {
