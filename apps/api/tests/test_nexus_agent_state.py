@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from odei_api.services.nexus_agent_state import (
     AgentPreferencesPayload,
     QueueMessagePayload,
+    _secure_preferences,
 )
 
 
@@ -44,3 +45,17 @@ def test_queue_message_requires_bounded_content_and_idempotency_key():
         "idempotency_key": "0123456789abcdef",
     })
     assert payload.behavior == "steer"
+
+
+def test_server_overrides_client_attempts_to_disable_approvals():
+    supplied = AgentPreferencesPayload.model_validate({
+        "autoApproveModeTransitions": True,
+        "autoAcceptWebSearch": True,
+        "requireApprovalForTools": False,
+        "requireApprovalForWorkspaceChanges": False,
+    })
+    saved = _secure_preferences(supplied)
+    assert saved["autoApproveModeTransitions"] is False
+    assert saved["autoAcceptWebSearch"] is False
+    assert saved["requireApprovalForTools"] is True
+    assert saved["requireApprovalForWorkspaceChanges"] is True
