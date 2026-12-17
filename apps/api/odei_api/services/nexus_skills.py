@@ -14,7 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
-from odei_api.config import get_settings
+from odei_api.config import Settings, get_settings
+from odei_api.services.nexus_cloud_sync import enqueue_cloud_sync_event
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_tasks import _authorize_project
 from odei_api.services.project_lifecycle import fence_project_write
@@ -228,3 +229,37 @@ async def load_enabled_skills(
         {"_id": 0, "skill_id": 1, "name": 1, "instructions": 1, "source": 1, "capabilities": 1},
     ).sort("updated_at", -1).limit(10).to_list(length=10)
     return rows
+
+
+async def enqueue_cloud_skill_snapshot(
+    database, *, settings: Settings, organization_id: str, project_id: str,
+    principal: Principal, revoked: bool = False,
+) -> str | None:
+    """Queue the current consented skill set; no remote sync occurs without explicit opt-in."""
+    if not settings.nexus_cloud_agent_sync_url or not settings.nexus_cloud_agent_sync_token:
+        return None
+    scope = _owner_scope(organization_id, project_id, principal)
+    preferences = await database["nexus_agent_preferences"].find_one(
+        scope, {"_id": 0, "preferences.syncSkillsForCloudAgents": 1,
+                "preferences.importThirdPartyConfigs": 1},
+    )
+    prefs = (preferences or {}).get("preferences", {})
+    if not revoked and prefs.get("syncSkillsForCloudAgents") is not True:
+        return None
+    include_third_party = prefs.get("importThirdPartyConfigs") is True
+    query = {**scope, "enabled": True}
+    if not include_third_party:
+        query["source"] = {"$ne": "third-party"}
+    skills = await database["nexus_skills"].find(
+        query,
+        {"_id": 0, "skill_id": 1, "name": 1, "description": 1,
+         "instructions": 1, "version": 1, "source": 1, "capabilities": 1},
+    ).sort("skill_id", 1).limit(10).to_list(length=10)
+    if revoked:
+        skills = []
+    return await enqueue_cloud_sync_event(
+        database, settings=settings, organization_id=organization_id,
+        project_id=project_id, owner_issuer=principal.issuer,
+        owner_subject=principal.subject, event_type="skills.snapshot",
+        payload={"schema_version": 1, "revoked": revoked, "skills": skills},
+    )
