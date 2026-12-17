@@ -240,7 +240,7 @@ async def inspect_attached_project_excerpts(
                     "organization_id": organization_id, "project_id": project_id,
                     "conversation_id": conversation_id,
                     "owner_issuer": principal.issuer, "owner_subject": principal.subject,
-                    "behavior": "queue",
+                    "behavior": {"$in": ["queue", "steer"]},
                     "$or": [
                         {"status": "pending"},
                         {"status": "claimed", "lease_expires_at": {"$lte": now}},
@@ -578,6 +578,35 @@ async def inspect_attached_project_excerpts(
                     sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
                 )
                 if steering is not None:
+                    latest_conversation = await store.get_for_owner(
+                        organization_id=organization_id, project_id=project_id,
+                        owner_issuer=principal.issuer, owner_subject=principal.subject,
+                        conversation_id=conversation_id,
+                    )
+                    if latest_conversation is None:
+                        raise AgentRuntimeError("The conversation disappeared while applying a steering message")
+                    already_saved = any(
+                        message.get("source_id") == steering["queue_id"]
+                        for message in latest_conversation.get("messages", [])
+                    )
+                    if already_saved:
+                        user_turn["version"] = latest_conversation["version"]
+                    else:
+                        saved_steering = await store.append(
+                            organization_id=organization_id, project_id=project_id,
+                            owner_issuer=principal.issuer, owner_subject=principal.subject,
+                            conversation_id=conversation_id, role="user",
+                            content=steering["content"], mode="agent",
+                            expected_version=latest_conversation["version"],
+                            source_id=steering["queue_id"],
+                        )
+                        if saved_steering is None:
+                            await queued_messages.update_one(
+                                {"queue_id": steering["queue_id"], "status": "claimed", "worker_id": agent_run_id},
+                                {"$set": {"status": "pending", "worker_id": None, "lease_expires_at": None}},
+                            )
+                            continue
+                        user_turn["version"] = saved_steering["version"]
                     steering_messages.put(steering["content"])
                     await queued_messages.update_one(
                         {"queue_id": steering["queue_id"], "status": "claimed", "worker_id": agent_run_id},
