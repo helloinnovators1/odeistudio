@@ -67,6 +67,16 @@ class QueueMessagePayload(BaseModel):
     idempotency_key: StrictStr = Field(min_length=16, max_length=128)
 
 
+def _secure_preferences(payload: AgentPreferencesPayload) -> dict:
+    values = payload.model_dump()
+    # Browser preferences never grant capabilities or bypass approval requirements.
+    values["autoApproveModeTransitions"] = False
+    values["autoAcceptWebSearch"] = False
+    values["requireApprovalForTools"] = True
+    values["requireApprovalForWorkspaceChanges"] = True
+    return values
+
+
 async def _authorized_context(request: Request, organization_id: str, project_id: str, principal: Principal):
     if organization_id != organization_id.strip() or project_id != project_id.strip():
         raise HTTPException(status_code=422, detail={"code": "INVALID_RESOURCE_ID", "message": "Resource identifier is invalid."})
@@ -141,12 +151,7 @@ async def put_agent_preferences(
     database = await _authorized_context(request, organization_id, project_id, principal)
     now = datetime.now(timezone.utc)
     key = _preference_key(organization_id, project_id, principal)
-    values = payload.model_dump()
-    # UI preferences never grant capabilities: enforce secure server-side defaults.
-    values["autoApproveModeTransitions"] = False
-    values["autoAcceptWebSearch"] = False
-    values["requireApprovalForTools"] = True
-    values["requireApprovalForWorkspaceChanges"] = True
+    values = _secure_preferences(payload)
     try:
         async with database.client.start_session() as session, await session.start_transaction():
             await fence_project_write(
