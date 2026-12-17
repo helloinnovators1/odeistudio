@@ -794,15 +794,14 @@ export async function putNexusAgentPreferences(
 }
 
 export interface NexusAgentQueueItem {
-  queue_item_id: string;
+  queue_id: string;
   conversation_id: string;
   content: string;
-  mode: "ask" | "plan" | "agent" | "debug";
-  action: "queue" | "steer" | "interrupt";
-  status: "queued" | "requested" | "claimed" | "completed" | "cancelled" | "failed";
+  behavior: "queue" | "steer" | "interrupt";
+  status: "pending" | "claimed" | "completed" | "cancelled" | "failed";
+  version: number;
   created_at: string;
   updated_at: string;
-  attempts: number;
 }
 
 export async function enqueueNexusAgentMessage(
@@ -824,7 +823,7 @@ export async function enqueueNexusAgentMessage(
   const response = await fetcher(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ content, mode: "agent", action: behavior, client_request_id: idempotencyKey }),
+    body: JSON.stringify({ content, behavior, idempotency_key: idempotencyKey }),
     cache: "no-store", credentials: "omit", redirect: "error", signal,
   });
   const raw = await response.text();
@@ -837,12 +836,18 @@ export async function enqueueNexusAgentMessage(
   } catch {
     throw new NexusChatTransportError("NEXUS returned invalid queue data.", response.status);
   }
-  if (!response.ok || typeof payload.queue_item_id !== "string" ||
-      typeof payload.conversation_id !== "string" || !["queued", "requested", "claimed", "completed", "cancelled", "failed"].includes(String(payload.status))) {
+  const item = payload.item;
+  if (!response.ok || !item || typeof item !== "object" || Array.isArray(item)) {
     const detail = payload.detail && typeof payload.detail === "object" ? payload.detail as Record<string, unknown> : payload;
     throw new NexusChatTransportError("NEXUS could not persist the queued message.", response.status, typeof detail.code === "string" ? detail.code : undefined);
   }
-  return payload as unknown as NexusAgentControlRequest;
+  const value = item as Record<string, unknown>;
+  if (typeof value.queue_id !== "string" || value.conversation_id !== conversationId ||
+      !["pending", "claimed", "completed", "cancelled", "failed"].includes(String(value.status)) ||
+      typeof value.version !== "number" || typeof value.created_at !== "string" || typeof value.updated_at !== "string") {
+    throw new NexusChatTransportError("NEXUS returned an invalid queue item contract.", response.status);
+  }
+  return value as unknown as NexusAgentQueueItem;
 }
 
 export interface NexusAgentControlRequest {
@@ -883,8 +888,9 @@ export async function requestNexusAgentControl(
     throw new NexusChatTransportError("NEXUS returned invalid run-control data.", response.status);
   }
   if (!response.ok || typeof payload.queue_item_id !== "string" ||
-      !["requested", "claimed", "completed", "cancelled", "failed"].includes(String(payload.status))) {
+      !["requested", "claimed", "completed", "cancelled", "failed"].includes(String(payload.status)) ||
+      payload.conversation_id !== conversationId || payload.action !== action) {
     throw new NexusChatTransportError("NEXUS could not persist the run-control request.", response.status);
   }
-  return payload as unknown as NexusAgentQueueItem;
+  return payload as unknown as NexusAgentControlRequest;
 }
