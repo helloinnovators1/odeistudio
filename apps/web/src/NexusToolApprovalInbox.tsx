@@ -70,7 +70,7 @@ export default function NexusToolApprovalInbox({ apiBaseUrl, organizationId, pro
 
   return <section className="nexus-tool-approval" aria-label="NEXUS tool approval inbox">
     <div className="nexus-tool-approval-heading">
-      <div><strong>TOOL APPROVALS</strong><small>Review exact model-requested actions before execution.</small></div>
+      <div><strong>TOOL APPROVALS</strong><small>Review exact model-requested actions before execution. Approval is recorded durably; automatic tool execution and run resumption are not connected yet.</small></div>
       <button type="button" className="nexus-secondary-button" onClick={() => void refresh()} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button>
     </div>
     {error && <p className="nexus-error" role="alert">{error}</p>}
@@ -83,7 +83,7 @@ export default function NexusToolApprovalInbox({ apiBaseUrl, organizationId, pro
         <small>SHA-256 · {item.arguments_sha256}</small>
         {item.status === "pending" && <div className="nexus-tool-approval-actions">
           <button type="button" onClick={() => void decide(item, "deny")} disabled={busy}>Reject</button>
-          <button type="button" onClick={() => void decide(item, "approve")} disabled={busy}>Approve exact action</button>
+          <button type="button" onClick={() => void decide(item, "approve")} disabled={busy}>Approve request</button>
         </div>}
       </article>)}
   </section>;
