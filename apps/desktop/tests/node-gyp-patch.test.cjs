@@ -56,3 +56,23 @@ test("refuses unknown node-gyp source without modifying it", (context) => {
   );
   assert.equal(fs.readFileSync(filePath, "utf8"), source);
 });
+
+
+test("leaves node-gyp's native tar v8 iterator adapter unchanged", (context) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "install.js");
+  const source = `const { Transform, promises: { finished, pipeline } } = require('stream')
+await pipeline(
+  res.body,
+  async (source) => {
+    await tar.extract({ input: source.iterator({ destroyOnReturn: false }) })
+    await finished(source.resume())
+  }
+)
+`;
+  fs.writeFileSync(filePath, source, "utf8");
+
+  assert.equal(patchNodeGypInstallFile(filePath), false);
+  assert.equal(fs.readFileSync(filePath, "utf8"), source);
+});
