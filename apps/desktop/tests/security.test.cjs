@@ -83,3 +83,28 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("node-gyp versions with upstream tar v8 handling are accepted unchanged", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-upstream-"));
+  const fixture = path.join(directory, "install.js");
+  try {
+    fs.writeFileSync(fixture, [
+      "const { Transform, promises: { finished, pipeline } } = require('stream')",
+      "await pipeline(",
+      "  res.body,",
+      "  async (source) => {",
+      "    await tar.extract({ input: source.iterator({ destroyOnReturn: false }) })",
+      "    await finished(source.resume())",
+      "  }",
+      ")"
+    ].join("\\n"));
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.ok(fs.readFileSync(fixture, "utf8").includes("await finished(source.resume())"));
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
