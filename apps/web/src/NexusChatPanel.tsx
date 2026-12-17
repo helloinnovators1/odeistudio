@@ -203,6 +203,7 @@ export default function NexusChatPanel({
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState("");
   const [integrationsOpen, setIntegrationsOpen] = useState(false);
+  const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
   const [madOpen, setMadOpen] = useState(false);
   const [madMetrics, setMadMetrics] = useState<MadMetrics | null>(null);
   const [madIncidents, setMadIncidents] = useState<MadIncident[]>([]);
@@ -1629,7 +1630,7 @@ export default function NexusChatPanel({
         <div className="nexus-header-actions">
           {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
           {demoMode && <button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button>}
-          {access && projectId && <button className="nexus-link-button" type="button" aria-expanded={integrationsOpen} onClick={() => setIntegrationsOpen(open => !open)}>Skills & MCP</button>}
+          {access && projectId && <><button className="nexus-link-button" type="button" aria-expanded={integrationsOpen} onClick={() => setIntegrationsOpen(open => !open)}>Skills & MCP</button><button className="nexus-link-button" type="button" aria-expanded={approvalInboxOpen} onClick={() => setApprovalInboxOpen(open => !open)}>Tool approvals</button></>}
           {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button><button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
           <button className="icon-button" aria-label="Close NEXUS chat" onClick={onClose}>×</button>
         </div>
@@ -1637,6 +1638,14 @@ export default function NexusChatPanel({
 
       {integrationsOpen && access && projectId && (
         <NexusIntegrationsPanel
+          apiBaseUrl={config.apiBaseUrl}
+          organizationId={organizationId}
+          projectId={projectId}
+          accessToken={access.accessToken}
+        />
+      )}
+      {approvalInboxOpen && access && projectId && (
+        <NexusToolApprovalInbox
           apiBaseUrl={config.apiBaseUrl}
           organizationId={organizationId}
           projectId={projectId}
