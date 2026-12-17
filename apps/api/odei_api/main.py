@@ -183,6 +183,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 [("organization_id", 1), ("project_id", 1), ("conversation_id", 1), ("status", 1), ("created_at", 1)],
                 name="nexus_agent_queue_recovery",
             )
+            await application.state.mongo_database["nexus_agent_controls"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("conversation_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("status", 1), ("created_at", 1)],
+                name="nexus_agent_controls_recovery",
+            )
             patch_proposal_store = MongoPatchProposalStore(
                 application.state.mongo_database["nexus_patch_proposals"],
                 client,
