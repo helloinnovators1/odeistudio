@@ -34,10 +34,26 @@ async def test_nexus_queue_claim_is_single_owner_and_expired_lease_recovers_with
             unique=True,
         )
         now = datetime.now(timezone.utc)
+        await database["projects"].insert_one({
+            "organization_id": "org-integration",
+            "project_id": "project-integration",
+            "status": "active",
+        })
+        conversations = MongoConversationStore(
+            database["nexus_conversations"], client, database["projects"],
+        )
+        await conversations.initialize()
+        conversation = await conversations.create(
+            organization_id="org-integration",
+            project_id="project-integration",
+            owner_issuer="https://identity.example.test/",
+            owner_subject="integration-user",
+            title="Queue recovery",
+        )
         scope = {
             "organization_id": "org-integration",
             "project_id": "project-integration",
-            "conversation_id": "conversation-integration",
+            "conversation_id": conversation["conversation_id"],
             "owner_issuer": "https://identity.example.test/",
             "owner_subject": "integration-user",
         }
@@ -98,23 +114,6 @@ async def test_nexus_queue_claim_is_single_owner_and_expired_lease_recovers_with
         assert recovered["worker_id"] == "recovery-worker"
         assert recovered["attempts"] == 2
 
-        await database["projects"].insert_one({
-            "organization_id": scope["organization_id"],
-            "project_id": scope["project_id"],
-            "status": "active",
-        })
-        conversations = MongoConversationStore(
-            database["nexus_conversations"], client, database["projects"],
-        )
-        await conversations.initialize()
-        conversation = await conversations.create(
-            organization_id=scope["organization_id"],
-            project_id=scope["project_id"],
-            owner_issuer=scope["owner_issuer"],
-            owner_subject=scope["owner_subject"],
-            title="Queue recovery",
-            conversation_id=scope["conversation_id"],
-        )
         first_append = await conversations.append(
             organization_id=scope["organization_id"],
             project_id=scope["project_id"],
