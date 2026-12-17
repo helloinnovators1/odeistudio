@@ -19,9 +19,10 @@ export default function AgentSettingsPanel() {
 
   function toggle(key: "submitWithCtrlEnter" | "codeBlockWordWrap" | "autocomplete" | "autoApproveModeTransitions" | "importThirdPartyConfigs" | "webSearch" | "autoAcceptWebSearch" | "webFetch" | "waitForMcpAuthentication" | "syncSkillsForCloudAgents" | "requireApprovalForTools" | "requireApprovalForWorkspaceChanges", label: string, description: string) {
     const checked = Boolean(preferences[key]);
+    const policyLocked = key === "autoApproveModeTransitions" || key === "autoAcceptWebSearch" || key === "requireApprovalForTools" || key === "requireApprovalForWorkspaceChanges";
     return <div className="agent-setting-row" key={key}>
       <div className="agent-setting-copy"><label htmlFor={key}>{label}</label><p>{description}</p></div>
-      <button id={key} type="button" role="switch" aria-checked={checked} className={checked ? "agent-switch is-on" : "agent-switch"} onClick={() => update(key, !checked)}><span /></button>
+      <button id={key} type="button" role="switch" aria-checked={checked} aria-disabled={policyLocked} disabled={policyLocked} title={policyLocked ? "Enforced by server-side security policy" : undefined} className={checked ? "agent-switch is-on" : "agent-switch"} onClick={() => update(key, !checked)}><span /></button>
     </div>;
   }
 
@@ -51,7 +52,7 @@ export default function AgentSettingsPanel() {
     <section className="agent-settings-section"><h3>Execution and approvals</h3>
       {toggle("requireApprovalForTools", "Require approval before tool execution", "Keep tool execution gated until an authorized approval is recorded.")}
       {toggle("requireApprovalForWorkspaceChanges", "Require approval for workspace changes", "Require review before proposed file changes can be applied.")}
-      <p className="agent-settings-notice">Security boundary: these preferences are saved locally for the current browser. Tool permissions and approvals must also be enforced by the NEXUS API; changing a switch here does not grant server-side authorization.</p>
+      <p className="agent-settings-notice">Security boundary: preferences sync to your authenticated project profile. Server policy keeps automatic approvals disabled and requires tool and workspace-change approvals. These safeguards cannot be switched off from the client.</p>
     </section>
     <div className="agent-settings-footer"><button type="button" onClick={() => setPreferences(DEFAULT_AGENT_PREFERENCES)}>Restore defaults</button><span>Preferences version 1</span></div>
   </div>;
