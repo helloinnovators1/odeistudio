@@ -113,7 +113,7 @@ class MongoConversationStore:
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, conversation_id: str,
         role: str, content: str, expected_version: int | None = None,
-        mode: str | None = None,
+        mode: str | None = None, source_id: str | None = None,
     ) -> dict | None:
         if role not in {"user", "assistant"}:
             raise ConversationStoreError("Conversation message role is invalid")
@@ -126,6 +126,10 @@ class MongoConversationStore:
             raise ConversationStoreError("Conversation message is empty after secret redaction")
         if expected_version is not None and expected_version < 0:
             raise ConversationStoreError("Conversation version is invalid")
+        if source_id is not None and (
+            not isinstance(source_id, str) or not source_id.strip() or len(source_id) > 128
+        ):
+            raise ConversationStoreError("Conversation message source identifier is invalid")
         query: dict[str, Any] = {
             "conversation_id": conversation_id,
             "organization_id": organization_id,
@@ -149,12 +153,15 @@ class MongoConversationStore:
         }
         if expected_version is not None:
             query["version"] = expected_version
+        if source_id is not None:
+            query["messages.source_id"] = {"$ne": source_id}
         now = datetime.now(timezone.utc)
         message = {
             "message_id": uuid4().hex,
             "role": role,
             "content": content,
             **({"mode": mode} if mode is not None else {}),
+            **({"source_id": source_id} if source_id is not None else {}),
             "created_at": now,
         }
         async with self._client.start_session() as session, await session.start_transaction():
