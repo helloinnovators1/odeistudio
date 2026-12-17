@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
@@ -54,8 +56,6 @@ def _encrypt(token: str, *, organization_id: str, project_id: str, principal: Pr
             "code": "INVALID_MCP_CREDENTIAL",
             "message": "MCP bearer credentials must contain printable ASCII characters without spaces.",
         })
-    import os
-
     nonce = os.urandom(12)
     ciphertext = AESGCM(_key()).encrypt(
         nonce, token.encode("ascii"),
@@ -81,7 +81,7 @@ def _decrypt(document: dict, *, organization_id: str, project_id: str, principal
         if not token or len(token) > 8_192 or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):
             raise ValueError("invalid decrypted credential")
         return token
-    except (KeyError, ValueError, UnicodeDecodeError) as exc:
+    except (InvalidTag, KeyError, ValueError, UnicodeDecodeError) as exc:
         raise HTTPException(status_code=503, detail={
             "code": "MCP_CREDENTIAL_DECRYPTION_FAILED",
             "message": "A saved MCP credential could not be safely decrypted.",
