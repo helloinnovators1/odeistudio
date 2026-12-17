@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, getNexusAgentPreferences, putNexusAgentPreferences, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -49,7 +49,7 @@ import { buildNexusLocalDemoReply } from "./nexus-demo";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
-import { readAgentPreferences, type AgentPreferences } from "./agent-preferences";
+import { readAgentPreferences, saveAgentPreferences, type AgentPreferences } from "./agent-preferences";
 
 interface Props {
   onClose: () => void;
@@ -133,6 +133,36 @@ export default function NexusChatPanel({
   const [conversationBusy, setConversationBusy] = useState(false);
   const [draft, setDraft] = useState(initialPrompt);
   const [agentPreferences, setAgentPreferences] = useState<AgentPreferences>(readAgentPreferences);
+  const agentPreferencesHydratedRef = useRef(false);
+  const agentPreferencesSaveAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!access?.accessToken || !config.apiBaseUrl || !organizationId || !projectId) {
+      agentPreferencesHydratedRef.current = false;
+      return;
+    }
+    const controller = new AbortController();
+    agentPreferencesHydratedRef.current = false;
+    void getNexusAgentPreferences(config.apiBaseUrl, organizationId, projectId, access.accessToken, fetch, controller.signal)
+      .then((remote) => {
+        if (controller.signal.aborted) return;
+        saveAgentPreferences(remote);
+        setAgentPreferences(remote);
+        agentPreferencesHydratedRef.current = true;
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAgentPreferences(readAgentPreferences());
+      });
+    return () => controller.abort();
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId]);
+  useEffect(() => {
+    if (!agentPreferencesHydratedRef.current || !access?.accessToken || !config.apiBaseUrl || !organizationId || !projectId) return;
+    agentPreferencesSaveAbortRef.current?.abort();
+    const controller = new AbortController();
+    agentPreferencesSaveAbortRef.current = controller;
+    void putNexusAgentPreferences(config.apiBaseUrl, organizationId, projectId, access.accessToken, agentPreferences, fetch, controller.signal)
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [agentPreferences, access?.accessToken, config.apiBaseUrl, organizationId, projectId]);
   useEffect(() => {
     const refresh = () => setAgentPreferences(readAgentPreferences());
     window.addEventListener("odei:agent-preferences-changed", refresh);
