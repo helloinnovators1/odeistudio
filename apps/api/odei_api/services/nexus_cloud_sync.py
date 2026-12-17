@@ -125,8 +125,8 @@ class CloudAgentSyncWorker:
             encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             if len(encoded) > _MAX_PAYLOAD_BYTES:
                 raise ValueError("Cloud-agent synchronization payload exceeds its size limit")
-            response = await self._client.post(
-                self._settings.nexus_cloud_agent_sync_url,
+            async with self._client.stream(
+                "POST", self._settings.nexus_cloud_agent_sync_url,
                 headers={
                     "Authorization": "Bearer " + self._settings.nexus_cloud_agent_sync_token.get_secret_value(),
                     "Content-Type": "application/json",
@@ -135,14 +135,19 @@ class CloudAgentSyncWorker:
                     "X-ODEI-Sync-Version": "1",
                 },
                 content=encoded,
-            )
-            if response.status_code < 200 or response.status_code >= 300:
-                if response.status_code not in {408, 425, 429} and response.status_code < 500:
-                    raise _PermanentSyncError("Cloud-agent endpoint rejected the synchronization event")
-                raise httpx.HTTPStatusError(
-                    "Cloud-agent endpoint returned a retryable status",
-                    request=response.request, response=response,
-                )
+            ) as response:
+                if response.status_code < 200 or response.status_code >= 300:
+                    if response.status_code not in {408, 425, 429} and response.status_code < 500:
+                        raise _PermanentSyncError("Cloud-agent endpoint rejected the synchronization event")
+                    raise httpx.HTTPStatusError(
+                        "Cloud-agent endpoint returned a retryable status",
+                        request=response.request, response=response,
+                    )
+                response_bytes = 0
+                async for chunk in response.aiter_bytes():
+                    response_bytes += len(chunk)
+                    if response_bytes > 4_096:
+                        raise _PermanentSyncError("Cloud-agent endpoint returned an oversized response")
             await self._finish(event["sync_id"], status="completed")
         except _PermanentSyncError as exc:
             await self._finish(event["sync_id"], status="failed", error=type(exc).__name__)
