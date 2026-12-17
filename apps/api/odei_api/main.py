@@ -44,6 +44,7 @@ from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evalu
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
 from odei_api.services.nexus_cloud_sync import CloudAgentSyncWorker
+from odei_api.services.nexus_mcp_credentials import router as nexus_mcp_credentials_router
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -186,6 +187,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("enabled", 1), ("updated_at", -1)],
                 name="nexus_skills_enabled",
             )
+            await application.state.mongo_database["nexus_mcp_credentials"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("server_id", 1)],
+                unique=True, name="nexus_mcp_credentials_owner_server",
+            )
             await application.state.mongo_database["nexus_cloud_agent_sync_outbox"].create_index(
                 [("sync_id", 1)], unique=True, name="nexus_cloud_sync_id",
             )
@@ -303,6 +308,7 @@ app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
 app.include_router(nexus_agent_state_router)
 app.include_router(nexus_skills_router)
+app.include_router(nexus_mcp_credentials_router)
 app.include_router(nexus_inspection_router)
 app.include_router(nexus_patch_proposals_router)
 app.include_router(repository_intelligence_router)
