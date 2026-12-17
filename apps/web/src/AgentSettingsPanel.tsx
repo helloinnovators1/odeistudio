@@ -3,15 +3,6 @@ import "./agent-settings.css";
 
 import { DEFAULT_AGENT_PREFERENCES, readAgentPreferences, saveAgentPreferences, type AgentPreferences } from "./agent-preferences";
 
-function readPreferences(): AgentPreferences {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<AgentPreferences>;
-    return { ...defaults, ...parsed };
-  } catch { return defaults; }
-}
-
 export default function AgentSettingsPanel() {
   const [preferences, setPreferences] = useState<AgentPreferences>(readAgentPreferences);
   const [saved, setSaved] = useState(true);
