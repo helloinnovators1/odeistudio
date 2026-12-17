@@ -49,6 +49,7 @@ import { buildNexusLocalDemoReply } from "./nexus-demo";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
+import { readAgentPreferences, type AgentPreferences } from "./agent-preferences";
 
 interface Props {
   onClose: () => void;
@@ -131,6 +132,13 @@ export default function NexusChatPanel({
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
   const [draft, setDraft] = useState(initialPrompt);
+  const [agentPreferences, setAgentPreferences] = useState<AgentPreferences>(readAgentPreferences);
+  useEffect(() => {
+    const refresh = () => setAgentPreferences(readAgentPreferences());
+    window.addEventListener("odei:agent-preferences-changed", refresh);
+    window.addEventListener("storage", refresh);
+    return () => { window.removeEventListener("odei:agent-preferences-changed", refresh); window.removeEventListener("storage", refresh); };
+  }, []);
   useEffect(() => { setDraft(initialPrompt); }, [initialPrompt]);
   useEffect(() => { setMode(initialMode); }, [initialMode]);
   const [consent, setConsent] = useState(false);
@@ -350,11 +358,14 @@ export default function NexusChatPanel({
       .then((items) => {
         if (!active) return;
         setAvailableModels(items);
-        setSelectedModelId((current) =>
-          items.some((item) => item.id === current)
-            ? current
-            : items.find((item) => item.is_default)?.id ?? (items.length === 1 ? items[0].id : ""),
-        );
+        setSelectedModelId((current) => {
+          if (items.some((item) => item.id === current)) return current;
+          const local = items.find((item) => /ollama|local|vllm|lmstudio/i.test(item.provider + " " + item.label));
+          const cloud = items.find((item) => !/ollama|local|vllm|lmstudio/i.test(item.provider + " " + item.label));
+          const preferred = agentPreferences.defaultModel === "local-first" ? local
+            : agentPreferences.defaultModel === "cloud-first" ? cloud : undefined;
+          return preferred?.id ?? items.find((item) => item.is_default)?.id ?? (items.length === 1 ? items[0].id : "");
+        });
       })
       .catch((cause: unknown) => {
         if (active) {
@@ -1903,9 +1914,9 @@ export default function NexusChatPanel({
           </div>
         )}
         {messages.map((message) => (
-          <article key={message.id} className={`nexus-message nexus-message-${message.role}`}>
+          <article key={message.id} className={`nexus-message nexus-message-${message.role}${agentPreferences.codeBlockWordWrap ? " nexus-message-wrap" : ""}`}>
             <strong>{message.role === "user" ? "YOU" : "NEXUS"}{message.mode ? <small className="nexus-message-mode">{message.mode.toUpperCase()}</small> : null}</strong>
-            <p>{message.content}</p>
+            <p style={{ fontSize: agentPreferences.textSize === "small" ? "0.875em" : agentPreferences.textSize === "large" ? "1.125em" : undefined, whiteSpace: "pre-wrap", overflowWrap: agentPreferences.codeBlockWordWrap ? "anywhere" : "normal" }}>{message.content}</p>
           </article>
         ))}
         {selectedPatch && (
@@ -2345,7 +2356,10 @@ export default function NexusChatPanel({
                 disabled={sending || taskBusy || conversationBusy || !consent}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  const shouldSubmit = agentPreferences.submitWithCtrlEnter
+                    ? event.key === "Enter" && (event.ctrlKey || event.metaKey)
+                    : event.key === "Enter" && !event.shiftKey;
+                  if (shouldSubmit && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
                   }
