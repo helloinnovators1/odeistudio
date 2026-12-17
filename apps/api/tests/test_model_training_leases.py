@@ -1,4 +1,3 @@
-# isort: skip_file  # This focused lease test preserves explicit dependency grouping.
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
@@ -10,7 +9,6 @@ from odei_api.services.model_training_leases import (
     TrainingLease,
     TrainingLeaseError,
 )
-
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
