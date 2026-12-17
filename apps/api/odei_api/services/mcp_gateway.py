@@ -155,8 +155,10 @@ class McpGateway:
     def __init__(
         self, servers: tuple[McpServerConfig, ...], *,
         client: httpx.Client | None = None,
+        credential_overrides: dict[str, str] | None = None,
     ) -> None:
         self._servers = {item.server_id: item for item in servers}
+        self._credential_overrides = dict(credential_overrides or {})
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(12.0, connect=4.0),
             follow_redirects=False,
@@ -190,8 +192,10 @@ class McpGateway:
         }
         if server.server_id in self._sessions:
             headers["Mcp-Session-Id"] = self._sessions[server.server_id]
-        if server.bearer_token_env:
+        token = self._credential_overrides.get(server.server_id)
+        if token is None and server.bearer_token_env:
             token = os.environ.get(server.bearer_token_env, "")
+        if token is not None:
             if not token or len(token) > 8192 or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):
                 raise McpGatewayError("MCP server credentials are unavailable or invalid")
             headers["Authorization"] = "Bearer " + token
