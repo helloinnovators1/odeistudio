@@ -45,7 +45,10 @@ def _key() -> bytes:
 def _aad(
     organization_id: str, project_id: str, principal: Principal, server_id: str,
 ) -> bytes:
-    # Preserve the legacy separator bytes; a lint autofix would alter identity binding.\n    return "\\0".join((\n        organization_id, project_id, principal.issuer, principal.subject, server_id,\n    )).encode("utf-8")  # noqa: FLY002
+    # Bind ciphertext to the exact tenant, owner and deployment server identity.
+    return "\\0".join((
+        organization_id, project_id, principal.issuer, principal.subject, server_id,
+    )).encode("utf-8")  # noqa: FLY002 - preserve the established NUL-delimited AAD format
 
 
 def _encrypt(token: str, *, organization_id: str, project_id: str, principal: Principal, server_id: str) -> dict:
