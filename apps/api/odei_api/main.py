@@ -43,6 +43,7 @@ from odei_api.services.mad_incidents import (
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
+from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
@@ -156,6 +157,18 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await conversation_store.initialize()
             application.state.conversation_store = conversation_store
+            await application.state.mongo_database["nexus_agent_preferences"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1)],
+                unique=True, name="nexus_agent_preferences_owner",
+            )
+            await application.state.mongo_database["nexus_agent_queue"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("idempotency_key", 1)],
+                unique=True, name="nexus_agent_queue_idempotency",
+            )
+            await application.state.mongo_database["nexus_agent_queue"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("conversation_id", 1), ("status", 1), ("created_at", 1)],
+                name="nexus_agent_queue_recovery",
+            )
             patch_proposal_store = MongoPatchProposalStore(
                 application.state.mongo_database["nexus_patch_proposals"],
                 client,
@@ -242,6 +255,7 @@ app.include_router(nexus_tasks_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
+app.include_router(nexus_agent_state_router)
 app.include_router(nexus_inspection_router)
 app.include_router(nexus_patch_proposals_router)
 app.include_router(repository_intelligence_router)
