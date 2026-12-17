@@ -28,13 +28,13 @@ DEFAULT_PREFERENCES = {
     "queuedMessages": "interrupt",
     "codeBlockWordWrap": False,
     "usageSummary": "auto",
-    "autocomplete": True,
+    "autocomplete": False,
     "autoApproveModeTransitions": False,
     "importThirdPartyConfigs": False,
     "webSearch": True,
     "autoAcceptWebSearch": False,
     "webFetch": True,
-    "waitForMcpAuthentication": True,
+    "waitForMcpAuthentication": False,
     "syncSkillsForCloudAgents": False,
     "requireApprovalForTools": True,
     "requireApprovalForWorkspaceChanges": True,
@@ -48,13 +48,13 @@ class AgentPreferencesPayload(BaseModel):
     queuedMessages: Literal["interrupt", "queue"] = "interrupt"
     codeBlockWordWrap: StrictBool = False
     usageSummary: Literal["auto", "always", "never"] = "auto"
-    autocomplete: StrictBool = True
+    autocomplete: StrictBool = False
     autoApproveModeTransitions: StrictBool = False
     importThirdPartyConfigs: StrictBool = False
     webSearch: StrictBool = True
     autoAcceptWebSearch: StrictBool = False
     webFetch: StrictBool = True
-    waitForMcpAuthentication: StrictBool = True
+    waitForMcpAuthentication: StrictBool = False
     syncSkillsForCloudAgents: StrictBool = False
     requireApprovalForTools: StrictBool = True
     requireApprovalForWorkspaceChanges: StrictBool = True
