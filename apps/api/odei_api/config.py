@@ -1,3 +1,4 @@
+import base64
 import ipaddress
 import json
 import re
@@ -41,6 +42,7 @@ class Settings(BaseSettings):
     github_app_id: int | None = Field(default=None, ge=1)
     github_app_private_key_b64: SecretStr | None = None
     nexus_mcp_servers_json: str = Field(default="", max_length=65_536)
+    nexus_mcp_credentials_encryption_key: SecretStr | None = None
     nexus_cloud_agent_sync_url: str | None = None
     nexus_cloud_agent_sync_token: SecretStr | None = None
 
@@ -70,6 +72,16 @@ class Settings(BaseSettings):
         )
         if any(cloud_sync_configured) and not all(cloud_sync_configured):
             raise ValueError("NEXUS_CLOUD_AGENT_SYNC_URL and NEXUS_CLOUD_AGENT_SYNC_TOKEN must be configured together")
+        if self.nexus_mcp_credentials_encryption_key is not None:
+            try:
+                mcp_key = base64.b64decode(
+                    self.nexus_mcp_credentials_encryption_key.get_secret_value(),
+                    validate=True,
+                )
+            except (ValueError, TypeError) as exc:
+                raise ValueError("NEXUS_MCP_CREDENTIALS_ENCRYPTION_KEY must be base64") from exc
+            if len(mcp_key) != 32:
+                raise ValueError("NEXUS_MCP_CREDENTIALS_ENCRYPTION_KEY must decode to 32 bytes")
         if self.nexus_cloud_agent_sync_url is not None:
             parsed_sync = urlsplit(self.nexus_cloud_agent_sync_url)
             try:
