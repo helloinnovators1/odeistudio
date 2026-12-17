@@ -797,17 +797,22 @@ export interface NexusAgentQueueItem {
   queue_id: string;
   conversation_id: string;
   content: string;
-  behavior: "queue" | "steer" | "interrupt";
+  behavior: "steer" | "queue" | "interrupt";
   status: "pending" | "claimed" | "completed" | "cancelled" | "failed";
   version: number;
   created_at: string;
   updated_at: string;
 }
-
+export interface NexusAgentControlItem {
+  queue_item_id: string; conversation_id: string;
+  action: "steer" | "interrupt";
+  status: "requested" | "claimed" | "cancelled" | "completed";
+  version: number;
+}
 export async function enqueueNexusAgentMessage(
   apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
   accessTokenValue: string, conversationIdValue: string, content: string,
-  behavior: "steer" | "queue", idempotencyKey: string,
+  behavior: "steer" | "queue" | "interrupt", idempotencyKey: string,
   fetcher: typeof fetch = fetch, signal?: AbortSignal,
 ): Promise<NexusAgentQueueItem> {
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
@@ -816,9 +821,7 @@ export async function enqueueNexusAgentMessage(
   const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
   const token = accessTokenValue.trim();
   if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000 ||
-      !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
-    throw new TypeError("Queue message, access token or idempotency key is invalid.");
-  }
+      !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) throw new TypeError("Queue request is invalid.");
   const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations/${encodeURIComponent(conversationId)}/queue`;
   const response = await fetcher(url, {
     method: "POST",
@@ -829,48 +832,32 @@ export async function enqueueNexusAgentMessage(
   const raw = await response.text();
   if (raw.length > 24_000) throw new NexusChatTransportError("NEXUS returned oversized queue data.", response.status);
   let payload: Record<string, unknown>;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
-    payload = parsed as Record<string, unknown>;
-  } catch {
-    throw new NexusChatTransportError("NEXUS returned invalid queue data.", response.status);
-  }
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid queue data.", response.status); }
   const item = payload.item;
   if (!response.ok || !item || typeof item !== "object" || Array.isArray(item)) {
     const detail = payload.detail && typeof payload.detail === "object" ? payload.detail as Record<string, unknown> : payload;
     throw new NexusChatTransportError("NEXUS could not persist the queued message.", response.status, typeof detail.code === "string" ? detail.code : undefined);
   }
   const value = item as Record<string, unknown>;
-  if (typeof value.queue_id !== "string" || value.conversation_id !== conversationId ||
-      !["pending", "claimed", "completed", "cancelled", "failed"].includes(String(value.status)) ||
-      typeof value.version !== "number" || typeof value.created_at !== "string" || typeof value.updated_at !== "string") {
-    throw new NexusChatTransportError("NEXUS returned an invalid queue item contract.", response.status);
+  if (typeof value.queue_id !== "string" || typeof value.conversation_id !== "string" ||
+      !["steer", "queue", "interrupt"].includes(String(value.behavior)) ||
+      !["pending", "claimed", "completed", "cancelled", "failed"].includes(String(value.status))) {
+    throw new NexusChatTransportError("NEXUS returned an invalid queue item.", response.status);
   }
   return value as unknown as NexusAgentQueueItem;
 }
-
-export interface NexusAgentControlRequest {
-  queue_item_id: string;
-  status: "requested" | "claimed" | "completed" | "cancelled" | "failed";
-  action: "steer" | "interrupt";
-  conversation_id: string;
-  version: number;
-}
-
 export async function requestNexusAgentControl(
   apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
   accessTokenValue: string, conversationIdValue: string, content: string,
   action: "steer" | "interrupt", fetcher: typeof fetch = fetch, signal?: AbortSignal,
-): Promise<NexusAgentControlRequest> {
+): Promise<NexusAgentControlItem> {
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
   const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000) {
-    throw new TypeError("Run-control request is invalid.");
-  }
+  if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000) throw new TypeError("Run-control request is invalid.");
   const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations/${encodeURIComponent(conversationId)}/control`;
   const response = await fetcher(url, {
     method: "POST",
@@ -880,17 +867,11 @@ export async function requestNexusAgentControl(
   });
   const raw = await response.text();
   let payload: Record<string, unknown>;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
-    payload = parsed as Record<string, unknown>;
-  } catch {
-    throw new NexusChatTransportError("NEXUS returned invalid run-control data.", response.status);
-  }
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid run-control data.", response.status); }
   if (!response.ok || typeof payload.queue_item_id !== "string" ||
-      !["requested", "claimed", "completed", "cancelled", "failed"].includes(String(payload.status)) ||
-      payload.conversation_id !== conversationId || payload.action !== action) {
+      !["requested", "claimed", "cancelled", "completed"].includes(String(payload.status))) {
     throw new NexusChatTransportError("NEXUS could not persist the run-control request.", response.status);
   }
-  return payload as unknown as NexusAgentControlRequest;
+  return payload as unknown as NexusAgentControlItem;
 }
