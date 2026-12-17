@@ -31,10 +31,11 @@ from odei_api.services.governed_tool_registry import (
     GovernedToolRegistry,
     ToolDefinition,
 )
-from odei_api.services.mcp_gateway import McpGatewayError
+from odei_api.services.mcp_gateway import McpGateway, McpGatewayError, load_mcp_servers
 from odei_api.services.nexus_agent_state import DEFAULT_PREFERENCES
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
+from odei_api.services.nexus_mcp_credentials import load_user_mcp_credentials
 from odei_api.services.nexus_skills import load_enabled_skills
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
@@ -226,6 +227,8 @@ async def inspect_attached_project_excerpts(
     if store is None:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
     conversation_id = payload.conversation_id
+    mcp_gateway = None
+    owned_mcp_gateway = False
     try:
         conversation = await store.get_for_owner(
             organization_id=organization_id, project_id=project_id,
@@ -475,7 +478,24 @@ async def inspect_attached_project_excerpts(
                 + json.dumps(skill_context, ensure_ascii=False, separators=(",", ":"))
                 + "\\n[END USER-ENABLED SKILLS]"
             )
-        mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
+        try:
+            user_mcp_credentials = await load_user_mcp_credentials(
+                database, organization_id=organization_id,
+                project_id=project_id, principal=principal,
+            )
+        except PyMongoError as exc:
+            raise HTTPException(status_code=503, detail={
+                "code": "MCP_CREDENTIAL_STORE_UNAVAILABLE",
+                "message": "NEXUS could not load the authenticated MCP credentials.",
+            }) from exc
+        if user_mcp_credentials:
+            mcp_gateway = McpGateway(
+                load_mcp_servers(settings.nexus_mcp_servers_json),
+                credential_overrides=user_mcp_credentials,
+            )
+            owned_mcp_gateway = True
+        else:
+            mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
         if (
             agent_preferences.get("importThirdPartyConfigs") is True
             and mcp_gateway is not None and mcp_gateway.configured
@@ -724,6 +744,9 @@ async def inspect_attached_project_excerpts(
             file_count=len(payload.workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=502, detail={"code": "NEXUS_INSPECTION_UNAVAILABLE", "message": "NEXUS inspection is temporarily unavailable."}) from exc
+    finally:
+        if owned_mcp_gateway and mcp_gateway is not None:
+            await run_in_threadpool(mcp_gateway.close)
 
     patch_proposal = None
     proposed_changes = tools.proposed_changes
