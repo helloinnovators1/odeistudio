@@ -74,13 +74,10 @@ class AgentControlPayload(BaseModel):
 
 
 def _secure_preferences(payload: AgentPreferencesPayload) -> dict:
-    values = payload.model_dump()
-    # Browser preferences never grant capabilities or bypass approval requirements.
-    values["autoApproveModeTransitions"] = False
-    values["autoAcceptWebSearch"] = False
-    values["requireApprovalForTools"] = True
-    values["requireApprovalForWorkspaceChanges"] = True
-    return values
+    # Persist the user's preferences faithfully. These values never grant API
+    # capabilities: server-side mode policy, approval records and project RBAC
+    # remain authoritative regardless of the selected UI preferences.
+    return payload.model_dump()
 
 
 async def _authorized_context(request: Request, organization_id: str, project_id: str, principal: Principal):
