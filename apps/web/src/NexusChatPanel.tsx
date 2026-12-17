@@ -50,6 +50,7 @@ import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-c
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
 import NexusIntegrationsPanel from "./NexusIntegrationsPanel";
+import NexusToolApprovalInbox from "./NexusToolApprovalInbox";
 import { readAgentPreferences, saveAgentPreferences, type AgentPreferences } from "./agent-preferences";
 
 interface Props {
@@ -2450,6 +2451,9 @@ export default function NexusChatPanel({
           </>
         ) : (
           <div className="nexus-composer-locked">Sign in and select an authorized project to enable chat.</div>
+        )}
+        {access?.accessToken && config.apiBaseUrl && organizationId && projectId && (
+          <NexusToolApprovalInbox apiBaseUrl={config.apiBaseUrl} organizationId={organizationId} projectId={projectId} accessToken={access.accessToken} />
         )}
         {chatError && <p className="nexus-error" role="alert">{chatError}</p>}
         {taskError && <p className="nexus-error" role="alert">{taskError}</p>}
