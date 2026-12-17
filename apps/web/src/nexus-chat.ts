@@ -820,8 +820,12 @@ export async function enqueueNexusAgentMessage(
   const projectId = requireIdentifier(projectIdValue, "Project ID");
   const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000 ||
-      !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) throw new TypeError("Queue request is invalid.");
+  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    throw new TypeError("Invalid idempotency key.");
+  }
+  if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000) {
+    throw new TypeError("Queue request is invalid.");
+  }
   const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations/${encodeURIComponent(conversationId)}/queue`;
   const response = await fetcher(url, {
     method: "POST",
