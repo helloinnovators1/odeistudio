@@ -12,8 +12,8 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.nexus_tasks import _authorize_project
 from odei_api.services.nexus_skills import enqueue_cloud_skill_snapshot
+from odei_api.services.nexus_tasks import _authorize_project
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
 
@@ -40,6 +40,8 @@ DEFAULT_PREFERENCES = {
     "requireApprovalForTools": True,
     "requireApprovalForWorkspaceChanges": True,
 }
+
+
 class AgentPreferencesPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     textSize: Literal["small", "default", "large"] = "default"
