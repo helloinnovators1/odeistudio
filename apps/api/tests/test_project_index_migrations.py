@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from odei_api.services.project_index_migrations import ensure_unique_project_identity_index
+from odei_api.services.project_index_migrations import (
+    ensure_unique_project_identity_index,
+)
 
 
 KEYS = [("organization_id", 1), ("project_id", 1)]
