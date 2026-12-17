@@ -32,6 +32,22 @@ class FakeConversationStore:
         return {"version": self.version}
 
 
+class FakeStateCollection:
+    async def find_one(self, *_args, **_kwargs):
+        return None
+
+    async def find_one_and_update(self, *_args, **_kwargs):
+        return None
+
+    async def update_one(self, *_args, **_kwargs):
+        return SimpleNamespace(modified_count=1)
+
+
+class FakeStateDatabase:
+    def __getitem__(self, _name):
+        return FakeStateCollection()
+
+
 class FakeResponses:
     def __init__(self):
         self.calls = 0
@@ -68,10 +84,12 @@ def inspection_state(monkeypatch):
         "execution_run_store": getattr(app.state, "execution_run_store", None),
         "execution_artifact_store": getattr(app.state, "execution_artifact_store", None),
         "task_store": getattr(app.state, "task_store", None),
+        "mongo_database": getattr(app.state, "mongo_database", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
     app.state.conversation_store = FakeConversationStore()
+    app.state.mongo_database = FakeStateDatabase()
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example.test/",
     )
