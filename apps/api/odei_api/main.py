@@ -60,8 +60,8 @@ from odei_api.services.nexus_tool_router import NexusToolRouter, parse_capabilit
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
-from odei_api.services.projects import router as projects_router
 from odei_api.services.project_index_migrations import ensure_unique_project_identity_index
+from odei_api.services.projects import router as projects_router
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 from odei_api.services.repository_intelligence import router as repository_intelligence_router
 from odei_api.services.repository_merge_approvals import MongoRepositoryMergeApprovalStore
