@@ -55,7 +55,7 @@ export default function AgentSettingsPanel() {
     setPreferences(current => ({ ...current, [key]: value }));
   }
 
-  function toggle(key: keyof AgentPreferences, label: string, description: string) {
+  function toggle(key: "submitWithCtrlEnter" | "codeBlockWordWrap" | "autocomplete" | "autoApproveModeTransitions" | "importThirdPartyConfigs" | "webSearch" | "autoAcceptWebSearch" | "webFetch" | "waitForMcpAuthentication" | "syncSkillsForCloudAgents" | "requireApprovalForTools" | "requireApprovalForWorkspaceChanges", label: string, description: string) {
     const checked = Boolean(preferences[key]);
     return <div className="agent-setting-row" key={key}>
       <div className="agent-setting-copy"><label htmlFor={key}>{label}</label><p>{description}</p></div>
