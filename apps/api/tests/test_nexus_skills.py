@@ -1,11 +1,11 @@
-import pytest
 from pydantic import ValidationError
+import pytest
 
 from odei_api.services.nexus_skills import (
-    _ALLOWED_CAPABILITIES,
-    _SKILL_ID,
     SkillImportPayload,
     SkillStatePayload,
+    _ALLOWED_CAPABILITIES,
+    _SKILL_ID,
 )
 
 
