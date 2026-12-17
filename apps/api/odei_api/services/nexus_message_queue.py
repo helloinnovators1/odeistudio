@@ -126,6 +126,26 @@ class MongoNexusMessageQueueStore:
         }, {"_id": 0}).sort("created_at", 1).limit(limit)
         return await cursor.to_list(length=limit)
 
+    async def claim_interrupt_for_owner(
+        self, *, organization_id: str, project_id: str, owner_issuer: str,
+        owner_subject: str, conversation_id: str, worker_id: str,
+    ) -> dict | None:
+        """Atomically claim an interrupt intent for one authenticated active run."""
+        now = datetime.now(timezone.utc)
+        return await self._collection.find_one_and_update(
+            {
+                **self._scope(organization_id, project_id, owner_issuer, owner_subject),
+                "conversation_id": conversation_id, "action": "interrupt",
+                "status": "requested",
+            },
+            {"$set": {
+                "status": "claimed", "lease_owner": worker_id,
+                "lease_expires_at": now + timedelta(seconds=LEASE_SECONDS),
+                "updated_at": now,
+            }, "$inc": {"attempts": 1}},
+            sort=[("created_at", 1)], return_document=ReturnDocument.AFTER,
+        )
+
     async def claim_next(self, *, worker_id: str) -> dict | None:
         """Claim one queued item; expired leases are reclaimable after worker crashes."""
         if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
