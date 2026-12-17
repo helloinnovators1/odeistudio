@@ -3,6 +3,38 @@
 **Scope:** ODEI Studio, with immediate priority on the NEXUS Chat Panel and governed autonomous-agent lifecycle.  
 **Purpose:** Turn existing implementation and CI evidence into a sequenced, auditable completion queue. This register does not treat a green CI run, a configured secret, or an open PR as production acceptance.
 
+## Follow-up verification — 2026-12-17
+
+This section supersedes earlier status observations where they conflict. It records the exact state inspected during the 2026-12-17 continuation; it does not mark the release gates below complete.
+
+### GitHub pull requests and CI
+
+- **PR #250 — model-training foundation:** head `295e5ed5eb51776004907e38c3389a105922f84f`. API CI passed all eight jobs (web, Ubuntu/Windows Python 3.10/3.12, desktop security, MongoDB integration and production-smoke script); API container build passed; Security Scanning passed all five jobs. Desktop packaging is not complete: Linux passed, Windows was still running, and macOS was queued at the last poll. No independent review was present in the inspected review collection. Auto-merge enablement was attempted but the GitHub action returned an error; do not assume it is enabled.
+- **PR #251 — isolated training worker:** the original branch remained 6 commits behind and 38 ahead of its updated base. It was not force-pushed.
+- **PR #252 — reconciled isolated training worker:** replacement branch `feat/isolated-training-worker-reconciled`, head `2d9d45ed767f2d5d93b62fba4d9423f526ce50cd`, based on PR #250 head `295e5ed5eb51776004907e38c3389a105922f84f`. The compare reports 18 commits ahead and 0 behind, with the same 18 worker files preserved from #251. Training Worker CI passed. Security Scanning was still running (secret scanning and dependency audits passed; CodeQL was still running). PR #251 remains open pending full verification of #252.
+- **PR #202 — NEXUS local AI runtime** and **PR #244 — Gemini routing:** API CI, API container build and Security Scanning passed on their inspected heads. Linux and Windows desktop packaging passed; macOS reruns were queued. PR #244 remains stacked on #202. PR #202 has squash auto-merge enabled, but the inspected review collection was empty; no merge is claimed.
+- No PR was merged during this verification. Protected review and exact-head required checks remain mandatory.
+
+### Vercel deployment and environment inventory
+
+A fresh read-only inspection found that a dedicated Vercel project `odeistudio-api` now exists and is linked to `helloinnovators1/odeistudio` (project ID `prj_sHIOYMcXhv6KaNjvoxf6WY6tfuLh`). Its latest deployment was READY but had no production target; the project reports `live=false` and SSO protection enabled for deployments except custom domains. This is not production API acceptance.
+
+- API project environment keys: `MONGODB_DATABASE` and `CORS_ALLOWED_ORIGINS`; `hiddenProductionEnvCount=0`.
+- During this continuation, `MONGODB_DATABASE=odei_studio` was added to the API project for production, preview and development. This does not supply a database connection.
+- API project still lacks `MONGODB_URI`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `AUTH_ALLOWED_CLIENT_IDS`, model-provider configuration and the remaining worker deployment configuration.
+- The web project still has `MONGODB_URI` stored as a sensitive variable, `MONGODB_DATABASE`, `VITE_ODID_REDIRECT_URI` and `VITE_BASE_PATH`. The secret value was not read or copied. Do not expose it in the frontend; provision the API's server-only database secret through the approved secret boundary.
+- The web project still lacks `VITE_ODEI_API_BASE_URL`, `VITE_ODID_ISSUER`, `VITE_ODID_CLIENT_ID`, `VITE_ODID_API_RESOURCE` and `VITE_ODID_SCOPES`. Do not point the frontend at a preview-only API deployment or invent identity metadata.
+- No production deployment, domain change, secret read, or production promotion was performed.
+
+### Remaining release blockers
+
+1. Finish PR #250 desktop packaging, including macOS, and verify the exact head.
+2. Finish PR #252 security scanning, then retire the now-redundant #251 only after replacement checks and review are established.
+3. Complete protected review/merge sequencing for #202, #244, #250 and dependent work.
+4. Provision the API-only database credential and real ODID/auth/provider settings; then deploy and verify a production API.
+5. Complete the hardened execution-worker deployment and authenticated end-to-end NEXUS acceptance.
+6. Complete multi-file companion transaction/rollback/recovery, repository indexing, specialist delegation, browser E2E/accessibility, target Windows 10 acceptance and staging/production recovery drills.
+
 ## Current verified repository state
 
 The following open PR heads were inspected on 2026-12-12. Their required CI/security/packaging checks were completed successfully at the inspected heads; the release-assets job was intentionally skipped. This does not imply that they have merged or passed independent human review.
