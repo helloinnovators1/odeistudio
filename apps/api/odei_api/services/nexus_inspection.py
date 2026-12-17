@@ -28,6 +28,7 @@ from odei_api.services.governed_tool_registry import (
 )
 from odei_api.services.mcp_gateway import McpGatewayError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
+from odei_api.services.nexus_agent_state import DEFAULT_PREFERENCES
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
@@ -344,9 +345,40 @@ async def inspect_attached_project_excerpts(
                 description=definition["description"],
                 approval_required=False,
             ))
+        database = getattr(request.app.state, "mongo_database", None)
+        preference_document = None
+        if database is not None:
+            try:
+                preference_document = await database["nexus_agent_preferences"].find_one({
+                    "organization_id": organization_id, "project_id": project_id,
+                    "owner_issuer": principal.issuer, "owner_subject": principal.subject,
+                }, {"_id": 0, "preferences": 1})
+            except PyMongoError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "AGENT_PREFERENCES_UNAVAILABLE",
+                    "message": "NEXUS could not load the authenticated tool preferences.",
+                }) from exc
+        agent_preferences = {
+            **DEFAULT_PREFERENCES,
+            **(preference_document or {}).get("preferences", {}),
+        }
         mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
-        if mcp_gateway is not None and mcp_gateway.configured:
+        if (
+            agent_preferences.get("importThirdPartyConfigs") is True
+            and mcp_gateway is not None and mcp_gateway.configured
+        ):
             for definition in await run_in_threadpool(mcp_gateway.agent_tools):
+                normalized_name = definition["name"].lower()
+                if (
+                    not agent_preferences.get("webSearch", True)
+                    and any(token in normalized_name for token in ("web_search", "search_web", "browser_search"))
+                ):
+                    continue
+                if (
+                    not agent_preferences.get("webFetch", True)
+                    and any(token in normalized_name for token in ("web_fetch", "fetch_url", "browser_fetch"))
+                ):
+                    continue
                 governed_tools.register(ToolDefinition(
                     name=definition["name"],
                     capability="mcp.read",
