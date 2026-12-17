@@ -358,3 +358,26 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+
+def test_agent_applies_durable_steering_between_model_turns(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([
+        _response([SimpleNamespace(type="message")], "Initial answer."),
+        _response([SimpleNamespace(type="message")], "Updated answer with the requested focus."),
+    ])
+    pending = iter(["Focus on error handling instead.", None])
+    events = []
+    result = run_nexus_agent(
+        client, model="test-model", task="Review this file",
+        workspace_tools=tools, cloud_model_consent=True,
+        steer_check=lambda: next(pending), event_sink=events.append,
+    )
+    assert result.answer == "Updated answer with the requested focus."
+    assert len(client.responses.calls) == 2
+    replayed = client.responses.calls[1]["input"]
+    assert replayed[-2] == {"role": "assistant", "content": "Initial answer."}
+    assert replayed[-1] == {"role": "user", "content": "Focus on error handling instead."}
+    assert "agent.run.steered" in [event["event"] for event in events]
