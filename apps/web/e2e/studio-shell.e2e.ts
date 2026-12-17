@@ -101,7 +101,7 @@ test("settings dialog manages keyboard focus and restores its opener", async ({ 
   await opener.focus();
   await page.keyboard.press("Enter");
 
-  const dialog = page.getByRole("dialog", { name: "WORKSPACE SETTINGS" });
+  const dialog = page.getByRole("dialog", { name: "NEXUS AGENT SETTINGS" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close settings" })).toBeFocused();
 
