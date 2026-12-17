@@ -53,6 +53,7 @@ from odei_api.services.nexus_patch_proposals import router as nexus_patch_propos
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
 from odei_api.services.nexus_skills import router as nexus_skills_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
+from odei_api.services.nexus_tool_approvals import router as nexus_tool_approvals_router
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
@@ -191,6 +192,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("server_id", 1)],
                 unique=True, name="nexus_mcp_credentials_owner_server",
             )
+            await application.state.mongo_database["nexus_tool_approvals"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("approval_id", 1)],
+                unique=True, name="nexus_tool_approvals_scope_id",
+            )
+            await application.state.mongo_database["nexus_tool_approvals"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("status", 1), ("created_at", -1)],
+                name="nexus_tool_approvals_inbox",
+            )
             await application.state.mongo_database["nexus_cloud_agent_sync_outbox"].create_index(
                 [("sync_id", 1)], unique=True, name="nexus_cloud_sync_id",
             )
@@ -303,6 +312,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(nexus_tasks_router)
+app.include_router(nexus_tool_approvals_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
