@@ -1,5 +1,5 @@
-import pytest
 from pydantic import ValidationError
+import pytest
 
 from odei_api.services.nexus_agent_state import DEFAULT_PREFERENCES, AgentPreferencesPayload
 
