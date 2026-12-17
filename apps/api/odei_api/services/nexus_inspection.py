@@ -344,7 +344,7 @@ async def inspect_attached_project_excerpts(
             for definition in await run_in_threadpool(mcp_gateway.agent_tools):
                 governed_tools.register(ToolDefinition(
                     name=definition["name"],
-                    capability="workspace.read",
+                    capability="mcp.read",
                     schema=definition["parameters"],
                     handler=definition["handler"],
                     description=definition["description"],
