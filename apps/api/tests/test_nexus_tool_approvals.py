@@ -2,6 +2,7 @@ import hashlib
 import json
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from odei_api.services.nexus_tool_approvals import (
@@ -44,10 +45,12 @@ def test_tool_approval_digest_binds_tool_name_and_canonical_arguments():
 
 
 def test_tool_approval_digest_rejects_non_json_and_oversized_arguments():
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException) as non_json:
         _digest("workspace.write_file", {"value": float("nan")})
-    with pytest.raises(Exception):
+    assert non_json.value.status_code == 422
+    with pytest.raises(HTTPException) as oversized:
         _digest("workspace.write_file", {"content": "x" * 20_000})
+    assert oversized.value.status_code == 413
 
 
 @pytest.mark.parametrize("decision", ["approve", "deny"])
