@@ -33,6 +33,8 @@ class Database:
             "project_memberships": Collection(None),
             "tasks": Collection(None),
             "task_events": Collection(None),
+            "nexus_agent_queue": Collection(None),
+            "nexus_agent_controls": Collection(None),
         }
 
     def __getitem__(self, name):
