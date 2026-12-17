@@ -1,6 +1,4 @@
 """Tests for safe project identity index migrations."""
-import pytest
-
 from odei_api.services.project_index_migrations import (
     ensure_unique_project_identity_index,
 )
@@ -39,7 +37,6 @@ class FakeCollection:
         return "organization_id_1_project_id_1"
 
 
-@pytest.mark.asyncio
 async def test_replaces_legacy_non_unique_project_identity_index():
     collection = FakeCollection({
         "organization_id_1_project_id_1": {"key": KEYS, "unique": False},
@@ -58,8 +55,12 @@ async def test_refuses_to_replace_non_unique_index_when_duplicate_projects_exist
         duplicates=[{"_id": {"organization_id": "org-1", "project_id": "p-1"}, "count": 2}],
     )
 
-    with pytest.raises(RuntimeError, match="duplicate project records"):
+    try:
         await ensure_unique_project_identity_index(collection)
+    except RuntimeError as exc:
+        assert "duplicate project records" in str(exc)
+    else:
+        raise AssertionError("Expected duplicate project records to block index migration")
 
     assert collection.dropped == []
     assert collection.created == []
