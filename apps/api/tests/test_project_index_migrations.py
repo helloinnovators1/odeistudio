@@ -1,4 +1,5 @@
 """Tests for safe project identity index migrations."""
+
 from odei_api.services.project_index_migrations import ensure_unique_project_identity_index
 
 
