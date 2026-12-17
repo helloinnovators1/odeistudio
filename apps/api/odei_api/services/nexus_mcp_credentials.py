@@ -46,7 +46,7 @@ def _aad(
     organization_id: str, project_id: str, principal: Principal, server_id: str,
 ) -> bytes:
     # Bind ciphertext to the exact tenant, owner and deployment server identity.
-    return "\\0".join((
+    return "\0".join((
         organization_id, project_id, principal.issuer, principal.subject, server_id,
     )).encode("utf-8")  # noqa: FLY002 - preserve the established NUL-delimited AAD format
 
