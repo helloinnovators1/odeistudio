@@ -34,7 +34,7 @@ class SkillImportPayload(BaseModel):
     skill_id: StrictStr = Field(min_length=2, max_length=48)
     name: StrictStr = Field(min_length=1, max_length=96)
     description: StrictStr = Field(min_length=1, max_length=500)
-    instructions: StrictStr = Field(min_length=1, max_length=12_000)
+    instructions: StrictStr = Field(min_length=1, max_length=6_000)
     source: Literal["local", "third-party"] = "local"
     version: StrictStr = Field(default="1.0.0", min_length=1, max_length=32)
     capabilities: list[StrictStr] = Field(default_factory=list, max_length=5)
@@ -268,7 +268,7 @@ async def enqueue_cloud_skill_snapshot(
         query,
         {"_id": 0, "skill_id": 1, "name": 1, "description": 1,
          "instructions": 1, "version": 1, "source": 1, "capabilities": 1},
-    ).sort("skill_id", 1).limit(10).to_list(length=10)
+    ).sort("skill_id", 1).limit(8).to_list(length=8)
     if revoked:
         skills = []
     return await enqueue_cloud_sync_event(
