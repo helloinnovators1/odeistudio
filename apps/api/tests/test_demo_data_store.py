@@ -20,7 +20,6 @@ class FakeCollection:
 
     async def create_index(self, *args, **kwargs):
         self.indexes.append((args, kwargs))
-        return None
 
     async def find_one(self, query, **_kwargs):
         return self.records.get(query["_id"])
