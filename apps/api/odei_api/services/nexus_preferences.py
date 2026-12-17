@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field
+from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
 from odei_api.config import get_settings
@@ -107,14 +108,17 @@ async def put_agent_preferences(
     key = _key(organization_id, project_id, principal)
     now = datetime.now(timezone.utc)
     try:
-        previous = await collection.find_one(key, {"version": 1})
-        version = int((previous or {}).get("version", 0)) + 1
-        await collection.replace_one(
+        document = await collection.find_one_and_update(
             key,
-            {**key, "preferences": payload.model_dump(), "version": version, "updated_at": now},
+            {
+                "$set": {"preferences": payload.model_dump(), "updated_at": now},
+                "$setOnInsert": key,
+                "$inc": {"version": 1},
+            },
             upsert=True,
+            return_document=ReturnDocument.AFTER,
+            projection={"_id": 0},
         )
-        document = await collection.find_one(key, {"_id": 0})
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "NEXUS_PREFERENCES_WRITE_FAILED", "message": "Preferences could not be saved."}) from exc
     await _audit(request, principal, organization_id, project_id, "nexus.preferences.write", "success")
