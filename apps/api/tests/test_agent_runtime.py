@@ -381,3 +381,19 @@ def test_agent_applies_durable_steering_between_model_turns(tmp_path):
     assert replayed[-2] == {"role": "assistant", "content": "Initial answer."}
     assert replayed[-1] == {"role": "user", "content": "Focus on error handling instead."}
     assert "agent.run.steered" in [event["event"] for event in events]
+
+
+def test_agent_observes_interrupt_after_provider_final_answer(tmp_path):
+    from odei_api.services.agent_runtime import AgentRunCancelled
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([_response([SimpleNamespace(type="message")], "Final answer.")])
+    checks = iter([False, True])
+    with pytest.raises(AgentRunCancelled, match="cancelled"):
+        run_nexus_agent(
+            client, model="test-model", task="Review",
+            workspace_tools=tools, cloud_model_consent=True,
+            cancel_check=lambda: next(checks),
+        )
+    assert len(client.responses.calls) == 1
