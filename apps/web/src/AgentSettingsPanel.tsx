@@ -15,14 +15,17 @@ export default function AgentSettingsPanel() {
   useEffect(() => {
     const refresh = (event: Event) => {
       const incoming = (event as CustomEvent<AgentPreferences>).detail;
-      if (incoming && JSON.stringify(incoming) !== JSON.stringify(preferences)) {
-        setPreferences(incoming);
-      }
+      if (!incoming) return;
+      setPreferences(current => JSON.stringify(current) === JSON.stringify(incoming) ? current : incoming);
     };
+    const refreshStorage = () => setPreferences(readAgentPreferences());
     window.addEventListener("odei:agent-preferences-changed", refresh);
-    window.addEventListener("storage", () => setPreferences(readAgentPreferences()));
-    return () => window.removeEventListener("odei:agent-preferences-changed", refresh);
-  }, [preferences]);
+    window.addEventListener("storage", refreshStorage);
+    return () => {
+      window.removeEventListener("odei:agent-preferences-changed", refresh);
+      window.removeEventListener("storage", refreshStorage);
+    };
+  }, []);
 
   function update<K extends keyof AgentPreferences>(key: K, value: AgentPreferences[K]) {
     setSaved(false);
