@@ -15,8 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from odei_api.config import Settings, get_settings
-from odei_api.services.nexus_cloud_sync import enqueue_cloud_sync_event
 from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.nexus_cloud_sync import enqueue_cloud_sync_event
 from odei_api.services.nexus_tasks import _authorize_project
 from odei_api.services.project_lifecycle import fence_project_write
 from odei_api.services.secret_redaction import redact_secrets
