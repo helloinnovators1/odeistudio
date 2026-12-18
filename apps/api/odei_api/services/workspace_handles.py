@@ -148,15 +148,25 @@ class WorkspaceHandleRegistry:
             # A read-only workspace grant must never mutate files during registration;
             # leave pending records intact until the owner explicitly reopens the root
             # with patch-write rights, then recover under the same cross-process lease.
-            if self._journal is not None and grant.allow_patch_apply:
+            if self._journal is not None:
                 from odei_api.services.workspace_patch_apply import (
+                    WorkspacePatchRecoveryRequired,
                     recover_pending_patch_transactions,
                 )
-                if self._lease is None:
-                    recover_pending_patch_transactions(grant, self._journal, grant.root_key)
-                else:
-                    with self._lease.acquire(grant.root_key):
+                if grant.allow_patch_apply:
+                    if self._lease is None:
                         recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                    else:
+                        with self._lease.acquire(grant.root_key):
+                            recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                elif self._journal.pending(grant.root_key):
+                    # Do not expose a partially applied batch as a normal read-only
+                    # workspace. Leave its journal untouched and require a later
+                    # write-authorized open to perform hash-verified recovery.
+                    raise WorkspacePatchRecoveryRequired(
+                        "Workspace has an interrupted patch transaction; reopen with "
+                        "patch-write permission to recover before reading files."
+                    )
         except Exception:
             if grant.platform == "nt":
                 from odei_api.services.windows_file_handles import close_directory_handle
