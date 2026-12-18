@@ -425,19 +425,28 @@ async def inspect_attached_project_excerpts(
                 "code": "NEXUS_CHECKPOINT_STORE_UNAVAILABLE",
                 "message": "Durable NEXUS continuation storage is required for agent execution.",
             })
-        checkpoint_run_id = agent_run_id
-        checkpoint = await checkpoint_store.create(
-            {
-                "schema_version": 1, "phase": "starting",
-                "conversation_id": payload.conversation_id,
-                "mode": payload.mode, "model": model,
-                "history": [],
-                "workspace_files": payload.workspace_files,
-            },
-            organization_id=organization_id, project_id=project_id,
-            owner_issuer=principal.issuer, owner_subject=principal.subject,
-            run_id=checkpoint_run_id,
-        )
+        if resume_continuation is not None:
+            checkpoint_run_id = payload.resume_run_id
+            if resume_continuation.get("model") != model:
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_RESUME_MODEL_MISMATCH",
+                    "message": "Resume must use the original model configuration.",
+                })
+            checkpoint = resume_checkpoint_metadata
+        else:
+            checkpoint_run_id = agent_run_id
+            checkpoint = await checkpoint_store.create(
+                {
+                    "schema_version": 1, "phase": "starting",
+                    "conversation_id": conversation_id,
+                    "mode": payload.mode, "model": model,
+                    "history": [],
+                    "workspace_files": payload.workspace_files,
+                },
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                run_id=checkpoint_run_id,
+            )
         claimed_checkpoint = await checkpoint_store.claim_for_resume(
             expected_version=checkpoint["version"],
             worker_id=agent_run_id,
