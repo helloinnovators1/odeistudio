@@ -123,7 +123,9 @@ async def inspect_attached_project_excerpts(
             })
         resume_checkpoint_metadata, resume_continuation = loaded_checkpoint
         if (
-            resume_continuation.get("conversation_id") != payload.conversation_id
+            resume_continuation.get("schema_version") != 1
+            or resume_continuation.get("run_id") != payload.resume_run_id
+            or resume_continuation.get("conversation_id") != payload.conversation_id
             or resume_continuation.get("mode") != payload.mode
         ):
             raise HTTPException(status_code=409, detail={
