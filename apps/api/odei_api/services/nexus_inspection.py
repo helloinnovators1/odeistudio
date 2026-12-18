@@ -298,7 +298,7 @@ async def inspect_attached_project_excerpts(
         # Lightweight test adapters and read-only collection facades may omit
         # atomic queue claims. Never fall back to a non-atomic replay.
         claim_queued_message = getattr(queue_collection, "find_one_and_update", None)
-        for _ in range(20 if callable(claim_queued_message) else 0):
+        for _ in range(20 if callable(claim_queued_message) and payload.resume_run_id is None else 0):
             now = datetime.now(timezone.utc)
             queued = await claim_queued_message(
                 {
@@ -379,15 +379,20 @@ async def inspect_attached_project_excerpts(
             prior_messages.append({"role": item["role"], "content": content})
             prior_characters += len(content)
         prior_messages.reverse()
-        user_turn = await store.append(
-            organization_id=organization_id, project_id=project_id,
-            owner_issuer=principal.issuer, owner_subject=principal.subject,
-            conversation_id=conversation_id, role="user",
-            content=payload.messages[-1]["content"], mode=payload.mode,
-            expected_version=conversation["version"],
-        )
-        if user_turn is None:
-            raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before inspecting attached files."})
+        if payload.resume_run_id is None:
+            user_turn = await store.append(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                conversation_id=conversation_id, role="user",
+                content=payload.messages[-1]["content"], mode=payload.mode,
+                expected_version=conversation["version"],
+            )
+            if user_turn is None:
+                raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before inspecting attached files."})
+        else:
+            # Resume is not a new user turn; preserve the conversation version
+            # and reconstruct context only from the authenticated checkpoint.
+            user_turn = conversation
     except ConversationStoreError as exc:
         raise HTTPException(status_code=422, detail={"code": "CONVERSATION_LIMIT_REACHED", "message": "The saved conversation has reached its storage limit. Start a new conversation."}) from exc
     except PyMongoError as exc:
