@@ -9,7 +9,8 @@ import base64
 import hashlib
 import json
 import os
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -123,7 +124,7 @@ def decrypt_agent_checkpoint(
             raise ValueError("checkpoint digest mismatch")
         value = json.loads(plaintext)
         if not isinstance(value, dict):
-            raise ValueError("checkpoint payload is not an object")
+            raise TypeError("checkpoint payload is not an object")
         return value
     except (InvalidTag, KeyError, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise AgentCheckpointError("agent checkpoint authentication or decoding failed") from exc
