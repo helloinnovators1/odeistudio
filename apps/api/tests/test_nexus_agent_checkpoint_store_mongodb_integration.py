@@ -23,7 +23,7 @@ async def test_checkpoint_store_enforces_scope_cas_leases_and_recovery_on_mongod
     if not uri:
         pytest.skip("MONGODB_TEST_URI is not configured")
 
-    key = base64.b64encode(b"nexus-checkpoint-integration-key-32").decode("ascii")
+    key = base64.b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii")
     monkeypatch.setattr(
         checkpoint_module,
         "get_settings",
