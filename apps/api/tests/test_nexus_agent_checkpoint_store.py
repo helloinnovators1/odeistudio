@@ -30,6 +30,22 @@ def _matches(row, query):
     return True
 
 
+class Cursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def sort(self, key, direction):
+        self.rows.sort(key=lambda row: row[key], reverse=direction < 0)
+        return self
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
 class Collection:
     def __init__(self):
         self.rows = []
@@ -45,6 +61,14 @@ class Collection:
 
     async def find_one(self, query):
         return next((row for row in self.rows if _matches(row, query)), None)
+
+    def find(self, query, projection=None):
+        matches = [
+            {key: value for key, value in row.items()
+             if not (projection or {}).get(key)}
+            for row in self.rows if _matches(row, query)
+        ]
+        return Cursor(matches)
 
     async def find_one_and_update(self, query, update, return_document=None):
         row = next((row for row in self.rows if _matches(row, query)), None)
@@ -150,3 +174,22 @@ async def test_checkpoint_store_installs_ttl_index_and_excludes_expired_records(
     await store.create({"phase": "starting"}, **scope())
     store._collection.rows[0]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
     assert await store.load(**scope()) is None
+
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_list_is_owner_scoped_and_never_exposes_encrypted_payload(store):
+    await store.create({"private": "continuation"}, **scope())
+    items = await store.list_for_owner(
+        organization_id="org-1", project_id="project-1",
+        owner_issuer="https://identity.example", owner_subject="user-1",
+        status="ready", limit=10,
+    )
+    assert len(items) == 1
+    assert items[0]["run_id"] == "run-1"
+    assert "encrypted_continuation" not in items[0]
+    assert "lease_token" not in items[0]
+    assert await store.list_for_owner(
+        organization_id="org-1", project_id="project-1",
+        owner_issuer="https://identity.example", owner_subject="other-user",
+    ) == []
