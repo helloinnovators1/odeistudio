@@ -37,6 +37,26 @@ class FakeCheckpointStore:
         self.records[run_id] = record
         return {"run_id": run_id, "version": 1, "status": "ready"}
 
+    async def list_for_owner(self, *, organization_id, project_id, owner_issuer, owner_subject, status=None, limit=100):
+        items = []
+        for run_id, record in self.records.items():
+            expected = {
+                "organization_id": organization_id, "project_id": project_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "run_id": run_id,
+            }
+            if record["scope"] != expected:
+                continue
+            if record["status"] not in {"ready", "paused", "claimed"}:
+                continue
+            if status is not None and record["status"] != status:
+                continue
+            items.append({
+                "run_id": run_id, "status": record["status"],
+                "version": record["version"],
+            })
+        return items[:limit]
+
     async def load(self, *, organization_id, project_id, owner_issuer, owner_subject, run_id, allow_claimed=False):
         record = self.records.get(run_id)
         if record is None or record["scope"] != {
@@ -856,3 +876,36 @@ def test_inspection_resume_rejects_pending_tool_call_checkpoint_before_provider_
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "NEXUS_RESUME_RECONCILIATION_REQUIRED"
     assert fake_client.responses.calls == []
+
+
+
+def test_agent_run_discovery_returns_only_scoped_checkpoint_metadata(
+    inspection_state, monkeypatch,
+):
+    from odei_api.services import nexus_tool_journal_api
+
+    store = app.state.nexus_agent_checkpoint_store
+    run_id = "discoverable-run"
+    store.records[run_id] = {
+        "continuation": {"secret": "never expose"},
+        "scope": {
+            "organization_id": "org-1", "project_id": "project-1",
+            "owner_issuer": "https://identity.example.test/",
+            "owner_subject": "user-1", "run_id": run_id,
+        },
+        "version": 3, "status": "paused",
+    }
+
+    async def authorize(*_args, **_kwargs):
+        return {"project_id": "project-1"}
+
+    monkeypatch.setattr(nexus_tool_journal_api, "_authorize_project", authorize)
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/agent-runs",
+        params={"status": "paused"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["items"] == [{
+        "run_id": run_id, "status": "paused", "version": 3,
+    }]
+    assert "secret" not in response.text
