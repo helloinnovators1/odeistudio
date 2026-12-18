@@ -32,6 +32,7 @@ from odei_api.services.governed_tool_registry import (
     ToolDefinition,
 )
 from odei_api.services.mcp_gateway import McpGateway, McpGatewayError, load_mcp_servers
+from odei_api.services.nexus_agent_checkpoint_store import AgentCheckpointStoreError
 from odei_api.services.nexus_agent_state import DEFAULT_PREFERENCES
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
@@ -447,14 +448,20 @@ async def inspect_attached_project_excerpts(
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 run_id=checkpoint_run_id,
             )
-        claimed_checkpoint = await checkpoint_store.claim_for_resume(
-            expected_version=checkpoint["version"],
-            worker_id=agent_run_id,
-            lease_seconds=120,
-            organization_id=organization_id, project_id=project_id,
-            owner_issuer=principal.issuer, owner_subject=principal.subject,
-            run_id=checkpoint_run_id,
-        )
+        try:
+            claimed_checkpoint = await checkpoint_store.claim_for_resume(
+                expected_version=checkpoint["version"],
+                worker_id=agent_run_id,
+                lease_seconds=120,
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                run_id=checkpoint_run_id,
+            )
+        except AgentCheckpointStoreError as exc:
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_RUN_ALREADY_CLAIMED",
+                "message": "Another worker owns this NEXUS continuation or its checkpoint changed.",
+            }) from exc
         checkpoint_version = claimed_checkpoint["version"]
         checkpoint_lease_token = claimed_checkpoint["lease_token"]
 
