@@ -64,7 +64,7 @@ Authenticated project-scoped endpoints:
 
 Approval requests expire after 15 minutes. The API rejects unknown request fields, non-canonical JSON, stale decision versions, mismatched arguments and repeated consumption. The inbox is scoped to the authenticated owner identity, organization and project. The decision and consumption events are audited.
 
-The API currently supplies the durable approval control plane. The model-tool dispatcher must still be connected to create requests, suspend the corresponding run, await the decision and consume authorization immediately before executing a write-capable handler. Studio inbox UI and end-to-end pause/resume verification remain outstanding.
+The live governed model-tool dispatcher now resolves exactly one approval matching the authenticated principal, project, tool name and canonical argument digest, then atomically consumes it before the handler is invoked. The Studio approval inbox is available. No write-capable handlers are currently registered; enabling them remains gated on full authenticated approval, side-effect journal, restart recovery and independent verification acceptance.
 
 ## Encrypted agent continuation checkpoints
 
@@ -74,7 +74,17 @@ The API supports a dedicated key setting for encrypted continuation state:
 
 The checkpoint encryption primitive uses AES-256-GCM and authenticates the organization, project, ODID issuer, ODID subject, and unique agent run ID as associated data. It rejects scope substitution, unsupported formats, oversized payloads, tampering and missing keys. Provider continuation IDs, message history and pending tool arguments must be stored only inside the encrypted payload.
 
-**Integration status:** the encryption primitive and boundary tests are present on the feature branch. The MongoDB checkpoint lifecycle, transactional approval consumption, lease-based resume worker, live model-tool-loop suspension/resumption and restart/replay acceptance are not yet integrated. Write-capable tools must remain disabled until those pieces pass end-to-end tests. This key must be configured before any checkpoint persistence is enabled.
+**Integration status:** encrypted MongoDB checkpoint persistence is integrated and bound to the exact organization, project, ODID issuer, ODID subject and run. The live inspection worker claims a fenced lease before model execution and renews it at persisted provider/tool boundaries. A failed run releases its checkpoint as paused; a process crash leaves a lease that can be reclaimed only after expiry.
+
+The inspection endpoint accepts resume_run_id with the original conversation ID and mode. It restores the encrypted workspace snapshot, original model selection and prior provider history without appending a duplicate user turn. Only provider_requested, tool_results_recorded, steered and final_answer phases are replay-safe. Pending tool calls must first be reconciled; they are never blindly replayed.
+
+Authenticated run and recovery APIs:
+
+- GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/agent-runs — list ready, paused and claimed run metadata scoped to the caller. It never returns encrypted continuation payloads or lease tokens.
+- POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/agent-runs/{run_id}/reconcile — explicitly reuse authenticated successful results, skip undispatched calls and mark ambiguous calls skipped without replay. The action is audited and scoped to the exact run owner.
+- GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tool-executions — inspect non-sensitive execution-journal metadata.
+
+The Studio NEXUS panel lists recoverable runs, requests fresh cloud-model consent before resuming, and exposes an explicit no-replay reconciliation action for pending calls. Reconciliation does not prove whether an ambiguous external side effect occurred; the operator must independently verify external state. Write-capable tools remain disabled until an external side-effect reconciliation protocol and full security/recovery acceptance pass. Configure this key before enabling checkpoint persistence.
 
 
 ### Tool approval argument encryption
