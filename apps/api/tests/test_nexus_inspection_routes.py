@@ -967,12 +967,17 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
         }, {
             "type": "function_call", "name": "read_attached_excerpt",
             "call_id": "call-uncertain", "arguments": "{}",
+        }, {
+            "type": "function_call", "name": "read_attached_excerpt",
+            "call_id": "call-prepared", "arguments": "{}",
         }],
         "pending_tool_calls": [
             {"type": "function_call", "name": "read_attached_excerpt",
              "call_id": "call-success", "arguments": "{}"},
             {"type": "function_call", "name": "read_attached_excerpt",
              "call_id": "call-uncertain", "arguments": "{}"},
+            {"type": "function_call", "name": "read_attached_excerpt",
+             "call_id": "call-prepared", "arguments": "{}"},
         ],
         "tool_calls": 0, "tool_rounds": 0,
         "seen_call_ids": [], "invoked_tools": [],
@@ -987,6 +992,9 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     }
     journal.records["call-uncertain"] = {
         "status": "reconciliation_required", "version": 4,
+    }
+    journal.records["call-prepared"] = {
+        "status": "prepared", "version": 1,
     }
 
     async def authorize(*_args, **_kwargs):
@@ -1004,17 +1012,20 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     )
     assert response.status_code == 200, response.text
     assert response.json()["phase"] == "tool_results_recorded"
+    assert response.json()["reconciled_call_count"] == 3
     saved = checkpoint_store.records[run_id]
     assert saved["status"] == "paused"
-    assert saved["continuation"]["tool_calls"] == 2
+    assert saved["continuation"]["tool_calls"] == 3
     assert saved["continuation"]["tool_rounds"] == 1
-    assert saved["continuation"]["seen_call_ids"] == ["call-success", "call-uncertain"]
+    assert saved["continuation"]["seen_call_ids"] == ["call-prepared", "call-success", "call-uncertain"]
     assert saved["continuation"]["invoked_tools"] == ["read_attached_excerpt"]
     assert "pending_tool_calls" not in saved["continuation"]
     outputs = saved["continuation"]["history"][-2:]
     assert outputs[0]["output"] == '{"items":["src/main.py"]}'
     assert "will not be replayed" in outputs[1]["output"]
+    assert "was not dispatched" in outputs[2]["output"]
     assert journal.records["call-uncertain"]["status"] == "failed"
+    assert journal.records["call-prepared"]["status"] == "failed"
     assert any(event["action"] == "nexus.agent_run.reconcile" for event in inspection_state.events)
 
 
