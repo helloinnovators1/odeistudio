@@ -160,6 +160,28 @@ class MongoAgentCheckpointStore:
             raise AgentCheckpointStoreError("checkpoint lease is stale or no longer owned")
         return self._metadata(row)
 
+    async def finish(self, *, expected_version: int, status: str,
+                     organization_id: str, project_id: str, owner_issuer: str,
+                     owner_subject: str, run_id: str) -> dict[str, Any]:
+        """Close an unclaimed run checkpoint with a version-fenced terminal state."""
+        if status not in {"completed", "failed", "cancelled"}:
+            raise ValueError("checkpoint terminal state is invalid")
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        now = datetime.now(timezone.utc)
+        row = await self._collection.find_one_and_update(
+            {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]}},
+            {"$set": {"status": status, "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if row is None:
+            raise AgentCheckpointStoreError("checkpoint version or state changed before completion")
+        return self._metadata(row)
+
     @staticmethod
     def _metadata(document: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
         result = {"checkpoint_id": document["_id"], "run_id": document["run_id"],
