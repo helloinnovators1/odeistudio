@@ -5,8 +5,9 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
-const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
+const { isTrustedAppFrame, literalGitPath, captureWorkspaceIdentity, assertWorkspaceIdentity } = require("./security.cjs");
 const { pathToFileURL } = require("node:url");
+const { CompanionHost, safeRelativePath } = require("./companion-host.cjs");
 
 const execFileAsync = promisify(execFile);
 const PACKAGED_RENDERER = path.join(process.resourcesPath, "web", "index.html");
@@ -15,10 +16,14 @@ const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged
     ? `${pathToFileURL(PACKAGED_RENDERER).toString()}?window=ide`
     : (() => { throw new Error("Packaged ODEI renderer is missing from resources/web"); })())
   : "https://zurios.vercel.app/odeistudio?window=ide");
+const COMPANION_ORIGIN = process.env.ODEI_DESKTOP_COMPANION_ORIGIN || (() => { try { const u = new URL(APP_URL); return u.protocol === "https:" ? u.origin : "https://odeistudio.vercel.app"; } catch { return "https://odeistudio.vercel.app"; } })();
+const COMPANION_EXECUTABLE = process.env.ODEI_COMPANION_EXECUTABLE || path.join(app.isPackaged ? process.resourcesPath : path.resolve(__dirname, "../api/dist"), app.isPackaged ? "companion" : "", process.platform === "win32" ? "odei-companion.exe" : "odei-companion");
+const companionHost = new CompanionHost({ executablePath: COMPANION_EXECUTABLE, origin: COMPANION_ORIGIN });
 const MAX_TERMINALS = 4;
 const terminals = new Map();
 let mainWindow;
 let selectedWorkspace = null;
+let selectedWorkspaceIdentity = null;
 let browserView = null;
 let browserState = { url: "about:blank", canGoBack: false, canGoForward: false, loading: false };
 
@@ -40,11 +45,14 @@ function safeWebUrl(value) {
 }
 function requireWorkspace() {
   if (!selectedWorkspace) throw new Error("Select a local workspace first");
-  if (!fs.existsSync(selectedWorkspace) || !fs.statSync(selectedWorkspace).isDirectory()) {
+  try {
+    return assertWorkspaceIdentity(selectedWorkspace, selectedWorkspaceIdentity);
+  } catch {
     selectedWorkspace = null;
-    throw new Error("The selected workspace is no longer available");
+    selectedWorkspaceIdentity = null;
+    void companionHost.stop();
+    throw new Error("The selected workspace changed or is no longer available. Reopen the folder before continuing.");
   }
-  return selectedWorkspace;
 }
 async function git(args, options = {}) {
   const cwd = requireWorkspace();
@@ -195,11 +203,64 @@ handle("odei:workspace:select", async () => {
   const result = await dialog.showOpenDialog(mainWindow, { title: "Open ODEI workspace", properties: ["openDirectory", "createDirectory"] });
   if (result.canceled || !result.filePaths[0]) return null;
   selectedWorkspace = fs.realpathSync(result.filePaths[0]);
-  return { name: path.basename(selectedWorkspace) };
+  selectedWorkspaceIdentity = captureWorkspaceIdentity(selectedWorkspace);
+  try { await companionHost.start(selectedWorkspace); }
+  catch (error) { console.warn("ODEI companion startup unavailable:", String(error.message || error).slice(0, 300)); }
+  return { name: path.basename(selectedWorkspace), companion: companionHost.status() };
 });
 handle("odei:workspace:current", () => selectedWorkspace ? ({ name: path.basename(selectedWorkspace) }) : null);
-handle("odei:workspace:files", () => listWorkspaceFiles(requireWorkspace()));
-handle("odei:workspace:read-file", (relativePath) => {
+function selectedCompanionState() {
+  const status = companionHost.status();
+  if (!selectedWorkspace || !companionHost.isBoundTo(selectedWorkspace)) {
+    return { ...status, connected: false, workspaceId: null, workspaceName: null, access: "read-only" };
+  }
+  return status;
+}
+handle("odei:workspace:files", async () => {
+  const root = requireWorkspace();
+  return companionHost.isBoundTo(root) ? companionHost.listFiles() : listWorkspaceFiles(root);
+});
+handle("odei:workspace:search", async (query, limit = 50) => {
+  const root = requireWorkspace();
+  if (!companionHost.isBoundTo(root)) await companionHost.start(root);
+  if (!companionHost.isBoundTo(root)) throw new Error("The companion is not bound to the selected workspace.");
+  return companionHost.searchFiles(query, limit);
+});
+handle("odei:workspace:companion-state", () => selectedCompanionState());
+handle("odei:workspace:companion-restart", async () => { await companionHost.start(requireWorkspace()); return selectedCompanionState(); });
+handle("odei:workspace:companion-stop", async () => { await companionHost.stop(); return selectedCompanionState(); });
+handle("odei:workspace:companion-apply-challenge", async () => {
+  const root = requireWorkspace();
+  if (!companionHost.isBoundTo(root)) await companionHost.start(root);
+  return companionHost.createApplyChallenge();
+});
+handle("odei:workspace:companion-apply-patch", async (request) => {
+  const root = requireWorkspace();
+  if (!companionHost.isBoundTo(root)) throw new Error("The companion is no longer bound to the selected workspace. Request a new challenge and capability.");
+  if (companionHost.status().access !== "approval-gated") throw new Error("The selected workspace is read-only; signed patch approval is not configured.");
+  if (!request || !Array.isArray(request.files) || request.files.length < 1 || request.files.length > 20) {
+    throw new TypeError("A bounded approved patch file list is required.");
+  }
+  const summary = request.files.map((file) => {
+    if (!file || !["create", "update", "delete"].includes(file.operation)) throw new TypeError("Invalid approved patch operation.");
+    return file.operation.toUpperCase() + " " + safeRelativePath(file.path).slice(0, 160);
+  }).join("\n");
+  const confirmation = await dialog.showMessageBox(mainWindow, {
+    type: "warning",
+    title: "Apply approved NEXUS changes?",
+    message: "Apply " + request.files.length + " approved file operation(s) to the currently selected workspace?",
+    detail: summary + "\n\nThe companion will validate the owner-signed capability, one-time challenge and current base hashes, then journal the batch before changing files.",
+    buttons: ["Apply approved changes", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (confirmation.response !== 0) throw new Error("Native patch application was cancelled.");
+  return companionHost.applyApprovedPatch(request);
+});
+handle("odei:workspace:read-file", async (relativePath) => {
+  const root = requireWorkspace();
+  if (companionHost.isBoundTo(root)) return companionHost.readFile(relativePath);
   const filePath = safeWorkspaceFile(relativePath);
   const stat = fs.statSync(filePath);
   if (stat.size > 1024 * 1024) throw new Error("Files larger than 1 MB are not opened in the text editor");
@@ -317,6 +378,22 @@ handle("odei:terminal:close", (id) => { const terminal = terminals.get(id); if (
 
 app.whenReady().then(() => {
   createMainWindow();
-  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); if (selectedWorkspace) void companionHost.start(selectedWorkspace).catch((error) => { console.warn("ODEI companion restart unavailable:", String(error.message || error).slice(0, 300)); }); } });
 });
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+let companionShutdownInProgress = false;
+let companionShutdownComplete = false;
+app.on("before-quit", (event) => {
+  if (companionShutdownComplete) return;
+  event.preventDefault();
+  if (companionShutdownInProgress) return;
+  companionShutdownInProgress = true;
+  void companionHost.stop().finally(() => {
+    companionShutdownComplete = true;
+    app.quit();
+  });
+});
+process.on("exit", () => { companionHost.terminate(); });
+app.on("window-all-closed", () => {
+  if (process.platform === "darwin") void companionHost.stop();
+  else app.quit();
+});
