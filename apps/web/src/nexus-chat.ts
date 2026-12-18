@@ -25,6 +25,8 @@ export interface NexusChatRequest {
   executionRepairTaskId?: string;
   executionRepairRunId?: string;
   executionRepairConsent?: true;
+  parentTaskId?: string;
+  parentRunId?: string;
 }
 
 export interface NexusModel {
@@ -635,6 +637,11 @@ export async function sendNexusChatInspection(
   const organizationId = requireIdentifier(request.organizationId, "Organization ID");
   const projectId = requireIdentifier(request.projectId, "Project ID");
   const conversationId = requireIdentifier(request.conversationId ?? "", "Conversation ID");
+  if (Boolean(request.parentTaskId) !== Boolean(request.parentRunId)) {
+    throw new TypeError("A parent task ID and prepared parent run ID must be supplied together.");
+  }
+  if (request.parentTaskId) requireIdentifier(request.parentTaskId, "Parent task ID");
+  if (request.parentRunId) requireIdentifier(request.parentRunId, "Parent run ID");
   const accessToken = request.accessToken.trim();
   if (!accessToken || accessToken.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
@@ -681,6 +688,10 @@ export async function sendNexusChatInspection(
         conversation_id: conversationId,
         mode: "agent",
         ...(request.modelId ? { model_id: request.modelId } : {}),
+        ...(request.parentTaskId && request.parentRunId ? {
+          parent_task_id: request.parentTaskId,
+          parent_run_id: request.parentRunId,
+        } : {}),
         ...(request.executionRepairTaskId && request.executionRepairRunId && request.executionRepairConsent === true ? {
           execution_repair_task_id: request.executionRepairTaskId,
           execution_repair_run_id: request.executionRepairRunId,
@@ -721,6 +732,8 @@ export async function sendNexusChatInspection(
     "read_indexed_repository_file", "propose_indexed_repository_file_change",
     "create_nexus_execution_plan",
   ]);
+  const isAllowedToolName = (name: unknown): boolean =>
+    typeof name === "string" && (allowedTools.has(name) || /^mcp_[a-z0-9_-]{1,60}$/.test(name));
   const proposal = payload.patch_proposal;
   const taskPlan = payload.task_plan;
   const taskPlanIsValid = taskPlan === undefined || taskPlan === null || (
@@ -752,10 +765,272 @@ export async function sendNexusChatInspection(
     payload.tools_executed < 0 || payload.tools_executed > 12 ||
     !Array.isArray(payload.tool_names) ||
     payload.tool_names.length > payload.tools_executed ||
-    payload.tool_names.some((name) => typeof name !== "string" || !allowedTools.has(name)) ||
+    payload.tool_names.some((name) => !isAllowedToolName(name)) ||
     payload.conversation_persisted !== true || payload.conversation_id !== conversationId
   ) {
     throw new NexusChatTransportError("NEXUS returned an invalid inspection response contract.", response.status);
   }
   return payload as unknown as NexusChatInspectionResponse;
+}
+
+
+export interface NexusParentAgentRun {
+  run_id: string;
+  task_id: string;
+  conversation_id: string;
+  status: "prepared" | "running" | "completed" | "failed" | "cancelled";
+  expires_at: string | null;
+  mcp_grants: "not_granted" | "not_recovered";
+}
+
+export interface NexusParentMcpTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  server_id: string;
+  tool_name: string;
+  schema_sha256: string;
+}
+
+async function parentRunRequest(
+  apiBaseUrlValue: string,
+  organizationIdValue: string,
+  projectIdValue: string,
+  accessTokenValue: string,
+  taskIdValue: string,
+  runIdValue: string,
+  suffix: string,
+  method: "GET" | "POST",
+  body?: unknown,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const taskId = requireIdentifier(taskIdValue, "Task ID");
+  const runId = requireIdentifier(runIdValue, "Parent run ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/tasks/${encodeURIComponent(taskId)}/agent-runs/${encodeURIComponent(runId)}${suffix}`;
+  const response = await fetcher(url, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/json",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 128_000) throw new NexusChatTransportError("NEXUS returned oversized parent-run data.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid parent-run data.", response.status);
+  }
+  if (!response.ok) {
+    const detail = payload.detail && typeof payload.detail === "object"
+      ? payload.detail as Record<string, unknown> : payload;
+    const code = typeof detail.code === "string" ? detail.code : undefined;
+    throw new NexusChatTransportError(
+      code === "SPECIALIST_OWNER_REQUIRED" ? "Only the current project owner can manage parent-run MCP grants."
+        : code === "PARENT_AGENT_RUN_NOT_GRANTABLE" ? "This parent run is no longer available for grants."
+          : code === "MCP_TOOL_SCHEMA_NOT_CURRENT" ? "The MCP tool schema changed. Reload the catalogue before granting."
+            : "NEXUS could not manage the parent-agent run.",
+      response.status, code,
+    );
+  }
+  return payload;
+}
+
+export async function prepareNexusParentAgentRun(
+  apiBaseUrlValue: string,
+  organizationIdValue: string,
+  projectIdValue: string,
+  accessTokenValue: string,
+  taskIdValue: string,
+  conversationIdValue: string,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<NexusParentAgentRun> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const taskId = requireIdentifier(taskIdValue, "Task ID");
+  const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const response = await fetcher(
+    `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/tasks/${encodeURIComponent(taskId)}/agent-runs`,
+    {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ conversation_id: conversationId }),
+      cache: "no-store", credentials: "omit", redirect: "error", signal,
+    },
+  );
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized parent-run data.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid parent-run data.", response.status);
+  }
+  if (!response.ok) {
+    const detail = payload.detail && typeof payload.detail === "object"
+      ? payload.detail as Record<string, unknown> : payload;
+    const code = typeof detail.code === "string" ? detail.code : undefined;
+    throw new NexusChatTransportError(
+      code === "TASK_NOT_APPROVED" ? "Approve the task before preparing a parent-agent run."
+        : code === "CONVERSATION_NOT_FOUND" ? "The saved conversation was not found."
+          : "NEXUS could not prepare the parent-agent run.",
+      response.status, code,
+    );
+  }
+  if (
+    typeof payload.run_id !== "string" || !payload.run_id ||
+    payload.task_id !== taskId || payload.conversation_id !== conversationId ||
+    payload.status !== "prepared" || typeof payload.expires_at !== "string" ||
+    payload.mcp_grants !== "not_granted"
+  ) throw new NexusChatTransportError("NEXUS returned an invalid prepared parent-run contract.", response.status);
+  return payload as unknown as NexusParentAgentRun;
+}
+
+export interface NexusParentAgentRunRecovery {
+  run: NexusParentAgentRun | null;
+  active_grants: Array<{ grant_id: string; server_id: string; tool_name: string; schema_sha256: string; expires_at: string }>;
+}
+
+export async function recoverNexusParentAgentRun(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, taskIdValue: string, conversationIdValue: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusParentAgentRunRecovery> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const taskId = requireIdentifier(taskIdValue, "Task ID");
+  const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const url = base + "/api/v1/organizations/" + encodeURIComponent(organizationId) + "/projects/" + encodeURIComponent(projectId) + "/nexus/tasks/" + encodeURIComponent(taskId) + "/agent-runs?conversation_id=" + encodeURIComponent(conversationId);
+  const response = await fetcher(url, { method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, cache: "no-store", credentials: "omit", redirect: "error", signal });
+  const raw = await response.text();
+  if (raw.length > 32_000) throw new NexusChatTransportError("NEXUS returned oversized parent-run recovery data.", response.status);
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = raw ? JSON.parse(raw) : {}; if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid parent-run recovery data.", response.status); }
+  if (!response.ok) throw new NexusChatTransportError("NEXUS could not recover the prepared Agent run.", response.status);
+  if (!Array.isArray(payload.active_grants) || payload.active_grants.length > 128) throw new NexusChatTransportError("NEXUS returned an invalid active-grant recovery contract.", response.status);
+  const active_grants = payload.active_grants.map((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new NexusChatTransportError("NEXUS returned an invalid active grant.", response.status);
+    const item = value as Record<string, unknown>;
+    if (typeof item.grant_id !== "string" || !item.grant_id || typeof item.server_id !== "string" || typeof item.tool_name !== "string" || typeof item.schema_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.schema_sha256) || typeof item.expires_at !== "string") throw new NexusChatTransportError("NEXUS returned an invalid active grant contract.", response.status);
+    return item as NexusParentAgentRunRecovery["active_grants"][number];
+  });
+  if (payload.run === null) { if (active_grants.length) throw new NexusChatTransportError("NEXUS returned grants without a prepared parent run.", response.status); return { run: null, active_grants: [] }; }
+  if (!payload.run || typeof payload.run !== "object" || Array.isArray(payload.run)) throw new NexusChatTransportError("NEXUS returned an invalid recovered parent run.", response.status);
+  const run = payload.run as Record<string, unknown>;
+  if (typeof run.run_id !== "string" || !run.run_id || run.task_id !== taskId || run.conversation_id !== conversationId ||
+      !["prepared", "running", "completed", "failed", "cancelled"].includes(String(run.status)) ||
+      !(typeof run.expires_at === "string" || run.expires_at === null) ||
+      (run.status === "prepared" && (typeof run.expires_at !== "string" || run.mcp_grants !== "recovered")) ||
+      (run.status !== "prepared" && (run.mcp_grants !== "not_recovered" || active_grants.length !== 0))) {
+    throw new NexusChatTransportError("NEXUS returned an invalid recovered parent-run contract.", response.status);
+  }
+  return { run: run as unknown as NexusParentAgentRun, active_grants };
+}
+
+export async function listNexusParentRunMcpTools(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, runId: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusParentMcpTool[]> {
+  const payload = await parentRunRequest(
+    apiBaseUrl, organizationId, projectId, accessToken, taskId, runId,
+    "/mcp-tools", "GET", undefined, fetcher, signal,
+  );
+  if (!Array.isArray(payload.tools) || payload.tools.length > 128) {
+    throw new NexusChatTransportError("NEXUS returned an invalid parent MCP catalogue.", 200);
+  }
+  return payload.tools.map((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new NexusChatTransportError("NEXUS returned an invalid parent MCP tool.", 200);
+    }
+    const item = value as Record<string, unknown>;
+    if (
+      typeof item.name !== "string" || !/^mcp_[a-z0-9_-]{1,60}$/.test(item.name) ||
+      typeof item.description !== "string" || item.description.length > 1_000 ||
+      !item.parameters || typeof item.parameters !== "object" || Array.isArray(item.parameters) ||
+      typeof item.server_id !== "string" || typeof item.tool_name !== "string" ||
+      typeof item.schema_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.schema_sha256)
+    ) throw new NexusChatTransportError("NEXUS returned an invalid parent MCP tool contract.", 200);
+    return item as unknown as NexusParentMcpTool;
+  });
+}
+
+export async function grantNexusParentRunMcpTool(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, runId: string,
+  tool: Pick<NexusParentMcpTool, "server_id" | "tool_name" | "schema_sha256">,
+  options: { expiresInSeconds?: number; maxCalls?: number } = {},
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<{ grant_id: string; run_id: string; status: "active" }> {
+  const payload = await parentRunRequest(
+    apiBaseUrl, organizationId, projectId, accessToken, taskId, runId,
+    "/mcp-grants", "POST",
+    {
+      server_id: requireIdentifier(tool.server_id, "MCP server ID"),
+      tool_name: requireIdentifier(tool.tool_name, "MCP tool name"),
+      schema_sha256: tool.schema_sha256,
+      expires_in_seconds: options.expiresInSeconds ?? 3_600,
+      max_calls: options.maxCalls ?? 100,
+    },
+    fetcher, signal,
+  );
+  if (typeof payload.grant_id !== "string" || payload.run_id !== runId || payload.status !== "active") {
+    throw new NexusChatTransportError("NEXUS did not confirm the parent MCP grant.", 200);
+  }
+  return payload as { grant_id: string; run_id: string; status: "active" };
+}
+
+export async function revokeNexusParentRunMcpTool(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, runId: string, grantId: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<void> {
+  const payload = await parentRunRequest(
+    apiBaseUrl, organizationId, projectId, accessToken, taskId, runId,
+    `/mcp-grants/${encodeURIComponent(requireIdentifier(grantId, "MCP grant ID"))}/revoke`,
+    "POST", {}, fetcher, signal,
+  );
+  if (payload.grant_id !== grantId || payload.run_id !== runId || payload.status !== "revoked") {
+    throw new NexusChatTransportError("NEXUS did not confirm the parent MCP grant revocation.", 200);
+  }
+}
+
+
+export async function cancelNexusParentAgentRun(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  accessToken: string, taskId: string, runId: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<void> {
+  const payload = await parentRunRequest(
+    apiBaseUrl, organizationId, projectId, accessToken, taskId, runId,
+    "/cancel", "POST", {}, fetcher, signal,
+  );
+  if (payload.run_id !== runId || payload.status !== "cancelled" ||
+      typeof payload.revoked_mcp_grants !== "number" || !Number.isInteger(payload.revoked_mcp_grants)) {
+    throw new NexusChatTransportError("NEXUS did not confirm parent-run cancellation.", 200);
+  }
 }

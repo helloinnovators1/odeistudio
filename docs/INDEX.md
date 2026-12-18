@@ -32,6 +32,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 
 ## Product and platform
 - [NEXUS agent specification](NEXUS.md) — AI software engineering agent, tools, loop and runtime.
+- [NEXUS model provider routing](NEXUS_MODEL_PROVIDERS.md) — server-side model catalog, Gemini-compatible routing, secret handling and provider acceptance limits.
 - [IDE workspace implementation](IDE_WORKSPACE.md) — Monaco shell, NEXUS chat-panel side preference, shortcuts and explicit capability boundaries.
 - [NEXUS chat operationalisation](NEXUS_CHAT_OPERATIONALIZATION.md) — complete chat lifecycle, UX contract, identity/consent/security boundaries, event and persistence contracts, and phased acceptance gates.
 - [NEXUS project discovery transport](NEXUS_PROJECT_DISCOVERY.md) — secure typed browser client for tenant-scoped project listing and creation.
