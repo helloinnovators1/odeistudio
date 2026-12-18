@@ -304,8 +304,8 @@ async def reconcile_nexus_agent_run(
                 }) from exc
             journal_item = await journal.load(tool_call_id=call_id, **scope)
             if journal_item is None:
-                outcome = "missing"
-                result_text = '{"error":"No durable tool intent was found; the call was skipped and will not be replayed."}'
+                outcome = "skipped_missing_intent_ambiguous"
+                result_text = '{"error":"No durable tool intent could be authenticated. Whether an external side effect occurred is unknown. This call was not replayed; independently verify external state before continuing."}'
             else:
                 journal_metadata, journal_payload = journal_item
                 if (
@@ -354,8 +354,8 @@ async def reconcile_nexus_agent_run(
                     outcome = "skipped_uncertain"
                     result_text = '{"error":"The tool outcome was ambiguous. Operator chose not to replay it; verify any external state independently."}'
                 elif status == "failed":
-                    outcome = "skipped_failed"
-                    result_text = '{"error":"The prior tool call failed or was explicitly skipped. It will not be replayed."}'
+                    outcome = "skipped_failed_ambiguous"
+                    result_text = '{"error":"The prior handler reported failure, but partial external side effects cannot be ruled out. This call was not replayed; independently verify external state before continuing."}'
                 else:
                     raise HTTPException(status_code=409, detail={
                         "code": "NEXUS_TOOL_JOURNAL_STATE_INVALID",
