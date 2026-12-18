@@ -26,6 +26,10 @@ class GovernedToolInputError(GovernedToolError):
     """Model-supplied tool arguments do not satisfy the registered schema."""
 
 
+class GovernedToolExecutionUncertain(GovernedToolError):
+    """A handler raised after dispatch; external side effects cannot be ruled out."""
+
+
 class GovernedToolAuditError(GovernedToolError):
     """A durable tool audit event could not be written."""
 
@@ -278,13 +282,17 @@ class GovernedToolRegistry:
                 self._audit({"event": "nexus.tool.failed", **event, "error_type": type(exc).__name__})
             except Exception as audit_exc:
                 raise GovernedToolAuditError("audit unavailable; tool failure could not be recorded") from audit_exc
-            raise
+            raise GovernedToolExecutionUncertain(
+                "tool handler failed after dispatch; external side effects are uncertain"
+            ) from exc
         except Exception as exc:
             try:
                 self._audit({"event": "nexus.tool.failed", **event, "error_type": type(exc).__name__})
             except Exception as audit_exc:
                 raise GovernedToolAuditError("audit unavailable; tool failure could not be recorded") from audit_exc
-            raise GovernedToolError("tool execution failed") from exc
+            raise GovernedToolExecutionUncertain(
+                "tool handler failed after dispatch; external side effects are uncertain"
+            ) from exc
         try:
             self._audit({"event": "nexus.tool.completed", **event})
         except Exception as exc:
