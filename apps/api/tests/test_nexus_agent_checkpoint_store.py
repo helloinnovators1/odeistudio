@@ -92,14 +92,16 @@ async def test_checkpoint_claim_save_and_release_are_versioned_and_fenced(store)
     assert claim["version"] == 2
     token = claim["lease_token"]
 
-    saved = await store.save_claimed({"step": 2}, lease_token=token, **scope())
+    saved = await store.save_claimed({"step": 2}, lease_token=token, expected_version=claim["version"], **scope())
     assert saved["version"] == 3
-    released = await store.release(lease_token=token, **scope())
+    with pytest.raises(AgentCheckpointStoreError):
+        await store.save_claimed({"step": "stale"}, lease_token=token, expected_version=claim["version"], **scope())
+    released = await store.release(lease_token=token, expected_version=saved["version"], **scope())
     assert released["status"] == "paused"
     assert released["version"] == 4
 
     with pytest.raises(AgentCheckpointStoreError):
-        await store.release(lease_token=token, **scope())
+        await store.release(lease_token=token, expected_version=saved["version"], **scope())
 
 
 @pytest.mark.asyncio
@@ -122,7 +124,7 @@ async def test_expired_claim_can_be_recovered_with_new_fencing_token(store):
     )
     assert second["lease_token"] != first["lease_token"]
     with pytest.raises(AgentCheckpointStoreError):
-        await store.save_claimed({"step": "stale"}, lease_token=first["lease_token"], **scope())
+        await store.save_claimed({"step": "stale"}, lease_token=first["lease_token"], expected_version=second["version"], **scope())
 
 
 
