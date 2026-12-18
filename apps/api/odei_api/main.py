@@ -110,6 +110,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.nexus_agent_checkpoint_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
