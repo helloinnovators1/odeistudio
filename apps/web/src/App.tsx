@@ -62,6 +62,7 @@ export default function App() {
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
   const [nativeWorkspaceName, setNativeWorkspaceName] = useState("");
   const [browserDirectory, setBrowserDirectory] = useState<BrowserDirectoryHandle | null>(null);
+  const [localWorkspaceSelectionKey, setLocalWorkspaceSelectionKey] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState("");
   const [files, setFiles] = useState<CompanionFile[]>([]);
   const [fileQuery, setFileQuery] = useState("");
@@ -318,6 +319,7 @@ export default function App() {
   async function chooseWorkspace(id: string) {
     if (!token) return;
     setBrowserDirectory(null);
+    setLocalWorkspaceSelectionKey(null);
     setNativeWorkspaceName("");
     setWorkspace(id);
     setTabs([]);
@@ -408,6 +410,7 @@ export default function App() {
     setConnected(false);
     setWorkspaces([]);
     setWorkspace("");
+    setLocalWorkspaceSelectionKey(null);
     setFiles([]);
     setFileQuery("");
     setCollapsedFolders(new Set());
@@ -525,7 +528,7 @@ export default function App() {
       try {
         const selected = await pickBrowserDirectory();
         const browserFiles = await listBrowserDirectory(selected);
-        setBrowserDirectory(selected); setNativeWorkspaceName(selected.name); setWorkspace("browser-local");
+        setBrowserDirectory(selected); setLocalWorkspaceSelectionKey(globalThis.crypto.randomUUID()); setNativeWorkspaceName(selected.name); setWorkspace("browser-local");
         setFiles(browserFiles); setFileQuery(""); setTabs([]); setActivePath(""); setCollapsedFolders(new Set());
         setMessage("Opened " + selected.name + ". " + browserFiles.length + " files indexed. Browser access is read-only and limited to this folder selection.");
       } catch (cause) {
@@ -678,6 +681,7 @@ export default function App() {
       workspaceContext={token && workspace && workspace !== "browser-local" && workspace !== "native-desktop" ? { accessToken: token, workspaceId: workspace, files } : null}
       localWorkspaceContext={(browserDirectory || (window.odeiDesktop && workspace === "native-desktop")) ? {
         files,
+        workspaceKey: localWorkspaceSelectionKey ?? undefined,
         readFile: async (path: string, signal?: AbortSignal) => {
           if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
           const content = browserDirectory

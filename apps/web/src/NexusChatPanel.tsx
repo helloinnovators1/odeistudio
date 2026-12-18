@@ -57,6 +57,7 @@ interface Props {
   workspaceContext?: { accessToken: string; workspaceId: string; files: CompanionFile[] } | null;
   localWorkspaceContext?: {
     files: CompanionFile[];
+    workspaceKey?: string;
     readFile: (path: string, signal?: AbortSignal) => Promise<string>;
   } | null;
   initialPrompt?: string;
@@ -109,7 +110,7 @@ export default function NexusChatPanel({
   const config = useMemo(environmentConfig, []);
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
   const executionFiles = workspaceContext?.files ?? localWorkspaceContext?.files ?? [];
-  const executionWorkspaceKey = workspaceContext?.workspaceId ?? JSON.stringify(localWorkspaceContext?.files.map((file) => [file.path, file.size]) ?? []);
+  const executionWorkspaceKey = workspaceContext?.workspaceId ?? localWorkspaceContext?.workspaceKey ?? JSON.stringify(localWorkspaceContext?.files.map((file) => [file.path, file.size]) ?? []);
   const [desktopAuthEnabled, setDesktopAuthEnabled] = useState(false);
   const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(!isDesktopHost);
   const authAvailable = Boolean(config.auth) && (!isDesktopHost || (desktopSettingsLoaded && desktopAuthEnabled));
