@@ -130,6 +130,30 @@ async def test_checkpoint_claim_save_and_release_are_versioned_and_fenced(store)
 
 
 @pytest.mark.asyncio
+async def test_checkpoint_claim_and_renewal_allow_runtime_safety_margin(store):
+    await store.create({"step": 1}, **scope())
+    with pytest.raises(ValueError, match="between 5 and 360"):
+        await store.claim_for_resume(
+            expected_version=1, worker_id="worker-a", lease_seconds=361, **scope()
+        )
+
+    claim = await store.claim_for_resume(
+        expected_version=1, worker_id="worker-a", lease_seconds=360, **scope()
+    )
+    with pytest.raises(ValueError, match="between 5 and 360"):
+        await store.save_claimed(
+            {"step": 2}, lease_token=claim["lease_token"],
+            expected_version=claim["version"], lease_seconds=361, **scope()
+        )
+
+    renewed = await store.save_claimed(
+        {"step": 2}, lease_token=claim["lease_token"],
+        expected_version=claim["version"], lease_seconds=360, **scope()
+    )
+    assert renewed["version"] == claim["version"] + 1
+
+
+@pytest.mark.asyncio
 async def test_checkpoint_compare_and_swap_rejects_stale_versions(store):
     await store.create({"step": 1}, **scope())
     await store.replace({"step": 2}, expected_version=1, **scope())
