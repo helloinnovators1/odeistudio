@@ -1269,7 +1269,7 @@ export default function NexusChatPanel({
     }
     const files = selectedPatch.files;
     const fileSummary = files.map((file) => "• " + file.operation.toUpperCase() + " " + file.path).join("\n");
-    if (!window.confirm(
+    if (!useDesktopBridge && !window.confirm(
       "Apply all " + files.length + " approved file operation(s) to the selected local workspace?\n\n" +
       fileSummary + "\n\nThis requires project-owner approval, a fresh session-bound challenge, a short-lived signed capability, base-hash validation and the durable companion transaction journal. Failed batches are rolled back where possible and recovered from the journal after restart.",
     )) return;
