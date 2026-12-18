@@ -653,3 +653,146 @@ def test_uncertain_governed_handler_failure_keeps_tool_journal_in_flight(tmp_pat
         assert len(client.responses.calls) == 1
     finally:
         workspace_registry.close()
+
+
+def test_live_agent_loop_consumes_exact_one_use_approval_before_write_handler():
+    import time
+
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolApproval,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    arguments = {"command": "deploy-preview"}
+    order = []
+    handler_calls = []
+    audit_events = []
+    approval = None
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_resolver=lambda name, supplied: (
+            approval if name == "execution_run" and supplied == arguments else None
+        ),
+        approval_consumer=lambda candidate: (
+            order.append(("consume", candidate.approval_id)) or candidate == approval
+        ),
+        audit_sink=lambda event: (order.append(("audit", event["event"])), audit_events.append(event)),
+    )
+    approval = ToolApproval(
+        organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        tool_name="execution_run",
+        arguments_sha256=registry._digest("execution_run", arguments),
+        expires_at=time.time() + 60, approval_id="one-use-approval",
+    )
+
+    def handler(supplied):
+        order.append(("handler", supplied["command"]))
+        handler_calls.append(dict(supplied))
+        return {"accepted": True}
+
+    registry.register(ToolDefinition(
+        name="execution_run", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"command": {"type": "string", "minLength": 1, "maxLength": 80}},
+            "required": ["command"],
+            "additionalProperties": False,
+        },
+        handler=handler,
+    ))
+    client = FakeClient([
+        _response([SimpleNamespace(
+            type="function_call", name="execution_run",
+            arguments='{"command":"deploy-preview"}', call_id="approved-call",
+        )]),
+        _response([SimpleNamespace(type="message")], "Execution completed."),
+    ])
+    journal_events = []
+
+    def journal_sink(phase, event):
+        journal_events.append((phase, dict(event)))
+        if phase == "begin":
+            order.append(("journal", "begin"))
+            return {"lease_token": "lease-1", "version": 1}
+        order.append(("journal", phase))
+        return {"status": "succeeded"}
+
+    tools = SelectedExcerptTools([{"path": "README.md", "content": "preview"}])
+    result = run_nexus_agent(
+        client, model="test-model", task="Deploy a preview",
+        workspace_tools=tools, cloud_model_consent=True,
+        governed_registry=registry, tool_journal_sink=journal_sink,
+    )
+
+    assert result.answer == "Execution completed."
+    assert handler_calls == [arguments]
+    assert order.index(("journal", "begin")) < order.index(("consume", "one-use-approval"))
+    assert order.index(("consume", "one-use-approval")) < order.index(("handler", "deploy-preview"))
+    assert order.index(("handler", "deploy-preview")) < order.index(("journal", "complete"))
+    assert [phase for phase, _event in journal_events] == ["begin", "complete"]
+    assert [event["event"] for event in audit_events] == [
+        "nexus.tool.started", "nexus.tool.completed",
+    ]
+
+
+def test_live_agent_loop_never_calls_write_handler_when_approval_consumption_fails():
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolApproval,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    arguments = {"command": "deploy-preview"}
+    handler_calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_resolver=lambda _name, _arguments: ToolApproval(
+            organization_id="org-1", project_id="project-1",
+            actor_issuer="https://identity.example", actor_subject="user-1",
+            tool_name="execution_run",
+            arguments_sha256=GovernedToolRegistry._digest("execution_run", arguments),
+            expires_at=4_102_444_800, approval_id="rejected-approval",
+        ),
+        approval_consumer=lambda _approval: False,
+        audit_sink=lambda _event: None,
+    )
+    registry.register(ToolDefinition(
+        name="execution_run", capability="execution.run",
+        schema={
+            "type": "object",
+            "properties": {"command": {"type": "string", "minLength": 1, "maxLength": 80}},
+            "required": ["command"],
+            "additionalProperties": False,
+        },
+        handler=lambda supplied: handler_calls.append(dict(supplied)),
+    ))
+    client = FakeClient([
+        _response([SimpleNamespace(
+            type="function_call", name="execution_run",
+            arguments='{"command":"deploy-preview"}', call_id="rejected-call",
+        )]),
+        _response([SimpleNamespace(type="message")], "The action was not authorized."),
+    ])
+    journal_phases = []
+
+    def journal_sink(phase, _event):
+        journal_phases.append(phase)
+        return {"lease_token": "lease-2", "version": 1} if phase == "begin" else {"status": "failed"}
+
+    tools = SelectedExcerptTools([{"path": "README.md", "content": "preview"}])
+    result = run_nexus_agent(
+        client, model="test-model", task="Deploy a preview",
+        workspace_tools=tools, cloud_model_consent=True,
+        governed_registry=registry, tool_journal_sink=journal_sink,
+    )
+
+    assert result.answer == "The action was not authorized."
+    assert handler_calls == []
+    assert journal_phases == ["begin", "fail"]
+    assert len(client.responses.calls) == 2
