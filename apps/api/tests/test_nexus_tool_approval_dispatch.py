@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 import pytest
 
 from odei_api.security.auth import Principal
 from odei_api.services import nexus_tool_approvals as approvals
 from odei_api.services.nexus_tool_approvals import (
-    consume_approved_tool_action, resolve_approved_tool_action,
+    consume_approved_tool_action,
+    resolve_approved_tool_action,
 )
 
 
