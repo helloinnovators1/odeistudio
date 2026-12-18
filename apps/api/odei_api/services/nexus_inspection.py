@@ -39,13 +39,14 @@ from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_mcp_credentials import load_user_mcp_credentials
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_skills import load_enabled_skills
-from odei_api.services.nexus_tool_approvals import (
-    consume_approved_tool_action, resolve_approved_tool_action,
-)
 from odei_api.services.nexus_tasks import (
     NexusChatRequest,
     _append_nexus_chat_audit,
     _authorize_project,
+)
+from odei_api.services.nexus_tool_approvals import (
+    consume_approved_tool_action,
+    resolve_approved_tool_action,
 )
 from odei_api.services.patch_proposals import PatchProposalError, build_patch_proposal, sha256_text
 from odei_api.services.secret_redaction import redact_secrets
