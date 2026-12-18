@@ -80,6 +80,9 @@ jobs:
       - name: Run desktop IPC security regression tests
         working-directory: apps/desktop
         run: npm run test:security
+      - name: Smoke test bundled companion process
+        working-directory: apps/desktop
+        run: npm run test:companion-runtime
       - name: Rebuild native PTY dependency for Electron
         working-directory: apps/desktop
         run: npm run rebuild
