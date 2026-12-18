@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, listNexusAgentRuns, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, requestNexusAgentControl, sendNexusChatInspection, sendNexusChatStream, type NexusAgentRun, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, listNexusAgentRuns, reconcileNexusAgentRun, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, requestNexusAgentControl, sendNexusChatInspection, sendNexusChatStream, type NexusAgentRun, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -1464,6 +1464,35 @@ export default function NexusChatPanel({
     }
   }
 
+  async function reconcileAgentRun(run: NexusAgentRun) {
+    const leaseExpiry = run.lease_expires_at ? Date.parse(run.lease_expires_at) : Number.NaN;
+    const leaseStillActive = run.status === "claimed" &&
+      (!Number.isFinite(leaseExpiry) || leaseExpiry > Date.now());
+    if (!access || !config.apiBaseUrl || sending || resumeBusy || leaseStillActive
+      || run.phase !== "tool_calls_pending") return;
+    if (!window.confirm(
+      "Reconcile pending read-only tool calls for run " + run.run_id + "? "
+      + "Authenticated completed results will be reused; ambiguous or undispatched calls will be marked skipped and will never be replayed. "
+      + "Verify any external state independently before continuing.",
+    )) return;
+    setResumeBusy(true);
+    try {
+      const result = await reconcileNexusAgentRun(
+        config.apiBaseUrl, organizationId, projectId,
+        access.accessToken, run.run_id,
+      );
+      await refreshAgentRuns();
+      setNotice(
+        "Reconciled " + result.reconciled_call_count
+        + " pending tool call(s) without replay. Review the run, then explicitly resume it with fresh cloud-model consent.",
+      );
+    } catch (cause) {
+      setChatError(errorMessage(cause));
+    } finally {
+      setResumeBusy(false);
+    }
+  }
+
   async function resumeAgentRun(run: NexusAgentRun) {
     const leaseExpiry = run.lease_expires_at ? Date.parse(run.lease_expires_at) : Number.NaN;
     const leaseStillActive = run.status === "claimed" &&
@@ -1980,17 +2009,19 @@ export default function NexusChatPanel({
                   </button>
                   {agentRuns.map((run) => {
                     const safe = ["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase);
+                    const needsReconciliation = run.phase === "tool_calls_pending";
                     const leaseExpiry = run.lease_expires_at ? Date.parse(run.lease_expires_at) : Number.NaN;
                     const leaseActive = run.status === "claimed" &&
                       (!Number.isFinite(leaseExpiry) || leaseExpiry > Date.now());
                     return (
                       <button key={run.run_id} type="button" className="nexus-link-button"
-                        disabled={!safe || leaseActive || resumeBusy || sending || conversationBusy}
+                        disabled={(!safe && !needsReconciliation) || leaseActive || resumeBusy || sending || conversationBusy}
                         title={leaseActive ? "The prior worker lease has not expired yet"
                           : safe ? "Resume from the last encrypted safe checkpoint"
-                            : "Pending tool calls require reconciliation before resuming"}
-                        onClick={() => void resumeAgentRun(run)}>
-                        {leaseActive ? "Worker active · " : safe ? "Resume run · " : "Needs reconciliation · "}{run.run_id.slice(0, 8)} · {run.phase}
+                            : needsReconciliation ? "Skip pending calls without replaying ambiguous operations"
+                              : "This checkpoint is not resumable"}
+                        onClick={() => void (needsReconciliation ? reconcileAgentRun(run) : resumeAgentRun(run))}>
+                        {leaseActive ? "Worker active · " : safe ? "Resume run · " : needsReconciliation ? "Reconcile calls · " : "Unavailable · "}{run.run_id.slice(0, 8)} · {run.phase}
                       </button>
                     );
                   })}
