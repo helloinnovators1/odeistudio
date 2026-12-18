@@ -55,6 +55,7 @@ class MongoAgentCheckpointStore:
         encrypted = encrypt_agent_checkpoint(continuation, **scope)
         now = datetime.now(timezone.utc)
         document = {"_id": uuid4().hex, **scope, "encrypted_continuation": encrypted,
+                    "phase": continuation.get("phase", "starting"),
                     "status": "ready", "version": 1, "lease_token": None,
                     "lease_expires_at": None, "created_at": now, "updated_at": now,
                     "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)}
@@ -119,8 +120,10 @@ class MongoAgentCheckpointStore:
         row = await self._collection.find_one_and_update(
             {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]},
              "expires_at": {"$gt": now}},
-            {"$set": {"encrypted_continuation": encrypted, "status": "ready",
-                      "updated_at": now, "lease_token": None, "lease_expires_at": None,
+            {"$set": {"encrypted_continuation": encrypted,
+                      "phase": continuation.get("phase", "unknown"),
+                      "status": "ready", "updated_at": now,
+                      "lease_token": None, "lease_expires_at": None,
                       "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
              "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
         if row is None:
@@ -176,6 +179,7 @@ class MongoAgentCheckpointStore:
              "version": expected_version,
              "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
             {"$set": {"encrypted_continuation": encrypted,
+                      "phase": continuation.get("phase", "unknown"),
                       "lease_expires_at": now + timedelta(seconds=lease_seconds),
                       "updated_at": now,
                       "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
@@ -234,7 +238,8 @@ class MongoAgentCheckpointStore:
     @staticmethod
     def _metadata(document: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
         result = {"checkpoint_id": document["_id"], "run_id": document["run_id"],
-                  "status": document["status"], "version": document["version"],
+                  "status": document["status"], "phase": document.get("phase", "unknown"),
+                  "version": document["version"],
                   "created_at": document["created_at"].isoformat(),
                   "updated_at": document["updated_at"].isoformat(),
                   "expires_at": document["expires_at"].isoformat()}
