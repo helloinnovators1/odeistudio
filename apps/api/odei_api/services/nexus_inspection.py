@@ -84,7 +84,7 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
     if payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Read-only inspection requires a saved conversation."})
-    workspace_files = workspace_files
+    workspace_files = payload.workspace_files
     if not workspace_files and payload.resume_run_id is None:
         raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach at least one file excerpt before enabling inspection."})
     if not payload.messages or payload.messages[-1].get("role") != "user":
@@ -128,7 +128,7 @@ async def inspect_attached_project_excerpts(
         ):
             raise HTTPException(status_code=409, detail={
                 "code": "NEXUS_RESUME_CONTEXT_MISMATCH",
-                "message": "Resume must use the original conversation, mode and exact attached workspace snapshot.",
+                "message": "Resume must use the original conversation and mode; workspace context is restored from the encrypted checkpoint.",
             })
         workspace_files = resume_continuation.get("workspace_files")
         if not isinstance(workspace_files, list) or not workspace_files:
