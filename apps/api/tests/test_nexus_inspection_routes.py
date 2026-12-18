@@ -1,5 +1,7 @@
 """Authenticated NEXUS inspection uses the governed registry and durable audit sink."""
 from copy import deepcopy
+import hashlib
+import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -160,13 +162,31 @@ class FakeToolExecutionJournal:
         return {"status": record["status"], "version": record["version"]}
 
 
+    @staticmethod
+    def _digest(tool_name, arguments):
+        encoded = json.dumps(
+            {"tool_name": tool_name, "arguments": arguments},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
     async def load(self, *, tool_call_id, **_scope):
         record = self.records.get(tool_call_id)
         if record is None:
             return None
+        tool_name = record.get("tool_name")
+        arguments = record.get("arguments", {})
         return (
-            {"tool_call_id": tool_call_id, "status": record["status"]},
-            {"result": record.get("result")},
+            {
+                "tool_call_id": tool_call_id, "status": record["status"],
+                "tool_name": tool_name,
+                "arguments_sha256": self._digest(tool_name, arguments),
+            },
+            {
+                "tool_call_id": tool_call_id, "tool_name": tool_name,
+                "arguments": deepcopy(arguments), "result": record.get("result"),
+            },
         )
 
     async def skip_reconciliation_required(self, *, tool_call_id, **_scope):
@@ -993,13 +1013,16 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     }
     journal.records["call-success"] = {
         "status": "succeeded", "result": '{"items":["src/main.py"]}',
+        "tool_name": "read_attached_excerpt", "arguments": {},
         "version": 3,
     }
     journal.records["call-uncertain"] = {
-        "status": "reconciliation_required", "version": 4,
+        "status": "reconciliation_required",
+        "tool_name": "read_attached_excerpt", "arguments": {}, "version": 4,
     }
     journal.records["call-prepared"] = {
-        "status": "prepared", "version": 1,
+        "status": "prepared",
+        "tool_name": "read_attached_excerpt", "arguments": {}, "version": 1,
     }
 
     async def authorize(*_args, **_kwargs):
