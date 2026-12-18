@@ -281,20 +281,44 @@ async def reconcile_nexus_agent_run(
                     "message": "A saved pending tool call is malformed.",
                 })
             call_id, tool_name = call.get("call_id"), call.get("name")
+            raw_arguments = call.get("arguments")
             if (
-                not isinstance(call_id, str) or not call_id or call_id in seen
+                not isinstance(call_id, str) or not call_id or len(call_id) > 128
+                or call_id in seen
                 or not isinstance(tool_name, str) or not tool_name or len(tool_name) > 128
+                or not isinstance(raw_arguments, str) or len(raw_arguments) > 20_000
             ):
                 raise HTTPException(status_code=409, detail={
                     "code": "NEXUS_PENDING_CALLS_INVALID",
                     "message": "A saved pending tool call has an invalid identity.",
                 })
+            try:
+                parsed_arguments = json.loads(raw_arguments)
+                if not isinstance(parsed_arguments, dict):
+                    raise ValueError("tool arguments must be an object")
+                expected_digest = journal._digest(tool_name, parsed_arguments)
+            except (TypeError, ValueError, UnicodeError, AttributeError) as exc:
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_PENDING_CALLS_INVALID",
+                    "message": "A saved pending tool call has invalid canonical arguments.",
+                }) from exc
             journal_item = await journal.load(tool_call_id=call_id, **scope)
             if journal_item is None:
                 outcome = "missing"
                 result_text = '{"error":"No durable tool intent was found; the call was skipped and will not be replayed."}'
             else:
                 journal_metadata, journal_payload = journal_item
+                if (
+                    journal_metadata.get("tool_name") != tool_name
+                    or journal_metadata.get("arguments_sha256") != expected_digest
+                    or journal_payload.get("tool_name") != tool_name
+                    or journal_payload.get("arguments") != parsed_arguments
+                    or journal_payload.get("tool_call_id") != call_id
+                ):
+                    raise HTTPException(status_code=409, detail={
+                        "code": "NEXUS_TOOL_INTENT_MISMATCH",
+                        "message": "The saved tool call does not match its durable journal intent.",
+                    })
                 status = journal_metadata["status"]
                 if status == "dispatching":
                     await journal.reconcile_expired_dispatches()
