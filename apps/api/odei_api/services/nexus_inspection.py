@@ -417,7 +417,11 @@ async def inspect_attached_project_excerpts(
     checkpoint_lease_token = None
     checkpoint_finished = False
     try:
-        client, model = get_openai_client(payload.model_id)
+        checkpoint_model_id = (
+            resume_continuation.get("model_id")
+            if resume_continuation is not None else payload.model_id
+        )
+        client, model = get_openai_client(checkpoint_model_id)
         audit_store = getattr(request.app.state, "audit_event_store", None)
         if audit_store is None:
             raise HTTPException(status_code=503, detail={
@@ -447,6 +451,7 @@ async def inspect_attached_project_excerpts(
                     "schema_version": 1, "phase": "starting",
                     "conversation_id": conversation_id,
                     "mode": payload.mode, "model": model,
+                    "model_id": checkpoint_model_id,
                     "history": [],
                     "workspace_files": workspace_files,
                 },
@@ -477,6 +482,7 @@ async def inspect_attached_project_excerpts(
                 **snapshot,
                 "conversation_id": conversation_id,
                 "run_id": checkpoint_run_id,
+                "model_id": checkpoint_model_id,
                 "workspace_files": workspace_files,
             }
             future = asyncio.run_coroutine_threadsafe(
