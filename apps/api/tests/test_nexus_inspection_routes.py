@@ -37,11 +37,27 @@ class FakeCheckpointStore:
         self.records[run_id] = record
         return {"run_id": run_id, "version": 1, "status": "ready"}
 
+    async def load(self, *, organization_id, project_id, owner_issuer, owner_subject, run_id, allow_claimed=False):
+        record = self.records.get(run_id)
+        if record is None or record["scope"] != {
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+            "run_id": run_id,
+        }:
+            return None
+        allowed = {"ready", "paused"} | ({"claimed"} if allow_claimed else set())
+        if record["status"] not in allowed:
+            return None
+        return (
+            {"run_id": run_id, "version": record["version"], "status": record["status"]},
+            deepcopy(record["continuation"]),
+        )
+
     async def claim_for_resume(self, *, expected_version, worker_id, **scope):
         record = self.records[scope["run_id"]]
         assert record["version"] == expected_version
         assert record["scope"] == scope
-        assert record["status"] == "ready"
+        assert record["status"] in {"ready", "paused"}
         record["status"] = "claimed"
         record["worker_id"] = worker_id
         record["lease_token"] = "checkpoint-lease-token"
@@ -750,3 +766,93 @@ def test_inspection_fails_closed_when_tool_journal_is_unavailable(
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "NEXUS_TOOL_JOURNAL_UNAVAILABLE"
     assert fake_client.responses.calls == 0
+
+
+def test_inspection_resumes_authenticated_replay_safe_checkpoint_without_duplicate_user_turn(
+    inspection_state, monkeypatch,
+):
+    store = app.state.nexus_agent_checkpoint_store
+    run_id = "resume-run-1"
+    scope = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "user-1", "run_id": run_id,
+    }
+    continuation = {
+        "schema_version": 1, "phase": "provider_requested",
+        "conversation_id": "conversation-1", "run_id": run_id,
+        "mode": "agent", "model": "test-model",
+        "workspace_files": [{"path": "src/main.py", "content": "print('ODEI')"}],
+        "history": [{"role": "user", "content": "Explain the attached source"}],
+        "tool_calls": 0, "tool_rounds": 0,
+        "seen_call_ids": [], "invoked_tools": [],
+    }
+    store.records[run_id] = {
+        "continuation": deepcopy(continuation), "scope": scope,
+        "version": 4, "status": "paused",
+    }
+    conversation_store = app.state.conversation_store
+    conversation_store.messages = [{
+        "role": "user", "content": "Explain the attached source", "mode": "agent",
+    }]
+    conversation_store.version = 1
+    fake_client = FakeClient()
+    fake_client.responses = FakeResponses([
+        SimpleNamespace(output=[SimpleNamespace(type="message")], output_text="Resumed safely."),
+    ])
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload["messages"] = [{"role": "user", "content": "Resume the interrupted run"}]
+    payload["resume_run_id"] = run_id
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=payload,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["answer"] == "Resumed safely."
+    assert len(conversation_store.messages) == 2
+    assert conversation_store.messages[0]["content"] == "Explain the attached source"
+    assert conversation_store.messages[1]["content"] == "Resumed safely."
+    assert store.records[run_id]["status"] == "completed"
+    assert store.records[run_id]["lease_token"] is None
+
+
+def test_inspection_resume_rejects_pending_tool_call_checkpoint_before_provider_call(
+    inspection_state, monkeypatch,
+):
+    store = app.state.nexus_agent_checkpoint_store
+    run_id = "pending-run-1"
+    scope = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "user-1", "run_id": run_id,
+    }
+    store.records[run_id] = {
+        "continuation": {
+            "schema_version": 1, "phase": "tool_calls_pending",
+            "conversation_id": "conversation-1", "run_id": run_id,
+            "mode": "agent", "model": "test-model",
+            "workspace_files": [{"path": "src/main.py", "content": "print('ODEI')"}],
+            "history": [{"role": "user", "content": "Explain"}],
+            "tool_calls": 0, "tool_rounds": 0,
+            "seen_call_ids": [], "invoked_tools": [],
+        },
+        "scope": scope, "version": 2, "status": "paused",
+    }
+    fake_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    payload = _payload()
+    payload["resume_run_id"] = run_id
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=payload,
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "NEXUS_RESUME_RECONCILIATION_REQUIRED"
+    assert fake_client.responses.calls == []
