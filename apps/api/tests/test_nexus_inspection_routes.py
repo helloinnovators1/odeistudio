@@ -157,6 +157,29 @@ class FakeToolExecutionJournal:
         return {"status": record["status"], "version": record["version"]}
 
 
+    async def load(self, *, tool_call_id, **_scope):
+        record = self.records.get(tool_call_id)
+        if record is None:
+            return None
+        return (
+            {"tool_call_id": tool_call_id, "status": record["status"]},
+            {"result": record.get("result")},
+        )
+
+    async def skip_reconciliation_required(self, *, tool_call_id, **_scope):
+        record = self.records[tool_call_id]
+        assert record["status"] == "reconciliation_required"
+        record["status"] = "failed"
+        record["error_code"] = "OPERATOR_SKIPPED_UNCERTAIN"
+        return {"status": "failed"}
+
+    async def abandon_prepared(self, *, tool_call_id, **_scope):
+        record = self.records[tool_call_id]
+        assert record["status"] == "prepared"
+        record["status"] = "failed"
+        return {"status": "failed"}
+
+
 class FakeConversationStore:
     def __init__(self):
         self.version = 0
@@ -913,3 +936,102 @@ def test_agent_run_discovery_returns_only_scoped_checkpoint_metadata(
         "conversation_id": "conversation-1", "version": 3,
     }]
     assert "secret" not in response.text
+
+
+
+def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
+    inspection_state, monkeypatch,
+):
+    from odei_api.services import nexus_tool_journal_api
+
+    checkpoint_store = app.state.nexus_agent_checkpoint_store
+    journal = app.state.nexus_tool_execution_journal
+    run_id = "reconcile-run-1"
+    scope = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "user-1", "run_id": run_id,
+    }
+    continuation = {
+        "schema_version": 1, "phase": "tool_calls_pending",
+        "conversation_id": "conversation-1", "run_id": run_id,
+        "mode": "agent", "model": "test-model",
+        "workspace_files": [{"path": "src/main.py", "content": "print('ODEI')"}],
+        "history": [{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "call_id": "call-success", "arguments": "{}",
+        }, {
+            "type": "function_call", "name": "read_attached_excerpt",
+            "call_id": "call-uncertain", "arguments": "{}",
+        }],
+        "pending_tool_calls": [
+            {"type": "function_call", "name": "read_attached_excerpt",
+             "call_id": "call-success", "arguments": "{}"},
+            {"type": "function_call", "name": "read_attached_excerpt",
+             "call_id": "call-uncertain", "arguments": "{}"},
+        ],
+        "tool_calls": 0, "tool_rounds": 0,
+        "seen_call_ids": [], "invoked_tools": [],
+    }
+    checkpoint_store.records[run_id] = {
+        "continuation": deepcopy(continuation), "scope": scope,
+        "version": 2, "status": "paused",
+    }
+    journal.records["call-success"] = {
+        "status": "succeeded", "result": '{"items":["src/main.py"]}',
+        "version": 3,
+    }
+    journal.records["call-uncertain"] = {
+        "status": "reconciliation_required", "version": 4,
+    }
+
+    async def authorize(*_args, **_kwargs):
+        return {"project_id": "project-1"}
+
+    monkeypatch.setattr(nexus_tool_journal_api, "_authorize_project", authorize)
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/agent-runs/"
+        + run_id + "/reconcile",
+        json={"decision": "skip_pending_calls"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["phase"] == "tool_results_recorded"
+    saved = checkpoint_store.records[run_id]
+    assert saved["status"] == "paused"
+    assert saved["continuation"]["tool_calls"] == 2
+    assert saved["continuation"]["tool_rounds"] == 1
+    assert saved["continuation"]["seen_call_ids"] == ["call-success", "call-uncertain"]
+    assert saved["continuation"]["invoked_tools"] == ["read_attached_excerpt"]
+    assert "pending_tool_calls" not in saved["continuation"]
+    outputs = saved["continuation"]["history"][-2:]
+    assert outputs[0]["output"] == '{"items":["src/main.py"]}'
+    assert "will not be replayed" in outputs[1]["output"]
+    assert journal.records["call-uncertain"]["status"] == "failed"
+    assert any(event["action"] == "nexus.agent_run.reconcile" for event in inspection_state.events)
+
+
+def test_operator_reconciliation_rejects_non_pending_checkpoint(inspection_state, monkeypatch):
+    from odei_api.services import nexus_tool_journal_api
+
+    run_id = "not-pending-run"
+    scope = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "user-1", "run_id": run_id,
+    }
+    app.state.nexus_agent_checkpoint_store.records[run_id] = {
+        "continuation": {"phase": "provider_requested"},
+        "scope": scope, "version": 1, "status": "paused",
+    }
+
+    async def authorize(*_args, **_kwargs):
+        return {"project_id": "project-1"}
+
+    monkeypatch.setattr(nexus_tool_journal_api, "_authorize_project", authorize)
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/agent-runs/"
+        + run_id + "/reconcile",
+        json={"decision": "skip_pending_calls"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "NEXUS_RUN_NOT_AWAITING_RECONCILIATION"
