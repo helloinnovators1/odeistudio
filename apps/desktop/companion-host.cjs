@@ -20,6 +20,10 @@ function safeRelativePath(value) {
   if (normalized.startsWith("//") || /^[A-Za-z]:\//.test(normalized) || normalized.split("/").some(part => !part || part === "." || part === "..")) throw new TypeError("Workspace path traversal is not allowed");
   return normalized;
 }
+function isSafeExactRelativePath(value) {
+  try { return safeRelativePath(value) === value; }
+  catch { return false; }
+}
 function childEnvironment(source, origin, port) {
   const keys = ["PATH","Path","SYSTEMROOT","WINDIR","TEMP","TMP","HOME","USERPROFILE","LOCALAPPDATA","APPDATA","PROGRAMFILES","SYSTEMDRIVE","COMSPEC","LANG","LC_ALL","XDG_STATE_HOME"];
   const env = {};
@@ -244,7 +248,7 @@ class CompanionHost {
         !Number.isInteger(result.bytes_scanned) || result.bytes_scanned < 0 || result.bytes_scanned > 20_000_000 ||
         !Number.isInteger(result.skipped_files) || result.skipped_files < 0 || typeof result.truncated !== "boolean" ||
         typeof result.index_version !== "string" || result.matches.some(item => !item ||
-          typeof item.path !== "string" || safeRelativePath(item.path) !== item.path ||
+          typeof item.path !== "string" || !isSafeExactRelativePath(item.path) ||
           !Number.isInteger(item.line) || item.line < 1 || typeof item.snippet !== "string" || item.snippet.length > 500 ||
           typeof item.content_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.content_sha256) ||
           typeof item.index_version !== "string")) throw new Error("Companion returned an invalid workspace search response");
