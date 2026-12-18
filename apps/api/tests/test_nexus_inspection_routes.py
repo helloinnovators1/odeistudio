@@ -37,20 +37,42 @@ class FakeCheckpointStore:
         self.records[run_id] = record
         return {"run_id": run_id, "version": 1, "status": "ready"}
 
-    async def replace(self, continuation, *, expected_version, **scope):
+    async def claim_for_resume(self, *, expected_version, worker_id, **scope):
         record = self.records[scope["run_id"]]
         assert record["version"] == expected_version
         assert record["scope"] == scope
+        assert record["status"] == "ready"
+        record["status"] = "claimed"
+        record["worker_id"] = worker_id
+        record["lease_token"] = "checkpoint-lease-token"
+        record["version"] += 1
+        return {
+            "run_id": scope["run_id"], "version": record["version"],
+            "status": "claimed", "lease_token": record["lease_token"],
+        }
+
+    async def save_claimed(self, continuation, *, lease_token, expected_version, **scope):
+        record = self.records[scope["run_id"]]
+        assert record["version"] == expected_version
+        assert record["scope"] == scope
+        assert record["status"] == "claimed"
+        assert record["lease_token"] == lease_token
         record["continuation"] = deepcopy(continuation)
         record["version"] += 1
-        return {"run_id": scope["run_id"], "version": record["version"], "status": "ready"}
+        return {
+            "run_id": scope["run_id"], "version": record["version"],
+            "status": "claimed", "lease_token": lease_token,
+        }
 
-    async def finish(self, *, expected_version, status, **scope):
+    async def release(self, *, lease_token, expected_version, status, **scope):
         record = self.records[scope["run_id"]]
         assert record["version"] == expected_version
         assert record["scope"] == scope
+        assert record["status"] == "claimed"
+        assert record["lease_token"] == lease_token
         record["version"] += 1
         record["status"] = status
+        record["lease_token"] = None
         return {"run_id": scope["run_id"], "version": record["version"], "status": status}
 
 
