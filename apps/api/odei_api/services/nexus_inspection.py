@@ -242,9 +242,12 @@ async def inspect_attached_project_excerpts(
             raise HTTPException(status_code=503, detail={"code": "AGENT_QUEUE_UNAVAILABLE", "message": "Durable queue storage is unavailable."})
         queue_collection = database["nexus_agent_queue"]
         queue_worker_id = uuid4().hex
-        for _ in range(20):
+        # Lightweight test adapters and read-only collection facades may omit
+        # atomic queue claims. Never fall back to a non-atomic replay.
+        claim_queued_message = getattr(queue_collection, "find_one_and_update", None)
+        for _ in range(20 if callable(claim_queued_message) else 0):
             now = datetime.now(timezone.utc)
-            queued = await queue_collection.find_one_and_update(
+            queued = await claim_queued_message(
                 {
                     "organization_id": organization_id, "project_id": project_id,
                     "conversation_id": conversation_id,
