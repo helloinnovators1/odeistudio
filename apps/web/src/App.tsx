@@ -17,6 +17,7 @@ import {
   type CompanionWorkspace,
 } from "./companion";
 import { formatBytes } from "./file-utils";
+import { listBrowserDirectory, pickBrowserDirectory, pickBrowserFiles, readBrowserWorkspaceFile, type BrowserDirectoryHandle } from "./browser-workspace";
 import { filterWorkspaceFiles } from "./workspace-filter";
 import { buildWorkspaceTree, type WorkspaceTreeNode } from "./workspace-tree";
 import {
@@ -27,6 +28,7 @@ import {
   type ChatPanelSide,
 } from "./ide-preferences";
 import "./styles.css";
+import "./responsive-overrides.css";
 
 interface OpenTab {
   path: string;
@@ -60,6 +62,8 @@ export default function App() {
   const [code, setCode] = useState("");
   const [workspaces, setWorkspaces] = useState<CompanionWorkspace[]>([]);
   const [nativeWorkspaceName, setNativeWorkspaceName] = useState("");
+  const [browserDirectory, setBrowserDirectory] = useState<BrowserDirectoryHandle | null>(null);
+  const [localWorkspaceSelectionKey, setLocalWorkspaceSelectionKey] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState("");
   const [files, setFiles] = useState<CompanionFile[]>([]);
   const [fileQuery, setFileQuery] = useState("");
@@ -248,7 +252,7 @@ export default function App() {
     () => tabs.find((tab) => tab.path === activePath) ?? null,
     [tabs, activePath],
   );
-  const workspaceName = nativeWorkspaceName || workspaces.find((item) => item.workspace_id === workspace)?.name || "No folder open";
+  const workspaceName = nativeWorkspaceName || browserDirectory?.name || workspaces.find((item) => item.workspace_id === workspace)?.name || "No folder open";
   const visibleFiles = useMemo(() => filterWorkspaceFiles(files, fileQuery), [files, fileQuery]);
   const workspaceTree = useMemo(() => buildWorkspaceTree(visibleFiles), [visibleFiles]);
 
@@ -315,6 +319,9 @@ export default function App() {
 
   async function chooseWorkspace(id: string) {
     if (!token) return;
+    setBrowserDirectory(null);
+    setLocalWorkspaceSelectionKey(null);
+    setNativeWorkspaceName("");
     setWorkspace(id);
     setTabs([]);
     setActivePath("");
@@ -333,7 +340,7 @@ export default function App() {
   }
 
   async function chooseFile(file: CompanionFile) {
-    if ((!token || !workspace) && !window.odeiDesktop) return;
+    if ((!token || !workspace) && !window.odeiDesktop && !browserDirectory) return;
     const existing = tabs.find((tab) => tab.path === file.path);
     if (existing) {
       setActivePath(file.path);
@@ -345,6 +352,7 @@ export default function App() {
     try {
       const content = window.odeiDesktop
         ? await window.odeiDesktop.workspace.readFile(file.path)
+        : browserDirectory ? await readBrowserWorkspaceFile(browserDirectory, file.path)
         : token && workspace ? await readWorkspaceFile(token, workspace, file.path) : "";
       setTabs((current) => [...current, { path: file.path, content }]);
       setActivePath(file.path);
@@ -403,6 +411,7 @@ export default function App() {
     setConnected(false);
     setWorkspaces([]);
     setWorkspace("");
+    setLocalWorkspaceSelectionKey(null);
     setFiles([]);
     setFileQuery("");
     setCollapsedFolders(new Set());
@@ -516,7 +525,16 @@ export default function App() {
 
   async function selectNativeWorkspace() {
     if (!window.odeiDesktop) {
-      setNativeGitError("Open ODEI Studio Desktop to select a local repository.");
+      setBusy(true); setError("");
+      try {
+        const selected = await pickBrowserDirectory();
+        const browserFiles = await listBrowserDirectory(selected);
+        setBrowserDirectory(selected); setLocalWorkspaceSelectionKey(globalThis.crypto.randomUUID()); setNativeWorkspaceName(selected.name); setWorkspace("browser-local");
+        setFiles(browserFiles); setFileQuery(""); setTabs([]); setActivePath(""); setCollapsedFolders(new Set());
+        setMessage("Opened " + selected.name + ". " + browserFiles.length + " files indexed. Browser access is read-only and limited to this folder selection.");
+      } catch (cause) {
+        if (!(cause instanceof DOMException && cause.name === "AbortError")) setError(cause instanceof Error ? cause.message : "Folder selection failed.");
+      } finally { setBusy(false); }
       return;
     }
     try {
@@ -524,6 +542,7 @@ export default function App() {
       if (!selected) return;
       const nativeFiles = await window.odeiDesktop.workspace.files();
       setNativeWorkspaceName(selected.name);
+      setBrowserDirectory(null);
       setFiles(nativeFiles);
       setWorkspace("native-desktop");
       setFileQuery("");
@@ -617,11 +636,13 @@ export default function App() {
   function runWorkbenchCommand(command: string) {
     setActiveWorkbenchMenu(null);
     switch (command) {
-      case "open-workspace": if (window.odeiDesktop) { void selectNativeWorkspace(); } else if (!token) { setMessage("Connect the local companion, then select a folder you explicitly choose."); document.querySelector<HTMLButtonElement>(".connect-actions .primary-button")?.click(); document.getElementById("pairing-code")?.focus(); } else { document.getElementById("workspace-select")?.focus(); } break;
+      case "open-workspace": void selectNativeWorkspace(); break;
+      case "open-file": void (async () => { try { const selected = await pickBrowserFiles(); if (!selected.length) return; setTabs(current => [...current, ...selected.map(file => ({ path: file.path, content: file.content }))]); setActivePath(selected[0].path); setActiveEditorView("editor"); setMessage("Opened " + selected.length + " explicitly selected file(s) in read-only mode."); } catch (cause) { if (!(cause instanceof DOMException && cause.name === "AbortError")) setError(cause instanceof Error ? cause.message : "File selection failed."); } })(); break;
+      case "refresh-workspace": if (window.odeiDesktop && workspace === "native-desktop") { void window.odeiDesktop.workspace.files().then(setFiles).catch(cause => setError(cause instanceof Error ? cause.message : "Refresh failed.")); } else if (browserDirectory) { void listBrowserDirectory(browserDirectory).then(setFiles).catch(cause => setError(cause instanceof Error ? cause.message : "Refresh failed.")); } else if (token && workspace) { void chooseWorkspace(workspace); } else setMessage("Open a folder before refreshing Explorer."); break;
       case "close-editor": if (activePath) closeTab(activePath); else setMessage("There is no open editor tab to close."); break;
-      case "search": setIdeSidebarView("search"); if (token) document.getElementById("file-filter")?.focus(); else setMessage("Connect the local companion and select a workspace before searching its files."); break;
+      case "search": setIdeSidebarView("search"); if (token || browserDirectory || workspace === "native-desktop") document.getElementById("file-filter")?.focus(); else setMessage("Open a folder or connect the local companion before searching its files."); break;
       case "source-control": setIdeSidebarView("source-control"); setMessage("Git status is unavailable because the local companion does not expose a Git repository API."); break;
-      case "explorer": setIdeSidebarView("explorer"); document.querySelector<HTMLElement>(".explorer-pane")?.focus(); setMessage("Explorer is active. Connect the companion to browse selected folders."); break;
+      case "explorer": setIdeSidebarView("explorer"); document.querySelector<HTMLElement>(".explorer-pane")?.focus(); setMessage(browserDirectory || token || workspace === "native-desktop" ? "Explorer is active. Browse the folder you explicitly selected." : "Open a folder or connect the companion to browse selected folders."); break;
       case "agents": setChatOpen(true); break;
       case "settings": setSettingsOpen(true); break;
       case "mac-console": setSettingsOpen(false); setMacConsoleOpen(true); break;
@@ -635,7 +656,7 @@ export default function App() {
     }
   }
   const workbenchMenus: Record<string, Array<{label:string; command:string}>> = {
-    File:[{label:"Open Workspace",command:"open-workspace"},{label:"Close Active Editor",command:"close-editor"},{label:"Home",command:"home"}],
+    File:[{label:"Open Folder…",command:"open-workspace"},{label:"Open File…",command:"open-file"},{label:"Refresh Explorer",command:"refresh-workspace"},{label:"Close Active Editor",command:"close-editor"},{label:"Home",command:"home"}],
     Edit:[{label:"Find in Workspace",command:"search"},{label:"Settings",command:"settings"}],
     Selection:[{label:"Focus File Filter",command:"quick-open"}],
     View:[{label:"Explorer",command:"explorer"},{label:"NEXUS Chat",command:"agents"},{label:"MAC Console",command:"mac-console"},{label:"Output",command:"output"},{label:"Problems",command:"problems"},{label:"Terminal",command:"terminal"}],
@@ -658,7 +679,25 @@ export default function App() {
       }}
       isOpen={chatOpen}
       activeFile={activeTab ? { path: activeTab.path, content: activeTab.content } : null}
-      workspaceContext={token && workspace ? { accessToken: token, workspaceId: workspace, files } : null}
+      workspaceContext={token && workspace && workspace !== "browser-local" && workspace !== "native-desktop" ? { accessToken: token, workspaceId: workspace, files } : null}
+      localWorkspaceContext={(browserDirectory || (window.odeiDesktop && workspace === "native-desktop")) ? {
+        files,
+        workspaceKey: localWorkspaceSelectionKey ?? undefined,
+        searchFiles: !browserDirectory && window.odeiDesktop ? async (query: string, signal?: AbortSignal) => {
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          const result = await window.odeiDesktop!.workspace.searchFiles(query, 50);
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          return result;
+        } : undefined,
+        readFile: async (path: string, signal?: AbortSignal) => {
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          const content = browserDirectory
+            ? await readBrowserWorkspaceFile(browserDirectory, path, signal)
+            : await window.odeiDesktop!.workspace.readFile(path);
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          return content;
+        },
+      } : null}
       initialPrompt={initialPrompt}
       initialMode={initialMode}
       initialContextPaths={initialContextPaths}
@@ -709,7 +748,7 @@ export default function App() {
         <span className="access-pill">LOCAL · READ ONLY</span>
       </div>
 
-      {!token && (
+      {!token && !browserDirectory && workspace !== "native-desktop" && (
         <section className="welcome-strip">
           <div>
             <span className="eyebrow">LOCAL DEVELOPMENT ENVIRONMENT</span>
@@ -756,14 +795,14 @@ export default function App() {
             </> : <><p>Actual Git status, staging, diffs and commits require the native ODEI desktop host. This browser session cannot access local repositories.</p><button type="button" onClick={() => setNativeGitError("Install and launch apps/desktop to enable native Git operations.")}>Check desktop Git integration</button></>}
             {nativeGitError && <p role="alert">{nativeGitError}</p>}
           </section> : ideSidebarView === "extensions" ? <section className="ide-sidebar-message"><strong>EXTENSIONS</strong><p>Extensions are not installed into this browser workspace. The native desktop host must provide a signed extension manager.</p><button type="button" onClick={() => window.open("https://marketplace.visualstudio.com/vscode", "_blank", "noopener,noreferrer")}>Browse extension marketplace ↗</button></section> : <>
-          <div className="pane-heading"><strong>{isIDEWindow ? "OIPTECH CORE" : "EXPLORER"}</strong><div className="explorer-actions"><span>{visibleFiles.length}{fileQuery.trim() ? ` / ${files.length}` : ""}</span><button type="button" aria-label="Search files" title="Search files" onClick={() => { if (token) document.getElementById("file-filter")?.focus(); else setMessage("Connect the local companion and select a workspace before searching files."); }}>⌕</button><button type="button" aria-label="Refresh Explorer" title="Refresh Explorer" onClick={() => { if (token && workspace) void chooseWorkspace(workspace); else setMessage("Connect the local companion to refresh the Explorer."); }}>↻</button><button type="button" aria-label="Collapse all folders" title="Collapse all folders" onClick={() => { const folders = collectFolderPaths(workspaceTree); setCollapsedFolders(new Set(folders)); setMessage(folders.length ? `Collapsed ${folders.length} Explorer folders.` : "There are no loaded folders to collapse."); }}>⌄</button></div></div>
-          {!token && <div className="pane-empty">Connect the companion to see your selected folders.</div>}
-          {token && <>
-            <label className="field-label" htmlFor="workspace-select">WORKSPACE</label>
+          <div className="pane-heading"><strong>{isIDEWindow ? "OIPTECH CORE" : "EXPLORER"}</strong><div className="explorer-actions"><span>{visibleFiles.length}{fileQuery.trim() ? ` / ${files.length}` : ""}</span><button type="button" aria-label="Search files" title="Search files" onClick={() => { if (token || browserDirectory || workspace === "native-desktop") document.getElementById("file-filter")?.focus(); else setMessage("Open a folder or connect the local companion before searching files."); }}>⌕</button><button type="button" aria-label="Refresh Explorer" title="Refresh Explorer" onClick={() => runWorkbenchCommand("refresh-workspace")}>↻</button><button type="button" aria-label="Collapse all folders" title="Collapse all folders" onClick={() => { const folders = collectFolderPaths(workspaceTree); setCollapsedFolders(new Set(folders)); setMessage(folders.length ? `Collapsed ${folders.length} Explorer folders.` : "There are no loaded folders to collapse."); }}>⌄</button></div></div>
+          {!token && !browserDirectory && workspace !== "native-desktop" && <div className="pane-empty">Open Folder to grant ODEI read access to a folder you choose, or connect the local companion.</div>}
+          {(token || browserDirectory || (window.odeiDesktop && workspace === "native-desktop")) && <>
+            {token && <><label className="field-label" htmlFor="workspace-select">COMPANION WORKSPACE</label>
             <select id="workspace-select" value={workspace} onChange={(event) => void chooseWorkspace(event.target.value)}>
               <option value="">Choose a folder…</option>
               {workspaces.map((item) => <option key={item.workspace_id} value={item.workspace_id}>{item.name}</option>)}
-            </select>
+            </select></>}
             <label className="field-label" htmlFor="file-filter">FILTER FILES</label>
             <input id="file-filter" className="file-filter" type="search" value={fileQuery} onChange={(event) => setFileQuery(event.target.value)} placeholder="Search selected file paths…" autoComplete="off" />
             <div className="file-list" role="tree" aria-label="Workspace files">
@@ -844,7 +883,7 @@ export default function App() {
               </div> : <div className="ide-terminal-guidance"><span>Interactive local shell requires the native ODEI desktop host. Browser-only sessions cannot safely access your computer's shell.</span><button type="button" onClick={() => setMessage("Launch apps/desktop to enable the native interactive terminal. Public web sessions never receive local shell access.")}>Desktop terminal requirements</button><button type="button" onClick={() => setChatOpen(true)}>Open NEXUS execution console</button></div>)}
             </div>
           </section>
-          <footer className="statusbar"><span>{token ? "Companion connected" : "No local workspace"}</span><span>{activeTab ? languageForPath(activeTab.path) : "Plain Text"}</span><span>UTF-8</span><span>READ ONLY</span></footer>
+          <footer className="statusbar"><span>{token ? "Companion connected" : browserDirectory ? "Browser folder selected" : window.odeiDesktop && workspace ? "Desktop folder selected" : "No local workspace"}</span><span>{activeTab ? languageForPath(activeTab.path) : "Plain Text"}</span><span>UTF-8</span><span>READ ONLY</span></footer>
         </section>
 
         {chatPanel}
