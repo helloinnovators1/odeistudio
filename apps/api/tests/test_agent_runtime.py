@@ -2,7 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import (
+    AgentRuntimeError,
+    AgentToolOutcomeUncertain,
+    run_nexus_agent,
+)
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
@@ -564,3 +568,64 @@ def test_agent_refuses_to_replay_unreconciled_pending_tool_calls():
             continuation=_continuation("tool_calls_pending"),
         )
     assert client.responses.calls == []
+
+
+def test_uncertain_governed_handler_failure_keeps_tool_journal_in_flight(tmp_path):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    workspace_registry = WorkspaceHandleRegistry()
+    workspace_id = workspace_registry.register_selected_root(selected)
+    tools = ReadOnlyWorkspaceTools(workspace_registry, workspace_id)
+    audit_events = []
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=audit_events.append,
+    )
+
+    def handler(_arguments):
+        raise ValueError("handler failed after dispatch")
+
+    governed.register(ToolDefinition(
+        name="read_probe", capability="workspace.read",
+        schema={"type": "object", "properties": {}, "required": [],
+                "additionalProperties": False},
+        handler=handler, approval_required=False,
+    ))
+    client = FakeClient([_response([
+        SimpleNamespace(
+            type="function_call", name="read_probe", arguments="{}",
+            call_id="uncertain-call",
+        )
+    ])])
+    journal_events = []
+
+    def journal_sink(phase, event):
+        journal_events.append((phase, event))
+        if phase == "begin":
+            return {"lease_token": "lease-token", "version": 1}
+        return {"status": "unexpected"}
+
+    try:
+        with pytest.raises(
+            AgentToolOutcomeUncertain,
+            match="in-flight for authenticated reconciliation",
+        ):
+            run_nexus_agent(
+                client, model="test-model", task="Inspect",
+                workspace_tools=tools, cloud_model_consent=True,
+                governed_registry=governed,
+                tool_journal_sink=journal_sink,
+            )
+        assert [phase for phase, _event in journal_events] == ["begin"]
+        assert [event["event"] for event in audit_events] == [
+            "nexus.tool.started", "nexus.tool.failed"
+        ]
+        assert len(client.responses.calls) == 1
+    finally:
+        workspace_registry.close()
