@@ -828,6 +828,7 @@ def test_inspection_resumes_authenticated_replay_safe_checkpoint_without_duplica
     )
     payload = _payload()
     payload["messages"] = [{"role": "user", "content": "Resume the interrupted run"}]
+    payload["workspace_files"] = []
     payload["resume_run_id"] = run_id
     response = TestClient(app).post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
