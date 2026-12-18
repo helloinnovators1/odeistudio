@@ -171,15 +171,6 @@ class FakeToolExecutionJournal:
         return {"status": record["status"], "version": record["version"]}
 
 
-    @staticmethod
-    def _digest(tool_name, arguments):
-        encoded = json.dumps(
-            {"tool_name": tool_name, "arguments": arguments},
-            sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-            allow_nan=False,
-        ).encode("utf-8")
-        return hashlib.sha256(encoded).hexdigest()
-
     async def load(self, *, tool_call_id, **_scope):
         record = self.records.get(tool_call_id)
         if record is None:
