@@ -73,3 +73,58 @@ async def list_nexus_tool_executions(
             "message": "Tool execution journal could not be listed and audited.",
         }) from exc
     return {"items": items}
+
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/agent-runs",
+    tags=["nexus"],
+)
+async def list_nexus_agent_runs(
+    request: Request,
+    status: str = "all",
+    limit: int = 100,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """List resumable run IDs and safe checkpoint metadata for the authenticated owner."""
+    if status not in {"all", "ready", "paused", "claimed"}:
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_AGENT_RUN_STATUS", "message": "Agent run status is invalid.",
+        })
+    if isinstance(limit, bool) or not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_AGENT_RUN_LIMIT", "message": "Agent run limit must be between 1 and 100.",
+        })
+    await _authorize_project(request, organization_id, project_id, principal)
+    store = getattr(request.app.state, "nexus_agent_checkpoint_store", None)
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if store is None or audit is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_CHECKPOINT_STORE_UNAVAILABLE",
+            "message": "NEXUS checkpoint and audit storage are unavailable.",
+        })
+    try:
+        items = await store.list_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            status=None if status == "all" else status, limit=limit,
+        )
+        await audit.append(
+            organization_id=organization_id,
+            actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+            action="nexus.agent_runs.list",
+            target_type="nexus_agent_runs",
+            target_id=project_id,
+            outcome="success",
+            request_id=uuid4().hex,
+            metadata={"project_id": project_id, "status": status, "count": len(items)},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_CHECKPOINT_STORE_UNAVAILABLE",
+            "message": "NEXUS run metadata could not be listed and audited.",
+        }) from exc
+    return {"items": items}
