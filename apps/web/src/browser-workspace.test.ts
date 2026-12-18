@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { listBrowserDirectory, readBrowserWorkspaceFile, type BrowserDirectoryHandle } from "./browser-workspace";
 
 function fileEntry(name: string, contents: string): FileSystemFileHandle {
