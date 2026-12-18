@@ -1,12 +1,16 @@
 """Authenticated, metadata-only access to NEXUS tool execution journal records."""
 from __future__ import annotations
 
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from pydantic import BaseModel, ConfigDict
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
+from odei_api.services.nexus_agent_checkpoint_store import AgentCheckpointStoreError
+from odei_api.services.nexus_tool_execution_journal import NexusToolJournalError
 from odei_api.services.nexus_tasks import _authorize_project
 
 settings = get_settings()
@@ -128,3 +132,212 @@ async def list_nexus_agent_runs(
             "message": "NEXUS run metadata could not be listed and audited.",
         }) from exc
     return {"items": items}
+
+
+
+class ReconcileNexusRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["skip_pending_calls"]
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/agent-runs/{{run_id}}/reconcile",
+    tags=["nexus"],
+)
+async def reconcile_nexus_agent_run(
+    payload: ReconcileNexusRunRequest,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    run_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Explicitly skip ambiguous read-only tool calls; never replay them automatically."""
+    await _authorize_project(request, organization_id, project_id, principal)
+    checkpoints = getattr(request.app.state, "nexus_agent_checkpoint_store", None)
+    journal = getattr(request.app.state, "nexus_tool_execution_journal", None)
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if checkpoints is None or journal is None or audit is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_RECOVERY_UNAVAILABLE",
+            "message": "NEXUS checkpoint, journal and audit storage are required for recovery.",
+        })
+    scope = {
+        "organization_id": organization_id, "project_id": project_id,
+        "owner_issuer": principal.issuer, "owner_subject": principal.subject,
+        "run_id": run_id,
+    }
+    try:
+        loaded = await checkpoints.load(**scope, allow_claimed=True)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_CHECKPOINT_UNAVAILABLE",
+            "message": "The saved continuation could not be authenticated.",
+        }) from exc
+    if loaded is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "NEXUS_CHECKPOINT_NOT_FOUND",
+            "message": "The saved NEXUS run was not found for this principal and project.",
+        })
+    metadata, continuation = loaded
+    pending = continuation.get("pending_tool_calls")
+    if continuation.get("phase") != "tool_calls_pending" or not isinstance(pending, list) or not pending:
+        raise HTTPException(status_code=409, detail={
+            "code": "NEXUS_RUN_NOT_AWAITING_RECONCILIATION",
+            "message": "This run has no pending tool-call boundary to reconcile.",
+        })
+    if len(pending) > 12:
+        raise HTTPException(status_code=409, detail={
+            "code": "NEXUS_PENDING_CALLS_INVALID",
+            "message": "The saved pending tool-call list exceeds the safe recovery limit.",
+        })
+    worker_id = uuid4().hex
+    try:
+        lease = await checkpoints.claim_for_resume(
+            expected_version=metadata["version"], worker_id=worker_id,
+            lease_seconds=120, **scope,
+        )
+    except AgentCheckpointStoreError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "NEXUS_RUN_ALREADY_CLAIMED",
+            "message": "Another worker owns this run or its checkpoint changed.",
+        }) from exc
+    lease_token = lease["lease_token"]
+    lease_version = lease["version"]
+    saved = False
+    released = False
+    try:
+        outputs = []
+        seen = set(continuation.get("seen_call_ids", []))
+        invoked = list(continuation.get("invoked_tools", []))
+        tool_calls = continuation.get("tool_calls", 0)
+        rounds = continuation.get("tool_rounds", 0)
+        if (
+            isinstance(tool_calls, bool) or not isinstance(tool_calls, int)
+            or tool_calls < 0 or tool_calls + len(pending) > 12
+            or isinstance(rounds, bool) or not isinstance(rounds, int)
+            or rounds < 0 or rounds >= 6
+        ):
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_PENDING_CALLS_INVALID",
+                "message": "The saved tool-call counters cannot be reconciled safely.",
+            })
+        for call in pending:
+            if not isinstance(call, dict):
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_PENDING_CALLS_INVALID",
+                    "message": "A saved pending tool call is malformed.",
+                })
+            call_id, tool_name = call.get("call_id"), call.get("name")
+            if (
+                not isinstance(call_id, str) or not call_id or call_id in seen
+                or not isinstance(tool_name, str) or not tool_name
+            ):
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_PENDING_CALLS_INVALID",
+                    "message": "A saved pending tool call has an invalid identity.",
+                })
+            journal_item = await journal.load(tool_call_id=call_id, **scope)
+            if journal_item is None:
+                outcome = "missing"
+                result_text = '{"error":"No durable tool intent was found; the call was skipped and will not be replayed."}'
+            else:
+                journal_metadata, journal_payload = journal_item
+                status = journal_metadata["status"]
+                if status == "dispatching":
+                    await journal.reconcile_expired_dispatches()
+                    journal_item = await journal.load(tool_call_id=call_id, **scope)
+                    if journal_item is None:
+                        raise HTTPException(status_code=409, detail={
+                            "code": "NEXUS_TOOL_JOURNAL_CHANGED",
+                            "message": "A pending tool journal record disappeared during recovery.",
+                        })
+                    journal_metadata, journal_payload = journal_item
+                    status = journal_metadata["status"]
+                if status == "dispatching":
+                    raise HTTPException(status_code=409, detail={
+                        "code": "NEXUS_TOOL_DISPATCH_STILL_ACTIVE",
+                        "message": "A tool dispatch lease is still active. Refresh after it expires before reconciling.",
+                    })
+                if status == "succeeded":
+                    result_text = journal_payload.get("result")
+                    if not isinstance(result_text, str):
+                        raise HTTPException(status_code=409, detail={
+                            "code": "NEXUS_TOOL_RESULT_INVALID",
+                            "message": "A completed tool result could not be authenticated for recovery.",
+                        })
+                    outcome = "reused_completed_result"
+                    invoked.append(tool_name)
+                elif status == "prepared":
+                    await journal.abandon_prepared(tool_call_id=call_id, **scope)
+                    outcome = "skipped_undispatched"
+                    result_text = '{"error":"The tool call was not dispatched. Operator chose to skip it; it will not be replayed."}'
+                elif status == "reconciliation_required":
+                    await journal.skip_reconciliation_required(tool_call_id=call_id, **scope)
+                    outcome = "skipped_uncertain"
+                    result_text = '{"error":"The tool outcome was ambiguous. Operator chose not to replay it; verify any external state independently."}'
+                elif status == "failed":
+                    outcome = "skipped_failed"
+                    result_text = '{"error":"The prior tool call failed or was explicitly skipped. It will not be replayed."}'
+                else:
+                    raise HTTPException(status_code=409, detail={
+                        "code": "NEXUS_TOOL_JOURNAL_STATE_INVALID",
+                        "message": "The tool journal is in an unsupported recovery state.",
+                    })
+            seen.add(call_id)
+            outputs.append({
+                "type": "function_call_output",
+                "call_id": call_id,
+                "output": result_text,
+            })
+        continuation["history"].extend(outputs)
+        continuation["seen_call_ids"] = sorted(seen)
+        continuation["invoked_tools"] = invoked
+        continuation["tool_calls"] = tool_calls + len(pending)
+        continuation["tool_rounds"] = rounds + 1
+        continuation["phase"] = "tool_results_recorded"
+        continuation.pop("pending_tool_calls", None)
+        updated = await checkpoints.save_claimed(
+            continuation, lease_token=lease_token,
+            expected_version=lease_version, lease_seconds=120, **scope,
+        )
+        lease_version = updated["version"]
+        saved = True
+        await audit.append(
+            organization_id=organization_id,
+            actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+            action="nexus.agent_run.reconcile",
+            target_type="nexus_agent_run",
+            target_id=run_id,
+            outcome="success",
+            request_id=uuid4().hex,
+            metadata={
+                "project_id": project_id,
+                "decision": payload.decision,
+                "pending_call_count": len(pending),
+                "tool_call_ids": [call["call_id"] for call in pending],
+                "result_policy": "reuse_authenticated_success_or_skip_without_replay",
+            },
+        )
+        released_checkpoint = await checkpoints.release(
+            lease_token=lease_token, expected_version=lease_version,
+            status="paused", **scope,
+        )
+        released = True
+        return {
+            "run_id": run_id, "status": released_checkpoint["status"],
+            "phase": "tool_results_recorded",
+            "reconciled_call_count": len(pending),
+            "resumable": True,
+        }
+    except Exception:
+        if not released:
+            # If the checkpoint was updated but the audit could not be committed,
+            # terminally fail the run rather than expose an unaudited continuation.
+            with suppress(Exception):
+                await checkpoints.release(
+                    lease_token=lease_token, expected_version=lease_version,
+                    status="failed" if saved else "paused", **scope,
+                )
+        raise
