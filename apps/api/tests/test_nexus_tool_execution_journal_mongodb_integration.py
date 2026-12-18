@@ -1,6 +1,7 @@
 """Real MongoDB acceptance tests for the NEXUS tool execution journal."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 from datetime import datetime, timedelta, timezone
@@ -106,6 +107,30 @@ async def test_tool_journal_persists_encrypted_results_and_quarantines_crash(mon
                 result={"content": "must not be accepted"},
                 **scope,
             )
+
+        race_intent = await journal.prepare(
+            tool_call_id="call-race",
+            tool_name="workspace.read_file",
+            arguments={"path": "src/race.py"},
+            **scope,
+        )
+        leases = await asyncio.gather(
+            journal.begin_dispatch(
+                tool_call_id="call-race",
+                expected_version=race_intent["version"],
+                worker_id="race-worker-a",
+                **scope,
+            ),
+            journal.begin_dispatch(
+                tool_call_id="call-race",
+                expected_version=race_intent["version"],
+                worker_id="race-worker-b",
+                **scope,
+            ),
+            return_exceptions=True,
+        )
+        assert sum(isinstance(item, dict) for item in leases) == 1
+        assert sum(isinstance(item, NexusToolJournalError) for item in leases) == 1
     finally:
         await client.drop_database(database_name)
         await client.close()
