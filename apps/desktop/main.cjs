@@ -7,7 +7,7 @@ const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require(
 const pty = require("node-pty");
 const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
 const { pathToFileURL } = require("node:url");
-const { CompanionHost } = require("./companion-host.cjs");
+const { CompanionHost, safeRelativePath } = require("./companion-host.cjs");
 
 const execFileAsync = promisify(execFile);
 const PACKAGED_RENDERER = path.join(process.resourcesPath, "web", "index.html");
@@ -204,15 +204,51 @@ handle("odei:workspace:select", async () => {
   return { name: path.basename(selectedWorkspace), companion: companionHost.status() };
 });
 handle("odei:workspace:current", () => selectedWorkspace ? ({ name: path.basename(selectedWorkspace) }) : null);
-handle("odei:workspace:files", async () => { requireWorkspace(); return companionHost.status().connected ? companionHost.listFiles() : listWorkspaceFiles(requireWorkspace()); });
-handle("odei:workspace:companion-state", () => companionHost.status());
-handle("odei:workspace:companion-restart", async () => { await companionHost.start(requireWorkspace()); return companionHost.status(); });
-handle("odei:workspace:companion-stop", async () => { await companionHost.stop(); return companionHost.status(); });
-handle("odei:workspace:companion-apply-challenge", async () => { const root = requireWorkspace(); if (!companionHost.status().connected) await companionHost.start(root); return companionHost.createApplyChallenge(); });
-handle("odei:workspace:companion-apply-patch", async (request) => { requireWorkspace(); return companionHost.applyApprovedPatch(request); });
+function selectedCompanionState() {
+  const status = companionHost.status();
+  if (!selectedWorkspace || !companionHost.isBoundTo(selectedWorkspace)) {
+    return { ...status, connected: false, workspaceId: null, workspaceName: null, access: "read-only" };
+  }
+  return status;
+}
+handle("odei:workspace:files", async () => {
+  const root = requireWorkspace();
+  return companionHost.isBoundTo(root) ? companionHost.listFiles() : listWorkspaceFiles(root);
+});
+handle("odei:workspace:companion-state", () => selectedCompanionState());
+handle("odei:workspace:companion-restart", async () => { await companionHost.start(requireWorkspace()); return selectedCompanionState(); });
+handle("odei:workspace:companion-stop", async () => { await companionHost.stop(); return selectedCompanionState(); });
+handle("odei:workspace:companion-apply-challenge", async () => {
+  const root = requireWorkspace();
+  if (!companionHost.isBoundTo(root)) await companionHost.start(root);
+  return companionHost.createApplyChallenge();
+});
+handle("odei:workspace:companion-apply-patch", async (request) => {
+  const root = requireWorkspace();
+  if (!companionHost.isBoundTo(root)) throw new Error("The companion is no longer bound to the selected workspace. Request a new challenge and capability.");
+  if (!request || !Array.isArray(request.files) || request.files.length < 1 || request.files.length > 20) {
+    throw new TypeError("A bounded approved patch file list is required.");
+  }
+  const summary = request.files.map((file) => {
+    if (!file || !["create", "update", "delete"].includes(file.operation)) throw new TypeError("Invalid approved patch operation.");
+    return file.operation.toUpperCase() + " " + safeRelativePath(file.path);
+  }).join("\n");
+  const confirmation = await dialog.showMessageBox(mainWindow, {
+    type: "warning",
+    title: "Apply approved NEXUS changes?",
+    message: "Apply " + request.files.length + " approved file operation(s) to the currently selected workspace?",
+    detail: summary + "\n\nThe companion will validate the owner-signed capability, one-time challenge and current base hashes, then journal the batch before changing files.",
+    buttons: ["Apply approved changes", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (confirmation.response !== 0) throw new Error("Native patch application was cancelled.");
+  return companionHost.applyApprovedPatch(request);
+});
 handle("odei:workspace:read-file", async (relativePath) => {
-  requireWorkspace();
-  if (companionHost.status().connected) return companionHost.readFile(relativePath);
+  const root = requireWorkspace();
+  if (companionHost.isBoundTo(root)) return companionHost.readFile(relativePath);
   const filePath = safeWorkspaceFile(relativePath);
   const stat = fs.statSync(filePath);
   if (stat.size > 1024 * 1024) throw new Error("Files larger than 1 MB are not opened in the text editor");
