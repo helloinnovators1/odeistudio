@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     nexus_mcp_servers_json: str = Field(default="", max_length=65_536)
     nexus_mcp_credentials_encryption_key: SecretStr | None = None
     nexus_agent_checkpoint_encryption_key: SecretStr | None = None
+    nexus_tool_approval_encryption_key: SecretStr | None = None
     nexus_cloud_agent_sync_url: str | None = None
     nexus_cloud_agent_sync_token: SecretStr | None = None
 
@@ -83,6 +84,16 @@ class Settings(BaseSettings):
                 raise ValueError("NEXUS_AGENT_CHECKPOINT_ENCRYPTION_KEY must be base64") from exc
             if len(checkpoint_key) != 32:
                 raise ValueError("NEXUS_AGENT_CHECKPOINT_ENCRYPTION_KEY must decode to 32 bytes")
+        if self.nexus_tool_approval_encryption_key is not None:
+            try:
+                approval_key = base64.b64decode(
+                    self.nexus_tool_approval_encryption_key.get_secret_value(),
+                    validate=True,
+                )
+            except (ValueError, TypeError) as exc:
+                raise ValueError("NEXUS_TOOL_APPROVAL_ENCRYPTION_KEY must be base64") from exc
+            if len(approval_key) != 32:
+                raise ValueError("NEXUS_TOOL_APPROVAL_ENCRYPTION_KEY must decode to 32 bytes")
         if self.nexus_mcp_credentials_encryption_key is not None:
             try:
                 mcp_key = base64.b64decode(
