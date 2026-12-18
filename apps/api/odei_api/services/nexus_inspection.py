@@ -466,7 +466,7 @@ async def inspect_attached_project_excerpts(
             claimed_checkpoint = await checkpoint_store.claim_for_resume(
                 expected_version=checkpoint["version"],
                 worker_id=agent_run_id,
-                lease_seconds=300,
+                lease_seconds=360,
                 organization_id=organization_id, project_id=project_id,
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 run_id=checkpoint_run_id,
@@ -494,7 +494,7 @@ async def inspect_attached_project_excerpts(
                     expected_version=checkpoint_version,
                     organization_id=organization_id, project_id=project_id,
                     owner_issuer=principal.issuer, owner_subject=principal.subject,
-                    run_id=checkpoint_run_id, lease_seconds=300,
+                    run_id=checkpoint_run_id, lease_seconds=360,
                 ),
                 event_loop,
             )
@@ -537,7 +537,7 @@ async def inspect_attached_project_excerpts(
                 ))
                 lease = wait_for_journal(tool_journal.begin_dispatch(
                     tool_call_id=call_id, expected_version=intent["version"],
-                    worker_id=agent_run_id, lease_seconds=300, **common_scope,
+                    worker_id=agent_run_id, lease_seconds=360, **common_scope,
                 ))
                 tool_journal_leases[call_id] = lease
                 return {"lease_token": lease["lease_token"], "version": lease["version"]}
