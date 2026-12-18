@@ -1563,4 +1563,34 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
         assert receipt["receipt"]["restored_paths"] == ["main.py"]
     finally:
         write_enabled_registry.close()
+
+    # A third-party edit must never be overwritten by crash recovery.
+    conflict_transaction_id = journal.prepare(
+        root_key,
+        [{
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": before_hash,
+            "result_sha256": after_hash,
+            "content": after,
+        }],
+        [before],
+    )
+    external_edit = "external edit"
+    target.write_text(external_edit, encoding="utf-8")
+    conflict_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        from odei_api.services.workspace_patch_apply import WorkspacePatchRecoveryRequired
+
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="conflicts with external file changes"):
+            conflict_registry.register_selected_root(
+                selected, allow_patch_apply=True
+            )
+        assert target.read_text(encoding="utf-8") == external_edit
+        conflict_receipt = journal.receipt(root_key, conflict_transaction_id)
+        assert conflict_receipt is not None
+        assert conflict_receipt["state"] == "conflict"
+        assert conflict_receipt["receipt"]["recovery_conflicts"] == ["main.py"]
+    finally:
+        conflict_registry.close()
         journal.close()
