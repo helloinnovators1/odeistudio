@@ -53,6 +53,7 @@ class FakeCheckpointStore:
                 continue
             items.append({
                 "run_id": run_id, "status": record["status"],
+                "phase": record["continuation"].get("phase", "unknown"),
                 "version": record["version"],
             })
         return items[:limit]
@@ -906,6 +907,6 @@ def test_agent_run_discovery_returns_only_scoped_checkpoint_metadata(
     )
     assert response.status_code == 200, response.text
     assert response.json()["items"] == [{
-        "run_id": run_id, "status": "paused", "version": 3,
+        "run_id": run_id, "status": "paused", "phase": "unknown", "version": 3,
     }]
     assert "secret" not in response.text
