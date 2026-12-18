@@ -1020,7 +1020,7 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     assert saved["continuation"]["seen_call_ids"] == ["call-prepared", "call-success", "call-uncertain"]
     assert saved["continuation"]["invoked_tools"] == ["read_attached_excerpt"]
     assert "pending_tool_calls" not in saved["continuation"]
-    outputs = saved["continuation"]["history"][-2:]
+    outputs = saved["continuation"]["history"][-3:]
     assert outputs[0]["output"] == '{"items":["src/main.py"]}'
     assert "will not be replayed" in outputs[1]["output"]
     assert "was not dispatched" in outputs[2]["output"]
