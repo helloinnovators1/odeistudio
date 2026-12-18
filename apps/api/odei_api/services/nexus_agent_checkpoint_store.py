@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from pymongo import ReturnDocument
 
+_CHECKPOINT_RETENTION_DAYS = 7
+
 from odei_api.services.nexus_agent_checkpoints import (
     AgentCheckpointError, decrypt_agent_checkpoint, encrypt_agent_checkpoint,
 )
@@ -32,6 +34,10 @@ class MongoAgentCheckpointStore:
             [("status", 1), ("lease_expires_at", 1), ("updated_at", 1)],
             name="nexus_agent_checkpoint_recovery",
         )
+        await self._collection.create_index(
+            [("expires_at", 1)], expireAfterSeconds=0,
+            name="nexus_agent_checkpoint_ttl",
+        )
 
     @staticmethod
     def _scope(*, organization_id: str, project_id: str, owner_issuer: str,
@@ -50,7 +56,8 @@ class MongoAgentCheckpointStore:
         now = datetime.now(timezone.utc)
         document = {"_id": uuid4().hex, **scope, "encrypted_continuation": encrypted,
                     "status": "ready", "version": 1, "lease_token": None,
-                    "lease_expires_at": None, "created_at": now, "updated_at": now}
+                    "lease_expires_at": None, "created_at": now, "updated_at": now,
+                    "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)}
         try:
             await self._collection.insert_one(document)
         except Exception as exc:
@@ -86,7 +93,8 @@ class MongoAgentCheckpointStore:
         row = await self._collection.find_one_and_update(
             {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]}},
             {"$set": {"encrypted_continuation": encrypted, "status": "ready",
-                      "updated_at": now, "lease_token": None, "lease_expires_at": None},
+                      "updated_at": now, "lease_token": None, "lease_expires_at": None,
+                      "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
              "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
         if row is None:
             raise AgentCheckpointStoreError("checkpoint version or state changed")
@@ -113,7 +121,8 @@ class MongoAgentCheckpointStore:
             {"$set": {"status": "claimed", "worker_id": worker_id,
                       "lease_token": token,
                       "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                      "updated_at": now},
+                      "updated_at": now,
+                      "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
              "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
         if row is None:
             raise AgentCheckpointStoreError("checkpoint is unavailable or already claimed")
@@ -187,7 +196,8 @@ class MongoAgentCheckpointStore:
         result = {"checkpoint_id": document["_id"], "run_id": document["run_id"],
                   "status": document["status"], "version": document["version"],
                   "created_at": document["created_at"].isoformat(),
-                  "updated_at": document["updated_at"].isoformat()}
+                  "updated_at": document["updated_at"].isoformat(),
+                  "expires_at": document["expires_at"].isoformat()}
         if include_lease:
             result["lease_token"] = document["lease_token"]
             result["lease_expires_at"] = document["lease_expires_at"].isoformat()
