@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import suppress
+import json
 from typing import Literal
 from uuid import uuid4
 
@@ -226,6 +227,19 @@ async def reconcile_nexus_agent_run(
             })
         seen = set(raw_seen)
         invoked = list(raw_invoked)
+        pending_ids = [
+            call.get("call_id") for call in pending if isinstance(call, dict)
+        ]
+        if (
+            len(pending_ids) != len(pending)
+            or not all(isinstance(call_id, str) and call_id for call_id in pending_ids)
+            or len(set(pending_ids)) != len(pending_ids)
+            or any(call_id in seen for call_id in pending_ids)
+        ):
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_PENDING_CALLS_INVALID",
+                "message": "Pending tool-call identities are invalid or already consumed.",
+            })
         tool_calls = continuation.get("tool_calls", 0)
         rounds = continuation.get("tool_rounds", 0)
         if (
@@ -307,6 +321,11 @@ async def reconcile_nexus_agent_run(
                 "output": result_text,
             })
         continuation["history"].extend(outputs)
+        if len(json.dumps(continuation["history"], ensure_ascii=False)) > 80_000:
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_RECOVERY_CONTEXT_TOO_LARGE",
+                "message": "Recovered tool results exceed the safe continuation context limit.",
+            })
         continuation["seen_call_ids"] = sorted(seen)
         continuation["invoked_tools"] = invoked
         continuation["tool_calls"] = tool_calls + len(pending)
