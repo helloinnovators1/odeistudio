@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from pymongo import AsyncMongoClient
 
-from odei_api.services import nexus_agent_checkpoint_store as checkpoint_module
+from odei_api.services import nexus_agent_checkpoints as checkpoint_crypto
 from odei_api.services.nexus_agent_checkpoint_store import (
     AgentCheckpointStoreError,
     MongoAgentCheckpointStore,
@@ -25,7 +25,7 @@ async def test_checkpoint_store_enforces_scope_cas_leases_and_recovery_on_mongod
 
     key = base64.b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii")
     monkeypatch.setattr(
-        checkpoint_module,
+        checkpoint_crypto,
         "get_settings",
         lambda: SimpleNamespace(
             nexus_agent_checkpoint_encryption_key=SimpleNamespace(
