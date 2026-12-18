@@ -87,6 +87,7 @@ def run_nexus_agent(
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
     checkpoint_sink: Callable[[dict[str, Any]], None] | None = None,
+    tool_journal_sink: Callable[[str, dict[str, Any]], dict[str, Any] | None] | None = None,
 ) -> AgentRunResult:
     """Run bounded read-only tools after explicit cloud-model consent.
 
@@ -106,6 +107,8 @@ def run_nexus_agent(
         raise TypeError("event_sink must be callable")
     if checkpoint_sink is not None and not callable(checkpoint_sink):
         raise TypeError("checkpoint_sink must be callable")
+    if tool_journal_sink is not None and not callable(tool_journal_sink):
+        raise TypeError("tool_journal_sink must be callable")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
@@ -317,18 +320,40 @@ def run_nexus_agent(
             seen_call_ids.add(call_id)
             total_calls += 1
             emit_event("agent.tool.started", tool_name=name, call_number=total_calls)
+            journal_lease = None
             try:
                 arguments = json.loads(raw_arguments)
                 if not isinstance(arguments, dict):
                     raise ToolExecutionError("Tool arguments must be a JSON object")
+                if tool_journal_sink is not None:
+                    journal_lease = tool_journal_sink("begin", {
+                        "tool_call_id": call_id, "tool_name": name,
+                        "arguments": arguments,
+                    })
+                    if (
+                        not isinstance(journal_lease, dict)
+                        or not isinstance(journal_lease.get("lease_token"), str)
+                        or not isinstance(journal_lease.get("version"), int)
+                    ):
+                        raise AgentRuntimeError("NEXUS tool journal did not return a valid dispatch lease")
                 result = (
                     governed_registry.execute(name, arguments)
                     if governed_registry is not None
                     else workspace_tools.execute(name, arguments)
                 )
+                if tool_journal_sink is not None and journal_lease is not None:
+                    tool_journal_sink("complete", {
+                        "tool_call_id": call_id, "lease_token": journal_lease["lease_token"],
+                        "expected_version": journal_lease["version"], "result": result,
+                    })
                 invoked_tools.append(name)
                 emit_event("agent.tool.completed", tool_name=name, call_number=total_calls)
             except (json.JSONDecodeError, ToolExecutionError, GovernedToolInputError, OSError, ValueError) as exc:
+                if tool_journal_sink is not None and journal_lease is not None:
+                    tool_journal_sink("fail", {
+                        "tool_call_id": call_id, "lease_token": journal_lease["lease_token"],
+                        "expected_version": journal_lease["version"],
+                    })
                 emit_event("agent.tool.failed", tool_name=name, call_number=total_calls, error_type=type(exc).__name__)
                 result = json.dumps({"error": redact_secrets(str(exc)[:500])})
             outputs.append({
