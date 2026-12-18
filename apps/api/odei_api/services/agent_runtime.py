@@ -10,7 +10,6 @@ from typing import Any, Protocol
 from odei_api.services.governed_tool_registry import (
     GovernedToolAuditError,
     GovernedToolError,
-    GovernedToolInputError,
     GovernedToolRegistry,
 )
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
@@ -355,7 +354,7 @@ def run_nexus_agent(
                 # Leave the durable intent in-flight for reconciliation; never
                 # downgrade this state to an ordinary model-visible tool error.
                 raise
-            except (json.JSONDecodeError, ToolExecutionError, GovernedToolError, GovernedToolInputError, OSError, ValueError) as exc:
+            except (json.JSONDecodeError, ToolExecutionError, GovernedToolError, OSError, ValueError) as exc:
                 if tool_journal_sink is not None and journal_lease is not None:
                     tool_journal_sink("fail", {
                         "tool_call_id": call_id, "lease_token": journal_lease["lease_token"],
