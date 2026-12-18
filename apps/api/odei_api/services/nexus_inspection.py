@@ -373,6 +373,7 @@ async def inspect_attached_project_excerpts(
                 "conversation_id": payload.conversation_id,
                 "mode": payload.mode, "model": model,
                 "history": [],
+                "workspace_files": payload.workspace_files,
             },
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
@@ -386,6 +387,7 @@ async def inspect_attached_project_excerpts(
                 **snapshot,
                 "conversation_id": payload.conversation_id,
                 "run_id": checkpoint_run_id,
+                "workspace_files": payload.workspace_files,
             }
             future = asyncio.run_coroutine_threadsafe(
                 checkpoint_store.replace(
