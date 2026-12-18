@@ -1536,7 +1536,10 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
 
     read_only_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
     try:
-        with pytest.raises(WorkspacePatchRecoveryRequired, match="reopen with patch-write permission"):
+        with pytest.raises(
+            WorkspacePatchRecoveryRequired,
+            match="reopen with patch-write permission",
+        ):
             read_only_registry.register_selected_root(
                 selected, allow_patch_apply=False
             )
