@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from odei_api.services import nexus_tool_execution_journal as module
+from odei_api.services.nexus_tool_execution_journal import (
+    MongoNexusToolExecutionJournal, NexusToolJournalError,
+)
+
+
+def _matches(row, query):
+    for key, value in query.items():
+        if key == "$or":
+            if not any(_matches(row, clause) for clause in value):
+                return False
+        elif isinstance(value, dict):
+            actual = row.get(key)
+            if "$lte" in value and (actual is None or actual > value["$lte"]):
+                return False
+            if "$gt" in value and (actual is None or actual <= value["$gt"]):
+                return False
+        elif row.get(key) != value:
+            return False
+    return True
+
+
+class Collection:
+    def __init__(self):
+        self.rows = []
+        self.indexes = []
+
+    async def create_index(self, keys, **kwargs):
+        self.indexes.append((keys, kwargs))
+        return "index"
+
+    async def insert_one(self, row):
+        if any(
+            all(existing.get(key) == row.get(key) for key in (
+                "organization_id", "project_id", "owner_issuer",
+                "owner_subject", "run_id", "tool_call_id",
+            ))
+            for existing in self.rows
+        ):
+            from pymongo.errors import DuplicateKeyError
+            raise DuplicateKeyError("duplicate tool call")
+        self.rows.append(dict(row))
+        return SimpleNamespace(inserted_id=row["_id"])
+
+    async def find_one(self, query):
+        row = next((row for row in self.rows if _matches(row, query)), None)
+        return dict(row) if row is not None else None
+
+    async def find_one_and_update(self, query, update, return_document=None):
+        row = next((row for row in self.rows if _matches(row, query)), None)
+        if row is None:
+            return None
+        row.update(update.get("$set", {}))
+        for key, amount in update.get("$inc", {}).items():
+            row[key] = row.get(key, 0) + amount
+        return dict(row)
+
+    async def update_many(self, query, update):
+        changed = 0
+        for row in self.rows:
+            if _matches(row, query):
+                row.update(update.get("$set", {}))
+                for key, amount in update.get("$inc", {}).items():
+                    row[key] = row.get(key, 0) + amount
+                changed += 1
+        return SimpleNamespace(modified_count=changed)
+
+
+@pytest.fixture
+def journal(monkeypatch):
+    monkeypatch.setattr(
+        module, "encrypt_agent_checkpoint",
+        lambda payload, **_scope: {"ciphertext": json.dumps(payload)},
+    )
+    monkeypatch.setattr(
+        module, "decrypt_agent_checkpoint",
+        lambda encrypted, **_scope: json.loads(encrypted["ciphertext"]),
+    )
+    return MongoNexusToolExecutionJournal(Collection())
+
+
+def scope(**overrides):
+    value = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example", "owner_subject": "user-1",
+        "run_id": "run-1",
+    }
+    value.update(overrides)
+    return value
+
+
+@pytest.mark.asyncio
+async def test_tool_intent_is_encrypted_idempotent_and_argument_bound(journal):
+    await journal.initialize()
+    prepared = await journal.prepare(
+        tool_call_id="call-1", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    row = journal._collection.rows[0]
+    assert "arguments" not in row
+    assert row["encrypted_payload"]
+    repeated = await journal.prepare(
+        tool_call_id="call-1", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    assert repeated["journal_id"] == prepared["journal_id"]
+    with pytest.raises(NexusToolJournalError):
+        await journal.prepare(
+            tool_call_id="call-1", tool_name="workspace.read_file",
+            arguments={"path": "src/other.py"}, **scope(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_tool_dispatch_requires_prepared_state_and_fenced_completion(journal):
+    prepared = await journal.prepare(
+        tool_call_id="call-2", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    lease = await journal.begin_dispatch(
+        tool_call_id="call-2", expected_version=prepared["version"],
+        worker_id="worker-a", **scope(),
+    )
+    completed = await journal.complete(
+        tool_call_id="call-2", lease_token=lease["lease_token"],
+        expected_version=lease["version"], result={"content": "safe"},
+        **scope(),
+    )
+    assert completed["status"] == "succeeded"
+    loaded = await journal.load(tool_call_id="call-2", **scope())
+    assert loaded[1]["result"] == {"content": "safe"}
+    with pytest.raises(NexusToolJournalError):
+        await journal.begin_dispatch(
+            tool_call_id="call-2", expected_version=lease["version"],
+            worker_id="worker-b", **scope(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_expired_inflight_tool_call_requires_reconciliation_not_replay(journal):
+    prepared = await journal.prepare(
+        tool_call_id="call-3", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    lease = await journal.begin_dispatch(
+        tool_call_id="call-3", expected_version=prepared["version"],
+        worker_id="worker-a", lease_seconds=5, **scope(),
+    )
+    journal._collection.rows[0]["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    assert await journal.reconcile_expired_dispatches() == 1
+    loaded = await journal.load(tool_call_id="call-3", **scope())
+    assert loaded[0]["status"] == "reconciliation_required"
+    with pytest.raises(NexusToolJournalError):
+        await journal.complete(
+            tool_call_id="call-3", lease_token=lease["lease_token"],
+            expected_version=lease["version"], result={"content": "stale"},
+            **scope(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_tool_journal_isolated_by_exact_run_principal_and_project(journal):
+    await journal.prepare(
+        tool_call_id="call-4", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    assert await journal.load(tool_call_id="call-4", **scope(owner_subject="other-user")) is None
+    assert await journal.load(tool_call_id="call-4", **scope(project_id="other-project")) is None
