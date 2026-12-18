@@ -61,6 +61,11 @@ def test_tool_approval_decisions_are_explicit(decision):
     assert ToolApprovalDecision(expected_version=1, decision=decision).decision == decision
 
 
+def test_tool_approval_decision_rejects_boolean_version():
+    with pytest.raises(ValidationError):
+        ToolApprovalDecision(expected_version=True, decision="approve")
+
+
 def test_tool_approval_decision_and_consume_reject_unknown_fields():
     with pytest.raises(ValidationError):
         ToolApprovalDecision(expected_version=1, decision="approve", auto_execute=True)
