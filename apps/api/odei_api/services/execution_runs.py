@@ -1222,6 +1222,103 @@ class MongoExecutionRunStore:
         rows = await cursor.to_list(length=limit + 1)
         return rows[:limit], len(rows) > limit
 
+    async def delete_project_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        audit_store: Any | None = None, limit: int = 100,
+    ) -> dict[str, int | bool]:
+        """Delete terminal execution events and runs in bounded audited batches."""
+        audit = audit_store or self._audit
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or not isinstance(project_id, str) or not project_id
+            or audit is None
+            or isinstance(limit, bool) or not isinstance(limit, int)
+            or not 1 <= limit <= 500
+        ):
+            raise ValueError("project execution-run cleanup arguments are invalid")
+        deleted_events = 0
+        deleted_runs = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": "deleting",
+                },
+                session=session,
+            )
+            if project is None:
+                raise ExecutionRunConflict(
+                    "execution-run cleanup requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            query = {"organization_id": organization_id, "project_id": project_id}
+            active_runs = await self._runs.count_documents(
+                {
+                    **query,
+                    "status": {
+                        "$in": [
+                            ExecutionRunStatus.QUEUED.value,
+                            ExecutionRunStatus.LEASED.value,
+                            ExecutionRunStatus.RUNNING.value,
+                            ExecutionRunStatus.COLLECTING.value,
+                        ],
+                    },
+                },
+                session=session,
+            )
+            if active_runs == 0:
+                event_rows = await self._events.find(
+                    query, {"event_id": 1}, session=session,
+                ).sort("event_id", 1).limit(limit).to_list(length=limit)
+                event_ids = [row["event_id"] for row in event_rows]
+                if event_ids:
+                    result = await self._events.delete_many(
+                        {**query, "event_id": {"$in": event_ids}}, session=session,
+                    )
+                    deleted_events = result.deleted_count
+            events_remaining = await self._events.count_documents(query, session=session)
+            if active_runs == 0 and events_remaining == 0:
+                run_rows = await self._runs.find(
+                    query, {"_id": 1}, session=session,
+                ).sort("_id", 1).limit(limit).to_list(length=limit)
+                run_ids = [row["_id"] for row in run_rows]
+                if run_ids:
+                    result = await self._runs.delete_many(
+                        {**query, "_id": {"$in": run_ids}}, session=session,
+                    )
+                    deleted_runs = result.deleted_count
+            runs_remaining = await self._runs.count_documents(query, session=session)
+            if deleted_events or deleted_runs:
+                await audit.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.execution_run_purge_batch",
+                    target_type="project", target_id=project_id,
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={
+                        "deleted_events": deleted_events,
+                        "events_remaining": events_remaining,
+                        "deleted_runs": deleted_runs,
+                        "runs_remaining": runs_remaining,
+                        "active_runs": active_runs,
+                        "limit": limit,
+                    },
+                    session=session,
+                )
+        return {
+            "deleted_events": deleted_events,
+            "events_remaining": events_remaining,
+            "deleted_runs": deleted_runs,
+            "runs_remaining": runs_remaining,
+            "active_runs": active_runs,
+            "complete": active_runs == 0 and events_remaining == 0 and runs_remaining == 0,
+        }
+
     @staticmethod
     def _from_document(row: dict[str, Any]) -> ExecutionRun:
         return ExecutionRun(id=row["_id"], organization_id=row["organization_id"],

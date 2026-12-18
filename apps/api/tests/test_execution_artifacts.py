@@ -67,6 +67,7 @@ async def test_artifact_retention_fences_project_and_resumes_blob_cleanup(monkey
     database = MagicMock()
     database.__getitem__.side_effect = {
         "execution_artifacts": metadata,
+        "execution_artifact_upload_intents": Mock(),
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -128,6 +129,7 @@ async def test_artifact_retention_does_not_delete_blobs_for_active_run(monkeypat
     database = MagicMock()
     database.__getitem__.side_effect = {
         "execution_artifacts": metadata,
+        "execution_artifact_upload_intents": Mock(),
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -162,7 +164,10 @@ class FakeTransaction:
         return self
 
     async def __aexit__(self, exc_type, exc, traceback):
-        if exc_type is None and self.client.fail_after_commit:
+        if (
+            exc_type is None and self.client.fail_after_commit
+            and self.client.transaction_count == self.client.fail_after_commit_on
+        ):
             raise RuntimeError("injected lost commit acknowledgement")
         return False
 
@@ -178,13 +183,19 @@ class FakeSession:
         return False
 
     async def start_transaction(self):
+        self.client.transaction_count += 1
         return FakeTransaction(self.client)
 
 
 class FakeClient:
-    def __init__(self, *, fail_before_transaction=False, fail_after_commit=False):
+    def __init__(
+        self, *, fail_before_transaction=False, fail_after_commit=False,
+        fail_after_commit_on=1,
+    ):
         self.fail_before_transaction = fail_before_transaction
         self.fail_after_commit = fail_after_commit
+        self.fail_after_commit_on = fail_after_commit_on
+        self.transaction_count = 0
 
     def start_session(self):
         return FakeSession(self)
@@ -213,10 +224,34 @@ class FakeCollection:
         self.row = dict(document)
         return SimpleNamespace(inserted_id=document["_id"])
 
+    async def update_one(self, query, update, **_kwargs):
+        if self.row is None or any(
+            self.row.get(key) != value
+            for key, value in query.items()
+            if not isinstance(value, dict)
+        ):
+            return SimpleNamespace(matched_count=0, modified_count=0)
+        for key, value in query.items():
+            if (
+                isinstance(value, dict) and "$gt" in value
+                and (
+                    self.row.get(key) is None
+                    or self.row[key] <= value["$gt"]
+                )
+            ):
+                return SimpleNamespace(matched_count=0, modified_count=0)
+        self.row.update(update.get("$set", {}))
+        for key in update.get("$unset", {}):
+            self.row.pop(key, None)
+        return SimpleNamespace(matched_count=1, modified_count=1)
+
     async def delete_one(self, query, **_kwargs):
         if self.row and all(self.row.get(key) == value for key, value in query.items()):
             self.row = None
             return SimpleNamespace(deleted_count=1)
+        return SimpleNamespace(deleted_count=0)
+
+    async def delete_many(self, *_args, **_kwargs):
         return SimpleNamespace(deleted_count=0)
 
 
@@ -230,6 +265,7 @@ class FakeDatabase:
         self.client = client
         self.collections = {
             "execution_artifacts": FakeCollection(client=client),
+            "execution_artifact_upload_intents": FakeCollection(client=client),
             "execution_runs": FakeCollection(client=client),
             "projects": FakeProjects(),
             "audit_events": FakeCollection(client=client),
@@ -248,9 +284,17 @@ class FakeBucket:
         self.name = name
         self.blobs = {}
         self.deleted = []
+        self.before_upload = None
 
     async def upload_from_stream(self, filename, stream, metadata):
         blob_id = f"{self.name}-{len(self.blobs) + 1}"
+        return await self.upload_from_stream_with_id(
+            blob_id, filename, stream, metadata,
+        )
+
+    async def upload_from_stream_with_id(self, blob_id, filename, stream, metadata):
+        if self.before_upload is not None:
+            self.before_upload()
         self.blobs[blob_id] = {
             "filename": filename,
             "content": stream.read(),
@@ -260,6 +304,9 @@ class FakeBucket:
 
     async def delete(self, blob_id):
         self.deleted.append(blob_id)
+        if blob_id not in self.blobs:
+            from gridfs.errors import NoFile
+            raise NoFile(blob_id)
         self.blobs.pop(blob_id, None)
 
     async def open_download_stream(self, blob_id):
@@ -280,6 +327,8 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
     projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
     runs = Mock()
     runs.count_documents = AsyncMock(return_value=2)
+    intents = Mock()
+    intents.count_documents = AsyncMock(side_effect=[0, 0])
     stdout_files = Mock()
     stdout_files.count_documents = AsyncMock(return_value=3)
     stderr_files = Mock()
@@ -288,6 +337,7 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
     database.client = client
     database.__getitem__.side_effect = {
         "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": intents,
         "execution_runs": runs,
         "projects": projects,
         "audit_events": Mock(),
@@ -305,6 +355,9 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
         lambda _database, bucket_name: buckets[bucket_name],
     )
     store = MongoExecutionArtifactStore(database)
+    store.reconcile_upload_intents = AsyncMock(
+        return_value={"committed": 0, "swept": 0, "quarantined": 0, "skipped": 0},
+    )
 
     result = await store.delete_project_blobs_for_deletion(
         organization_id="org", project_id="project", limit=10,
@@ -312,10 +365,15 @@ async def test_project_artifact_blob_cleanup_reports_real_remaining_counts_when_
 
     assert result == {
         "active_runs_remaining": 2,
+        "active_uploads_remaining": 0,
+        "quarantined_uploads_remaining": 0,
         "stdout_deleted": 0,
         "stderr_deleted": 0,
         "stdout_remaining": 3,
         "stderr_remaining": 4,
+        "next_run_id": None,
+        "run_scan_complete": False,
+        "complete": False,
     }
     buckets["execution_stdout"].delete.assert_not_awaited()
     buckets["execution_stderr"].delete.assert_not_awaited()
@@ -333,8 +391,9 @@ async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bo
     database = MagicMock()
     database.client = client
     database.__getitem__.side_effect = {
-        "execution_artifacts": Mock(), "execution_runs": Mock(),
-        "projects": Mock(), "audit_events": Mock(),
+        "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": Mock(),
+        "execution_runs": Mock(), "projects": Mock(), "audit_events": Mock(),
         "execution_stdout.files": Mock(), "execution_stdout.chunks": Mock(),
         "execution_stderr.files": Mock(), "execution_stderr.chunks": Mock(),
     }.__getitem__
@@ -351,9 +410,14 @@ async def test_project_artifact_blob_cleanup_rejects_invalid_tenant_scope_and_bo
             await store.delete_project_blobs_for_deletion(**kwargs)
 
 
+def assert_intent_pending(intent):
+    assert intent is not None
+    assert intent["state"] == "pending"
+
+
 @pytest.mark.asyncio
 async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_but_ack_was_lost(monkeypatch):
-    client = FakeClient(fail_after_commit=True)
+    client = FakeClient(fail_after_commit=True, fail_after_commit_on=2)
     database = FakeDatabase(client)
     database["execution_runs"].row = {
         "_id": "run", "organization_id": "org", "project_id": "project",
@@ -372,6 +436,12 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     store = MongoExecutionArtifactStore(database)
     await store.initialize()
 
+    buckets["execution_stdout"].before_upload = lambda: assert_intent_pending(
+        database["execution_artifact_upload_intents"].row,
+    )
+    buckets["execution_stderr"].before_upload = lambda: assert_intent_pending(
+        database["execution_artifact_upload_intents"].row,
+    )
     result = await store.put(
         organization_id="org", project_id="project", task_id="task", run_id="run",
         worker_id="worker-test", lease_token="a" * 32,
@@ -384,12 +454,26 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     assert metadata is not None
     assert metadata["stdout_blob_id"] in buckets["execution_stdout"].blobs
     assert metadata["stderr_blob_id"] in buckets["execution_stderr"].blobs
+    assert buckets["execution_stdout"].blobs[metadata["stdout_blob_id"]]["metadata"] == {
+        "organization_id": "org", "project_id": "project", "task_id": "task",
+        "run_id": "run", "intent_id": database["execution_artifact_upload_intents"].row["_id"],
+        "stream": "stdout",
+    }
+    assert buckets["execution_stderr"].blobs[metadata["stderr_blob_id"]]["metadata"] == {
+        "organization_id": "org", "project_id": "project", "task_id": "task",
+        "run_id": "run", "intent_id": database["execution_artifact_upload_intents"].row["_id"],
+        "stream": "stderr",
+    }
+    intent = database["execution_artifact_upload_intents"].row
+    assert intent["state"] == "committed"
+    assert intent["stdout_blob_id"] == metadata["stdout_blob_id"]
+    assert intent["stderr_blob_id"] == metadata["stderr_blob_id"]
     assert buckets["execution_stdout"].deleted == []
     assert buckets["execution_stderr"].deleted == []
 
 
 @pytest.mark.asyncio
-async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkeypatch):
+async def test_put_does_not_upload_when_intent_transaction_never_starts(monkeypatch):
     client = FakeClient(fail_before_transaction=True)
     database = FakeDatabase(client)
     database["execution_runs"].row = {
@@ -418,13 +502,14 @@ async def test_put_cleans_uncommitted_blobs_when_transaction_never_starts(monkey
         )
 
     assert database["execution_artifacts"].row is None
+    assert database["execution_artifact_upload_intents"].row is None
     assert buckets["execution_stdout"].blobs == {}
     assert buckets["execution_stderr"].blobs == {}
-    assert buckets["execution_stdout"].deleted == ["stdout-1"]
-    assert buckets["execution_stderr"].deleted == ["stderr-1"]
+    assert buckets["execution_stdout"].deleted == []
+    assert buckets["execution_stderr"].deleted == []
 
 @pytest.mark.asyncio
-async def test_put_rejects_stale_collecting_worker_lease_and_cleans_blobs(monkeypatch):
+async def test_put_rejects_stale_collecting_worker_lease_before_creating_intent(monkeypatch):
     client = FakeClient()
     database = FakeDatabase(client)
     database["execution_runs"].row = {
@@ -453,7 +538,184 @@ async def test_put_rejects_stale_collecting_worker_lease_and_cleans_blobs(monkey
         )
 
     assert database["execution_artifacts"].row is None
+    assert database["execution_artifact_upload_intents"].row is None
     assert buckets["execution_stdout"].blobs == {}
     assert buckets["execution_stderr"].blobs == {}
-    assert buckets["execution_stdout"].deleted == ["stdout-1"]
-    assert buckets["execution_stderr"].deleted == ["stderr-1"]
+    assert buckets["execution_stdout"].deleted == []
+    assert buckets["execution_stderr"].deleted == []
+
+
+@pytest.mark.asyncio
+async def test_project_artifact_cleanup_finds_legacy_blobs_by_project_run_cursor(monkeypatch):
+    client = Mock()
+    client.start_session = Mock(return_value=_Session())
+    projects = Mock()
+    projects.find_one = AsyncMock(return_value={
+        "organization_id": "org", "project_id": "project", "status": "deleting",
+    })
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
+    runs = Mock()
+    runs.count_documents = AsyncMock(side_effect=[0, 0])
+    runs.find = Mock(return_value=_Cursor([{"_id": "run-1"}]))
+    intents = Mock()
+    intents.count_documents = AsyncMock(side_effect=[0, 0])
+    stdout_files = Mock()
+    stdout_files.find = Mock(return_value=_Cursor([{"_id": "stdout-old"}]))
+    stdout_files.count_documents = AsyncMock(return_value=0)
+    stderr_files = Mock()
+    stderr_files.find = Mock(return_value=_Cursor([]))
+    stderr_files.count_documents = AsyncMock(return_value=0)
+    database = MagicMock()
+    database.client = client
+    database.__getitem__.side_effect = {
+        "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": intents,
+        "execution_runs": runs,
+        "projects": projects,
+        "audit_events": Mock(),
+        "execution_stdout.files": stdout_files,
+        "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": stderr_files,
+        "execution_stderr.chunks": Mock(),
+    }.__getitem__
+    buckets = {
+        "execution_stdout": SimpleNamespace(delete=AsyncMock()),
+        "execution_stderr": SimpleNamespace(delete=AsyncMock()),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+    store.reconcile_upload_intents = AsyncMock(
+        return_value={"committed": 0, "swept": 0, "quarantined": 0, "skipped": 0},
+    )
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result["complete"] is True
+    assert result["run_scan_complete"] is True
+    assert result["next_run_id"] == "run-1"
+    query = stdout_files.find.call_args.args[0]
+    assert query["metadata.organization_id"] == "org"
+    assert {"metadata.run_id": {"$in": ["run-1"]}} in query["$or"]
+    buckets["execution_stdout"].delete.assert_awaited_once_with("stdout-old")
+
+
+@pytest.mark.asyncio
+async def test_reconcile_upload_intent_removes_partial_files_and_orphan_chunks(monkeypatch):
+    from gridfs.errors import NoFile
+
+    old = datetime.now(timezone.utc) - timedelta(minutes=10)
+    intent = {
+        "_id": "intent-1", "organization_id": "org", "project_id": "project",
+        "task_id": "task", "run_id": "run", "stdout_blob_id": "stdout-id",
+        "stderr_blob_id": "stderr-id", "state": "pending",
+        "lease_expires_at": old, "updated_at": old,
+    }
+    intents = Mock()
+    intents.find = Mock(return_value=_Cursor([intent]))
+    intents.update_one = AsyncMock(
+        return_value=SimpleNamespace(modified_count=1, matched_count=1),
+    )
+    metadata = Mock()
+    metadata.find_one = AsyncMock(return_value=None)
+    audit = Mock()
+    audit.insert_one = AsyncMock()
+    stdout_chunks = Mock()
+    stdout_chunks.delete_many = AsyncMock()
+    stderr_chunks = Mock()
+    stderr_chunks.delete_many = AsyncMock()
+    database = MagicMock()
+    database.client.start_session = Mock(return_value=_Session())
+    database.__getitem__.side_effect = {
+        "execution_artifacts": metadata,
+        "execution_artifact_upload_intents": intents,
+        "execution_runs": Mock(),
+        "projects": Mock(),
+        "audit_events": audit,
+        "execution_stdout.files": Mock(),
+        "execution_stdout.chunks": stdout_chunks,
+        "execution_stderr.files": Mock(),
+        "execution_stderr.chunks": stderr_chunks,
+    }.__getitem__
+    stdout = SimpleNamespace(delete=AsyncMock(side_effect=NoFile("stdout-id")))
+    stderr = SimpleNamespace(delete=AsyncMock())
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: {
+            "execution_stdout": stdout, "execution_stderr": stderr,
+        }[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+
+    result = await store.reconcile_upload_intents(limit=10)
+
+    assert result == {"committed": 0, "swept": 1, "quarantined": 0, "skipped": 0}
+    stdout.delete.assert_awaited_once_with("stdout-id")
+    stdout_chunks.delete_many.assert_awaited_once_with({"files_id": "stdout-id"})
+    stderr.delete.assert_awaited_once_with("stderr-id")
+    stderr_chunks.delete_many.assert_not_awaited()
+    assert intents.update_one.await_count == 2
+    audit.insert_one.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_project_artifact_blob_cleanup_blocks_pending_and_quarantined_upload_intents(monkeypatch):
+    client = Mock()
+    client.start_session = Mock(return_value=_Session())
+    projects = Mock()
+    projects.find_one = AsyncMock(return_value={
+        "organization_id": "org", "project_id": "project", "status": "deleting",
+    })
+    projects.update_one = AsyncMock(return_value=Mock(matched_count=1))
+    runs = Mock()
+    runs.count_documents = AsyncMock(return_value=0)
+    intents = Mock()
+    intents.count_documents = AsyncMock(side_effect=[1, 0])
+    stdout_files = Mock()
+    stdout_files.count_documents = AsyncMock(return_value=2)
+    stderr_files = Mock()
+    stderr_files.count_documents = AsyncMock(return_value=3)
+    database = MagicMock()
+    database.client = client
+    database.__getitem__.side_effect = {
+        "execution_artifacts": Mock(),
+        "execution_artifact_upload_intents": intents,
+        "execution_runs": runs,
+        "projects": projects,
+        "audit_events": Mock(),
+        "execution_stdout.files": stdout_files,
+        "execution_stdout.chunks": Mock(),
+        "execution_stderr.files": stderr_files,
+        "execution_stderr.chunks": Mock(),
+    }.__getitem__
+    buckets = {
+        "execution_stdout": SimpleNamespace(delete=AsyncMock()),
+        "execution_stderr": SimpleNamespace(delete=AsyncMock()),
+    }
+    monkeypatch.setattr(
+        artifacts_module, "AsyncGridFSBucket",
+        lambda _database, bucket_name: buckets[bucket_name],
+    )
+    store = MongoExecutionArtifactStore(database)
+    store.reconcile_upload_intents = AsyncMock(
+        return_value={"committed": 0, "swept": 0, "quarantined": 0, "skipped": 0},
+    )
+
+    result = await store.delete_project_blobs_for_deletion(
+        organization_id="org", project_id="project", limit=10,
+    )
+
+    assert result["active_runs_remaining"] == 0
+    assert result["active_uploads_remaining"] == 1
+    assert result["quarantined_uploads_remaining"] == 0
+    assert result["complete"] is False
+    active_query = intents.count_documents.await_args_list[0].args[0]
+    assert {
+        "state": "deleting", "cleanup_completed_at": {"$exists": False},
+    } in active_query["$or"]
+    buckets["execution_stdout"].delete.assert_not_awaited()
+    buckets["execution_stderr"].delete.assert_not_awaited()

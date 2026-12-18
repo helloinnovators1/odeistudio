@@ -863,6 +863,113 @@ class MongoParallelJobStore:
         )
 
 
+    async def delete_project_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        audit_store: Any | None = None, limit: int = 100,
+    ) -> dict[str, int | bool]:
+        """Delete terminal parallel-job events, jobs and groups in bounded batches."""
+        audit = audit_store or self._audit_store
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or not isinstance(project_id, str) or not project_id
+            or audit is None
+            or isinstance(limit, bool) or not isinstance(limit, int)
+            or not 1 <= limit <= 500
+        ):
+            raise ValueError("project parallel-job cleanup arguments are invalid")
+        deleted_events = 0
+        deleted_jobs = 0
+        deleted_groups = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": "deleting",
+                },
+                session=session,
+            )
+            if project is None:
+                raise ParallelJobConflict(
+                    "parallel-job cleanup requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            query = {"organization_id": organization_id, "project_id": project_id}
+            active_jobs = await self._jobs.count_documents(
+                {**query, "status": {"$nin": list(_TERMINAL)}},
+                session=session,
+            )
+            if active_jobs == 0:
+                event_rows = await self._events.find(
+                    query, {"_id": 1}, session=session,
+                ).sort("_id", 1).limit(limit).to_list(length=limit)
+                event_ids = [row["_id"] for row in event_rows]
+                if event_ids:
+                    result = await self._events.delete_many(
+                        {**query, "_id": {"$in": event_ids}}, session=session,
+                    )
+                    deleted_events = result.deleted_count
+            events_remaining = await self._events.count_documents(query, session=session)
+            if active_jobs == 0 and events_remaining == 0:
+                job_rows = await self._jobs.find(
+                    query, {"_id": 1}, session=session,
+                ).sort("_id", 1).limit(limit).to_list(length=limit)
+                job_ids = [row["_id"] for row in job_rows]
+                if job_ids:
+                    result = await self._jobs.delete_many(
+                        {**query, "_id": {"$in": job_ids}}, session=session,
+                    )
+                    deleted_jobs = result.deleted_count
+            jobs_remaining = await self._jobs.count_documents(query, session=session)
+            if active_jobs == 0 and events_remaining == 0 and jobs_remaining == 0:
+                group_rows = await self._groups.find(
+                    query, {"_id": 1}, session=session,
+                ).sort("_id", 1).limit(limit).to_list(length=limit)
+                group_ids = [row["_id"] for row in group_rows]
+                if group_ids:
+                    result = await self._groups.delete_many(
+                        {**query, "_id": {"$in": group_ids}}, session=session,
+                    )
+                    deleted_groups = result.deleted_count
+            groups_remaining = await self._groups.count_documents(query, session=session)
+            if deleted_events or deleted_jobs or deleted_groups:
+                await audit.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.parallel_job_purge_batch",
+                    target_type="project", target_id=project_id,
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={
+                        "deleted_events": deleted_events,
+                        "events_remaining": events_remaining,
+                        "deleted_jobs": deleted_jobs,
+                        "jobs_remaining": jobs_remaining,
+                        "deleted_groups": deleted_groups,
+                        "groups_remaining": groups_remaining,
+                        "active_jobs": active_jobs,
+                        "limit": limit,
+                    },
+                    session=session,
+                )
+        return {
+            "deleted_events": deleted_events,
+            "events_remaining": events_remaining,
+            "deleted_jobs": deleted_jobs,
+            "jobs_remaining": jobs_remaining,
+            "deleted_groups": deleted_groups,
+            "groups_remaining": groups_remaining,
+            "active_jobs": active_jobs,
+            "complete": (
+                active_jobs == 0 and events_remaining == 0
+                and jobs_remaining == 0 and groups_remaining == 0
+            ),
+        }
+
+
 class GitWorktreeManager:
     """Create isolated Git worktrees under one trusted root without shell execution."""
 

@@ -73,15 +73,49 @@ class FakeCollection:
         key = document["_id"] if "_id" in document else document["event_id"]
         self.documents[key] = deepcopy(document)
 
-    def find(self, query):
-        minimum = query["version"]["$gt"]
+    def find(self, query, _projection=None, **_kwargs):
+        if "version" in query:
+            minimum = query["version"]["$gt"]
+            rows = [
+                deepcopy(row) for row in self.documents.values()
+                if row.get("organization_id") == query["organization_id"]
+                and row.get("task_id") == query["task_id"]
+                and row.get("version", -1) > minimum
+            ]
+            return FakeCursor(rows)
         rows = [
             deepcopy(row) for row in self.documents.values()
-            if row.get("organization_id") == query["organization_id"]
-            and row.get("task_id") == query["task_id"]
-            and row.get("version", -1) > minimum
+            if all(row.get(key) == value for key, value in query.items())
         ]
         return FakeCursor(rows)
+
+    async def count_documents(self, query, **_kwargs):
+        if "status" in query and isinstance(query["status"], dict):
+            excluded = set(query["status"].get("$nin", []))
+            return sum(
+                1 for row in self.documents.values()
+                if row.get("organization_id") == query["organization_id"]
+                and row.get("project_id") == query["project_id"]
+                and row.get("status") not in excluded
+            )
+        return sum(
+            1 for row in self.documents.values()
+            if all(row.get(key) == value for key, value in query.items())
+        )
+
+    async def delete_many(self, query, **_kwargs):
+        id_field = "event_id" if "event_id" in query else "_id"
+        ids = set(query[id_field]["$in"])
+        matches = [
+            key for key, row in self.documents.items()
+            if row.get(id_field) in ids and all(
+                row.get(field) == value
+                for field, value in query.items() if field != id_field
+            )
+        ]
+        for key in matches:
+            self.documents.pop(key, None)
+        return SimpleNamespace(deleted_count=len(matches))
 
     async def find_one(self, query):
         document = self.documents.get(query["_id"])
@@ -115,6 +149,16 @@ class FakeCollection:
 
 
 class FakeProjectCollection(FakeCollection):
+    async def find_one(self, query, **_kwargs):
+        row = self.documents.get(query.get("project_id"))
+        if row is None:
+            return None
+        if row.get("organization_id") != query.get("organization_id"):
+            return None
+        if row.get("status") != query.get("status"):
+            return None
+        return deepcopy(row)
+
     def __init__(self):
         super().__init__()
         self.documents["project-1"] = {
@@ -452,3 +496,56 @@ def test_task_store_requires_project_lifecycle_collection():
         MongoTaskStore(None, None, None)
     with pytest.raises(ValueError, match="Project lifecycle storage is required"):
         MongoTaskStore(None, None, None, projects=None)
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_task_cleanup_waits_for_terminal_tasks_and_deletes_events_first():
+    store, tasks, events = make_store()
+    await store.create(make_task())
+    await store.transition(
+        organization_id="org-1", task_id="task-1",
+        next_status=TaskStatus.CANCELLED, expected_version=0,
+    )
+    store._projects.documents["project-1"]["status"] = "deleting"
+
+    first = await store.delete_project_for_deletion(
+        organization_id="org-1", project_id="project-1",
+        audit_store=store._audit_store, limit=1,
+    )
+
+    assert first["deleted_events"] == 1
+    assert first["events_remaining"] == 1
+    assert first["deleted_tasks"] == 0
+    assert first["tasks_remaining"] == 1
+    assert first["complete"] is False
+
+    second = await store.delete_project_for_deletion(
+        organization_id="org-1", project_id="project-1",
+        audit_store=store._audit_store, limit=1,
+    )
+
+    assert second["deleted_events"] == 1
+    assert second["events_remaining"] == 0
+    assert second["deleted_tasks"] == 1
+    assert second["tasks_remaining"] == 0
+    assert second["complete"] is True
+    assert tasks.documents == {}
+    assert events.documents == {}
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_task_cleanup_blocks_nonterminal_tasks():
+    store, tasks, events = make_store()
+    await store.create(make_task())
+    store._projects.documents["project-1"]["status"] = "deleting"
+
+    result = await store.delete_project_for_deletion(
+        organization_id="org-1", project_id="project-1",
+        audit_store=store._audit_store, limit=10,
+    )
+
+    assert result["active_tasks"] == 1
+    assert result["deleted_events"] == 0
+    assert result["deleted_tasks"] == 0
+    assert len(tasks.documents) == 1
+    assert len(events.documents) == 1

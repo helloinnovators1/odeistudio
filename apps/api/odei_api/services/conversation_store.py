@@ -123,6 +123,67 @@ class MongoConversationStore:
                 await audit_store.append(**audit_event, session=session)
         return result.deleted_count == 1
 
+    async def delete_project_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        audit_store: Any, limit: int = 100,
+    ) -> dict[str, int | bool]:
+        """Delete one bounded conversation batch after the project tombstone commits."""
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or not isinstance(project_id, str) or not project_id
+            or audit_store is None
+            or isinstance(limit, bool) or not isinstance(limit, int)
+            or not 1 <= limit <= 500
+        ):
+            raise ValueError("project conversation cleanup arguments are invalid")
+        deleted_count = 0
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": "deleting",
+                },
+                session=session,
+            )
+            if project is None or project.get("status") != "deleting":
+                raise ConversationStoreError(
+                    "conversation cleanup requires a committed project tombstone"
+                )
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            query = {"organization_id": organization_id, "project_id": project_id}
+            rows = await self._collection.find(
+                query, {"conversation_id": 1}, session=session,
+            ).sort("conversation_id", 1).limit(limit).to_list(length=limit)
+            ids = [row["conversation_id"] for row in rows]
+            if ids:
+                result = await self._collection.delete_many(
+                    {**query, "conversation_id": {"$in": ids}}, session=session,
+                )
+                deleted_count = result.deleted_count
+            remaining = await self._collection.count_documents(query, session=session)
+            if deleted_count:
+                await audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.conversation_purge_batch",
+                    target_type="project", target_id=project_id,
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={
+                        "deleted": deleted_count, "remaining": remaining, "limit": limit,
+                    },
+                    session=session,
+                )
+        return {
+            "deleted": deleted_count,
+            "remaining": remaining,
+            "complete": remaining == 0,
+        }
+
     async def append(
         self, *, organization_id: str, project_id: str,
         owner_issuer: str, owner_subject: str, conversation_id: str,

@@ -29,6 +29,7 @@ class FakeSession:
     def __init__(self):
         self.failed = False
         self.pending = []
+        self.pending_deletes = set()
 
     async def __aenter__(self):
         return self
@@ -68,6 +69,9 @@ class FakeAudit:
 
 
 class FakeProjects:
+    async def find_one(self, *_args, **_kwargs):
+        return {"status": "deleting"}
+
     async def update_one(self, *_args, **_kwargs):
         return type("Result", (), {"matched_count": 1})()
 
@@ -93,7 +97,7 @@ class Collection:
                 lambda: self.documents.__setitem__(document["conversation_id"], stored)
             )
 
-    def find(self, query, _projection=None):
+    def find(self, query, _projection=None, **_kwargs):
         rows = [
             deepcopy(row) for row in self.documents.values()
             if all(row.get(key) == value for key, value in query.items())
@@ -105,6 +109,35 @@ class Collection:
             if all(row.get(key) == value for key, value in query.items()):
                 return deepcopy(row)
         return None
+
+    async def delete_many(self, query, **kwargs):
+        id_field = "_id" if "_id" in query else "conversation_id"
+        ids = set(query[id_field]["$in"])
+        matches = [
+            key for key, row in self.documents.items()
+            if row.get(id_field, key) in ids and all(
+                row.get(field) == value
+                for field, value in query.items() if field != id_field
+            )
+        ]
+        session = kwargs.get("session")
+        if session is None:
+            for key in matches:
+                self.documents.pop(key, None)
+        else:
+            session.pending_deletes.update(matches)
+            session.pending.append(
+                lambda: [self.documents.pop(key, None) for key in matches]
+            )
+        return type("DeleteResult", (), {"deleted_count": len(matches)})()
+
+    async def count_documents(self, query, **kwargs):
+        session = kwargs.get("session")
+        pending = session.pending_deletes if session is not None else set()
+        return sum(
+            1 for key, row in self.documents.items()
+            if key not in pending and all(row.get(field) == value for field, value in query.items())
+        )
 
     async def delete_one(self, query, **kwargs):
         key = query["conversation_id"]
@@ -466,3 +499,72 @@ async def test_conversation_append_rolls_back_when_audit_insert_fails():
     assert persisted["version"] == 0
     assert persisted["messages"] == []
 
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_conversation_cleanup_is_bounded_and_audited():
+    collection = Collection()
+    store = make_store(collection)
+    audit = FakeAudit()
+    for title in ("One", "Two", "Three"):
+        await store.create(
+            organization_id="org-a", project_id="project-a",
+            owner_issuer="https://id.example/", owner_subject="alice", title=title,
+        )
+
+    first = await store.delete_project_for_deletion(
+        organization_id="org-a", project_id="project-a",
+        audit_store=audit, limit=2,
+    )
+
+    assert first == {"deleted": 2, "remaining": 1, "complete": False}
+    assert len(collection.documents) == 1
+    assert audit.events[0]["action"] == "project.deletion.conversation_purge_batch"
+    assert audit.events[0]["metadata"]["remaining"] == 1
+
+    second = await store.delete_project_for_deletion(
+        organization_id="org-a", project_id="project-a",
+        audit_store=audit, limit=2,
+    )
+
+    assert second == {"deleted": 1, "remaining": 0, "complete": True}
+    assert collection.documents == {}
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_conversation_cleanup_requires_tombstone():
+    collection = Collection()
+    store = make_store(collection)
+
+    class ActiveProject:
+        async def find_one(self, *_args, **_kwargs):
+            return {"status": "active"}
+
+        async def update_one(self, *_args, **_kwargs):
+            return type("Result", (), {"matched_count": 1})()
+
+    store._projects = ActiveProject()
+
+    with pytest.raises(ValueError, match="tombstone"):
+        await store.delete_project_for_deletion(
+            organization_id="org-a", project_id="project-a",
+            audit_store=FakeAudit(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_project_deletion_conversation_cleanup_rolls_back_when_audit_fails():
+    collection = Collection()
+    store = make_store(collection)
+    await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Keep on rollback",
+    )
+
+    with pytest.raises(PyMongoError):
+        await store.delete_project_for_deletion(
+            organization_id="org-a", project_id="project-a",
+            audit_store=FakeAudit(fail=True),
+        )
+
+    assert len(collection.documents) == 1

@@ -307,3 +307,93 @@ class MongoTaskStore:
             created_at=document.get("created_at"),
             updated_at=document.get("updated_at"),
         )
+
+
+    async def delete_project_for_deletion(
+        self, *, organization_id: str, project_id: str,
+        audit_store: Any, limit: int = 100,
+    ) -> dict[str, int | bool]:
+        """Delete terminal tasks and their events in bounded, audited batches."""
+        if (
+            not isinstance(organization_id, str) or not organization_id
+            or not isinstance(project_id, str) or not project_id
+            or audit_store is None
+            or isinstance(limit, bool) or not isinstance(limit, int)
+            or not 1 <= limit <= 500
+        ):
+            raise ValueError("project task cleanup arguments are invalid")
+        deleted_events = 0
+        deleted_tasks = 0
+        terminal = [
+            TaskStatus.COMPLETED.value,
+            TaskStatus.FAILED.value,
+            TaskStatus.CANCELLED.value,
+            TaskStatus.EXPIRED.value,
+        ]
+        async with self._client.start_session() as session, await session.start_transaction():
+            project = await self._projects.find_one(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "status": "deleting",
+                },
+                session=session,
+            )
+            if project is None:
+                raise RuntimeError("task cleanup requires a committed project tombstone")
+            await fence_project_write(
+                self._projects, organization_id=organization_id,
+                project_id=project_id, session=session, allow_deleting=True,
+            )
+            query = {"organization_id": organization_id, "project_id": project_id}
+            active_tasks = await self._collection.count_documents(
+                {**query, "status": {"$nin": terminal}}, session=session,
+            )
+            if active_tasks == 0:
+                event_rows = await self._events.find(
+                    query, {"event_id": 1}, session=session,
+                ).sort("event_id", 1).limit(limit).to_list(length=limit)
+                event_ids = [row["event_id"] for row in event_rows]
+                if event_ids:
+                    result = await self._events.delete_many(
+                        {**query, "event_id": {"$in": event_ids}}, session=session,
+                    )
+                    deleted_events = result.deleted_count
+            events_remaining = await self._events.count_documents(query, session=session)
+            if active_tasks == 0 and events_remaining == 0:
+                task_rows = await self._collection.find(
+                    query, {"_id": 1}, session=session,
+                ).sort("_id", 1).limit(limit).to_list(length=limit)
+                task_ids = [row["_id"] for row in task_rows]
+                if task_ids:
+                    result = await self._collection.delete_many(
+                        {**query, "_id": {"$in": task_ids}}, session=session,
+                    )
+                    deleted_tasks = result.deleted_count
+            tasks_remaining = await self._collection.count_documents(query, session=session)
+            if deleted_events or deleted_tasks:
+                await audit_store.append(
+                    organization_id=organization_id,
+                    actor_issuer="https://odei-studio.internal",
+                    actor_subject="project-deletion-worker",
+                    action="project.deletion.task_purge_batch",
+                    target_type="project", target_id=project_id,
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={
+                        "deleted_events": deleted_events,
+                        "events_remaining": events_remaining,
+                        "deleted_tasks": deleted_tasks,
+                        "tasks_remaining": tasks_remaining,
+                        "active_tasks": active_tasks,
+                        "limit": limit,
+                    },
+                    session=session,
+                )
+        return {
+            "deleted_events": deleted_events,
+            "events_remaining": events_remaining,
+            "deleted_tasks": deleted_tasks,
+            "tasks_remaining": tasks_remaining,
+            "active_tasks": active_tasks,
+            "complete": events_remaining == 0 and tasks_remaining == 0 and active_tasks == 0,
+        }
