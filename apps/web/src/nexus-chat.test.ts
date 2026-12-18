@@ -361,7 +361,7 @@ describe("NEXUS durable agent run recovery", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       items: [{
         run_id: "run-1", status: "paused", phase: "tool_results_recorded",
-        conversation_id: "conversation-1", version: 4,
+        conversation_id: "conversation-1", lease_expires_at: null, version: 4,
         updated_at: "2026-12-18T10:00:00Z", expires_at: "2026-12-25T10:00:00Z",
       }],
     }), { status: 200 }));
