@@ -7,6 +7,7 @@ function fileEntry(name: string, contents: string): FileSystemFileHandle {
 }
 function directory(name: string, entries: FileSystemHandle[]): BrowserDirectoryHandle {
   return {
+    kind: "directory",
     name,
     async *values() { for (const entry of entries) yield entry; },
     async getDirectoryHandle(child: string) {
@@ -19,7 +20,7 @@ function directory(name: string, entries: FileSystemHandle[]): BrowserDirectoryH
       if (!entry) throw new Error("File not found");
       return { getFile: () => (entry as FileSystemFileHandle).getFile() };
     },
-  };
+  } as BrowserDirectoryHandle;
 }
 describe("browser-selected local workspace", () => {
   it("recursively lists the selected directory while excluding generated dependency folders", async () => {
