@@ -27,7 +27,11 @@ function childEnvironment(source, origin, port) {
   env.PYTHONUNBUFFERED = "1";
   env.ODEI_COMPANION_ALLOWED_ORIGINS = origin;
   env.ODEI_COMPANION_PORT = String(port);
-  for (const key of ["ODEI_PATCH_APPROVAL_ISSUER","ODEI_PATCH_APPROVAL_PUBLIC_KEYS"]) if (source[key]) env[key] = source[key];
+  if (typeof source.ODEI_PATCH_APPROVAL_ISSUER === "string" && source.ODEI_PATCH_APPROVAL_ISSUER &&
+      typeof source.ODEI_PATCH_APPROVAL_PUBLIC_KEYS === "string" && source.ODEI_PATCH_APPROVAL_PUBLIC_KEYS) {
+    env.ODEI_PATCH_APPROVAL_ISSUER = source.ODEI_PATCH_APPROVAL_ISSUER;
+    env.ODEI_PATCH_APPROVAL_PUBLIC_KEYS = source.ODEI_PATCH_APPROVAL_PUBLIC_KEYS;
+  }
   return env;
 }
 async function freePort() {
@@ -202,7 +206,8 @@ class CompanionHost {
         result.transaction_semantics !== "per-file-atomic-with-compensating-rollback" ||
         result.rollback_required !== false || !Array.isArray(result.files) || result.files.length !== normalized.length ||
         result.files.some((item, index) => !item || item.path !== normalized[index].path ||
-          item.operation !== normalized[index].operation || item.applied !== true ||
+          item.operation !== normalized[index].operation ||
+          item.result_sha256 !== (normalized[index].result_sha256 || "") || item.applied !== true ||
           typeof item.durability_confirmed !== "boolean")) throw new Error("Companion returned an invalid patch application receipt");
     return result;
   }
