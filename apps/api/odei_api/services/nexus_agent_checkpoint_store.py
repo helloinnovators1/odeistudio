@@ -56,6 +56,7 @@ class MongoAgentCheckpointStore:
         now = datetime.now(timezone.utc)
         document = {"_id": uuid4().hex, **scope, "encrypted_continuation": encrypted,
                     "phase": continuation.get("phase", "starting"),
+                    "conversation_id": continuation.get("conversation_id"),
                     "status": "ready", "version": 1, "lease_token": None,
                     "lease_expires_at": None, "created_at": now, "updated_at": now,
                     "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)}
@@ -180,6 +181,7 @@ class MongoAgentCheckpointStore:
              "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
             {"$set": {"encrypted_continuation": encrypted,
                       "phase": continuation.get("phase", "unknown"),
+                      "conversation_id": continuation.get("conversation_id"),
                       "lease_expires_at": now + timedelta(seconds=lease_seconds),
                       "updated_at": now,
                       "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
@@ -239,6 +241,7 @@ class MongoAgentCheckpointStore:
     def _metadata(document: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
         result = {"checkpoint_id": document["_id"], "run_id": document["run_id"],
                   "status": document["status"], "phase": document.get("phase", "unknown"),
+                  "conversation_id": document.get("conversation_id"),
                   "version": document["version"],
                   "created_at": document["created_at"].isoformat(),
                   "updated_at": document["updated_at"].isoformat(),
