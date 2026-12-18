@@ -426,6 +426,7 @@ def test_agent_persists_checkpoint_boundaries_before_and_after_read_tool_dispatc
     assert pending["name"] == "read_attached_excerpt"
     assert pending["call_id"] == "checkpoint_call_1"
     assert checkpoints[1]["history"][-1]["type"] == "function_call_output"
+    assert "safe" in checkpoints[1]["history"][-1]["output"]
     assert checkpoints[-1]["final_answer"] == "Inspection complete."
 
 
