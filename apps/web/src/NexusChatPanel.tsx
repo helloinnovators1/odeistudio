@@ -1629,6 +1629,11 @@ export default function NexusChatPanel({
         setMessages((current) => [...current, {
           id: "inspect-" + newMessageId(), role: "assistant" as const, content: inspected.answer, mode: "agent" as const,
         }].slice(-20));
+        void listNexusAgentRuns(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
+        ).then((items) => setAgentRuns(items.filter((item) =>
+          item.status === "paused" || item.status === "ready",
+        ))).catch(() => {});
         if (repairContext) {
           setRepairContext(null);
           setNotice(inspected.repair_iteration
@@ -1948,6 +1953,22 @@ export default function NexusChatPanel({
                 <option value="">New conversation</option>
                 {conversations.map((item) => <option key={item.conversation_id} value={item.conversation_id}>{item.title}</option>)}
               </select>
+              {agentRuns.length > 0 && (
+                <div className="nexus-conversation-actions" aria-label="Recoverable NEXUS agent runs">
+                  <span className="nexus-muted">RECOVERABLE RUNS</span>
+                  {agentRuns.map((run) => {
+                    const safe = ["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase);
+                    return (
+                      <button key={run.run_id} type="button" className="nexus-link-button"
+                        disabled={!safe || resumeBusy || sending || conversationBusy}
+                        title={safe ? "Resume from the last encrypted safe checkpoint" : "Pending tool calls require reconciliation before resuming"}
+                        onClick={() => void resumeAgentRun(run)}>
+                        {safe ? "Resume run · " : "Reconcile · "}{run.run_id.slice(0, 8)} · {run.phase}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="nexus-conversation-actions">
                 <button type="button" className="nexus-link-button" disabled={sending || conversationBusy}
                   onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setChatError(""); }}>
