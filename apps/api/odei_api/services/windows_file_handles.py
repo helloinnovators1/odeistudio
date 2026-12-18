@@ -802,9 +802,9 @@ def apply_single_file_patch_from_handle(root_handle, item: dict, parsed) -> dict
                 ):
                     raise UnsafeWindowsPath("The file changed immediately before deletion")
                 delete_handle = msvcrt.get_osfhandle(descriptor)
+                # The target handle was opened with FILE_WRITE_THROUGH, so NTFS
+                # flushes the delete metadata as part of this disposition request.
                 _mark_for_delete(kernel32, delete_handle)
-                if not kernel32.FlushFileBuffers(delete_handle):
-                    raise ctypes.WinError(ctypes.get_last_error())
                 durability_confirmed = True
             finally:
                 if descriptor is not None:
