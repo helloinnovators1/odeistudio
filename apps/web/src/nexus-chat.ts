@@ -669,6 +669,68 @@ export async function listNexusAgentRuns(
   });
 }
 
+export interface NexusAgentRunReconciliation {
+  run_id: string;
+  status: "paused";
+  phase: "tool_results_recorded";
+  reconciled_call_count: number;
+  resumable: true;
+}
+
+export async function reconcileNexusAgentRun(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, runIdValue: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusAgentRunReconciliation> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const runId = requireIdentifier(runIdValue, "Run ID");
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(runId)) throw new TypeError("Invalid NEXUS run ID.");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const response = await fetcher(
+    `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-runs/${encodeURIComponent(runId)}/reconcile`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ decision: "skip_pending_calls" }),
+      cache: "no-store", credentials: "omit", redirect: "error", signal,
+    },
+  );
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized reconciliation data.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid reconciliation data.", response.status);
+  }
+  if (!response.ok) {
+    const detail = payload.detail && typeof payload.detail === "object"
+      ? payload.detail as Record<string, unknown> : payload;
+    throw new NexusChatTransportError(
+      "NEXUS could not reconcile this run. Refresh its state before retrying.",
+      response.status, typeof detail.code === "string" ? detail.code : undefined,
+    );
+  }
+  if (
+    payload.run_id !== runId || payload.status !== "paused" ||
+    payload.phase !== "tool_results_recorded" ||
+    typeof payload.reconciled_call_count !== "number" ||
+    !Number.isInteger(payload.reconciled_call_count) ||
+    payload.reconciled_call_count < 1 || payload.reconciled_call_count > 12 ||
+    payload.resumable !== true
+  ) throw new NexusChatTransportError("NEXUS returned an invalid reconciliation contract.", response.status);
+  return payload as unknown as NexusAgentRunReconciliation;
+}
+
 export interface NexusChatInspectionResponse {
   answer: string;
   model: string;
