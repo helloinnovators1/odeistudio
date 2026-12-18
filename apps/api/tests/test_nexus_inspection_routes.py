@@ -274,6 +274,10 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     assert checkpoint["status"] == "completed"
     assert checkpoint["continuation"]["workspace_files"] == _payload()["workspace_files"]
     assert checkpoint["continuation"]["phase"] == "final_answer"
+    journal = app.state.nexus_tool_execution_journal.records["read_call_1"]
+    assert journal["status"] == "succeeded"
+    assert journal["tool_name"] == "read_attached_excerpt"
+    assert journal["result"]
     actions = [event["action"] for event in audit.events]
     assert "nexus.tool.started" in actions
     assert "nexus.tool.completed" in actions
