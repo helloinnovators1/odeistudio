@@ -760,7 +760,7 @@ def test_companion_rejects_stale_or_mismatched_signed_patch_without_writing(tmp_
 def test_workspace_handle_applies_root_create_and_delete_atomically(tmp_path):
     selected = tmp_path / "project"
     selected.mkdir()
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     try:
         created_content = "print('created')"
@@ -773,7 +773,8 @@ def test_workspace_handle_applies_root_create_and_delete_atomically(tmp_path):
             "content": created_content,
         })
         assert created["applied"] is True
-        assert isinstance(created["durability_confirmed"], bool)
+        assert created["durability_confirmed"] is True
+        assert created["transaction_semantics"] == "durable-write-ahead-journal-with-crash-recovery"
         assert registry.read_text(workspace_id, "created.py") == created_content
 
         deleted = registry.apply_patch(workspace_id, {
@@ -784,6 +785,7 @@ def test_workspace_handle_applies_root_create_and_delete_atomically(tmp_path):
             "content": None,
         })
         assert deleted["operation"] == "delete"
+        assert deleted["durability_confirmed"] is True
         assert not (selected / "created.py").exists()
     finally:
         registry.close()
@@ -797,7 +799,7 @@ def test_workspace_handle_applies_multi_file_batch_with_hash_guarded_operations(
     original = "print('before')"
     (selected / "main.py").write_text(original, encoding="utf-8")
     (selected / "remove.txt").write_text("remove me", encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     try:
         replacement = "print('after')"
@@ -815,7 +817,8 @@ def test_workspace_handle_applies_multi_file_batch_with_hash_guarded_operations(
              "result_sha256": None, "content": None},
         ])
         assert result["applied"] is True
-        assert result["transaction_semantics"] == "per-file-atomic-with-compensating-rollback"
+        assert result["transaction_semantics"] == "durable-write-ahead-journal-with-crash-recovery"
+        assert all(item["durability_confirmed"] is True for item in result["files"])
         assert len(result["files"]) == 3
         assert registry.read_text(workspace_id, "main.py") == replacement
         assert registry.read_text(workspace_id, "new.txt") == created
@@ -831,7 +834,7 @@ def test_workspace_handle_compensates_prior_files_when_later_operation_fails(tmp
     selected.mkdir()
     original = "before"
     (selected / "main.py").write_text(original, encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     real_apply = workspace_patch_apply.apply_single_file_patch
     calls = {"count": 0}
@@ -869,7 +872,7 @@ def test_workspace_handle_reports_incomplete_batch_compensation(tmp_path, monkey
     selected = tmp_path / "project"
     selected.mkdir()
     (selected / "main.py").write_text("before", encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     real_apply = workspace_patch_apply.apply_single_file_patch
     calls = {"count": 0}
