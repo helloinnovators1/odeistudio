@@ -216,6 +216,21 @@ async def reconcile_nexus_agent_run(
     saved = False
     released = False
     try:
+        await audit.append(
+            organization_id=organization_id,
+            actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+            action="nexus.agent_run.reconcile.started",
+            target_type="nexus_agent_run",
+            target_id=run_id,
+            outcome="started",
+            request_id=uuid4().hex,
+            metadata={
+                "project_id": project_id,
+                "decision": payload.decision,
+                "pending_call_count": len(pending),
+            },
+        )
         outputs = []
         raw_seen = continuation.get("seen_call_ids", [])
         raw_invoked = continuation.get("invoked_tools", [])
