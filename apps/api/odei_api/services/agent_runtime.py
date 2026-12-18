@@ -86,6 +86,7 @@ def run_nexus_agent(
     steer_check: Callable[[], str | None] | None = None,
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
+    checkpoint_sink: Callable[[dict[str, Any]], None] | None = None,
 ) -> AgentRunResult:
     """Run bounded read-only tools after explicit cloud-model consent.
 
@@ -103,6 +104,8 @@ def run_nexus_agent(
         raise TypeError("steer_check must be callable")
     if event_sink is not None and not callable(event_sink):
         raise TypeError("event_sink must be callable")
+    if checkpoint_sink is not None and not callable(checkpoint_sink):
+        raise TypeError("checkpoint_sink must be callable")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
@@ -120,6 +123,64 @@ def run_nexus_agent(
             event_sink(payload)
         except Exception as exc:
             raise AgentAuditError("NEXUS audit event delivery failed; execution stopped") from exc
+
+
+    def checkpoint_item(item: Any) -> dict[str, Any]:
+        """Convert provider SDK output to a bounded, allow-listed JSON replay item."""
+        if isinstance(item, dict):
+            candidate = item
+        else:
+            dump = getattr(item, "model_dump", None)
+            if callable(dump):
+                try:
+                    candidate = dump(mode="json", exclude_none=True)
+                except TypeError:
+                    candidate = dump()
+            else:
+                candidate = {
+                    key: _field(item, key)
+                    for key in ("type", "role", "content", "name", "arguments",
+                                "call_id", "id", "status", "summary", "output")
+                    if _field(item, key) is not None
+                }
+        if not isinstance(candidate, dict):
+            raise AgentRuntimeError("NEXUS provider output cannot be checkpointed safely")
+        allowed = {"type", "role", "content", "name", "arguments",
+                   "call_id", "id", "status", "summary", "output"}
+        bounded = {key: value for key, value in candidate.items() if key in allowed}
+        if isinstance(bounded.get("output"), str):
+            bounded["output"] = redact_secrets(bounded["output"])
+        try:
+            encoded = json.dumps(bounded, ensure_ascii=False, allow_nan=False)
+            if len(encoded) > MAX_AGENT_OUTPUT_CHARS * 2:
+                raise ValueError("checkpoint item too large")
+            return json.loads(encoded)
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise AgentRuntimeError("NEXUS provider output cannot be checkpointed safely") from exc
+
+    def persist_checkpoint(*, phase: str, pending_calls: list[Any] | None = None,
+                           final_answer: str | None = None) -> None:
+        if checkpoint_sink is None:
+            return
+        snapshot = {
+            "schema_version": 1,
+            "phase": phase,
+            "model": model,
+            "mode": mode,
+            "history": [checkpoint_item(item) for item in history],
+            "tool_calls": total_calls,
+            "tool_rounds": rounds,
+            "seen_call_ids": sorted(seen_call_ids),
+            "invoked_tools": list(invoked_tools),
+        }
+        if pending_calls is not None:
+            snapshot["pending_tool_calls"] = [checkpoint_item(item) for item in pending_calls]
+        if final_answer is not None:
+            snapshot["final_answer"] = redact_secrets(final_answer[:MAX_AGENT_OUTPUT_CHARS])
+        try:
+            checkpoint_sink(snapshot)
+        except Exception as exc:
+            raise AgentRuntimeError("NEXUS durable checkpoint delivery failed; execution stopped") from exc
 
     def remaining_seconds() -> float:
         if cancel_check is not None and cancel_check():
@@ -200,6 +261,7 @@ def run_nexus_agent(
             answer = _field(response, "output_text", "")
             if not isinstance(answer, str) or not answer.strip():
                 raise AgentRuntimeError("The model returned no final answer")
+            persist_checkpoint(phase="final_answer", final_answer=answer)
             steering_message = steer_check() if steer_check is not None else None
             if steering_message is not None:
                 if not isinstance(steering_message, str) or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
@@ -210,6 +272,7 @@ def run_nexus_agent(
                 if history_chars > MAX_AGENT_HISTORY_CHARS:
                     raise AgentRuntimeError("NEXUS exceeded the maximum context budget")
                 emit_event("agent.run.steered", steering_characters=len(steering_message))
+                persist_checkpoint(phase="steered")
                 emit_event("agent.provider.requested", request_number=rounds + total_calls + 2)
                 response = client.responses.create(
                     timeout=remaining_seconds(), model=model,
@@ -232,6 +295,10 @@ def run_nexus_agent(
         if total_calls + len(function_calls) > MAX_AGENT_TOOL_CALLS:
             raise AgentRuntimeError("NEXUS exceeded the maximum number of tool calls")
 
+        # Persist pending tool-call intent before dispatch. This registry currently
+        # exposes read-only/review-only tools; write tools remain disabled.
+        history.extend(output_items)
+        persist_checkpoint(phase="tool_calls_pending", pending_calls=function_calls)
         outputs: list[dict[str, str]] = []
         for call in function_calls:
             remaining_seconds()
@@ -277,9 +344,9 @@ def run_nexus_agent(
 
         # Replay the model's output items and tool results; store=False means we
         # must not depend on a persisted previous_response_id.
-        history.extend(output_items)
         history.extend(outputs)
         rounds += 1
+        persist_checkpoint(phase="tool_results_recorded")
         steering_message = steer_check() if steer_check is not None else None
         if steering_message is not None:
             if not isinstance(steering_message, str) or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
@@ -289,6 +356,7 @@ def run_nexus_agent(
             if history_chars > MAX_AGENT_HISTORY_CHARS:
                 raise AgentRuntimeError("NEXUS exceeded the maximum context budget")
             emit_event("agent.run.steered", steering_characters=len(steering_message))
+            persist_checkpoint(phase="steered")
         emit_event("agent.provider.requested", request_number=rounds + 2)
         response = client.responses.create(
             timeout=remaining_seconds(),
