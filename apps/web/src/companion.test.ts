@@ -125,7 +125,7 @@ describe("signed companion patch application", () => {
   });
 
   it("sends the signed multi-file approval batch to the selected workspace", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
       workspace_id: "workspace-1",
       proposal_id: "proposal-1",
       proposal_version: 2,
@@ -137,6 +137,11 @@ describe("signed companion patch application", () => {
         { path: "main.py", operation: "update", result_sha256: "b".repeat(64), applied: true, durability_confirmed: true },
         { path: "README.md", operation: "create", result_sha256: "c".repeat(64), applied: true, durability_confirmed: true },
       ],
+    }), { status: 200 })).mockResolvedValueOnce(new Response(JSON.stringify({
+      workspace_id: "workspace-1",
+      transaction_id: "transaction-1",
+      state: "committed",
+      receipt: { file_count: 2, applied_paths: ["main.py", "README.md"] },
     }), { status: 200 }));
     const files = [
       { path: "main.py", operation: "update" as const,
@@ -156,6 +161,8 @@ describe("signed companion patch application", () => {
     );
     expect(result.applied).toBe(true);
     expect(result.files).toHaveLength(2);
+    expect(result.receipt_verified).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const request = fetchMock.mock.calls[0][0] as Request;
     expect(request.url).toContain("/v1/workspaces/workspace-1/apply-patch");
     expect(request.headers.get("Authorization")).toBe("Bearer local-session");
