@@ -100,11 +100,6 @@ async def inspect_attached_project_excerpts(
     resume_continuation = None
     resume_checkpoint_metadata = None
     if payload.resume_run_id is not None:
-        if repair_requested if "repair_requested" in locals() else False:
-            raise HTTPException(status_code=400, detail={
-                "code": "NEXUS_RESUME_REPAIR_CONFLICT",
-                "message": "A repair proposal cannot be combined with continuation of an existing run.",
-            })
         checkpoint_store_for_resume = getattr(
             request.app.state, "nexus_agent_checkpoint_store", None,
         )
@@ -154,6 +149,11 @@ async def inspect_attached_project_excerpts(
         payload.execution_repair_consent,
     )
     repair_requested = any(value is not None and value is not False for value in repair_fields)
+    if payload.resume_run_id is not None and repair_requested:
+        raise HTTPException(status_code=400, detail={
+            "code": "NEXUS_RESUME_REPAIR_CONFLICT",
+            "message": "A repair proposal cannot be combined with continuation of an existing run.",
+        })
     repair_iteration = None
     repair_budget_store = None
     repair_audit_event = None
