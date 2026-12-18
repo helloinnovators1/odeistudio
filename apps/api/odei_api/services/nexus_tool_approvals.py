@@ -177,7 +177,7 @@ async def list_tool_approvals(
             {"$set": {"status": "expired", "updated_at": now}, "$inc": {"version": 1}},
         )
         rows = await collection.find(
-            {**_scope(organization_id, project_id, principal), "status": status},
+            {**_scope(organization_id, project_id, principal), "status": status, "arguments_encrypted": {"$exists": True}},
             {"_id": 0},
         ).sort("created_at", -1).limit(100).to_list(length=100)
         await _audit(audit, principal, organization_id, project_id, "list", "nexus.tool_approval.list", "success", {"status": status, "count": len(rows)})
@@ -203,6 +203,7 @@ async def decide_tool_approval(
         row = await collection.find_one_and_update(
             {**_scope(organization_id, project_id, principal),
              "approval_id": approval_id, "status": "pending",
+             "arguments_encrypted": {"$exists": True},
              "version": payload.expected_version, "expires_at": {"$gt": now}},
             {"$set": {"status": status, "decided_at": now, "updated_at": now},
              "$inc": {"version": 1}},
@@ -241,6 +242,7 @@ async def consume_tool_approval(
             {**_scope(organization_id, project_id, principal),
              "approval_id": approval_id, "tool_name": payload.tool_name,
              "arguments_sha256": digest, "status": "approved",
+             "arguments_encrypted": {"$exists": True},
              "expires_at": {"$gt": now}},
             {"_id": 0},
         )
