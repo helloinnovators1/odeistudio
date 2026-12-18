@@ -12,7 +12,8 @@ from pymongo import AsyncMongoClient
 
 from odei_api.services import nexus_agent_checkpoints as checkpoint_crypto
 from odei_api.services.nexus_tool_execution_journal import (
-    MongoNexusToolExecutionJournal, NexusToolJournalError,
+    MongoNexusToolExecutionJournal,
+    NexusToolJournalError,
 )
 
 
