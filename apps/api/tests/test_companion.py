@@ -1580,9 +1580,10 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
     target.write_text(external_edit, encoding="utf-8")
     conflict_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
     try:
-        from odei_api.services.workspace_patch_apply import WorkspacePatchRecoveryRequired
-
-        with pytest.raises(WorkspacePatchRecoveryRequired, match="conflicts with external file changes"):
+        with pytest.raises(
+            WorkspacePatchRecoveryRequired,
+            match="conflicts with external file changes",
+        ):
             conflict_registry.register_selected_root(
                 selected, allow_patch_apply=True
             )
