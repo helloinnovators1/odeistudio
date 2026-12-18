@@ -22,7 +22,6 @@ from odei_api.services.nexus_agent_checkpoints import (
 _RETENTION_DAYS = 30
 _MAX_ARGUMENT_BYTES = 16_384
 _TOOL_NAME = re.compile(r"^[a-z][a-z0-9_.:-]{0,127}$")
-_STATES = {"prepared", "dispatching", "succeeded", "failed", "reconciliation_required"}
 
 
 class NexusToolJournalError(RuntimeError):
@@ -92,7 +91,7 @@ class MongoNexusToolExecutionJournal:
                       arguments: dict[str, Any], organization_id: str,
                       project_id: str, owner_issuer: str, owner_subject: str,
                       run_id: str) -> dict[str, Any]:
-        if not isinstance(tool_call_id, str) or not tool_call_id.strip() or len(tool_call_id) > 128:
+        if not isinstance(tool_call_id, str) or not tool_call_id.strip() or tool_call_id != tool_call_id.strip() or len(tool_call_id) > 128:
             raise ValueError("tool_call_id is invalid")
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
@@ -119,6 +118,8 @@ class MongoNexusToolExecutionJournal:
             existing = await self._collection.find_one({**scope, "tool_call_id": tool_call_id})
             if existing is None:
                 raise NexusToolJournalError("duplicate tool intent could not be recovered")
+            if existing["expires_at"] <= now:
+                raise NexusToolJournalError("expired tool intent cannot be reused")
             self._decrypt(existing, scope)
             if existing["tool_name"] != tool_name or existing["arguments_sha256"] != digest:
                 raise NexusToolJournalError("tool call ID was reused with different arguments")
@@ -164,6 +165,10 @@ class MongoNexusToolExecutionJournal:
                        organization_id: str, project_id: str,
                        owner_issuer: str, owner_subject: str,
                        run_id: str) -> dict[str, Any]:
+        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+            raise ValueError("lease_token is invalid")
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
@@ -200,6 +205,10 @@ class MongoNexusToolExecutionJournal:
                    run_id: str) -> dict[str, Any]:
         if not isinstance(error_code, str) or not re.fullmatch(r"[A-Z0-9_]{1,64}", error_code):
             raise ValueError("error_code is invalid")
+        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+            raise ValueError("lease_token is invalid")
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
@@ -237,7 +246,10 @@ class MongoNexusToolExecutionJournal:
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
         )
-        row = await self._collection.find_one({**scope, "tool_call_id": tool_call_id})
+        row = await self._collection.find_one({
+            **scope, "tool_call_id": tool_call_id,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
         if row is None:
             return None
         return self._metadata(row), self._decrypt(row, scope)
