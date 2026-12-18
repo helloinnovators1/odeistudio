@@ -239,6 +239,31 @@ class MongoNexusToolExecutionJournal:
         )
         return int(result.modified_count)
 
+    async def list_for_owner(
+        self, *, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str,
+        status: str | None = None, limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """List bounded, non-sensitive journal metadata for one authenticated owner."""
+        if status is not None and status not in {
+            "prepared", "dispatching", "succeeded", "failed", "reconciliation_required",
+        }:
+            raise ValueError("journal status is invalid")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("journal limit must be between 1 and 100")
+        scope = {
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        }
+        if status is not None:
+            scope["status"] = status
+        cursor = self._collection.find(scope, {"encrypted_payload": 0, "lease_token": 0})
+        rows = await cursor.sort("updated_at", -1).limit(limit).to_list(length=limit)
+        return [self._metadata(row) for row in rows]
+
     async def load(self, *, tool_call_id: str, organization_id: str,
                    project_id: str, owner_issuer: str, owner_subject: str,
                    run_id: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
@@ -257,7 +282,7 @@ class MongoNexusToolExecutionJournal:
     @staticmethod
     def _metadata(row: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
         result = {
-            "journal_id": row["_id"], "tool_call_id": row["tool_call_id"],
+            "journal_id": row["_id"], "run_id": row["run_id"], "tool_call_id": row["tool_call_id"],
             "tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"],
             "status": row["status"], "version": row["version"],
             "created_at": row["created_at"].isoformat(),
