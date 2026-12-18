@@ -1471,7 +1471,7 @@ export default function NexusChatPanel({
     if (!access || !config.apiBaseUrl || sending || resumeBusy || leaseStillActive
       || run.phase !== "tool_calls_pending") return;
     if (!window.confirm(
-      "Reconcile pending read-only tool calls for run " + run.run_id + "? "
+      "Reconcile pending non-write tool calls for run " + run.run_id + "? "
       + "Authenticated completed results will be reused; ambiguous or undispatched calls will be marked skipped and will never be replayed. "
       + "Verify any external state independently before continuing.",
     )) return;
