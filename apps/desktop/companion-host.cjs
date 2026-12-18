@@ -86,7 +86,7 @@ class CompanionHost {
     child.once("exit", (code, signal) => {
       lines.close(); if (!codeSeen) rejectCode(new Error("Companion exited before pairing"));
       if (this.child === child) {
-        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.sessionExpiresAt = 0;
+        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only";
         if (code !== 0 && code !== null) this.lastError = "Companion exited (" + code + (signal ? ", " + signal : "") + ")";
       }
     });
