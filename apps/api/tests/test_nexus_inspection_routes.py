@@ -1057,8 +1057,15 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     assert any(event["action"] == "nexus.agent_run.reconcile" for event in inspection_state.events)
 
 
+@pytest.mark.parametrize(
+    ("journal_tool_name", "journal_arguments"),
+    [
+        ("different_tool", {}),
+        ("read_attached_excerpt", {"path": "different.py"}),
+    ],
+)
 def test_operator_reconciliation_rejects_mismatched_journal_intent(
-    inspection_state, monkeypatch,
+    inspection_state, monkeypatch, journal_tool_name, journal_arguments,
 ):
     from odei_api.services import nexus_tool_journal_api
 
@@ -1089,7 +1096,7 @@ def test_operator_reconciliation_rejects_mismatched_journal_intent(
     }
     app.state.nexus_tool_execution_journal.records["mismatch-call"] = {
         "status": "succeeded", "result": '{"secret":"must-not-restore"}',
-        "tool_name": "different_tool", "arguments": {}, "version": 3,
+        "tool_name": journal_tool_name, "arguments": journal_arguments, "version": 3,
     }
 
     async def authorize(*_args, **_kwargs):
