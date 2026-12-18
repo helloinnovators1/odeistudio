@@ -43,6 +43,7 @@ from odei_api.services.mad_incidents import (
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
 from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
+from odei_api.services.nexus_agent_checkpoint_store import MongoAgentCheckpointStore
 from odei_api.services.nexus_cloud_sync import CloudAgentSyncWorker
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
@@ -109,6 +110,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.nexus_agent_checkpoint_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -192,6 +194,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("server_id", 1)],
                 unique=True, name="nexus_mcp_credentials_owner_server",
             )
+            checkpoint_store = MongoAgentCheckpointStore(application.state.mongo_database["nexus_agent_checkpoints"])
+            await checkpoint_store.initialize()
+            application.state.nexus_agent_checkpoint_store = checkpoint_store
             await application.state.mongo_database["nexus_tool_approvals"].create_index(
                 [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("approval_id", 1)],
                 unique=True, name="nexus_tool_approvals_scope_id",
@@ -277,6 +282,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.workspace_snapshot_store = None
             application.state.repository_index_store = None
             application.state.execution_artifact_store = None
+            application.state.nexus_agent_checkpoint_store = None
         yield
     finally:
         cloud_sync_stop_event.set()
