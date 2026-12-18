@@ -209,8 +209,23 @@ async def reconcile_nexus_agent_run(
     released = False
     try:
         outputs = []
-        seen = set(continuation.get("seen_call_ids", []))
-        invoked = list(continuation.get("invoked_tools", []))
+        raw_seen = continuation.get("seen_call_ids", [])
+        raw_invoked = continuation.get("invoked_tools", [])
+        history = continuation.get("history")
+        if (
+            not isinstance(history, list) or not isinstance(raw_seen, list)
+            or not all(isinstance(item, str) and item for item in raw_seen)
+            or len(set(raw_seen)) != len(raw_seen)
+            or not isinstance(raw_invoked, list)
+            or not all(isinstance(item, str) and item for item in raw_invoked)
+            or len(raw_invoked) > 12
+        ):
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_CONTINUATION_INVALID",
+                "message": "The saved continuation metadata cannot be reconciled safely.",
+            })
+        seen = set(raw_seen)
+        invoked = list(raw_invoked)
         tool_calls = continuation.get("tool_calls", 0)
         rounds = continuation.get("tool_rounds", 0)
         if (
