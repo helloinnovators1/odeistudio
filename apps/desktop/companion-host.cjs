@@ -44,12 +44,12 @@ class CompanionHost {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
     this.environment = environment; this.fetchImpl = fetchImpl;
     this.child = null; this.port = null; this.token = null; this.workspaceId = null;
-    this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.lastError = null; this.starting = null;
+    this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
   }
   status() {
     return { running: Boolean(this.child && this.child.exitCode === null && !this.child.killed),
       connected: Boolean(this.token && this.workspaceId), workspaceId: this.workspaceId,
-      workspaceName: this.workspaceName, access: "read-only", error: this.lastError };
+      workspaceName: this.workspaceName, access: this.access, error: this.lastError };
   }
   async start(selectedRoot) {
     if (this.starting) await this.starting;
@@ -63,7 +63,9 @@ class CompanionHost {
     await this.stop();
     if (!this.executablePath || !fs.existsSync(this.executablePath)) throw new Error("Bundled ODEI companion executable is missing");
     const port = await freePort();
-    const child = spawn(this.executablePath, ["--workspace-root", root, "--port", String(port)], {
+    const args = ["--workspace-root", root, "--port", String(port)];
+    if (this.allowPatchApply) args.push("--allow-patch-apply");
+    const child = spawn(this.executablePath, args, {
       cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
       env: childEnvironment(this.environment, this.origin, port),
     });
@@ -92,8 +94,9 @@ class CompanionHost {
       const list = await this.requestAt(port, "/v1/workspaces", { token: pair.access_token });
       if (!list || !Array.isArray(list.workspaces) || list.workspaces.length !== 1) throw new Error("Companion did not register exactly one selected workspace");
       const workspace = list.workspaces[0];
-      if (!workspace || typeof workspace.workspace_id !== "string" || workspace.name !== path.basename(root) || workspace.access !== "read-only") throw new Error("Companion workspace binding does not match the selected read-only folder");
-      this.token = pair.access_token; this.workspaceId = workspace.workspace_id; this.workspaceName = workspace.name; this.workspaceRoot = root; this.sessionExpiresAt = Date.now() + Math.max(1, Number(pair.expires_in) || 3600) * 1000;
+      const expectedAccess = this.allowPatchApply ? ["read-only", "approval-gated"] : ["read-only"];
+      if (!workspace || typeof workspace.workspace_id !== "string" || workspace.name !== path.basename(root) || !expectedAccess.includes(workspace.access)) throw new Error("Companion workspace binding does not match the selected folder or configured write policy");
+      this.token = pair.access_token; this.workspaceId = workspace.workspace_id; this.workspaceName = workspace.name; this.workspaceRoot = root; this.access = workspace.access; this.sessionExpiresAt = Date.now() + Math.max(1, Number(pair.expires_in) || 3600) * 1000;
       return this.status();
     } catch (error) {
       this.lastError = String(error && error.message || error).slice(0, 500);
@@ -153,6 +156,56 @@ class CompanionHost {
       return this.requestAt(this.port, route, { token: this.token });
     }
   }
+  async createApplyChallenge() {
+    if (this.access !== "approval-gated") throw new Error("The selected workspace is read-only or signed patch approval is not configured");
+    const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/apply-challenge", { method: "POST" });
+    if (!result || result.workspace_id !== this.workspaceId || typeof result.challenge !== "string" ||
+        !/^[A-Za-z0-9_-]{32,128}$/.test(result.challenge) || !Number.isInteger(result.expires_in) ||
+        result.expires_in < 1 || result.expires_in > 120) throw new Error("Companion returned an invalid apply challenge");
+    return result;
+  }
+  async applyApprovedPatch(input) {
+    if (this.access !== "approval-gated") throw new Error("The selected workspace is not enabled for approved patch application");
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Approved patch request is invalid");
+    const { organizationId, projectId, proposalId, proposalVersion, challenge, capability, files } = input;
+    if (![organizationId, projectId, proposalId].every(v => typeof v === "string" && v.length > 0 && v.length <= 128) ||
+        !Number.isInteger(proposalVersion) || proposalVersion < 0 ||
+        typeof challenge !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(challenge) ||
+        typeof capability !== "string" || !capability || capability.length > 8192 ||
+        !Array.isArray(files) || files.length < 1 || files.length > 20) throw new TypeError("Approved patch request is outside the supported limits");
+    let totalBytes = 0;
+    const seen = new Set();
+    const normalized = files.map(file => {
+      if (!file || typeof file !== "object") throw new TypeError("Approved patch file is invalid");
+      const relative = safeRelativePath(file.path);
+      const folded = relative.toLocaleLowerCase("en-US");
+      if (seen.has(folded)) throw new TypeError("Approved patch contains duplicate paths");
+      seen.add(folded);
+      if (!["create", "update", "delete"].includes(file.operation) ||
+          !(file.base_sha256 === null || (typeof file.base_sha256 === "string" && /^[a-f0-9]{64}$/.test(file.base_sha256))) ||
+          !(file.result_sha256 === null || (typeof file.result_sha256 === "string" && /^[a-f0-9]{64}$/.test(file.result_sha256))) ||
+          !(file.content === null || typeof file.content === "string")) throw new TypeError("Approved patch file fields are invalid");
+      if (file.operation === "create" && (file.base_sha256 !== null || file.content === null || file.result_sha256 === null)) throw new TypeError("Create operation fields are invalid");
+      if (file.operation === "update" && (file.base_sha256 === null || file.content === null || file.result_sha256 === null)) throw new TypeError("Update operation fields are invalid");
+      if (file.operation === "delete" && (file.base_sha256 === null || file.content !== null || file.result_sha256 !== null)) throw new TypeError("Delete operation fields are invalid");
+      totalBytes += file.content === null ? 0 : Buffer.byteLength(file.content, "utf8");
+      return { path: relative, operation: file.operation, base_sha256: file.base_sha256, result_sha256: file.result_sha256, content: file.content };
+    });
+    if (totalBytes > 5 * 1024 * 1024) throw new TypeError("Approved patch exceeds the 5 MB aggregate content limit");
+    const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/apply-patch", {
+      method: "POST",
+      body: { organization_id: organizationId, project_id: projectId, proposal_id: proposalId,
+        proposal_version: proposalVersion, companion_challenge: challenge, capability, files: normalized },
+    });
+    if (!result || result.workspace_id !== this.workspaceId || result.proposal_id !== proposalId ||
+        result.proposal_version !== proposalVersion || result.applied !== true ||
+        result.transaction_semantics !== "per-file-atomic-with-compensating-rollback" ||
+        result.rollback_required !== false || !Array.isArray(result.files) || result.files.length !== normalized.length ||
+        result.files.some((item, index) => !item || item.path !== normalized[index].path ||
+          item.operation !== normalized[index].operation || item.applied !== true ||
+          typeof item.durability_confirmed !== "boolean")) throw new Error("Companion returned an invalid patch application receipt");
+    return result;
+  }
   async listFiles() {
     const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/files");
     if (!result || result.workspace_id !== this.workspaceId || !Array.isArray(result.files)) throw new Error("Invalid companion file inventory");
@@ -166,7 +219,7 @@ class CompanionHost {
   }
   async stop() {
     const child = this.child, port = this.port, token = this.token;
-    this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.port = null;
+    this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.port = null;
     if (port && token) { try { await this.requestAt(port, "/v1/session/revoke", { method: "POST", token }); } catch {} }
     if (!child || child.exitCode !== null) { if (this.child === child) this.child = null; return; }
     await new Promise(resolve => {
