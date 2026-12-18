@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 interface ApprovalItem {
   approval_id: string;
@@ -50,7 +50,7 @@ export default function NexusToolApprovalInbox({ apiBaseUrl, organizationId, pro
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const requestApproval = async (event: React.FormEvent<HTMLFormElement>) => {
+  const requestApproval = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
     setError("");
