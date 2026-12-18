@@ -222,3 +222,41 @@ async def test_journal_listing_is_owner_scoped_and_metadata_only(journal):
         organization_id="org-1", project_id="project-1",
         owner_issuer="https://identity.example", owner_subject="other-user",
     ) == []
+
+
+
+@pytest.mark.asyncio
+async def test_operator_skip_transitions_only_prepared_or_reconciliation_required_intents(journal):
+    prepared = await journal.prepare(
+        tool_call_id="call-skip-prepared", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    skipped_prepared = await journal.abandon_prepared(
+        tool_call_id="call-skip-prepared", **scope(),
+    )
+    assert skipped_prepared["status"] == "failed"
+    assert journal._collection.rows[0]["error_code"] == "OPERATOR_SKIPPED_UNDISPATCHED"
+
+    uncertain = await journal.prepare(
+        tool_call_id="call-skip-uncertain", tool_name="workspace.read_file",
+        arguments={"path": "src/other.py"}, **scope(),
+    )
+    lease = await journal.begin_dispatch(
+        tool_call_id="call-skip-uncertain", expected_version=uncertain["version"],
+        worker_id="worker-a", **scope(),
+    )
+    row = next(row for row in journal._collection.rows if row["tool_call_id"] == "call-skip-uncertain")
+    row.update({
+        "status": "reconciliation_required", "lease_token": None,
+        "lease_expires_at": None, "version": lease["version"] + 1,
+    })
+    skipped_uncertain = await journal.skip_reconciliation_required(
+        tool_call_id="call-skip-uncertain", **scope(),
+    )
+    assert skipped_uncertain["status"] == "failed"
+    assert row["error_code"] == "OPERATOR_SKIPPED_UNCERTAIN"
+
+    with pytest.raises(NexusToolJournalError):
+        await journal.skip_reconciliation_required(
+            tool_call_id="call-skip-prepared", **scope(),
+        )
