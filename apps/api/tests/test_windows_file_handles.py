@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import sys
 import types
 
@@ -53,3 +54,54 @@ def test_open_relative_parent_closes_all_partial_handles_when_child_open_fails(m
         ("handle-second", "missing"),
     ]
     assert kernel32.closed == ["handle-second", "handle-first"]
+
+
+def test_windows_staged_patch_file_is_opened_with_write_through(monkeypatch):
+    captured = {}
+
+    class FakeNative:
+        def NtCreateFile(
+            self, output_handle, desired_access, _attributes, _io_status,
+            _allocation_size, _file_attributes, _share_access, _disposition,
+            create_options, _ea_buffer, _ea_length,
+        ):
+            captured["desired_access"] = desired_access
+            captured["create_options"] = create_options
+            ctypes.cast(
+                output_handle, ctypes.POINTER(windows_file_handles.wintypes.HANDLE)
+            ).contents.value = 123
+            return 0
+
+    monkeypatch.setattr(windows_file_handles, "_apis", lambda: (object(), FakeNative()))
+    monkeypatch.setattr(windows_file_handles, "_check_type", lambda *_args, **_kwargs: None)
+    handle = windows_file_handles._create_relative_file(
+        object(), object(), object(), "staged.tmp"
+    )
+    assert handle.value == 123
+    assert captured["create_options"] & windows_file_handles.FILE_WRITE_THROUGH
+
+
+def test_windows_delete_target_is_opened_with_write_through(monkeypatch):
+    captured = {}
+
+    class FakeNative:
+        def NtCreateFile(
+            self, output_handle, desired_access, _attributes, _io_status,
+            _allocation_size, _file_attributes, _share_access, _disposition,
+            create_options, _ea_buffer, _ea_length,
+        ):
+            captured["desired_access"] = desired_access
+            captured["create_options"] = create_options
+            ctypes.cast(
+                output_handle, ctypes.POINTER(windows_file_handles.wintypes.HANDLE)
+            ).contents.value = 456
+            return 0
+
+    monkeypatch.setattr(windows_file_handles, "_apis", lambda: (object(), FakeNative()))
+    monkeypatch.setattr(windows_file_handles, "_check_type", lambda *_args, **_kwargs: None)
+    handle = windows_file_handles._open_relative_file_for_delete(
+        object(), object(), object(), "target.txt"
+    )
+    assert handle.value == 456
+    assert captured["desired_access"] & windows_file_handles.FILE_WRITE_DATA
+    assert captured["create_options"] & windows_file_handles.FILE_WRITE_THROUGH
