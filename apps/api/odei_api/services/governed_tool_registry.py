@@ -168,6 +168,24 @@ class GovernedToolRegistry:
         _validate_schema(definition.schema)
         if not isinstance(definition.description, str) or not definition.description.strip() or len(definition.description) > 1_000:
             raise ValueError("tool description is invalid")
+        if not isinstance(definition.approval_required, bool):
+            raise ValueError("tool approval_required must be a boolean")
+        # Only explicitly enumerated read-only capabilities may opt out of
+        # one-use approval. Unknown/future capabilities default to approval,
+        # preventing a newly introduced write capability from being registered
+        # with approval_required=False by mistake.
+        approval_exempt_capabilities = {
+            "chat.read", "chat.debug", "task.plan", "workspace.inspect",
+            "workspace.read", "mcp.read", "web.search", "web.fetch",
+            "skills.read",
+        }
+        if (
+            definition.capability not in approval_exempt_capabilities
+            and not definition.approval_required
+        ):
+            raise GovernedToolError(
+                "approval is mandatory for capabilities that are not explicitly read-only"
+            )
         try:
             NexusCapabilityPolicy.require(self._mode, definition.capability)
         except NexusCapabilityDenied as exc:
