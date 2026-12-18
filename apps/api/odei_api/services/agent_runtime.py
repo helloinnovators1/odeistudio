@@ -231,6 +231,14 @@ def run_nexus_agent(
     if history_chars > MAX_AGENT_HISTORY_CHARS:
         raise ValueError("prior_messages exceeds the maximum context budget")
     history.append({"role": "user", "content": redact_secrets(clean_task)})
+    total_calls = 0
+    rounds = 0
+    seen_call_ids: set[str] = set()
+    invoked_tools: list[str] = []
+    # Capture the complete user/prior-message context before the first provider
+    # request. A process crash while the model is in flight must not leave only
+    # the empty "starting" checkpoint behind.
+    persist_checkpoint(phase="provider_requested")
     emit_event("agent.run.started", timeout_seconds=timeout_seconds)
     emit_event("agent.provider.requested", request_number=1)
     response = client.responses.create(
@@ -243,11 +251,6 @@ def run_nexus_agent(
         max_output_tokens=MAX_AGENT_OUTPUT_TOKENS,
         store=False,
     )
-    total_calls = 0
-    rounds = 0
-    seen_call_ids: set[str] = set()
-    invoked_tools: list[str] = []
-
     while True:
         # Observe interrupts immediately after each provider turn, including a
         # final-answer turn that would otherwise return without another tool.
