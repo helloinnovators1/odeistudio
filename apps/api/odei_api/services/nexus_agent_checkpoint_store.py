@@ -247,7 +247,10 @@ class MongoAgentCheckpointStore:
                   "created_at": document["created_at"].isoformat(),
                   "updated_at": document["updated_at"].isoformat(),
                   "expires_at": document["expires_at"].isoformat()}
+        lease_expires_at = document.get("lease_expires_at")
+        result["lease_expires_at"] = (
+            lease_expires_at.isoformat() if lease_expires_at is not None else None
+        )
         if include_lease:
             result["lease_token"] = document["lease_token"]
-            result["lease_expires_at"] = document["lease_expires_at"].isoformat()
         return result
