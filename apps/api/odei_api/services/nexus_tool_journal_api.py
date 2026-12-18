@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_agent_checkpoint_store import AgentCheckpointStoreError
-from odei_api.services.nexus_tool_execution_journal import NexusToolJournalError
 from odei_api.services.nexus_tasks import _authorize_project
 
 settings = get_settings()
