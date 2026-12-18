@@ -1258,38 +1258,53 @@ export default function NexusChatPanel({
   }
 
   async function applyApprovedPatchProposal() {
-    if (!access || !config.apiBaseUrl || !workspaceContext || !selectedPatch
+    if (!access || !config.apiBaseUrl || !selectedPatch
       || selectedPatch.status !== "approved" || !selectedPatch.can_decide
       || selectedPatch.files.length < 1 || selectedPatch.files.length > 20 || patchBusy) return;
+    const desktop = window.odeiDesktop;
+    const useDesktopBridge = !workspaceContext && Boolean(desktop);
+    if (!workspaceContext && !useDesktopBridge) {
+      setPatchError("Open the target workspace in ODEI Desktop or pair the local companion before applying.");
+      return;
+    }
     const files = selectedPatch.files;
-    const fileSummary = files.map((file) => `• ${file.operation.toUpperCase()} ${file.path}`).join("\\n");
+    const fileSummary = files.map((file) => "• " + file.operation.toUpperCase() + " " + file.path).join("\n");
     if (!window.confirm(
-      `Apply all ${files.length} approved file operation(s) to the selected local workspace?\\n\\n${fileSummary}\\n\\nEach file operation is atomic. If a later operation fails, NEXUS attempts hash-guarded rollback of earlier operations. A process crash or failed rollback can still require manual recovery.`,
+      "Apply all " + files.length + " approved file operation(s) to the selected local workspace?\n\n" +
+      fileSummary + "\n\nThis requires project-owner approval, a fresh session-bound challenge, a short-lived signed capability, base-hash validation and the durable companion transaction journal. Failed batches are rolled back where possible and recovered from the journal after restart.",
     )) return;
     setPatchBusy(true);
     setPatchError("");
     try {
-      const challenge = await createWorkspaceApplyChallenge(
-        workspaceContext.accessToken, workspaceContext.workspaceId,
-      );
+      let workspaceId: string;
+      let challenge: { workspace_id: string; challenge: string; expires_in: number };
+      if (workspaceContext) {
+        workspaceId = workspaceContext.workspaceId;
+        challenge = await createWorkspaceApplyChallenge(workspaceContext.accessToken, workspaceId);
+      } else {
+        const state = await desktop!.workspace.companionState();
+        if (!state.connected || !state.workspaceId) throw new Error("The desktop companion is not paired to the selected workspace. Reopen the folder or restart the companion.");
+        if (state.access !== "approval-gated") throw new Error("This desktop workspace is read-only. Configure the server approval issuer and pinned companion verification keys before enabling native writes.");
+        workspaceId = state.workspaceId;
+        challenge = await desktop!.workspace.createApplyChallenge();
+      }
       const capability = await createNexusPatchApplyCapability(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
-        selectedPatch.proposal_id, selectedPatch.version,
-        workspaceContext.workspaceId, challenge.challenge,
+        selectedPatch.proposal_id, selectedPatch.version, workspaceId, challenge.challenge,
       );
-      const result = await applyApprovedWorkspacePatch(
-        workspaceContext.accessToken, workspaceContext.workspaceId,
-        {
-          organizationId, projectId, proposalId: selectedPatch.proposal_id,
-          proposalVersion: selectedPatch.version, challenge: challenge.challenge,
-          capability: capability.capability, files,
-        },
-      );
+      const request = {
+        organizationId, projectId, proposalId: selectedPatch.proposal_id,
+        proposalVersion: selectedPatch.version, challenge: challenge.challenge,
+        capability: capability.capability, files,
+      };
+      const result = workspaceContext
+        ? await applyApprovedWorkspacePatch(workspaceContext.accessToken, workspaceId, request)
+        : await desktop!.workspace.applyApprovedPatch(request);
       const durable = result.files.every((file) => file.durability_confirmed);
       if (!durable) {
-        setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.`);
+        setNotice("NEXUS applied " + result.files.length + " approved file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.");
       } else {
-        setNotice(`Applied all ${result.files.length} approved file operation(s). Individual file writes were atomic; compensation is attempted if a later operation fails. A durable crash-recovery journal is not yet implemented.`);
+        setNotice("Applied and journaled all " + result.files.length + " approved file operation(s). The companion performs hash-guarded recovery on restart and exposes a bounded transaction receipt.");
       }
     } catch (cause) {
       setPatchError(errorMessage(cause));
@@ -1297,7 +1312,6 @@ export default function NexusChatPanel({
       setPatchBusy(false);
     }
   }
-
   async function submitRepositorySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
@@ -1942,15 +1956,15 @@ export default function NexusChatPanel({
             {selectedPatch.status === "pending" && !selectedPatch.can_decide && (
               <p className="nexus-task-safety">Awaiting a project-owner decision.</p>
             )}
-            {selectedPatch.status === "approved" && selectedPatch.can_decide && workspaceContext && selectedPatch.files.length > 0 ? (
+            {selectedPatch.status === "approved" && selectedPatch.can_decide && selectedPatch.files.length > 0 && (workspaceContext || (isDesktopHost && localWorkspaceContext)) ? (
               <button type="button" className="nexus-secondary-button" disabled={patchBusy}
                 onClick={() => void applyApprovedPatchProposal()}>
-                {patchBusy ? "Applying…" : `Apply all ${selectedPatch.files.length} approved file changes`}
+                {patchBusy ? "Applying…" : "Apply all " + selectedPatch.files.length + " approved file changes"}
               </button>
-            ) : selectedPatch.status === "approved" && !workspaceContext ? (
-              <p className="nexus-task-safety">Pair the local companion and select the target workspace before applying this approved change.</p>
+            ) : selectedPatch.status === "approved" && !workspaceContext && !localWorkspaceContext ? (
+              <p className="nexus-task-safety">Open the target folder in ODEI Desktop or pair the local companion before applying this approved change.</p>
             ) : null}
-            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. Each file write is atomic; failed batches attempt reverse-order compensation. Crash-safe journal recovery is still pending.</p>
+            <p className="nexus-task-safety">Writes require explicit apply confirmation, project-owner approval, a fresh session-bound challenge, a short-lived owner-signed capability and current base hashes. The companion journals each batch durably, rolls back failed operations where possible, and runs recovery when the workspace is registered again. Desktop writes remain unavailable unless the companion reports approval-gated access.</p>
             <small>Proposal ID: {selectedPatch.proposal_id} · Version {selectedPatch.version}</small>
           </section>
         )}
