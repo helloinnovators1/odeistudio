@@ -352,6 +352,7 @@ async def inspect_attached_project_excerpts(
     checkpoint_store = None
     checkpoint_run_id = None
     checkpoint_version = None
+    checkpoint_lease_token = None
     checkpoint_finished = False
     try:
         client, model = get_openai_client(payload.model_id)
@@ -382,7 +383,16 @@ async def inspect_attached_project_excerpts(
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             run_id=checkpoint_run_id,
         )
-        checkpoint_version = checkpoint["version"]
+        claimed_checkpoint = await checkpoint_store.claim_for_resume(
+            expected_version=checkpoint["version"],
+            worker_id=agent_run_id,
+            lease_seconds=120,
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            run_id=checkpoint_run_id,
+        )
+        checkpoint_version = claimed_checkpoint["version"]
+        checkpoint_lease_token = claimed_checkpoint["lease_token"]
 
         def persist_checkpoint(snapshot: dict) -> None:
             nonlocal checkpoint_version
@@ -393,11 +403,12 @@ async def inspect_attached_project_excerpts(
                 "workspace_files": payload.workspace_files,
             }
             future = asyncio.run_coroutine_threadsafe(
-                checkpoint_store.replace(
-                    continuation, expected_version=checkpoint_version,
+                checkpoint_store.save_claimed(
+                    continuation, lease_token=checkpoint_lease_token,
+                    expected_version=checkpoint_version,
                     organization_id=organization_id, project_id=project_id,
                     owner_issuer=principal.issuer, owner_subject=principal.subject,
-                    run_id=checkpoint_run_id,
+                    run_id=checkpoint_run_id, lease_seconds=120,
                 ),
                 event_loop,
             )
@@ -843,7 +854,8 @@ async def inspect_attached_project_excerpts(
                 checkpoint_sink=persist_checkpoint,
                 tool_journal_sink=persist_tool_journal,
             )
-            await checkpoint_store.finish(
+            await checkpoint_store.release(
+                lease_token=checkpoint_lease_token,
                 expected_version=checkpoint_version, status="completed",
                 organization_id=organization_id, project_id=project_id,
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
@@ -910,10 +922,17 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=502, detail={"code": "NEXUS_INSPECTION_UNAVAILABLE", "message": "NEXUS inspection is temporarily unavailable."}) from exc
     finally:
-        if checkpoint_store is not None and checkpoint_version is not None and not checkpoint_finished:
+        if (
+            checkpoint_store is not None and checkpoint_version is not None
+            and checkpoint_lease_token is not None and not checkpoint_finished
+        ):
+            # Preserve the last authenticated safe boundary for an explicit
+            # resume attempt. A process crash instead leaves a claimed lease
+            # that can only be reclaimed after expiry.
             with suppress(Exception):
-                await checkpoint_store.finish(
-                    expected_version=checkpoint_version, status="failed",
+                await checkpoint_store.release(
+                    lease_token=checkpoint_lease_token,
+                    expected_version=checkpoint_version, status="paused",
                     organization_id=organization_id, project_id=project_id,
                     owner_issuer=principal.issuer, owner_subject=principal.subject,
                     run_id=checkpoint_run_id,
