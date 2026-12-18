@@ -1304,10 +1304,10 @@ export default function NexusChatPanel({
       const durable = result.files.every((file) => file.durability_confirmed);
       if (!durable) {
         setNotice("NEXUS applied " + result.files.length + " approved file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.");
+      } else if (result.transaction_id) {
+        setNotice("Applied and journaled all " + result.files.length + " approved file operation(s). Transaction receipt: " + result.transaction_id + ". The companion performs hash-guarded recovery when the workspace is registered again.");
       } else {
-        setNotice("Applied and journaled all " + result.files.length + " approved file operation(s)." +
-          (result.transaction_id ? " Transaction receipt: " + result.transaction_id + "." : "") +
-          " The companion performs hash-guarded recovery when the workspace is registered again.");
+        setNotice("Applied " + result.files.length + " approved file operation(s), but the companion did not return a durable transaction ID. Inspect the workspace before continuing.");
       }
     } catch (cause) {
       setPatchError(errorMessage(cause));
