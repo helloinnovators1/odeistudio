@@ -1755,3 +1755,33 @@ def test_commit_receipt_failure_keeps_applied_patch_recoverable(tmp_path, monkey
     finally:
         registry.close()
         journal.close()
+
+
+def test_workspace_handle_refuses_patch_writes_without_durable_journal(tmp_path):
+    from odei_api.services.workspace_handles import WorkspaceHandleError
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    original = "before"
+    target.write_text(original, encoding="utf-8")
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(
+        selected, allow_patch_apply=True
+    )
+    try:
+        replacement = "after"
+        with pytest.raises(
+            WorkspaceHandleError,
+            match="Durable workspace transaction storage is required",
+        ):
+            registry.apply_patch(workspace_id, {
+                "path": "main.py",
+                "operation": "update",
+                "base_sha256": hashlib.sha256(original.encode("utf-8")).hexdigest(),
+                "result_sha256": hashlib.sha256(replacement.encode("utf-8")).hexdigest(),
+                "content": replacement,
+            })
+        assert target.read_text(encoding="utf-8") == original
+    finally:
+        registry.close()
