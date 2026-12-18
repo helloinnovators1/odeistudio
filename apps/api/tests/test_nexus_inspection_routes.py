@@ -1057,6 +1057,55 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     assert any(event["action"] == "nexus.agent_run.reconcile" for event in inspection_state.events)
 
 
+def test_operator_reconciliation_rejects_mismatched_journal_intent(
+    inspection_state, monkeypatch,
+):
+    from odei_api.services import nexus_tool_journal_api
+
+    run_id = "mismatched-intent-run"
+    scope = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example.test/",
+        "owner_subject": "user-1", "run_id": run_id,
+    }
+    continuation = {
+        "schema_version": 1, "phase": "tool_calls_pending",
+        "conversation_id": "conversation-1", "run_id": run_id,
+        "mode": "agent", "model": "test-model",
+        "history": [{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "call_id": "mismatch-call", "arguments": "{}",
+        }],
+        "pending_tool_calls": [{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "call_id": "mismatch-call", "arguments": "{}",
+        }],
+        "tool_calls": 0, "tool_rounds": 0,
+        "seen_call_ids": [], "invoked_tools": [],
+    }
+    app.state.nexus_agent_checkpoint_store.records[run_id] = {
+        "continuation": deepcopy(continuation), "scope": scope,
+        "version": 2, "status": "paused",
+    }
+    app.state.nexus_tool_execution_journal.records["mismatch-call"] = {
+        "status": "succeeded", "result": '{"secret":"must-not-restore"}',
+        "tool_name": "different_tool", "arguments": {}, "version": 3,
+    }
+
+    async def authorize(*_args, **_kwargs):
+        return {"project_id": "project-1"}
+
+    monkeypatch.setattr(nexus_tool_journal_api, "_authorize_project", authorize)
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/agent-runs/"
+        + run_id + "/reconcile",
+        json={"decision": "skip_pending_calls"},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "NEXUS_TOOL_INTENT_MISMATCH"
+    assert app.state.nexus_agent_checkpoint_store.records[run_id]["status"] == "paused"
+
+
 def test_operator_reconciliation_rejects_non_pending_checkpoint(inspection_state, monkeypatch):
     from odei_api.services import nexus_tool_journal_api
 
