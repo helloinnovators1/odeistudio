@@ -9,6 +9,7 @@ import {
   listNexusConversations,
   getNexusConversation,
   listNexusModels,
+  listNexusAgentRuns,
   type NexusChatRequest,
 } from "./nexus-chat";
 
