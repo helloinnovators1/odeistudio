@@ -5,7 +5,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require("electron");
 const pty = require("node-pty");
-const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
+const { isTrustedAppFrame, literalGitPath, captureWorkspaceIdentity, assertWorkspaceIdentity } = require("./security.cjs");
 const { pathToFileURL } = require("node:url");
 const { CompanionHost, safeRelativePath } = require("./companion-host.cjs");
 
@@ -23,6 +23,7 @@ const MAX_TERMINALS = 4;
 const terminals = new Map();
 let mainWindow;
 let selectedWorkspace = null;
+let selectedWorkspaceIdentity = null;
 let browserView = null;
 let browserState = { url: "about:blank", canGoBack: false, canGoForward: false, loading: false };
 
@@ -44,11 +45,14 @@ function safeWebUrl(value) {
 }
 function requireWorkspace() {
   if (!selectedWorkspace) throw new Error("Select a local workspace first");
-  if (!fs.existsSync(selectedWorkspace) || !fs.statSync(selectedWorkspace).isDirectory()) {
+  try {
+    return assertWorkspaceIdentity(selectedWorkspace, selectedWorkspaceIdentity);
+  } catch {
     selectedWorkspace = null;
-    throw new Error("The selected workspace is no longer available");
+    selectedWorkspaceIdentity = null;
+    void companionHost.stop();
+    throw new Error("The selected workspace changed or is no longer available. Reopen the folder before continuing.");
   }
-  return selectedWorkspace;
 }
 async function git(args, options = {}) {
   const cwd = requireWorkspace();
@@ -199,6 +203,7 @@ handle("odei:workspace:select", async () => {
   const result = await dialog.showOpenDialog(mainWindow, { title: "Open ODEI workspace", properties: ["openDirectory", "createDirectory"] });
   if (result.canceled || !result.filePaths[0]) return null;
   selectedWorkspace = fs.realpathSync(result.filePaths[0]);
+  selectedWorkspaceIdentity = captureWorkspaceIdentity(selectedWorkspace);
   try { await companionHost.start(selectedWorkspace); }
   catch (error) { console.warn("ODEI companion startup unavailable:", String(error.message || error).slice(0, 300)); }
   return { name: path.basename(selectedWorkspace), companion: companionHost.status() };
