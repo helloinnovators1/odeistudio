@@ -33,8 +33,10 @@ def _matches(row, query):
 class Collection:
     def __init__(self):
         self.rows = []
+        self.indexes = []
 
-    async def create_index(self, *_args, **_kwargs):
+    async def create_index(self, keys, **kwargs):
+        self.indexes.append((keys, kwargs))
         return "index"
 
     async def insert_one(self, row):
@@ -132,3 +134,17 @@ async def test_checkpoint_finish_is_version_fenced_and_terminal(store):
     assert finished["version"] == 2
     with pytest.raises(AgentCheckpointStoreError):
         await store.finish(expected_version=1, status="failed", **scope())
+
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_store_installs_ttl_index_and_excludes_expired_records(store):
+    await store.initialize()
+    assert any(
+        options.get("expireAfterSeconds") == 0
+        and options.get("name") == "nexus_agent_checkpoint_ttl"
+        for _keys, options in store._collection.indexes
+    )
+    await store.create({"phase": "starting"}, **scope())
+    store._collection.rows[0]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    assert await store.load(**scope()) is None
