@@ -1,7 +1,7 @@
 import asyncio
-from types import SimpleNamespace
 import hashlib
 import json
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -12,8 +12,10 @@ from odei_api.services.nexus_tool_approvals import (
     ToolApprovalDecision,
     ToolApprovalRequest,
     _digest,
+    consume_approved_tool_action,
     resolve_approved_tool_action,
 )
+from odei_api.services.governed_tool_registry import ToolApproval
 
 
 def test_tool_approval_request_is_strict_and_bounded():
@@ -107,4 +109,38 @@ def test_approval_resolution_requires_audited_decision():
 
     assert result is None
     assert collection.query["status"] == "approved"
+    assert collection.query["decision_audited"] is True
+
+
+class _ApprovalConsumeCollection:
+    async def find_one_and_update(self, query, *_args, **_kwargs):
+        self.query = query
+        return None
+
+
+def test_approval_consumption_requires_audited_decision():
+    collection = _ApprovalConsumeCollection()
+    principal = SimpleNamespace(issuer="https://identity.example", subject="user-1")
+    arguments = {"command": "safe-test"}
+    approval = ToolApproval(
+        organization_id="org-1",
+        project_id="project-1",
+        actor_issuer=principal.issuer,
+        actor_subject=principal.subject,
+        tool_name="execution.run",
+        arguments_sha256=_digest("execution.run", arguments),
+        expires_at=4_000_000_000,
+        approval_id="a" * 32,
+    )
+
+    consumed = asyncio.run(consume_approved_tool_action(
+        collection,
+        None,
+        organization_id="org-1",
+        project_id="project-1",
+        principal=principal,
+        approval=approval,
+    ))
+
+    assert consumed is False
     assert collection.query["decision_audited"] is True
