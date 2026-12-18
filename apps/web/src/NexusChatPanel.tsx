@@ -1454,6 +1454,60 @@ export default function NexusChatPanel({
     }
   }
 
+  async function resumeAgentRun(run: NexusAgentRun) {
+    if (!access || !config.apiBaseUrl || !run.conversation_id || sending || resumeBusy
+      || !["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase)) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setResumeBusy(true);
+    setSending(true);
+    setInspectionRunning(true);
+    setChatError("");
+    try {
+      const saved = await getNexusConversation(
+        config.apiBaseUrl, organizationId, projectId,
+        access.accessToken, run.conversation_id,
+      );
+      if (controller.signal.aborted) return;
+      setConversationId(saved.conversation_id);
+      const transcript = saved.messages.map((message) => ({
+        id: message.message_id, role: message.role,
+        content: message.content, mode: message.mode,
+      }));
+      setMessages(transcript);
+      const resumed = await sendNexusChatInspection({
+        apiBaseUrl: config.apiBaseUrl,
+        organizationId, projectId, accessToken: access.accessToken,
+        conversationId: run.conversation_id,
+        resumeRunId: run.run_id,
+        messages: [{ role: "user", content: "Resume the saved NEXUS run." }],
+        workspaceFiles: [],
+        cloudModelConsent: true,
+        mode: "agent",
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setMessages([...transcript, {
+        id: "resume-" + newMessageId(), role: "assistant",
+        content: resumed.answer, mode: "agent",
+      }].slice(-20));
+      setNotice("NEXUS run resumed from its encrypted checkpoint. Run ID: " + resumed.run_id);
+      const remaining = await listNexusAgentRuns(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
+      );
+      setAgentRuns(remaining.filter((item) =>
+        item.status === "paused" || item.status === "ready",
+      ));
+    } catch (cause) {
+      if (!controller.signal.aborted) setChatError(errorMessage(cause));
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setResumeBusy(false);
+      setSending(false);
+      setInspectionRunning(false);
+    }
+  }
+
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
