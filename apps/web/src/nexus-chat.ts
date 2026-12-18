@@ -615,6 +615,7 @@ export interface NexusAgentRun {
   run_id: string;
   status: "ready" | "paused" | "claimed";
   phase: string;
+  conversation_id: string | null;
   version: number;
   updated_at: string;
   expires_at: string;
