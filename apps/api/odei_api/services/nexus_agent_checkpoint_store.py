@@ -8,7 +8,9 @@ from uuid import uuid4
 from pymongo import ReturnDocument
 
 from odei_api.services.nexus_agent_checkpoints import (
-    AgentCheckpointError, decrypt_agent_checkpoint, encrypt_agent_checkpoint,
+    AgentCheckpointError,
+    decrypt_agent_checkpoint,
+    encrypt_agent_checkpoint,
 )
 
 _CHECKPOINT_RETENTION_DAYS = 7
