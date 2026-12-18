@@ -675,7 +675,18 @@ export default function App() {
       }}
       isOpen={chatOpen}
       activeFile={activeTab ? { path: activeTab.path, content: activeTab.content } : null}
-      workspaceContext={token && workspace ? { accessToken: token, workspaceId: workspace, files } : null}
+      workspaceContext={token && workspace && workspace !== "browser-local" && workspace !== "native-desktop" ? { accessToken: token, workspaceId: workspace, files } : null}
+      localWorkspaceContext={(browserDirectory || (window.odeiDesktop && workspace === "native-desktop")) ? {
+        files,
+        readFile: async (path: string, signal?: AbortSignal) => {
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          const content = browserDirectory
+            ? await readBrowserWorkspaceFile(browserDirectory, path, signal)
+            : await window.odeiDesktop!.workspace.readFile(path);
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          return content;
+        },
+      } : null}
       initialPrompt={initialPrompt}
       initialMode={initialMode}
       initialContextPaths={initialContextPaths}

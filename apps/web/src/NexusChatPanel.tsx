@@ -55,6 +55,10 @@ interface Props {
   isOpen?: boolean;
   activeFile?: { path: string; content: string } | null;
   workspaceContext?: { accessToken: string; workspaceId: string; files: CompanionFile[] } | null;
+  localWorkspaceContext?: {
+    files: CompanionFile[];
+    readFile: (path: string, signal?: AbortSignal) => Promise<string>;
+  } | null;
   initialPrompt?: string;
   initialMode?: "ask" | "plan" | "agent" | "debug";
   initialContextPaths?: string[];
@@ -99,7 +103,8 @@ function newMessageId(): string {
 }
 
 export default function NexusChatPanel({
-  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [],
+  onClose, isOpen = true, activeFile = null, workspaceContext = null, localWorkspaceContext = null,
+  initialPrompt = "", initialMode = "ask", initialContextPaths = [],
 }: Props) {
   const config = useMemo(environmentConfig, []);
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
@@ -1395,8 +1400,11 @@ export default function NexusChatPanel({
         excerpt = await loadNexusWorkspaceExcerpts(
           requestedPaths,
           async (path, signal) => {
-            if (!workspaceContext) throw new Error("Pair the local companion before attaching additional workspace files.");
-            return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            if (workspaceContext) {
+              return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            }
+            if (localWorkspaceContext) return localWorkspaceContext.readFile(path, signal);
+            throw new Error("Open a local folder or pair the companion before attaching workspace files.");
           },
           activeFile,
           controller.signal,
@@ -1534,7 +1542,7 @@ export default function NexusChatPanel({
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
     ...selectedContextPaths,
   ]).size;
-  const availableContextFiles = (workspaceContext?.files ?? [])
+  const availableContextFiles = (workspaceContext?.files ?? localWorkspaceContext?.files ?? [])
     .filter((file) => isNexusContextPathAllowed(file.path))
     .slice(0, 100);
   const normalizedContextSearch = contextSearch.trim().replace(/^@/, "").toLocaleLowerCase("en-US");
