@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from odei_api.services import nexus_agent_checkpoint_store as module
+from odei_api.services.nexus_agent_checkpoint_store import (
+    AgentCheckpointStoreError, MongoAgentCheckpointStore,
+)
+
+
+def _matches(row, query):
+    for key, value in query.items():
+        if key == "$or":
+            if not any(_matches(row, clause) for clause in value):
+                return False
+        elif isinstance(value, dict):
+            actual = row.get(key)
+            if "$in" in value and actual not in value["$in"]:
+                return False
+            if "$lte" in value and (actual is None or actual > value["$lte"]):
+                return False
+            if "$gt" in value and (actual is None or actual <= value["$gt"]):
+                return False
+        elif row.get(key) != value:
+            return False
+    return True
+
+
+class Collection:
+    def __init__(self):
+        self.rows = []
+        self.indexes = []
+
+    async def create_index(self, keys, **kwargs):
+        self.indexes.append((keys, kwargs))
+        return "index"
+
+    async def insert_one(self, row):
+        self.rows.append(dict(row))
+        return SimpleNamespace(inserted_id=row["_id"])
+
+    async def find_one(self, query):
+        return next((row for row in self.rows if _matches(row, query)), None)
+
+    async def find_one_and_update(self, query, update, return_document=None):
+        row = next((row for row in self.rows if _matches(row, query)), None)
+        if row is None:
+            return None
+        row.update(update.get("$set", {}))
+        for key, amount in update.get("$inc", {}).items():
+            row[key] = row.get(key, 0) + amount
+        return dict(row)
+
+
+@pytest.fixture
+def store(monkeypatch):
+    monkeypatch.setattr(module, "encrypt_agent_checkpoint",
+                        lambda payload, **_scope: {"ciphertext": json.dumps(payload)})
+    monkeypatch.setattr(module, "decrypt_agent_checkpoint",
+                        lambda encrypted, **_scope: json.loads(encrypted["ciphertext"]))
+    return MongoAgentCheckpointStore(Collection())
+
+
+def scope(**overrides):
+    value = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example", "owner_subject": "user-1",
+        "run_id": "run-1",
+    }
+    value.update(overrides)
+    return value
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_round_trip_is_bound_to_exact_owner(store):
+    await store.create({"messages": [{"role": "user", "content": "hello"}]}, **scope())
+    loaded = await store.load(**scope())
+    assert loaded is not None
+    assert loaded[1] == {"messages": [{"role": "user", "content": "hello"}]}
+    assert await store.load(**scope(owner_subject="another-user")) is None
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_claim_save_and_release_are_versioned_and_fenced(store):
+    await store.create({"step": 1}, **scope())
+    claim = await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
+    assert claim["status"] == "claimed"
+    assert claim["version"] == 2
+    token = claim["lease_token"]
+
+    saved = await store.save_claimed({"step": 2}, lease_token=token, **scope())
+    assert saved["version"] == 3
+    released = await store.release(lease_token=token, **scope())
+    assert released["status"] == "paused"
+    assert released["version"] == 4
+
+    with pytest.raises(AgentCheckpointStoreError):
+        await store.release(lease_token=token, **scope())
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_compare_and_swap_rejects_stale_versions(store):
+    await store.create({"step": 1}, **scope())
+    await store.replace({"step": 2}, expected_version=1, **scope())
+    with pytest.raises(AgentCheckpointStoreError):
+        await store.replace({"step": 3}, expected_version=1, **scope())
+
+
+@pytest.mark.asyncio
+async def test_expired_claim_can_be_recovered_with_new_fencing_token(store):
+    await store.create({"step": 1}, **scope())
+    first = await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
+    row = store._collection.rows[0]
+    row["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+
+    second = await store.claim_for_resume(
+        expected_version=first["version"], worker_id="worker-b", **scope()
+    )
+    assert second["lease_token"] != first["lease_token"]
+    with pytest.raises(AgentCheckpointStoreError):
+        await store.save_claimed({"step": "stale"}, lease_token=first["lease_token"], **scope())
+
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_finish_is_version_fenced_and_terminal(store):
+    await store.create({"phase": "starting"}, **scope())
+    finished = await store.finish(expected_version=1, status="completed", **scope())
+    assert finished["status"] == "completed"
+    assert finished["version"] == 2
+    with pytest.raises(AgentCheckpointStoreError):
+        await store.finish(expected_version=1, status="failed", **scope())
+
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_store_installs_ttl_index_and_excludes_expired_records(store):
+    await store.initialize()
+    assert any(
+        options.get("expireAfterSeconds") == 0
+        and options.get("name") == "nexus_agent_checkpoint_ttl"
+        for _keys, options in store._collection.indexes
+    )
+    await store.create({"phase": "starting"}, **scope())
+    store._collection.rows[0]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    assert await store.load(**scope()) is None
