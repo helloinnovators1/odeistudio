@@ -29,6 +29,7 @@
       "main.cjs",
       "preload.cjs",
       "security.cjs",
+      "companion-host.cjs",
       "package.json",
       "node_modules/**/*"
     ],
