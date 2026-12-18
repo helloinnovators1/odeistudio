@@ -208,7 +208,7 @@ describe("NEXUS chat transport", () => {
     expect(fetcher.mock.calls[0][1]?.credentials).toBe("omit");
     const unsafe = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answer: "x", model: "test", read_only: true, tools_executed: 1,
-      tool_names: ["run_shell"], conversation_persisted: true, conversation_id: "conversation-1",
+      tool_names: ["run_shell"], conversation_persisted: true, conversation_id: "conversation-1", run_id: "run-1",
     }), { status: 200 }));
     await expect(sendNexusChatInspection({
       ...base, conversationId: "conversation-1", workspaceFiles: [{ path: "src/main.py", content: "x" }],
@@ -221,7 +221,7 @@ describe("NEXUS chat transport", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answer: "A minimal repair proposal is ready.", model: "test-model", read_only: true,
       tools_executed: 2, tool_names: ["read_attached_excerpt", "propose_attached_file_change"],
-      conversation_persisted: true, conversation_id: "conversation-1",
+      conversation_persisted: true, conversation_id: "conversation-1", run_id: "run-1",
       repair_iteration: 2, max_repair_iterations: 3,
     }), { status: 200 }));
     const result = await sendNexusChatInspection({
@@ -243,7 +243,7 @@ describe("NEXUS chat transport", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answer: "I prepared a patch proposal.", model: "test-model", read_only: true,
       tools_executed: 1, tool_names: ["propose_attached_file_change"],
-      conversation_persisted: true, conversation_id: "conversation-1",
+      conversation_persisted: true, conversation_id: "conversation-1", run_id: "run-1",
       patch_proposal: {
         proposal_id: "proposal-1", title: "Update selected file", status: "pending",
         version: 0, file_count: 1, created_at: "2026-11-21T00:00:00Z",
@@ -274,7 +274,7 @@ describe("NEXUS chat transport", () => {
   it("requires explicit attached excerpts before repository inspection", async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(sendNexusChatInspection({ ...base, conversationId: "chat-one" }, fetcher))
-      .rejects.toThrow("Attach between one and five");
+      .rejects.toThrow("Attach one to five");
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("allows HTTP only for loopback development endpoints", async () => {
