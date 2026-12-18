@@ -176,3 +176,25 @@ def test_registry_and_approval_api_use_the_same_tool_bound_digest():
     assert GovernedToolRegistry._digest("run_diagnostics", arguments) == approval_digest(
         "run_diagnostics", arguments,
     )
+
+
+def test_non_read_only_capabilities_cannot_disable_approval():
+    registry, _ = _registry(lambda _: "executed")
+    with pytest.raises(GovernedToolError, match="approval is mandatory"):
+        registry.register(ToolDefinition(
+            name="run_without_approval", capability="execution.run",
+            schema={"type": "object", "properties": {}, "required": [],
+                    "additionalProperties": False},
+            handler=lambda _: "executed", approval_required=False,
+        ))
+
+
+def test_approval_requirement_must_be_a_boolean():
+    registry, _ = _registry(lambda _: "executed")
+    with pytest.raises(ValueError, match="must be a boolean"):
+        registry.register(ToolDefinition(
+            name="run_with_invalid_approval_flag", capability="execution.run",
+            schema={"type": "object", "properties": {}, "required": [],
+                    "additionalProperties": False},
+            handler=lambda _: "executed", approval_required="false",
+        ))
