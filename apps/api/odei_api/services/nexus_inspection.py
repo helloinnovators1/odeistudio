@@ -84,15 +84,11 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
     if payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Read-only inspection requires a saved conversation."})
-    if not payload.workspace_files:
+    workspace_files = workspace_files
+    if not workspace_files and payload.resume_run_id is None:
         raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach at least one file excerpt before enabling inspection."})
     if not payload.messages or payload.messages[-1].get("role") != "user":
         raise HTTPException(status_code=422, detail={"code": "INVALID_CHAT_HISTORY", "message": "The final conversation message must be from the user."})
-    try:
-        tools = SelectedExcerptTools(payload.workspace_files)
-    except SelectedExcerptToolError as exc:
-        raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
-
     try:
         project = await _authorize_project(request, organization_id, project_id, principal)
     except PyMongoError as exc:
@@ -128,12 +124,17 @@ async def inspect_attached_project_excerpts(
         resume_checkpoint_metadata, resume_continuation = loaded_checkpoint
         if (
             resume_continuation.get("conversation_id") != payload.conversation_id
-            or resume_continuation.get("workspace_files") != payload.workspace_files
             or resume_continuation.get("mode") != payload.mode
         ):
             raise HTTPException(status_code=409, detail={
                 "code": "NEXUS_RESUME_CONTEXT_MISMATCH",
                 "message": "Resume must use the original conversation, mode and exact attached workspace snapshot.",
+            })
+        workspace_files = resume_continuation.get("workspace_files")
+        if not isinstance(workspace_files, list) or not workspace_files:
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_RESUME_CONTEXT_INVALID",
+                "message": "The saved workspace snapshot is unavailable or invalid.",
             })
         if resume_continuation.get("phase") not in {
             "provider_requested", "tool_results_recorded", "steered", "final_answer",
@@ -142,6 +143,11 @@ async def inspect_attached_project_excerpts(
                 "code": "NEXUS_RESUME_RECONCILIATION_REQUIRED",
                 "message": "This run stopped with pending tool calls. Reconcile its journal before resuming.",
             })
+
+    try:
+        tools = SelectedExcerptTools(workspace_files)
+    except SelectedExcerptToolError as exc:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
 
     agent_task = payload.messages[-1]["content"]
     repair_fields = (
@@ -403,7 +409,7 @@ async def inspect_attached_project_excerpts(
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
         outcome="started", message_count=message_count,
-        file_count=len(payload.workspace_files), mode=payload.mode,
+        file_count=len(workspace_files), mode=payload.mode,
     )
     checkpoint_store = None
     checkpoint_run_id = None
@@ -442,7 +448,7 @@ async def inspect_attached_project_excerpts(
                     "conversation_id": conversation_id,
                     "mode": payload.mode, "model": model,
                     "history": [],
-                    "workspace_files": payload.workspace_files,
+                    "workspace_files": workspace_files,
                 },
                 organization_id=organization_id, project_id=project_id,
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
@@ -471,7 +477,7 @@ async def inspect_attached_project_excerpts(
                 **snapshot,
                 "conversation_id": conversation_id,
                 "run_id": checkpoint_run_id,
-                "workspace_files": payload.workspace_files,
+                "workspace_files": workspace_files,
             }
             future = asyncio.run_coroutine_threadsafe(
                 checkpoint_store.save_claimed(
@@ -943,14 +949,14 @@ async def inspect_attached_project_excerpts(
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
     except McpGatewayError as exc:
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={
             "code": "MCP_INTEGRATION_UNAVAILABLE",
@@ -960,7 +966,7 @@ async def inspect_attached_project_excerpts(
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={
             "code": "AUDIT_STORE_UNAVAILABLE",
@@ -970,7 +976,7 @@ async def inspect_attached_project_excerpts(
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=409, detail={
             "code": "NEXUS_RUN_INTERRUPTED",
@@ -980,7 +986,7 @@ async def inspect_attached_project_excerpts(
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=422, detail={"code": "NEXUS_INSPECTION_FAILED", "message": "NEXUS could not safely inspect the attached excerpts."}) from exc
     except HTTPException:
@@ -990,7 +996,7 @@ async def inspect_attached_project_excerpts(
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=502, detail={"code": "NEXUS_INSPECTION_UNAVAILABLE", "message": "NEXUS inspection is temporarily unavailable."}) from exc
     finally:
@@ -1095,7 +1101,7 @@ async def inspect_attached_project_excerpts(
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
         outcome="success", message_count=message_count,
-        file_count=len(payload.workspace_files), mode=payload.mode, model=result.model,
+        file_count=len(workspace_files), mode=payload.mode, model=result.model,
         tool_calls=result.tool_calls,
     )
     return {
