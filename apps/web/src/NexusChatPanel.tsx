@@ -108,6 +108,8 @@ export default function NexusChatPanel({
 }: Props) {
   const config = useMemo(environmentConfig, []);
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
+  const executionFiles = workspaceContext?.files ?? localWorkspaceContext?.files ?? [];
+  const executionWorkspaceKey = workspaceContext?.workspaceId ?? JSON.stringify(localWorkspaceContext?.files.map((file) => [file.path, file.size]) ?? []);
   const [desktopAuthEnabled, setDesktopAuthEnabled] = useState(false);
   const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(!isDesktopHost);
   const authAvailable = Boolean(config.auth) && (!isDesktopHost || (desktopSettingsLoaded && desktopAuthEnabled));
@@ -484,7 +486,7 @@ export default function NexusChatPanel({
     setWorkspaceSearchResults(null);
     setWorkspaceSearchError("");
     setWorkspaceSearchBusy(false);
-  }, [workspaceContext?.workspaceId]);
+  }, [workspaceContext?.workspaceId, executionWorkspaceKey]);
 
   useEffect(() => () => {
     workspaceSearchAbortRef.current?.abort();
@@ -795,7 +797,7 @@ export default function NexusChatPanel({
 
   async function startExecution() {
     if (
-      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || !workspaceContext
+      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || (!workspaceContext && !localWorkspaceContext)
       || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent
       || executionBusy || !config.apiBaseUrl
     ) return;
@@ -807,10 +809,10 @@ export default function NexusChatPanel({
     setExecutionArtifacts(null); setExecutionDiagnostics(null);
     try {
       const snapshot = await buildWorkspaceArchive(
-        workspaceContext.files,
-        (path) => readWorkspaceFile(
-          workspaceContext.accessToken, workspaceContext.workspaceId, path,
-        ),
+        executionFiles,
+        (path) => workspaceContext
+          ? readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, controller.signal)
+          : localWorkspaceContext!.readFile(path, controller.signal),
       );
       if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
       if (snapshot.skippedCount > 0) {
@@ -2010,12 +2012,12 @@ export default function NexusChatPanel({
               && (!executionRun || executionRun.status === "failed") && (
               <div className="nexus-execution-controls">
                 <strong>{taskPlan.status === "repairing" ? "REPAIR VERIFICATION" : "ISOLATED EXECUTION"}</strong>
-                {!workspaceContext ? (
-                  <p className="nexus-muted">Connect the local companion and select a workspace before creating an execution snapshot.</p>
+                {!workspaceContext && !localWorkspaceContext ? (
+                  <p className="nexus-muted">Open a local folder or pair the companion before creating an execution snapshot.</p>
                 ) : (
                   <>
-                    <p>{workspaceContext.files.length} local files are visible to the companion. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
-                    {workspaceContext.files.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
+                    <p>{executionFiles.length} files are available from the explicitly selected workspace. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
+                    {executionFiles.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
                     <label className="nexus-execution-label" htmlFor="nexus-execution-profile">Server-approved execution profile</label>
                     <select id="nexus-execution-profile" value={executionProfileId}
                       onChange={(event) => setExecutionProfileId(event.target.value)}
@@ -2046,7 +2048,7 @@ export default function NexusChatPanel({
                     <p className="nexus-task-safety">The snapshot excludes known credential paths, dependency/build folders and files larger than 2 MiB. Unreadable files are skipped. No local files are modified.</p>
                     <button type="button" className="nexus-secondary-button"
                       onClick={() => void startExecution()}
-                      disabled={executionBusy || workspaceContext.files.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
+                      disabled={executionBusy || executionFiles.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
                       {executionBusy ? "Preparing snapshot and queueing…"
                         : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
                     </button>
@@ -2250,7 +2252,7 @@ export default function NexusChatPanel({
                 )}
               </form>
             )}
-            {!demoMode && workspaceContext && availableContextFiles.length > 0 && (
+            {!demoMode && (workspaceContext || localWorkspaceContext) && availableContextFiles.length > 0 && (
               <details className="nexus-context-picker">
                 <summary>Select workspace files to attach ({selectedContextCount}/5)</summary>
                 <p className="nexus-muted">Only checked files are read and sent. Hidden files and the rest of the workspace are not included automatically.</p>
@@ -2318,7 +2320,7 @@ export default function NexusChatPanel({
                     {file.path} <span className="nexus-muted">({file.size.toLocaleString()} bytes)</span>
                   </label>
                 ))}
-                {workspaceContext.files.filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
+                {(workspaceContext?.files ?? localWorkspaceContext?.files ?? []).filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
               </details>
             )}
             <label className="nexus-attach-toggle nexus-tools-toggle">
