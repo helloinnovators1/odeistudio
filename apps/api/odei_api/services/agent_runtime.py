@@ -89,6 +89,7 @@ def run_nexus_agent(
     governed_registry: GovernedToolRegistry | None = None,
     checkpoint_sink: Callable[[dict[str, Any]], None] | None = None,
     tool_journal_sink: Callable[[str, dict[str, Any]], dict[str, Any] | None] | None = None,
+    continuation: dict[str, Any] | None = None,
 ) -> AgentRunResult:
     """Run bounded read-only tools after explicit cloud-model consent.
 
@@ -110,6 +111,8 @@ def run_nexus_agent(
         raise TypeError("checkpoint_sink must be callable")
     if tool_journal_sink is not None and not callable(tool_journal_sink):
         raise TypeError("tool_journal_sink must be callable")
+    if continuation is not None and not isinstance(continuation, dict):
+        raise TypeError("continuation must be a dictionary")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
@@ -213,32 +216,74 @@ def run_nexus_agent(
     tools = governed_registry.schemas() if governed_registry is not None else workspace_tools.schemas()
     history: list[Any] = []
     history_chars = 0
-    if prior_messages is not None:
-        if not isinstance(prior_messages, list) or len(prior_messages) > 19:
-            raise ValueError("prior_messages must contain at most 19 entries")
-        for message in prior_messages:
-            if (
-                not isinstance(message, dict) or set(message) != {"role", "content"}
-                or not isinstance(message["role"], str)
-                or message["role"] not in {"user", "assistant"}
-                or not isinstance(message["content"], str)
-                or not message["content"].strip()
-                or len(message["content"]) > MAX_AGENT_OUTPUT_CHARS
-            ):
-                raise ValueError("prior_messages contains an invalid message")
-            history_chars += len(message["content"])
-            history.append({
-                "role": message["role"],
-                "content": redact_secrets(message["content"]),
-            })
-    history_chars += len(clean_task)
-    if history_chars > MAX_AGENT_HISTORY_CHARS:
-        raise ValueError("prior_messages exceeds the maximum context budget")
-    history.append({"role": "user", "content": redact_secrets(clean_task)})
     total_calls = 0
     rounds = 0
     seen_call_ids: set[str] = set()
     invoked_tools: list[str] = []
+    if continuation is not None:
+        phase = continuation.get("phase")
+        if continuation.get("schema_version") != 1 or phase not in {
+            "provider_requested", "tool_results_recorded", "steered", "final_answer",
+        }:
+            raise AgentRuntimeError(
+                "NEXUS continuation is not at a replay-safe boundary; pending tool calls require reconciliation"
+            )
+        raw_history = continuation.get("history")
+        raw_seen = continuation.get("seen_call_ids", [])
+        raw_invoked = continuation.get("invoked_tools", [])
+        raw_calls = continuation.get("tool_calls", 0)
+        raw_rounds = continuation.get("tool_rounds", 0)
+        if (
+            not isinstance(raw_history, list) or not isinstance(raw_seen, list)
+            or not all(isinstance(item, str) and item for item in raw_seen)
+            or len(raw_seen) > MAX_AGENT_TOOL_CALLS
+            or not isinstance(raw_invoked, list)
+            or not all(isinstance(item, str) and item for item in raw_invoked)
+            or isinstance(raw_calls, bool) or not isinstance(raw_calls, int)
+            or not 0 <= raw_calls <= MAX_AGENT_TOOL_CALLS
+            or isinstance(raw_rounds, bool) or not isinstance(raw_rounds, int)
+            or not 0 <= raw_rounds <= MAX_AGENT_TURNS
+        ):
+            raise AgentRuntimeError("NEXUS continuation metadata is invalid")
+        history = [checkpoint_item(item) for item in raw_history]
+        history_chars = sum(len(json.dumps(item, ensure_ascii=False)) for item in history)
+        if history_chars > MAX_AGENT_HISTORY_CHARS:
+            raise AgentRuntimeError("NEXUS continuation exceeds the maximum context budget")
+        total_calls, rounds = raw_calls, raw_rounds
+        seen_call_ids = set(raw_seen)
+        invoked_tools = list(raw_invoked)
+        if phase == "final_answer":
+            final_answer = continuation.get("final_answer")
+            if not isinstance(final_answer, str) or not final_answer.strip():
+                raise AgentRuntimeError("NEXUS final-answer checkpoint is invalid")
+            return AgentRunResult(
+                answer=redact_secrets(final_answer[:MAX_AGENT_OUTPUT_CHARS]),
+                model=model, tool_calls=total_calls, tool_rounds=rounds,
+                tool_names=tuple(dict.fromkeys(invoked_tools)),
+            )
+    else:
+        if prior_messages is not None:
+            if not isinstance(prior_messages, list) or len(prior_messages) > 19:
+                raise ValueError("prior_messages must contain at most 19 entries")
+            for message in prior_messages:
+                if (
+                    not isinstance(message, dict) or set(message) != {"role", "content"}
+                    or not isinstance(message["role"], str)
+                    or message["role"] not in {"user", "assistant"}
+                    or not isinstance(message["content"], str)
+                    or not message["content"].strip()
+                    or len(message["content"]) > MAX_AGENT_OUTPUT_CHARS
+                ):
+                    raise ValueError("prior_messages contains an invalid message")
+                history_chars += len(message["content"])
+                history.append({
+                    "role": message["role"],
+                    "content": redact_secrets(message["content"]),
+                })
+        history_chars += len(clean_task)
+        if history_chars > MAX_AGENT_HISTORY_CHARS:
+            raise ValueError("prior_messages exceeds the maximum context budget")
+        history.append({"role": "user", "content": redact_secrets(clean_task)})
     # Capture the complete user/prior-message context before the first provider
     # request. A process crash while the model is in flight must not leave only
     # the empty "starting" checkpoint behind.
