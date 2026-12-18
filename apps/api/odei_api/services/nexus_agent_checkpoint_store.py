@@ -133,7 +133,7 @@ class MongoAgentCheckpointStore:
         return self._metadata(row, include_lease=True)
 
     async def save_claimed(self, continuation: dict[str, Any], *, lease_token: str,
-                           organization_id: str, project_id: str, owner_issuer: str,
+                           expected_version: int, organization_id: str, project_id: str, owner_issuer: str,
                            owner_subject: str, run_id: str,
                            lease_seconds: int = 60) -> dict[str, Any]:
         """Persist a safe continuation boundary and renew its current live lease."""
@@ -145,6 +145,7 @@ class MongoAgentCheckpointStore:
         encrypted, now = encrypt_agent_checkpoint(continuation, **scope), datetime.now(timezone.utc)
         row = await self._collection.find_one_and_update(
             {**scope, "status": "claimed", "lease_token": lease_token,
+             "version": expected_version,
              "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
             {"$set": {"encrypted_continuation": encrypted,
                       "lease_expires_at": now + timedelta(seconds=lease_seconds),
@@ -155,17 +156,20 @@ class MongoAgentCheckpointStore:
             raise AgentCheckpointStoreError("checkpoint lease is stale or no longer owned")
         return self._metadata(row, include_lease=True)
 
-    async def release(self, *, lease_token: str, organization_id: str,
+    async def release(self, *, lease_token: str, expected_version: int, organization_id: str,
                       project_id: str, owner_issuer: str, owner_subject: str,
                       run_id: str, status: str = "paused") -> dict[str, Any]:
         if status not in {"paused", "completed", "failed", "cancelled"}:
             raise ValueError("checkpoint terminal state is invalid")
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
                             owner_issuer=owner_issuer, owner_subject=owner_subject,
                             run_id=run_id)
         now = datetime.now(timezone.utc)
         row = await self._collection.find_one_and_update(
             {**scope, "status": "claimed", "lease_token": lease_token,
+             "version": expected_version,
              "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
             {"$set": {"status": status, "lease_token": None,
                       "lease_expires_at": None, "updated_at": now},
