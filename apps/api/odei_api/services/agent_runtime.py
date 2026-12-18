@@ -140,14 +140,16 @@ def run_nexus_agent(
                 candidate = {
                     key: _field(item, key)
                     for key in ("type", "role", "content", "name", "arguments",
-                                "call_id", "id", "status", "summary")
+                                "call_id", "id", "status", "summary", "output")
                     if _field(item, key) is not None
                 }
         if not isinstance(candidate, dict):
             raise AgentRuntimeError("NEXUS provider output cannot be checkpointed safely")
         allowed = {"type", "role", "content", "name", "arguments",
-                   "call_id", "id", "status", "summary"}
+                   "call_id", "id", "status", "summary", "output"}
         bounded = {key: value for key, value in candidate.items() if key in allowed}
+        if isinstance(bounded.get("output"), str):
+            bounded["output"] = redact_secrets(bounded["output"])
         try:
             encoded = json.dumps(bounded, ensure_ascii=False, allow_nan=False)
             if len(encoded) > MAX_AGENT_OUTPUT_CHARS * 2:
