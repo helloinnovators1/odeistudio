@@ -333,11 +333,16 @@ app.whenReady().then(() => {
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); if (selectedWorkspace) void companionHost.start(selectedWorkspace).catch((error) => { console.warn("ODEI companion restart unavailable:", String(error.message || error).slice(0, 300)); }); } });
 });
 let companionShutdownInProgress = false;
+let companionShutdownComplete = false;
 app.on("before-quit", (event) => {
-  if (companionShutdownInProgress) return;
+  if (companionShutdownComplete) return;
   event.preventDefault();
+  if (companionShutdownInProgress) return;
   companionShutdownInProgress = true;
-  void companionHost.stop().finally(() => app.quit());
+  void companionHost.stop().finally(() => {
+    companionShutdownComplete = true;
+    app.quit();
+  });
 });
 process.on("exit", () => { companionHost.terminate(); });
 app.on("window-all-closed", () => {
