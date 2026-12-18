@@ -18,6 +18,7 @@ export interface NexusChatRequest {
   cloudModelConsent: true;
   signal?: AbortSignal;
   conversationId?: string;
+  resumeRunId?: string;
   modelId?: string;
   mode?: "ask" | "debug" | "agent";
   executionRepairTaskId?: string;
@@ -694,8 +695,12 @@ export async function sendNexusChatInspection(
     throw new TypeError("A bounded conversation ending in a user message is required.");
   }
   const workspaceFiles = request.workspaceFiles ?? [];
-  if (!Array.isArray(workspaceFiles) || workspaceFiles.length < 1 || workspaceFiles.length > 5) {
-    throw new TypeError("Attach between one and five file excerpts before enabling inspection.");
+  if (!Array.isArray(workspaceFiles) || workspaceFiles.length > 5 ||
+      (workspaceFiles.length < 1 && !request.resumeRunId)) {
+    throw new TypeError("Attach one to five excerpts for a new inspection, or provide a run ID to resume.");
+  }
+  if (request.resumeRunId && !/^[A-Za-z0-9._:-]{1,128}$/.test(request.resumeRunId)) {
+    throw new TypeError("Invalid NEXUS resume run ID.");
   }
   let total = 0;
   for (const message of request.messages) {
