@@ -456,6 +456,7 @@ def recover_pending_patch_transactions(
         transaction_id = transaction["transaction_id"]
         restored_paths: list[str] = []
         conflicts: list[str] = []
+        durability_unconfirmed: list[str] = []
         for entry in reversed(transaction["files"]):
             item = entry["patch"]
             before = entry["before"]
@@ -513,6 +514,7 @@ def recover_pending_patch_transactions(
                     recovery_result = apply_single_file_patch(grant, inverse)
                     restored_paths.append(item["path"])
                     if recovery_result.get("durability_confirmed") is not True:
+                        durability_unconfirmed.append(item["path"])
                         conflicts.append(item["path"])
             except (OSError, ValueError, WorkspacePatchApplyError):
                 conflicts.append(item["path"])
@@ -520,13 +522,23 @@ def recover_pending_patch_transactions(
         if conflicts:
             journal.finish(
                 transaction_id, state="conflict",
-                receipt={"recovery_conflicts": sorted(set(conflicts)),
-                         "restored_paths": restored_paths},
+                receipt={
+                    "recovery_conflicts": sorted(set(conflicts)),
+                    "durability_unconfirmed_paths": sorted(set(durability_unconfirmed)),
+                    "restored_paths": restored_paths,
+                },
             )
-            raise WorkspacePatchRecoveryRequired(
-                "A pending workspace transaction conflicts with external file changes: "
-                + ", ".join(sorted(set(conflicts)))
-            )
+            if durability_unconfirmed:
+                message = (
+                    "Filesystem durability could not be confirmed while restoring: "
+                    + ", ".join(sorted(set(durability_unconfirmed)))
+                )
+            else:
+                message = (
+                    "A pending workspace transaction conflicts with external file changes: "
+                    + ", ".join(sorted(set(conflicts)))
+                )
+            raise WorkspacePatchRecoveryRequired(message)
         journal.finish(
             transaction_id, state="recovered",
             receipt={"recovered": True, "restored_paths": restored_paths},
