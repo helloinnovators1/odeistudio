@@ -105,3 +105,28 @@ def test_windows_delete_target_is_opened_with_write_through(monkeypatch):
     assert handle.value == 456
     assert captured["desired_access"] & windows_file_handles.FILE_WRITE_DATA
     assert captured["create_options"] & windows_file_handles.FILE_WRITE_THROUGH
+
+
+def test_windows_durable_write_through_is_confirmed_only_for_ntfs():
+    class FakeKernel32:
+        def __init__(self, filesystem, succeeds=True):
+            self.filesystem = filesystem
+            self.succeeds = succeeds
+
+        def GetVolumeInformationByHandleW(
+            self, _handle, _volume_name, _volume_name_size, _serial,
+            _max_component, _flags, filesystem_name, _filesystem_name_size,
+        ):
+            if self.succeeds:
+                filesystem_name.value = self.filesystem
+            return self.succeeds
+
+    assert windows_file_handles._supports_durable_namespace_write_through(
+        FakeKernel32("NTFS"), "root"
+    ) is True
+    assert windows_file_handles._supports_durable_namespace_write_through(
+        FakeKernel32("exFAT"), "root"
+    ) is False
+    assert windows_file_handles._supports_durable_namespace_write_through(
+        FakeKernel32("NTFS", succeeds=False), "root"
+    ) is False
