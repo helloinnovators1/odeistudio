@@ -1706,3 +1706,52 @@ def test_unconfirmed_patch_durability_keeps_journal_pending_until_recovery(tmp_p
     finally:
         final_registry.close()
         journal.close()
+
+
+def test_commit_receipt_failure_keeps_applied_patch_recoverable(tmp_path, monkeypatch):
+    from odei_api.services.workspace_patch_apply import (
+        WorkspacePatchCommitUnconfirmed,
+        WorkspacePatchRecoveryRequired,
+    )
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    before = "before"
+    after = "after"
+    target.write_text(before, encoding="utf-8")
+    registry, journal = _build_journalled_registry(tmp_path)
+    original_finish = journal.finish
+
+    def fail_commit_receipt(transaction_id, *, state, receipt):
+        if state == "committed":
+            raise RuntimeError("injected journal commit failure")
+        return original_finish(transaction_id, state=state, receipt=receipt)
+
+    monkeypatch.setattr(journal, "finish", fail_commit_receipt)
+    try:
+        workspace_id = registry.register_selected_root(
+            selected, allow_patch_apply=True
+        )
+        root_key = registry._grants[workspace_id].root_key
+        patch = {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(before.encode("utf-8")).hexdigest(),
+            "result_sha256": hashlib.sha256(after.encode("utf-8")).hexdigest(),
+            "content": after,
+        }
+        with pytest.raises(WorkspacePatchCommitUnconfirmed) as failure:
+            registry.apply_patch_batch(workspace_id, [patch])
+        transaction_id = failure.value.transaction_id
+        assert target.read_text(encoding="utf-8") == after
+        pending = journal.pending(root_key)
+        assert [item["transaction_id"] for item in pending] == [transaction_id]
+        receipt = journal.receipt(root_key, transaction_id)
+        assert receipt is not None
+        assert receipt["state"] == "pending"
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="earlier patch transaction"):
+            registry.apply_patch_batch(workspace_id, [patch])
+    finally:
+        registry.close()
+        journal.close()
