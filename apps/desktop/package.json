@@ -9,7 +9,8 @@
     "test:security": "node --check main.cjs && node --check preload.cjs && node --check companion-host.cjs && node --test tests/*.test.cjs",
     "rebuild": "electron-rebuild -f -w node-pty",
     "dist:dir": "electron-builder --dir",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "test:companion-runtime": "node scripts/companion-runtime-smoke.cjs"
   },
   "dependencies": {
     "node-pty": "1.1.0"
