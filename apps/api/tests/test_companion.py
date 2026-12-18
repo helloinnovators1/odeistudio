@@ -4,6 +4,8 @@ import base64
 import ctypes
 import hashlib
 import os
+import sys
+from types import SimpleNamespace
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -11,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from odei_api import companion as companion_module
 from odei_api.companion import ApplyChallengeManager, PairingManager, create_companion_app
 from odei_api.config import Settings
 from odei_api.services.patch_approval import issue_patch_apply_capability
@@ -1444,10 +1447,6 @@ def test_companion_cli_uses_exact_desktop_selected_workspace(
     tmp_path, monkeypatch, allow_patch_apply
 ) -> None:
     """Desktop launch must not open a second picker or silently switch roots."""
-    import sys
-    from types import SimpleNamespace
-    from odei_api import companion as companion_module
-
     selected = tmp_path / "desktop-selected"
     selected.mkdir()
     captured = {}
