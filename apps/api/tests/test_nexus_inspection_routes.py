@@ -1066,10 +1066,10 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     assert "pending_tool_calls" not in saved["continuation"]
     outputs = saved["continuation"]["history"][-5:]
     assert outputs[0]["output"] == '{"items":["src/main.py"]}'
-    assert "external side effect is unknown" in outputs[1]["output"]
+    assert "Whether an external side effect occurred is unknown" in outputs[1]["output"]
     assert "was not dispatched" in outputs[2]["output"]
     assert "partial external side effects cannot be ruled out" in outputs[3]["output"]
-    assert "external side effect is unknown" in outputs[4]["output"]
+    assert "Whether an external side effect occurred is unknown" in outputs[4]["output"]
     assert journal.records["call-uncertain"]["status"] == "failed"
     assert journal.records["call-prepared"]["status"] == "failed"
     assert any(event["action"] == "nexus.agent_run.reconcile" for event in inspection_state.events)
