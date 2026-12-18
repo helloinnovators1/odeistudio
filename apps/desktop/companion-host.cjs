@@ -109,10 +109,12 @@ class CompanionHost {
     }
   }
   async waitHealthy(port, child) {
-    for (let i = 0; i < 48; i++) {
+    const deadline = Date.now() + 12_000;
+    while (Date.now() < deadline) {
       if (this.child !== child || child.exitCode !== null) throw new Error("Companion exited during startup");
       try { const result = await this.requestAt(port, "/health"); if (result && result.status === "ok") return; } catch {}
-      await new Promise(resolve => setTimeout(resolve, 250));
+      const remaining = deadline - Date.now();
+      if (remaining > 0) await new Promise(resolve => setTimeout(resolve, Math.min(250, remaining)));
     }
     throw new Error("Companion did not become healthy within 12 seconds");
   }
