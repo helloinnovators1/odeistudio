@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from odei_api.services.governed_tool_registry import (
+    GovernedToolAuditError,
+    GovernedToolError,
     GovernedToolInputError,
     GovernedToolRegistry,
 )
@@ -348,7 +350,12 @@ def run_nexus_agent(
                     })
                 invoked_tools.append(name)
                 emit_event("agent.tool.completed", tool_name=name, call_number=total_calls)
-            except (json.JSONDecodeError, ToolExecutionError, GovernedToolInputError, OSError, ValueError) as exc:
+            except GovernedToolAuditError:
+                # The handler may have run but its completion audit is uncertain.
+                # Leave the durable intent in-flight for reconciliation; never
+                # downgrade this state to an ordinary model-visible tool error.
+                raise
+            except (json.JSONDecodeError, ToolExecutionError, GovernedToolError, GovernedToolInputError, OSError, ValueError) as exc:
                 if tool_journal_sink is not None and journal_lease is not None:
                     tool_journal_sink("fail", {
                         "tool_call_id": call_id, "lease_token": journal_lease["lease_token"],
