@@ -70,7 +70,7 @@ export default function NexusToolApprovalInbox({ apiBaseUrl, organizationId, pro
 
   return <section className="nexus-tool-approval" aria-label="NEXUS tool approval inbox">
     <div className="nexus-tool-approval-heading">
-      <div><strong>TOOL APPROVALS</strong><small>Review exact model-requested actions before execution. Approval is recorded durably; automatic tool execution and run resumption are not connected yet.</small></div>
+      <div><strong>TOOL APPROVALS</strong><small>Review exact model-requested actions before execution. Approved actions are matched to exact arguments and consumed once by the governed runtime before handler execution. Write-capable tools remain disabled pending security and recovery acceptance.</small></div>
       <button type="button" className="nexus-secondary-button" onClick={() => void refresh()} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button>
     </div>
     {error && <p className="nexus-error" role="alert">{error}</p>}
