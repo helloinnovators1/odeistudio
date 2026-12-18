@@ -537,7 +537,7 @@ async def inspect_attached_project_excerpts(
                 ))
                 lease = wait_for_journal(tool_journal.begin_dispatch(
                     tool_call_id=call_id, expected_version=intent["version"],
-                    worker_id=agent_run_id, lease_seconds=360, **common_scope,
+                    worker_id=agent_run_id, lease_seconds=300, **common_scope,
                 ))
                 tool_journal_leases[call_id] = lease
                 return {"lease_token": lease["lease_token"], "version": lease["version"]}
