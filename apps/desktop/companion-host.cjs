@@ -204,7 +204,8 @@ class CompanionHost {
     });
     if (!result || result.workspace_id !== this.workspaceId || result.proposal_id !== proposalId ||
         result.proposal_version !== proposalVersion || result.applied !== true ||
-        result.transaction_semantics !== "per-file-atomic-with-compensating-rollback" ||
+        result.transaction_semantics !== "durable-write-ahead-journal-with-crash-recovery" ||
+        typeof result.transaction_id !== "string" || !result.transaction_id || result.transaction_id.length > 128 ||
         result.rollback_required !== false || !Array.isArray(result.files) || result.files.length !== normalized.length ||
         result.files.some((item, index) => !item || item.path !== normalized[index].path ||
           item.operation !== normalized[index].operation ||
