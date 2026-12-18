@@ -153,20 +153,27 @@ class WorkspaceHandleRegistry:
                     WorkspacePatchRecoveryRequired,
                     recover_pending_patch_transactions,
                 )
-                if grant.allow_patch_apply:
-                    if self._lease is None:
-                        recover_pending_patch_transactions(grant, self._journal, grant.root_key)
-                    else:
-                        with self._lease.acquire(grant.root_key):
-                            recover_pending_patch_transactions(grant, self._journal, grant.root_key)
-                elif self._journal.pending(grant.root_key):
-                    # Do not expose a partially applied batch as a normal read-only
-                    # workspace. Leave its journal untouched and require a later
-                    # write-authorized open to perform hash-verified recovery.
-                    raise WorkspacePatchRecoveryRequired(
-                        "Workspace has an interrupted patch transaction; reopen with "
-                        "patch-write permission to recover before reading files."
-                    )
+
+                def recover_or_reject_read_only() -> None:
+                    if grant.allow_patch_apply:
+                        recover_pending_patch_transactions(
+                            grant, self._journal, grant.root_key
+                        )
+                    elif self._journal.pending(grant.root_key):
+                        # Do not expose a partially applied batch as a normal
+                        # read-only workspace. Leave the journal untouched.
+                        raise WorkspacePatchRecoveryRequired(
+                            "Workspace has an interrupted patch transaction; reopen with "
+                            "patch-write permission to recover before reading files."
+                        )
+
+                if self._lease is None:
+                    recover_or_reject_read_only()
+                else:
+                    # Serialize both recovery and the read-only pending check with
+                    # patch application so registration cannot race an active batch.
+                    with self._lease.acquire(grant.root_key):
+                        recover_or_reject_read_only()
         except Exception:
             if grant.platform == "nt":
                 from odei_api.services.windows_file_handles import close_directory_handle
