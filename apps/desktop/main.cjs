@@ -329,7 +329,7 @@ handle("odei:terminal:close", (id) => { const terminal = terminals.get(id); if (
 
 app.whenReady().then(() => {
   createMainWindow();
-  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); if (selectedWorkspace) void companionHost.start(selectedWorkspace).catch((error) => { console.warn("ODEI companion restart unavailable:", String(error.message || error).slice(0, 300)); }); } });
 });
 app.on("before-quit", () => { companionHost.terminate(); });
 app.on("window-all-closed", () => { void companionHost.stop(); if (process.platform !== "darwin") app.quit(); });
