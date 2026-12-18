@@ -144,3 +144,31 @@ async def test_consumer_atomically_consumes_and_audits_once(monkeypatch, princip
         principal=principal, approval=approval,
     ) is False
     assert len(audit.events) == 1
+
+
+
+@pytest.mark.asyncio
+async def test_consumer_rechecks_decrypted_arguments_after_atomic_claim(monkeypatch, principal):
+    row = _row(principal)
+    collection = Collection([row])
+    audit = Audit()
+    values = iter([
+        {"path": "src/main.py"},
+        {"path": "src/changed.py"},
+    ])
+    monkeypatch.setattr(approvals, "_arguments", lambda _stored, _principal: next(values))
+    approval = await resolve_approved_tool_action(
+        collection, organization_id="org-1", project_id="project-1",
+        principal=principal, tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"},
+    )
+    assert approval is not None
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as mismatch:
+        await consume_approved_tool_action(
+            collection, audit, organization_id="org-1", project_id="project-1",
+            principal=principal, approval=approval,
+        )
+    assert mismatch.value.status_code == 409
+    assert row["status"] == "consumed"
+    assert audit.events == []
