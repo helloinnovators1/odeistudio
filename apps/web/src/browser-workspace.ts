@@ -37,7 +37,7 @@ export async function listBrowserDirectory(handle: BrowserDirectoryHandle): Prom
 }
 export async function readBrowserWorkspaceFile(handle: BrowserDirectoryHandle, path: string): Promise<string> {
   const segments = path.split("/");
-  if (!path || path.length > 4096 || segments.some(part => !part || part === "." || part === ".." || part.includes("\\\\"))) throw new Error("The requested file path is invalid.");
+  if (!path || path.length > 4096 || segments.some(part => !part || part === "." || part === ".." || part.includes("\\"))) throw new Error("The requested file path is invalid.");
   let directory = handle;
   for (const segment of segments.slice(0, -1)) directory = await directory.getDirectoryHandle(segment);
   const file = await directory.getFileHandle(segments[segments.length - 1]).then(item => item.getFile());

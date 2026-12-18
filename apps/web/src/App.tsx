@@ -317,6 +317,8 @@ export default function App() {
 
   async function chooseWorkspace(id: string) {
     if (!token) return;
+    setBrowserDirectory(null);
+    setNativeWorkspaceName("");
     setWorkspace(id);
     setTabs([]);
     setActivePath("");
@@ -634,7 +636,7 @@ export default function App() {
       case "open-file": void (async () => { try { const selected = await pickBrowserFiles(); if (!selected.length) return; setTabs(current => [...current, ...selected.map(file => ({ path: file.path, content: file.content }))]); setActivePath(selected[0].path); setActiveEditorView("editor"); setMessage("Opened " + selected.length + " explicitly selected file(s) in read-only mode."); } catch (cause) { if (!(cause instanceof DOMException && cause.name === "AbortError")) setError(cause instanceof Error ? cause.message : "File selection failed."); } })(); break;
       case "refresh-workspace": if (window.odeiDesktop && workspace === "native-desktop") { void window.odeiDesktop.workspace.files().then(setFiles).catch(cause => setError(cause instanceof Error ? cause.message : "Refresh failed.")); } else if (browserDirectory) { void listBrowserDirectory(browserDirectory).then(setFiles).catch(cause => setError(cause instanceof Error ? cause.message : "Refresh failed.")); } else if (token && workspace) { void chooseWorkspace(workspace); } else setMessage("Open a folder before refreshing Explorer."); break;
       case "close-editor": if (activePath) closeTab(activePath); else setMessage("There is no open editor tab to close."); break;
-      case "search": setIdeSidebarView("search"); if (token) document.getElementById("file-filter")?.focus(); else setMessage("Connect the local companion and select a workspace before searching its files."); break;
+      case "search": setIdeSidebarView("search"); if (token || browserDirectory || workspace === "native-desktop") document.getElementById("file-filter")?.focus(); else setMessage("Open a folder or connect the local companion before searching its files."); break;
       case "source-control": setIdeSidebarView("source-control"); setMessage("Git status is unavailable because the local companion does not expose a Git repository API."); break;
       case "explorer": setIdeSidebarView("explorer"); document.querySelector<HTMLElement>(".explorer-pane")?.focus(); setMessage("Explorer is active. Connect the companion to browse selected folders."); break;
       case "agents": setChatOpen(true); break;
@@ -724,7 +726,7 @@ export default function App() {
         <span className="access-pill">LOCAL · READ ONLY</span>
       </div>
 
-      {!token && (
+      {!token && !browserDirectory && workspace !== "native-desktop" && (
         <section className="welcome-strip">
           <div>
             <span className="eyebrow">LOCAL DEVELOPMENT ENVIRONMENT</span>
