@@ -1473,7 +1473,7 @@ export default function NexusChatPanel({
     if (!window.confirm(
       "Reconcile pending non-write tool calls for run " + run.run_id + "? "
       + "Authenticated completed results will be reused; ambiguous or undispatched calls will be marked skipped and will never be replayed. "
-      + "Verify any external state independently before continuing.",
+      + "A missing journal entry or failed handler does not prove that no side effect occurred. Independently verify affected external systems before resuming this run.",
     )) return;
     setResumeBusy(true);
     try {
