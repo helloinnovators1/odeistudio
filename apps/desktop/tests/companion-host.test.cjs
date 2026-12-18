@@ -101,3 +101,58 @@ test("companion binding distinguishes same-named folders by canonical root", () 
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+
+test("companion renews an expiring session inside the main process before workspace requests", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765;
+  host.token = "old-main-process-session";
+  host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 30_000;
+  host.requestAt = async (_port, route, options) => {
+    if (route === "/v1/session/renew") {
+      assert.equal(options.method, "POST");
+      assert.equal(options.token, "old-main-process-session");
+      return { access_token: "rotated-main-process-session", token_type: "Bearer", expires_in: 3600 };
+    }
+    assert.equal(route, "/v1/workspaces/workspace-1/files");
+    assert.equal(options.token, "rotated-main-process-session");
+    return { workspace_id: "workspace-1", files: [] };
+  };
+  const result = await host.request("/v1/workspaces/workspace-1/files");
+  assert.deepEqual(result.files, []);
+  assert.equal(host.token, "rotated-main-process-session");
+  assert.ok(host.sessionExpiresAt > Date.now() + 3_000_000);
+});
+
+test("companion revokes its main-process bearer session before graceful shutdown", async () => {
+  const { EventEmitter } = require("node:events");
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  const child = new EventEmitter();
+  child.exitCode = null;
+  child.killed = false;
+  child.kill = (signal) => {
+    assert.equal(signal, "SIGTERM");
+    child.killed = true;
+    setImmediate(() => { child.exitCode = 0; child.emit("exit", 0, null); });
+  };
+  host.child = child;
+  host.port = 8765;
+  host.token = "revoked-on-stop";
+  host.workspaceId = "workspace-1";
+  host.workspaceRoot = "/selected/workspace";
+  let revoked = false;
+  host.requestAt = async (port, route, options) => {
+    assert.equal(port, 8765);
+    assert.equal(route, "/v1/session/revoke");
+    assert.equal(options.method, "POST");
+    assert.equal(options.token, "revoked-on-stop");
+    revoked = true;
+    return null;
+  };
+  await host.stop();
+  assert.equal(revoked, true);
+  assert.equal(host.status().connected, false);
+  assert.equal(host.status().running, false);
+  assert.equal(host.token, null);
+});
