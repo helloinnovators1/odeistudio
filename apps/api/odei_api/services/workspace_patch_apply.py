@@ -39,6 +39,18 @@ class WorkspacePatchDurabilityUnconfirmed(RuntimeError):
         self.paths = paths
 
 
+class WorkspacePatchCommitUnconfirmed(RuntimeError):
+    """File operations completed but the durable commit receipt was not persisted."""
+
+    def __init__(self, transaction_id: str, paths: list[str]):
+        super().__init__(
+            "Patch contents were written but the durable commit receipt could not be "
+            "persisted; the transaction remains pending for crash recovery."
+        )
+        self.transaction_id = transaction_id
+        self.paths = paths
+
+
 def _validate_file(item: dict[str, Any]) -> tuple[tuple[str, ...], str, str | None, str | None]:
     if not isinstance(item, dict) or set(item) != {
         "path", "operation", "base_sha256", "result_sha256", "content",
@@ -423,7 +435,12 @@ def apply_file_patch_batch(
     if transaction_id is not None:
         # If this commit record cannot be persisted, leave the durable pending
         # before-images intact; startup recovery will safely reverse the batch.
-        journal.finish(transaction_id, state="committed", receipt=receipt)
+        try:
+            journal.finish(transaction_id, state="committed", receipt=receipt)
+        except Exception as exc:
+            raise WorkspacePatchCommitUnconfirmed(
+                transaction_id, [item["path"] for item in items]
+            ) from exc
 
     return {
         "applied": True,
