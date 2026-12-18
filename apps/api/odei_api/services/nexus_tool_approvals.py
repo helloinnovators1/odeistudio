@@ -308,12 +308,6 @@ async def decide_tool_approval(
         raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECISION_FAILED", "message": "Approval decision could not be durably audited."}) from exc
     return _view(row, principal)
 
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECISION_FAILED", "message": "Approval decision could not be durably audited."}) from exc
-    return _view(row, principal)
-
 
 @router.post(f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tool-approvals/{{approval_id}}/consume", tags=["nexus"])
 async def consume_tool_approval(
@@ -350,7 +344,11 @@ async def consume_tool_approval(
         )
         if row is None:
             raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_INVALID_OR_CONSUMED", "message": "Approval is missing, expired, denied, already consumed, or does not match the exact tool arguments."})
-        await _audit(audit, principal, organization_id, project_id, approval_id, "nexus.tool_approval.consumed", "success", {"tool_name": payload.tool_name, "arguments_sha256": digest})
+        # Re-authenticate the exact ciphertext after atomic consumption.
+        consumed_arguments = _arguments(row, principal)
+        if consumed_arguments != payload.arguments or _digest(payload.tool_name, consumed_arguments) != digest:
+            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_ARGUMENTS_CHANGED", "message": "The consumed approval no longer matches its authenticated arguments."})
+        await _audit(audit, principal, organization_id, project_id, approval_id, "nexus.tool_approval.consumed", "success", {"tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"]})
     except HTTPException:
         raise
     except Exception as exc:
