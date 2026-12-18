@@ -176,7 +176,7 @@ class GovernedToolRegistry:
         # with approval_required=False by mistake.
         approval_exempt_capabilities = {
             "chat.read", "chat.debug", "task.plan", "workspace.inspect",
-            "workspace.read", "mcp.read", "web.search", "web.fetch",
+            "workspace.read", "patch.propose", "mcp.read", "web.search", "web.fetch",
             "skills.read",
         }
         if (
