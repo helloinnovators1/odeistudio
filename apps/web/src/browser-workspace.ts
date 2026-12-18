@@ -1,10 +1,5 @@
 export interface BrowserWorkspaceFile { path: string; size: number }
-export interface BrowserDirectoryHandle {
-  readonly name: string;
-  values(): AsyncIterableIterator<FileSystemHandle>;
-  getDirectoryHandle(name: string): Promise<BrowserDirectoryHandle>;
-  getFileHandle(name: string): Promise<{ getFile(): Promise<File> }>;
-}
+export type BrowserDirectoryHandle = FileSystemDirectoryHandle;
 type DirectoryPickerWindow = Window & {
   showDirectoryPicker?: (options?: { mode?: "read" | "readwrite" }) => Promise<BrowserDirectoryHandle>;
   showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<Array<{ getFile(): Promise<File> }>>;
@@ -24,7 +19,7 @@ export async function listBrowserDirectory(handle: BrowserDirectoryHandle): Prom
     for await (const entry of directory.values()) {
       if (entry.kind === "directory") {
         if (OMIT_DIRECTORY_NAMES.has(entry.name)) continue;
-        await visit(entry as BrowserDirectoryHandle, prefix ? prefix + "/" + entry.name : entry.name, depth + 1);
+        await visit(entry as unknown as BrowserDirectoryHandle, prefix ? prefix + "/" + entry.name : entry.name, depth + 1);
       } else if (entry.kind === "file") {
         if (files.length >= MAX_FILES) throw new Error("This folder contains more than 25,000 files. Select a smaller project folder to keep Explorer responsive.");
         const file = await (entry as FileSystemFileHandle).getFile();

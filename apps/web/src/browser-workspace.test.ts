@@ -20,7 +20,7 @@ function directory(name: string, entries: FileSystemHandle[]): BrowserDirectoryH
       if (!entry) throw new Error("File not found");
       return { getFile: () => (entry as FileSystemFileHandle).getFile() };
     },
-  } as BrowserDirectoryHandle;
+  } as unknown as BrowserDirectoryHandle;
 }
 describe("browser-selected local workspace", () => {
   it("recursively lists the selected directory while excluding generated dependency folders", async () => {
