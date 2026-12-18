@@ -58,7 +58,14 @@ async def test_checkpoint_store_enforces_scope_cas_leases_and_recovery_on_mongod
         loaded = await store.load(**scope)
         assert loaded is not None
         assert loaded[1]["phase"] == "provider_requested"
-        assert await store.load(**(scope | {"owner_subject": "other-user"})) is None
+        for mismatch in (
+            {"organization_id": "other-org"},
+            {"project_id": "other-project"},
+            {"owner_issuer": "https://other-identity.example.test/"},
+            {"owner_subject": "other-user"},
+            {"run_id": uuid4().hex},
+        ):
+            assert await store.load(**(scope | mismatch)) is None
 
         claim = await store.claim_for_resume(
             expected_version=created["version"], worker_id="integration-worker",
