@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, requestNexusAgentControl, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, listNexusAgentRuns, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, requestNexusAgentControl, sendNexusChatInspection, sendNexusChatStream, type NexusAgentRun, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -140,6 +140,8 @@ export default function NexusChatPanel({
   const [projectError, setProjectError] = useState("");
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
   const [conversations, setConversations] = useState<NexusConversationSummary[]>([]);
+  const [agentRuns, setAgentRuns] = useState<NexusAgentRun[]>([]);
+  const [resumeBusy, setResumeBusy] = useState(false);
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
   const [draft, setDraft] = useState(initialPrompt);
@@ -445,6 +447,24 @@ export default function NexusChatPanel({
       .finally(() => { if (active) setConversationBusy(false); });
     return () => { active = false; };
   }, [access, config.apiBaseUrl, organizationId, projectId]);
+  useEffect(() => {
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId) {
+      setAgentRuns([]);
+      return;
+    }
+    let active = true;
+    void listNexusAgentRuns(
+      config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
+    ).then((items) => {
+      if (active) setAgentRuns(items.filter((item) =>
+        item.status === "paused" || item.status === "ready",
+      ));
+    }).catch((cause: unknown) => {
+      if (active) setChatError(errorMessage(cause));
+    });
+    return () => { active = false; };
+  }, [access, config.apiBaseUrl, organizationId, projectId]);
+
   useEffect(() => {
     if (!access || !config.apiBaseUrl || !organizationId || !projectId) {
       setPatchProposals([]);
