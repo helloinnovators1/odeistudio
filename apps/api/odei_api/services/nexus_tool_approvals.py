@@ -166,7 +166,12 @@ async def consume_approved_tool_action(
         return False
     # Re-authenticate stored arguments after the atomic consume. If the ciphertext
     # was altered between resolution and consumption, no tool handler is invoked.
-    _arguments(row, principal)
+    stored_arguments = _arguments(row, principal)
+    if _digest(approval.tool_name, stored_arguments) != approval.arguments_sha256:
+        raise HTTPException(status_code=409, detail={
+            "code": "TOOL_APPROVAL_ARGUMENTS_CHANGED",
+            "message": "The approved arguments no longer match the authenticated action.",
+        })
     await _audit(
         audit, principal, organization_id, project_id, approval.approval_id,
         "nexus.tool_approval.consumed", "success",
