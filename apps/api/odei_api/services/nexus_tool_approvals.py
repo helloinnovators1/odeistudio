@@ -243,7 +243,7 @@ async def list_tool_approvals(
     now = datetime.now(timezone.utc)
     try:
         await collection.update_many(
-            {**_scope(organization_id, project_id, principal), "status": {"$in": ["pending", "approved"]}, "expires_at": {"$lte": now}},
+            {**_scope(organization_id, project_id, principal), "status": {"$in": ["pending", "approval_auditing", "approved"]}, "expires_at": {"$lte": now}},
             {"$set": {"status": "expired", "updated_at": now}, "$inc": {"version": 1}},
         )
         rows = await collection.find(
