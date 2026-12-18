@@ -659,6 +659,7 @@ export async function listNexusAgentRuns(
       typeof item.run_id !== "string" || !item.run_id ||
       !["ready", "paused", "claimed"].includes(String(item.status)) ||
       typeof item.phase !== "string" ||
+      (item.conversation_id !== null && typeof item.conversation_id !== "string") ||
       typeof item.version !== "number" || !Number.isInteger(item.version) ||
       typeof item.updated_at !== "string" || typeof item.expires_at !== "string"
     ) throw new NexusChatTransportError("NEXUS returned an invalid agent-run contract.", response.status);
