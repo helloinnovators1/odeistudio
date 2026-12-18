@@ -64,6 +64,30 @@ class MongoAgentCheckpointStore:
             raise AgentCheckpointStoreError("checkpoint could not be created") from exc
         return self._metadata(document)
 
+    async def list_for_owner(
+        self, *, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str,
+        status: str | None = None, limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """List resumable checkpoint metadata without exposing continuation payloads."""
+        if status is not None and status not in {"ready", "paused", "claimed"}:
+            raise ValueError("checkpoint status is invalid")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("checkpoint limit must be between 1 and 100")
+        scope = {
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+            "status": {"$in": ["ready", "paused", "claimed"]},
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        }
+        if status is not None:
+            scope["status"] = status
+        cursor = self._collection.find(
+            scope, {"encrypted_continuation": 0, "lease_token": 0},
+        )
+        rows = await cursor.sort("updated_at", -1).limit(limit).to_list(length=limit)
+        return [self._metadata(row) for row in rows]
+
     async def load(self, *, organization_id: str, project_id: str,
                    owner_issuer: str, owner_subject: str, run_id: str,
                    allow_claimed: bool = False) -> tuple[dict[str, Any], dict[str, Any]] | None:
@@ -165,6 +189,8 @@ class MongoAgentCheckpointStore:
                       run_id: str, status: str = "paused") -> dict[str, Any]:
         if status not in {"paused", "completed", "failed", "cancelled"}:
             raise ValueError("checkpoint terminal state is invalid")
+        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+            raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
