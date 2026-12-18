@@ -281,6 +281,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.workspace_snapshot_store = None
             application.state.repository_index_store = None
             application.state.execution_artifact_store = None
+            application.state.nexus_agent_checkpoint_store = None
         yield
     finally:
         cloud_sync_stop_event.set()
