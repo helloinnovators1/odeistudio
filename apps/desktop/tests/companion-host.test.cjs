@@ -32,3 +32,43 @@ test("partial signing configuration is omitted rather than starting a broken wri
   assert.equal(env.ODEI_PATCH_APPROVAL_ISSUER, undefined);
   assert.equal(env.ODEI_PATCH_APPROVAL_PUBLIC_KEYS, undefined);
 });
+
+test("native apply challenge is POSTed only for an approval-gated workspace", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.access = "approval-gated"; host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async (port, route, options) => {
+    assert.equal(port, 8765);
+    assert.equal(route, "/v1/workspaces/workspace-1/apply-challenge");
+    assert.equal(options.method, "POST");
+    assert.equal(options.token, "main-process-only");
+    return { workspace_id: "workspace-1", challenge: "C".repeat(43), expires_in: 60 };
+  };
+  const challenge = await host.createApplyChallenge();
+  assert.equal(challenge.workspace_id, "workspace-1");
+});
+test("native apply bridge forwards only bounded patch fields and validates durable receipt", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.access = "approval-gated"; host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async (_port, route, options) => {
+    assert.equal(route, "/v1/workspaces/workspace-1/apply-patch");
+    assert.equal(options.method, "POST");
+    assert.equal(options.timeoutMs, 60_000);
+    assert.equal(options.body.files[0].unified_diff, undefined);
+    return {
+      workspace_id: "workspace-1", proposal_id: "proposal-1", proposal_version: 2,
+      applied: true, transaction_id: "transaction-1",
+      transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
+      rollback_required: false,
+      files: [{ path: "src/main.ts", operation: "update", result_sha256: "b".repeat(64), applied: true, durability_confirmed: true }],
+    };
+  };
+  const result = await host.applyApprovedPatch({
+    organizationId: "org-1", projectId: "project-1", proposalId: "proposal-1",
+    proposalVersion: 2, challenge: "C".repeat(43), capability: "signed-capability",
+    files: [{ path: "src/main.ts", operation: "update", base_sha256: "a".repeat(64),
+      result_sha256: "b".repeat(64), content: "new", unified_diff: "not-forwarded" }],
+  });
+  assert.equal(result.transaction_id, "transaction-1");
+});
