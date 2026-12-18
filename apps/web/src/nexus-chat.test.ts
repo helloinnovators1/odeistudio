@@ -10,6 +10,7 @@ import {
   getNexusConversation,
   listNexusModels,
   listNexusAgentRuns,
+  reconcileNexusAgentRun,
   type NexusChatRequest,
 } from "./nexus-chat";
 
@@ -398,6 +399,35 @@ describe("NEXUS durable agent run recovery", () => {
       ...base, conversationId: "conversation-1", resumeRunId: "bad run",
       workspaceFiles: [],
     }, fetcher)).rejects.toThrow("Invalid NEXUS resume run ID");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+
+
+describe("NEXUS tool-call reconciliation transport", () => {
+  it("posts an explicit no-replay decision and validates the paused continuation", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      run_id: "run-1", status: "paused", phase: "tool_results_recorded",
+      reconciled_call_count: 2, resumable: true,
+    }), { status: 200 }));
+    const result = await reconcileNexusAgentRun(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      base.accessToken, "run-1", fetcher,
+    );
+    expect(result.reconciled_call_count).toBe(2);
+    expect(fetcher.mock.calls[0][0]).toContain("/nexus/agent-runs/run-1/reconcile");
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
+      decision: "skip_pending_calls",
+    });
+  });
+
+  it("rejects invalid run IDs before making a reconciliation request", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(reconcileNexusAgentRun(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      base.accessToken, "invalid run", fetcher,
+    )).rejects.toThrow("Invalid NEXUS run ID");
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
