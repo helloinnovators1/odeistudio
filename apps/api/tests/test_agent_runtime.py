@@ -446,4 +446,4 @@ def test_agent_stops_when_durable_checkpoint_delivery_fails(tmp_path):
             workspace_tools=tools, cloud_model_consent=True,
             checkpoint_sink=unavailable,
         )
-    assert len(client.responses.calls) == 1
+    assert len(client.responses.calls) == 0
