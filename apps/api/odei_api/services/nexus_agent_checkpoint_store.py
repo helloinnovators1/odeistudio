@@ -123,6 +123,7 @@ class MongoAgentCheckpointStore:
              "expires_at": {"$gt": now}},
             {"$set": {"encrypted_continuation": encrypted,
                       "phase": continuation.get("phase", "unknown"),
+                      "conversation_id": continuation.get("conversation_id"),
                       "status": "ready", "updated_at": now,
                       "lease_token": None, "lease_expires_at": None,
                       "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
