@@ -84,7 +84,7 @@ Authenticated run and recovery APIs:
 - POST /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/agent-runs/{run_id}/reconcile — explicitly reuse authenticated successful results, skip undispatched calls and mark ambiguous calls skipped without replay. The action is audited and scoped to the exact run owner.
 - GET /api/v1/organizations/{organization_id}/projects/{project_id}/nexus/tool-executions — inspect non-sensitive execution-journal metadata.
 
-The Studio NEXUS panel lists recoverable runs, requests fresh cloud-model consent before resuming, and exposes an explicit no-replay reconciliation action for pending calls. Reconciliation does not prove whether an ambiguous external side effect occurred; the operator must independently verify external state. Write-capable tools remain disabled until an external side-effect reconciliation protocol and full security/recovery acceptance pass. Configure this key before enabling checkpoint persistence.
+The Studio NEXUS panel lists recoverable runs, requests fresh cloud-model consent before resuming, and exposes an explicit no-replay reconciliation action for pending calls. A missing journal intent or a failed handler is not proof that no side effect occurred; both are reported as ambiguous and require independent external-state verification. Expired dispatches and explicitly skipped ambiguous calls are never replayed. Reconciliation preserves the warning in recovered model history. Write-capable tools remain disabled until an external side-effect reconciliation protocol and full security/recovery acceptance pass. Configure this key before enabling checkpoint persistence.
 
 
 ### Tool approval argument encryption
