@@ -38,6 +38,9 @@ from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_mcp_credentials import load_user_mcp_credentials
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_skills import load_enabled_skills
+from odei_api.services.nexus_tool_approvals import (
+    consume_approved_tool_action, resolve_approved_tool_action,
+)
 from odei_api.services.nexus_tasks import (
     NexusChatRequest,
     _append_nexus_chat_audit,
@@ -511,12 +514,54 @@ async def inspect_attached_project_excerpts(
                 return
             persist_audit_event(event)
 
+        approval_database = getattr(request.app.state, "mongo_database", None)
+        approval_collection = (
+            approval_database["nexus_tool_approvals"]
+            if approval_database is not None else None
+        )
+
+        def resolve_tool_approval(tool_name: str, arguments: dict):
+            if approval_collection is None:
+                return None
+            future = asyncio.run_coroutine_threadsafe(
+                resolve_approved_tool_action(
+                    approval_collection,
+                    organization_id=organization_id, project_id=project_id,
+                    principal=principal, tool_name=tool_name, arguments=arguments,
+                ),
+                event_loop,
+            )
+            try:
+                return future.result(timeout=15)
+            except TimeoutError as exc:
+                future.cancel()
+                raise RuntimeError("NEXUS approval lookup timed out") from exc
+
+        def consume_tool_approval(approval) -> bool:
+            if approval_collection is None:
+                return False
+            future = asyncio.run_coroutine_threadsafe(
+                consume_approved_tool_action(
+                    approval_collection, audit_store,
+                    organization_id=organization_id, project_id=project_id,
+                    principal=principal, approval=approval,
+                ),
+                event_loop,
+            )
+            try:
+                return bool(future.result(timeout=15))
+            except TimeoutError as exc:
+                future.cancel()
+                raise RuntimeError("NEXUS approval consumption timed out") from exc
+
         governed_tools = GovernedToolRegistry(
             mode=payload.mode,
             organization_id=organization_id,
             project_id=project_id,
             actor_issuer=principal.issuer,
             actor_subject=principal.subject,
+            approval_consumer=consume_tool_approval,
+            approval_resolver=resolve_tool_approval,
             audit_sink=persist_audit_event,
         )
         for definition in tools.schemas():
