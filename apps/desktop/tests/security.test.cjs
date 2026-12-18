@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
-const { isTrustedAppFrame, literalGitPath } = require("../security.cjs");
+const { isTrustedAppFrame, literalGitPath, captureWorkspaceIdentity, assertWorkspaceIdentity } = require("../security.cjs");
 
 const APP = "https://zurios.vercel.app/odeistudio?window=ide";
 
@@ -81,5 +81,50 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     assert.equal(patchNodeGypInstallFile(fixture), false);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("selected workspace identity rejects replacement and symlink substitution", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-root-identity-"));
+  const selected = path.join(base, "selected");
+  const replacement = path.join(base, "replacement");
+  const moved = path.join(base, "original");
+  fs.mkdirSync(selected);
+  fs.mkdirSync(replacement);
+  const identity = captureWorkspaceIdentity(selected);
+  try {
+    assert.equal(assertWorkspaceIdentity(selected, identity), identity.path);
+    fs.renameSync(selected, moved);
+    fs.mkdirSync(selected);
+    assert.throws(() => assertWorkspaceIdentity(selected, identity), /changed/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("selected workspace identity rejects a root symlink", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-root-symlink-"));
+  const selected = path.join(base, "selected");
+  const target = path.join(base, "target");
+  const moved = path.join(base, "original");
+  fs.mkdirSync(selected);
+  fs.mkdirSync(target);
+  const identity = captureWorkspaceIdentity(selected);
+  try {
+    fs.renameSync(selected, moved);
+    try {
+      fs.symlinkSync(target, selected, "junction");
+    } catch (error) {
+      if (process.platform === "win32") return;
+      throw error;
+    }
+    assert.throws(() => assertWorkspaceIdentity(selected, identity), /changed/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });
