@@ -250,7 +250,7 @@ def test_agent_cancellation_is_checked_between_tool_calls(tmp_path):
                 client, model="model", task="Inspect", workspace_tools=tools,
                 cloud_model_consent=True, cancel_check=lambda: next(checks),
             )
-        assert len(client.responses.calls) == 1
+        assert len(client.responses.calls) == 0
     finally:
         registry.close()
 
@@ -421,12 +421,13 @@ def test_agent_persists_checkpoint_boundaries_before_and_after_read_tool_dispatc
     )
     assert result.answer == "Inspection complete."
     phases = [item["phase"] for item in checkpoints]
-    assert phases == ["tool_calls_pending", "tool_results_recorded", "final_answer"]
-    pending = checkpoints[0]["pending_tool_calls"][0]
+    assert phases == ["provider_requested", "tool_calls_pending", "tool_results_recorded", "final_answer"]
+    assert checkpoints[0]["history"][-1] == {"role": "user", "content": "Inspect"}
+    pending = checkpoints[1]["pending_tool_calls"][0]
     assert pending["name"] == "read_attached_excerpt"
     assert pending["call_id"] == "checkpoint_call_1"
-    assert checkpoints[1]["history"][-1]["type"] == "function_call_output"
-    assert "safe" in checkpoints[1]["history"][-1]["output"]
+    assert checkpoints[2]["history"][-1]["type"] == "function_call_output"
+    assert "safe" in checkpoints[2]["history"][-1]["output"]
     assert checkpoints[-1]["final_answer"] == "Inspection complete."
 
 
