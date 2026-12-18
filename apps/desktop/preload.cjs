@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     companionState: () => ipcRenderer.invoke("odei:workspace:companion-state"),
     restartCompanion: () => ipcRenderer.invoke("odei:workspace:companion-restart"),
     stopCompanion: () => ipcRenderer.invoke("odei:workspace:companion-stop"),
+    createApplyChallenge: () => ipcRenderer.invoke("odei:workspace:companion-apply-challenge"),
+    applyApprovedPatch: (request) => ipcRenderer.invoke("odei:workspace:companion-apply-patch", request),
   }),
   git: Object.freeze({
     status: () => ipcRenderer.invoke("odei:git:status"),
