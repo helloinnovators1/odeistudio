@@ -923,7 +923,11 @@ def test_agent_run_discovery_returns_only_scoped_checkpoint_metadata(
     }
 
     async def authorize(*_args, **_kwargs):
-        return {"project_id": "project-1"}
+        return {
+            "project_id": "project-1",
+            "owner_issuer": "https://identity.example.test/",
+            "owner_subject": "user-1",
+        }
 
     monkeypatch.setattr(nexus_tool_journal_api, "_authorize_project", authorize)
     response = TestClient(app).get(
