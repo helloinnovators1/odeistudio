@@ -183,7 +183,12 @@ async def reconcile_nexus_agent_run(
         })
     metadata, continuation = loaded
     pending = continuation.get("pending_tool_calls")
-    if continuation.get("phase") != "tool_calls_pending" or not isinstance(pending, list) or not pending:
+    if (
+        continuation.get("schema_version") != 1
+        or continuation.get("run_id") != run_id
+        or continuation.get("phase") != "tool_calls_pending"
+        or not isinstance(pending, list) or not pending
+    ):
         raise HTTPException(status_code=409, detail={
             "code": "NEXUS_RUN_NOT_AWAITING_RECONCILIATION",
             "message": "This run has no pending tool-call boundary to reconcile.",
@@ -232,7 +237,7 @@ async def reconcile_nexus_agent_run(
         if (
             not isinstance(history, list) or not isinstance(raw_seen, list)
             or not all(isinstance(item, str) and item for item in raw_seen)
-            or len(set(raw_seen)) != len(raw_seen)
+            or len(raw_seen) > 12 or len(set(raw_seen)) != len(raw_seen)
             or not isinstance(raw_invoked, list)
             or not all(isinstance(item, str) and item for item in raw_invoked)
             or len(raw_invoked) > 12
@@ -278,7 +283,7 @@ async def reconcile_nexus_agent_run(
             call_id, tool_name = call.get("call_id"), call.get("name")
             if (
                 not isinstance(call_id, str) or not call_id or call_id in seen
-                or not isinstance(tool_name, str) or not tool_name
+                or not isinstance(tool_name, str) or not tool_name or len(tool_name) > 128
             ):
                 raise HTTPException(status_code=409, detail={
                     "code": "NEXUS_PENDING_CALLS_INVALID",
