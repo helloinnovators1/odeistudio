@@ -56,6 +56,7 @@ from odei_api.services.nexus_repository_bindings import router as nexus_reposito
 from odei_api.services.nexus_skills import router as nexus_skills_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
 from odei_api.services.nexus_tool_approvals import router as nexus_tool_approvals_router
+from odei_api.services.nexus_tool_journal_api import router as nexus_tool_journal_router
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
@@ -329,6 +330,7 @@ app = FastAPI(
 )
 app.include_router(nexus_tasks_router)
 app.include_router(nexus_tool_approvals_router)
+app.include_router(nexus_tool_journal_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
