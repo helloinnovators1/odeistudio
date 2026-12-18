@@ -1,4 +1,4 @@
-"""Authenticated, metadata-only access to NEXUS tool execution journal records."""
+"""Authenticated NEXUS execution journal inspection and safe run-recovery APIs."""
 from __future__ import annotations
 
 import json
