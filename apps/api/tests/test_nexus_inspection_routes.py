@@ -54,6 +54,49 @@ class FakeCheckpointStore:
         return {"run_id": scope["run_id"], "version": record["version"], "status": status}
 
 
+class FakeToolExecutionJournal:
+    def __init__(self):
+        self.records = {}
+
+    async def prepare(self, *, tool_call_id, tool_name, arguments, **scope):
+        record = self.records.get(tool_call_id)
+        if record is not None:
+            assert record["tool_name"] == tool_name
+            assert record["arguments"] == arguments
+            return {"version": record["version"], "status": record["status"]}
+        record = {
+            "tool_name": tool_name, "arguments": deepcopy(arguments),
+            "scope": dict(scope), "status": "prepared", "version": 1,
+        }
+        self.records[tool_call_id] = record
+        return {"version": 1, "status": "prepared"}
+
+    async def begin_dispatch(self, *, tool_call_id, expected_version, **_kwargs):
+        record = self.records[tool_call_id]
+        assert record["version"] == expected_version
+        record["status"] = "dispatching"
+        record["version"] += 1
+        record["lease_token"] = "fake-lease-token"
+        return {"version": record["version"], "lease_token": record["lease_token"]}
+
+    async def complete(self, *, tool_call_id, lease_token, expected_version, result, **_kwargs):
+        record = self.records[tool_call_id]
+        assert record["lease_token"] == lease_token
+        assert record["version"] == expected_version
+        record["status"] = "succeeded"
+        record["result"] = result
+        record["version"] += 1
+        return {"status": record["status"], "version": record["version"]}
+
+    async def fail(self, *, tool_call_id, lease_token, expected_version, **_kwargs):
+        record = self.records[tool_call_id]
+        assert record["lease_token"] == lease_token
+        assert record["version"] == expected_version
+        record["status"] = "failed"
+        record["version"] += 1
+        return {"status": record["status"], "version": record["version"]}
+
+
 class FakeConversationStore:
     def __init__(self):
         self.version = 0
@@ -172,12 +215,14 @@ def inspection_state(monkeypatch):
         "task_store": getattr(app.state, "task_store", None),
         "mongo_database": getattr(app.state, "mongo_database", None),
         "nexus_agent_checkpoint_store": getattr(app.state, "nexus_agent_checkpoint_store", None),
+        "nexus_tool_execution_journal": getattr(app.state, "nexus_tool_execution_journal", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
     app.state.conversation_store = FakeConversationStore()
     app.state.mongo_database = FakeStateDatabase()
     app.state.nexus_agent_checkpoint_store = FakeCheckpointStore()
+    app.state.nexus_tool_execution_journal = FakeToolExecutionJournal()
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example.test/",
     )
