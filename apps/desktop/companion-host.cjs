@@ -70,7 +70,7 @@ class CompanionHost {
     const args = ["--workspace-root", root, "--port", String(port)];
     if (this.allowPatchApply) args.push("--allow-patch-apply");
     const child = spawn(this.executablePath, args, {
-      cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+      cwd: path.dirname(this.executablePath), windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
       env: childEnvironment(this.environment, this.origin, port),
     });
     this.child = child; this.port = port; this.lastError = null;
