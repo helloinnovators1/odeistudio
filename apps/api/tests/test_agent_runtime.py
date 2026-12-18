@@ -506,3 +506,61 @@ def test_agent_fails_closed_when_tool_intent_cannot_be_journaled(tmp_path):
             workspace_tools=tools, cloud_model_consent=True,
             tool_journal_sink=unavailable,
         )
+
+
+
+def _continuation(phase, **extra):
+    return {
+        "schema_version": 1,
+        "phase": phase,
+        "history": [{"role": "user", "content": "Continue the inspection"}],
+        "tool_calls": 0,
+        "tool_rounds": 0,
+        "seen_call_ids": [],
+        "invoked_tools": [],
+        **extra,
+    }
+
+
+def test_agent_resumes_replay_safe_provider_boundary_without_new_user_turn():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([_response([SimpleNamespace(type="message")], "Recovered answer.")])
+    result = run_nexus_agent(
+        client, model="test-model", task="resume-placeholder",
+        workspace_tools=tools, cloud_model_consent=True,
+        continuation=_continuation("provider_requested"),
+    )
+    assert result.answer == "Recovered answer."
+    assert client.responses.calls[0]["input"] == [
+        {"role": "user", "content": "Continue the inspection"},
+    ]
+
+
+def test_agent_returns_persisted_final_answer_without_duplicate_provider_call():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([])
+    result = run_nexus_agent(
+        client, model="test-model", task="resume-placeholder",
+        workspace_tools=tools, cloud_model_consent=True,
+        continuation=_continuation("final_answer", final_answer="Already completed."),
+    )
+    assert result.answer == "Already completed."
+    assert client.responses.calls == []
+
+
+def test_agent_refuses_to_replay_unreconciled_pending_tool_calls():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="pending tool calls require reconciliation"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=tools, cloud_model_consent=True,
+            continuation=_continuation("tool_calls_pending"),
+        )
+    assert client.responses.calls == []
