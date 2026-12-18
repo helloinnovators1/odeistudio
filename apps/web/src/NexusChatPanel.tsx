@@ -1305,7 +1305,9 @@ export default function NexusChatPanel({
       if (!durable) {
         setNotice("NEXUS applied " + result.files.length + " approved file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.");
       } else {
-        setNotice("Applied and journaled all " + result.files.length + " approved file operation(s). The companion performs hash-guarded recovery on restart and exposes a bounded transaction receipt.");
+        setNotice("Applied and journaled all " + result.files.length + " approved file operation(s)." +
+          (result.transaction_id ? " Transaction receipt: " + result.transaction_id + "." : "") +
+          " The companion performs hash-guarded recovery when the workspace is registered again.");
       }
     } catch (cause) {
       setPatchError(errorMessage(cause));
