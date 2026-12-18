@@ -13,6 +13,7 @@ from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_agent_checkpoint_store import AgentCheckpointStoreError
 from odei_api.services.nexus_tasks import _authorize_project
+from odei_api.services.secret_redaction import redact_secrets
 
 settings = get_settings()
 router = APIRouter()
@@ -319,6 +320,7 @@ async def reconcile_nexus_agent_run(
                             "code": "NEXUS_TOOL_RESULT_INVALID",
                             "message": "A completed tool result could not be authenticated for recovery.",
                         })
+                    result_text = redact_secrets(result_text[:16_000])
                     outcome = "reused_completed_result"
                     invoked.append(tool_name)
                 elif status == "prepared":
