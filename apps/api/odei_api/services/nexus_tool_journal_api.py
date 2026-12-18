@@ -295,7 +295,7 @@ async def reconcile_nexus_agent_run(
             try:
                 parsed_arguments = json.loads(raw_arguments)
                 if not isinstance(parsed_arguments, dict):
-                    raise ValueError("tool arguments must be an object")
+                    raise TypeError("tool arguments must be an object")
                 expected_digest = journal._digest(tool_name, parsed_arguments)
             except (TypeError, ValueError, UnicodeError, AttributeError) as exc:
                 raise HTTPException(status_code=409, detail={
