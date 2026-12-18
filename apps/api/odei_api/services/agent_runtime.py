@@ -256,6 +256,8 @@ def run_nexus_agent(
             final_answer = continuation.get("final_answer")
             if not isinstance(final_answer, str) or not final_answer.strip():
                 raise AgentRuntimeError("NEXUS final-answer checkpoint is invalid")
+            emit_event("agent.run.resumed", phase="final_answer")
+            emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
             return AgentRunResult(
                 answer=redact_secrets(final_answer[:MAX_AGENT_OUTPUT_CHARS]),
                 model=model, tool_calls=total_calls, tool_rounds=rounds,
