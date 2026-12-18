@@ -1489,13 +1489,11 @@ def test_companion_cli_uses_exact_desktop_selected_workspace(
     assert captured["app_kwargs"]["allowed_origins"] == [ORIGIN]
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX native workspace identity regression")
 def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tmp_path):
     """A read-only grant must leave crash recovery for a later write-enabled open."""
     from odei_api.services.workspace_transaction_journal import (
         DurableWorkspaceJournal,
         DurableWorkspaceLease,
-        workspace_root_key,
     )
 
     selected = tmp_path / "project"
@@ -1505,13 +1503,21 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
     after = "after"
     target.write_text(before, encoding="utf-8")
 
-    root_stat = os.stat(selected)
-    identity = f"posix:{root_stat.st_dev}:{root_stat.st_ino}"
-    root_key = workspace_root_key(selected, identity)
-    before_hash = hashlib.sha256(before.encode("utf-8")).hexdigest()
-    after_hash = hashlib.sha256(after.encode("utf-8")).hexdigest()
     journal = DurableWorkspaceJournal(tmp_path / "state" / "workspace-journal.sqlite3")
     lease = DurableWorkspaceLease(tmp_path / "state" / "workspace-leases")
+
+    # Use the platform-native selected-root identity on both POSIX and Windows.
+    identity_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        identity_id = identity_registry.register_selected_root(
+            selected, allow_patch_apply=False
+        )
+        root_key = identity_registry._grants[identity_id].root_key
+    finally:
+        identity_registry.close()
+
+    before_hash = hashlib.sha256(before.encode("utf-8")).hexdigest()
+    after_hash = hashlib.sha256(after.encode("utf-8")).hexdigest()
     transaction_id = journal.prepare(
         root_key,
         [{
