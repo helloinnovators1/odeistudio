@@ -103,6 +103,14 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : "NEXUS could not complete the request.";
 }
 
+function isRecoverableAgentRun(run: NexusAgentRun): boolean {
+  return run.status === "paused" || run.status === "ready" || (
+    run.status === "claimed" && typeof run.lease_expires_at === "string" &&
+    Number.isFinite(Date.parse(run.lease_expires_at)) &&
+    Date.parse(run.lease_expires_at) <= Date.now()
+  );
+}
+
 function newMessageId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
@@ -456,9 +464,7 @@ export default function NexusChatPanel({
     void listNexusAgentRuns(
       config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
     ).then((items) => {
-      if (active) setAgentRuns(items.filter((item) =>
-        item.status === "paused" || item.status === "ready",
-      ));
+      if (active) setAgentRuns(items.filter(isRecoverableAgentRun));
     }).catch((cause: unknown) => {
       if (active) setChatError(errorMessage(cause));
     });
@@ -1455,7 +1461,9 @@ export default function NexusChatPanel({
   }
 
   async function resumeAgentRun(run: NexusAgentRun) {
-    if (!access || !config.apiBaseUrl || !run.conversation_id || sending || resumeBusy
+    const leaseStillActive = run.status === "claimed" &&
+      (!run.lease_expires_at || Date.parse(run.lease_expires_at) > Date.now());
+    if (!access || !config.apiBaseUrl || !run.conversation_id || sending || resumeBusy || leaseStillActive
       || !["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase)) return;
     if (!window.confirm(
       "Resume this saved NEXUS run? Its encrypted conversation and selected workspace excerpts will be restored and sent to the configured cloud model again. No write-capable tools are enabled.",
@@ -1634,9 +1642,7 @@ export default function NexusChatPanel({
         }].slice(-20));
         void listNexusAgentRuns(
           config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
-        ).then((items) => setAgentRuns(items.filter((item) =>
-          item.status === "paused" || item.status === "ready",
-        ))).catch(() => {});
+        ).then((items) => setAgentRuns(items.filter(isRecoverableAgentRun))).catch(() => {});
         if (repairContext) {
           setRepairContext(null);
           setNotice(inspected.repair_iteration
@@ -1968,12 +1974,16 @@ export default function NexusChatPanel({
                   <span className="nexus-muted">RECOVERABLE RUNS</span>
                   {agentRuns.map((run) => {
                     const safe = ["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase);
+                    const leaseActive = run.status === "claimed" &&
+                      (!run.lease_expires_at || Date.parse(run.lease_expires_at) > Date.now());
                     return (
                       <button key={run.run_id} type="button" className="nexus-link-button"
-                        disabled={!safe || resumeBusy || sending || conversationBusy}
-                        title={safe ? "Resume from the last encrypted safe checkpoint" : "Pending tool calls require reconciliation before resuming"}
+                        disabled={!safe || leaseActive || resumeBusy || sending || conversationBusy}
+                        title={leaseActive ? "The prior worker lease has not expired yet"
+                          : safe ? "Resume from the last encrypted safe checkpoint"
+                            : "Pending tool calls require reconciliation before resuming"}
                         onClick={() => void resumeAgentRun(run)}>
-                        {safe ? "Resume run · " : "Needs reconciliation · "}{run.run_id.slice(0, 8)} · {run.phase}
+                        {leaseActive ? "Worker active · " : safe ? "Resume run · " : "Needs reconciliation · "}{run.run_id.slice(0, 8)} · {run.phase}
                       </button>
                     );
                   })}
