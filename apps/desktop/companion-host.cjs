@@ -138,7 +138,22 @@ class CompanionHost {
     });
     if (response.status === 204) return null;
     const body = await response.json().catch(() => null);
-    if (!response.ok) { const error = new Error(body && typeof body.detail === "string" ? body.detail : "Companion HTTP " + response.status); error.status = response.status; throw error; }
+    if (!response.ok) {
+      const detail = body && body.detail;
+      const message = typeof detail === "string"
+        ? detail
+        : detail && typeof detail.message === "string"
+          ? detail.message
+          : "Companion HTTP " + response.status;
+      const error = new Error(message);
+      error.status = response.status;
+      if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+        if (typeof detail.code === "string") error.code = detail.code;
+        if (typeof detail.transaction_id === "string") error.transactionId = detail.transaction_id;
+        if (Array.isArray(detail.paths)) error.paths = detail.paths.slice(0, 20);
+      }
+      throw error;
+    }
     return body;
   }
   async renewSession() {
