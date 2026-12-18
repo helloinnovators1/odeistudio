@@ -1,3 +1,5 @@
+import asyncio
+from types import SimpleNamespace
 import hashlib
 import json
 
@@ -10,6 +12,7 @@ from odei_api.services.nexus_tool_approvals import (
     ToolApprovalDecision,
     ToolApprovalRequest,
     _digest,
+    resolve_approved_tool_action,
 )
 
 
@@ -65,3 +68,38 @@ def test_tool_approval_decision_and_consume_reject_unknown_fields():
         ConsumeToolApproval(tool_name="workspace.write_file", arguments={}, approved=True)
     with pytest.raises(ValidationError):
         ToolApprovalDecision(expected_version=1, decision="maybe")
+
+
+class _EmptyApprovalCursor:
+    def sort(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    async def to_list(self, *, length):
+        return []
+
+
+class _ApprovalLookupCollection:
+    def find(self, query, _projection):
+        self.query = query
+        return _EmptyApprovalCursor()
+
+
+def test_approval_resolution_requires_audited_decision():
+    collection = _ApprovalLookupCollection()
+    principal = SimpleNamespace(issuer="https://identity.example", subject="user-1")
+
+    result = asyncio.run(resolve_approved_tool_action(
+        collection,
+        organization_id="org-1",
+        project_id="project-1",
+        principal=principal,
+        tool_name="execution.run",
+        arguments={"command": "safe-test"},
+    ))
+
+    assert result is None
+    assert collection.query["status"] == "approved"
+    assert collection.query["decision_audited"] is True
