@@ -23,7 +23,7 @@ def _registry(handler, *, audit=None, consume=None, resolver=None):
         audit_sink=audit or events.append,
     )
     registry.register(ToolDefinition(
-        name="run_diagnostics", capability="execution.run",
+        name="run_diagnostics", capability="patch.propose",
         schema={"type": "object", "properties": {"profile": {"type": "string"}},
                 "required": ["profile"], "additionalProperties": False},
         handler=handler,
