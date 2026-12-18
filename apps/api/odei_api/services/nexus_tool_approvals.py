@@ -121,8 +121,8 @@ async def resolve_approved_tool_action(
     query = {
         **_scope(organization_id, project_id, principal),
         "tool_name": tool_name, "arguments_sha256": digest,
-        "status": "approved", "arguments_encrypted": {"$exists": True},
-        "expires_at": {"$gt": now},
+        "status": "approved", "decision_audited": True,
+        "arguments_encrypted": {"$exists": True}, "expires_at": {"$gt": now},
     }
     rows = await collection.find(query, {"_id": 0}).sort("created_at", -1).limit(2).to_list(length=2)
     if len(rows) != 1:
@@ -154,7 +154,7 @@ async def consume_approved_tool_action(
             "approval_id": approval.approval_id,
             "tool_name": approval.tool_name,
             "arguments_sha256": approval.arguments_sha256,
-            "status": "approved",
+            "status": "approved", "decision_audited": True,
             "arguments_encrypted": {"$exists": True},
             "expires_at": {"$gt": now},
         },
@@ -218,7 +218,7 @@ async def request_tool_approval(
         "approval_id": approval_id, "tool_name": payload.tool_name,
         "tool_description": payload.tool_description,
         "arguments_encrypted": encrypted_arguments, "arguments_sha256": digest,
-        "status": "pending", "version": 1,
+        "status": "pending", "version": 1, "decision_audited": False,
         "created_at": now, "expires_at": now + timedelta(seconds=_TTL_SECONDS),
     }
     try:
@@ -270,12 +270,14 @@ async def decide_tool_approval(
     now = datetime.now(timezone.utc)
     status = "approved" if payload.decision == "approve" else "denied"
     try:
+        # Keep approvals non-executable until their decision audit is durable.
+        intermediate_status = "approval_auditing" if status == "approved" else "denied"
         row = await collection.find_one_and_update(
             {**_scope(organization_id, project_id, principal),
              "approval_id": approval_id, "status": "pending",
              "arguments_encrypted": {"$exists": True},
              "version": payload.expected_version, "expires_at": {"$gt": now}},
-            {"$set": {"status": status, "decided_at": now, "updated_at": now},
+            {"$set": {"status": intermediate_status, "decided_at": now, "updated_at": now},
              "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
         )
@@ -288,6 +290,24 @@ async def decide_tool_approval(
                 raise HTTPException(status_code=404, detail={"code": "TOOL_APPROVAL_NOT_FOUND", "message": "Tool approval was not found."})
             raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_CONFLICT", "message": "Approval expired or changed. Refresh the approval before deciding."})
         await _audit(audit, principal, organization_id, project_id, approval_id, f"nexus.tool_approval.{status}", "success", {"tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"]})
+        if status == "approved":
+            finalized_at = datetime.now(timezone.utc)
+            row = await collection.find_one_and_update(
+                {**_scope(organization_id, project_id, principal),
+                 "approval_id": approval_id, "status": "approval_auditing",
+                 "version": row["version"], "expires_at": {"$gt": finalized_at}},
+                {"$set": {"status": "approved", "decision_audited": True, "updated_at": finalized_at},
+                 "$inc": {"version": 1}},
+                return_document=ReturnDocument.AFTER,
+            )
+            if row is None:
+                raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_FINALIZE_CONFLICT", "message": "The audited approval could not be safely finalized. Request a new approval."})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECISION_FAILED", "message": "Approval decision could not be durably audited."}) from exc
+    return _view(row, principal)
+
     except HTTPException:
         raise
     except Exception as exc:
@@ -322,6 +342,7 @@ async def consume_tool_approval(
             {**_scope(organization_id, project_id, principal),
              "approval_id": approval_id, "tool_name": payload.tool_name,
              "arguments_sha256": digest, "status": "approved",
+             "decision_audited": True, "arguments_encrypted": {"$exists": True},
              "expires_at": {"$gt": now}},
             {"$set": {"status": "consumed", "consumed_at": now, "updated_at": now},
              "$inc": {"version": 1}},
