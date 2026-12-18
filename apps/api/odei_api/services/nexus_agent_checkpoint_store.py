@@ -142,8 +142,8 @@ class MongoAgentCheckpointStore:
             raise ValueError("expected_version must be a positive integer")
         if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
             raise ValueError("worker_id is invalid")
-        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
-            raise ValueError("lease_seconds must be between 5 and 300")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 360:
+            raise ValueError("lease_seconds must be between 5 and 360")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
                             owner_issuer=owner_issuer, owner_subject=owner_subject,
                             run_id=run_id)
