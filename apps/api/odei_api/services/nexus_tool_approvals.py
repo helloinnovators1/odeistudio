@@ -16,6 +16,7 @@ from pymongo.errors import PyMongoError
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_tasks import _authorize_project
+from odei_api.services.governed_tool_registry import ToolApproval
 from odei_api.services.nexus_tool_approval_crypto import (
     ToolApprovalEncryptionError,
     decrypt_tool_approval_arguments,
@@ -108,6 +109,70 @@ def _arguments(row: dict, principal: Principal) -> dict:
         )
     except ToolApprovalEncryptionError as exc:
         raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECRYPT_FAILED", "message": "Approval arguments could not be authenticated."}) from exc
+
+
+async def resolve_approved_tool_action(
+    collection, *, organization_id: str, project_id: str, principal: Principal,
+    tool_name: str, arguments: dict,
+) -> ToolApproval | None:
+    """Resolve one approved record matching the exact authenticated tool action."""
+    digest = _digest(tool_name, arguments)
+    now = datetime.now(timezone.utc)
+    query = {
+        **_scope(organization_id, project_id, principal),
+        "tool_name": tool_name, "arguments_sha256": digest,
+        "status": "approved", "arguments_encrypted": {"$exists": True},
+        "expires_at": {"$gt": now},
+    }
+    rows = await collection.find(query, {"_id": 0}).sort("created_at", -1).limit(2).to_list(length=2)
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    if _arguments(row, principal) != arguments:
+        return None
+    return ToolApproval(
+        organization_id=organization_id,
+        project_id=project_id,
+        actor_issuer=principal.issuer,
+        actor_subject=principal.subject,
+        tool_name=tool_name,
+        arguments_sha256=digest,
+        expires_at=row["expires_at"].timestamp(),
+        approval_id=row["approval_id"],
+    )
+
+
+async def consume_approved_tool_action(
+    collection, audit, *, organization_id: str, project_id: str,
+    principal: Principal, approval: ToolApproval,
+) -> bool:
+    """Atomically consume an exact approved action once, then durably audit it."""
+    now = datetime.now(timezone.utc)
+    row = await collection.find_one_and_update(
+        {
+            **_scope(organization_id, project_id, principal),
+            "approval_id": approval.approval_id,
+            "tool_name": approval.tool_name,
+            "arguments_sha256": approval.arguments_sha256,
+            "status": "approved",
+            "arguments_encrypted": {"$exists": True},
+            "expires_at": {"$gt": now},
+        },
+        {"$set": {"status": "consumed", "consumed_at": now, "updated_at": now},
+         "$inc": {"version": 1}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if row is None:
+        return False
+    # Re-authenticate stored arguments after the atomic consume. If the ciphertext
+    # was altered between resolution and consumption, no tool handler is invoked.
+    _arguments(row, principal)
+    await _audit(
+        audit, principal, organization_id, project_id, approval.approval_id,
+        "nexus.tool_approval.consumed", "success",
+        {"tool_name": approval.tool_name, "arguments_sha256": approval.arguments_sha256},
+    )
+    return True
 
 
 def _view(row: dict, principal: Principal) -> dict:
