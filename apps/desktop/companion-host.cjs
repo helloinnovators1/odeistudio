@@ -247,7 +247,7 @@ class CompanionHost {
   }
   terminate() {
     const child = this.child; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.port = null; this.child = null;
-    if (child && child.exitCode === null) { try { child.kill("SIGTERM"); } catch {} }
+    if (child && child.exitCode === null) { try { child.kill("SIGKILL"); } catch {} }
   }
 }
 module.exports = { CompanionHost, validateOrigin, safeRelativePath, childEnvironment, freePort };
