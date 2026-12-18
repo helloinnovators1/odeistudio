@@ -1512,7 +1512,7 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
     after_hash = hashlib.sha256(after.encode("utf-8")).hexdigest()
     journal = DurableWorkspaceJournal(tmp_path / "state" / "workspace-journal.sqlite3")
     lease = DurableWorkspaceLease(tmp_path / "state" / "workspace-leases")
-    journal.prepare(
+    transaction_id = journal.prepare(
         root_key,
         [{
             "path": "main.py",
@@ -1545,8 +1545,10 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
         assert write_enabled_registry.can_apply_patch(write_enabled_id) is True
         assert write_enabled_registry.read_text(write_enabled_id, "main.py") == before
         assert journal.pending(root_key) == []
-        receipt = journal.receipt(root_key, journal.receipt(root_key, journal.pending(root_key)[0]["transaction_id"])["transaction_id"]) if journal.pending(root_key) else None
-        assert receipt is None
+        receipt = journal.receipt(root_key, transaction_id)
+        assert receipt is not None
+        assert receipt["state"] == "recovered"
+        assert receipt["receipt"]["restored_paths"] == ["main.py"]
     finally:
         write_enabled_registry.close()
         journal.close()
