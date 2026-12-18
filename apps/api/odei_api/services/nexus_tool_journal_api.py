@@ -233,6 +233,7 @@ async def reconcile_nexus_agent_run(
             },
         )
         outputs = []
+        reconciliation_outcomes = []
         raw_seen = continuation.get("seen_call_ids", [])
         raw_invoked = continuation.get("invoked_tools", [])
         history = continuation.get("history")
@@ -339,6 +340,7 @@ async def reconcile_nexus_agent_run(
                         "code": "NEXUS_TOOL_JOURNAL_STATE_INVALID",
                         "message": "The tool journal is in an unsupported recovery state.",
                     })
+            reconciliation_outcomes.append(outcome)
             seen.add(call_id)
             outputs.append({
                 "type": "function_call_output",
@@ -377,6 +379,10 @@ async def reconcile_nexus_agent_run(
                 "decision": payload.decision,
                 "pending_call_count": len(pending),
                 "tool_call_ids": [call["call_id"] for call in pending],
+                "outcomes": {
+                    name: reconciliation_outcomes.count(name)
+                    for name in sorted(set(reconciliation_outcomes))
+                },
                 "result_policy": "reuse_authenticated_success_or_skip_without_replay",
             },
         )
