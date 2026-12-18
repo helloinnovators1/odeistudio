@@ -16,7 +16,9 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from odei_api.services.nexus_agent_checkpoints import (
-    AgentCheckpointError, decrypt_agent_checkpoint, encrypt_agent_checkpoint,
+    AgentCheckpointError,
+    decrypt_agent_checkpoint,
+    encrypt_agent_checkpoint,
 )
 
 _RETENTION_DAYS = 30
@@ -63,7 +65,7 @@ class MongoNexusToolExecutionJournal:
         if not isinstance(tool_name, str) or not _TOOL_NAME.fullmatch(tool_name):
             raise ValueError("tool_name is invalid")
         if not isinstance(arguments, dict):
-            raise ValueError("tool arguments must be a JSON object")
+            raise TypeError("tool arguments must be a JSON object")
         try:
             encoded = json.dumps(
                 {"tool_name": tool_name, "arguments": arguments},
