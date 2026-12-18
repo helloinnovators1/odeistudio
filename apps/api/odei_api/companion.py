@@ -47,6 +47,7 @@ from odei_api.services.workspace_handles import (
 )
 from odei_api.services.workspace_patch_apply import (
     WorkspacePatchBatchError,
+    WorkspacePatchCommitUnconfirmed,
     WorkspacePatchDurabilityUnconfirmed,
     WorkspacePatchRecoveryRequired,
 )
@@ -506,6 +507,20 @@ def create_companion_app(
             raise HTTPException(status_code=404, detail="The selected workspace is no longer available") from exc
         except WorkspaceHandleError as exc:
             raise HTTPException(status_code=409, detail="The selected workspace is not enabled for patch application") from exc
+        except WorkspacePatchCommitUnconfirmed as exc:
+            logger.error(
+                "Patch commit receipt was not persisted (transaction=%s; paths=%s)",
+                exc.transaction_id, len(exc.paths),
+            )
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "PATCH_COMMIT_UNCONFIRMED",
+                    "message": "The files were written but the durable commit receipt could not be persisted. The transaction remains pending; reopen the workspace for recovery before retrying.",
+                    "transaction_id": exc.transaction_id,
+                    "paths": exc.paths,
+                },
+            ) from exc
         except WorkspacePatchDurabilityUnconfirmed as exc:
             logger.error(
                 "Patch transaction durability was not confirmed (transaction=%s; paths=%s)",
