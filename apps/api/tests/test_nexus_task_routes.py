@@ -11,14 +11,29 @@ from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key, transition_task
 
 
+class EmptyCursor:
+    def sort(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    async def to_list(self, length=None):
+        return []
+
+
 class Collection:
     def __init__(self, document=None):
         self.document = document
         self.query = None
 
-    async def find_one(self, query):
+    async def find_one(self, query, *_args, **_kwargs):
         self.query = query
         return self.document
+
+    def find(self, query, *_args, **_kwargs):
+        self.query = query
+        return EmptyCursor()
 
 
 class Database:
@@ -35,6 +50,8 @@ class Database:
             "task_events": Collection(None),
             "nexus_agent_queue": Collection(None),
             "nexus_agent_controls": Collection(None),
+            "nexus_agent_preferences": Collection(None),
+            "nexus_skills": Collection(None),
         }
 
     def __getitem__(self, name):
