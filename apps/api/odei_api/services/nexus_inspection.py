@@ -677,7 +677,9 @@ async def inspect_attached_project_excerpts(
                 schema=definition["parameters"],
                 handler=lambda arguments, name=tool_name: tools.execute(name, arguments),
                 description=definition["description"],
-                approval_required=False,
+                # Workspace reads are explicitly read-only; patch proposals must
+                # pass the exact-argument, one-use approval path like other actions.
+                approval_required=capability != "workspace.read",
             ))
         database = getattr(request.app.state, "mongo_database", None)
         preference_document = None
