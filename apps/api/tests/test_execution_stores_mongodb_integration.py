@@ -1,6 +1,7 @@
 """Real MongoDB replica-set tests for execution runs and GridFS snapshots."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import os
@@ -843,13 +844,16 @@ async def test_execution_dispatch_gate_blocks_unready_runs_until_dependency_rele
             {"_id": "run-blocked", "organization_id": organization_id},
             {"$set": {"dispatch_gate.state": "ready"}},
         )
-        released = await runs.claim_next(
-            worker_id="dispatch-gate-worker-3", lease_seconds=30,
+        concurrent_claims = await asyncio.gather(
+            runs.claim_next(worker_id="dispatch-gate-worker-3", lease_seconds=30),
+            runs.claim_next(worker_id="dispatch-gate-worker-4", lease_seconds=30),
         )
-        assert released is not None
-        assert released.id == "run-blocked"
+        winners = [item for item in concurrent_claims if item is not None]
+        assert len(winners) == 1
+        assert winners[0].id == "run-blocked"
+        assert sum(item is None for item in concurrent_claims) == 1
         assert await runs.claim_next(
-            worker_id="dispatch-gate-worker-4", lease_seconds=30,
+            worker_id="dispatch-gate-worker-5", lease_seconds=30,
         ) is None
     finally:
         await client.drop_database(database_name)
