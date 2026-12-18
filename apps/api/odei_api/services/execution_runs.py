@@ -369,7 +369,12 @@ class MongoExecutionRunStore:
                         ExecutionRunStatus.COLLECTING.value,
                     ]},
                      "lease_expires_at": {"$lte": now},
-                     "$expr": {"$lt": ["$attempts", "$max_attempts"]}},
+                     "$expr": {"$lt": ["$attempts", "$max_attempts"]},
+                     # A stale worker lease does not override the workflow gate.
+                     "$or": [
+                         {"dispatch_gate": {"$exists": False}},
+                         {"dispatch_gate.state": "ready"},
+                     ]},
                 ]}
                 candidates = await self._runs.find(
                     eligible, session=active_session,
