@@ -44,7 +44,7 @@ class CompanionHost {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
     this.environment = environment; this.fetchImpl = fetchImpl;
     this.child = null; this.port = null; this.token = null; this.workspaceId = null;
-    this.workspaceName = null; this.workspaceRoot = null; this.lastError = null; this.starting = null;
+    this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.lastError = null; this.starting = null;
   }
   status() {
     return { running: Boolean(this.child && this.child.exitCode === null && !this.child.killed),
@@ -80,7 +80,7 @@ class CompanionHost {
     child.once("exit", (code, signal) => {
       lines.close(); if (!codeSeen) rejectCode(new Error("Companion exited before pairing"));
       if (this.child === child) {
-        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null;
+        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0;
         if (code !== 0 && code !== null) this.lastError = "Companion exited (" + code + (signal ? ", " + signal : "") + ")";
       }
     });
@@ -93,7 +93,7 @@ class CompanionHost {
       if (!list || !Array.isArray(list.workspaces) || list.workspaces.length !== 1) throw new Error("Companion did not register exactly one selected workspace");
       const workspace = list.workspaces[0];
       if (!workspace || typeof workspace.workspace_id !== "string" || workspace.name !== path.basename(root) || workspace.access !== "read-only") throw new Error("Companion workspace binding does not match the selected read-only folder");
-      this.token = pair.access_token; this.workspaceId = workspace.workspace_id; this.workspaceName = workspace.name; this.workspaceRoot = root;
+      this.token = pair.access_token; this.workspaceId = workspace.workspace_id; this.workspaceName = workspace.name; this.workspaceRoot = root; this.sessionExpiresAt = Date.now() + Math.max(1, Number(pair.expires_in) || 3600) * 1000;
       return this.status();
     } catch (error) {
       this.lastError = String(error && error.message || error).slice(0, 500);
@@ -123,14 +123,33 @@ class CompanionHost {
     if (!response.ok) { const error = new Error(body && typeof body.detail === "string" ? body.detail : "Companion HTTP " + response.status); error.status = response.status; throw error; }
     return body;
   }
+  async renewSession() {
+    const renewed = await this.requestAt(this.port, "/v1/session/renew", { method: "POST", token: this.token });
+    if (!renewed || typeof renewed.access_token !== "string" || !renewed.access_token ||
+        renewed.token_type !== "Bearer" || !Number.isInteger(renewed.expires_in) || renewed.expires_in < 1) {
+      throw new Error("Invalid companion session renewal");
+    }
+    this.token = renewed.access_token;
+    this.sessionExpiresAt = Date.now() + renewed.expires_in * 1000;
+  }
   async request(route) {
     if (!this.port || !this.token || !this.workspaceId) throw new Error("Selected workspace companion is not paired");
+    if (this.sessionExpiresAt && Date.now() >= this.sessionExpiresAt - 60_000) {
+      try { await this.renewSession(); }
+      catch {
+        const root = this.workspaceRoot;
+        if (!root) throw new Error("Companion session expired and workspace binding is unavailable");
+        await this.stop();
+        await this.launch(root);
+      }
+    }
     try { return await this.requestAt(this.port, route, { token: this.token }); }
     catch (error) {
       if (error.status !== 401) throw error;
-      const renewed = await this.requestAt(this.port, "/v1/session/renew", { method: "POST", token: this.token });
-      if (!renewed || typeof renewed.access_token !== "string" || !renewed.access_token || renewed.token_type !== "Bearer") throw new Error("Invalid companion session renewal");
-      this.token = renewed.access_token;
+      const root = this.workspaceRoot;
+      if (!root) throw error;
+      await this.stop();
+      await this.launch(root);
       return this.requestAt(this.port, route, { token: this.token });
     }
   }
@@ -147,7 +166,7 @@ class CompanionHost {
   }
   async stop() {
     const child = this.child, port = this.port, token = this.token;
-    this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.port = null;
+    this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.port = null;
     if (port && token) { try { await this.requestAt(port, "/v1/session/revoke", { method: "POST", token }); } catch {} }
     if (!child || child.exitCode !== null) { if (this.child === child) this.child = null; return; }
     await new Promise(resolve => {
