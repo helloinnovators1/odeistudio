@@ -1515,7 +1515,7 @@ export default function NexusChatPanel({
       );
       if (controller.signal.aborted) return;
       setConversationId(saved.conversation_id);
-      const transcript = saved.messages.map((message) => ({
+      const transcript: TranscriptMessage[] = saved.messages.map((message) => ({
         id: message.message_id, role: message.role,
         content: message.content, mode: message.mode,
       }));
@@ -1532,10 +1532,11 @@ export default function NexusChatPanel({
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      setMessages([...transcript, {
+      const resumedMessage: TranscriptMessage = {
         id: "resume-" + newMessageId(), role: "assistant",
         content: resumed.answer, mode: "agent",
-      }].slice(-20));
+      };
+      setMessages([...transcript, resumedMessage].slice(-20));
       setNotice("NEXUS run resumed from its encrypted checkpoint. Run ID: " + resumed.run_id);
       const remaining = await listNexusAgentRuns(
         config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
