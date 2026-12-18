@@ -1457,6 +1457,9 @@ export default function NexusChatPanel({
   async function resumeAgentRun(run: NexusAgentRun) {
     if (!access || !config.apiBaseUrl || !run.conversation_id || sending || resumeBusy
       || !["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase)) return;
+    if (!window.confirm(
+      "Resume this saved NEXUS run? Its encrypted conversation and selected workspace excerpts will be restored and sent to the configured cloud model again. No write-capable tools are enabled.",
+    )) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setResumeBusy(true);
