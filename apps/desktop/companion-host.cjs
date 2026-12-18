@@ -250,7 +250,10 @@ class CompanionHost {
       const finish = () => { if (done) return; done = true; if (timer) clearTimeout(timer); resolve(); };
       child.once("exit", finish);
       try { child.kill("SIGTERM"); } catch { finish(); return; }
-      timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch {} finish(); }, 1500);
+      timer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch { finish(); return; }
+        timer = setTimeout(finish, 1000);
+      }, 1500);
       if (timer.unref) timer.unref();
     });
     if (this.child === child) this.child = null;
