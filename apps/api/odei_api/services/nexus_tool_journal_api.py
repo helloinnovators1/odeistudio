@@ -154,7 +154,7 @@ async def reconcile_nexus_agent_run(
     run_id: str = Path(min_length=1, max_length=128),
     principal: Principal = principal_dependency,
 ) -> dict:
-    """Explicitly skip ambiguous read-only tool calls; never replay them automatically."""
+    """Explicitly skip ambiguous non-write tool calls; never replay them automatically."""
     await _authorize_project(request, organization_id, project_id, principal)
     checkpoints = getattr(request.app.state, "nexus_agent_checkpoint_store", None)
     journal = getattr(request.app.state, "nexus_tool_execution_journal", None)
