@@ -17,7 +17,7 @@ function validateOrigin(value) {
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value || value.length > 1024 || value.includes("\0") || path.isAbsolute(value)) throw new TypeError("Invalid workspace-relative path");
   const normalized = value.replace(/\\/g, "/");
-  if (normalized.split("/").some(part => !part || part === "." || part === "..")) throw new TypeError("Workspace path traversal is not allowed");
+  if (normalized.startsWith("//") || /^[A-Za-z]:\//.test(normalized) || normalized.split("/").some(part => !part || part === "." || part === "..")) throw new TypeError("Workspace path traversal is not allowed");
   return normalized;
 }
 function childEnvironment(source, origin, port) {
