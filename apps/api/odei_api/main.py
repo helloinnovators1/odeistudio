@@ -42,9 +42,8 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
-from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
 from odei_api.services.nexus_agent_checkpoint_store import MongoAgentCheckpointStore
-from odei_api.services.nexus_tool_execution_journal import MongoNexusToolExecutionJournal
+from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
 from odei_api.services.nexus_cloud_sync import CloudAgentSyncWorker
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
@@ -56,6 +55,7 @@ from odei_api.services.nexus_repository_bindings import router as nexus_reposito
 from odei_api.services.nexus_skills import router as nexus_skills_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
 from odei_api.services.nexus_tool_approvals import router as nexus_tool_approvals_router
+from odei_api.services.nexus_tool_execution_journal import MongoNexusToolExecutionJournal
 from odei_api.services.nexus_tool_journal_api import router as nexus_tool_journal_router
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
