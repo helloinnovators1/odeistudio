@@ -89,7 +89,7 @@ def decrypt_tool_approval_arguments(encrypted: Mapping[str, Any], *, organizatio
         )
         value = json.loads(plaintext)
         if not isinstance(value, dict):
-            raise ValueError("decrypted approval arguments are not an object")
+            raise TypeError("decrypted approval arguments are not an object")
         return value
     except (InvalidTag, KeyError, ValueError, TypeError, UnicodeDecodeError) as exc:
         raise ToolApprovalEncryptionError("approval arguments failed authentication") from exc
