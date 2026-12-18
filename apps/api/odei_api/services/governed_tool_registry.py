@@ -134,6 +134,7 @@ class GovernedToolRegistry:
         actor_issuer: str,
         actor_subject: str,
         approval_consumer: Callable[[ToolApproval], bool] | None = None,
+        approval_resolver: Callable[[str, dict[str, Any]], ToolApproval | None] | None = None,
         audit_sink: Callable[[dict[str, Any]], None],
     ) -> None:
         if mode not in {"ask", "plan", "agent", "debug"}:
@@ -151,6 +152,7 @@ class GovernedToolRegistry:
         self._actor_issuer = actor_issuer
         self._actor_subject = actor_subject
         self._approval_consumer = approval_consumer
+        self._approval_resolver = approval_resolver
         self._audit = audit_sink
         self._tools: dict[str, ToolDefinition] = {}
         self._consumed: set[str] = set()
@@ -185,10 +187,11 @@ class GovernedToolRegistry:
         ]
 
     @staticmethod
-    def _digest(arguments: dict[str, Any]) -> str:
+    def _digest(tool_name: str, arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                {"tool_name": tool_name, "arguments": arguments},
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
@@ -209,8 +212,10 @@ class GovernedToolRegistry:
         if not isinstance(arguments, dict):
             raise GovernedToolError("tool arguments must be an object")
         _validate_arguments(definition.schema, arguments)
-        digest = self._digest(arguments)
+        digest = self._digest(name, arguments)
         if definition.approval_required:
+            if approval is None and self._approval_resolver is not None:
+                approval = self._approval_resolver(name, dict(arguments))
             if approval is None or self._approval_consumer is None:
                 raise GovernedToolError("explicit user approval is required")
             expected = (
