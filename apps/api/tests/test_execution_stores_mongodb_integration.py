@@ -816,14 +816,27 @@ async def test_execution_dispatch_gate_blocks_unready_runs_until_dependency_rele
         assert claimed is not None
         assert claimed.id == "run-ready"
 
-        # No runnable work remains while the dependent predecessor is incomplete.
+        # A stale worker lease must not bypass a blocked or failed dependency gate.
+        expired_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        for run_id in ("run-blocked", "run-failed"):
+            await database["execution_runs"].update_one(
+                {"_id": run_id, "organization_id": organization_id},
+                {"$set": {
+                    "status": ExecutionRunStatus.LEASED.value,
+                    "worker_id": "crashed-worker",
+                    "lease_token": f"expired-{run_id}",
+                    "lease_expires_at": expired_at,
+                }},
+            )
         assert await runs.claim_next(
             worker_id="dispatch-gate-worker-2", lease_seconds=30,
         ) is None
         blocked = await database["execution_runs"].find_one({"_id": "run-blocked"})
         failed = await database["execution_runs"].find_one({"_id": "run-failed"})
-        assert blocked["status"] == ExecutionRunStatus.QUEUED.value
-        assert failed["status"] == ExecutionRunStatus.QUEUED.value
+        assert blocked["status"] == ExecutionRunStatus.LEASED.value
+        assert failed["status"] == ExecutionRunStatus.LEASED.value
+        assert blocked["worker_id"] == "crashed-worker"
+        assert failed["worker_id"] == "crashed-worker"
 
         # The only path to eligibility is an explicit server-side gate release.
         await database["execution_runs"].update_one(
