@@ -169,7 +169,7 @@ class GovernedToolRegistry:
         if not isinstance(definition.description, str) or not definition.description.strip() or len(definition.description) > 1_000:
             raise ValueError("tool description is invalid")
         if not isinstance(definition.approval_required, bool):
-            raise ValueError("tool approval_required must be a boolean")
+            raise TypeError("tool approval_required must be a boolean")
         # Only explicitly enumerated read-only capabilities may opt out of
         # one-use approval. Unknown/future capabilities default to approval,
         # preventing a newly introduced write capability from being registered
