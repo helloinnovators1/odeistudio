@@ -995,6 +995,12 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
         }, {
             "type": "function_call", "name": "read_attached_excerpt",
             "call_id": "call-prepared", "arguments": "{}",
+        }, {
+            "type": "function_call", "name": "read_attached_excerpt",
+            "call_id": "call-failed", "arguments": "{}",
+        }, {
+            "type": "function_call", "name": "read_attached_excerpt",
+            "call_id": "call-missing", "arguments": "{}",
         }],
         "pending_tool_calls": [
             {"type": "function_call", "name": "read_attached_excerpt",
@@ -1003,6 +1009,10 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
              "call_id": "call-uncertain", "arguments": "{}"},
             {"type": "function_call", "name": "read_attached_excerpt",
              "call_id": "call-prepared", "arguments": "{}"},
+            {"type": "function_call", "name": "read_attached_excerpt",
+             "call_id": "call-failed", "arguments": "{}"},
+            {"type": "function_call", "name": "read_attached_excerpt",
+             "call_id": "call-missing", "arguments": "{}"},
         ],
         "tool_calls": 0, "tool_rounds": 0,
         "seen_call_ids": [], "invoked_tools": [],
@@ -1024,6 +1034,12 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
         "status": "prepared",
         "tool_name": "read_attached_excerpt", "arguments": {}, "version": 1,
     }
+    journal.records["call-failed"] = {
+        "status": "failed",
+        "tool_name": "read_attached_excerpt", "arguments": {}, "version": 2,
+    }
+    # call-missing intentionally has no journal record: this is ambiguous,
+    # not proof that an external operation was never dispatched.
 
     async def authorize(*_args, **_kwargs):
         return {
@@ -1040,18 +1056,20 @@ def test_operator_reconciliation_skips_ambiguous_tool_without_replay(
     )
     assert response.status_code == 200, response.text
     assert response.json()["phase"] == "tool_results_recorded"
-    assert response.json()["reconciled_call_count"] == 3
+    assert response.json()["reconciled_call_count"] == 5
     saved = checkpoint_store.records[run_id]
     assert saved["status"] == "paused"
-    assert saved["continuation"]["tool_calls"] == 3
+    assert saved["continuation"]["tool_calls"] == 5
     assert saved["continuation"]["tool_rounds"] == 1
-    assert saved["continuation"]["seen_call_ids"] == ["call-prepared", "call-success", "call-uncertain"]
+    assert saved["continuation"]["seen_call_ids"] == ["call-failed", "call-missing", "call-prepared", "call-success", "call-uncertain"]
     assert saved["continuation"]["invoked_tools"] == ["read_attached_excerpt"]
     assert "pending_tool_calls" not in saved["continuation"]
-    outputs = saved["continuation"]["history"][-3:]
+    outputs = saved["continuation"]["history"][-5:]
     assert outputs[0]["output"] == '{"items":["src/main.py"]}'
-    assert "will not be replayed" in outputs[1]["output"]
+    assert "external side effect is unknown" in outputs[1]["output"]
     assert "was not dispatched" in outputs[2]["output"]
+    assert "partial external side effects cannot be ruled out" in outputs[3]["output"]
+    assert "external side effect is unknown" in outputs[4]["output"]
     assert journal.records["call-uncertain"]["status"] == "failed"
     assert journal.records["call-prepared"]["status"] == "failed"
     assert any(event["action"] == "nexus.agent_run.reconcile" for event in inspection_state.events)
