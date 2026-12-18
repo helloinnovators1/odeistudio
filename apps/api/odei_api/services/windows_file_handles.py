@@ -913,6 +913,9 @@ def apply_single_file_patch_from_handle(root_handle, item: dict, parsed) -> dict
                             pass
                     if target_handle is not None:
                         kernel32.CloseHandle(target_handle)
+            # The staged handle was opened with FILE_WRITE_THROUGH. Flush it
+            # after the handle-relative rename so NTFS persists the staged data
+            # and the rename metadata before the WAL can be committed.
             if not kernel32.FlushFileBuffers(temporary_handle):
                 raise ctypes.WinError(ctypes.get_last_error())
             kernel32.CloseHandle(temporary_handle)
