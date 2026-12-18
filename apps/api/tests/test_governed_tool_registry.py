@@ -178,11 +178,12 @@ def test_registry_and_approval_api_use_the_same_tool_bound_digest():
     )
 
 
-def test_non_read_only_capabilities_cannot_disable_approval():
+@pytest.mark.parametrize("capability", ["execution.run", "patch.propose"])
+def test_non_read_only_capabilities_cannot_disable_approval(capability):
     registry, _ = _registry(lambda _: "executed")
     with pytest.raises(GovernedToolError, match="approval is mandatory"):
         registry.register(ToolDefinition(
-            name="run_without_approval", capability="execution.run",
+            name="run_without_approval", capability=capability,
             schema={"type": "object", "properties": {}, "required": [],
                     "additionalProperties": False},
             handler=lambda _: "executed", approval_required=False,
