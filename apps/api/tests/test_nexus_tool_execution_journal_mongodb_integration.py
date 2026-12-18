@@ -75,10 +75,16 @@ async def test_tool_journal_persists_encrypted_results_and_quarantines_crash(mon
         assert completed["status"] == "succeeded"
         loaded = await journal.load(tool_call_id="call-success", **scope)
         assert loaded[1]["result"] == {"content": "read-only result"}
-        assert await journal.load(
-            tool_call_id="call-success",
-            **(scope | {"owner_subject": "other-user"}),
-        ) is None
+        for mismatch in (
+            {"organization_id": "other-org"},
+            {"project_id": "other-project"},
+            {"owner_issuer": "https://other-identity.example.test/"},
+            {"owner_subject": "other-user"},
+            {"run_id": uuid4().hex},
+        ):
+            assert await journal.load(
+                tool_call_id="call-success", **(scope | mismatch),
+            ) is None
 
         pending = await journal.prepare(
             tool_call_id="call-crash",
