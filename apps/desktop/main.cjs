@@ -226,12 +226,13 @@ handle("odei:workspace:companion-apply-challenge", async () => {
 handle("odei:workspace:companion-apply-patch", async (request) => {
   const root = requireWorkspace();
   if (!companionHost.isBoundTo(root)) throw new Error("The companion is no longer bound to the selected workspace. Request a new challenge and capability.");
+  if (companionHost.status().access !== "approval-gated") throw new Error("The selected workspace is read-only; signed patch approval is not configured.");
   if (!request || !Array.isArray(request.files) || request.files.length < 1 || request.files.length > 20) {
     throw new TypeError("A bounded approved patch file list is required.");
   }
   const summary = request.files.map((file) => {
     if (!file || !["create", "update", "delete"].includes(file.operation)) throw new TypeError("Invalid approved patch operation.");
-    return file.operation.toUpperCase() + " " + safeRelativePath(file.path);
+    return file.operation.toUpperCase() + " " + safeRelativePath(file.path).slice(0, 160);
   }).join("\n");
   const confirmation = await dialog.showMessageBox(mainWindow, {
     type: "warning",
