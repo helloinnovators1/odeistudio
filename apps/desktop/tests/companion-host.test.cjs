@@ -199,3 +199,56 @@ test("native patch bridge fails closed when the durable transaction receipt is m
   }), /transaction-unverified.*before retrying/i);
 });
 
+
+
+test("native patch bridge rejects a file operation without confirmed durability", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.access = "approval-gated"; host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async () => ({
+    workspace_id: "workspace-1", proposal_id: "proposal-1", proposal_version: 1,
+    applied: true, transaction_id: "transaction-uncertain",
+    transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
+    rollback_required: false,
+    files: [{
+      path: "src/main.ts", operation: "update", result_sha256: "b".repeat(64),
+      applied: true, durability_confirmed: false,
+    }],
+  });
+  await assert.rejects(host.applyApprovedPatch({
+    organizationId: "org-1", projectId: "project-1", proposalId: "proposal-1",
+    proposalVersion: 1, challenge: "C".repeat(43), capability: "signed-capability",
+    files: [{
+      path: "src/main.ts", operation: "update", base_sha256: "a".repeat(64),
+      result_sha256: "b".repeat(64), content: "new",
+    }],
+  }), /confirmed filesystem durability/);
+});
+
+test("companion bridge preserves structured recovery details and transaction identifiers", async () => {
+  const host = new CompanionHost({
+    executablePath: "unused",
+    origin: "https://odeistudio.vercel.app",
+    environment: {},
+    fetchImpl: async () => ({
+      status: 503,
+      ok: false,
+      json: async () => ({
+        detail: {
+          code: "PATCH_DURABILITY_UNCONFIRMED",
+          message: "Filesystem durability could not be confirmed.",
+          transaction_id: "transaction-uncertain",
+          paths: ["src/main.ts"],
+        },
+      }),
+    }),
+  });
+  await assert.rejects(
+    host.requestAt(8765, "/v1/workspaces/workspace-1/apply-patch", { method: "POST" }),
+    error => error.status === 503
+      && error.code === "PATCH_DURABILITY_UNCONFIRMED"
+      && error.transactionId === "transaction-uncertain"
+      && error.paths[0] === "src/main.ts"
+      && /durability could not be confirmed/.test(error.message),
+  );
+});
