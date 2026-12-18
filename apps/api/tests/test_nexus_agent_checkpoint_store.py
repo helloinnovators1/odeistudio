@@ -121,3 +121,14 @@ async def test_expired_claim_can_be_recovered_with_new_fencing_token(store):
     assert second["lease_token"] != first["lease_token"]
     with pytest.raises(AgentCheckpointStoreError):
         await store.save_claimed({"step": "stale"}, lease_token=first["lease_token"], **scope())
+
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_finish_is_version_fenced_and_terminal(store):
+    await store.create({"phase": "starting"}, **scope())
+    finished = await store.finish(expected_version=1, status="completed", **scope())
+    assert finished["status"] == "completed"
+    assert finished["version"] == 2
+    with pytest.raises(AgentCheckpointStoreError):
+        await store.finish(expected_version=1, status="failed", **scope())
