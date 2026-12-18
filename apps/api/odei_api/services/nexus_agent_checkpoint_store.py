@@ -7,11 +7,11 @@ from uuid import uuid4
 
 from pymongo import ReturnDocument
 
-_CHECKPOINT_RETENTION_DAYS = 7
-
 from odei_api.services.nexus_agent_checkpoints import (
     AgentCheckpointError, decrypt_agent_checkpoint, encrypt_agent_checkpoint,
 )
+
+_CHECKPOINT_RETENTION_DAYS = 7
 
 
 class AgentCheckpointStoreError(RuntimeError):
@@ -71,7 +71,9 @@ class MongoAgentCheckpointStore:
                             owner_issuer=owner_issuer, owner_subject=owner_subject,
                             run_id=run_id)
         states = ["ready", "paused"] + (["claimed"] if allow_claimed else [])
-        document = await self._collection.find_one({**scope, "status": {"$in": states}})
+        now = datetime.now(timezone.utc)
+        document = await self._collection.find_one({**scope, "status": {"$in": states},
+                                                     "expires_at": {"$gt": now}})
         if document is None:
             return None
         try:
@@ -91,7 +93,8 @@ class MongoAgentCheckpointStore:
         encrypted = encrypt_agent_checkpoint(continuation, **scope)
         now = datetime.now(timezone.utc)
         row = await self._collection.find_one_and_update(
-            {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]}},
+            {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]},
+             "expires_at": {"$gt": now}},
             {"$set": {"encrypted_continuation": encrypted, "status": "ready",
                       "updated_at": now, "lease_token": None, "lease_expires_at": None,
                       "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
@@ -117,6 +120,7 @@ class MongoAgentCheckpointStore:
         row = await self._collection.find_one_and_update(
             {**scope, "version": expected_version,
              "status": {"$in": ["ready", "paused", "claimed"]},
+             "expires_at": {"$gt": now},
              "$or": [{"lease_expires_at": None}, {"lease_expires_at": {"$lte": now}}]},
             {"$set": {"status": "claimed", "worker_id": worker_id,
                       "lease_token": token,
@@ -141,10 +145,11 @@ class MongoAgentCheckpointStore:
         encrypted, now = encrypt_agent_checkpoint(continuation, **scope), datetime.now(timezone.utc)
         row = await self._collection.find_one_and_update(
             {**scope, "status": "claimed", "lease_token": lease_token,
-             "lease_expires_at": {"$gt": now}},
+             "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
             {"$set": {"encrypted_continuation": encrypted,
                       "lease_expires_at": now + timedelta(seconds=lease_seconds),
-                      "updated_at": now},
+                      "updated_at": now,
+                      "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
              "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
         if row is None:
             raise AgentCheckpointStoreError("checkpoint lease is stale or no longer owned")
@@ -161,7 +166,7 @@ class MongoAgentCheckpointStore:
         now = datetime.now(timezone.utc)
         row = await self._collection.find_one_and_update(
             {**scope, "status": "claimed", "lease_token": lease_token,
-             "lease_expires_at": {"$gt": now}},
+             "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
             {"$set": {"status": status, "lease_token": None,
                       "lease_expires_at": None, "updated_at": now},
              "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
@@ -182,7 +187,8 @@ class MongoAgentCheckpointStore:
                             run_id=run_id)
         now = datetime.now(timezone.utc)
         row = await self._collection.find_one_and_update(
-            {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]}},
+            {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]},
+             "expires_at": {"$gt": now}},
             {"$set": {"status": status, "updated_at": now},
              "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
