@@ -29,6 +29,33 @@ The Desktop Release workflow:
 
 The packaged renderer is loaded from the application's resources directory. The packaged app fails closed if that renderer is missing; it does not silently fall back to the hosted Zuri OS page. The unpackaged development host continues to load the hosted ODEI route by default, or the explicit ODEI_DESKTOP_URL development override.
 
+## Bundled local companion
+
+Windows, macOS and Linux desktop builds bundle the Python local-workspace companion as a platform-native executable. Electron launches it only after the user explicitly selects a workspace, passing the canonical selected root; the companion does not open a second folder picker. The main process owns the one-time pairing exchange and bearer session. Renderer code receives only restricted IPC methods and bounded workspace results.
+
+The companion process is stopped when the desktop window/application closes and restarted when the macOS window is reopened. Session renewal is performed in the main process. Workspace reads are proxied through the companion's retained native directory handle when the process is available.
+
+### Read-only and approved-write configuration
+
+The desktop companion is read-only by default. Native patch application becomes eligible only when both of these desktop process environment variables are configured:
+
+- \`ODEI_PATCH_APPROVAL_ISSUER\`: exact HTTPS issuer origin used by the API signer.
+- \`ODEI_PATCH_APPROVAL_PUBLIC_KEYS\`: JSON object mapping Ed25519 key IDs to base64-encoded public keys.
+
+If either value is absent, the desktop does not pass \`--allow-patch-apply\`; if the pair is invalid, the companion fails closed. The desktop process receives public verification material only. Never put \`PATCH_APPROVAL_PRIVATE_KEY_B64\` or any signing private key on a desktop device.
+
+The API signing service must independently configure \`PATCH_APPROVAL_ISSUER\`, \`PATCH_APPROVAL_KEY_ID\` and \`PATCH_APPROVAL_PRIVATE_KEY_B64\`. The issuer and key ID must match the desktop-pinned public key. A mismatch or missing configuration prevents capability issuance or verification.
+
+Every native apply still requires:
+1. An approved proposal and project-owner authorization.
+2. An explicit apply confirmation in NEXUS.
+3. A fresh one-time challenge bound to the paired session and exact workspace.
+4. A short-lived Ed25519 capability binding the organization, project, workspace, proposal version and complete file payload.
+5. Companion-side signature, replay, path, payload and base-hash validation.
+6. Durable transaction journaling, before-images, hash-guarded rollback and restart recovery.
+
+Browser-selected folders remain read-only. The desktop companion's write eligibility does not grant browser pages filesystem write access or arbitrary whole-disk access.
+
 ## Release process
 
 - Push a version tag matching v* to run the cross-platform packaging workflow, or manually dispatch the workflow with a release tag.
@@ -69,6 +96,9 @@ The download centre is a public release browser inside Studio; it is not an auth
 - [ ] Install and launch on supported macOS Intel and Apple Silicon devices.
 - [ ] Install and launch on a supported Linux x64 distribution.
 - [ ] Verify local folder selection, Git, PTY, browser isolation, native window controls and app shutdown.
+- [ ] Verify companion packaging, exact Electron-selected workspace binding, process start/stop/restart, one-time pairing, session renewal and revocation.
+- [ ] Verify read-only fail-closed behavior without signing configuration and approval-gated native writes with matching server signer/pinned public keys.
+- [ ] Exercise stale-file conflicts, duplicate/replayed capabilities and receipts, interrupted transactions, rollback and restart recovery on real Windows/macOS/Linux devices.
 - [ ] Verify ODID callback, API CORS/origin policy and session behavior in the packaged desktop host; local renderer packaging alone does not prove authenticated NEXUS is production-ready.
 - [ ] Configure and verify Windows code signing and Apple signing/notarization before public production distribution.
 - [ ] Verify SHA-256 checksums against each downloaded installer.
