@@ -447,3 +447,62 @@ def test_agent_stops_when_durable_checkpoint_delivery_fails(tmp_path):
             checkpoint_sink=unavailable,
         )
     assert len(client.responses.calls) == 0
+
+
+
+def test_agent_journals_tool_intent_before_dispatch_and_result_after(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('safe')"}])
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name="read_attached_excerpt",
+                arguments='{"path":"src/main.py"}', call_id="journal_call_1",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "Inspection complete."),
+    ])
+    events = []
+
+    def journal_sink(phase, event):
+        events.append((phase, dict(event)))
+        if phase == "begin":
+            return {"lease_token": "test-lease", "version": 2}
+        return {"status": "succeeded"}
+
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect",
+        workspace_tools=tools, cloud_model_consent=True,
+        tool_journal_sink=journal_sink,
+    )
+    assert result.answer == "Inspection complete."
+    assert [phase for phase, _event in events] == ["begin", "complete"]
+    assert events[0][1]["tool_call_id"] == "journal_call_1"
+    assert events[0][1]["arguments"] == {"path": "src/main.py"}
+    assert events[1][1]["expected_version"] == 2
+    assert "safe" in events[1][1]["result"]
+
+
+def test_agent_fails_closed_when_tool_intent_cannot_be_journaled(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('safe')"}])
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name="read_attached_excerpt",
+                arguments='{"path":"src/main.py"}', call_id="journal_call_2",
+            )
+        ])
+    ])
+
+    def unavailable(_phase, _event):
+        raise RuntimeError("journal unavailable")
+
+    with pytest.raises(RuntimeError, match="journal unavailable"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+            tool_journal_sink=unavailable,
+        )
