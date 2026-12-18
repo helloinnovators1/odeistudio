@@ -8,7 +8,8 @@ import pytest
 
 from odei_api.services import nexus_agent_checkpoint_store as module
 from odei_api.services.nexus_agent_checkpoint_store import (
-    AgentCheckpointStoreError, MongoAgentCheckpointStore,
+    AgentCheckpointStoreError,
+    MongoAgentCheckpointStore,
 )
 
 
