@@ -1532,13 +1532,16 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
     # Model a process crash after the approved replacement but before commit.
     target.write_text(after, encoding="utf-8")
 
+    from odei_api.services.workspace_patch_apply import WorkspacePatchRecoveryRequired
+
     read_only_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
     try:
-        read_only_id = read_only_registry.register_selected_root(
-            selected, allow_patch_apply=False
-        )
-        assert read_only_registry.can_apply_patch(read_only_id) is False
-        assert read_only_registry.read_text(read_only_id, "main.py") == after
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="reopen with patch-write permission"):
+            read_only_registry.register_selected_root(
+                selected, allow_patch_apply=False
+            )
+        # The read-only attempt neither changes files nor consumes the journal.
+        assert target.read_text(encoding="utf-8") == after
         assert len(journal.pending(root_key)) == 1
     finally:
         read_only_registry.close()
