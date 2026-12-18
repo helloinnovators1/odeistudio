@@ -462,7 +462,7 @@ async def inspect_attached_project_excerpts(
             nonlocal checkpoint_version
             continuation = {
                 **snapshot,
-                "conversation_id": payload.conversation_id,
+                "conversation_id": conversation_id,
                 "run_id": checkpoint_run_id,
                 "workspace_files": payload.workspace_files,
             }
@@ -917,6 +917,7 @@ async def inspect_attached_project_excerpts(
                 steer_check=next_steering_message,
                 checkpoint_sink=persist_checkpoint,
                 tool_journal_sink=persist_tool_journal,
+                continuation=resume_continuation,
             )
             await checkpoint_store.release(
                 lease_token=checkpoint_lease_token,
