@@ -123,6 +123,15 @@ class FakeToolExecutionJournal:
     def __init__(self):
         self.records = {}
 
+    @staticmethod
+    def _digest(tool_name, arguments):
+        encoded = json.dumps(
+            {"tool_name": tool_name, "arguments": arguments},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
     async def prepare(self, *, tool_call_id, tool_name, arguments, **scope):
         record = self.records.get(tool_call_id)
         if record is not None:
