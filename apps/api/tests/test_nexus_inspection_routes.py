@@ -704,3 +704,22 @@ def test_inspection_recovers_expired_queue_lease_without_duplicate_append(
     assert len(queued_messages) == 1
     assert database.queue.item["status"] == "completed"
     assert database.queue.item["worker_id"] is None
+
+
+
+def test_inspection_fails_closed_when_tool_journal_is_unavailable(
+    inspection_state, monkeypatch,
+):
+    fake_client = FakeClient()
+    app.state.nexus_tool_execution_journal = None
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "NEXUS_TOOL_JOURNAL_UNAVAILABLE"
+    assert fake_client.responses.calls == 0
