@@ -1518,9 +1518,7 @@ export default function NexusChatPanel({
       const remaining = await listNexusAgentRuns(
         config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
       );
-      setAgentRuns(remaining.filter((item) =>
-        item.status === "paused" || item.status === "ready",
-      ));
+      setAgentRuns(remaining);
     } catch (cause) {
       if (!controller.signal.aborted) setChatError(errorMessage(cause));
     } finally {
@@ -1726,9 +1724,7 @@ export default function NexusChatPanel({
         if (isInspection && access && config.apiBaseUrl) {
           void listNexusAgentRuns(
             config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
-          ).then((items) => setAgentRuns(items.filter((item) =>
-            item.status === "paused" || item.status === "ready",
-          ))).catch(() => {});
+          ).then((items) => setAgentRuns(items)).catch(() => {});
         }
       }
     } finally {
