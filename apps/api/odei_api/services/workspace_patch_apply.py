@@ -27,6 +27,18 @@ class WorkspacePatchApplyError(ValueError):
     """A patch cannot be safely applied to the current workspace snapshot."""
 
 
+class WorkspacePatchDurabilityUnconfirmed(RuntimeError):
+    """The filesystem changed, but durable namespace persistence was not confirmed."""
+
+    def __init__(self, transaction_id: str, paths: list[str]):
+        super().__init__(
+            "Patch contents were written but filesystem durability could not be confirmed; "
+            "the transaction remains pending for crash recovery."
+        )
+        self.transaction_id = transaction_id
+        self.paths = paths
+
+
 def _validate_file(item: dict[str, Any]) -> tuple[tuple[str, ...], str, str | None, str | None]:
     if not isinstance(item, dict) or set(item) != {
         "path", "operation", "base_sha256", "result_sha256", "content",
@@ -388,6 +400,21 @@ def apply_file_patch_batch(
             rollback_failures=rollback_failures,
         ) from failure
 
+    unconfirmed_paths = [
+        result["path"] for result in results
+        if result.get("durability_confirmed") is not True
+    ]
+    if unconfirmed_paths:
+        if transaction_id is None:
+            raise WorkspacePatchApplyError(
+                "Filesystem durability could not be confirmed and no recovery journal is available"
+            )
+        # Keep the write-ahead before-images. Never clear them or report a
+        # committed transaction when the filesystem cannot confirm the rename.
+        raise WorkspacePatchDurabilityUnconfirmed(
+            transaction_id, sorted(set(unconfirmed_paths))
+        )
+
     receipt = {
         "applied_paths": [item["path"] for item in items],
         "file_count": len(items),
@@ -483,8 +510,10 @@ def recover_pending_patch_transactions(
                         "content": before,
                     }
                 if inverse is not None:
-                    apply_single_file_patch(grant, inverse)
+                    recovery_result = apply_single_file_patch(grant, inverse)
                     restored_paths.append(item["path"])
+                    if recovery_result.get("durability_confirmed") is not True:
+                        conflicts.append(item["path"])
             except (OSError, ValueError, WorkspacePatchApplyError):
                 conflicts.append(item["path"])
 
