@@ -9,7 +9,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
@@ -40,7 +40,7 @@ class ToolApprovalRequest(BaseModel):
 
 class ToolApprovalDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    expected_version: int = Field(ge=1)
+    expected_version: StrictInt = Field(ge=1)
     decision: Literal["approve", "deny"]
 
 
