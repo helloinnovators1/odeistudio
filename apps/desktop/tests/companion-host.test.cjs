@@ -78,3 +78,26 @@ test("native apply bridge forwards only bounded patch fields and validates durab
   assert.equal(result.transaction_id, "transaction-1");
   assert.equal(result.receipt_verified, true);
 });
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+test("companion binding distinguishes same-named folders by canonical root", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-binding-"));
+  const first = path.join(base, "one", "workspace");
+  const second = path.join(base, "two", "workspace");
+  fs.mkdirSync(first, { recursive: true });
+  fs.mkdirSync(second, { recursive: true });
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.child = { exitCode: null, killed: false };
+  host.token = "session";
+  host.workspaceId = "opaque-workspace-id";
+  host.workspaceRoot = fs.realpathSync(first);
+  try {
+    assert.equal(host.isBoundTo(first), true);
+    assert.equal(host.isBoundTo(second), false);
+  } finally {
+    host.terminate();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
