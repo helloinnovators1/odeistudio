@@ -610,6 +610,60 @@ export interface NexusChatInspectionProposal {
   application_enabled: false;
 }
 
+export interface NexusAgentRun {
+  run_id: string;
+  status: "ready" | "paused" | "claimed";
+  phase: string;
+  version: number;
+  updated_at: string;
+  expires_at: string;
+}
+
+export async function listNexusAgentRuns(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, status: "all" | "ready" | "paused" | "claimed" = "all",
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusAgentRun[]> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-runs?status=${status}&limit=100`;
+  const response = await fetcher(url, {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 64_000) throw new NexusChatTransportError("NEXUS returned oversized agent-run metadata.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid agent-run metadata.", response.status);
+  }
+  if (!response.ok || !Array.isArray(payload.items) || payload.items.length > 100) {
+    throw new NexusChatTransportError("NEXUS could not list resumable agent runs.", response.status);
+  }
+  return payload.items.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new NexusChatTransportError("NEXUS returned an invalid agent-run entry.", response.status);
+    }
+    const item = entry as Record<string, unknown>;
+    if (
+      typeof item.run_id !== "string" || !item.run_id ||
+      !["ready", "paused", "claimed"].includes(String(item.status)) ||
+      typeof item.phase !== "string" ||
+      typeof item.version !== "number" || !Number.isInteger(item.version) ||
+      typeof item.updated_at !== "string" || typeof item.expires_at !== "string"
+    ) throw new NexusChatTransportError("NEXUS returned an invalid agent-run contract.", response.status);
+    return item as unknown as NexusAgentRun;
+  });
+}
+
 export interface NexusChatInspectionResponse {
   answer: string;
   model: string;
@@ -618,6 +672,7 @@ export interface NexusChatInspectionResponse {
   tool_names: string[];
   conversation_persisted: true;
   conversation_id: string;
+  run_id: string;
   repair_iteration?: number | null;
   max_repair_iterations?: number | null;
   patch_proposal?: NexusChatInspectionProposal | null;
@@ -675,6 +730,7 @@ export async function sendNexusChatInspection(
         conversation_id: conversationId,
         mode: "agent",
         ...(request.modelId ? { model_id: request.modelId } : {}),
+        ...(request.resumeRunId ? { resume_run_id: request.resumeRunId } : {}),
         ...(request.executionRepairTaskId && request.executionRepairRunId && request.executionRepairConsent === true ? {
           execution_repair_task_id: request.executionRepairTaskId,
           execution_repair_run_id: request.executionRepairRunId,
@@ -735,7 +791,8 @@ export async function sendNexusChatInspection(
     !Array.isArray(payload.tool_names) ||
     payload.tool_names.length > payload.tools_executed ||
     payload.tool_names.some((name) => typeof name !== "string" || !allowedTools.has(name)) ||
-    payload.conversation_persisted !== true || payload.conversation_id !== conversationId
+    payload.conversation_persisted !== true || payload.conversation_id !== conversationId ||
+    typeof payload.run_id !== "string" || !payload.run_id
   ) {
     throw new NexusChatTransportError("NEXUS returned an invalid inspection response contract.", response.status);
   }
