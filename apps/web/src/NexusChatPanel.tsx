@@ -2643,9 +2643,6 @@ export default function NexusChatPanel({
         ) : (
           <div className="nexus-composer-locked">Sign in and select an authorized project to enable chat.</div>
         )}
-        {access?.accessToken && config.apiBaseUrl && organizationId && projectId && (
-          <NexusToolApprovalInbox apiBaseUrl={config.apiBaseUrl} organizationId={organizationId} projectId={projectId} accessToken={access.accessToken} />
-        )}
         {chatError && <p className="nexus-error" role="alert">{chatError}</p>}
         {taskError && <p className="nexus-error" role="alert">{taskError}</p>}
         {patchError && <p className="nexus-error" role="alert">{patchError}</p>}
