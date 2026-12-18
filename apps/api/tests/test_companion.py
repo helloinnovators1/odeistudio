@@ -27,7 +27,7 @@ def _build_client(tmp_path):
     selected = tmp_path / "project"
     selected.mkdir()
     (selected / "main.py").write_text("print('ODEI')", encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     pairing = PairingManager()
     code = pairing.issue_pairing_code()
@@ -547,6 +547,18 @@ def test_companion_patch_preview_validates_paths_and_hashes_before_io(tmp_path) 
         registry.close()
 
 
+def _build_journalled_registry(tmp_path):
+    from odei_api.services.workspace_transaction_journal import (
+        DurableWorkspaceJournal,
+        DurableWorkspaceLease,
+    )
+
+    state = tmp_path / "state"
+    journal = DurableWorkspaceJournal(state / "workspace-journal.sqlite3")
+    lease = DurableWorkspaceLease(state / "workspace-leases")
+    return WorkspaceHandleRegistry(journal=journal, lease=lease), journal
+
+
 def _build_apply_client(tmp_path):
     selected = tmp_path / "project"
     selected.mkdir()
@@ -684,8 +696,9 @@ def test_companion_applies_only_a_signed_one_use_approved_patch(tmp_path):
         assert response.status_code == 200, response.text
         assert response.json()["applied"] is True
         assert len(response.json()["files"]) == 2
-        assert all(isinstance(item["durability_confirmed"], bool) for item in response.json()["files"])
-        assert response.json()["transaction_semantics"] == "per-file-atomic-with-compensating-rollback"
+        assert all(item["durability_confirmed"] is True for item in response.json()["files"])
+        assert response.json()["transaction_semantics"] == "durable-write-ahead-journal-with-crash-recovery"
+        assert isinstance(response.json()["transaction_id"], str)
         assert registry.read_text(workspace_id, "main.py") == replacement
         assert registry.read_text(workspace_id, "README.md") == second_content
         replay = client.post(
