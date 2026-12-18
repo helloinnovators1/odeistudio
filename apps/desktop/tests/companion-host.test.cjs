@@ -156,3 +156,20 @@ test("companion revokes its main-process bearer session before graceful shutdown
   assert.equal(host.status().running, false);
   assert.equal(host.token, null);
 });
+
+
+test("native workspace search uses the paired main-process session and validates bounded provenance", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async (_port, route, options) => {
+    assert.match(route, /^\/v1\/workspaces\/workspace-1\/search\?/);
+    assert.match(route, /q=needle/);
+    assert.equal(options.token, "main-process-only");
+    return { workspace_id: "workspace-1", matches: [{ path: "src/main.ts", line: 2, snippet: "needle", content_sha256: "a".repeat(64), index_version: "literal-search-v2" }], scanned_files: 1, bytes_scanned: 20, skipped_files: 0, truncated: false, index_version: "literal-search-v2" };
+  };
+  const result = await host.searchFiles("needle");
+  assert.equal(result.matches[0].path, "src/main.ts");
+  host.requestAt = async () => ({ workspace_id: "workspace-1", matches: [{ path: "../outside", line: 1, snippet: "x", content_sha256: "a".repeat(64), index_version: "v2" }], scanned_files: 1, bytes_scanned: 1, skipped_files: 0, truncated: false, index_version: "v2" });
+  await assert.rejects(host.searchFiles("needle"), /invalid workspace search response/i);
+});

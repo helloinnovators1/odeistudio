@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     select: () => ipcRenderer.invoke("odei:workspace:select"),
     current: () => ipcRenderer.invoke("odei:workspace:current"),
     files: () => ipcRenderer.invoke("odei:workspace:files"),
+    searchFiles: (query, limit) => ipcRenderer.invoke("odei:workspace:search", query, limit),
     readFile: (relativePath) => ipcRenderer.invoke("odei:workspace:read-file", relativePath),
     companionState: () => ipcRenderer.invoke("odei:workspace:companion-state"),
     restartCompanion: () => ipcRenderer.invoke("odei:workspace:companion-restart"),

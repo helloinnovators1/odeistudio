@@ -220,6 +220,12 @@ handle("odei:workspace:files", async () => {
   const root = requireWorkspace();
   return companionHost.isBoundTo(root) ? companionHost.listFiles() : listWorkspaceFiles(root);
 });
+handle("odei:workspace:search", async (query, limit = 50) => {
+  const root = requireWorkspace();
+  if (!companionHost.isBoundTo(root)) await companionHost.start(root);
+  if (!companionHost.isBoundTo(root)) throw new Error("The companion is not bound to the selected workspace.");
+  return companionHost.searchFiles(query, limit);
+});
 handle("odei:workspace:companion-state", () => selectedCompanionState());
 handle("odei:workspace:companion-restart", async () => { await companionHost.start(requireWorkspace()); return selectedCompanionState(); });
 handle("odei:workspace:companion-stop", async () => { await companionHost.stop(); return selectedCompanionState(); });

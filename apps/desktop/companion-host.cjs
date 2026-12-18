@@ -234,6 +234,22 @@ class CompanionHost {
     if (!result || result.workspace_id !== this.workspaceId || !Array.isArray(result.files)) throw new Error("Invalid companion file inventory");
     return result.files;
   }
+  async searchFiles(query, limit = 50) {
+    if (typeof query !== "string" || !query.trim() || query.length > 200 || query.includes("\0") ||
+        !Number.isInteger(limit) || limit < 1 || limit > 50) throw new TypeError("Workspace search query or result limit is invalid");
+    const params = new URLSearchParams({ q: query.trim(), limit: String(limit) });
+    const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/search?" + params.toString());
+    if (!result || result.workspace_id !== this.workspaceId || !Array.isArray(result.matches) || result.matches.length > limit ||
+        !Number.isInteger(result.scanned_files) || result.scanned_files < 0 ||
+        !Number.isInteger(result.bytes_scanned) || result.bytes_scanned < 0 || result.bytes_scanned > 20_000_000 ||
+        !Number.isInteger(result.skipped_files) || result.skipped_files < 0 || typeof result.truncated !== "boolean" ||
+        typeof result.index_version !== "string" || result.matches.some(item => !item ||
+          typeof item.path !== "string" || safeRelativePath(item.path) !== item.path ||
+          !Number.isInteger(item.line) || item.line < 1 || typeof item.snippet !== "string" || item.snippet.length > 500 ||
+          typeof item.content_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.content_sha256) ||
+          typeof item.index_version !== "string")) throw new Error("Companion returned an invalid workspace search response");
+    return result;
+  }
   async readFile(value) {
     const relative = safeRelativePath(value), query = new URLSearchParams({ path: relative });
     const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/file?" + query);

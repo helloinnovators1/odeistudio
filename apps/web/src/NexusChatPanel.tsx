@@ -58,6 +58,7 @@ interface Props {
   localWorkspaceContext?: {
     files: CompanionFile[];
     workspaceKey?: string;
+    searchFiles?: (query: string, signal?: AbortSignal) => Promise<WorkspaceSearchResponse>;
     readFile: (path: string, signal?: AbortSignal) => Promise<string>;
   } | null;
   initialPrompt?: string;
@@ -1359,7 +1360,7 @@ export default function NexusChatPanel({
 
   async function submitWorkspaceSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!workspaceContext || demoMode) return;
+    if ((!workspaceContext && !localWorkspaceContext?.searchFiles) || demoMode) return;
     const query = workspaceSearchQuery.trim();
     if (!query) {
       setWorkspaceSearchError("Enter a search term.");
@@ -1372,12 +1373,9 @@ export default function NexusChatPanel({
     setWorkspaceSearchError("");
     setWorkspaceSearchResults(null);
     try {
-      const result = await searchWorkspaceFiles(
-        workspaceContext.accessToken,
-        workspaceContext.workspaceId,
-        query,
-        controller.signal,
-      );
+      const result = workspaceContext
+        ? await searchWorkspaceFiles(workspaceContext.accessToken, workspaceContext.workspaceId, query, controller.signal)
+        : await localWorkspaceContext!.searchFiles!(query, controller.signal);
       if (!controller.signal.aborted) setWorkspaceSearchResults(result);
     } catch (cause) {
       if (!controller.signal.aborted) setWorkspaceSearchError(errorMessage(cause));
@@ -2204,7 +2202,7 @@ export default function NexusChatPanel({
                 Attach active file excerpt: {activeFile.path}{!isNexusContextPathAllowed(activeFile.path) ? " · excluded from AI context for security" : ""}
               </label>
             )}
-            {!demoMode && workspaceContext && (
+            {!demoMode && (workspaceContext || localWorkspaceContext?.searchFiles) && (
               <form className="nexus-workspace-search" onSubmit={(event) => void submitWorkspaceSearch(event)}>
                 <label htmlFor="nexus-workspace-search">Search local workspace</label>
                 <div className="nexus-workspace-search-row">

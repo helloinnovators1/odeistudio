@@ -682,6 +682,12 @@ export default function App() {
       localWorkspaceContext={(browserDirectory || (window.odeiDesktop && workspace === "native-desktop")) ? {
         files,
         workspaceKey: localWorkspaceSelectionKey ?? undefined,
+        searchFiles: !browserDirectory && window.odeiDesktop ? async (query: string, signal?: AbortSignal) => {
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          const result = await window.odeiDesktop!.workspace.searchFiles(query, 50);
+          if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+          return result;
+        } : undefined,
         readFile: async (path: string, signal?: AbortSignal) => {
           if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
           const content = browserDirectory
