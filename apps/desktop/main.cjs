@@ -7,6 +7,7 @@ const { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell } = require(
 const pty = require("node-pty");
 const { isTrustedAppFrame, literalGitPath } = require("./security.cjs");
 const { pathToFileURL } = require("node:url");
+const { CompanionHost } = require("./companion-host.cjs");
 
 const execFileAsync = promisify(execFile);
 const PACKAGED_RENDERER = path.join(process.resourcesPath, "web", "index.html");
@@ -15,6 +16,9 @@ const APP_URL = process.env.ODEI_DESKTOP_URL || (app.isPackaged
     ? `${pathToFileURL(PACKAGED_RENDERER).toString()}?window=ide`
     : (() => { throw new Error("Packaged ODEI renderer is missing from resources/web"); })())
   : "https://zurios.vercel.app/odeistudio?window=ide");
+const COMPANION_ORIGIN = process.env.ODEI_DESKTOP_COMPANION_ORIGIN || (() => { try { const u = new URL(APP_URL); return u.protocol === "https:" ? u.origin : "https://odeistudio.vercel.app"; } catch { return "https://odeistudio.vercel.app"; } })();
+const COMPANION_EXECUTABLE = process.env.ODEI_COMPANION_EXECUTABLE || path.join(app.isPackaged ? process.resourcesPath : path.resolve(__dirname, "../api/dist"), app.isPackaged ? "companion" : "", process.platform === "win32" ? "odei-companion.exe" : "odei-companion");
+const companionHost = new CompanionHost({ executablePath: COMPANION_EXECUTABLE, origin: COMPANION_ORIGIN });
 const MAX_TERMINALS = 4;
 const terminals = new Map();
 let mainWindow;
@@ -130,6 +134,7 @@ function createMainWindow() {
     for (const terminal of terminals.values()) terminal.kill();
     terminals.clear();
     if (browserView) { browserView.webContents.close(); browserView = null; }
+    void companionHost.stop();
     mainWindow = null;
   });
   mainWindow.loadURL(APP_URL);
@@ -195,11 +200,18 @@ handle("odei:workspace:select", async () => {
   const result = await dialog.showOpenDialog(mainWindow, { title: "Open ODEI workspace", properties: ["openDirectory", "createDirectory"] });
   if (result.canceled || !result.filePaths[0]) return null;
   selectedWorkspace = fs.realpathSync(result.filePaths[0]);
-  return { name: path.basename(selectedWorkspace) };
+  try { await companionHost.start(selectedWorkspace); }
+  catch (error) { console.warn("ODEI companion startup unavailable:", String(error.message || error).slice(0, 300)); }
+  return { name: path.basename(selectedWorkspace), companion: companionHost.status() };
 });
 handle("odei:workspace:current", () => selectedWorkspace ? ({ name: path.basename(selectedWorkspace) }) : null);
-handle("odei:workspace:files", () => listWorkspaceFiles(requireWorkspace()));
-handle("odei:workspace:read-file", (relativePath) => {
+handle("odei:workspace:files", async () => { requireWorkspace(); return companionHost.status().connected ? companionHost.listFiles() : listWorkspaceFiles(requireWorkspace()); });
+handle("odei:workspace:companion-state", () => companionHost.status());
+handle("odei:workspace:companion-restart", async () => { await companionHost.start(requireWorkspace()); return companionHost.status(); });
+handle("odei:workspace:companion-stop", async () => { await companionHost.stop(); return companionHost.status(); });
+handle("odei:workspace:read-file", async (relativePath) => {
+  requireWorkspace();
+  if (companionHost.status().connected) return companionHost.readFile(relativePath);
   const filePath = safeWorkspaceFile(relativePath);
   const stat = fs.statSync(filePath);
   if (stat.size > 1024 * 1024) throw new Error("Files larger than 1 MB are not opened in the text editor");
@@ -319,4 +331,5 @@ app.whenReady().then(() => {
   createMainWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
 });
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+app.on("before-quit", () => { companionHost.terminate(); });
+app.on("window-all-closed", () => { void companionHost.stop(); if (process.platform !== "darwin") app.quit(); });
