@@ -6,15 +6,22 @@ from typing import Final
 MODES: Final[frozenset[str]] = frozenset({"ask", "plan", "agent", "debug"})
 
 # Capabilities are intentionally narrow. New tools require an explicit grant.
+# execution.run is deliberately absent until the durable approval, dispatch,
+# recovery and independent-verification release gates are satisfied.
 _MODE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
     "ask": frozenset({"chat.read"}),
     "plan": frozenset({"task.plan"}),
-    "agent": frozenset({"workspace.inspect", "workspace.read", "patch.propose", "execution.run", "mcp.read", "web.search", "web.fetch", "skills.read"}),
+    "agent": frozenset({
+        "workspace.inspect", "workspace.read", "patch.propose",
+        "mcp.read", "web.search", "web.fetch", "skills.read",
+    }),
     "debug": frozenset({"chat.debug"}),
 }
 
+
 class NexusCapabilityDenied(PermissionError):
     """The selected NEXUS mode does not grant the requested capability."""
+
 
 class NexusCapabilityPolicy:
     """Fail-closed authorization for server-side NEXUS capabilities."""
