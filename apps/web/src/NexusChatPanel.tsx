@@ -648,7 +648,7 @@ export default function NexusChatPanel({
     setCodeExecutionConsent(false);
       setRepositoryPublishConsent(false);
     setExecutionError("");
-  }, [workspaceContext?.workspaceId]);
+  }, [workspaceContext?.workspaceId, executionWorkspaceKey]);
 
   async function signIn() {
     if (!authAvailable || !config.auth || (isDesktopHost && !desktopSettingsLoaded)) {
