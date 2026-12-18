@@ -54,6 +54,7 @@ class FakeCheckpointStore:
             items.append({
                 "run_id": run_id, "status": record["status"],
                 "phase": record["continuation"].get("phase", "unknown"),
+                "conversation_id": record["continuation"].get("conversation_id"),
                 "version": record["version"],
             })
         return items[:limit]
@@ -888,7 +889,7 @@ def test_agent_run_discovery_returns_only_scoped_checkpoint_metadata(
     store = app.state.nexus_agent_checkpoint_store
     run_id = "discoverable-run"
     store.records[run_id] = {
-        "continuation": {"secret": "never expose"},
+        "continuation": {"secret": "never expose", "conversation_id": "conversation-1"},
         "scope": {
             "organization_id": "org-1", "project_id": "project-1",
             "owner_issuer": "https://identity.example.test/",
@@ -907,6 +908,7 @@ def test_agent_run_discovery_returns_only_scoped_checkpoint_metadata(
     )
     assert response.status_code == 200, response.text
     assert response.json()["items"] == [{
-        "run_id": run_id, "status": "paused", "phase": "unknown", "version": 3,
+        "run_id": run_id, "status": "paused", "phase": "unknown",
+        "conversation_id": "conversation-1", "version": 3,
     }]
     assert "secret" not in response.text
