@@ -209,6 +209,8 @@ handle("odei:workspace:files", async () => { requireWorkspace(); return companio
 handle("odei:workspace:companion-state", () => companionHost.status());
 handle("odei:workspace:companion-restart", async () => { await companionHost.start(requireWorkspace()); return companionHost.status(); });
 handle("odei:workspace:companion-stop", async () => { await companionHost.stop(); return companionHost.status(); });
+handle("odei:workspace:companion-apply-challenge", async () => { requireWorkspace(); return companionHost.createApplyChallenge(); });
+handle("odei:workspace:companion-apply-patch", async (request) => { requireWorkspace(); return companionHost.applyApprovedPatch(request); });
 handle("odei:workspace:read-file", async (relativePath) => {
   requireWorkspace();
   if (companionHost.status().connected) return companionHost.readFile(relativePath);
