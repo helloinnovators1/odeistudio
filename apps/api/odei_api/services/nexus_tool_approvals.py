@@ -5,10 +5,11 @@ import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, ConfigDict, Field, Literal, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 
