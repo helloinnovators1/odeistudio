@@ -22,6 +22,38 @@ class FakeAuditStore:
         return event
 
 
+class FakeCheckpointStore:
+    def __init__(self):
+        self.records = {}
+
+    async def create(self, continuation, **scope):
+        run_id = scope["run_id"]
+        record = {
+            "continuation": deepcopy(continuation),
+            "scope": dict(scope),
+            "version": 1,
+            "status": "ready",
+        }
+        self.records[run_id] = record
+        return {"run_id": run_id, "version": 1, "status": "ready"}
+
+    async def replace(self, continuation, *, expected_version, **scope):
+        record = self.records[scope["run_id"]]
+        assert record["version"] == expected_version
+        assert record["scope"] == scope
+        record["continuation"] = deepcopy(continuation)
+        record["version"] += 1
+        return {"run_id": scope["run_id"], "version": record["version"], "status": "ready"}
+
+    async def finish(self, *, expected_version, status, **scope):
+        record = self.records[scope["run_id"]]
+        assert record["version"] == expected_version
+        assert record["scope"] == scope
+        record["version"] += 1
+        record["status"] = status
+        return {"run_id": scope["run_id"], "version": record["version"], "status": status}
+
+
 class FakeConversationStore:
     def __init__(self):
         self.version = 0
@@ -139,11 +171,13 @@ def inspection_state(monkeypatch):
         "execution_artifact_store": getattr(app.state, "execution_artifact_store", None),
         "task_store": getattr(app.state, "task_store", None),
         "mongo_database": getattr(app.state, "mongo_database", None),
+        "nexus_agent_checkpoint_store": getattr(app.state, "nexus_agent_checkpoint_store", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
     app.state.conversation_store = FakeConversationStore()
     app.state.mongo_database = FakeStateDatabase()
+    app.state.nexus_agent_checkpoint_store = FakeCheckpointStore()
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example.test/",
     )
