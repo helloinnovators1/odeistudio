@@ -212,6 +212,7 @@ export interface CompanionApplyResult {
   proposal_version: number;
   applied: true;
   transaction_id: string | null;
+  receipt_verified?: boolean;
   transaction_semantics: "durable-write-ahead-journal-with-crash-recovery" | "per-file-atomic-with-compensating-rollback";
   rollback_required: false;
   files: Array<{
@@ -336,5 +337,25 @@ export async function applyApprovedWorkspacePatch(
   ) {
     throw new Error("Companion returned an invalid multi-file patch application result.");
   }
-  return result;
+  let receiptVerified = false;
+  if (typeof result.transaction_id === "string" && result.transaction_id) {
+    try {
+      const receipt = await call<{
+        workspace_id: string; transaction_id: string; state: string;
+        receipt: { file_count: number; applied_paths: string[] } | null;
+      }>(
+        "/v1/workspaces/" + encodeURIComponent(id) + "/transactions/" + encodeURIComponent(result.transaction_id),
+        { token },
+        fetcher,
+      );
+      receiptVerified = receipt.workspace_id === id &&
+        receipt.transaction_id === result.transaction_id &&
+        receipt.state === "committed" &&
+        receipt.receipt?.file_count === request.files.length &&
+        Array.isArray(receipt.receipt.applied_paths) &&
+        receipt.receipt.applied_paths.length === request.files.length &&
+        receipt.receipt.applied_paths.every((value, index) => value === request.files[index].path);
+    } catch {}
+  }
+  return { ...result, receipt_verified: receiptVerified };
 }
