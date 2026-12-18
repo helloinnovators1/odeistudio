@@ -1,0 +1,210 @@
+"""MongoDB persistence and fenced leases for encrypted NEXUS continuations."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import uuid4
+
+from pymongo import ReturnDocument
+
+from odei_api.services.nexus_agent_checkpoints import (
+    AgentCheckpointError, decrypt_agent_checkpoint, encrypt_agent_checkpoint,
+)
+
+_CHECKPOINT_RETENTION_DAYS = 7
+
+
+class AgentCheckpointStoreError(RuntimeError):
+    """A checkpoint operation failed or its preconditions no longer hold."""
+
+
+class MongoAgentCheckpointStore:
+    """Tenant/principal-bound encrypted checkpoints with CAS and worker leases."""
+
+    def __init__(self, collection: Any):
+        self._collection = collection
+
+    async def initialize(self) -> None:
+        await self._collection.create_index(
+            [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1),
+             ("owner_subject", 1), ("run_id", 1)],
+            unique=True, name="nexus_agent_checkpoint_scope_run",
+        )
+        await self._collection.create_index(
+            [("status", 1), ("lease_expires_at", 1), ("updated_at", 1)],
+            name="nexus_agent_checkpoint_recovery",
+        )
+        await self._collection.create_index(
+            [("expires_at", 1)], expireAfterSeconds=0,
+            name="nexus_agent_checkpoint_ttl",
+        )
+
+    @staticmethod
+    def _scope(*, organization_id: str, project_id: str, owner_issuer: str,
+               owner_subject: str, run_id: str) -> dict[str, str]:
+        return {"organization_id": organization_id, "project_id": project_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "run_id": run_id}
+
+    async def create(self, continuation: dict[str, Any], *, organization_id: str,
+                     project_id: str, owner_issuer: str, owner_subject: str,
+                     run_id: str) -> dict[str, Any]:
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        encrypted = encrypt_agent_checkpoint(continuation, **scope)
+        now = datetime.now(timezone.utc)
+        document = {"_id": uuid4().hex, **scope, "encrypted_continuation": encrypted,
+                    "status": "ready", "version": 1, "lease_token": None,
+                    "lease_expires_at": None, "created_at": now, "updated_at": now,
+                    "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)}
+        try:
+            await self._collection.insert_one(document)
+        except Exception as exc:
+            raise AgentCheckpointStoreError("checkpoint could not be created") from exc
+        return self._metadata(document)
+
+    async def load(self, *, organization_id: str, project_id: str,
+                   owner_issuer: str, owner_subject: str, run_id: str,
+                   allow_claimed: bool = False) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        states = ["ready", "paused"] + (["claimed"] if allow_claimed else [])
+        now = datetime.now(timezone.utc)
+        document = await self._collection.find_one({**scope, "status": {"$in": states},
+                                                     "expires_at": {"$gt": now}})
+        if document is None:
+            return None
+        try:
+            continuation = decrypt_agent_checkpoint(document["encrypted_continuation"], **scope)
+        except (AgentCheckpointError, KeyError, TypeError) as exc:
+            raise AgentCheckpointStoreError("checkpoint could not be authenticated") from exc
+        return self._metadata(document), continuation
+
+    async def replace(self, continuation: dict[str, Any], *, expected_version: int,
+                      organization_id: str, project_id: str, owner_issuer: str,
+                      owner_subject: str, run_id: str) -> dict[str, Any]:
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        encrypted = encrypt_agent_checkpoint(continuation, **scope)
+        now = datetime.now(timezone.utc)
+        row = await self._collection.find_one_and_update(
+            {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]},
+             "expires_at": {"$gt": now}},
+            {"$set": {"encrypted_continuation": encrypted, "status": "ready",
+                      "updated_at": now, "lease_token": None, "lease_expires_at": None,
+                      "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
+             "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
+        if row is None:
+            raise AgentCheckpointStoreError("checkpoint version or state changed")
+        return self._metadata(row)
+
+    async def claim_for_resume(self, *, expected_version: int, worker_id: str,
+                               lease_seconds: int = 60, organization_id: str,
+                               project_id: str, owner_issuer: str,
+                               owner_subject: str, run_id: str) -> dict[str, Any]:
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
+            raise ValueError("worker_id is invalid")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
+            raise ValueError("lease_seconds must be between 5 and 300")
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        now, token = datetime.now(timezone.utc), uuid4().hex
+        row = await self._collection.find_one_and_update(
+            {**scope, "version": expected_version,
+             "status": {"$in": ["ready", "paused", "claimed"]},
+             "expires_at": {"$gt": now},
+             "$or": [{"lease_expires_at": None}, {"lease_expires_at": {"$lte": now}}]},
+            {"$set": {"status": "claimed", "worker_id": worker_id,
+                      "lease_token": token,
+                      "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                      "updated_at": now,
+                      "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
+             "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
+        if row is None:
+            raise AgentCheckpointStoreError("checkpoint is unavailable or already claimed")
+        return self._metadata(row, include_lease=True)
+
+    async def save_claimed(self, continuation: dict[str, Any], *, lease_token: str,
+                           organization_id: str, project_id: str, owner_issuer: str,
+                           owner_subject: str, run_id: str,
+                           lease_seconds: int = 60) -> dict[str, Any]:
+        """Persist a safe continuation boundary and renew its current live lease."""
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
+            raise ValueError("lease_seconds must be between 5 and 300")
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        encrypted, now = encrypt_agent_checkpoint(continuation, **scope), datetime.now(timezone.utc)
+        row = await self._collection.find_one_and_update(
+            {**scope, "status": "claimed", "lease_token": lease_token,
+             "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
+            {"$set": {"encrypted_continuation": encrypted,
+                      "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                      "updated_at": now,
+                      "expires_at": now + timedelta(days=_CHECKPOINT_RETENTION_DAYS)},
+             "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
+        if row is None:
+            raise AgentCheckpointStoreError("checkpoint lease is stale or no longer owned")
+        return self._metadata(row, include_lease=True)
+
+    async def release(self, *, lease_token: str, organization_id: str,
+                      project_id: str, owner_issuer: str, owner_subject: str,
+                      run_id: str, status: str = "paused") -> dict[str, Any]:
+        if status not in {"paused", "completed", "failed", "cancelled"}:
+            raise ValueError("checkpoint terminal state is invalid")
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        now = datetime.now(timezone.utc)
+        row = await self._collection.find_one_and_update(
+            {**scope, "status": "claimed", "lease_token": lease_token,
+             "lease_expires_at": {"$gt": now}, "expires_at": {"$gt": now}},
+            {"$set": {"status": status, "lease_token": None,
+                      "lease_expires_at": None, "updated_at": now},
+             "$inc": {"version": 1}}, return_document=ReturnDocument.AFTER)
+        if row is None:
+            raise AgentCheckpointStoreError("checkpoint lease is stale or no longer owned")
+        return self._metadata(row)
+
+    async def finish(self, *, expected_version: int, status: str,
+                     organization_id: str, project_id: str, owner_issuer: str,
+                     owner_subject: str, run_id: str) -> dict[str, Any]:
+        """Close an unclaimed run checkpoint with a version-fenced terminal state."""
+        if status not in {"completed", "failed", "cancelled"}:
+            raise ValueError("checkpoint terminal state is invalid")
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
+        scope = self._scope(organization_id=organization_id, project_id=project_id,
+                            owner_issuer=owner_issuer, owner_subject=owner_subject,
+                            run_id=run_id)
+        now = datetime.now(timezone.utc)
+        row = await self._collection.find_one_and_update(
+            {**scope, "version": expected_version, "status": {"$in": ["ready", "paused"]},
+             "expires_at": {"$gt": now}},
+            {"$set": {"status": status, "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if row is None:
+            raise AgentCheckpointStoreError("checkpoint version or state changed before completion")
+        return self._metadata(row)
+
+    @staticmethod
+    def _metadata(document: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
+        result = {"checkpoint_id": document["_id"], "run_id": document["run_id"],
+                  "status": document["status"], "version": document["version"],
+                  "created_at": document["created_at"].isoformat(),
+                  "updated_at": document["updated_at"].isoformat(),
+                  "expires_at": document["expires_at"].isoformat()}
+        if include_lease:
+            result["lease_token"] = document["lease_token"]
+            result["lease_expires_at"] = document["lease_expires_at"].isoformat()
+        return result
