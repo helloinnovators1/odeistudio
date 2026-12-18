@@ -144,7 +144,11 @@ class WorkspaceHandleRegistry:
                     + bytes(info.FileId).hex()
                 )
             grant.root_key = workspace_root_key(selected_path, identity)
-            if self._journal is not None:
+            # Recovery writes inverse patches through the retained native handle.
+            # A read-only workspace grant must never mutate files during registration;
+            # leave pending records intact until the owner explicitly reopens the root
+            # with patch-write rights, then recover under the same cross-process lease.
+            if self._journal is not None and grant.allow_patch_apply:
                 from odei_api.services.workspace_patch_apply import (
                     recover_pending_patch_transactions,
                 )
