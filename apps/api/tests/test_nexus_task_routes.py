@@ -35,6 +35,12 @@ class Collection:
         self.query = query
         return EmptyCursor()
 
+    async def find_one_and_update(self, *_args, **_kwargs):
+        return None
+
+    async def update_one(self, *_args, **_kwargs):
+        return SimpleNamespace(matched_count=0, modified_count=0)
+
 
 class Database:
     def __init__(self):
