@@ -82,7 +82,7 @@ class CompanionHost {
     child.once("exit", (code, signal) => {
       lines.close(); if (!codeSeen) rejectCode(new Error("Companion exited before pairing"));
       if (this.child === child) {
-        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0;
+        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.sessionExpiresAt = 0;
         if (code !== 0 && code !== null) this.lastError = "Companion exited (" + code + (signal ? ", " + signal : "") + ")";
       }
     });
@@ -135,7 +135,7 @@ class CompanionHost {
     this.token = renewed.access_token;
     this.sessionExpiresAt = Date.now() + renewed.expires_in * 1000;
   }
-  async request(route) {
+  async request(route, options = {}) {
     if (!this.port || !this.token || !this.workspaceId) throw new Error("Selected workspace companion is not paired");
     if (this.sessionExpiresAt && Date.now() >= this.sessionExpiresAt - 60_000) {
       try { await this.renewSession(); }
@@ -146,14 +146,14 @@ class CompanionHost {
         await this.launch(root);
       }
     }
-    try { return await this.requestAt(this.port, route, { token: this.token }); }
+    try { return await this.requestAt(this.port, route, { ...options, token: this.token }); }
     catch (error) {
       if (error.status !== 401) throw error;
       const root = this.workspaceRoot;
       if (!root) throw error;
       await this.stop();
       await this.launch(root);
-      return this.requestAt(this.port, route, { token: this.token });
+      return this.requestAt(this.port, route, { ...options, token: this.token });
     }
   }
   async createApplyChallenge() {
