@@ -405,6 +405,62 @@ async def inspect_attached_project_excerpts(
                 raise RuntimeError("NEXUS checkpoint persistence timed out") from exc
             checkpoint_version = updated["version"]
 
+        tool_journal = getattr(request.app.state, "nexus_tool_execution_journal", None)
+        if tool_journal is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_TOOL_JOURNAL_UNAVAILABLE",
+                "message": "Durable tool-call journaling is required before agent execution.",
+            })
+        tool_journal_leases: dict[str, dict] = {}
+
+        def persist_tool_journal(phase: str, event: dict) -> dict | None:
+            def wait_for_journal(operation):
+                future = asyncio.run_coroutine_threadsafe(operation, event_loop)
+                try:
+                    return future.result(timeout=15)
+                except TimeoutError as exc:
+                    future.cancel()
+                    raise RuntimeError("NEXUS tool journal persistence timed out") from exc
+
+            common_scope = {
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "owner_issuer": principal.issuer,
+                "owner_subject": principal.subject,
+                "run_id": checkpoint_run_id,
+            }
+            call_id = event["tool_call_id"]
+            if phase == "begin":
+                intent = wait_for_journal(tool_journal.prepare(
+                    tool_call_id=call_id, tool_name=event["tool_name"],
+                    arguments=event["arguments"], **common_scope,
+                ))
+                lease = wait_for_journal(tool_journal.begin_dispatch(
+                    tool_call_id=call_id, expected_version=intent["version"],
+                    worker_id=agent_run_id, lease_seconds=120, **common_scope,
+                ))
+                tool_journal_leases[call_id] = lease
+                return {"lease_token": lease["lease_token"], "version": lease["version"]}
+            lease = tool_journal_leases.get(call_id)
+            if lease is None:
+                raise RuntimeError("NEXUS tool journal lease is missing")
+            if phase == "complete":
+                result = wait_for_journal(tool_journal.complete(
+                    tool_call_id=call_id, lease_token=event["lease_token"],
+                    expected_version=event["expected_version"],
+                    result=event["result"], **common_scope,
+                ))
+            elif phase == "fail":
+                result = wait_for_journal(tool_journal.fail(
+                    tool_call_id=call_id, lease_token=event["lease_token"],
+                    expected_version=event["expected_version"],
+                    error_code="TOOL_EXECUTION_FAILED", **common_scope,
+                ))
+            else:
+                raise RuntimeError("NEXUS tool journal phase is invalid")
+            tool_journal_leases.pop(call_id, None)
+            return result
+
         def persist_audit_event(event: dict) -> None:
             event_name = event.get("event")
             is_tool_event = event_name in {
@@ -740,6 +796,7 @@ async def inspect_attached_project_excerpts(
                 cancel_check=cancel_event.is_set,
                 steer_check=next_steering_message,
                 checkpoint_sink=persist_checkpoint,
+                tool_journal_sink=persist_tool_journal,
             )
             await checkpoint_store.finish(
                 expected_version=checkpoint_version, status="completed",
