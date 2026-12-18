@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld("odeiDesktop", Object.freeze({
     current: () => ipcRenderer.invoke("odei:workspace:current"),
     files: () => ipcRenderer.invoke("odei:workspace:files"),
     readFile: (relativePath) => ipcRenderer.invoke("odei:workspace:read-file", relativePath),
+    companionState: () => ipcRenderer.invoke("odei:workspace:companion-state"),
+    restartCompanion: () => ipcRenderer.invoke("odei:workspace:companion-restart"),
+    stopCompanion: () => ipcRenderer.invoke("odei:workspace:companion-stop"),
   }),
   git: Object.freeze({
     status: () => ipcRenderer.invoke("odei:git:status"),
