@@ -137,6 +137,10 @@ class MongoAgentCheckpointStore:
                            owner_subject: str, run_id: str,
                            lease_seconds: int = 60) -> dict[str, Any]:
         """Persist a safe continuation boundary and renew its current live lease."""
+        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+            raise ValueError("lease_token is invalid")
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise ValueError("expected_version must be a positive integer")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
