@@ -235,7 +235,7 @@ class CompanionHost {
         result.files.some((item, index) => !item || item.path !== normalized[index].path ||
           item.operation !== normalized[index].operation ||
           item.result_sha256 !== (normalized[index].result_sha256 || "") || item.applied !== true ||
-          typeof item.durability_confirmed !== "boolean")) throw new Error("Companion returned an invalid patch application receipt");
+          item.durability_confirmed !== true)) throw new Error("Companion returned a patch without confirmed filesystem durability");
     let receiptVerified = false;
     try {
       const receipt = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) +
