@@ -1282,8 +1282,9 @@ export default function NexusChatPanel({
         workspaceId = workspaceContext.workspaceId;
         challenge = await createWorkspaceApplyChallenge(workspaceContext.accessToken, workspaceId);
       } else {
-        const state = await desktop!.workspace.companionState();
-        if (!state.connected || !state.workspaceId) throw new Error("The desktop companion is not paired to the selected workspace. Reopen the folder or restart the companion.");
+        let state = await desktop!.workspace.companionState();
+        if (!state.connected) state = await desktop!.workspace.restartCompanion();
+        if (!state.connected || !state.workspaceId) throw new Error("The desktop companion could not pair to the selected workspace. Reopen the folder and inspect the companion status.");
         if (state.access !== "approval-gated") throw new Error("This desktop workspace is read-only. Configure the server approval issuer and pinned companion verification keys before enabling native writes.");
         workspaceId = state.workspaceId;
         challenge = await desktop!.workspace.createApplyChallenge();
