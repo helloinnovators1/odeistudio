@@ -97,6 +97,56 @@ async def inspect_attached_project_excerpts(
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
 
+    resume_continuation = None
+    resume_checkpoint_metadata = None
+    if payload.resume_run_id is not None:
+        if repair_requested if "repair_requested" in locals() else False:
+            raise HTTPException(status_code=400, detail={
+                "code": "NEXUS_RESUME_REPAIR_CONFLICT",
+                "message": "A repair proposal cannot be combined with continuation of an existing run.",
+            })
+        checkpoint_store_for_resume = getattr(
+            request.app.state, "nexus_agent_checkpoint_store", None,
+        )
+        if checkpoint_store_for_resume is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_CHECKPOINT_STORE_UNAVAILABLE",
+                "message": "Durable NEXUS continuation storage is unavailable.",
+            })
+        try:
+            loaded_checkpoint = await checkpoint_store_for_resume.load(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                run_id=payload.resume_run_id, allow_claimed=True,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_CHECKPOINT_UNAVAILABLE",
+                "message": "The saved NEXUS continuation could not be authenticated.",
+            }) from exc
+        if loaded_checkpoint is None:
+            raise HTTPException(status_code=404, detail={
+                "code": "NEXUS_CHECKPOINT_NOT_FOUND",
+                "message": "No resumable NEXUS checkpoint exists for this principal and project.",
+            })
+        resume_checkpoint_metadata, resume_continuation = loaded_checkpoint
+        if (
+            resume_continuation.get("conversation_id") != payload.conversation_id
+            or resume_continuation.get("workspace_files") != payload.workspace_files
+            or resume_continuation.get("mode") != payload.mode
+        ):
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_RESUME_CONTEXT_MISMATCH",
+                "message": "Resume must use the original conversation, mode and exact attached workspace snapshot.",
+            })
+        if resume_continuation.get("phase") not in {
+            "provider_requested", "tool_results_recorded", "steered", "final_answer",
+        }:
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_RESUME_RECONCILIATION_REQUIRED",
+                "message": "This run stopped with pending tool calls. Reconcile its journal before resuming.",
+            })
+
     agent_task = payload.messages[-1]["content"]
     repair_fields = (
         payload.execution_repair_task_id,
