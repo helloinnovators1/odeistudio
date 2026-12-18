@@ -145,7 +145,9 @@ class FakeToolExecutionJournal:
         self.records[tool_call_id] = record
         return {"version": 1, "status": "prepared"}
 
-    async def begin_dispatch(self, *, tool_call_id, expected_version, **_kwargs):
+    async def begin_dispatch(self, *, tool_call_id, expected_version, **kwargs):
+        # Keep the live dispatcher aligned with the journal store contract.
+        assert 5 <= kwargs["lease_seconds"] <= 300
         record = self.records[tool_call_id]
         assert record["version"] == expected_version
         record["status"] = "dispatching"
