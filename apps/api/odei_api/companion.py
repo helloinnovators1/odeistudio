@@ -45,7 +45,11 @@ from odei_api.services.workspace_handles import (
     WorkspaceHandleRegistry,
     WorkspaceNotFound,
 )
-from odei_api.services.workspace_patch_apply import WorkspacePatchBatchError
+from odei_api.services.workspace_patch_apply import (
+    WorkspacePatchBatchError,
+    WorkspacePatchDurabilityUnconfirmed,
+    WorkspacePatchRecoveryRequired,
+)
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     WorkspaceJournalError,
@@ -502,6 +506,28 @@ def create_companion_app(
             raise HTTPException(status_code=404, detail="The selected workspace is no longer available") from exc
         except WorkspaceHandleError as exc:
             raise HTTPException(status_code=409, detail="The selected workspace is not enabled for patch application") from exc
+        except WorkspacePatchDurabilityUnconfirmed as exc:
+            logger.error(
+                "Patch transaction durability was not confirmed (transaction=%s; paths=%s)",
+                exc.transaction_id, len(exc.paths),
+            )
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "PATCH_DURABILITY_UNCONFIRMED",
+                    "message": "The patch was written but filesystem durability could not be confirmed. Its journal remains pending; reopen the workspace for recovery before retrying.",
+                    "transaction_id": exc.transaction_id,
+                    "paths": exc.paths,
+                },
+            ) from exc
+        except WorkspacePatchRecoveryRequired as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "PATCH_RECOVERY_REQUIRED",
+                    "message": "An earlier patch transaction must be recovered before another patch can be applied.",
+                },
+            ) from exc
         except WorkspacePatchBatchError as exc:
             logger.error(
                 "Patch batch failed (rollback_complete=%s; applied=%s; rolled_back=%s; rollback_failures=%s)",
