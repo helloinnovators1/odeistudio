@@ -1010,6 +1010,9 @@ def main() -> int:
             log_level="warning",
             access_log=False,
         )
+    except WorkspacePatchRecoveryRequired as exc:
+        print(f"Workspace patch recovery is required before the companion can start: {exc}", file=sys.stderr)
+        return 2
     finally:
         registry.close()
     return 0
