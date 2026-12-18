@@ -378,17 +378,15 @@ class WorkspaceHandleRegistry:
                 return None
             return self._journal.receipt(grant.root_key, transaction_id)
 
-    def apply_patch(self, workspace_id: str, file: dict) -> dict[str, str | bool]:
-        """Apply one signed, pre-authorized file operation beneath its held root."""
-        from odei_api.services.workspace_patch_apply import apply_single_file_patch
-
-        with self._borrow(workspace_id) as grant:
-            if not grant.allow_patch_apply:
-                raise WorkspaceHandleError("Workspace was opened read-only")
-            if self._lease is None:
-                return apply_single_file_patch(grant, file)
-            with self._lease.acquire(grant.root_key):
-                return apply_single_file_patch(grant, file)
+    def apply_patch(self, workspace_id: str, file: dict) -> dict:
+        """Apply one approved file operation through the durable batch journal."""
+        result = self.apply_patch_batch(workspace_id, [file])
+        return {
+            **result["files"][0],
+            "transaction_id": result["transaction_id"],
+            "transaction_semantics": result["transaction_semantics"],
+            "rollback_required": result["rollback_required"],
+        }
 
     def apply_patch_batch(self, workspace_id: str, files: list[dict]) -> dict:
         """Apply a signed multi-file batch under one workspace lock.
