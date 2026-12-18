@@ -396,19 +396,33 @@ class WorkspaceHandleRegistry:
         Individual filesystem operations are atomic; a later failure triggers
         reverse-order, hash-guarded compensation before this lock is released.
         """
-        from odei_api.services.workspace_patch_apply import apply_file_patch_batch
+        from odei_api.services.workspace_patch_apply import (
+            WorkspacePatchRecoveryRequired,
+            apply_file_patch_batch,
+        )
 
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
+            if self._journal is None:
+                raise WorkspaceHandleError(
+                    "Durable workspace transaction storage is required for patch application"
+                )
+
+            def apply_when_recovered() -> dict:
+                if self._journal.pending(grant.root_key):
+                    raise WorkspacePatchRecoveryRequired(
+                        "An earlier patch transaction is unresolved; reopen the selected "
+                        "workspace to complete recovery before applying another patch."
+                    )
+                return apply_file_patch_batch(
+                    grant, files, journal=self._journal, root_key=grant.root_key
+                )
+
             if self._lease is None:
-                return apply_file_patch_batch(
-                    grant, files, journal=self._journal, root_key=grant.root_key
-                )
+                return apply_when_recovered()
             with self._lease.acquire(grant.root_key):
-                return apply_file_patch_batch(
-                    grant, files, journal=self._journal, root_key=grant.root_key
-                )
+                return apply_when_recovered()
 
     def revoke(self, workspace_id: str) -> bool:
         with self._lock:
