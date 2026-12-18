@@ -55,7 +55,10 @@ class FakeCheckpointStore:
                 "run_id": run_id, "status": record["status"],
                 "phase": record["continuation"].get("phase", "unknown"),
                 "conversation_id": record["continuation"].get("conversation_id"),
+                "lease_expires_at": record.get("lease_expires_at"),
                 "version": record["version"],
+                "updated_at": record.get("updated_at", "2026-12-18T00:00:00+00:00"),
+                "expires_at": record.get("expires_at", "2026-12-25T00:00:00+00:00"),
             })
         return items[:limit]
 
@@ -937,7 +940,9 @@ def test_agent_run_discovery_returns_only_scoped_checkpoint_metadata(
     assert response.status_code == 200, response.text
     assert response.json()["items"] == [{
         "run_id": run_id, "status": "paused", "phase": "unknown",
-        "conversation_id": "conversation-1", "version": 3,
+        "conversation_id": "conversation-1", "lease_expires_at": None,
+        "version": 3, "updated_at": "2026-12-18T00:00:00+00:00",
+        "expires_at": "2026-12-25T00:00:00+00:00",
     }]
     assert "secret" not in response.text
 
