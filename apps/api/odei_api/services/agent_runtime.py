@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from odei_api.services.governed_tool_registry import (
     GovernedToolAuditError,
     GovernedToolError,
+    GovernedToolExecutionUncertain,
     GovernedToolRegistry,
 )
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
@@ -56,6 +57,10 @@ class AgentRunCancelled(AgentRuntimeError):
 
 class AgentAuditError(AgentRuntimeError):
     """Raised when durable agent lifecycle audit delivery fails."""
+
+
+class AgentToolOutcomeUncertain(AgentRuntimeError):
+    """A dispatched tool may have side effects and must be reconciled, not replayed."""
 
 
 @dataclass(frozen=True)
@@ -399,6 +404,13 @@ def run_nexus_agent(
                     })
                 invoked_tools.append(name)
                 emit_event("agent.tool.completed", tool_name=name, call_number=total_calls)
+            except GovernedToolExecutionUncertain as exc:
+                # The handler raised after dispatch. Do not mark the journal
+                # failed: its external side effects may be partial or unknown.
+                raise AgentToolOutcomeUncertain(
+                    "NEXUS tool outcome is uncertain; the durable intent remains "
+                    "in-flight for authenticated reconciliation."
+                ) from exc
             except GovernedToolAuditError:
                 # The handler may have run but its completion audit is uncertain.
                 # Leave the durable intent in-flight for reconciliation; never
