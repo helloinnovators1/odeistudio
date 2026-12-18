@@ -1702,6 +1702,13 @@ export default function NexusChatPanel({
         setNotice(isInspection ? "Inspection cancelled in the browser; server-side model work may finish." : "Stream cancelled. The submitted user turn remains saved; provider cancellation is best-effort.");
       } else {
         setChatError(errorMessage(cause));
+        if (isInspection && access && config.apiBaseUrl) {
+          void listNexusAgentRuns(
+            config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
+          ).then((items) => setAgentRuns(items.filter((item) =>
+            item.status === "paused" || item.status === "ready",
+          ))).catch(() => {});
+        }
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -1963,7 +1970,7 @@ export default function NexusChatPanel({
                         disabled={!safe || resumeBusy || sending || conversationBusy}
                         title={safe ? "Resume from the last encrypted safe checkpoint" : "Pending tool calls require reconciliation before resuming"}
                         onClick={() => void resumeAgentRun(run)}>
-                        {safe ? "Resume run · " : "Reconcile · "}{run.run_id.slice(0, 8)} · {run.phase}
+                        {safe ? "Resume run · " : "Needs reconciliation · "}{run.run_id.slice(0, 8)} · {run.phase}
                       </button>
                     );
                   })}
