@@ -464,7 +464,7 @@ export default function NexusChatPanel({
     void listNexusAgentRuns(
       config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
     ).then((items) => {
-      if (active) setAgentRuns(items.filter(isRecoverableAgentRun));
+      if (active) setAgentRuns(items);
     }).catch((cause: unknown) => {
       if (active) setChatError(errorMessage(cause));
     });
@@ -1460,6 +1460,18 @@ export default function NexusChatPanel({
     }
   }
 
+  async function refreshAgentRuns() {
+    if (!access || !config.apiBaseUrl || !organizationId || !projectId) return;
+    try {
+      const items = await listNexusAgentRuns(
+        config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
+      );
+      setAgentRuns(items);
+    } catch (cause) {
+      setChatError(errorMessage(cause));
+    }
+  }
+
   async function resumeAgentRun(run: NexusAgentRun) {
     const leaseStillActive = run.status === "claimed" &&
       (!run.lease_expires_at || Date.parse(run.lease_expires_at) > Date.now());
@@ -1642,7 +1654,7 @@ export default function NexusChatPanel({
         }].slice(-20));
         void listNexusAgentRuns(
           config.apiBaseUrl, organizationId, projectId, access.accessToken, "all",
-        ).then((items) => setAgentRuns(items.filter(isRecoverableAgentRun))).catch(() => {});
+        ).then((items) => setAgentRuns(items)).catch(() => {});
         if (repairContext) {
           setRepairContext(null);
           setNotice(inspected.repair_iteration
@@ -1972,6 +1984,11 @@ export default function NexusChatPanel({
               {agentRuns.length > 0 && (
                 <div className="nexus-conversation-actions" aria-label="Recoverable NEXUS agent runs">
                   <span className="nexus-muted">RECOVERABLE RUNS</span>
+                  <button type="button" className="nexus-link-button"
+                    disabled={resumeBusy || sending || conversationBusy}
+                    onClick={() => void refreshAgentRuns()}>
+                    Refresh runs
+                  </button>
                   {agentRuns.map((run) => {
                     const safe = ["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase);
                     const leaseActive = run.status === "claimed" &&
