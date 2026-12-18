@@ -8,7 +8,8 @@ import pytest
 
 from odei_api.services import nexus_tool_execution_journal as module
 from odei_api.services.nexus_tool_execution_journal import (
-    MongoNexusToolExecutionJournal, NexusToolJournalError,
+    MongoNexusToolExecutionJournal,
+    NexusToolJournalError,
 )
 
 
