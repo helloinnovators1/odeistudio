@@ -105,15 +105,28 @@ def test_companion_pairing_code_is_one_time_and_session_can_be_revoked(tmp_path)
         replay = client.post("/v1/pair", headers=headers, json={"code": code})
         assert replay.status_code == 401
 
+        renewed = client.post(
+            "/v1/session/renew",
+            headers={**headers, "Authorization": f"Bearer {token}"},
+        )
+        assert renewed.status_code == 200
+        rotated_token = renewed.json()["access_token"]
+        assert rotated_token != token
+        old_session = client.get(
+            "/v1/workspace/files",
+            headers={**headers, "Authorization": f"Bearer {token}"},
+        )
+        assert old_session.status_code == 401
+
         revoked = client.post(
             "/v1/session/revoke",
-            headers={**headers, "Authorization": f"Bearer {token}"},
+            headers={**headers, "Authorization": f"Bearer {rotated_token}"},
         )
         assert revoked.status_code == 204
 
         denied = client.get(
             "/v1/workspace/files",
-            headers={**headers, "Authorization": f"Bearer {token}"},
+            headers={**headers, "Authorization": f"Bearer {rotated_token}"},
         )
         assert denied.status_code == 401
     finally:
