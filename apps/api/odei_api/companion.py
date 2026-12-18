@@ -260,6 +260,16 @@ class PairingManager:
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         return self._tokens.pop(digest, None) is not None
 
+    def renew(self, token: str) -> str | None:
+        """Rotate a live session token; expired or revoked tokens cannot renew."""
+        if not self.is_valid(token):
+            return None
+        self.revoke(token)
+        renewed = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(renewed.encode("utf-8")).hexdigest()
+        self._tokens[digest] = self._clock() + self.token_ttl_seconds
+        return renewed
+
 
 def _validate_origins(origins: Iterable[str]) -> set[str]:
     allowed: set[str] = set()
@@ -733,6 +743,18 @@ def create_companion_app(
             raise HTTPException(status_code=400, detail="File is unavailable for safe reading") from exc
         return {"workspace_id": workspace_id, "path": path, "content": content}
 
+    @app.post("/v1/session/renew")
+    async def renew_session(request: Request):
+        token = require_bearer(request)
+        renewed = pairing.renew(token)
+        if renewed is None:
+            raise HTTPException(status_code=401, detail="Companion session has expired")
+        return {
+            "access_token": renewed,
+            "token_type": "Bearer",
+            "expires_in": pairing.token_ttl_seconds,
+        }
+
     @app.post("/v1/session/revoke", status_code=204)
     async def revoke_session(request: Request):
         token = require_bearer(request)
@@ -825,6 +847,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the ODEI read-only local workspace companion")
     parser.add_argument("--port", type=int, default=int(os.getenv("ODEI_COMPANION_PORT", DEFAULT_PORT)))
     parser.add_argument("--diagnose", action="store_true", help="check local prerequisites and exit")
+    parser.add_argument(
+        "--workspace-root",
+        help="canonical path to the exact folder already selected by the trusted desktop host",
+    )
+    parser.add_argument(
+        "--allow-patch-apply",
+        action="store_true",
+        help="grant the selected root write eligibility; signed server approval remains mandatory",
+    )
     args = parser.parse_args()
 
     origins = [
@@ -879,19 +910,31 @@ def main() -> int:
             return 2
 
     selected_paths: list[str] = []
-    while True:
+    if args.workspace_root:
+        # The desktop main process supplies the exact path chosen by the user.
+        # Do not open a second folder picker or silently substitute another root.
         try:
-            selected = select_directory_native()
-        except RuntimeError as exc:
-            print(str(exc), file=sys.stderr)
+            selected_root = os.path.realpath(os.path.expanduser(args.workspace_root))
+            if not os.path.isdir(selected_root):
+                raise ValueError("The desktop-selected workspace is not an accessible directory")
+            selected_paths.append(selected_root)
+        except (OSError, ValueError) as exc:
+            print(f"Invalid desktop-selected workspace: {exc}", file=sys.stderr)
             return 2
-        if not selected:
-            break
-        if selected not in selected_paths:
-            selected_paths.append(selected)
-        answer = input("Select another project folder? [y/N]: ").strip().casefold()
-        if answer not in {"y", "yes"}:
-            break
+    else:
+        while True:
+            try:
+                selected = select_directory_native()
+            except RuntimeError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            if not selected:
+                break
+            if selected not in selected_paths:
+                selected_paths.append(selected)
+            answer = input("Select another project folder? [y/N]: ").strip().casefold()
+            if answer not in {"y", "yes"}:
+                break
     if not selected_paths:
         print("No project folders selected.")
         return 1
@@ -907,7 +950,12 @@ def main() -> int:
     code = pairing.issue_pairing_code()
     try:
         for selected_path in selected_paths:
-            workspace_ids.append(registry.register_selected_root(selected_path))
+            workspace_ids.append(
+                registry.register_selected_root(
+                    selected_path,
+                    allow_patch_apply=args.allow_patch_apply,
+                )
+            )
         import uvicorn
 
         app = create_companion_app(

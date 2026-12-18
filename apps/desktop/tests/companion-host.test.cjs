@@ -1,0 +1,175 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {validateOrigin,safeRelativePath,childEnvironment}=require("../companion-host.cjs");
+test("companion origin permits exact HTTPS and loopback HTTP only",()=>{assert.equal(validateOrigin("https://odeistudio.vercel.app"),"https://odeistudio.vercel.app");assert.equal(validateOrigin("http://127.0.0.1:3002"),"http://127.0.0.1:3002");for(const v of ["http://example.com","https://example.com/path","file:///tmp/app"])assert.throws(()=>validateOrigin(v))});
+test("companion file bridge rejects traversal",()=>{assert.equal(safeRelativePath("src/main.ts"),"src/main.ts");assert.equal(safeRelativePath("src\\main.ts"),"src/main.ts");for(const v of ["","../secret","src/../secret","/etc/passwd","C:\\secret","a//b","a/./b","a\0b"])assert.throws(()=>safeRelativePath(v))});
+test("companion child gets only required environment and public verification keys",()=>{const e=childEnvironment({PATH:"/usr/bin",ODEI_PATCH_APPROVAL_ISSUER:"https://api.example",ODEI_PATCH_APPROVAL_PUBLIC_KEYS:"{}",ODEI_PATCH_APPROVAL_PRIVATE_KEY:"secret",MONGODB_URI:"secret",API_SECRET:"secret"},"https://odeistudio.vercel.app",4321);assert.equal(e.PATH,"/usr/bin");assert.equal(e.ODEI_COMPANION_PORT,"4321");assert.equal(e.ODEI_PATCH_APPROVAL_PUBLIC_KEYS,"{}");assert.equal(e.ODEI_PATCH_APPROVAL_PRIVATE_KEY,undefined);assert.equal(e.MONGODB_URI,undefined);assert.equal(e.API_SECRET,undefined)});
+
+const { CompanionHost } = require("../companion-host.cjs");
+test("native patch application stays disabled unless issuer and pinned public keys are both configured", () => {
+  const missingKeys = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: { ODEI_PATCH_APPROVAL_ISSUER: "https://api.example" } });
+  const complete = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: { ODEI_PATCH_APPROVAL_ISSUER: "https://api.example", ODEI_PATCH_APPROVAL_PUBLIC_KEYS: "{}" } });
+  assert.equal(missingKeys.allowPatchApply, false);
+  assert.equal(complete.allowPatchApply, true);
+});
+test("read-only desktop workspaces reject apply challenges and patch writes", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  await assert.rejects(host.createApplyChallenge(), /read-only/);
+  await assert.rejects(host.applyApprovedPatch({}), /not enabled/);
+});
+test("approved native patch bridge rejects unsafe paths and malformed file operations before transport", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.access = "approval-gated";
+  await assert.rejects(host.applyApprovedPatch({
+    organizationId: "org", projectId: "project", proposalId: "proposal", proposalVersion: 1,
+    challenge: "C".repeat(43), capability: "signed", files: [{
+      path: "../outside.txt", operation: "update", base_sha256: "a".repeat(64),
+      result_sha256: "b".repeat(64), content: "x",
+    }],
+  }), /traversal/);
+});
+test("partial signing configuration is omitted rather than starting a broken writable companion", () => {
+  const env = childEnvironment({ ODEI_PATCH_APPROVAL_ISSUER: "https://api.example" }, "https://odeistudio.vercel.app", 8765);
+  assert.equal(env.ODEI_PATCH_APPROVAL_ISSUER, undefined);
+  assert.equal(env.ODEI_PATCH_APPROVAL_PUBLIC_KEYS, undefined);
+});
+
+test("native apply challenge is POSTed only for an approval-gated workspace", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.access = "approval-gated"; host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async (port, route, options) => {
+    assert.equal(port, 8765);
+    assert.equal(route, "/v1/workspaces/workspace-1/apply-challenge");
+    assert.equal(options.method, "POST");
+    assert.equal(options.token, "main-process-only");
+    return { workspace_id: "workspace-1", challenge: "C".repeat(43), expires_in: 60 };
+  };
+  const challenge = await host.createApplyChallenge();
+  assert.equal(challenge.workspace_id, "workspace-1");
+});
+test("native apply bridge forwards only bounded patch fields and validates durable receipt", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.access = "approval-gated"; host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async (_port, route, options) => {
+    if (route.endsWith("/apply-patch")) {
+      assert.equal(route, "/v1/workspaces/workspace-1/apply-patch");
+      assert.equal(options.method, "POST");
+      assert.equal(options.timeoutMs, 60_000);
+      assert.equal(options.body.files[0].unified_diff, undefined);
+      return {
+        workspace_id: "workspace-1", proposal_id: "proposal-1", proposal_version: 2,
+        applied: true, transaction_id: "transaction-1",
+        transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
+        rollback_required: false,
+        files: [{ path: "src/main.ts", operation: "update", result_sha256: "b".repeat(64), applied: true, durability_confirmed: true }],
+      };
+    }
+    assert.equal(route, "/v1/workspaces/workspace-1/transactions/transaction-1");
+    return { workspace_id: "workspace-1", transaction_id: "transaction-1", state: "committed",
+      receipt: { file_count: 1, applied_paths: ["src/main.ts"] } };
+  };
+  const result = await host.applyApprovedPatch({
+    organizationId: "org-1", projectId: "project-1", proposalId: "proposal-1",
+    proposalVersion: 2, challenge: "C".repeat(43), capability: "signed-capability",
+    files: [{ path: "src/main.ts", operation: "update", base_sha256: "a".repeat(64),
+      result_sha256: "b".repeat(64), content: "new", unified_diff: "not-forwarded" }],
+  });
+  assert.equal(result.transaction_id, "transaction-1");
+  assert.equal(result.receipt_verified, true);
+});
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+test("companion binding distinguishes same-named folders by canonical root", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-binding-"));
+  const first = path.join(base, "one", "workspace");
+  const second = path.join(base, "two", "workspace");
+  fs.mkdirSync(first, { recursive: true });
+  fs.mkdirSync(second, { recursive: true });
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.child = { exitCode: null, killed: false };
+  host.token = "session";
+  host.workspaceId = "opaque-workspace-id";
+  host.workspaceRoot = fs.realpathSync(first);
+  try {
+    assert.equal(host.isBoundTo(first), true);
+    assert.equal(host.isBoundTo(second), false);
+  } finally {
+    host.terminate();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+
+test("companion renews an expiring session inside the main process before workspace requests", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765;
+  host.token = "old-main-process-session";
+  host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 30_000;
+  host.requestAt = async (_port, route, options) => {
+    if (route === "/v1/session/renew") {
+      assert.equal(options.method, "POST");
+      assert.equal(options.token, "old-main-process-session");
+      return { access_token: "rotated-main-process-session", token_type: "Bearer", expires_in: 3600 };
+    }
+    assert.equal(route, "/v1/workspaces/workspace-1/files");
+    assert.equal(options.token, "rotated-main-process-session");
+    return { workspace_id: "workspace-1", files: [] };
+  };
+  const result = await host.request("/v1/workspaces/workspace-1/files");
+  assert.deepEqual(result.files, []);
+  assert.equal(host.token, "rotated-main-process-session");
+  assert.ok(host.sessionExpiresAt > Date.now() + 3_000_000);
+});
+
+test("companion revokes its main-process bearer session before graceful shutdown", async () => {
+  const { EventEmitter } = require("node:events");
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  const child = new EventEmitter();
+  child.exitCode = null;
+  child.killed = false;
+  child.kill = (signal) => {
+    assert.equal(signal, "SIGTERM");
+    child.killed = true;
+    setImmediate(() => { child.exitCode = 0; child.emit("exit", 0, null); });
+  };
+  host.child = child;
+  host.port = 8765;
+  host.token = "revoked-on-stop";
+  host.workspaceId = "workspace-1";
+  host.workspaceRoot = "/selected/workspace";
+  let revoked = false;
+  host.requestAt = async (port, route, options) => {
+    assert.equal(port, 8765);
+    assert.equal(route, "/v1/session/revoke");
+    assert.equal(options.method, "POST");
+    assert.equal(options.token, "revoked-on-stop");
+    revoked = true;
+    return null;
+  };
+  await host.stop();
+  assert.equal(revoked, true);
+  assert.equal(host.status().connected, false);
+  assert.equal(host.status().running, false);
+  assert.equal(host.token, null);
+});
+
+
+test("native workspace search uses the paired main-process session and validates bounded provenance", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async (_port, route, options) => {
+    assert.match(route, /^\/v1\/workspaces\/workspace-1\/search\?/);
+    assert.match(route, /q=needle/);
+    assert.equal(options.token, "main-process-only");
+    return { workspace_id: "workspace-1", matches: [{ path: "src/main.ts", line: 2, snippet: "needle", content_sha256: "a".repeat(64), index_version: "literal-search-v2" }], scanned_files: 1, bytes_scanned: 20, skipped_files: 0, truncated: false, index_version: "literal-search-v2" };
+  };
+  const result = await host.searchFiles("needle");
+  assert.equal(result.matches[0].path, "src/main.ts");
+  host.requestAt = async () => ({ workspace_id: "workspace-1", matches: [{ path: "../outside", line: 1, snippet: "x", content_sha256: "a".repeat(64), index_version: "v2" }], scanned_files: 1, bytes_scanned: 1, skipped_files: 0, truncated: false, index_version: "v2" });
+  await assert.rejects(host.searchFiles("needle"), /invalid workspace search response/i);
+});

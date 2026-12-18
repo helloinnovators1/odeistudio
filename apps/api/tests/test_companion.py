@@ -4,6 +4,8 @@ import base64
 import ctypes
 import hashlib
 import os
+import sys
+from types import SimpleNamespace
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -11,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from odei_api import companion as companion_module
 from odei_api.companion import ApplyChallengeManager, PairingManager, create_companion_app
 from odei_api.config import Settings
 from odei_api.services.patch_approval import issue_patch_apply_capability
@@ -105,15 +108,28 @@ def test_companion_pairing_code_is_one_time_and_session_can_be_revoked(tmp_path)
         replay = client.post("/v1/pair", headers=headers, json={"code": code})
         assert replay.status_code == 401
 
+        renewed = client.post(
+            "/v1/session/renew",
+            headers={**headers, "Authorization": f"Bearer {token}"},
+        )
+        assert renewed.status_code == 200
+        rotated_token = renewed.json()["access_token"]
+        assert rotated_token != token
+        old_session = client.get(
+            "/v1/workspace/files",
+            headers={**headers, "Authorization": f"Bearer {token}"},
+        )
+        assert old_session.status_code == 401
+
         revoked = client.post(
             "/v1/session/revoke",
-            headers={**headers, "Authorization": f"Bearer {token}"},
+            headers={**headers, "Authorization": f"Bearer {rotated_token}"},
         )
         assert revoked.status_code == 204
 
         denied = client.get(
             "/v1/workspace/files",
-            headers={**headers, "Authorization": f"Bearer {token}"},
+            headers={**headers, "Authorization": f"Bearer {rotated_token}"},
         )
         assert denied.status_code == 401
     finally:
@@ -1424,3 +1440,50 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
         assert oversized_limit.status_code == 422
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("allow_patch_apply", [False, True])
+def test_companion_cli_uses_exact_desktop_selected_workspace(
+    tmp_path, monkeypatch, allow_patch_apply
+) -> None:
+    """Desktop launch must not open a second picker or silently switch roots."""
+    selected = tmp_path / "desktop-selected"
+    selected.mkdir()
+    captured = {}
+
+    class FakeRegistry:
+        def __init__(self, journal=None):
+            pass
+
+        def register_selected_root(self, path, *, allow_patch_apply=False):
+            captured["path"] = path
+            captured["allow_patch_apply"] = allow_patch_apply
+            return "opaque-workspace-id"
+
+        def close(self):
+            captured["closed"] = True
+
+    monkeypatch.setenv("ODEI_COMPANION_ALLOWED_ORIGINS", ORIGIN)
+    monkeypatch.delenv("ODEI_PATCH_APPROVAL_ISSUER", raising=False)
+    monkeypatch.delenv("ODEI_PATCH_APPROVAL_PUBLIC_KEYS", raising=False)
+    monkeypatch.setattr(sys, "argv", [
+        "odei-companion", "--workspace-root", str(selected),
+        *(["--allow-patch-apply"] if allow_patch_apply else []),
+    ])
+    monkeypatch.setattr(companion_module, "DurableWorkspaceJournal", lambda _path: object())
+    monkeypatch.setattr(companion_module, "WorkspaceHandleRegistry", FakeRegistry)
+    monkeypatch.setattr(
+        companion_module, "select_directory_native",
+        lambda: pytest.fail("Desktop launch must not open a second folder picker"),
+    )
+    monkeypatch.setattr(
+        companion_module, "create_companion_app",
+        lambda *args, **kwargs: captured.update(app_args=args, app_kwargs=kwargs) or object(),
+    )
+    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=lambda *args, **kwargs: None))
+
+    assert companion_module.main() == 0
+    assert captured["path"] == os.path.realpath(selected)
+    assert captured["allow_patch_apply"] is allow_patch_apply
+    assert captured["closed"] is True
+    assert captured["app_kwargs"]["allowed_origins"] == [ORIGIN]

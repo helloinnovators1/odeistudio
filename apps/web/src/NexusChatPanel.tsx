@@ -55,6 +55,12 @@ interface Props {
   isOpen?: boolean;
   activeFile?: { path: string; content: string } | null;
   workspaceContext?: { accessToken: string; workspaceId: string; files: CompanionFile[] } | null;
+  localWorkspaceContext?: {
+    files: CompanionFile[];
+    workspaceKey?: string;
+    searchFiles?: (query: string, signal?: AbortSignal) => Promise<WorkspaceSearchResponse>;
+    readFile: (path: string, signal?: AbortSignal) => Promise<string>;
+  } | null;
   initialPrompt?: string;
   initialMode?: "ask" | "plan" | "agent" | "debug";
   initialContextPaths?: string[];
@@ -99,10 +105,13 @@ function newMessageId(): string {
 }
 
 export default function NexusChatPanel({
-  onClose, isOpen = true, activeFile = null, workspaceContext = null, initialPrompt = "", initialMode = "ask", initialContextPaths = [],
+  onClose, isOpen = true, activeFile = null, workspaceContext = null, localWorkspaceContext = null,
+  initialPrompt = "", initialMode = "ask", initialContextPaths = [],
 }: Props) {
   const config = useMemo(environmentConfig, []);
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
+  const executionFiles = workspaceContext?.files ?? localWorkspaceContext?.files ?? [];
+  const executionWorkspaceKey = workspaceContext?.workspaceId ?? localWorkspaceContext?.workspaceKey ?? JSON.stringify(localWorkspaceContext?.files.map((file) => [file.path, file.size]) ?? []);
   const [desktopAuthEnabled, setDesktopAuthEnabled] = useState(false);
   const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(!isDesktopHost);
   const authAvailable = Boolean(config.auth) && (!isDesktopHost || (desktopSettingsLoaded && desktopAuthEnabled));
@@ -479,7 +488,7 @@ export default function NexusChatPanel({
     setWorkspaceSearchResults(null);
     setWorkspaceSearchError("");
     setWorkspaceSearchBusy(false);
-  }, [workspaceContext?.workspaceId]);
+  }, [workspaceContext?.workspaceId, executionWorkspaceKey]);
 
   useEffect(() => () => {
     workspaceSearchAbortRef.current?.abort();
@@ -641,7 +650,7 @@ export default function NexusChatPanel({
     setCodeExecutionConsent(false);
       setRepositoryPublishConsent(false);
     setExecutionError("");
-  }, [workspaceContext?.workspaceId]);
+  }, [workspaceContext?.workspaceId, executionWorkspaceKey]);
 
   async function signIn() {
     if (!authAvailable || !config.auth || (isDesktopHost && !desktopSettingsLoaded)) {
@@ -790,7 +799,7 @@ export default function NexusChatPanel({
 
   async function startExecution() {
     if (
-      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || !workspaceContext
+      !access || !taskPlan || !["approved", "repairing"].includes(taskPlan.status) || (!workspaceContext && !localWorkspaceContext)
       || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent
       || executionBusy || !config.apiBaseUrl
     ) return;
@@ -802,10 +811,10 @@ export default function NexusChatPanel({
     setExecutionArtifacts(null); setExecutionDiagnostics(null);
     try {
       const snapshot = await buildWorkspaceArchive(
-        workspaceContext.files,
-        (path) => readWorkspaceFile(
-          workspaceContext.accessToken, workspaceContext.workspaceId, path,
-        ),
+        executionFiles,
+        (path) => workspaceContext
+          ? readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, controller.signal)
+          : localWorkspaceContext!.readFile(path, controller.signal),
       );
       if (controller.signal.aborted || generation !== executionGenerationRef.current) return;
       if (snapshot.skippedCount > 0) {
@@ -1253,38 +1262,58 @@ export default function NexusChatPanel({
   }
 
   async function applyApprovedPatchProposal() {
-    if (!access || !config.apiBaseUrl || !workspaceContext || !selectedPatch
+    if (!access || !config.apiBaseUrl || !selectedPatch
       || selectedPatch.status !== "approved" || !selectedPatch.can_decide
       || selectedPatch.files.length < 1 || selectedPatch.files.length > 20 || patchBusy) return;
+    const desktop = window.odeiDesktop;
+    const useDesktopBridge = !workspaceContext && Boolean(desktop);
+    if (!workspaceContext && !useDesktopBridge) {
+      setPatchError("Open the target workspace in ODEI Desktop or pair the local companion before applying.");
+      return;
+    }
     const files = selectedPatch.files;
-    const fileSummary = files.map((file) => `• ${file.operation.toUpperCase()} ${file.path}`).join("\\n");
-    if (!window.confirm(
-      `Apply all ${files.length} approved file operation(s) to the selected local workspace?\\n\\n${fileSummary}\\n\\nEach file operation is atomic. If a later operation fails, NEXUS attempts hash-guarded rollback of earlier operations. A process crash or failed rollback can still require manual recovery.`,
+    const fileSummary = files.map((file) => "• " + file.operation.toUpperCase() + " " + file.path).join("\n");
+    if (!useDesktopBridge && !window.confirm(
+      "Apply all " + files.length + " approved file operation(s) to the selected local workspace?\n\n" +
+      fileSummary + "\n\nThis requires project-owner approval, a fresh session-bound challenge, a short-lived signed capability, base-hash validation and the durable companion transaction journal. Failed batches are rolled back where possible and recovered from the journal after restart.",
     )) return;
     setPatchBusy(true);
     setPatchError("");
     try {
-      const challenge = await createWorkspaceApplyChallenge(
-        workspaceContext.accessToken, workspaceContext.workspaceId,
-      );
+      let workspaceId: string;
+      let challenge: { workspace_id: string; challenge: string; expires_in: number };
+      if (workspaceContext) {
+        workspaceId = workspaceContext.workspaceId;
+        challenge = await createWorkspaceApplyChallenge(workspaceContext.accessToken, workspaceId);
+      } else {
+        let state = await desktop!.workspace.companionState();
+        if (!state.connected) state = await desktop!.workspace.restartCompanion();
+        if (!state.connected || !state.workspaceId) throw new Error("The desktop companion could not pair to the selected workspace. Reopen the folder and inspect the companion status.");
+        if (state.access !== "approval-gated") throw new Error("This desktop workspace is read-only. Configure the server approval issuer and pinned companion verification keys before enabling native writes.");
+        workspaceId = state.workspaceId;
+        challenge = await desktop!.workspace.createApplyChallenge();
+      }
       const capability = await createNexusPatchApplyCapability(
         config.apiBaseUrl, organizationId, projectId, access.accessToken,
-        selectedPatch.proposal_id, selectedPatch.version,
-        workspaceContext.workspaceId, challenge.challenge,
+        selectedPatch.proposal_id, selectedPatch.version, workspaceId, challenge.challenge,
       );
-      const result = await applyApprovedWorkspacePatch(
-        workspaceContext.accessToken, workspaceContext.workspaceId,
-        {
-          organizationId, projectId, proposalId: selectedPatch.proposal_id,
-          proposalVersion: selectedPatch.version, challenge: challenge.challenge,
-          capability: capability.capability, files,
-        },
-      );
+      const request = {
+        organizationId, projectId, proposalId: selectedPatch.proposal_id,
+        proposalVersion: selectedPatch.version, challenge: challenge.challenge,
+        capability: capability.capability, files,
+      };
+      const result = workspaceContext
+        ? await applyApprovedWorkspacePatch(workspaceContext.accessToken, workspaceId, request)
+        : await desktop!.workspace.applyApprovedPatch(request);
       const durable = result.files.every((file) => file.durability_confirmed);
       if (!durable) {
-        setNotice(`NEXUS applied ${result.files.length} file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.`);
+        setNotice("NEXUS applied " + result.files.length + " approved file operation(s), but one or more directory flushes could not be confirmed. Inspect the workspace before continuing.");
+      } else if (result.transaction_id && result.receipt_verified) {
+        setNotice("Applied and journaled all " + result.files.length + " approved file operation(s). Persisted transaction receipt verified: " + result.transaction_id + ". The companion performs hash-guarded recovery when the workspace is registered again.");
+      } else if (result.transaction_id) {
+        setNotice("The patch was applied and journaled (transaction " + result.transaction_id + "), but the persisted receipt could not be re-read. Inspect the workspace and transaction journal before continuing.");
       } else {
-        setNotice(`Applied all ${result.files.length} approved file operation(s). Individual file writes were atomic; compensation is attempted if a later operation fails. A durable crash-recovery journal is not yet implemented.`);
+        setNotice("Applied " + result.files.length + " approved file operation(s), but the companion did not return a durable transaction ID. Inspect the workspace before continuing.");
       }
     } catch (cause) {
       setPatchError(errorMessage(cause));
@@ -1292,7 +1321,6 @@ export default function NexusChatPanel({
       setPatchBusy(false);
     }
   }
-
   async function submitRepositorySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!access || !config.apiBaseUrl || !organizationId || !projectId || demoMode) return;
@@ -1332,7 +1360,7 @@ export default function NexusChatPanel({
 
   async function submitWorkspaceSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!workspaceContext || demoMode) return;
+    if ((!workspaceContext && !localWorkspaceContext?.searchFiles) || demoMode) return;
     const query = workspaceSearchQuery.trim();
     if (!query) {
       setWorkspaceSearchError("Enter a search term.");
@@ -1345,12 +1373,9 @@ export default function NexusChatPanel({
     setWorkspaceSearchError("");
     setWorkspaceSearchResults(null);
     try {
-      const result = await searchWorkspaceFiles(
-        workspaceContext.accessToken,
-        workspaceContext.workspaceId,
-        query,
-        controller.signal,
-      );
+      const result = workspaceContext
+        ? await searchWorkspaceFiles(workspaceContext.accessToken, workspaceContext.workspaceId, query, controller.signal)
+        : await localWorkspaceContext!.searchFiles!(query, controller.signal);
       if (!controller.signal.aborted) setWorkspaceSearchResults(result);
     } catch (cause) {
       if (!controller.signal.aborted) setWorkspaceSearchError(errorMessage(cause));
@@ -1395,8 +1420,11 @@ export default function NexusChatPanel({
         excerpt = await loadNexusWorkspaceExcerpts(
           requestedPaths,
           async (path, signal) => {
-            if (!workspaceContext) throw new Error("Pair the local companion before attaching additional workspace files.");
-            return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            if (workspaceContext) {
+              return readWorkspaceFile(workspaceContext.accessToken, workspaceContext.workspaceId, path, signal);
+            }
+            if (localWorkspaceContext) return localWorkspaceContext.readFile(path, signal);
+            throw new Error("Open a local folder or pair the companion before attaching workspace files.");
           },
           activeFile,
           controller.signal,
@@ -1534,7 +1562,7 @@ export default function NexusChatPanel({
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
     ...selectedContextPaths,
   ]).size;
-  const availableContextFiles = (workspaceContext?.files ?? [])
+  const availableContextFiles = (workspaceContext?.files ?? localWorkspaceContext?.files ?? [])
     .filter((file) => isNexusContextPathAllowed(file.path))
     .slice(0, 100);
   const normalizedContextSearch = contextSearch.trim().replace(/^@/, "").toLocaleLowerCase("en-US");
@@ -1934,15 +1962,15 @@ export default function NexusChatPanel({
             {selectedPatch.status === "pending" && !selectedPatch.can_decide && (
               <p className="nexus-task-safety">Awaiting a project-owner decision.</p>
             )}
-            {selectedPatch.status === "approved" && selectedPatch.can_decide && workspaceContext && selectedPatch.files.length > 0 ? (
+            {selectedPatch.status === "approved" && selectedPatch.can_decide && selectedPatch.files.length > 0 && (workspaceContext || (isDesktopHost && localWorkspaceContext)) ? (
               <button type="button" className="nexus-secondary-button" disabled={patchBusy}
                 onClick={() => void applyApprovedPatchProposal()}>
-                {patchBusy ? "Applying…" : `Apply all ${selectedPatch.files.length} approved file changes`}
+                {patchBusy ? "Applying…" : "Apply all " + selectedPatch.files.length + " approved file changes"}
               </button>
-            ) : selectedPatch.status === "approved" && !workspaceContext ? (
-              <p className="nexus-task-safety">Pair the local companion and select the target workspace before applying this approved change.</p>
+            ) : selectedPatch.status === "approved" && !workspaceContext && !localWorkspaceContext ? (
+              <p className="nexus-task-safety">Open the target folder in ODEI Desktop or pair the local companion before applying this approved change.</p>
             ) : null}
-            <p className="nexus-task-safety">Local writes require explicit confirmation, a fresh session-bound companion challenge and a short-lived owner-signed capability. Each file write is atomic; failed batches attempt reverse-order compensation. Crash-safe journal recovery is still pending.</p>
+            <p className="nexus-task-safety">Writes require explicit apply confirmation, project-owner approval, a fresh session-bound challenge, a short-lived owner-signed capability and current base hashes. The companion journals each batch durably, rolls back failed operations where possible, and runs recovery when the workspace is registered again. Desktop writes remain unavailable unless the companion reports approval-gated access.</p>
             <small>Proposal ID: {selectedPatch.proposal_id} · Version {selectedPatch.version}</small>
           </section>
         )}
@@ -1983,12 +2011,12 @@ export default function NexusChatPanel({
               && (!executionRun || executionRun.status === "failed") && (
               <div className="nexus-execution-controls">
                 <strong>{taskPlan.status === "repairing" ? "REPAIR VERIFICATION" : "ISOLATED EXECUTION"}</strong>
-                {!workspaceContext ? (
-                  <p className="nexus-muted">Connect the local companion and select a workspace before creating an execution snapshot.</p>
+                {!workspaceContext && !localWorkspaceContext ? (
+                  <p className="nexus-muted">Open a local folder or pair the companion before creating an execution snapshot.</p>
                 ) : (
                   <>
-                    <p>{workspaceContext.files.length} local files are visible to the companion. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
-                    {workspaceContext.files.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
+                    <p>{executionFiles.length} files are available from the explicitly selected workspace. A filtered snapshot is created only after both consent checks and your confirmation.{taskPlan.status === "repairing" ? " After reviewing and applying an approved repair proposal, capture a fresh snapshot and rerun verification." : ""}</p>
+                    {executionFiles.length === 0 && <p className="nexus-muted">No readable files are currently listed for this workspace.</p>}
                     <label className="nexus-execution-label" htmlFor="nexus-execution-profile">Server-approved execution profile</label>
                     <select id="nexus-execution-profile" value={executionProfileId}
                       onChange={(event) => setExecutionProfileId(event.target.value)}
@@ -2019,7 +2047,7 @@ export default function NexusChatPanel({
                     <p className="nexus-task-safety">The snapshot excludes known credential paths, dependency/build folders and files larger than 2 MiB. Unreadable files are skipped. No local files are modified.</p>
                     <button type="button" className="nexus-secondary-button"
                       onClick={() => void startExecution()}
-                      disabled={executionBusy || workspaceContext.files.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
+                      disabled={executionBusy || executionFiles.length === 0 || !executionProfileId || !workspaceUploadConsent || !codeExecutionConsent}>
                       {executionBusy ? "Preparing snapshot and queueing…"
                         : taskPlan.status === "repairing" ? "Run verification again" : "Create isolated execution"}
                     </button>
@@ -2174,7 +2202,7 @@ export default function NexusChatPanel({
                 Attach active file excerpt: {activeFile.path}{!isNexusContextPathAllowed(activeFile.path) ? " · excluded from AI context for security" : ""}
               </label>
             )}
-            {!demoMode && workspaceContext && (
+            {!demoMode && (workspaceContext || localWorkspaceContext?.searchFiles) && (
               <form className="nexus-workspace-search" onSubmit={(event) => void submitWorkspaceSearch(event)}>
                 <label htmlFor="nexus-workspace-search">Search local workspace</label>
                 <div className="nexus-workspace-search-row">
@@ -2223,7 +2251,7 @@ export default function NexusChatPanel({
                 )}
               </form>
             )}
-            {!demoMode && workspaceContext && availableContextFiles.length > 0 && (
+            {!demoMode && (workspaceContext || localWorkspaceContext) && availableContextFiles.length > 0 && (
               <details className="nexus-context-picker">
                 <summary>Select workspace files to attach ({selectedContextCount}/5)</summary>
                 <p className="nexus-muted">Only checked files are read and sent. Hidden files and the rest of the workspace are not included automatically.</p>
@@ -2291,7 +2319,7 @@ export default function NexusChatPanel({
                     {file.path} <span className="nexus-muted">({file.size.toLocaleString()} bytes)</span>
                   </label>
                 ))}
-                {workspaceContext.files.filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
+                {(workspaceContext?.files ?? localWorkspaceContext?.files ?? []).filter((file) => isNexusContextPathAllowed(file.path)).length > 100 && <p className="nexus-muted">Showing the first 100 workspace entries. Narrow the workspace in the editor to select other files.</p>}
               </details>
             )}
             <label className="nexus-attach-toggle nexus-tools-toggle">

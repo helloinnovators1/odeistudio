@@ -1,4 +1,5 @@
 const path = require("node:path");
+const fs = require("node:fs");
 const { fileURLToPath } = require("node:url");
 
 const pathWithinBase = (pathname, basePath) => {
@@ -31,6 +32,37 @@ function isTrustedAppFrame(frameUrl, appUrl) {
   }
 }
 
+function captureWorkspaceIdentity(root) {
+  const canonical = fs.realpathSync(root);
+  const metadata = fs.lstatSync(canonical);
+  if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+    throw new Error("Selected workspace root is not a stable directory");
+  }
+  return {
+    path: canonical,
+    device: String(metadata.dev),
+    inode: String(metadata.ino),
+    created: Number(metadata.birthtimeMs),
+  };
+}
+
+function assertWorkspaceIdentity(root, identity) {
+  if (!identity || typeof identity.path !== "string") {
+    throw new Error("Selected workspace identity is unavailable");
+  }
+  const metadata = fs.lstatSync(root);
+  const canonical = fs.realpathSync(root);
+  if (
+    metadata.isSymbolicLink() || !metadata.isDirectory() ||
+    canonical !== identity.path || String(metadata.dev) !== identity.device ||
+    String(metadata.ino) !== identity.inode ||
+    Number(metadata.birthtimeMs) !== identity.created
+  ) {
+    throw new Error("Selected workspace root changed after it was opened");
+  }
+  return canonical;
+}
+
 function literalGitPath(relativePath) {
   if (typeof relativePath !== "string" || !relativePath || relativePath.includes("\0")) {
     throw new TypeError("A non-empty repository-relative Git path is required");
@@ -38,4 +70,4 @@ function literalGitPath(relativePath) {
   return ":(literal)" + relativePath.replace(/\\/g, "/");
 }
 
-module.exports = { isTrustedAppFrame, literalGitPath };
+module.exports = { isTrustedAppFrame, literalGitPath, captureWorkspaceIdentity, assertWorkspaceIdentity };
