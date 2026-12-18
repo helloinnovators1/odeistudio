@@ -80,7 +80,7 @@ def _row(principal, *, status="approved", arguments=None):
         "tool_description": "Read a file",
         "arguments_sha256": approvals._digest("workspace.read_file", arguments),
         "arguments": arguments, "arguments_encrypted": {"ciphertext": "opaque"},
-        "status": status, "version": 2,
+        "status": status, "decision_audited": status == "approved", "version": 2,
         "created_at": datetime.now(timezone.utc),
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=5),
     }
