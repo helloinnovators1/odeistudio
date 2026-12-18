@@ -134,7 +134,6 @@ function createMainWindow() {
     for (const terminal of terminals.values()) terminal.kill();
     terminals.clear();
     if (browserView) { browserView.webContents.close(); browserView = null; }
-    void companionHost.stop();
     mainWindow = null;
   });
   mainWindow.loadURL(APP_URL);
@@ -333,5 +332,15 @@ app.whenReady().then(() => {
   createMainWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) { createMainWindow(); if (selectedWorkspace) void companionHost.start(selectedWorkspace).catch((error) => { console.warn("ODEI companion restart unavailable:", String(error.message || error).slice(0, 300)); }); } });
 });
-app.on("before-quit", () => { companionHost.terminate(); });
-app.on("window-all-closed", () => { void companionHost.stop(); if (process.platform !== "darwin") app.quit(); });
+let companionShutdownInProgress = false;
+app.on("before-quit", (event) => {
+  if (companionShutdownInProgress) return;
+  event.preventDefault();
+  companionShutdownInProgress = true;
+  void companionHost.stop().finally(() => app.quit());
+});
+process.on("exit", () => { companionHost.terminate(); });
+app.on("window-all-closed", () => {
+  if (process.platform === "darwin") void companionHost.stop();
+  else app.quit();
+});
