@@ -397,3 +397,51 @@ def test_agent_observes_interrupt_after_provider_final_answer(tmp_path):
             cancel_check=lambda: next(checks),
         )
     assert len(client.responses.calls) == 1
+
+
+
+def test_agent_persists_checkpoint_boundaries_before_and_after_read_tool_dispatch(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('safe')"}])
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name="read_attached_excerpt",
+                arguments='{"path":"src/main.py"}', call_id="checkpoint_call_1",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "Inspection complete."),
+    ])
+    checkpoints = []
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect",
+        workspace_tools=tools, cloud_model_consent=True,
+        checkpoint_sink=checkpoints.append,
+    )
+    assert result.answer == "Inspection complete."
+    phases = [item["phase"] for item in checkpoints]
+    assert phases == ["tool_calls_pending", "tool_results_recorded", "final_answer"]
+    pending = checkpoints[0]["pending_tool_calls"][0]
+    assert pending["name"] == "read_attached_excerpt"
+    assert pending["call_id"] == "checkpoint_call_1"
+    assert checkpoints[1]["history"][-1]["type"] == "function_call_output"
+    assert checkpoints[-1]["final_answer"] == "Inspection complete."
+
+
+def test_agent_stops_when_durable_checkpoint_delivery_fails(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('safe')"}])
+    client = FakeClient([_response([SimpleNamespace(type="message")], "Must not return.")])
+
+    def unavailable(_snapshot):
+        raise OSError("checkpoint database unavailable")
+
+    with pytest.raises(AgentRuntimeError, match="checkpoint delivery failed"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+            checkpoint_sink=unavailable,
+        )
+    assert len(client.responses.calls) == 1
