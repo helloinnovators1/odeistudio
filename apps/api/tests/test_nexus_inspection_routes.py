@@ -225,6 +225,10 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     )
     assert response.status_code == 200, response.text
     assert response.json()["tool_names"] == ["read_attached_excerpt"]
+    checkpoint = next(iter(app.state.nexus_agent_checkpoint_store.records.values()))
+    assert checkpoint["status"] == "completed"
+    assert checkpoint["continuation"]["workspace_files"] == _payload()["workspace_files"]
+    assert checkpoint["continuation"]["phase"] == "final_answer"
     actions = [event["action"] for event in audit.events]
     assert "nexus.tool.started" in actions
     assert "nexus.tool.completed" in actions
