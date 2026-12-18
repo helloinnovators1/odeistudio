@@ -50,7 +50,7 @@ The endpoint and token must be configured in the API deployment before cloud syn
 - Add Studio UI for managing per-user MCP credentials.
 - Implement interactive MCP OAuth and token refresh if required by selected providers.
 - Connect the cloud sync endpoint to the actual cloud-agent service and verify delivery end-to-end.
-- Add the generic tool-approval inbox and approval/resume interaction for write-capable agent tools.
+- Complete authenticated end-to-end approval, side-effect reconciliation and rollback acceptance before registering any write-capable agent tools; write execution remains disabled.
 
 
 ## Generic tool approvals
