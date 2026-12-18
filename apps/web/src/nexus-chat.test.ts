@@ -74,7 +74,7 @@ describe("NEXUS chat transport", () => {
   it("binds a chat response to a durable owner-scoped conversation", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(okResponse({
       conversation_persisted: true,
-      conversation_id: "conversation-1",
+      conversation_id: "conversation-1", run_id: "run-1",
     }));
     const result = await sendNexusChat({ ...base, conversationId: "conversation-1" }, fetcher);
     expect(result.conversation_persisted).toBe(true);
@@ -195,7 +195,7 @@ describe("NEXUS chat transport", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answer: "The attached file defines hello().", model: "test-model", read_only: true,
       tools_executed: 2, tool_names: ["list_attached_excerpts", "read_attached_excerpt"],
-      conversation_persisted: true, conversation_id: "conversation-1",
+      conversation_persisted: true, conversation_id: "conversation-1", run_id: "run-1",
     }), { status: 200 }));
     const result = await sendNexusChatInspection({
       ...base, conversationId: "conversation-1",
@@ -350,5 +350,53 @@ describe("NEXUS chat transport", () => {
     await expect(sendNexusChat(base, malformed)).rejects.toThrow("unexpected response contract");
     const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response("x".repeat(32_001), { status: 200 }));
     await expect(sendNexusChat(base, oversized)).rejects.toThrow("oversized response");
+  });
+});
+
+
+
+describe("NEXUS durable agent run recovery", () => {
+  it("lists only validated run metadata through the authenticated project endpoint", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      items: [{
+        run_id: "run-1", status: "paused", phase: "tool_results_recorded",
+        conversation_id: "conversation-1", version: 4,
+        updated_at: "2026-12-18T10:00:00Z", expires_at: "2026-12-25T10:00:00Z",
+      }],
+    }), { status: 200 }));
+    const items = await listNexusAgentRuns(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken,
+      "paused", fetcher,
+    );
+    expect(items[0].run_id).toBe("run-1");
+    expect(fetcher.mock.calls[0][0]).toContain("/nexus/agent-runs?status=paused");
+    expect(fetcher.mock.calls[0][1]).toMatchObject({
+      method: "GET", credentials: "omit", cache: "no-store",
+    });
+  });
+
+  it("sends a resume ID without resending encrypted workspace excerpts", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      answer: "Recovered.", model: "test-model", read_only: true,
+      tools_executed: 0, tool_names: [], conversation_persisted: true,
+      conversation_id: "conversation-1", run_id: "run-1",
+    }), { status: 200 }));
+    const result = await sendNexusChatInspection({
+      ...base, conversationId: "conversation-1", resumeRunId: "run-1",
+      workspaceFiles: [],
+    }, fetcher);
+    expect(result.run_id).toBe("run-1");
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
+      resume_run_id: "run-1", workspace_files: [],
+    });
+  });
+
+  it("rejects invalid run identifiers before requesting resume", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(sendNexusChatInspection({
+      ...base, conversationId: "conversation-1", resumeRunId: "bad run",
+      workspaceFiles: [],
+    }, fetcher)).rejects.toThrow("Invalid NEXUS resume run ID");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
