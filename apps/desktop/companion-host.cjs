@@ -94,7 +94,8 @@ class CompanionHost {
       const code = await Promise.all([codeReady, this.waitHealthy(port, child)]).then(values => values[0]);
       const pair = await this.requestAt(port, "/v1/pair", { method: "POST", body: { code } });
       if (!pair || typeof pair.access_token !== "string" || !pair.access_token ||
-          pair.token_type !== "Bearer" || !Array.isArray(pair.permissions) || !pair.permissions.includes("workspace:read")) throw new Error("Invalid companion pairing response");
+          pair.token_type !== "Bearer" || !Number.isInteger(pair.expires_in) || pair.expires_in < 1 || pair.expires_in > 86_400 ||
+          !Array.isArray(pair.permissions) || !pair.permissions.includes("workspace:read")) throw new Error("Invalid companion pairing response");
       const list = await this.requestAt(port, "/v1/workspaces", { token: pair.access_token });
       if (!list || !Array.isArray(list.workspaces) || list.workspaces.length !== 1) throw new Error("Companion did not register exactly one selected workspace");
       const workspace = list.workspaces[0];
