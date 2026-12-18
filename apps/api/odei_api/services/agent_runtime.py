@@ -234,13 +234,16 @@ def run_nexus_agent(
         raw_calls = continuation.get("tool_calls", 0)
         raw_rounds = continuation.get("tool_rounds", 0)
         if (
-            not isinstance(raw_history, list) or not isinstance(raw_seen, list)
+            not isinstance(raw_history, list) or len(raw_history) > 256
+            or not isinstance(raw_seen, list)
             or not all(isinstance(item, str) and item for item in raw_seen)
-            or len(raw_seen) > MAX_AGENT_TOOL_CALLS
+            or len(raw_seen) > MAX_AGENT_TOOL_CALLS or len(set(raw_seen)) != len(raw_seen)
             or not isinstance(raw_invoked, list)
+            or len(raw_invoked) > MAX_AGENT_TOOL_CALLS
             or not all(isinstance(item, str) and item for item in raw_invoked)
             or isinstance(raw_calls, bool) or not isinstance(raw_calls, int)
-            or not 0 <= raw_calls <= MAX_AGENT_TOOL_CALLS
+            or not 0 <= raw_calls <= MAX_AGENT_TOOL_CALLS or raw_calls != len(raw_seen)
+            or len(raw_invoked) > raw_calls
             or isinstance(raw_rounds, bool) or not isinstance(raw_rounds, int)
             or not 0 <= raw_rounds <= MAX_AGENT_TURNS
         ):
