@@ -22,6 +22,7 @@ from odei_api.services.agent_runtime import (
     AgentAuditError,
     AgentRunCancelled,
     AgentRuntimeError,
+    AgentToolOutcomeUncertain,
     run_nexus_agent,
 )
 from odei_api.services.conversation_store import ConversationStoreError
@@ -992,6 +993,16 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=409, detail={
             "code": "NEXUS_RUN_INTERRUPTED",
             "message": "The NEXUS run was interrupted by an authenticated control request.",
+        }) from exc
+    except AgentToolOutcomeUncertain as exc:
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="failure", message_count=message_count,
+            file_count=len(workspace_files), mode=payload.mode,
+        )
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_TOOL_OUTCOME_UNCERTAIN",
+            "message": "A tool handler failed after dispatch. NEXUS did not replay it; reconcile the authenticated run before resuming.",
         }) from exc
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
         await _append_nexus_chat_audit(
