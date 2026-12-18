@@ -616,6 +616,7 @@ export interface NexusAgentRun {
   status: "ready" | "paused" | "claimed";
   phase: string;
   conversation_id: string | null;
+  lease_expires_at: string | null;
   version: number;
   updated_at: string;
   expires_at: string;
@@ -660,6 +661,7 @@ export async function listNexusAgentRuns(
       !["ready", "paused", "claimed"].includes(String(item.status)) ||
       typeof item.phase !== "string" ||
       (item.conversation_id !== null && typeof item.conversation_id !== "string") ||
+      (item.lease_expires_at !== null && typeof item.lease_expires_at !== "string") ||
       typeof item.version !== "number" || !Number.isInteger(item.version) ||
       typeof item.updated_at !== "string" || typeof item.expires_at !== "string"
     ) throw new NexusChatTransportError("NEXUS returned an invalid agent-run contract.", response.status);
