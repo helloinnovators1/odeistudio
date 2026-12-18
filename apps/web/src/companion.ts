@@ -348,13 +348,14 @@ export async function applyApprovedWorkspacePatch(
         { token },
         fetcher,
       );
-      receiptVerified = receipt.workspace_id === id &&
+      const journalReceipt = receipt.receipt;
+      receiptVerified = Boolean(receipt.workspace_id === id &&
         receipt.transaction_id === result.transaction_id &&
-        receipt.state === "committed" &&
-        receipt.receipt?.file_count === request.files.length &&
-        Array.isArray(receipt.receipt.applied_paths) &&
-        receipt.receipt.applied_paths.length === request.files.length &&
-        receipt.receipt.applied_paths.every((value, index) => value === request.files[index].path);
+        receipt.state === "committed" && journalReceipt &&
+        journalReceipt.file_count === request.files.length &&
+        Array.isArray(journalReceipt.applied_paths) &&
+        journalReceipt.applied_paths.length === request.files.length &&
+        journalReceipt.applied_paths.every((value, index) => value === request.files[index].path));
     } catch {}
   }
   return { ...result, receipt_verified: receiptVerified };
