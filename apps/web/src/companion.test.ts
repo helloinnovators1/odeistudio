@@ -130,7 +130,8 @@ describe("signed companion patch application", () => {
       proposal_id: "proposal-1",
       proposal_version: 2,
       applied: true,
-      transaction_semantics: "per-file-atomic-with-compensating-rollback",
+      transaction_id: "transaction-1",
+      transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
       rollback_required: false,
       files: [
         { path: "main.py", operation: "update", result_sha256: "b".repeat(64), applied: true, durability_confirmed: true },
