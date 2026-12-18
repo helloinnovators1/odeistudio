@@ -52,17 +52,22 @@ test("native apply bridge forwards only bounded patch fields and validates durab
   host.access = "approval-gated"; host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
   host.sessionExpiresAt = Date.now() + 120_000;
   host.requestAt = async (_port, route, options) => {
-    assert.equal(route, "/v1/workspaces/workspace-1/apply-patch");
-    assert.equal(options.method, "POST");
-    assert.equal(options.timeoutMs, 60_000);
-    assert.equal(options.body.files[0].unified_diff, undefined);
-    return {
-      workspace_id: "workspace-1", proposal_id: "proposal-1", proposal_version: 2,
-      applied: true, transaction_id: "transaction-1",
-      transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
-      rollback_required: false,
-      files: [{ path: "src/main.ts", operation: "update", result_sha256: "b".repeat(64), applied: true, durability_confirmed: true }],
-    };
+    if (route.endsWith("/apply-patch")) {
+      assert.equal(route, "/v1/workspaces/workspace-1/apply-patch");
+      assert.equal(options.method, "POST");
+      assert.equal(options.timeoutMs, 60_000);
+      assert.equal(options.body.files[0].unified_diff, undefined);
+      return {
+        workspace_id: "workspace-1", proposal_id: "proposal-1", proposal_version: 2,
+        applied: true, transaction_id: "transaction-1",
+        transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
+        rollback_required: false,
+        files: [{ path: "src/main.ts", operation: "update", result_sha256: "b".repeat(64), applied: true, durability_confirmed: true }],
+      };
+    }
+    assert.equal(route, "/v1/workspaces/workspace-1/transactions/transaction-1");
+    return { workspace_id: "workspace-1", transaction_id: "transaction-1", state: "committed",
+      receipt: { file_count: 1, applied_paths: ["src/main.ts"] } };
   };
   const result = await host.applyApprovedPatch({
     organizationId: "org-1", projectId: "project-1", proposalId: "proposal-1",
@@ -71,4 +76,5 @@ test("native apply bridge forwards only bounded patch fields and validates durab
       result_sha256: "b".repeat(64), content: "new", unified_diff: "not-forwarded" }],
   });
   assert.equal(result.transaction_id, "transaction-1");
+  assert.equal(result.receipt_verified, true);
 });
