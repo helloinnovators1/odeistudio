@@ -65,3 +65,18 @@ Authenticated project-scoped endpoints:
 Approval requests expire after 15 minutes. The API rejects unknown request fields, non-canonical JSON, stale decision versions, mismatched arguments and repeated consumption. The inbox is scoped to the authenticated owner identity, organization and project. The decision and consumption events are audited.
 
 The API currently supplies the durable approval control plane. The model-tool dispatcher must still be connected to create requests, suspend the corresponding run, await the decision and consume authorization immediately before executing a write-capable handler. Studio inbox UI and end-to-end pause/resume verification remain outstanding.
+
+## Encrypted agent continuation checkpoints
+
+The API supports a dedicated key setting for encrypted continuation state:
+
+- `NEXUS_AGENT_CHECKPOINT_ENCRYPTION_KEY`: base64 encoding of exactly 32 random bytes. Generate it independently from the MCP credential key.
+
+The checkpoint encryption primitive uses AES-256-GCM and authenticates the organization, project, ODID issuer, ODID subject, and unique agent run ID as associated data. It rejects scope substitution, unsupported formats, oversized payloads, tampering and missing keys. Provider continuation IDs, message history and pending tool arguments must be stored only inside the encrypted payload.
+
+**Integration status:** the encryption primitive and boundary tests are present on the feature branch. The MongoDB checkpoint lifecycle, transactional approval consumption, lease-based resume worker, live model-tool-loop suspension/resumption and restart/replay acceptance are not yet integrated. Write-capable tools must remain disabled until those pieces pass end-to-end tests. This key must be configured before any checkpoint persistence is enabled.
+
+
+### Tool approval argument encryption
+
+Persisted approval arguments are encrypted with AES-256-GCM using the dedicated `NEXUS_TOOL_APPROVAL_ENCRYPTION_KEY` (base64-encoded 32-byte key). Authenticated additional data binds the ciphertext to organization, project, ODID issuer and subject, approval ID, and the approval-arguments purpose. MongoDB stores ciphertext only; the authenticated owner-scoped inbox decrypts arguments for review. Consumption verifies the stored ciphertext and exact arguments before the atomic one-use state transition. Configure an independently generated key through the deployment secret manager; do not reuse the MCP credentials or agent checkpoint key. Existing plaintext approval records require a controlled migration or expiry/revocation before this implementation is enabled in production.
