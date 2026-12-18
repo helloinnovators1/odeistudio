@@ -333,6 +333,13 @@ class McpGateway:
         )
         if current_tool is None:
             raise McpGatewayError("MCP tool is no longer available")
+        current_annotations = current_tool.get("annotations")
+        if (
+            not isinstance(current_annotations, dict)
+            or current_annotations.get("readOnlyHint") is not True
+            or current_annotations.get("destructiveHint") is True
+        ):
+            raise McpGatewayError("MCP tool is no longer explicitly annotated as read-only")
         current_digest = __import__("hashlib").sha256(
             json.dumps(current_tool.get("inputSchema", {"type": "object"}), sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
