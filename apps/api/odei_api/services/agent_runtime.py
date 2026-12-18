@@ -217,6 +217,10 @@ def run_nexus_agent(
         raise ValueError("model must be configured")
     if not cloud_model_consent:
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
+    if tool_journal_sink is not None and governed_registry is None:
+        raise AgentRuntimeError(
+            "Durable tool journaling requires the governed registry; direct tool dispatch is disabled"
+        )
 
     tools = governed_registry.schemas() if governed_registry is not None else workspace_tools.schemas()
     history: list[Any] = []
