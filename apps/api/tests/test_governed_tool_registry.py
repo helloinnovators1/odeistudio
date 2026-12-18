@@ -6,6 +6,7 @@ import pytest
 
 from odei_api.services.governed_tool_registry import (
     GovernedToolError,
+    GovernedToolExecutionUncertain,
     GovernedToolRegistry,
     ToolApproval,
     ToolDefinition,
@@ -210,3 +211,22 @@ def test_approval_requirement_must_be_a_boolean():
                     "additionalProperties": False},
             handler=lambda _: "executed", approval_required="false",
         ))
+
+
+def test_handler_exception_is_uncertain_even_when_it_is_value_or_os_error():
+    def partial_handler(_arguments):
+        raise ValueError("failed after a possible external side effect")
+
+    registry, events = _registry(partial_handler)
+    with pytest.raises(
+        GovernedToolExecutionUncertain,
+        match="external side effects are uncertain",
+    ):
+        registry.execute(
+            "run_diagnostics",
+            {"profile": "python"},
+            approval=_approval({"profile": "python"}),
+        )
+    assert [event["event"] for event in events] == [
+        "nexus.tool.started", "nexus.tool.failed"
+    ]
