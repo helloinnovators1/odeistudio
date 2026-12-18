@@ -16,6 +16,11 @@ from pymongo.errors import PyMongoError
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.nexus_tasks import _authorize_project
+from odei_api.services.nexus_tool_approval_crypto import (
+    ToolApprovalEncryptionError,
+    decrypt_tool_approval_arguments,
+    encrypt_tool_approval_arguments,
+)
 
 settings = get_settings()
 router = APIRouter()
@@ -91,10 +96,24 @@ async def _audit(audit, principal: Principal, organization_id: str, project_id: 
     )
 
 
-def _view(row: dict) -> dict:
+def _arguments(row: dict, principal: Principal) -> dict:
+    try:
+        return decrypt_tool_approval_arguments(
+            row["arguments_encrypted"],
+            organization_id=row["organization_id"],
+            project_id=row["project_id"],
+            owner_issuer=principal.issuer,
+            owner_subject=principal.subject,
+            approval_id=row["approval_id"],
+        )
+    except ToolApprovalEncryptionError as exc:
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECRYPT_FAILED", "message": "Approval arguments could not be authenticated."}) from exc
+
+
+def _view(row: dict, principal: Principal) -> dict:
     return {
         "approval_id": row["approval_id"], "tool_name": row["tool_name"],
-        "tool_description": row["tool_description"], "arguments": row["arguments"],
+        "tool_description": row["tool_description"], "arguments": _arguments(row, principal),
         "arguments_sha256": row["arguments_sha256"], "status": row["status"],
         "version": row["version"], "created_at": row["created_at"].isoformat(),
         "expires_at": row["expires_at"].isoformat(),
@@ -116,11 +135,19 @@ async def request_tool_approval(
     collection, audit = await _context(request, organization_id, project_id, principal)
     now = datetime.now(timezone.utc)
     approval_id = uuid4().hex
+    try:
+        encrypted_arguments = encrypt_tool_approval_arguments(
+            payload.arguments, organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            approval_id=approval_id,
+        )
+    except ToolApprovalEncryptionError as exc:
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_ENCRYPTION_UNAVAILABLE", "message": "Approval arguments cannot be safely encrypted."}) from exc
     row = {
         **_scope(organization_id, project_id, principal),
         "approval_id": approval_id, "tool_name": payload.tool_name,
         "tool_description": payload.tool_description,
-        "arguments": payload.arguments, "arguments_sha256": digest,
+        "arguments_encrypted": encrypted_arguments, "arguments_sha256": digest,
         "status": "pending", "version": 1,
         "created_at": now, "expires_at": now + timedelta(seconds=_TTL_SECONDS),
     }
@@ -130,7 +157,7 @@ async def request_tool_approval(
     except Exception as exc:
         await collection.delete_one({"approval_id": approval_id, **_scope(organization_id, project_id, principal)})
         raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_PERSIST_FAILED", "message": "Tool approval could not be durably recorded and audited."}) from exc
-    return _view(row)
+    return _view(row, principal)
 
 
 @router.get(f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tool-approvals", tags=["nexus"])
@@ -150,13 +177,13 @@ async def list_tool_approvals(
             {"$set": {"status": "expired", "updated_at": now}, "$inc": {"version": 1}},
         )
         rows = await collection.find(
-            {**_scope(organization_id, project_id, principal), "status": status},
+            {**_scope(organization_id, project_id, principal), "status": status, "arguments_encrypted": {"$exists": True}},
             {"_id": 0},
         ).sort("created_at", -1).limit(100).to_list(length=100)
         await _audit(audit, principal, organization_id, project_id, "list", "nexus.tool_approval.list", "success", {"status": status, "count": len(rows)})
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_STORE_UNAVAILABLE", "message": "Tool approvals are temporarily unavailable."}) from exc
-    return {"items": [_view(row) for row in rows]}
+    return {"items": [_view(row, principal) for row in rows]}
 
 
 @router.post(f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tool-approvals/{{approval_id}}/decision", tags=["nexus"])
@@ -176,6 +203,7 @@ async def decide_tool_approval(
         row = await collection.find_one_and_update(
             {**_scope(organization_id, project_id, principal),
              "approval_id": approval_id, "status": "pending",
+             "arguments_encrypted": {"$exists": True},
              "version": payload.expected_version, "expires_at": {"$gt": now}},
             {"$set": {"status": status, "decided_at": now, "updated_at": now},
              "$inc": {"version": 1}},
@@ -194,7 +222,7 @@ async def decide_tool_approval(
         raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECISION_FAILED", "message": "Approval decision could not be durably audited."}) from exc
-    return _view(row)
+    return _view(row, principal)
 
 
 @router.post(f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tool-approvals/{{approval_id}}/consume", tags=["nexus"])
@@ -210,6 +238,16 @@ async def consume_tool_approval(
     collection, audit = await _context(request, organization_id, project_id, principal)
     now = datetime.now(timezone.utc)
     try:
+        stored = await collection.find_one(
+            {**_scope(organization_id, project_id, principal),
+             "approval_id": approval_id, "tool_name": payload.tool_name,
+             "arguments_sha256": digest, "status": "approved",
+             "arguments_encrypted": {"$exists": True},
+             "expires_at": {"$gt": now}},
+            {"_id": 0},
+        )
+        if stored is None or _arguments(stored, principal) != payload.arguments:
+            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_INVALID_OR_CONSUMED", "message": "Approval is missing, expired, denied, consumed, or does not match the authenticated stored arguments."})
         row = await collection.find_one_and_update(
             {**_scope(organization_id, project_id, principal),
              "approval_id": approval_id, "tool_name": payload.tool_name,
