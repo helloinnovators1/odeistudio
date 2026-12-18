@@ -228,6 +228,51 @@ class MongoNexusToolExecutionJournal:
             raise NexusToolJournalError("tool failure could not be committed under its lease")
         return self._metadata(row)
 
+    async def abandon_prepared(
+        self, *, tool_call_id: str, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str, run_id: str,
+    ) -> dict[str, Any]:
+        """Explicitly skip a never-dispatched prepared intent during recovery."""
+        scope = self._scope(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
+        )
+        now = datetime.now(timezone.utc)
+        row = await self._collection.find_one_and_update(
+            {**scope, "tool_call_id": tool_call_id, "status": "prepared",
+             "expires_at": {"$gt": now}},
+            {"$set": {"status": "failed", "error_code": "OPERATOR_SKIPPED_UNDISPATCHED",
+                      "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if row is None:
+            raise NexusToolJournalError("prepared tool intent changed before it could be skipped")
+        return self._metadata(row)
+
+    async def skip_reconciliation_required(
+        self, *, tool_call_id: str, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str, run_id: str,
+    ) -> dict[str, Any]:
+        """Record an operator decision not to replay an ambiguous in-flight tool."""
+        scope = self._scope(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
+        )
+        now = datetime.now(timezone.utc)
+        row = await self._collection.find_one_and_update(
+            {**scope, "tool_call_id": tool_call_id,
+             "status": "reconciliation_required",
+             "expires_at": {"$gt": now}},
+            {"$set": {"status": "failed", "error_code": "OPERATOR_SKIPPED_UNCERTAIN",
+                      "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if row is None:
+            raise NexusToolJournalError("ambiguous tool intent changed before operator reconciliation")
+        return self._metadata(row)
+
     async def reconcile_expired_dispatches(self) -> int:
         now = datetime.now(timezone.utc)
         result = await self._collection.update_many(
