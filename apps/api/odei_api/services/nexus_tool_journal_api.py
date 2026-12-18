@@ -251,7 +251,8 @@ async def reconcile_nexus_agent_run(
         rounds = continuation.get("tool_rounds", 0)
         if (
             isinstance(tool_calls, bool) or not isinstance(tool_calls, int)
-            or tool_calls < 0 or tool_calls + len(pending) > 12
+            or tool_calls < 0 or tool_calls > 12 or tool_calls != len(seen)
+            or len(invoked) > tool_calls or tool_calls + len(pending) > 12
             or isinstance(rounds, bool) or not isinstance(rounds, int)
             or rounds < 0 or rounds >= 6
         ):
