@@ -1,6 +1,7 @@
 """Real MongoDB acceptance tests for encrypted NEXUS agent checkpoints."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 from datetime import datetime, timedelta, timezone
@@ -107,6 +108,22 @@ async def test_checkpoint_store_enforces_scope_cas_leases_and_recovery_on_mongod
                 expected_version=second["version"],
                 **recovery_scope,
             )
+
+        race_scope = scope | {"run_id": uuid4().hex}
+        race_checkpoint = await store.create({"phase": "paused"}, **race_scope)
+        claims = await asyncio.gather(
+            store.claim_for_resume(
+                expected_version=race_checkpoint["version"],
+                worker_id="race-worker-a", **race_scope,
+            ),
+            store.claim_for_resume(
+                expected_version=race_checkpoint["version"],
+                worker_id="race-worker-b", **race_scope,
+            ),
+            return_exceptions=True,
+        )
+        assert sum(isinstance(item, dict) for item in claims) == 1
+        assert sum(isinstance(item, AgentCheckpointStoreError) for item in claims) == 1
     finally:
         await client.drop_database(database_name)
         await client.close()
