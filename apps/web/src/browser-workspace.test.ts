@@ -38,6 +38,13 @@ describe("browser-selected local workspace", () => {
     await expect(readBrowserWorkspaceFile(root, "../secrets.txt")).rejects.toThrow("invalid");
     await expect(readBrowserWorkspaceFile(root, "src/../secrets.txt")).rejects.toThrow("invalid");
   });
+  it("honors an already-aborted NEXUS context read", async () => {
+    const root = directory("project", [fileEntry("README.md", "hello")]);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(readBrowserWorkspaceFile(root, "README.md", controller.signal))
+      .rejects.toMatchObject({ name: "AbortError" });
+  });
   it("rejects oversized files instead of loading them into the editor", async () => {
     const large = new File(["x".repeat(2 * 1024 * 1024 + 1)], "large.txt");
     const root = directory("project", [{

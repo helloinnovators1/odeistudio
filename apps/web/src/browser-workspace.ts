@@ -35,14 +35,25 @@ export async function listBrowserDirectory(handle: BrowserDirectoryHandle): Prom
   await visit(handle, "", 0);
   return files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
-export async function readBrowserWorkspaceFile(handle: BrowserDirectoryHandle, path: string): Promise<string> {
+export async function readBrowserWorkspaceFile(handle: BrowserDirectoryHandle, path: string, signal?: AbortSignal): Promise<string> {
+  const checkAborted = () => {
+    if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+  };
+  checkAborted();
   const segments = path.split("/");
   if (!path || path.length > 4096 || segments.some(part => !part || part === "." || part === ".." || part.includes("\\"))) throw new Error("The requested file path is invalid.");
   let directory = handle;
-  for (const segment of segments.slice(0, -1)) directory = await directory.getDirectoryHandle(segment);
+  for (const segment of segments.slice(0, -1)) {
+    checkAborted();
+    directory = await directory.getDirectoryHandle(segment);
+  }
+  checkAborted();
   const file = await directory.getFileHandle(segments[segments.length - 1]).then(item => item.getFile());
+  checkAborted();
   if (file.size > MAX_FILE_BYTES) throw new Error("This file is larger than the 2 MB browser preview limit. Use the desktop app for large files.");
-  return file.text();
+  const content = await file.text();
+  checkAborted();
+  return content;
 }
 export async function pickBrowserFiles(): Promise<Array<{ path: string; content: string; size: number }>> {
   const picker = (window as DirectoryPickerWindow).showOpenFilePicker;
