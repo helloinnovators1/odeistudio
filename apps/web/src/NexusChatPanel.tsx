@@ -1465,8 +1465,9 @@ export default function NexusChatPanel({
   }
 
   async function resumeAgentRun(run: NexusAgentRun) {
+    const leaseExpiry = run.lease_expires_at ? Date.parse(run.lease_expires_at) : Number.NaN;
     const leaseStillActive = run.status === "claimed" &&
-      (!run.lease_expires_at || Date.parse(run.lease_expires_at) > Date.now());
+      (!Number.isFinite(leaseExpiry) || leaseExpiry > Date.now());
     if (!access || !config.apiBaseUrl || !run.conversation_id || sending || resumeBusy || leaseStillActive
       || !["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase)) return;
     if (!window.confirm(
@@ -1979,8 +1980,9 @@ export default function NexusChatPanel({
                   </button>
                   {agentRuns.map((run) => {
                     const safe = ["provider_requested", "tool_results_recorded", "steered", "final_answer"].includes(run.phase);
+                    const leaseExpiry = run.lease_expires_at ? Date.parse(run.lease_expires_at) : Number.NaN;
                     const leaseActive = run.status === "claimed" &&
-                      (!run.lease_expires_at || Date.parse(run.lease_expires_at) > Date.now());
+                      (!Number.isFinite(leaseExpiry) || leaseExpiry > Date.now());
                     return (
                       <button key={run.run_id} type="button" className="nexus-link-button"
                         disabled={!safe || leaseActive || resumeBusy || sending || conversationBusy}
