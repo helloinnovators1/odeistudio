@@ -270,7 +270,7 @@ class GovernedToolRegistry:
         try:
             self._audit({"event": "nexus.tool.completed", **event})
         except Exception as exc:
-            raise GovernedToolError(
+            raise GovernedToolAuditError(
                 "tool result is uncertain because audit delivery failed"
             ) from exc
         return rendered
