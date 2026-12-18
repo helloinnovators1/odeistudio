@@ -3,10 +3,11 @@ import hashlib
 import json
 from types import SimpleNamespace
 
-import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
+import pytest
 
+from odei_api.services.governed_tool_registry import ToolApproval
 from odei_api.services.nexus_tool_approvals import (
     ConsumeToolApproval,
     ToolApprovalDecision,
@@ -15,7 +16,6 @@ from odei_api.services.nexus_tool_approvals import (
     consume_approved_tool_action,
     resolve_approved_tool_action,
 )
-from odei_api.services.governed_tool_registry import ToolApproval
 
 
 def test_tool_approval_request_is_strict_and_bounded():
@@ -115,7 +115,6 @@ def test_approval_resolution_requires_audited_decision():
 class _ApprovalConsumeCollection:
     async def find_one_and_update(self, query, *_args, **_kwargs):
         self.query = query
-        return None
 
 
 def test_approval_consumption_requires_audited_decision():
