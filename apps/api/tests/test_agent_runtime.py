@@ -30,6 +30,28 @@ def _response(output, output_text=""):
     return SimpleNamespace(output=output, output_text=output_text)
 
 
+def _governed_registry_for_tools(tools):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _event: None,
+    )
+    for schema in tools.schemas():
+        name = schema["name"]
+        registry.register(ToolDefinition(
+            name=name, capability="workspace.read",
+            schema=schema["parameters"],
+            handler=lambda arguments, tool_name=name: tools.execute(tool_name, arguments),
+            approval_required=False,
+        ))
+    return registry
+
+
 def test_agent_executes_only_registered_read_tools_and_replays_stateless_history(tmp_path) -> None:
     source = tmp_path / "main.py"
     source.write_text("print('ODEI')\n", encoding="utf-8")
@@ -478,6 +500,7 @@ def test_agent_journals_tool_intent_before_dispatch_and_result_after(tmp_path):
     result = run_nexus_agent(
         client, model="test-model", task="Inspect",
         workspace_tools=tools, cloud_model_consent=True,
+        governed_registry=_governed_registry_for_tools(tools),
         tool_journal_sink=journal_sink,
     )
     assert result.answer == "Inspection complete."
@@ -508,6 +531,7 @@ def test_agent_fails_closed_when_tool_intent_cannot_be_journaled(tmp_path):
         run_nexus_agent(
             client, model="test-model", task="Inspect",
             workspace_tools=tools, cloud_model_consent=True,
+            governed_registry=_governed_registry_for_tools(tools),
             tool_journal_sink=unavailable,
         )
 
