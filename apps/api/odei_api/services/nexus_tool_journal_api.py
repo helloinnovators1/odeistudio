@@ -394,7 +394,23 @@ async def reconcile_nexus_agent_run(
             "reconciled_call_count": len(pending),
             "resumable": True,
         }
-    except Exception:
+    except Exception as exc:
+        with suppress(Exception):
+            await audit.append(
+                organization_id=organization_id,
+                actor_issuer=principal.issuer,
+                actor_subject=principal.subject,
+                action="nexus.agent_run.reconcile.failed",
+                target_type="nexus_agent_run",
+                target_id=run_id,
+                outcome="failed",
+                request_id=uuid4().hex,
+                metadata={
+                    "project_id": project_id,
+                    "error_type": type(exc).__name__,
+                    "checkpoint_updated": saved,
+                },
+            )
         if not released:
             # If the checkpoint was updated but the audit could not be committed,
             # terminally fail the run rather than expose an unaudited continuation.
