@@ -796,3 +796,59 @@ def test_live_agent_loop_never_calls_write_handler_when_approval_consumption_fai
     assert handler_calls == []
     assert journal_phases == ["begin", "fail"]
     assert len(client.responses.calls) == 2
+
+
+def test_live_agent_loop_leaves_journal_in_flight_when_completion_audit_fails():
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolAuditError,
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    order = []
+    handler_calls = []
+
+    def audit_sink(event):
+        order.append(("audit", event["event"]))
+        if event["event"] == "nexus.tool.completed":
+            raise RuntimeError("completion audit unavailable")
+
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=audit_sink,
+    )
+    registry.register(ToolDefinition(
+        name="read_probe", capability="workspace.read",
+        schema={"type": "object", "properties": {}, "required": [],
+                "additionalProperties": False},
+        handler=lambda _arguments: handler_calls.append("called") or {"ok": True},
+        approval_required=False,
+    ))
+    client = FakeClient([_response([SimpleNamespace(
+        type="function_call", name="read_probe", arguments="{}",
+        call_id="audit-uncertain-call",
+    )])])
+    journal_phases = []
+
+    def journal_sink(phase, _event):
+        journal_phases.append(phase)
+        if phase == "begin":
+            return {"lease_token": "lease-audit", "version": 1}
+        raise AssertionError("an unaudited handler result must not be committed")
+
+    tools = SelectedExcerptTools([{"path": "README.md", "content": "read-only"}])
+    with pytest.raises(GovernedToolAuditError, match="tool result is uncertain"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+            governed_registry=registry, tool_journal_sink=journal_sink,
+        )
+
+    assert handler_calls == ["called"]
+    assert journal_phases == ["begin"]
+    assert [event for kind, event in order if kind == "audit"] == [
+        "nexus.tool.started", "nexus.tool.completed",
+    ]
+    assert len(client.responses.calls) == 1
