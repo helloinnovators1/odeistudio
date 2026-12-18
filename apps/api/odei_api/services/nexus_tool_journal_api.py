@@ -155,7 +155,15 @@ async def reconcile_nexus_agent_run(
     principal: Principal = principal_dependency,
 ) -> dict:
     """Explicitly skip ambiguous read-only tool calls; never replay them automatically."""
-    await _authorize_project(request, organization_id, project_id, principal)
+    project = await _authorize_project(request, organization_id, project_id, principal)
+    if (
+        project.get("owner_issuer") != principal.issuer
+        or project.get("owner_subject") != principal.subject
+    ):
+        raise HTTPException(status_code=403, detail={
+            "code": "NEXUS_RECOVERY_OWNER_REQUIRED",
+            "message": "Only the project owner may reconcile ambiguous tool executions.",
+        })
     checkpoints = getattr(request.app.state, "nexus_agent_checkpoint_store", None)
     journal = getattr(request.app.state, "nexus_tool_execution_journal", None)
     audit = getattr(request.app.state, "audit_event_store", None)
