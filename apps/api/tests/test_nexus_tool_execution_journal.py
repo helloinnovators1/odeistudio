@@ -227,7 +227,7 @@ async def test_journal_listing_is_owner_scoped_and_metadata_only(journal):
 
 @pytest.mark.asyncio
 async def test_operator_skip_transitions_only_prepared_or_reconciliation_required_intents(journal):
-    prepared = await journal.prepare(
+    await journal.prepare(
         tool_call_id="call-skip-prepared", tool_name="workspace.read_file",
         arguments={"path": "src/main.py"}, **scope(),
     )
