@@ -217,7 +217,17 @@ class CompanionHost {
           item.operation !== normalized[index].operation ||
           item.result_sha256 !== (normalized[index].result_sha256 || "") || item.applied !== true ||
           typeof item.durability_confirmed !== "boolean")) throw new Error("Companion returned an invalid patch application receipt");
-    return result;
+    let receiptVerified = false;
+    try {
+      const receipt = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) +
+        "/transactions/" + encodeURIComponent(result.transaction_id));
+      receiptVerified = Boolean(receipt && receipt.workspace_id === this.workspaceId &&
+        receipt.transaction_id === result.transaction_id && receipt.state === "committed" &&
+        receipt.receipt && receipt.receipt.file_count === normalized.length &&
+        Array.isArray(receipt.receipt.applied_paths) && receipt.receipt.applied_paths.length === normalized.length &&
+        receipt.receipt.applied_paths.every((value, index) => value === normalized[index].path));
+    } catch {}
+    return { ...result, receipt_verified: receiptVerified };
   }
   async listFiles() {
     const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/files");
