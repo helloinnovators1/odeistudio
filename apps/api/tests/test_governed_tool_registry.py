@@ -178,7 +178,7 @@ def test_registry_and_approval_api_use_the_same_tool_bound_digest():
     )
 
 
-@pytest.mark.parametrize("capability", ["execution.run", "patch.propose"])
+@pytest.mark.parametrize("capability", ["execution.run", "unknown.future.write"])
 def test_non_read_only_capabilities_cannot_disable_approval(capability):
     registry, _ = _registry(lambda _: "executed")
     with pytest.raises(GovernedToolError, match="approval is mandatory"):
@@ -188,6 +188,17 @@ def test_non_read_only_capabilities_cannot_disable_approval(capability):
                     "additionalProperties": False},
             handler=lambda _: "executed", approval_required=False,
         ))
+
+
+def test_review_only_patch_proposals_may_be_registered_without_execution_approval():
+    registry, _ = _registry(lambda _: "proposal-created")
+    registry.register(ToolDefinition(
+        name="propose_patch", capability="patch.propose",
+        schema={"type": "object", "properties": {}, "required": [],
+                "additionalProperties": False},
+        handler=lambda _: "proposal-created", approval_required=False,
+    ))
+    assert registry.execute("propose_patch", {}) == "proposal-created"
 
 
 def test_approval_requirement_must_be_a_boolean():
