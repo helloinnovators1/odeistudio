@@ -1,7 +1,7 @@
 """Authenticated NEXUS inspection uses the governed registry and durable audit sink."""
-from copy import deepcopy
 import hashlib
 import json
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
