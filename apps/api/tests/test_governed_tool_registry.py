@@ -37,7 +37,10 @@ def _approval(arguments, **overrides):
         "actor_subject": "user-1",
         "tool_name": "run_diagnostics",
         "arguments_sha256": hashlib.sha256(
-            json.dumps(arguments, sort_keys=True, separators=(",", ":")).encode()
+            json.dumps(
+                {"tool_name": "run_diagnostics", "arguments": arguments},
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            ).encode()
         ).hexdigest(),
         "expires_at": time.time() + 30,
         "approval_id": "approval-1",
