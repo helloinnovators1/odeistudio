@@ -346,6 +346,10 @@ async def inspect_attached_project_excerpts(
         outcome="started", message_count=message_count,
         file_count=len(payload.workspace_files), mode=payload.mode,
     )
+    checkpoint_store = None
+    checkpoint_run_id = None
+    checkpoint_version = None
+    checkpoint_finished = False
     try:
         client, model = get_openai_client(payload.model_id)
         audit_store = getattr(request.app.state, "audit_event_store", None)
@@ -356,6 +360,48 @@ async def inspect_attached_project_excerpts(
             })
         event_loop = asyncio.get_running_loop()
         agent_run_id = uuid4().hex
+        checkpoint_store = getattr(request.app.state, "nexus_agent_checkpoint_store", None)
+        if checkpoint_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_CHECKPOINT_STORE_UNAVAILABLE",
+                "message": "Durable NEXUS continuation storage is required for agent execution.",
+            })
+        checkpoint_run_id = agent_run_id
+        checkpoint = await checkpoint_store.create(
+            {
+                "schema_version": 1, "phase": "starting",
+                "conversation_id": payload.conversation_id,
+                "mode": payload.mode, "model": model,
+                "history": [],
+            },
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            run_id=checkpoint_run_id,
+        )
+        checkpoint_version = checkpoint["version"]
+
+        def persist_checkpoint(snapshot: dict) -> None:
+            nonlocal checkpoint_version
+            continuation = {
+                **snapshot,
+                "conversation_id": payload.conversation_id,
+                "run_id": checkpoint_run_id,
+            }
+            future = asyncio.run_coroutine_threadsafe(
+                checkpoint_store.replace(
+                    continuation, expected_version=checkpoint_version,
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    run_id=checkpoint_run_id,
+                ),
+                event_loop,
+            )
+            try:
+                updated = future.result(timeout=15)
+            except TimeoutError as exc:
+                future.cancel()
+                raise RuntimeError("NEXUS checkpoint persistence timed out") from exc
+            checkpoint_version = updated["version"]
 
         def persist_audit_event(event: dict) -> None:
             event_name = event.get("event")
@@ -691,7 +737,15 @@ async def inspect_attached_project_excerpts(
                 governed_registry=governed_tools,
                 cancel_check=cancel_event.is_set,
                 steer_check=next_steering_message,
+                checkpoint_sink=persist_checkpoint,
             )
+            await checkpoint_store.finish(
+                expected_version=checkpoint_version, status="completed",
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                run_id=checkpoint_run_id,
+            )
+            checkpoint_finished = True
         finally:
             poller_done.set()
             interrupt_watcher.cancel()
@@ -752,6 +806,14 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=502, detail={"code": "NEXUS_INSPECTION_UNAVAILABLE", "message": "NEXUS inspection is temporarily unavailable."}) from exc
     finally:
+        if checkpoint_store is not None and checkpoint_version is not None and not checkpoint_finished:
+            with suppress(Exception):
+                await checkpoint_store.finish(
+                    expected_version=checkpoint_version, status="failed",
+                    organization_id=organization_id, project_id=project_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    run_id=checkpoint_run_id,
+                )
         if owned_mcp_gateway and mcp_gateway is not None:
             await run_in_threadpool(mcp_gateway.close)
 
