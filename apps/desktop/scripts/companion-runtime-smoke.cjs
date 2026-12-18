@@ -39,10 +39,10 @@ async function main() {
     const content = await host.readFile("README.md");
     if (content !== "ODEI bundled companion smoke test\n") throw new Error("Bundled companion read returned unexpected content");
     await host.readFile("src/main.ts");
-    await Promise.reject(host.createApplyChallenge()).then(
-      () => { throw new Error("Read-only companion unexpectedly issued a patch challenge"); },
-      error => { if (!/read-only|approval/i.test(String(error.message))) throw error; },
-    );
+    let challengeRejected = false;
+    try { await host.createApplyChallenge(); }
+    catch (error) { challengeRejected = /read-only|approval/i.test(String(error.message)); }
+    if (!challengeRejected) throw new Error("Read-only companion unexpectedly issued a patch challenge");
     await host.stop();
     if (host.status().connected || host.status().running) throw new Error("Bundled companion did not shut down cleanly");
     process.stdout.write("Bundled companion runtime smoke test passed.\n");
