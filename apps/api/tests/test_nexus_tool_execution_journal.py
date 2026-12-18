@@ -28,6 +28,22 @@ def _matches(row, query):
     return True
 
 
+class Cursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def sort(self, key, direction):
+        self.rows.sort(key=lambda row: row[key], reverse=direction < 0)
+        return self
+
+    def limit(self, count):
+        self.rows = self.rows[:count]
+        return self
+
+    async def to_list(self, length):
+        return self.rows[:length]
+
+
 class Collection:
     def __init__(self):
         self.rows = []
@@ -53,6 +69,14 @@ class Collection:
     async def find_one(self, query):
         row = next((row for row in self.rows if _matches(row, query)), None)
         return dict(row) if row is not None else None
+
+    def find(self, query, projection=None):
+        rows = [
+            {key: value for key, value in row.items()
+             if not (projection or {}).get(key)}
+            for row in self.rows if _matches(row, query)
+        ]
+        return Cursor(rows)
 
     async def find_one_and_update(self, query, update, return_document=None):
         row = next((row for row in self.rows if _matches(row, query)), None)
@@ -174,3 +198,27 @@ async def test_tool_journal_isolated_by_exact_run_principal_and_project(journal)
     )
     assert await journal.load(tool_call_id="call-4", **scope(owner_subject="other-user")) is None
     assert await journal.load(tool_call_id="call-4", **scope(project_id="other-project")) is None
+
+
+
+@pytest.mark.asyncio
+async def test_journal_listing_is_owner_scoped_and_metadata_only(journal):
+    await journal.prepare(
+        tool_call_id="call-list-a", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    await journal.prepare(
+        tool_call_id="call-list-b", tool_name="workspace.read_file",
+        arguments={"path": "src/other.py"}, **scope(),
+    )
+    items = await journal.list_for_owner(
+        organization_id="org-1", project_id="project-1",
+        owner_issuer="https://identity.example", owner_subject="user-1",
+        status="prepared", limit=10,
+    )
+    assert {item["tool_call_id"] for item in items} == {"call-list-a", "call-list-b"}
+    assert all("run_id" in item and "arguments" not in item for item in items)
+    assert await journal.list_for_owner(
+        organization_id="org-1", project_id="project-1",
+        owner_issuer="https://identity.example", owner_subject="other-user",
+    ) == []
