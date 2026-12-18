@@ -1595,3 +1595,98 @@ def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tm
     finally:
         conflict_registry.close()
         journal.close()
+
+
+def test_unconfirmed_patch_durability_keeps_journal_pending_until_recovery(tmp_path, monkeypatch):
+    """Never commit a patch or permit another write when namespace durability is unknown."""
+    from odei_api.services import workspace_patch_apply
+    from odei_api.services.workspace_patch_apply import (
+        WorkspacePatchDurabilityUnconfirmed,
+        WorkspacePatchRecoveryRequired,
+    )
+    from odei_api.services.workspace_transaction_journal import (
+        DurableWorkspaceJournal,
+        DurableWorkspaceLease,
+    )
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    before = "before"
+    after = "after"
+    target.write_text(before, encoding="utf-8")
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "workspace-journal.sqlite3")
+    lease = DurableWorkspaceLease(tmp_path / "state" / "workspace-leases")
+    original_apply = workspace_patch_apply.apply_single_file_patch
+
+    def apply_without_durability_confirmation(grant, item):
+        result = original_apply(grant, item)
+        result["durability_confirmed"] = False
+        return result
+
+    monkeypatch.setattr(
+        workspace_patch_apply,
+        "apply_single_file_patch",
+        apply_without_durability_confirmation,
+    )
+    first_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        workspace_id = first_registry.register_selected_root(
+            selected, allow_patch_apply=True
+        )
+        root_key = first_registry._grants[workspace_id].root_key
+        patch = {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(before.encode("utf-8")).hexdigest(),
+            "result_sha256": hashlib.sha256(after.encode("utf-8")).hexdigest(),
+            "content": after,
+        }
+        with pytest.raises(WorkspacePatchDurabilityUnconfirmed) as failure:
+            first_registry.apply_patch_batch(workspace_id, [patch])
+        transaction_id = failure.value.transaction_id
+        assert target.read_text(encoding="utf-8") == after
+        assert [item["transaction_id"] for item in journal.pending(root_key)] == [
+            transaction_id
+        ]
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="earlier patch transaction"):
+            first_registry.apply_patch_batch(workspace_id, [patch])
+    finally:
+        first_registry.close()
+
+    # A recovery write whose directory durability is still unknown must retain
+    # the journal rather than clearing its before-image.
+    recovery_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        with pytest.raises(
+            WorkspacePatchRecoveryRequired,
+            match="durability could not be confirmed while restoring",
+        ):
+            recovery_registry.register_selected_root(
+                selected, allow_patch_apply=True
+            )
+        assert target.read_text(encoding="utf-8") == before
+        pending_receipt = journal.receipt(root_key, transaction_id)
+        assert pending_receipt is not None
+        assert pending_receipt["state"] == "conflict"
+        assert pending_receipt["receipt"]["durability_unconfirmed_paths"] == [
+            "main.py"
+        ]
+    finally:
+        recovery_registry.close()
+
+    # Once the restored before-image is observed on a later open, recovery can
+    # finish without performing another unconfirmed filesystem mutation.
+    monkeypatch.setattr(
+        workspace_patch_apply, "apply_single_file_patch", original_apply
+    )
+    final_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        final_registry.register_selected_root(selected, allow_patch_apply=True)
+        final_receipt = journal.receipt(root_key, transaction_id)
+        assert final_receipt is not None
+        assert final_receipt["state"] == "recovered"
+        assert journal.pending(root_key) == []
+    finally:
+        final_registry.close()
+        journal.close()
