@@ -231,7 +231,13 @@ class CompanionHost {
         Array.isArray(receipt.receipt.applied_paths) && receipt.receipt.applied_paths.length === normalized.length &&
         receipt.receipt.applied_paths.every((value, index) => value === normalized[index].path));
     } catch {}
-    return { ...result, receipt_verified: receiptVerified };
+    if (!receiptVerified) {
+      throw new Error(
+        "Patch transaction was applied but its durable receipt could not be verified; inspect transaction " +
+        result.transaction_id + " before retrying."
+      );
+    }
+    return { ...result, receipt_verified: true };
   }
   async listFiles() {
     const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/files");
