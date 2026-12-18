@@ -1487,3 +1487,66 @@ def test_companion_cli_uses_exact_desktop_selected_workspace(
     assert captured["allow_patch_apply"] is allow_patch_apply
     assert captured["closed"] is True
     assert captured["app_kwargs"]["allowed_origins"] == [ORIGIN]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX native workspace identity regression")
+def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tmp_path):
+    """A read-only grant must leave crash recovery for a later write-enabled open."""
+    from odei_api.services.workspace_transaction_journal import (
+        DurableWorkspaceJournal,
+        DurableWorkspaceLease,
+        workspace_root_key,
+    )
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    before = "before"
+    after = "after"
+    target.write_text(before, encoding="utf-8")
+
+    root_stat = os.stat(selected)
+    identity = f"posix:{root_stat.st_dev}:{root_stat.st_ino}"
+    root_key = workspace_root_key(selected, identity)
+    before_hash = hashlib.sha256(before.encode("utf-8")).hexdigest()
+    after_hash = hashlib.sha256(after.encode("utf-8")).hexdigest()
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "workspace-journal.sqlite3")
+    lease = DurableWorkspaceLease(tmp_path / "state" / "workspace-leases")
+    journal.prepare(
+        root_key,
+        [{
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": before_hash,
+            "result_sha256": after_hash,
+            "content": after,
+        }],
+        [before],
+    )
+    # Model a process crash after the approved replacement but before commit.
+    target.write_text(after, encoding="utf-8")
+
+    read_only_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        read_only_id = read_only_registry.register_selected_root(
+            selected, allow_patch_apply=False
+        )
+        assert read_only_registry.can_apply_patch(read_only_id) is False
+        assert read_only_registry.read_text(read_only_id, "main.py") == after
+        assert len(journal.pending(root_key)) == 1
+    finally:
+        read_only_registry.close()
+
+    write_enabled_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        write_enabled_id = write_enabled_registry.register_selected_root(
+            selected, allow_patch_apply=True
+        )
+        assert write_enabled_registry.can_apply_patch(write_enabled_id) is True
+        assert write_enabled_registry.read_text(write_enabled_id, "main.py") == before
+        assert journal.pending(root_key) == []
+        receipt = journal.receipt(root_key, journal.receipt(root_key, journal.pending(root_key)[0]["transaction_id"])["transaction_id"]) if journal.pending(root_key) else None
+        assert receipt is None
+    finally:
+        write_enabled_registry.close()
+        journal.close()
