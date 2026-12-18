@@ -172,3 +172,34 @@ async def test_consumer_rechecks_decrypted_arguments_after_atomic_claim(monkeypa
     assert mismatch.value.status_code == 409
     assert row["status"] == "consumed"
     assert audit.events == []
+
+
+@pytest.mark.asyncio
+async def test_consumer_audit_failure_never_returns_dispatch_authorization(monkeypatch, principal):
+    row = _row(principal)
+    collection = Collection([row])
+
+    class FailingAudit:
+        async def append(self, **_event):
+            raise RuntimeError("audit store unavailable")
+
+    monkeypatch.setattr(approvals, "_arguments", lambda stored, _principal: stored["arguments"])
+    approval = await resolve_approved_tool_action(
+        collection, organization_id="org-1", project_id="project-1",
+        principal=principal, tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"},
+    )
+    assert approval is not None
+
+    with pytest.raises(RuntimeError, match="audit store unavailable"):
+        await consume_approved_tool_action(
+            collection, FailingAudit(), organization_id="org-1",
+            project_id="project-1", principal=principal, approval=approval,
+        )
+
+    # A failed audit burns the one-use authorization; it cannot be replayed.
+    assert row["status"] == "consumed"
+    assert await consume_approved_tool_action(
+        collection, Audit(), organization_id="org-1", project_id="project-1",
+        principal=principal, approval=approval,
+    ) is False
