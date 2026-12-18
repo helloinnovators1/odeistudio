@@ -1,8 +1,8 @@
 """Authenticated, metadata-only access to NEXUS tool execution journal records."""
 from __future__ import annotations
 
-from contextlib import suppress
 import json
+from contextlib import suppress
 from typing import Literal
 from uuid import uuid4
 
