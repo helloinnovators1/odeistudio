@@ -12,12 +12,13 @@ from odei_api.services.governed_tool_registry import (
 )
 
 
-def _registry(handler, *, audit=None, consume=None):
+def _registry(handler, *, audit=None, consume=None, resolver=None):
     events = []
     registry = GovernedToolRegistry(
         mode="agent", organization_id="org-1", project_id="project-1",
         actor_issuer="https://identity.example", actor_subject="user-1",
         approval_consumer=consume or (lambda _: True),
+        approval_resolver=resolver,
         audit_sink=audit or events.append,
     )
     registry.register(ToolDefinition(
@@ -147,3 +148,31 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+
+def test_registry_resolves_and_consumes_exact_durable_approval_automatically():
+    calls = []
+    args = {"profile": "python"}
+    resolved = []
+
+    def resolver(tool_name, actual_arguments):
+        resolved.append((tool_name, actual_arguments))
+        return _approval(actual_arguments) if tool_name == "run_diagnostics" else None
+
+    registry, _events = _registry(
+        lambda value: calls.append(value) or {"ok": True},
+        resolver=resolver,
+    )
+    assert registry.execute("run_diagnostics", args) == '{"ok": true}'
+    assert resolved == [("run_diagnostics", args)]
+    assert calls == [args]
+
+
+def test_registry_and_approval_api_use_the_same_tool_bound_digest():
+    from odei_api.services.nexus_tool_approvals import _digest as approval_digest
+
+    arguments = {"profile": "python"}
+    assert GovernedToolRegistry._digest("run_diagnostics", arguments) == approval_digest(
+        "run_diagnostics", arguments,
+    )
