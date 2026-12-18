@@ -103,14 +103,6 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : "NEXUS could not complete the request.";
 }
 
-function isRecoverableAgentRun(run: NexusAgentRun): boolean {
-  return run.status === "paused" || run.status === "ready" || (
-    run.status === "claimed" && typeof run.lease_expires_at === "string" &&
-    Number.isFinite(Date.parse(run.lease_expires_at)) &&
-    Date.parse(run.lease_expires_at) <= Date.now()
-  );
-}
-
 function newMessageId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
