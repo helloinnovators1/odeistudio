@@ -173,3 +173,29 @@ test("native workspace search uses the paired main-process session and validates
   host.requestAt = async () => ({ workspace_id: "workspace-1", matches: [{ path: "../outside", line: 1, snippet: "x", content_sha256: "a".repeat(64), index_version: "v2" }], scanned_files: 1, bytes_scanned: 1, skipped_files: 0, truncated: false, index_version: "v2" });
   await assert.rejects(host.searchFiles("needle"), /invalid workspace search response/i);
 });
+
+test("native patch bridge fails closed when the durable transaction receipt is missing or uncommitted", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.access = "approval-gated"; host.port = 8765; host.token = "main-process-only"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  host.requestAt = async (_port, route) => {
+    if (route.endsWith("/apply-patch")) {
+      return {
+        workspace_id: "workspace-1", proposal_id: "proposal-1", proposal_version: 2,
+        applied: true, transaction_id: "transaction-unverified",
+        transaction_semantics: "durable-write-ahead-journal-with-crash-recovery",
+        rollback_required: false,
+        files: [{ path: "src/main.ts", operation: "update", result_sha256: "b".repeat(64), applied: true, durability_confirmed: true }],
+      };
+    }
+    return { workspace_id: "workspace-1", transaction_id: "transaction-unverified", state: "pending",
+      receipt: { file_count: 1, applied_paths: ["src/main.ts"] } };
+  };
+  await assert.rejects(host.applyApprovedPatch({
+    organizationId: "org-1", projectId: "project-1", proposalId: "proposal-1",
+    proposalVersion: 2, challenge: "C".repeat(43), capability: "signed-capability",
+    files: [{ path: "src/main.ts", operation: "update", base_sha256: "a".repeat(64),
+      result_sha256: "b".repeat(64), content: "new" }],
+  }), /transaction-unverified.*before retrying/i);
+});
+
