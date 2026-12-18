@@ -19,7 +19,8 @@ class MongoDemoDataStore:
         self.fixtures = fixtures_collection
 
     async def initialize(self) -> None:
-        await self.settings.create_index([("_id", ASCENDING)], unique=True)
+        # MongoDB creates the unique _id index automatically. Attempting to
+        # recreate it with unique=True is rejected by Atlas (code 197).
         await self.fixtures.create_index([("demo_marker", ASCENDING), ("kind", ASCENDING)])
 
     async def get_state(self, *, session: Any = None) -> dict[str, Any]:
