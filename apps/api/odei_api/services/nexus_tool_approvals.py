@@ -221,7 +221,7 @@ async def decide_tool_approval(
         raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECISION_FAILED", "message": "Approval decision could not be durably audited."}) from exc
-    return _view(row)
+    return _view(row, principal)
 
 
 @router.post(f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/tool-approvals/{{approval_id}}/consume", tags=["nexus"])
