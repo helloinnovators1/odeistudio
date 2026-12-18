@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -56,9 +57,9 @@ class Collection:
 @pytest.fixture
 def store(monkeypatch):
     monkeypatch.setattr(module, "encrypt_agent_checkpoint",
-                        lambda payload, **_scope: {"ciphertext": repr(payload)})
+                        lambda payload, **_scope: {"ciphertext": json.dumps(payload)})
     monkeypatch.setattr(module, "decrypt_agent_checkpoint",
-                        lambda encrypted, **_scope: eval(encrypted["ciphertext"]))
+                        lambda encrypted, **_scope: json.loads(encrypted["ciphertext"]))
     return MongoAgentCheckpointStore(Collection())
 
 
