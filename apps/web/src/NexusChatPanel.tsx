@@ -2015,8 +2015,9 @@ export default function NexusChatPanel({
                       (!Number.isFinite(leaseExpiry) || leaseExpiry > Date.now());
                     return (
                       <button key={run.run_id} type="button" className="nexus-link-button"
-                        disabled={(!safe && !needsReconciliation) || leaseActive || resumeBusy || sending || conversationBusy}
-                        title={leaseActive ? "The prior worker lease has not expired yet"
+                        disabled={!run.conversation_id || (!safe && !needsReconciliation) || leaseActive || resumeBusy || sending || conversationBusy}
+                        title={!run.conversation_id ? "The saved conversation binding is unavailable"
+                          : leaseActive ? "The prior worker lease has not expired yet"
                           : safe ? "Resume from the last encrypted safe checkpoint"
                             : needsReconciliation ? "Skip pending calls without replaying ambiguous operations"
                               : "This checkpoint is not resumable"}
