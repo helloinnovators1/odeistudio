@@ -55,6 +55,10 @@ class CompanionHost {
       connected: Boolean(this.token && this.workspaceId), workspaceId: this.workspaceId,
       workspaceName: this.workspaceName, access: this.access, error: this.lastError };
   }
+  isBoundTo(selectedRoot) {
+    try { return Boolean(this.status().connected && this.workspaceRoot && this.workspaceRoot === fs.realpathSync(selectedRoot)); }
+    catch { return false; }
+  }
   async start(selectedRoot) {
     if (this.starting) await this.starting;
     const root = fs.realpathSync(selectedRoot);
