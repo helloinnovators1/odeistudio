@@ -123,7 +123,7 @@ class CompanionHost {
     const response = await this.fetchImpl("http://127.0.0.1:" + port + route, {
       method: options.method || "GET", headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4000),
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(options.timeoutMs || 4000),
     });
     if (response.status === 204) return null;
     const body = await response.json().catch(() => null);
@@ -197,7 +197,7 @@ class CompanionHost {
     });
     if (totalBytes > 5 * 1024 * 1024) throw new TypeError("Approved patch exceeds the 5 MB aggregate content limit");
     const result = await this.request("/v1/workspaces/" + encodeURIComponent(this.workspaceId) + "/apply-patch", {
-      method: "POST",
+      method: "POST", timeoutMs: 60_000,
       body: { organization_id: organizationId, project_id: projectId, proposal_id: proposalId,
         proposal_version: proposalVersion, companion_challenge: challenge, capability, files: normalized },
     });
