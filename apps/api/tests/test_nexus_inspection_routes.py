@@ -294,6 +294,8 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     assert response.json()["tool_names"] == ["read_attached_excerpt"]
     checkpoint = next(iter(app.state.nexus_agent_checkpoint_store.records.values()))
     assert checkpoint["status"] == "completed"
+    assert checkpoint["worker_id"] is not None
+    assert checkpoint["lease_token"] is None
     assert checkpoint["continuation"]["workspace_files"] == _payload()["workspace_files"]
     assert checkpoint["continuation"]["phase"] == "final_answer"
     journal = app.state.nexus_tool_execution_journal.records["read_call_1"]
@@ -333,6 +335,9 @@ def test_inspection_fails_closed_before_tool_dispatch_when_audit_is_unavailable(
     # The provider requested a tool, but the governed dispatcher stopped before
     # invoking it when the required durable "started" audit event could not commit.
     assert fake_client.responses.calls == 1
+    checkpoint = next(iter(app.state.nexus_agent_checkpoint_store.records.values()))
+    assert checkpoint["status"] == "paused"
+    assert checkpoint["lease_token"] is None
     assert "nexus.tool.completed" not in [event["action"] for event in audit.events]
 
 
