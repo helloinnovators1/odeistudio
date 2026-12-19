@@ -266,3 +266,22 @@ async def test_checkpoint_load_rejects_metadata_added_when_continuation_omits_fi
 
     with pytest.raises(AgentCheckpointStoreError, match="authenticated or validated"):
         await store.load(**scope())
+
+
+@pytest.mark.parametrize("field,value", [
+    ("organization_id", {"$ne": None}),
+    ("project_id", True),
+    ("owner_issuer", "not-https://identity.example"),
+    ("owner_subject", " user-1"),
+])
+@pytest.mark.asyncio
+async def test_checkpoint_owner_listing_rejects_untrusted_scope_values_before_query(
+    store, field, value
+):
+    owner = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example", "owner_subject": "user-1",
+    }
+    owner[field] = value
+    with pytest.raises(ValueError):
+        await store.list_for_owner(**owner)
