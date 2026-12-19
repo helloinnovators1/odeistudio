@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
-from collections.abc import Mapping
 from typing import Any
 
 from cryptography.exceptions import InvalidTag
@@ -50,15 +50,49 @@ def _aad(*, organization_id: str, project_id: str, owner_issuer: str,
     return json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
 
 
-def encrypt_tool_approval_arguments(arguments: Mapping[str, Any], *, organization_id: str,
+def _validate_json_value(value: Any, ancestors: set[int], depth: int = 0) -> None:
+    """Require exact JSON types before encryption; never rely on encoder coercion."""
+    if depth > 100:
+        raise ValueError("approval arguments exceed the JSON nesting limit")
+    if value is None or type(value) in (str, bool, int):
+        return
+    if type(value) is float:
+        if not math.isfinite(value):
+            raise ValueError("approval arguments contain a non-finite number")
+        return
+    if type(value) not in (dict, list):
+        raise TypeError("approval arguments contain a non-JSON value")
+    identity = id(value)
+    if identity in ancestors:
+        raise ValueError("approval arguments contain a circular reference")
+    ancestors.add(identity)
+    try:
+        if type(value) is dict:
+            for key, child in value.items():
+                if type(key) is not str:
+                    raise TypeError("approval argument object keys must be strings")
+                _validate_json_value(child, ancestors, depth + 1)
+        else:
+            for child in value:
+                _validate_json_value(child, ancestors, depth + 1)
+    finally:
+        ancestors.remove(identity)
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON constant {value} is forbidden")
+
+
+def encrypt_tool_approval_arguments(arguments: dict[str, Any], *, organization_id: str,
                                     project_id: str, owner_issuer: str,
                                     owner_subject: str, approval_id: str) -> dict[str, str]:
-    if not isinstance(arguments, Mapping):
-        raise ToolApprovalEncryptionError("approval arguments must be an object")
+    if type(arguments) is not dict:
+        raise ToolApprovalEncryptionError("approval arguments must be a JSON object")
     try:
-        plaintext = json.dumps(dict(arguments), sort_keys=True, separators=(",", ":"),
+        _validate_json_value(arguments, set())
+        plaintext = json.dumps(arguments, sort_keys=True, separators=(",", ":"),
                                ensure_ascii=False, allow_nan=False).encode("utf-8")
-    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise ToolApprovalEncryptionError("approval arguments must be canonical JSON") from exc
     if not plaintext or len(plaintext) > _MAX_BYTES:
         raise ToolApprovalEncryptionError("approval arguments exceed the encryption size limit")
@@ -87,7 +121,7 @@ def decrypt_tool_approval_arguments(encrypted: Mapping[str, Any], *, organizatio
             _aad(organization_id=organization_id, project_id=project_id,
                  owner_issuer=owner_issuer, owner_subject=owner_subject, approval_id=approval_id),
         )
-        value = json.loads(plaintext)
+        value = json.loads(plaintext, parse_constant=_reject_json_constant)
         if not isinstance(value, dict):
             raise TypeError("decrypted approval arguments are not an object")
         return value
