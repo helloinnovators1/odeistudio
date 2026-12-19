@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -70,7 +71,7 @@ async def test_attachment_store_initializes_owner_and_expiry_indexes():
 async def test_upload_is_private_quarantined_and_metadata_hides_payload():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"private-image-bytes"
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private-image-bytes"
 
     result = await store.create_quarantined(
         attachment_id="a" * 32,
@@ -81,7 +82,7 @@ async def test_upload_is_private_quarantined_and_metadata_hides_payload():
         owner_subject="user-1",
         mime_type="image/png",
         byte_size=len(payload),
-        sha256="b" * 64,
+        sha256=hashlib.sha256(payload).hexdigest(),
         payload=payload,
     )
 
@@ -97,7 +98,7 @@ async def test_upload_is_private_quarantined_and_metadata_hides_payload():
 async def test_attachment_lookup_requires_exact_tenant_project_conversation_and_owner():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"private"
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private"
 
     await store.create_quarantined(
         attachment_id="a" * 32,
@@ -216,6 +217,6 @@ async def test_store_rejects_byte_count_mismatch():
             owner_subject="user-1",
             mime_type="image/png",
             byte_size=99,
-            sha256="b" * 64,
-            payload=b"short",
+            sha256=hashlib.sha256(b"\\x89PNG\\r\\n\\x1a\\n" + b"short").hexdigest(),
+            payload=b"\\x89PNG\\r\\n\\x1a\\n" + b"short",
         )
