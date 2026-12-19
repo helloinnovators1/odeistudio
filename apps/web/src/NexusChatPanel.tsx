@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, listNexusAgentRuns, reconcileNexusAgentRun, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, requestNexusAgentControl, sendNexusChatInspection, sendNexusChatStream, type NexusAgentRun, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, listNexusAgentRuns, reconcileNexusAgentRun, getNexusAgentPreferences, putNexusAgentPreferences, enqueueNexusAgentMessage, requestNexusAgentControl, sendNexusChatInspection, sendNexusChatStream, type NexusAgentRun, type NexusChatMessage, type NexusConversationSummary, type NexusModel, type NexusChatUsage } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -218,6 +218,7 @@ export default function NexusChatPanel({
   const [mode, setMode] = useState<"ask" | "plan" | "agent" | "debug">(initialMode);
   const [inspectionRunning, setInspectionRunning] = useState(false);
   const [sending, setSending] = useState(false);
+  const [lastChatUsage, setLastChatUsage] = useState<NexusChatUsage | null>(null);
   const [chatError, setChatError] = useState("");
   const [integrationsOpen, setIntegrationsOpen] = useState(false);
   const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
@@ -1743,6 +1744,7 @@ export default function NexusChatPanel({
             : message);
         });
       });
+      setLastChatUsage(response.usage);
       setNotice("Streaming response saved from " + response.model + ". Conversation history is stored in your authorized project.");
     } catch (cause) {
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
@@ -2667,6 +2669,11 @@ export default function NexusChatPanel({
                 </button>
               </div>
             </form>
+            {lastChatUsage && (
+              <small className="nexus-usage-meter" aria-live="polite">
+                Last response · {lastChatUsage.input_tokens.toLocaleString()} input · {lastChatUsage.output_tokens.toLocaleString()} output · {lastChatUsage.total_tokens.toLocaleString()} total tokens (provider-reported)
+              </small>
+            )}
           </>
         ) : (
           <div className="nexus-composer-locked">Sign in and select an authorized project to enable chat.</div>
