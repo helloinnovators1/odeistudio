@@ -93,7 +93,36 @@ class MongoNexusToolExecutionJournal:
             raise ValueError("tool_name is invalid")
         if not isinstance(arguments, dict):
             raise TypeError("tool arguments must be a JSON object")
+
+        def validate_value(value: Any, ancestors: set[int], depth: int = 0) -> None:
+            if depth > 100:
+                raise ValueError("tool arguments exceed the JSON nesting limit")
+            if value is None or type(value) in (str, bool, int):
+                return
+            if type(value) is float:
+                if not math.isfinite(value):
+                    raise ValueError("tool arguments contain a non-finite number")
+                return
+            if type(value) not in (dict, list):
+                raise TypeError("tool arguments contain a non-JSON value")
+            identity = id(value)
+            if identity in ancestors:
+                raise ValueError("tool arguments contain a circular reference")
+            ancestors.add(identity)
+            try:
+                if type(value) is dict:
+                    for key, child in value.items():
+                        if type(key) is not str:
+                            raise TypeError("tool argument object keys must be strings")
+                        validate_value(child, ancestors, depth + 1)
+                else:
+                    for child in value:
+                        validate_value(child, ancestors, depth + 1)
+            finally:
+                ancestors.remove(identity)
+
         try:
+            validate_value(arguments, set())
             encoded = json.dumps(
                 {"tool_name": tool_name, "arguments": arguments},
                 sort_keys=True, separators=(",", ":"), ensure_ascii=False,
