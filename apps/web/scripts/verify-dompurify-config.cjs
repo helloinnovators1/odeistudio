@@ -130,6 +130,25 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
         }
       }
     }
+    // Static-key reflection APIs can mutate a property without an assignment
+    // expression (for example Object.defineProperty(options, "SAFE_FOR_TEMPLATES", ...)).
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const callee = node.expression;
+      const isMutationApi =
+        (callee.expression.getText(sourceFile) === "Object" && callee.name.text === "defineProperty") ||
+        (callee.expression.getText(sourceFile) === "Reflect" &&
+          (callee.name.text === "defineProperty" || callee.name.text === "set"));
+      const key = node.arguments[1];
+      if (
+        isMutationApi &&
+        key &&
+        (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)) &&
+        key.text === "SAFE_FOR_TEMPLATES"
+      ) {
+        unsafe = true;
+        return;
+      }
+    }
     ts.forEachChild(node, visit);
   }
   visit(sourceFile);
