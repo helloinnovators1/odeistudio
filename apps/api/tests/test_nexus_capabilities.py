@@ -14,6 +14,7 @@ def test_capability_policy_fails_closed_for_unknown_modes_and_capabilities():
     assert not NexusCapabilityPolicy.allows("ask", "mcp.read")
     assert not NexusCapabilityPolicy.allows("debug", "web.fetch")
     assert not NexusCapabilityPolicy.allows("agent", "workspace.write")
+    assert not NexusCapabilityPolicy.allows("agent", "execution.run")
     assert not NexusCapabilityPolicy.allows("agent", "mcp.admin")
     assert not NexusCapabilityPolicy.allows("agent", "skills.install")
 
@@ -26,7 +27,6 @@ def test_capability_policy_fails_closed_for_unknown_modes_and_capabilities():
         ("agent", "workspace.inspect"),
         ("agent", "workspace.read"),
         ("agent", "patch.propose"),
-        ("agent", "execution.run"),
         ("agent", "mcp.read"),
         ("agent", "web.search"),
         ("agent", "web.fetch"),
@@ -38,6 +38,13 @@ def test_only_explicit_mode_capabilities_are_granted(mode, capability):
     assert mode in MODES
     assert NexusCapabilityPolicy.allows(mode, capability)
     NexusCapabilityPolicy.require(mode, capability)
+
+
+@pytest.mark.parametrize("mode", ["ask", "agent"])
+def test_write_execution_is_denied_until_release_gates_pass(mode):
+    assert not NexusCapabilityPolicy.allows(mode, "execution.run")
+    with pytest.raises(NexusCapabilityDenied):
+        NexusCapabilityPolicy.require(mode, "execution.run")
 
 
 def test_denied_capability_raises_server_side_permission_error():
