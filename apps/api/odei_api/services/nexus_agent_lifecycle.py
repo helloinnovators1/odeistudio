@@ -119,6 +119,15 @@ class MongoNexusAgentLifecycleStore:
             actor_subject=actor_subject, run_id=run_id,
         )
         now = datetime.now(timezone.utc)
+        if not isinstance(payload, dict):
+            raise NexusAgentLifecycleError("Continuation payload must be an object")
+        stage = payload.get("stage")
+        if not isinstance(stage, str) or stage not in {
+            "before_provider", "provider_response", "tool_round_completed",
+            "run_completed",
+        }:
+            raise NexusAgentLifecycleError("Continuation stage is invalid")
+        next_status = "completed" if stage == "run_completed" else "waiting"
         envelope = self._encrypt(payload, aad)
         query = {
             "organization_id": organization_id, "project_id": project_id,
@@ -141,7 +150,7 @@ class MongoNexusAgentLifecycleStore:
                 "organization_id": organization_id, "project_id": project_id,
                 "conversation_id": conversation_id, "run_id": run_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-                "version": 1, "status": "waiting", "encrypted_state": envelope,
+                "version": 1, "status": next_status, "encrypted_state": envelope,
                 "created_at": now, "updated_at": now,
                 "expires_at": now + timedelta(seconds=expires_in_seconds),
             }
