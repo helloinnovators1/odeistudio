@@ -13,7 +13,10 @@ import uuid
 from odei_api.config import get_settings
 from odei_api.mongo_client import create_mongo_client
 from odei_api.services.nexus_attachment_store import MongoNexusAttachmentStore
-from odei_api.services.nexus_image_verification import verify_and_promote_quarantined_image
+from odei_api.services.nexus_image_verification import (
+    NexusImageRejectedError,
+    verify_and_promote_quarantined_image,
+)
 from odei_api.services.nexus_malware_scanner import ClamAVLoopbackScanner
 
 logger = logging.getLogger("odei.nexus.image-worker")
@@ -52,6 +55,16 @@ class NexusImageVerificationWorker:
                 "NEXUS image verification completed for attachment %s",
                 scope["attachment_id"],
             )
+        except NexusImageRejectedError as exc:
+            rejected = await self.store.reject_quarantined_image(
+                **scope,
+                worker_id=self.worker_id,
+                lease_id=lease_id,
+                expected_sha256=record["sha256"],
+                reason_code=exc.reason_code,
+            )
+            if not rejected:
+                logger.warning("NEXUS image rejection lost its verification lease")
         except Exception as exc:
             logger.warning(
                 "NEXUS image verification failed for attachment %s (%s)",
