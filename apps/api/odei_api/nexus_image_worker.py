@@ -65,7 +65,7 @@ class NexusImageVerificationWorker:
             )
             if not rejected:
                 logger.warning("NEXUS image rejection lost its verification lease")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - worker boundary must retry and recover
             logger.warning(
                 "NEXUS image verification failed for attachment %s (%s)",
                 scope["attachment_id"], type(exc).__name__,
@@ -80,7 +80,7 @@ class NexusImageVerificationWorker:
                 )
                 if not released:
                     logger.warning("NEXUS image verification lease was no longer owned")
-            except Exception as release_error:
+            except Exception as release_error:  # noqa: BLE001 - lease expiry recovers storage failures
                 logger.error(
                     "NEXUS image verification lease release failed (%s); "
                     "lease expiry will recover it",
