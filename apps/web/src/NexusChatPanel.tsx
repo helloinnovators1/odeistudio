@@ -2674,7 +2674,7 @@ export default function NexusChatPanel({
               {composerSuggestions.length > 0 && (
                 <div id="nexus-composer-suggestions" className="nexus-composer-suggestions" role="listbox" aria-label="Contextual suggestions">
                   {composerSuggestions.map((suggestion, index) => (
-                    <button id="nexus-composer-option-" + {index} key={suggestion.kind + ":" + suggestion.label} type="button" role="option"
+                    <button id={"nexus-composer-option-" + index} key={suggestion.kind + ":" + suggestion.label} type="button" role="option"
                       aria-selected={index === activeSuggestionIndex}
                       onMouseEnter={() => setActiveSuggestionIndex(index)}
                       onClick={() => {
