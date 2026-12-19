@@ -34,8 +34,9 @@ class OutboxCollection:
                     and item["worker_id"] == query["worker_id"]
                     and item.get("claim_token") == query["claim_token"]):
                 item.update(deepcopy(update["$set"]))
-                return
-        raise AssertionError("claimed event not found")
+                return SimpleNamespace(matched_count=1, modified_count=1)
+        # MongoDB update_one is a no-op when the claim token has been replaced.
+        return SimpleNamespace(matched_count=0, modified_count=0)
 
 
 class FakeDatabase:
