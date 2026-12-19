@@ -238,3 +238,16 @@ async def test_checkpoint_store_fails_closed_on_malformed_decrypted_envelope(sto
     monkeypatch.setattr(module, "decrypt_agent_checkpoint", lambda *_args, **_kwargs: [])
     with pytest.raises(AgentCheckpointStoreError, match="authenticated or validated"):
         await store.load(**scope())
+
+
+@pytest.mark.parametrize(("metadata_field", "continuation"), [
+    ("phase", {"phase": "starting", "conversation_id": "conversation-1"}),
+    ("conversation_id", {"phase": "starting", "conversation_id": "conversation-1"}),
+])
+@pytest.mark.asyncio
+async def test_checkpoint_load_rejects_index_metadata_drift(store, metadata_field, continuation):
+    await store.create(continuation, **scope())
+    store._collection.rows[0][metadata_field] = "tampered-index-value"
+
+    with pytest.raises(AgentCheckpointStoreError, match="authenticated or validated"):
+        await store.load(**scope())
