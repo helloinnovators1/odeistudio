@@ -13,7 +13,7 @@ export function getNexusComposerSuggestions(
   draft: string,
   filePaths: readonly string[],
 ): NexusComposerSuggestion[] {
-  const match = /(?:^|\\s)([@/])([^\\s]*)$/.exec(draft);
+  const match = /(?:^|\s)([@/])([^\s]*)$/.exec(draft);
   if (!match) return [];
   const query = match[2].toLowerCase();
   if (match[1] === "/") {
@@ -30,8 +30,8 @@ export function getNexusComposerSuggestions(
 }
 
 export function applyNexusComposerSuggestion(draft: string, suggestion: NexusComposerSuggestion): string {
-  if (!/(?:^|\\s)[@/][^\\s]*$/.test(draft)) return draft;
-  return draft.replace(/(?:^|\\s)([@/])([^\\s]*)$/, (token) => {
+  if (!/(?:^|\s)[@/][^\s]*$/.test(draft)) return draft;
+  return draft.replace(/(?:^|\s)([@/])([^\s]*)$/, (token) => {
     const leadingSpace = token.startsWith(" ") ? " " : "";
     return leadingSpace + (suggestion.kind === "file" ? "@" + suggestion.value : suggestion.label) + " ";
   });
