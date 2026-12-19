@@ -350,3 +350,18 @@ async def test_checkpoint_metadata_rejects_lease_token_outside_claimed_state(sto
     store._collection.rows[0]["lease_token"] = "stale-worker-token"
     with pytest.raises(AgentCheckpointStoreError, match="outside claimed state"):
         store._metadata(store._collection.rows[0])
+
+
+@pytest.mark.parametrize("operation", ["save_claimed", "release"])
+@pytest.mark.asyncio
+async def test_checkpoint_rejects_padded_lease_tokens_before_database_queries(store, operation):
+    with pytest.raises(ValueError, match="lease_token"):
+        if operation == "save_claimed":
+            await store.save_claimed(
+                {"phase": "working"}, lease_token=" lease-token ",
+                expected_version=1, **scope(),
+            )
+        else:
+            await store.release(
+                lease_token=" lease-token ", expected_version=1, **scope(),
+            )
