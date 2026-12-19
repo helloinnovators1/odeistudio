@@ -69,10 +69,9 @@ def test_windows_staged_patch_file_is_opened_with_write_through(monkeypatch):
             output_handle._obj.value = 123
             return 0
 
-    monkeypatch.setattr(windows_file_handles, "_apis", lambda: (object(), FakeNative()))
     monkeypatch.setattr(windows_file_handles, "_check_type", lambda *_args, **_kwargs: None)
     handle = windows_file_handles._create_relative_file(
-        object(), object(), windows_file_handles.wintypes.HANDLE(1), "staged.tmp"
+        object(), FakeNative(), windows_file_handles.wintypes.HANDLE(1), "staged.tmp"
     )
     assert handle.value == 123
     assert captured["create_options"] & windows_file_handles.FILE_WRITE_THROUGH
@@ -92,10 +91,9 @@ def test_windows_delete_target_is_opened_with_write_through(monkeypatch):
             output_handle._obj.value = 456
             return 0
 
-    monkeypatch.setattr(windows_file_handles, "_apis", lambda: (object(), FakeNative()))
     monkeypatch.setattr(windows_file_handles, "_check_type", lambda *_args, **_kwargs: None)
     handle = windows_file_handles._open_relative_file_for_delete(
-        object(), object(), windows_file_handles.wintypes.HANDLE(1), "target.txt"
+        object(), FakeNative(), windows_file_handles.wintypes.HANDLE(1), "target.txt"
     )
     assert handle.value == 456
     assert captured["desired_access"] & windows_file_handles.FILE_WRITE_DATA
