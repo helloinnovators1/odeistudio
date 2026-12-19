@@ -1,0 +1,123 @@
+from dataclasses import dataclass
+
+import pytest
+from PIL import Image
+from io import BytesIO
+
+from odei_api.services.nexus_malware_scanner import MalwareVerdict
+from odei_api.services.nexus_image_verification import (
+    NexusImageVerificationError,
+    retrieve_clean_image_for_owner,
+    verify_and_promote_quarantined_image,
+)
+
+
+def png_bytes():
+    stream = BytesIO()
+    Image.new("RGB", (4, 3), (10, 20, 30)).save(stream, format="PNG")
+    return stream.getvalue()
+
+
+@dataclass
+class Verdict:
+    verdict: MalwareVerdict = MalwareVerdict.CLEAN
+    engine: str = "clamav"
+    signature_version: str = "test-db"
+
+
+class Scanner:
+    def __init__(self, verdict=None, error=None):
+        self.verdict = verdict or Verdict()
+        self.error = error
+        self.scanned = None
+
+    async def scan(self, payload):
+        self.scanned = payload
+        if self.error:
+            raise self.error
+        return self.verdict
+
+
+class Store:
+    def __init__(self, payload=None):
+        import hashlib
+        self.payload = payload if payload is not None else png_bytes()
+        self.digest = hashlib.sha256(self.payload).hexdigest()
+        self.status = "quarantined"
+        self.scope = dict(
+            attachment_id="a" * 32, organization_id="org", project_id="project",
+            conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+        )
+
+    async def get_quarantined_payload_for_owner(self, **scope):
+        if scope != self.scope or self.status != "quarantined":
+            return None
+        return dict(payload=self.payload, mime_type="image/png",
+                    sha256=self.digest, byte_size=len(self.payload))
+
+    async def promote_clean_if_quarantined(self, **values):
+        if (self.status != "quarantined" or values["expected_sha256"] != self.digest
+                or any(values[k] != v for k, v in self.scope.items())):
+            return False
+        self.status = "clean"
+        self.width, self.height = values["width"], values["height"]
+        return True
+
+    async def get_clean_payload_for_owner(self, **scope):
+        if (self.status != "clean" or scope["expected_sha256"] != self.digest
+                or any(scope[k] != v for k, v in self.scope.items())):
+            return None
+        return {"payload": self.payload}
+
+
+@pytest.mark.asyncio
+async def test_exact_stored_bytes_scanned_decoded_and_atomically_promoted():
+    store, scanner = Store(), Scanner()
+    result = await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+    assert scanner.scanned == store.payload
+    assert (result.width, result.height) == (4, 3)
+    assert store.status == "clean"
+
+
+@pytest.mark.asyncio
+async def test_infected_image_stays_quarantined():
+    store = Store()
+    scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
+    with pytest.raises(NexusImageVerificationError, match="clean malware"):
+        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
+async def test_scanner_failure_leaves_quarantine_unchanged():
+    store = Store()
+    scanner = Scanner(error=RuntimeError("daemon unavailable"))
+    with pytest.raises(RuntimeError):
+        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
+async def test_tampered_stored_bytes_are_rejected_before_scan():
+    store = Store()
+    store.payload += b"tamper"
+    scanner = Scanner()
+    with pytest.raises(NexusImageVerificationError, match="integrity"):
+        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+    assert scanner.scanned is None
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
+async def test_clean_retrieval_requires_owner_scope_and_digest():
+    store = Store()
+    await verify_and_promote_quarantined_image(store, Scanner(), **store.scope)
+    payload = await retrieve_clean_image_for_owner(
+        store, **store.scope, expected_sha256=store.digest,
+    )
+    assert payload == store.payload
+    with pytest.raises(NexusImageVerificationError):
+        await retrieve_clean_image_for_owner(
+            store, **{**store.scope, "owner_subject": "other"},
+            expected_sha256=store.digest,
+        )
