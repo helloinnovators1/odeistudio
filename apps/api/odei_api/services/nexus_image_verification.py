@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Protocol
 
 from odei_api.services.nexus_attachments import NexusImageAttachmentError
 from odei_api.services.nexus_image_decoder import decode_image_metadata
-from odei_api.services.nexus_malware_scanner import MalwareVerdict
+from odei_api.services.nexus_malware_scanner import (
+    MAX_SCANNER_SIGNATURE_AGE_SECONDS,
+    MalwareVerdict,
+)
 
 
 class ImageScanner(Protocol):
@@ -30,6 +34,7 @@ class VerifiedImage:
     decoded_format: str
     scanner_engine: str
     scanner_signature_version: str
+    scanner_signature_updated_at: datetime
 
 
 class NexusImageVerificationError(RuntimeError):
@@ -92,6 +97,18 @@ async def verify_and_promote_quarantined_image(
             "Image did not receive a definitive clean malware verdict"
         )
 
+    signature_version = getattr(verdict, "signature_version", "")
+    signature_updated_at = getattr(verdict, "signature_updated_at", None)
+    if (
+        not isinstance(signature_version, str) or not signature_version
+        or not isinstance(signature_updated_at, datetime)
+        or signature_updated_at.tzinfo is None
+    ):
+        raise NexusImageVerificationError("Fresh scanner signature evidence is missing")
+    signature_age = (datetime.now(timezone.utc) - signature_updated_at).total_seconds()
+    if signature_age < -300 or signature_age > MAX_SCANNER_SIGNATURE_AGE_SECONDS:
+        raise NexusImageVerificationError("Scanner signature evidence is stale")
+
     try:
         decoded = decode_image_metadata(payload, mime_type)
     except NexusImageAttachmentError as exc:
@@ -103,7 +120,8 @@ async def verify_and_promote_quarantined_image(
         height=decoded.height,
         decoded_format=decoded.format,
         scanner_engine=getattr(verdict, "engine", ""),
-        scanner_signature_version=getattr(verdict, "signature_version", ""),
+        scanner_signature_version=signature_version,
+        scanner_signature_updated_at=signature_updated_at,
     )
     if not promoted:
         raise NexusImageVerificationError("Image changed state before atomic clean promotion")
@@ -116,7 +134,8 @@ async def verify_and_promote_quarantined_image(
         height=decoded.height,
         decoded_format=decoded.format,
         scanner_engine=verdict.engine,
-        scanner_signature_version=verdict.signature_version,
+        scanner_signature_version=signature_version,
+        scanner_signature_updated_at=signature_updated_at,
     )
 
 
