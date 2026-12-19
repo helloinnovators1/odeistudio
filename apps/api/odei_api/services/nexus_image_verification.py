@@ -77,7 +77,9 @@ async def verify_and_promote_quarantined_image(
 
     verdict = await scanner.scan(payload)
     if getattr(verdict, "verdict", None) is not MalwareVerdict.CLEAN:
-        raise NexusImageVerificationError("Image did not receive a definitive clean malware verdict")
+        raise NexusImageVerificationError(
+            "Image did not receive a definitive clean malware verdict"
+        )
 
     decoded = decode_image_metadata(payload, mime_type)
     promoted = await store.promote_clean_if_quarantined(
