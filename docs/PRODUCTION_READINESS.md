@@ -145,3 +145,29 @@ Confirm any additional settings in the exact release commit's `apps/api/odei_api
 - Authenticated MAD metrics: `GET /api/v1/mad/execution-metrics` — requires verified identity and operator permission.
 
 A release is **GO** only when every release-blocking gate above has an evidence link, an owner and an approval. Until then, keep production traffic disabled and use isolated development/staging environments with synthetic data.
+
+
+## Live Atlas verification addendum — 2026-12-19
+
+This addendum records a direct inspection of the connected MongoDB Atlas organization and the production project. It supersedes neither the release gates above nor any deployment-specific verification that remains outstanding.
+
+- The connected production project `ODEI-Studio-Production` contains cluster `ODEICluster`, a MongoDB 8.0.40 FREE-tier cluster in AWS `AF_SOUTH_1`; Atlas reported cluster state `IDLE` and `paused: false`.
+- The configured application database name inspected was `odei_studio`. Atlas reported 41 collections, 139 indexes, and zero objects / zero data size.
+- Direct counts for `projects`, `nexus_conversations`, `nexus_tool_approvals`, `tasks`, `execution_runs`, `mac_provider_connections`, `audit_events`, `nexus_agent_preferences`, `nexus_skills`, and `repository_index_state` were all zero.
+- Five database users were present, each scoped to the cluster and granted `readWrite` on `odei_studio`. The project access list included `0.0.0.0/0`. No open Atlas alerts were returned.
+- Atlas Performance Advisor returned no suggested indexes, unused/redundant indexes, schema suggestions or slow-query logs. Because the database has no documents and no observed slow-query activity, this result does not demonstrate workload performance.
+
+### Important distinction: infrastructure readiness is not application readiness
+
+The current `apps/api/odei_api/main.py` `/api/v1/health/ready` handler issues MongoDB `ping` and `hello` commands and checks that the topology is a replica set or sharded cluster. The API lifespan separately initializes several stores and creates indexes during startup; startup awaits those initialization calls, so failures in those calls can prevent the process from starting. However, the readiness handler itself does **not** report a versioned migration state, independently inspect the resulting required collections/indexes, verify the canonical production data source, or validate tenant bootstrap/application data. An empty but reachable replica set can therefore satisfy the route after startup initialization even when the intended production data source or data state has not been reconciled.
+
+### Required disposition
+
+1. Confirm whether this Atlas project/cluster/database is the intended production target and whether an empty database is expected. Reconcile against the authoritative source/backup without copying, deleting or seeding data until ownership and intended state are established.
+2. Verify the existing awaited startup store/index initialization against the exact release, establish whether a separate migration mechanism exists and is current, then add explicit versioned schema/application readiness evidence separate from process liveness and basic MongoDB topology checks.
+3. Identify exact API egress ranges or private-network connectivity before narrowing Atlas access. Do not remove the current broad access entry until the deployed API path is known and tested.
+4. Audit each database user and reduce privileges only after mapping runtime use; rotate the previously exposed credential in a coordinated operation that updates the managed runtime secret and verifies the replacement deployment before revoking the old credential.
+5. Validate encrypted backup/PITR configuration and perform an isolated restore drill with recorded RPO/RTO before production cutover.
+6. Keep full product production **NO-GO** until the database, identity, secrets, workers, provider adapters, authenticated end-to-end flows and rollback gates above have evidence and independent review.
+
+No Atlas data, users, network rules, cluster tier or production traffic were changed during this inspection.
