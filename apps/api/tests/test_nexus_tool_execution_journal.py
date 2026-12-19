@@ -327,3 +327,37 @@ async def test_journal_metadata_rejects_corrupt_lease_token(journal):
     row["lease_token"] = None
     with pytest.raises(NexusToolJournalError, match="lease metadata"):
         journal._metadata(row, include_lease=True)
+
+
+@pytest.mark.parametrize("status", [[], {}, True])
+@pytest.mark.asyncio
+async def test_journal_listing_rejects_non_string_status(journal, status):
+    with pytest.raises(ValueError, match="status"):
+        await journal.list_for_owner(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example", owner_subject="user-1",
+            status=status,
+        )
+
+
+@pytest.mark.asyncio
+async def test_journal_dispatch_rejects_whitespace_padded_worker_id(journal):
+    await journal.prepare(
+        tool_call_id="call-worker", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    with pytest.raises(ValueError, match="worker_id"):
+        await journal.begin_dispatch(
+            tool_call_id="call-worker", expected_version=1,
+            worker_id=" worker-a ", **scope(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_journal_metadata_rejects_lease_fields_for_non_dispatching_state(journal):
+    await journal.prepare(
+        tool_call_id="call-state", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    with pytest.raises(NexusToolJournalError, match="lease metadata"):
+        journal._metadata(journal._collection.rows[0], include_lease=True)
