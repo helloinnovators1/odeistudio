@@ -67,7 +67,7 @@ function maskCommentsAndStrings(source) {
 
 function enablesUnsafeTemplateMode(source) {
   const executable = maskCommentsAndStrings(source);
-  return /\bSAFE_FOR_TEMPLATES\s*:\s*(?!false\b)/.test(executable);
+  return /\bSAFE_FOR_TEMPLATES\s*:(?!\s*false\b)/.test(executable);
 }
 
 function findUnsafeTemplateMode(sourceRoot) {
