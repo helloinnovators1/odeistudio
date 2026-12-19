@@ -324,23 +324,27 @@ async def inspect_attached_project_excerpts(
             nonlocal continuation_version
             if lifecycle_store is None:
                 return
-            future = asyncio.run_coroutine_threadsafe(
-                lifecycle_store.save_continuation(
-                    organization_id=organization_id,
-                    project_id=project_id,
-                    conversation_id=conversation_id,
-                    actor_issuer=principal.issuer,
-                    actor_subject=principal.subject,
-                    run_id=agent_run_id,
+            scope = {
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "conversation_id": conversation_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "run_id": agent_run_id,
+            }
+            if checkpoint.get("stage") == "run_completed":
+                operation = lifecycle_store.complete_continuation(
+                    **scope,
                     expected_version=continuation_version,
-                    payload={
-                        **checkpoint,
-                        "model": model,
-                        "mode": payload.mode,
-                    },
-                ),
-                event_loop,
-            )
+                    result=checkpoint.get("terminal_result", {}),
+                )
+            else:
+                operation = lifecycle_store.save_continuation(
+                    **scope,
+                    expected_version=continuation_version,
+                    payload={**checkpoint, "model": model, "mode": payload.mode},
+                )
+            future = asyncio.run_coroutine_threadsafe(operation, event_loop)
             try:
                 continuation_version = future.result(timeout=15)
             except Exception as exc:
