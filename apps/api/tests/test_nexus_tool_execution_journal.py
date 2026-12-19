@@ -427,3 +427,19 @@ async def test_journal_rejects_untrusted_tool_call_id_before_database_queries(
 async def test_journal_rejects_untrimmed_or_empty_tool_call_ids(journal, tool_call_id):
     with pytest.raises(ValueError, match="tool_call_id"):
         await journal.load(tool_call_id=tool_call_id, **scope())
+
+@pytest.mark.parametrize("lease_token", [" lease-token", "lease-token ", "x" * 129])
+@pytest.mark.asyncio
+async def test_journal_metadata_rejects_malformed_persisted_lease_tokens(journal, lease_token):
+    prepared = await journal.prepare(
+        tool_call_id="call-malformed-lease", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    await journal.begin_dispatch(
+        tool_call_id="call-malformed-lease", expected_version=prepared["version"],
+        worker_id="worker-a", **scope(),
+    )
+    row = journal._collection.rows[0]
+    row["lease_token"] = lease_token
+    with pytest.raises(NexusToolJournalError, match="lease metadata"):
+        journal._metadata(row, include_lease=True)
