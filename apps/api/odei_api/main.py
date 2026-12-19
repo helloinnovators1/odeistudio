@@ -51,6 +51,7 @@ from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_patch_proposals import router as nexus_patch_proposals_router
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
+from odei_api.services.nexus_usage import MongoNexusUsageStore
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
@@ -103,6 +104,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.nexus_usage_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -163,6 +165,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await attachment_store.initialize()
             application.state.nexus_attachment_store = attachment_store
+            usage_store = MongoNexusUsageStore(
+                application.state.mongo_database["nexus_usage"],
+            )
+            await usage_store.initialize()
+            application.state.nexus_usage_store = usage_store
             patch_proposal_store = MongoPatchProposalStore(
                 application.state.mongo_database["nexus_patch_proposals"],
                 client,
@@ -217,6 +224,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.task_store = None
             application.state.conversation_store = None
             application.state.nexus_attachment_store = None
+            application.state.nexus_usage_store = None
             application.state.patch_proposal_store = None
             application.state.execution_run_store = None
             application.state.repository_merge_approval_store = None
