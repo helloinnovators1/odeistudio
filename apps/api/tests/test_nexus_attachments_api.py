@@ -231,7 +231,7 @@ def test_upload_rejects_content_length_mismatch(attachment_api_state):
 
 def test_list_route_returns_only_owner_scoped_quarantined_metadata(attachment_api_state):
     client = TestClient(app)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private-payload"
+    payload = b"\x89PNG\r\n\x1a\n" + b"private-payload"
     uploaded = client.post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/chat-1/attachments",
         content=payload, headers={"Authorization": "Bearer test", "Content-Type": "image/png"},
