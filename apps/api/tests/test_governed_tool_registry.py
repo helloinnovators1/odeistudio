@@ -343,3 +343,57 @@ def test_registry_rejects_non_finite_numeric_enum_values(enum_value):
             schema=schema, handler=lambda _: "should-not-run",
             approval_required=False,
         ))
+
+
+class _StringSubclass(str):
+    pass
+
+
+class _IntegerSubclass(int):
+    pass
+
+
+class _FloatSubclass(float):
+    pass
+
+
+class _DictSubclass(dict):
+    pass
+
+
+@pytest.mark.parametrize(
+    "schema,value",
+    [
+        ({"type": "string"}, _StringSubclass("python")),
+        ({"type": "integer"}, _IntegerSubclass(7)),
+        ({"type": "number"}, _FloatSubclass(1.5)),
+    ],
+)
+def test_governed_dispatch_rejects_primitive_type_subclasses(schema, value):
+    object_schema = {
+        "type": "object",
+        "properties": {"value": schema},
+        "required": ["value"],
+        "additionalProperties": False,
+    }
+    with pytest.raises(GovernedToolError, match="invalid type"):
+        _validate_arguments(object_schema, {"value": value})
+
+
+def test_governed_dispatch_rejects_custom_argument_mapping_before_handler():
+    calls = []
+    registry, _events = _registry(lambda args: calls.append(args) or "unexpected")
+    with pytest.raises(GovernedToolError, match="JSON object"):
+        registry.execute("run_diagnostics", _DictSubclass(profile="python"))
+    assert calls == []
+
+
+def test_governed_digest_rejects_custom_identity_and_argument_containers():
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        GovernedToolRegistry._digest(
+            _StringSubclass("run_diagnostics"), {"profile": "python"}
+        )
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        GovernedToolRegistry._digest(
+            "run_diagnostics", _DictSubclass(profile="python")
+        )
