@@ -48,9 +48,14 @@ async function freePort() {
   return port;
 }
 class CompanionHost {
-  constructor({ executablePath, origin, environment = process.env, fetchImpl = fetch, spawnImpl = spawn, freePortImpl = freePort }) {
+  constructor({
+    executablePath, origin, environment = process.env, fetchImpl = fetch,
+    spawnImpl = spawn, freePortImpl = freePort, pairingCodeTimeoutMs = 12_000,
+  }) {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
     this.environment = environment; this.fetchImpl = fetchImpl; this.spawnImpl = spawnImpl; this.freePortImpl = freePortImpl;
+    this.pairingCodeTimeoutMs = Number.isInteger(pairingCodeTimeoutMs) && pairingCodeTimeoutMs > 0
+      ? Math.min(pairingCodeTimeoutMs, 60_000) : 12_000;
     this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null; this.recovering = null; this.recoveryGeneration = 0;
     this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
   }
@@ -108,8 +113,15 @@ class CompanionHost {
       if (this.child !== child) throw new Error("Companion was replaced during startup");
       if (child.exitCode !== null) throw new Error("Companion exited during startup");
     };
-    let awaitingCode = false, codeSeen = false, resolveCode, rejectCode;
-    const codeReady = new Promise((resolve, reject) => { resolveCode = resolve; rejectCode = reject; });
+    let awaitingCode = false, codeSeen = false, resolveCode, rejectCode, codeTimer;
+    const codeReady = new Promise((resolve, reject) => {
+      resolveCode = value => { if (codeTimer) clearTimeout(codeTimer); resolve(value); };
+      rejectCode = error => { if (codeTimer) clearTimeout(codeTimer); reject(error); };
+      codeTimer = setTimeout(
+        () => rejectCode(new Error("Companion did not emit its one-time pairing code before the startup deadline")),
+        this.pairingCodeTimeoutMs,
+      );
+    });
     const childUnavailable = new Promise(resolve => { child.once("exit", resolve); child.once("error", resolve); });
     const requestWhileChildAlive = async (...args) => {
       const childExited = Symbol("companion-exited");
