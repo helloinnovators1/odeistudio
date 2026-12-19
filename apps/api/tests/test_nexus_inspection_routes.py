@@ -80,7 +80,8 @@ class FakeCheckpointStore:
             deepcopy(record["continuation"]),
         )
 
-    async def claim_for_resume(self, *, expected_version, worker_id, **scope):
+    async def claim_for_resume(self, *, expected_version, worker_id, lease_seconds=360, **scope):
+        assert 5 <= lease_seconds <= 360
         record = self.records[scope["run_id"]]
         assert record["version"] == expected_version
         assert record["scope"] == scope
