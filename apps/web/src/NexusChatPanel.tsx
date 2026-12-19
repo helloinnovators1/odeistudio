@@ -1374,6 +1374,21 @@ export default function NexusChatPanel({
     }
   }
 
+  function clipboardImageFiles(data: DataTransfer): File[] {
+    const direct = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
+    const fromItems = Array.from(data.items)
+      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file !== null);
+    const seen = new Set<string>();
+    return [...direct, ...fromItems].filter((file) => {
+      const key = [file.name, file.size, file.lastModified, file.type].join(":");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
   async function uploadImageFiles(files: FileList | File[]) {
     if (imageUploadBusy) return;
     const selected = Array.from(files);
@@ -2429,7 +2444,27 @@ export default function NexusChatPanel({
                 disabled={imageUploadBusy} />
               I consent to storing selected images privately in this project's NEXUS quarantine. They will not be sent to an AI model.
             </label>
-            <div className="nexus-image-attachments" aria-label="Quarantined image attachments">
+            <div className="nexus-image-attachments" aria-label="Quarantined image attachments"
+              tabIndex={0}
+              onPaste={(event) => {
+                const images = clipboardImageFiles(event.clipboardData);
+                if (images.length) {
+                  event.preventDefault();
+                  void uploadImageFiles(images);
+                }
+              }}
+              onDragOver={(event) => {
+                if (Array.from(event.dataTransfer.items).some((item) => item.kind === "file" && item.type.startsWith("image/"))) {
+                  event.preventDefault();
+                }
+              }}
+              onDrop={(event) => {
+                const images = clipboardImageFiles(event.dataTransfer);
+                if (images.length) {
+                  event.preventDefault();
+                  void uploadImageFiles(images);
+                }
+              }}>
               <input ref={imagePickerRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif"
                 multiple hidden disabled={imageUploadBusy}
                 onChange={(event) => {
@@ -2448,7 +2483,7 @@ export default function NexusChatPanel({
                     disabled={imageUploadBusy} onClick={() => void removeImageAttachment(item)}>Remove</button>
                 </div>
               ))}
-              <small>JPEG, PNG, WebP and GIF · max 10 MiB each. Quarantined images cannot yet be viewed or used by models.</small>
+              <small>Choose, drop, or focus this area and paste JPEG, PNG, WebP or GIF images · max 10 MiB each. Quarantined images cannot yet be viewed or used by models.</small>
               {imageUploadError && <p className="nexus-error" role="alert">{imageUploadError}</p>}
               {imageUploadBusy && <button type="button" className="nexus-link-button"
                 onClick={() => imageUploadAbortRef.current?.abort()}>Cancel upload</button>}
@@ -2463,19 +2498,7 @@ export default function NexusChatPanel({
                 disabled={sending || taskBusy || conversationBusy || !consent}
                 onChange={(event) => setDraft(event.target.value)}
                 onPaste={(event) => {
-                  const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"));
-                  if (images.length) {
-                    event.preventDefault();
-                    void uploadImageFiles(images);
-                  }
-                }}
-                onDragOver={(event) => {
-                  if (Array.from(event.dataTransfer.items).some((item) => item.kind === "file" && item.type.startsWith("image/"))) {
-                    event.preventDefault();
-                  }
-                }}
-                onDrop={(event) => {
-                  const images = Array.from(event.dataTransfer.files).filter((file) => file.type.startsWith("image/"));
+                  const images = clipboardImageFiles(event.clipboardData);
                   if (images.length) {
                     event.preventDefault();
                     void uploadImageFiles(images);
