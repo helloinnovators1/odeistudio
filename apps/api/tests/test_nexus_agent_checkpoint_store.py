@@ -502,3 +502,25 @@ async def test_checkpoint_metadata_rejects_datetime_subclasses(store):
     row["created_at"] = _DateTimeSubclass(2026, 12, 19, tzinfo=timezone.utc)
     with pytest.raises(AgentCheckpointStoreError, match="timestamps"):
         store._metadata(row)
+
+
+
+def test_checkpoint_document_binding_rejects_noncanonical_metadata_types():
+    class CustomString(str):
+        pass
+
+    with pytest.raises(ValueError, match="phase binding types"):
+        MongoAgentCheckpointStore._validate_document_binding(
+            {"phase": CustomString("starting")},
+            {"phase": "starting"},
+        )
+    with pytest.raises(ValueError, match="conversation binding types"):
+        MongoAgentCheckpointStore._validate_document_binding(
+            {"phase": "starting", "conversation_id": CustomString("conversation-1")},
+            {"phase": "starting", "conversation_id": "conversation-1"},
+        )
+    with pytest.raises(ValueError, match="binding objects"):
+        MongoAgentCheckpointStore._validate_document_binding(
+            _DictSubclass({"phase": "starting"}),
+            {"phase": "starting"},
+        )
