@@ -29,7 +29,10 @@ class OutboxCollection:
 
     async def update_one(self, query, update):
         for item in self.documents:
-            if item["sync_id"] == query["sync_id"] and item["worker_id"] == query["worker_id"]:
+            if (item["sync_id"] == query["sync_id"]
+                    and item["status"] == query["status"]
+                    and item["worker_id"] == query["worker_id"]
+                    and item.get("claim_token") == query["claim_token"]):
                 item.update(deepcopy(update["$set"]))
                 return
         raise AssertionError("claimed event not found")
@@ -79,6 +82,36 @@ async def test_cloud_sync_outbox_delivers_idempotent_authenticated_event():
     assert captured["payload"]["event_type"] == "skills.snapshot"
     assert captured["payload"]["owner_key"] == cloud_owner_key(config, "https://identity.example", "alice")
     await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_stale_cloud_sync_claim_cannot_finish_a_reclaimed_event():
+    database = FakeDatabase()
+    config = settings()
+    sync_id = await enqueue_cloud_sync_event(
+        database, settings=config, organization_id="org-1", project_id="project-1",
+        owner_issuer="https://identity.example", owner_subject="alice",
+        event_type="skills.snapshot", payload={"skills": []},
+    )
+    row = database.outbox.documents[0]
+    row.update({
+        "status": "claimed", "worker_id": "shared-worker-id",
+        "claim_token": "old-claim-token",
+    })
+    worker = CloudAgentSyncWorker(
+        database, settings=config,
+        client=httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(204))),
+        worker_id="shared-worker-id",
+    )
+
+    # Simulate lease expiry and a second claim by another process that was
+    # configured with the same worker ID. The new token fences the old attempt.
+    row["claim_token"] = "new-claim-token"
+    await worker._finish(sync_id, claim_token="old-claim-token", status="completed")
+
+    assert row["status"] == "claimed"
+    assert row["claim_token"] == "new-claim-token"
+    await worker._client.aclose()
 
 
 @pytest.mark.asyncio
