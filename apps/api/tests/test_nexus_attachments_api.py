@@ -1,0 +1,161 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from odei_api.main import app
+from odei_api.security.auth import Principal, get_current_principal
+
+
+class FakeCollection:
+    def __init__(self, value):
+        self.value = value
+
+    async def find_one(self, _query):
+        return self.value
+
+
+class FakeDatabase:
+    def __init__(self):
+        self.collections = {
+            "organization_memberships": FakeCollection({
+                "organization_id": "org-1",
+                "identity_issuer": "https://identity.example.test/",
+                "identity_subject": "user-1",
+                "status": "active",
+                "role": "developer",
+            }),
+            "projects": FakeCollection({
+                "organization_id": "org-1",
+                "project_id": "project-1",
+                "status": "active",
+                "owner_issuer": "https://identity.example.test/",
+                "owner_subject": "user-1",
+            }),
+            "project_memberships": FakeCollection(None),
+        }
+
+    def __getitem__(self, name):
+        return self.collections[name]
+
+
+class FakeConversationStore:
+    async def get_for_owner(self, **kwargs):
+        if kwargs["owner_subject"] != "user-1":
+            return None
+        return {
+            "conversation_id": kwargs["conversation_id"],
+            "organization_id": kwargs["organization_id"],
+            "project_id": kwargs["project_id"],
+        }
+
+
+class FakeAuditStore:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, **event):
+        self.events.append(event)
+        return event
+
+
+class FakeAttachmentStore:
+    def __init__(self):
+        self.records = {}
+
+    async def create_quarantined(self, **record):
+        self.records[record["attachment_id"]] = record
+        return {
+            "attachment_id": record["attachment_id"],
+            "scan_status": "quarantined",
+        }
+
+    async def get_for_owner(self, **query):
+        record = self.records.get(query["attachment_id"])
+        if record is None:
+            return None
+        if any(record.get(key) != value for key, value in query.items()):
+            return None
+        return {key: value for key, value in record.items() if key != "payload"}
+
+    async def delete_for_owner(self, **query):
+        record = await self.get_for_owner(**query)
+        if record is None:
+            return False
+        self.records.pop(query["attachment_id"], None)
+        return True
+
+    async def delete_for_conversation(self, **query):
+        ids = [
+            key for key, record in self.records.items()
+            if all(record.get(field) == value for field, value in query.items())
+        ]
+        for key in ids:
+            self.records.pop(key, None)
+        return len(ids)
+
+
+@pytest.fixture
+def attachment_api_state():
+    previous = {
+        key: getattr(app.state, key, None)
+        for key in ("mongo_database", "conversation_store", "audit_event_store", "nexus_attachment_store")
+    }
+    app.state.mongo_database = FakeDatabase()
+    app.state.conversation_store = FakeConversationStore()
+    app.state.audit_event_store = FakeAuditStore()
+    app.state.nexus_attachment_store = FakeAttachmentStore()
+    app.dependency_overrides[get_current_principal] = lambda: Principal(
+        subject="user-1", issuer="https://identity.example.test/",
+    )
+    try:
+        yield app.state.nexus_attachment_store
+    finally:
+        app.dependency_overrides.pop(get_current_principal, None)
+        for key, value in previous.items():
+            setattr(app.state, key, value)
+
+
+def test_upload_image_stores_only_in_quarantine(attachment_api_state):
+    client = TestClient(app)
+    payload = b"\x89PNG\r\n\x1a\n" + b"png-payload"
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=payload,
+        headers={"Content-Type": "image/png"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["scan_status"] == "quarantined"
+    assert body["model_usable"] is False
+    stored = attachment_api_state.records[body["attachment_id"]]
+    assert stored["payload"] == payload
+
+
+def test_upload_rejects_mime_spoofing(attachment_api_state):
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=b"<svg></svg>",
+        headers={"Content-Type": "image/png"},
+    )
+    assert response.status_code == 422
+    assert attachment_api_state.records == {}
+
+
+def test_metadata_route_never_returns_image_bytes(attachment_api_state):
+    client = TestClient(app)
+    payload = b"\x89PNG\r\n\x1a\n" + b"png-payload"
+    uploaded = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=payload,
+        headers={"Content-Type": "image/png"},
+    ).json()
+    response = client.get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments/"
+        + uploaded["attachment_id"],
+    )
+    assert response.status_code == 200
+    assert "payload" not in response.json()
+    assert response.json()["scan_status"] == "quarantined"
+    assert response.json()["model_usable"] is False
