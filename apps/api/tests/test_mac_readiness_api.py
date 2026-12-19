@@ -69,3 +69,17 @@ def test_preflight_fails_closed_when_audit_storage_is_unavailable(monkeypatch):
     })
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "MAC_AUDIT_UNAVAILABLE"
+
+
+def test_provider_catalogue_never_claims_connected_or_operational_adapters(monkeypatch):
+    http, audit = client(monkeypatch)
+    response = http.get("/api/v1/mac/deployment-readiness/providers/catalogue")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["catalogue_status"] == "candidate_only"
+    assert body["operations_enabled"] is False
+    providers = {item["provider"]: item for item in body["providers"]}
+    assert {"vercel", "namecheap", "bluehost"} <= set(providers)
+    assert all(item["connection_state"] == "requires_connection" for item in providers.values())
+    assert all(item["adapter_status"] == "not_verified" for item in providers.values())
+    assert audit.events[0]["action"] == "mac.provider_catalogue.read"
