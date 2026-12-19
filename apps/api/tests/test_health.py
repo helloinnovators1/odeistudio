@@ -55,8 +55,10 @@ class FakeMongoAdmin:
     def __init__(self, topology=None, *, fail_ping=False):
         self.topology = topology or {}
         self.fail_ping = fail_ping
+        self.commands = []
 
     async def command(self, name):
+        self.commands.append(name)
         if name == "ping":
             if self.fail_ping:
                 raise RuntimeError("MongoDB unavailable")
@@ -89,17 +91,30 @@ def test_readiness_accepts_replica_set_topology():
     }
 
 
-def test_production_readiness_fails_closed_until_data_source_is_confirmed(monkeypatch):
+def test_production_readiness_checks_database_before_requiring_data_source_confirmation(monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+    fake_client = FakeMongoClient({"setName": "rs0"})
 
-    response = _readiness_with_client(FakeMongoClient({"setName": "rs0"}))
+    response = _readiness_with_client(fake_client)
 
     assert response.status_code == 503
     assert response.json()["detail"]["checks"] == {
-        "mongodb": "not_checked",
+        "mongodb": "ok",
+        "transactions": "supported",
         "data_source": "operator_confirmation_required",
     }
+    assert fake_client.admin.commands == ["ping", "hello"]
+
+
+def test_production_readiness_reports_database_failure_before_attestation_gate(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    response = _readiness_with_client(FakeMongoClient(fail_ping=True))
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {"mongodb": "unavailable"}
 
 
 def test_production_readiness_reports_operator_confirmation(monkeypatch):
