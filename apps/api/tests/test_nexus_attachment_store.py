@@ -6,10 +6,6 @@ import pytest
 from odei_api.services.nexus_attachment_store import MongoNexusAttachmentStore
 
 
-class FakeInsertResult:
-    inserted_id = "mongo-id"
-
-
 class FakeDeleteResult:
     def __init__(self, deleted_count):
         self.deleted_count = deleted_count
@@ -27,7 +23,7 @@ class FakeAttachmentCollection:
 
     async def insert_one(self, document):
         self.document = document
-        return FakeInsertResult()
+        return object()
 
     async def find_one(self, query, projection):
         self.query = query
@@ -35,8 +31,10 @@ class FakeAttachmentCollection:
         if self.document is None:
             return None
         if all(self.document.get(key) == value for key, value in query.items()):
-            return {key: value for key, value in self.document.items()
-                    if projection.get(key, 1) != 0}
+            return {
+                key: value for key, value in self.document.items()
+                if projection.get(key, 1) != 0
+            }
         return None
 
     async def delete_one(self, query):
@@ -59,8 +57,7 @@ class FakeAttachmentCollection:
 @pytest.mark.asyncio
 async def test_attachment_store_initializes_owner_and_expiry_indexes():
     collection = FakeAttachmentCollection()
-    store = MongoNexusAttachmentStore(collection)
-    await store.initialize()
+    await MongoNexusAttachmentStore(collection).initialize()
 
     assert len(collection.indexes) == 3
     assert collection.indexes[0][1]["unique"] is True
@@ -71,7 +68,7 @@ async def test_attachment_store_initializes_owner_and_expiry_indexes():
 async def test_upload_is_private_quarantined_and_metadata_hides_payload():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private-image-bytes"
+    payload = b"\x89PNG\r\n\x1a\n" + b"private-image-bytes"
 
     result = await store.create_quarantined(
         attachment_id="a" * 32,
@@ -98,7 +95,7 @@ async def test_upload_is_private_quarantined_and_metadata_hides_payload():
 async def test_attachment_lookup_requires_exact_tenant_project_conversation_and_owner():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private"
+    payload = b"\x89PNG\r\n\x1a\n" + b"private"
 
     await store.create_quarantined(
         attachment_id="a" * 32,
@@ -109,7 +106,7 @@ async def test_attachment_lookup_requires_exact_tenant_project_conversation_and_
         owner_subject="user-1",
         mime_type="image/png",
         byte_size=len(payload),
-        sha256="b" * 64,
+        sha256=hashlib.sha256(payload).hexdigest(),
         payload=payload,
     )
 
@@ -140,7 +137,7 @@ async def test_attachment_lookup_requires_exact_tenant_project_conversation_and_
 async def test_attachment_deletion_is_scoped_and_idempotent():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"private"
+    payload = b"\x89PNG\r\n\x1a\n" + b"private"
     kwargs = dict(
         attachment_id="a" * 32,
         organization_id="org-1",
@@ -150,7 +147,7 @@ async def test_attachment_deletion_is_scoped_and_idempotent():
         owner_subject="user-1",
         mime_type="image/png",
         byte_size=len(payload),
-        sha256="b" * 64,
+        sha256=hashlib.sha256(payload).hexdigest(),
         payload=payload,
     )
     await store.create_quarantined(**kwargs)
@@ -178,7 +175,7 @@ async def test_attachment_deletion_is_scoped_and_idempotent():
 async def test_conversation_cleanup_is_scoped():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"private"
+    payload = b"\x89PNG\r\n\x1a\n" + b"private"
     await store.create_quarantined(
         attachment_id="a" * 32,
         organization_id="org-1",
@@ -188,7 +185,7 @@ async def test_conversation_cleanup_is_scoped():
         owner_subject="user-1",
         mime_type="image/png",
         byte_size=len(payload),
-        sha256="b" * 64,
+        sha256=hashlib.sha256(payload).hexdigest(),
         payload=payload,
     )
 
@@ -207,7 +204,8 @@ async def test_conversation_cleanup_is_scoped():
 async def test_store_rejects_byte_count_mismatch():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    with pytest.raises(ValueError, match="byte count"):
+    payload = b"\x89PNG\r\n\x1a\n" + b"short"
+    with pytest.raises(ValueError, match="byte count or digest"):
         await store.create_quarantined(
             attachment_id="a" * 32,
             organization_id="org-1",
@@ -217,6 +215,26 @@ async def test_store_rejects_byte_count_mismatch():
             owner_subject="user-1",
             mime_type="image/png",
             byte_size=99,
-            sha256=hashlib.sha256(b"\\x89PNG\\r\\n\\x1a\\n" + b"short").hexdigest(),
-            payload=b"\\x89PNG\\r\\n\\x1a\\n" + b"short",
+            sha256=hashlib.sha256(payload).hexdigest(),
+            payload=payload,
+        )
+
+
+@pytest.mark.asyncio
+async def test_store_rejects_digest_mismatch():
+    collection = FakeAttachmentCollection()
+    store = MongoNexusAttachmentStore(collection)
+    payload = b"\x89PNG\r\n\x1a\n" + b"valid"
+    with pytest.raises(ValueError, match="byte count or digest"):
+        await store.create_quarantined(
+            attachment_id="a" * 32,
+            organization_id="org-1",
+            project_id="project-1",
+            conversation_id="conversation-1",
+            owner_issuer="https://identity.example.test/",
+            owner_subject="user-1",
+            mime_type="image/png",
+            byte_size=len(payload),
+            sha256="0" * 64,
+            payload=payload,
         )
