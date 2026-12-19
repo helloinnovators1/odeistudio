@@ -11,6 +11,22 @@ class FakeDeleteResult:
         self.deleted_count = deleted_count
 
 
+class FakeAttachmentCursor:
+    def __init__(self, documents):
+        self.documents = documents
+        self.maximum = len(documents)
+
+    def sort(self, *_args):
+        return self
+
+    def limit(self, value):
+        self.maximum = value
+        return self
+
+    async def to_list(self, length):
+        return self.documents[:min(length, self.maximum)]
+
+
 class FakeAttachmentCollection:
     def __init__(self):
         self.document = None
@@ -24,6 +40,12 @@ class FakeAttachmentCollection:
     async def insert_one(self, document):
         self.document = document
         return object()
+
+    def find(self, query, projection):
+        if self.document is None or not all(self.document.get(key) == value for key, value in query.items()):
+            return FakeAttachmentCursor([])
+        document = {key: value for key, value in self.document.items() if projection.get(key, 1) != 0}
+        return FakeAttachmentCursor([document])
 
     async def find_one(self, query, projection):
         self.query = query
@@ -238,3 +260,27 @@ async def test_store_rejects_digest_mismatch():
             sha256="0" * 64,
             payload=payload,
         )
+
+
+@pytest.mark.asyncio
+async def test_attachment_store_lists_only_owner_scoped_metadata_without_payload():
+    collection = FakeAttachmentCollection()
+    store = MongoNexusAttachmentStore(collection)
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private-payload"
+    await store.create_quarantined(
+        attachment_id="a" * 32, organization_id="org", project_id="project",
+        conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+        mime_type="image/png", byte_size=len(payload),
+        sha256=hashlib.sha256(payload).hexdigest(), payload=payload,
+    )
+    records = await store.list_for_owner(
+        organization_id="org", project_id="project", conversation_id="conversation",
+        owner_issuer="issuer", owner_subject="subject",
+    )
+    assert len(records) == 1
+    assert records[0]["attachment_id"] == "a" * 32
+    assert "payload" not in records[0]
+    assert await store.list_for_owner(
+        organization_id="org", project_id="project", conversation_id="other",
+        owner_issuer="issuer", owner_subject="subject",
+    ) == []
