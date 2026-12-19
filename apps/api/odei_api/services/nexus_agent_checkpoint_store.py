@@ -73,8 +73,8 @@ class MongoAgentCheckpointStore:
         if not isinstance(continuation, dict):
             raise ValueError("continuation must be a JSON object")
         phase = continuation.get("phase")
-        if phase is not None and not isinstance(phase, str):
-            raise ValueError("continuation phase must be a string")
+        if "phase" in continuation and not isinstance(phase, str):
+            raise ValueError("continuation phase must be a string when provided")
         conversation_id = continuation.get("conversation_id")
         if conversation_id is not None and not isinstance(conversation_id, str):
             raise ValueError("continuation conversation_id must be a string")
