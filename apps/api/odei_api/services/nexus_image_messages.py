@@ -65,6 +65,10 @@ async def resolve_clean_image_attachments(
             or not isinstance(digest, str)
             or type(width) is not int
             or type(height) is not int
+            or not isinstance(metadata.get("scanner_engine"), str)
+            or not metadata.get("scanner_engine")
+            or not isinstance(metadata.get("scanner_signature_version"), str)
+            or not metadata.get("scanner_signature_version")
         ):
             raise NexusImageResolutionError("Verified image metadata is incomplete")
         stored = await store.get_clean_payload_for_owner(
@@ -79,15 +83,18 @@ async def resolve_clean_image_attachments(
         total_bytes += len(payload)
         if total_bytes > 20 * 1024 * 1024:
             raise NexusImageResolutionError("Combined image payload exceeds the 20 MiB request limit")
-        reference = NexusImageAttachmentRef(
-            attachment_id=attachment_id,
-            mime_type=mime_type,
-            byte_size=byte_size,
-            sha256=digest,
-            width=width,
-            height=height,
-        )
-        block = NexusImageContentBlock(attachment=reference)
+        try:
+            reference = NexusImageAttachmentRef(
+                attachment_id=attachment_id,
+                mime_type=mime_type,
+                byte_size=byte_size,
+                sha256=digest,
+                width=width,
+                height=height,
+            )
+            block = NexusImageContentBlock(attachment=reference)
+        except (ValueError, TypeError) as exc:
+            raise NexusImageResolutionError("Verified image metadata failed validation") from exc
         blocks.append(block.model_dump(mode="json"))
         provider_images.append({
             "mime_type": mime_type,
