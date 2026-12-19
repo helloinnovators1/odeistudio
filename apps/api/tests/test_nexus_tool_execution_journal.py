@@ -462,3 +462,31 @@ async def test_journal_listing_validates_dispatch_lease_without_exposing_token(j
     assert len(items) == 1
     assert items[0]["status"] == "dispatching"
     assert "lease_token" not in items[0]
+
+@pytest.mark.asyncio
+async def test_tool_journal_rejects_non_json_and_oversized_results_without_completing_dispatch(journal):
+    prepared = await journal.prepare(
+        tool_call_id="call-bounded-result", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    lease = await journal.begin_dispatch(
+        tool_call_id="call-bounded-result", expected_version=prepared["version"],
+        worker_id="worker-a", **scope(),
+    )
+
+    with pytest.raises(ValueError, match="canonical JSON"):
+        await journal.complete(
+            tool_call_id="call-bounded-result", lease_token=lease["lease_token"],
+            expected_version=lease["version"], result={"invalid": float("nan")},
+            **scope(),
+        )
+    with pytest.raises(ValueError, match="journal limit"):
+        await journal.complete(
+            tool_call_id="call-bounded-result", lease_token=lease["lease_token"],
+            expected_version=lease["version"], result={"content": "x" * (64 * 1024)},
+            **scope(),
+        )
+
+    loaded = await journal.load(tool_call_id="call-bounded-result", **scope())
+    assert loaded[0]["status"] == "dispatching"
+    assert loaded[0]["version"] == lease["version"]
