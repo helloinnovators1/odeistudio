@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from io import BytesIO
 
 import pytest
@@ -26,7 +27,8 @@ def png_bytes():
 class Verdict:
     verdict: MalwareVerdict = MalwareVerdict.CLEAN
     engine: str = "clamav"
-    signature_version: str = "test-db"
+    signature_version: str = "27801"
+    signature_updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class Scanner:
