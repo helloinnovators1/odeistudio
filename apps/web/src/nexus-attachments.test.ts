@@ -13,7 +13,7 @@ describe("NEXUS quarantined image transport", () => {
     const result = await uploadNexusImageAttachment(...base, png, fetcher);
     expect(result.model_usable).toBe(false);
     expect(fetcher.mock.calls[0][1]?.method).toBe("POST");
-    expect(fetcher.mock.calls[0][1].credentials).toBe("omit");
+    expect(fetcher.mock.calls[0][1]?.credentials).toBe("omit");
   });
 
   it("rejects unsupported types and oversized images before network access", async () => {
