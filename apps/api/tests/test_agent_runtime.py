@@ -234,6 +234,39 @@ def test_agent_passes_remaining_wall_clock_budget_to_provider(tmp_path):
         registry.close()
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("task", None, "task must be a string"),
+        ("task", 42, "task must be a string"),
+        ("model", None, "model must be a non-empty string"),
+        ("model", "   ", "model must be a non-empty string"),
+        ("mode", None, "mode must be a non-empty string"),
+    ],
+)
+def test_agent_rejects_invalid_core_input_types_before_any_side_effect(
+    tmp_path, field, value, error,
+):
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+    client = FakeClient([])
+    kwargs = {
+        "client": client, "model": "test-model", "task": "Inspect",
+        "workspace_tools": tools, "cloud_model_consent": True,
+    }
+    kwargs[field] = value
+    checkpoints = []
+    kwargs["checkpoint_sink"] = checkpoints.append
+    try:
+        with pytest.raises(ValueError, match=error):
+            run_nexus_agent(**kwargs)
+        assert client.responses.calls == []
+        assert checkpoints == []
+    finally:
+        registry.close()
+
+
 def test_agent_cancellation_is_checked_before_provider_request(tmp_path):
     from odei_api.services.agent_runtime import AgentRunCancelled
 
