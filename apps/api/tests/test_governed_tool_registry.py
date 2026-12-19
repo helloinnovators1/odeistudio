@@ -271,3 +271,27 @@ def test_registry_rejects_nested_argument_schemas_without_recursive_validation(p
                     "required": ["payload"], "additionalProperties": False},
             handler=lambda _: "should-not-run", approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": "object", "properties": {"value": {"type": "string", "minLength": "0"}},
+     "required": ["value"], "additionalProperties": False},
+    {"type": "object", "properties": {"value": {"type": "string", "minLength": 5, "maxLength": 2}},
+     "required": ["value"], "additionalProperties": False},
+    {"type": "object", "properties": {"value": {"type": "integer", "minimum": True}},
+     "required": ["value"], "additionalProperties": False},
+    {"type": "object", "properties": {"value": {"type": "boolean", "enum": ["true"]}},
+     "required": ["value"], "additionalProperties": False},
+    {"type": "object", "properties": {"value": {"type": "string"}},
+     "required": ["value"], "additionalProperties": False, "description": "unsupported"},
+    {"type": "object", "properties": {"value": {"type": "string"}},
+     "required": ["value", ["unexpected"]], "additionalProperties": False},
+])
+def test_registry_rejects_malformed_or_unsupported_tool_schema_constraints(schema):
+    registry, _ = _registry(lambda _: "should-not-run")
+    with pytest.raises((TypeError, ValueError)):
+        registry.register(ToolDefinition(
+            name="malformed_schema", capability="workspace.read",
+            schema=schema, handler=lambda _: "should-not-run",
+            approval_required=False,
+        ))
