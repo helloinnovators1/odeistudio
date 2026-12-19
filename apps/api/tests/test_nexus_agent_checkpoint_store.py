@@ -285,3 +285,22 @@ async def test_checkpoint_owner_listing_rejects_untrusted_scope_values_before_qu
     owner[field] = value
     with pytest.raises(ValueError):
         await store.list_for_owner(**owner)
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_listing_fails_closed_on_corrupt_persisted_timestamp(store):
+    await store.create({"step": 1}, **scope())
+    store._collection.rows[0]["created_at"] = "not-a-timestamp"
+    with pytest.raises(AgentCheckpointStoreError, match="timestamps"):
+        await store.list_for_owner(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example", owner_subject="user-1",
+        )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_claim_fails_closed_on_corrupt_lease_metadata(store):
+    await store.create({"step": 1}, **scope())
+    store._collection.rows[0]["lease_token"] = None
+    claim = await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
+    assert claim["lease_token"]
