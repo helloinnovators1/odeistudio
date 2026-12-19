@@ -822,6 +822,25 @@ def test_agent_rejects_dict_subclass_continuation_before_side_effects():
     ("tool_calls", type("CustomInt", (int,), {})(0)),
     ("tool_rounds", type("CustomInt", (int,), {})(0)),
 ])
+@pytest.mark.parametrize("argument,value", [
+    ("model", type("CustomString", (str,), {})("test-model")),
+    ("task", type("CustomString", (str,), {})("Inspect")),
+    ("mode", type("CustomString", (str,), {})("agent")),
+])
+def test_agent_rejects_string_subclasses_at_public_entry(argument, value):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    kwargs = {
+        "model": "test-model", "task": "Inspect", "mode": "agent",
+        "workspace_tools": SelectedExcerptTools([]), "cloud_model_consent": True,
+    }
+    kwargs[argument] = value
+    client = FakeClient([])
+    with pytest.raises(TypeError):
+        run_nexus_agent(client, **kwargs)
+    assert client.responses.calls == []
+
+
 def test_agent_rejects_noncanonical_continuation_field_types(field, value):
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
