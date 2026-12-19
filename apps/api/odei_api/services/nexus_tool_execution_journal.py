@@ -79,6 +79,13 @@ class MongoNexusToolExecutionJournal:
         return {**owner, "run_id": run_id}
 
     @staticmethod
+    def _validate_tool_call_id(tool_call_id: Any) -> str:
+        if (not isinstance(tool_call_id, str) or not tool_call_id
+                or tool_call_id != tool_call_id.strip() or len(tool_call_id) > 128):
+            raise ValueError("tool_call_id is invalid")
+        return tool_call_id
+
+    @staticmethod
     def _digest(tool_name: str, arguments: dict[str, Any]) -> str:
         if not isinstance(tool_name, str) or not _TOOL_NAME.fullmatch(tool_name):
             raise ValueError("tool_name is invalid")
@@ -129,8 +136,7 @@ class MongoNexusToolExecutionJournal:
                       arguments: dict[str, Any], organization_id: str,
                       project_id: str, owner_issuer: str, owner_subject: str,
                       run_id: str) -> dict[str, Any]:
-        if not isinstance(tool_call_id, str) or not tool_call_id.strip() or tool_call_id != tool_call_id.strip() or len(tool_call_id) > 128:
-            raise ValueError("tool_call_id is invalid")
+        self._validate_tool_call_id(tool_call_id)
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
@@ -172,6 +178,7 @@ class MongoNexusToolExecutionJournal:
                              organization_id: str, project_id: str,
                              owner_issuer: str, owner_subject: str,
                              run_id: str) -> dict[str, Any]:
+        self._validate_tool_call_id(tool_call_id)
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
         if (not isinstance(worker_id, str) or not worker_id
@@ -204,7 +211,9 @@ class MongoNexusToolExecutionJournal:
                        organization_id: str, project_id: str,
                        owner_issuer: str, owner_subject: str,
                        run_id: str) -> dict[str, Any]:
-        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+        self._validate_tool_call_id(tool_call_id)
+        if (not isinstance(lease_token, str) or not lease_token
+                or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
@@ -244,7 +253,9 @@ class MongoNexusToolExecutionJournal:
                    run_id: str) -> dict[str, Any]:
         if not isinstance(error_code, str) or not re.fullmatch(r"[A-Z0-9_]{1,64}", error_code):
             raise ValueError("error_code is invalid")
-        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+        self._validate_tool_call_id(tool_call_id)
+        if (not isinstance(lease_token, str) or not lease_token
+                or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
@@ -272,6 +283,7 @@ class MongoNexusToolExecutionJournal:
         owner_issuer: str, owner_subject: str, run_id: str,
     ) -> dict[str, Any]:
         """Explicitly skip a never-dispatched prepared intent during recovery."""
+        self._validate_tool_call_id(tool_call_id)
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
@@ -294,6 +306,7 @@ class MongoNexusToolExecutionJournal:
         owner_issuer: str, owner_subject: str, run_id: str,
     ) -> dict[str, Any]:
         """Record an operator decision not to replay an ambiguous in-flight tool."""
+        self._validate_tool_call_id(tool_call_id)
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
@@ -351,6 +364,7 @@ class MongoNexusToolExecutionJournal:
     async def load(self, *, tool_call_id: str, organization_id: str,
                    project_id: str, owner_issuer: str, owner_subject: str,
                    run_id: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        self._validate_tool_call_id(tool_call_id)
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
