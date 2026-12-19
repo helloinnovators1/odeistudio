@@ -545,6 +545,50 @@ def test_agent_journals_tool_intent_before_dispatch_and_result_after(tmp_path):
     assert "safe" in events[1][1]["result"]
 
 
+@pytest.mark.parametrize(
+    "lease",
+    [
+        {"lease_token": "", "version": 2},
+        {"lease_token": " padded ", "version": 2},
+        {"lease_token": "x" * 129, "version": 2},
+        {"lease_token": "valid", "version": True},
+        {"lease_token": "valid", "version": 0},
+        {"lease_token": "valid", "version": "2"},
+    ],
+)
+def test_agent_rejects_malformed_journal_lease_before_tool_dispatch(tmp_path, lease):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('safe')"}])
+    executions = []
+    original_execute = tools.execute
+
+    def track_execute(name, arguments):
+        executions.append(name)
+        return original_execute(name, arguments)
+
+    tools.execute = track_execute
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name="read_attached_excerpt",
+                arguments='{"path":"src/main.py"}', call_id="bad_lease_call",
+            )
+        ])
+    ])
+    def malformed_lease(_phase, _event):
+        return lease
+
+    with pytest.raises(AgentRuntimeError, match="valid dispatch lease"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+            governed_registry=_governed_registry_for_tools(tools),
+            tool_journal_sink=malformed_lease,
+        )
+    assert executions == []
+
+
 def test_agent_fails_closed_when_tool_intent_cannot_be_journaled(tmp_path):
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
