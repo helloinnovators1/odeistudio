@@ -1,6 +1,7 @@
 """Bounded, stateless Responses API tool loop for read-only NEXUS context."""
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from collections.abc import Callable
@@ -86,6 +87,7 @@ def run_nexus_agent(
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
     continuation_sink: Callable[[dict[str, Any]], None] | None = None,
+    evidence_sink: Callable[[dict[str, Any]], None] | None = None,
 ) -> AgentRunResult:
     """Run bounded read-only tools after explicit cloud-model consent.
 
@@ -103,6 +105,8 @@ def run_nexus_agent(
         raise TypeError("event_sink must be callable")
     if continuation_sink is not None and not callable(continuation_sink):
         raise TypeError("continuation_sink must be callable")
+    if evidence_sink is not None and not callable(evidence_sink):
+        raise TypeError("evidence_sink must be callable")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
@@ -277,6 +281,22 @@ def run_nexus_agent(
             except (json.JSONDecodeError, ToolExecutionError, GovernedToolInputError, OSError, ValueError) as exc:
                 emit_event("agent.tool.failed", tool_name=name, call_number=total_calls, error_type=type(exc).__name__)
                 result = json.dumps({"error": redact_secrets(str(exc)[:500])})
+            if evidence_sink is not None:
+                arguments_digest = hashlib.sha256(
+                    json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                ).hexdigest() if isinstance(arguments, dict) else None
+                evidence = {
+                    "call_id": call_id,
+                    "tool_name": name,
+                    "arguments_sha256": arguments_digest,
+                    "result_sha256": hashlib.sha256(result.encode("utf-8")).hexdigest(),
+                    "result_chars": len(result),
+                    "outcome": "success" if call_id in seen_call_ids and name in invoked_tools else "failed",
+                }
+                try:
+                    evidence_sink(evidence)
+                except Exception as exc:
+                    raise AgentAuditError("NEXUS tool-result evidence persistence failed; execution stopped") from exc
             outputs.append({
                 "type": "function_call_output",
                 "call_id": call_id,
