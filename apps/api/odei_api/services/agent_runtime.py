@@ -206,11 +206,10 @@ def run_nexus_agent(
         max_output_tokens=MAX_AGENT_OUTPUT_TOKENS,
         store=False,
     )
-    output_items = _field(response, "output", []) or []
-    checkpoint("provider_response", replay_history=[*history, *output_items], rounds_done=rounds,
-               calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
-
     while True:
+        output_items = _field(response, "output", []) or []
+        checkpoint("provider_response", replay_history=[*history, *output_items], rounds_done=rounds,
+                   calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
         function_calls = [
             item for item in output_items
             if _field(item, "type") == "function_call"
