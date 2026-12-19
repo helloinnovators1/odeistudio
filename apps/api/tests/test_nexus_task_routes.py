@@ -57,6 +57,7 @@ class Database:
             "nexus_agent_queue": Collection(None),
             "nexus_agent_controls": Collection(None),
             "nexus_tool_approvals": Collection(None),
+            "nexus_mcp_credentials": Collection(None),
             "nexus_agent_preferences": Collection(None),
             "nexus_skills": Collection(None),
         }
