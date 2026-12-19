@@ -139,7 +139,7 @@ class MongoNexusAgentLifecycleStore:
         update = {
             "$set": {"encrypted_state": envelope, "updated_at": now,
                      "expires_at": now + timedelta(seconds=expires_in_seconds),
-                     "status": "waiting"},
+                     "status": next_status},
             "$inc": {"version": 1},
             "$setOnInsert": {"created_at": now},
         }
