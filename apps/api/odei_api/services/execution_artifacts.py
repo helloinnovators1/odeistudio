@@ -71,13 +71,23 @@ class MongoExecutionArtifactStore:
         safe_stderr = redact_secrets(stderr)
         stdout_id = await self._stdout.upload_from_stream(
             f"{run_id}-stdout.txt", io.BytesIO(safe_stdout.encode("utf-8")),
-            metadata={"organization_id": organization_id, "run_id": run_id},
+            metadata={
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "task_id": task_id,
+                "run_id": run_id,
+            },
         )
         stderr_id = None
         try:
             stderr_id = await self._stderr.upload_from_stream(
                 f"{run_id}-stderr.txt", io.BytesIO(safe_stderr.encode("utf-8")),
-                metadata={"organization_id": organization_id, "run_id": run_id},
+                metadata={
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "task_id": task_id,
+                "run_id": run_id,
+            },
             )
             document = {
                 "_id": uuid4().hex, "organization_id": organization_id,
