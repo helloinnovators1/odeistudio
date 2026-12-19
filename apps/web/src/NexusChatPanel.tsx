@@ -140,6 +140,7 @@ export default function NexusChatPanel({
   const imageUploadAbortRef = useRef<AbortController | null>(null);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const [voiceConsent, setVoiceConsent] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState("en-US");
   const [voiceActive, setVoiceActive] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const speechRecognitionRef = useRef<NexusSpeechRecognition | null>(null);
@@ -1414,7 +1415,7 @@ export default function NexusChatPanel({
       setVoiceError("Confirm browser speech-processing consent before starting dictation.");
       return;
     }
-    const recognition = createNexusSpeechRecognition(window);
+    const recognition = createNexusSpeechRecognition(window, voiceLanguage);
     if (!recognition) {
       setVoiceError("Voice dictation is not supported by this browser. You can continue typing.");
       return;
@@ -2573,6 +2574,17 @@ export default function NexusChatPanel({
                   onClick={toggleVoiceDictation}>
                   {voiceActive ? "Stop dictation" : "Dictate"}
                 </button>
+                <label className="nexus-voice-language">Language
+                  <select value={voiceLanguage} disabled={voiceActive}
+                    onChange={(event) => setVoiceLanguage(event.target.value)}>
+                    <option value="en-US">English (US)</option>
+                    <option value="en-GB">English (UK)</option>
+                    <option value="sw-KE">Kiswahili</option>
+                    <option value="fr-FR">Français</option>
+                    <option value="es-ES">Español</option>
+                    <option value="ar">العربية</option>
+                  </select>
+                </label>
                 <small>Dictation is optional. Your browser may process microphone audio through its speech service; ODEI does not upload audio through this feature. Review and edit the transcript before sending.</small>
                 {voiceError && <p className="nexus-error" role="alert">{voiceError}</p>}
               </div>
