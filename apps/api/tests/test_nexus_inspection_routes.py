@@ -95,7 +95,8 @@ class FakeCheckpointStore:
             "status": "claimed", "lease_token": record["lease_token"],
         }
 
-    async def save_claimed(self, continuation, *, lease_token, expected_version, **scope):
+    async def save_claimed(self, continuation, *, lease_token, expected_version, lease_seconds=360, **scope):
+        assert 5 <= lease_seconds <= 360
         record = self.records[scope["run_id"]]
         assert record["version"] == expected_version
         assert record["scope"] == scope
