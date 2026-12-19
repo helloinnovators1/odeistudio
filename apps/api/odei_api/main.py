@@ -167,12 +167,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.conversation_store = conversation_store
             if settings.nexus_agent_state_key is not None:
                 lifecycle_store = MongoNexusAgentLifecycleStore(
-                    continuations=application.state.mongo_database[\"nexus_agent_continuations\"],
-                    approvals=application.state.mongo_database[\"nexus_agent_approvals\"],
-                    evidence=application.state.mongo_database[\"nexus_agent_evidence\"],
+                    continuations=application.state.mongo_database["nexus_agent_continuations"],
+                    approvals=application.state.mongo_database["nexus_agent_approvals"],
+                    evidence=application.state.mongo_database["nexus_agent_evidence"],
                     key=decode_lifecycle_key(settings.nexus_agent_state_key.get_secret_value()),
                     client=client,
-                    projects=application.state.mongo_database[\"projects\"],
+                    projects=application.state.mongo_database["projects"],
                 )
                 await lifecycle_store.initialize()
                 application.state.nexus_agent_lifecycle_store = lifecycle_store
