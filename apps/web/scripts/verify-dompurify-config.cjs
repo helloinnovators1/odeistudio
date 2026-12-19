@@ -4,13 +4,71 @@
 // enabled and declarative partial updates are supported. Keep this mode
 // disabled in ODEI-owned browser code until a vendor-tagged fix is verified.
 //
-// This guard is deliberately narrow. It does not prove that a dependency or
-// Monaco's shipped bundle is patched; those still require bundle inspection.
+// This source guard detects executable object-property settings, not mentions
+// in comments/strings or an explicit false setting. It does not prove that a
+// dependency or Monaco's shipped bundle is patched; those require inspection.
 const fs = require("node:fs");
 const path = require("node:path");
 
-const forbidden = /\bSAFE_FOR_TEMPLATES\b/;
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
+
+// Remove comments and quoted/template text before checking executable syntax.
+// Preserve line breaks so diagnostics remain stable. Template expressions are
+// intentionally ignored; DOMPurify options should be ordinary object literals.
+function maskCommentsAndStrings(source) {
+  let output = "";
+  let state = "code";
+  for (let i = 0; i < source.length; i += 1) {
+    const char = source[i];
+    const next = source[i + 1];
+    if (state === "code") {
+      if (char === "/" && next === "/") {
+        output += "  ";
+        i += 1;
+        state = "line-comment";
+      } else if (char === "/" && next === "*") {
+        output += "  ";
+        i += 1;
+        state = "block-comment";
+      } else if (char === "'" || char === '"' || char === "`") {
+        output += " ";
+        state = char === "'" ? "single-string" : char === '"' ? "double-string" : "template";
+      } else {
+        output += char;
+      }
+      continue;
+    }
+    if (state === "line-comment") {
+      if (char === "\n") {
+        output += "\n";
+        state = "code";
+      } else output += " ";
+      continue;
+    }
+    if (state === "block-comment") {
+      if (char === "*" && next === "/") {
+        output += "  ";
+        i += 1;
+        state = "code";
+      } else output += char === "\n" ? "\n" : " ";
+      continue;
+    }
+    const delimiter = state === "single-string" ? "'" : state === "double-string" ? '"' : "`";
+    if (char === "\\\\") {
+      output += "  ";
+      i += 1;
+    } else if (char === delimiter) {
+      output += " ";
+      state = "code";
+    } else output += char === "\n" ? "\n" : " ";
+  }
+  return output;
+}
+
+function enablesUnsafeTemplateMode(source) {
+  const executable = maskCommentsAndStrings(source);
+  return /\\bSAFE_FOR_TEMPLATES\\s*:\\s*(?!false\\b)/.test(executable);
+}
 
 function findUnsafeTemplateMode(sourceRoot) {
   if (!fs.existsSync(sourceRoot)) {
@@ -25,7 +83,7 @@ function findUnsafeTemplateMode(sourceRoot) {
         continue;
       }
       if (!entry.isFile() || !extensions.has(path.extname(entry.name))) continue;
-      if (forbidden.test(fs.readFileSync(fullPath, "utf8"))) {
+      if (enablesUnsafeTemplateMode(fs.readFileSync(fullPath, "utf8"))) {
         violations.push(path.relative(sourceRoot, fullPath));
       }
     }
@@ -40,13 +98,13 @@ if (require.main === module) {
   if (violations.length > 0) {
     throw new Error(
       "Unsafe DOMPurify template mode is prohibited until a fixed release is verified. " +
-        "Remove SAFE_FOR_TEMPLATES usage from: " +
+        "Remove SAFE_FOR_TEMPLATES: true from: " +
         violations.join(", "),
     );
   }
   process.stdout.write(
-    "DOMPurify configuration guard passed: ODEI web source does not enable SAFE_FOR_TEMPLATES.\n",
+    "DOMPurify configuration guard passed: ODEI web source does not enable SAFE_FOR_TEMPLATES.\\n",
   );
 }
 
-module.exports = { findUnsafeTemplateMode };
+module.exports = { findUnsafeTemplateMode, enablesUnsafeTemplateMode, maskCommentsAndStrings };
