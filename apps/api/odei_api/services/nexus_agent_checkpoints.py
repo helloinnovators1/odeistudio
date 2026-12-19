@@ -107,9 +107,12 @@ def decrypt_agent_checkpoint(
         organization_id=organization_id, project_id=project_id,
         owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
     )
+    format_version = encrypted.get("checkpoint_format") if isinstance(encrypted, Mapping) else None
     if (
         not isinstance(encrypted, Mapping)
-        or encrypted.get("checkpoint_format") != _FORMAT_VERSION
+        or isinstance(format_version, bool)
+        or not isinstance(format_version, int)
+        or format_version != _FORMAT_VERSION
         or encrypted.get("encryption_algorithm") != _ALGORITHM
     ):
         raise AgentCheckpointError("agent checkpoint format is unsupported")
