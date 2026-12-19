@@ -93,7 +93,7 @@ async def upload_image_attachment(
         }) from exc
     attachment_id = uuid4().hex
     try:
-        metadata = await media_store.create_quarantined(
+        await media_store.create_quarantined(
             attachment_id=attachment_id,
             organization_id=organization_id, project_id=project_id,
             conversation_id=conversation_id,
