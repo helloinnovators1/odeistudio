@@ -21,6 +21,7 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [Verified delivery snapshot — 2026-11-22](VERIFIED_DELIVERY_SNAPSHOT_2026-11-22.md) — historical snapshot, superseded by the current 2026-11-29 status.
 - [Implementation roadmap](ROADMAP.md) — phased delivery, dependencies and acceptance gates.
 - [Production and Deployment Readiness](PRODUCTION_READINESS.md) — production go/no-go gates, configuration inventory, staging/rollback and operational acceptance.
+- [MAC Universal Deployment Readiness](MAC_UNIVERSAL_DEPLOYMENT_READINESS.md) — unified Vercel, Namecheap, Bluehost and multi-provider control plane; credentialless preflight, provider connections, deployment plans, approvals, verification and rollback.
 - [Deployment artifacts and provider setup](DEPLOYMENT_ARTIFACTS.md) — repository configuration plus explicitly historical external Vercel verification (last reported 2026-11-23; current status unverified).
 - [Multi-provider Hosting, Domain and Infrastructure Deployment Matrix](PROVIDER_DEPLOYMENT_MATRIX.md) — Namecheap/Bluehost registrar and DNS, Vercel frontend, API/worker hosting, MongoDB, storage, secrets, identity and provider cutover.
 - [Engineering standards](ENGINEERING_STANDARDS.md) — code quality, API, testing and contribution rules.

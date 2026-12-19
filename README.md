@@ -13,9 +13,13 @@ An African-built AI-native development operating system (AI-DOS).
 - Enterprise identity, permissions, auditability and usage controls
 
 ## MAC authority
-The Master Admin Console is the overall management and configuration authority for ODEI Studio. It must manage application environment configuration, secrets references, hosting-provider integrations other than Vercel, domains/DNS, databases, AI providers, GitHub, agent policies, deployment targets, users, tenants, security and platform-wide settings. Vercel is intentionally a separate hosting/deployment integration boundary.
+The Master Admin Console is the overall management and configuration authority for ODEI Studio. It owns deployment readiness, provider connections, hosting and compute, domains/DNS, application environments, secret references, databases, storage, model providers, GitHub, agent policies, deployment targets, users, tenants, security and platform-wide settings.
 
-Provider operations must use supported APIs and permission scopes. The MAC must never imply unsupported capabilities or expose secret values after saving them.
+**Vercel, Namecheap, Bluehost and other providers must all be surfaced through MAC**, with separate capability-aware adapters and explicit provider authorization boundaries. Vercel remains a distinct adapter, not an exception to the unified MAC experience. Namecheap registrar/DNS access must not be confused with application hosting; Bluehost capabilities depend on the exact hosting product and may require a supported cPanel/WHM API. Other providers are enabled only for verified APIs, products, plans and scopes.
+
+MAC must support credentialless deployment planning and offline readiness checks when no external account is connected. Account-dependent operations remain visibly blocked until the user authorizes a real connection. Never fabricate connected status, provider capabilities, prices, DNS state, or deployment success. Never expose secret values after saving them.
+
+See [MAC Universal Deployment Readiness](docs/MAC_UNIVERSAL_DEPLOYMENT_READINESS.md) for the canonical control-plane contract and dependency-ordered implementation plan.
 
 ## Current status
 
@@ -39,7 +43,7 @@ A database credential was exposed in project setup material. Assume it is compro
 2. MAC control plane and MAD operational dashboard
 3. Authentication, tenancy and RBAC
 4. Secure configuration and secret lifecycle
-5. Hosting-provider, domain and infrastructure integrations (excluding Vercel)
+5. Provider-neutral deployment readiness and provider integrations through MAC
 6. GitHub integration and repository intelligence
 7. Agent orchestration and isolated execution
 8. Testing, repair, review and deployment workflows
@@ -49,7 +53,6 @@ A database credential was exposed in project setup material. Assume it is compro
 Start with [`docs/INDEX.md`](docs/INDEX.md) for the complete documentation map and [`docs/ECOSYSTEM.md`](docs/ECOSYSTEM.md) for the full product ecosystem. The audited upstream ecosystem specifications and historical remediation documents are preserved in [`docs/upstream/INDEX.md`](docs/upstream/INDEX.md); a complete 68-file source-document mirror is indexed in [`docs/upstream/MIRROR_INDEX.md`](docs/upstream/MIRROR_INDEX.md). Current migration decisions are in [`docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md`](docs/UPSTREAM_ECOSYSTEM_ALIGNMENT.md).
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for implementation status. The checked-in [deployment artifacts and provider setup](docs/DEPLOYMENT_ARTIFACTS.md) describe the Vercel web build, API container and remaining provider acceptance gates. Documentation describes intended behavior; it does not imply that a feature is already implemented or operational.
-
 
 ## API local development
 
