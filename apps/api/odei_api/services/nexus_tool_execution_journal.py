@@ -364,15 +364,41 @@ class MongoNexusToolExecutionJournal:
 
     @staticmethod
     def _metadata(row: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
+        if not isinstance(row, dict):
+            raise NexusToolJournalError("tool journal metadata is malformed")
+        string_fields = ("_id", "run_id", "tool_call_id", "tool_name", "status")
+        if any(not isinstance(row.get(field), str) or not row[field]
+               for field in string_fields):
+            raise NexusToolJournalError("tool journal metadata identity is malformed")
+        if row["status"] not in {
+            "prepared", "dispatching", "succeeded", "failed", "reconciliation_required",
+        }:
+            raise NexusToolJournalError("tool journal metadata status is invalid")
+        if not _TOOL_NAME.fullmatch(row["tool_name"]):
+            raise NexusToolJournalError("tool journal metadata tool name is invalid")
+        digest = row.get("arguments_sha256")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise NexusToolJournalError("tool journal metadata digest is invalid")
+        version = row.get("version")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise NexusToolJournalError("tool journal metadata version is invalid")
+        timestamps = ("created_at", "updated_at", "expires_at")
+        if any(not isinstance(row.get(field), datetime) for field in timestamps):
+            raise NexusToolJournalError("tool journal metadata timestamps are invalid")
         result = {
-            "journal_id": row["_id"], "run_id": row["run_id"], "tool_call_id": row["tool_call_id"],
-            "tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"],
-            "status": row["status"], "version": row["version"],
+            "journal_id": row["_id"], "run_id": row["run_id"],
+            "tool_call_id": row["tool_call_id"], "tool_name": row["tool_name"],
+            "arguments_sha256": digest, "status": row["status"], "version": version,
             "created_at": row["created_at"].isoformat(),
             "updated_at": row["updated_at"].isoformat(),
             "expires_at": row["expires_at"].isoformat(),
         }
         if include_lease:
-            result["lease_token"] = row["lease_token"]
-            result["lease_expires_at"] = row["lease_expires_at"].isoformat()
+            lease_token = row.get("lease_token")
+            lease_expires_at = row.get("lease_expires_at")
+            if (not isinstance(lease_token, str) or not lease_token
+                    or not isinstance(lease_expires_at, datetime)):
+                raise NexusToolJournalError("tool journal lease metadata is malformed")
+            result["lease_token"] = lease_token
+            result["lease_expires_at"] = lease_expires_at.isoformat()
         return result
