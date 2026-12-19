@@ -129,3 +129,14 @@ def test_checkpoint_rejects_string_subclasses_in_ciphertext_envelope(encryption_
     encrypted[field] = CustomString(encrypted[field])
     with pytest.raises(checkpoints.AgentCheckpointError, match="authentication or decoding failed"):
         checkpoints.decrypt_agent_checkpoint(encrypted, **scope())
+
+
+def test_checkpoint_rejects_string_subclass_in_algorithm_field(encryption_settings):
+    class CustomString(str):
+        pass
+
+    encrypted = checkpoints.encrypt_agent_checkpoint({"messages": []}, **scope())
+    encrypted["encryption_algorithm"] = CustomString(encrypted["encryption_algorithm"])
+
+    with pytest.raises(checkpoints.AgentCheckpointError, match="format is unsupported"):
+        checkpoints.decrypt_agent_checkpoint(encrypted, **scope())
