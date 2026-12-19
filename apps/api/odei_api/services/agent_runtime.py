@@ -393,8 +393,12 @@ def run_nexus_agent(
             call_id = _field(call, "call_id")
             name = _field(call, "name")
             raw_arguments = _field(call, "arguments", "{}")
-            if not isinstance(call_id, str) or not call_id or call_id in seen_call_ids:
-                raise AgentRuntimeError("Model returned a missing or duplicate tool call ID")
+            if (
+                not isinstance(call_id, str) or not call_id
+                or call_id != call_id.strip() or len(call_id) > 128
+                or call_id in seen_call_ids
+            ):
+                raise AgentRuntimeError("Model returned a missing, duplicate, or invalid tool call ID")
             if not isinstance(name, str) or not isinstance(raw_arguments, str):
                 raise AgentRuntimeError("Model returned an invalid function call")
             if len(raw_arguments) > MAX_TOOL_ARGUMENT_CHARS:
