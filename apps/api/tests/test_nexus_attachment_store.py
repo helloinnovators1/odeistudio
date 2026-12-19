@@ -266,7 +266,7 @@ async def test_store_rejects_digest_mismatch():
 async def test_attachment_store_lists_only_owner_scoped_metadata_without_payload():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private-payload"
+    payload = b"\x89PNG\r\n\x1a\n" + b"private-payload"
     await store.create_quarantined(
         attachment_id="a" * 32, organization_id="org", project_id="project",
         conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
