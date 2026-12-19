@@ -86,6 +86,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         if (
             type(name) is not str or not name
             or not isinstance(specification, Mapping)
+            or type(specification.get("type")) is not str
             or specification.get("type") not in allowed_types
             or set(specification) - allowed_keys
         ):
@@ -125,7 +126,6 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
                     or (expected == "integer" and type(value) is int)
                     or (
                         expected == "number" and type(value) in (int, float)
-                        
                         and (type(value) is not float or math.isfinite(value))
                     )
                     or (expected == "boolean" and type(value) is bool)
