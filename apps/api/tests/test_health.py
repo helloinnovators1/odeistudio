@@ -117,6 +117,43 @@ def test_production_readiness_reports_database_failure_before_attestation_gate(m
     assert response.json()["detail"]["checks"] == {"mongodb": "unavailable"}
 
 
+def test_production_readiness_reports_missing_database_before_attestation_gate(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+    previous = getattr(app.state, "mongo_client", None)
+    app.state.mongo_client = None
+    try:
+        response = client.get("/api/v1/health/ready")
+    finally:
+        app.state.mongo_client = previous
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {"mongodb": "not_configured"}
+
+
+def test_production_readiness_reports_topology_command_failure(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    class TopologyFailureAdmin(FakeMongoAdmin):
+        async def command(self, name):
+            self.commands.append(name)
+            if name == "ping":
+                return {"ok": 1}
+            if name == "hello":
+                raise RuntimeError("topology unavailable")
+            raise AssertionError(f"Unexpected admin command: {name}")
+
+    fake_client = FakeMongoClient({"setName": "unused"})
+    fake_client.admin = TopologyFailureAdmin()
+
+    response = _readiness_with_client(fake_client)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {"mongodb": "unavailable"}
+    assert fake_client.admin.commands == ["ping", "hello"]
+
+
 def test_production_readiness_reports_unsupported_topology_before_attestation_gate(monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     monkeypatch.setattr(settings, "production_data_source_confirmed", False)
