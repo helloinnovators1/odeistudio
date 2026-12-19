@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -107,12 +108,40 @@ class MongoNexusToolExecutionJournal:
     @staticmethod
     def _validate_result(result: Any) -> None:
         """Reject non-JSON or oversized tool results before journal encryption."""
+        def validate_value(value: Any, ancestors: set[int], depth: int = 0) -> None:
+            if depth > 100:
+                raise ValueError("tool result exceeds the JSON nesting limit")
+            if value is None or type(value) in (str, bool, int):
+                return
+            if type(value) is float:
+                if not math.isfinite(value):
+                    raise ValueError("tool result contains a non-finite number")
+                return
+            if type(value) not in (dict, list):
+                raise TypeError("tool result contains a non-JSON value")
+            identity = id(value)
+            if identity in ancestors:
+                raise ValueError("tool result contains a circular reference")
+            ancestors.add(identity)
+            try:
+                if type(value) is dict:
+                    for key, child in value.items():
+                        if type(key) is not str:
+                            raise TypeError("tool result object keys must be strings")
+                        validate_value(child, ancestors, depth + 1)
+                else:
+                    for child in value:
+                        validate_value(child, ancestors, depth + 1)
+            finally:
+                ancestors.remove(identity)
+
         try:
+            validate_value(result, set())
             encoded = json.dumps(
                 result, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
                 allow_nan=False,
             ).encode("utf-8")
-        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise ValueError("tool result must be canonical JSON") from exc
         if len(encoded) > _MAX_RESULT_BYTES:
             raise ValueError("tool result exceeds the journal limit")
