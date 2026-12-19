@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
+import re
+
+from odei_api.services.nexus_attachments import NexusImageAttachmentError, validate_image_bytes
 
 
 class NexusAttachmentStoreError(ValueError):
@@ -38,8 +41,18 @@ class MongoNexusAttachmentStore:
         conversation_id: str, owner_issuer: str, owner_subject: str,
         mime_type: str, byte_size: int, sha256: str, payload: bytes,
     ) -> dict[str, Any]:
-        if len(payload) != byte_size:
-            raise NexusAttachmentStoreError("Attachment byte count does not match payload")
+        if not isinstance(attachment_id, str) or not re.fullmatch(r"[a-f0-9]{32}", attachment_id):
+            raise NexusAttachmentStoreError("Attachment identifier is invalid")
+        if not all(isinstance(value, str) and value.strip() for value in (
+            organization_id, project_id, conversation_id, owner_issuer, owner_subject,
+        )):
+            raise NexusAttachmentStoreError("Attachment ownership fields are required")
+        try:
+            actual_digest = validate_image_bytes(payload, mime_type)
+        except NexusImageAttachmentError as exc:
+            raise NexusAttachmentStoreError(str(exc)) from exc
+        if len(payload) != byte_size or actual_digest != sha256:
+            raise NexusAttachmentStoreError("Attachment byte count or digest does not match payload")
         now = datetime.now(timezone.utc)
         document = {
             "attachment_id": attachment_id,
