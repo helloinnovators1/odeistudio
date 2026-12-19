@@ -111,3 +111,11 @@ Status: Stage 1 contract validation started; all end-user modalities remain unav
 ## Delivery sequence
 
 Do not start a later stage by weakening an earlier stage's privacy or authorization gates. Complete and test each stage before exposing its UI as operational. Keep capability flags disabled by default until deployment configuration, security tests and recovery tests pass.
+
+
+## Web sanitizer dependency mitigation status (2026-12-19)
+
+- The web workspace now overrides Monaco's transitive DOMPurify dependency to 3.5.1 and redirects Monaco's ESM sanitizer module to that single locked package. The lockfile pins the 3.5.1 tarball and integrity digest.
+- Build and postinstall run a TypeScript-AST source guard that rejects ODEI-owned browser code enabling `SAFE_FOR_TEMPLATES`, including static property writes, computed keys, accessors, and common reflection/mutation forms. Node regression tests cover these bypass forms and false positives.
+- This is defense in depth, **not a vendor-fixed release and not proof that Monaco's emitted bundle/runtime is safe**. CVE-2026-155438 affects DOMPurify through 3.5.1 when `SAFE_FOR_TEMPLATES` is used in browsers supporting declarative partial updates; no tagged fixed release has been verified. Keep the dependency advisory visible and do not claim the CVE is closed.
+- Required follow-up: inspect the installed Monaco sanitizer call sites and emitted production bundle, verify the runtime never enables template mode, run browser regression coverage, and replace the override/redirect with a vendor-tagged fixed release when available. CI must remain security-gated; do not suppress the audit or use a breaking Monaco downgrade.
