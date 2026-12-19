@@ -90,3 +90,42 @@ def test_checkpoint_rejects_noncanonical_format_versions(encryption_settings, in
 
     with pytest.raises(checkpoints.AgentCheckpointError, match="format is unsupported"):
         checkpoints.decrypt_agent_checkpoint(malformed, **scope())
+
+
+
+def test_checkpoint_rejects_custom_mapping_subclasses(encryption_settings):
+    class CustomDict(dict):
+        def items(self):
+            raise AssertionError("custom mapping method must not execute")
+
+    with pytest.raises(checkpoints.AgentCheckpointError, match="continuation must be a JSON object"):
+        checkpoints.encrypt_agent_checkpoint(CustomDict({"messages": []}), **scope())
+
+    encrypted = checkpoints.encrypt_agent_checkpoint({"messages": []}, **scope())
+    with pytest.raises(checkpoints.AgentCheckpointError, match="format is unsupported"):
+        checkpoints.decrypt_agent_checkpoint(CustomDict(encrypted), **scope())
+
+    with pytest.raises(checkpoints.AgentCheckpointError):
+        checkpoints.checkpoint_scope_matches(CustomDict(scope()), **scope())
+
+
+@pytest.mark.parametrize("field", ["organization_id", "project_id", "owner_issuer", "owner_subject", "run_id"])
+def test_checkpoint_scope_rejects_string_subclasses(encryption_settings, field):
+    class CustomString(str):
+        pass
+
+    values = scope()
+    values[field] = CustomString(values[field])
+    with pytest.raises(checkpoints.AgentCheckpointError, match=f"invalid checkpoint {field}"):
+        checkpoints.encrypt_agent_checkpoint({"messages": []}, **values)
+
+
+@pytest.mark.parametrize("field", ["nonce", "ciphertext", "continuation_sha256"])
+def test_checkpoint_rejects_string_subclasses_in_ciphertext_envelope(encryption_settings, field):
+    class CustomString(str):
+        pass
+
+    encrypted = checkpoints.encrypt_agent_checkpoint({"messages": []}, **scope())
+    encrypted[field] = CustomString(encrypted[field])
+    with pytest.raises(checkpoints.AgentCheckpointError, match="authentication or decoding failed"):
+        checkpoints.decrypt_agent_checkpoint(encrypted, **scope())
