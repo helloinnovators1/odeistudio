@@ -935,6 +935,7 @@ async def nexus_project_chat(
     model_messages = payload.messages
     persisted_user_message = None
     resolved_images = None
+    images_by_message: dict[int, list[dict[str, str]]] = {}
     if payload.attachment_ids and payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={
             "code": "CONVERSATION_REQUIRED",
