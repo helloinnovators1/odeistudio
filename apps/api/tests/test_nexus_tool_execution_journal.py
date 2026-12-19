@@ -492,3 +492,29 @@ async def test_tool_journal_rejects_non_json_and_oversized_results_without_compl
     loaded = await journal.load(tool_call_id="call-bounded-result", **scope())
     assert loaded[0]["status"] == "dispatching"
     assert loaded[0]["version"] == lease["version"]
+
+
+
+@pytest.mark.parametrize("payload", [
+    {"nested": {1: "non-string-key"}},
+    {"nested": ("tuple", "is not JSON")},
+    {"nested": b"bytes are not JSON"},
+])
+def test_tool_result_rejects_python_values_that_json_would_coerce(journal, payload):
+    with pytest.raises(ValueError, match="canonical JSON"):
+        journal._validate_result(payload)
+
+
+def test_tool_result_rejects_circular_references(journal):
+    payload = []
+    payload.append(payload)
+    with pytest.raises(ValueError, match="canonical JSON"):
+        journal._validate_result(payload)
+
+
+def test_tool_result_rejects_excessive_nesting(journal):
+    payload = None
+    for _ in range(102):
+        payload = [payload]
+    with pytest.raises(ValueError, match="canonical JSON"):
+        journal._validate_result(payload)
