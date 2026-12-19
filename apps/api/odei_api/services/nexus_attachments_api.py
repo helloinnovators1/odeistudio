@@ -229,11 +229,11 @@ async def get_image_attachment_metadata(
         "byte_size": document["byte_size"],
         "sha256": document["sha256"],
         "scan_status": document["scan_status"],
-        "model_usable": document["scan_status"] == "clean",
+        "model_usable": _model_usable(document),
         **({
             "width": document["decoded_width"],
             "height": document["decoded_height"],
-        } if document["scan_status"] == "clean" else {}),
+        } if _model_usable(document) else {}),
     }
 
 
