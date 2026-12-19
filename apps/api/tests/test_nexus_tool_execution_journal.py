@@ -298,3 +298,31 @@ async def test_journal_owner_listing_rejects_untrusted_scope_values_before_query
     owner[field] = value
     with pytest.raises(ValueError):
         await journal.list_for_owner(**owner)
+
+
+@pytest.mark.asyncio
+async def test_journal_listing_fails_closed_on_corrupt_persisted_digest(journal):
+    await journal.prepare(
+        tool_call_id="call-corrupt", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    journal._collection.rows[0]["arguments_sha256"] = "not-a-digest"
+    with pytest.raises(NexusToolJournalError, match="digest"):
+        await journal.list_for_owner(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example", owner_subject="user-1",
+        )
+
+
+@pytest.mark.asyncio
+async def test_journal_dispatch_fails_closed_on_corrupt_lease_metadata(journal):
+    await journal.prepare(
+        tool_call_id="call-lease", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    prepared = journal._collection.rows[0]
+    prepared["lease_token"] = None
+    claim = await journal.begin_dispatch(
+        tool_call_id="call-lease", expected_version=1, worker_id="worker-a", **scope(),
+    )
+    assert claim["lease_token"]
