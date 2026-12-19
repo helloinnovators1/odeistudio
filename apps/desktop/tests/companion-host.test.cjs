@@ -752,3 +752,50 @@ test("companion process error aborts startup while pairing response is still pen
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("companion startup fails promptly when a healthy child never emits its pairing code", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { EventEmitter } = require("node:events");
+  const { PassThrough } = require("node:stream");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-pairing-timeout-"));
+  const root = path.join(base, "workspace");
+  const executable = path.join(base, "fake-companion");
+  fs.mkdirSync(root);
+  fs.writeFileSync(executable, "test fixture");
+  const child = new EventEmitter();
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  child.exitCode = null;
+  child.killed = false;
+  child.kill = () => {
+    child.killed = true;
+    child.exitCode = 0;
+    child.emit("exit", 0, null);
+  };
+  const host = new CompanionHost({
+    executablePath: executable,
+    origin: "https://odeistudio.vercel.app",
+    environment: {},
+    pairingCodeTimeoutMs: 25,
+    freePortImpl: async () => 8765,
+    spawnImpl: () => child,
+  });
+  host.requestAt = async (_port, route) => {
+    if (route === "/health") return { status: "ok" };
+    throw new Error("Pairing must not begin without a code");
+  };
+  try {
+    await assert.rejects(
+      host.start(root),
+      /did not emit its one-time pairing code before the startup deadline/,
+    );
+    assert.equal(child.killed, true);
+    assert.equal(host.child, null);
+    assert.equal(host.token, null);
+  } finally {
+    host.terminate();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
