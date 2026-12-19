@@ -34,9 +34,8 @@ class OutboxCollection:
                     and item["worker_id"] == query["worker_id"]
                     and item.get("claim_token") == query["claim_token"]):
                 item.update(deepcopy(update["$set"]))
-                return None
+                return
         # MongoDB update_one is a no-op when the claim token has been replaced.
-        return None
 
 
 class FakeDatabase:
