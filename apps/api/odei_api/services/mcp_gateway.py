@@ -207,7 +207,8 @@ def _validate_tool_arguments(arguments: dict[str, Any], schema: dict[str, Any]) 
         if "enum" in spec and value not in spec["enum"]:
             raise McpGatewayError("MCP tool argument is not an allowed enum value")
 
-class McpGateway:    """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
+class McpGateway:
+    """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
 
     def __init__(
         self, servers: tuple[McpServerConfig, ...], *,
