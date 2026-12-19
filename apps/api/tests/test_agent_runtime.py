@@ -812,16 +812,6 @@ def test_agent_rejects_dict_subclass_continuation_before_side_effects():
     assert checkpoints == []
 
 
-@pytest.mark.parametrize("field,value", [
-    ("history", type("CustomList", (list,), {})(
-        [{"role": "user", "content": "Continue the inspection"}]
-    )),
-    ("seen_call_ids", type("CustomList", (list,), {})()),
-    ("invoked_tools", type("CustomList", (list,), {})()),
-    ("phase", type("CustomString", (str,), {})("provider_requested")),
-    ("tool_calls", type("CustomInt", (int,), {})(0)),
-    ("tool_rounds", type("CustomInt", (int,), {})(0)),
-])
 @pytest.mark.parametrize("argument,value", [
     ("model", type("CustomString", (str,), {})("test-model")),
     ("task", type("CustomString", (str,), {})("Inspect")),
@@ -841,6 +831,16 @@ def test_agent_rejects_string_subclasses_at_public_entry(argument, value):
     assert client.responses.calls == []
 
 
+@pytest.mark.parametrize("field,value", [
+    ("history", type("CustomList", (list,), {})(
+        [{"role": "user", "content": "Continue the inspection"}]
+    )),
+    ("seen_call_ids", type("CustomList", (list,), {})()),
+    ("invoked_tools", type("CustomList", (list,), {})()),
+    ("phase", type("CustomString", (str,), {})("provider_requested")),
+    ("tool_calls", type("CustomInt", (int,), {})(0)),
+    ("tool_rounds", type("CustomInt", (int,), {})(0)),
+])
 def test_agent_rejects_noncanonical_continuation_field_types(field, value):
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
