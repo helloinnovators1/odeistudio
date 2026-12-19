@@ -293,12 +293,34 @@ async def request_provider_connection(
     principal: Principal = principal_dependency,
 ):
     store, audit = await _provider_context(request, principal, "mac:providers:manage")
+    mongo_client = getattr(request.app.state, "mongo_client", None)
+    if mongo_client is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_PROVIDER_STORAGE_UNAVAILABLE",
+            "message": "Transactional MongoDB storage is required for provider connection requests.",
+        })
     try:
-        record = await store.request_connection(
-            provider=payload.provider,
-            label=payload.label,
-            actor=_operator_id(principal),
-        )
+        async with mongo_client.start_session() as session:
+            async with session.start_transaction():
+                record = await store.request_connection(
+                    provider=payload.provider,
+                    label=payload.label,
+                    actor=_operator_id(principal),
+                    session=session,
+                )
+                await audit.append(
+                    organization_id="platform", actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, action="mac.provider_connection.request",
+                    target_type="provider_connection",
+                    target_id=("provider-" + hashlib.sha256((record["provider"] + ":" + record["label"]).encode()).hexdigest()[:24]),
+                    outcome="success", request_id=uuid4().hex,
+                    metadata={
+                        "connection_state": record["connection_state"],
+                        "credential_values_stored": False,
+                        "adapter_status": record["adapter_status"],
+                    },
+                    session=session,
+                )
     except MacProviderConnectionError as exc:
         raise HTTPException(status_code=422, detail={
             "code": "MAC_PROVIDER_CONNECTION_INVALID",
@@ -310,30 +332,9 @@ async def request_provider_connection(
             "message": str(exc),
         }) from exc
     except Exception as exc:
-        logger.error("MAC provider connection request failed (%s)", type(exc).__name__)
+        logger.error("MAC provider connection transaction failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail={
-            "code": "MAC_PROVIDER_STORAGE_UNAVAILABLE",
-            "message": "Provider connection request could not be persisted.",
-        }) from exc
-    try:
-        await audit.append(
-            organization_id="platform", actor_issuer=principal.issuer,
-            actor_subject=principal.subject, action="mac.provider_connection.request",
-            target_type="provider_connection",
-            target_id=("provider-" + hashlib.sha256((record["provider"] + ":" + record["label"]).encode()).hexdigest()[:24]),
-            outcome="success", request_id=uuid4().hex,
-            metadata={
-                "connection_state": record["connection_state"],
-                "credential_values_stored": False,
-                "adapter_status": record["adapter_status"],
-            },
-        )
-    except Exception as exc:
-        # This inventory entry is harmless and remains explicitly disconnected.
-        # Do not report a successful request if its audit event could not be stored.
-        logger.error("MAC provider connection audit failed (%s)", type(exc).__name__)
-        raise HTTPException(status_code=503, detail={
-            "code": "MAC_AUDIT_UNAVAILABLE",
-            "message": "Connection intent exists but its audit event failed; inspect the inventory before retrying.",
+            "code": "MAC_PROVIDER_TRANSACTION_UNAVAILABLE",
+            "message": "Provider connection intent and audit event were not committed.",
         }) from exc
     return {"connection": record}
