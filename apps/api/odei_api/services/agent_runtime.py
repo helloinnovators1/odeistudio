@@ -396,6 +396,15 @@ def run_nexus_agent(
             ):
                 raise AgentRuntimeError("Model returned a missing, duplicate, or invalid tool call ID")
             batch_call_ids.add(call_id)
+            name = _field(call, "name")
+            raw_arguments = _field(call, "arguments", "{}")
+            if (
+                not isinstance(name, str) or not name or name != name.strip()
+                or not isinstance(raw_arguments, str)
+            ):
+                raise AgentRuntimeError("Model returned an invalid function call")
+            if len(raw_arguments) > MAX_TOOL_ARGUMENT_CHARS:
+                raise AgentRuntimeError("Model returned oversized tool arguments")
 
         # Persist pending tool-call intent before dispatch. This registry currently
         # exposes read-only/review-only tools; write tools remain disabled.
