@@ -1,6 +1,7 @@
 """Tenant- and owner-scoped durable NEXUS conversation storage."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -145,7 +146,7 @@ class MongoConversationStore:
                 blocks = [item.model_dump(mode="json") for item in parsed_blocks]
             except (NexusImageAttachmentError, ValueError, TypeError) as exc:
                 raise ConversationStoreError("Conversation image block contract is invalid") from exc
-        block_bytes = len(__import__("json").dumps(blocks, separators=(",", ":")).encode("utf-8"))
+        block_bytes = len(json.dumps(blocks, separators=(",", ":")).encode("utf-8"))
         if block_bytes > 16_384:
             raise ConversationStoreError("Conversation image block metadata is too large")
         if expected_version is not None and expected_version < 0:
