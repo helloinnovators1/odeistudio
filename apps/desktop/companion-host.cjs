@@ -64,8 +64,15 @@ class CompanionHost {
     catch { return false; }
   }
   start(selectedRoot) {
-    const root = fs.realpathSync(selectedRoot);
-    if (!fs.statSync(root).isDirectory()) throw new Error("Selected workspace is not a directory");
+    let root;
+    try {
+      root = fs.realpathSync(selectedRoot);
+      if (!fs.statSync(root).isDirectory()) throw new Error("Selected workspace is not a directory");
+    } catch (error) {
+      const rejected = Promise.reject(error);
+      rejected.catch(() => {});
+      return rejected;
+    }
     if (this.child && this.workspaceRoot === root && this.workspaceId) return Promise.resolve(this.status());
     const generation = ++this.recoveryGeneration;
     const starting = this.launch(root, { recoveryGeneration: generation });
