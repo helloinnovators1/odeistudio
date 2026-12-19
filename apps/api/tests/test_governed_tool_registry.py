@@ -206,7 +206,7 @@ def test_review_only_patch_proposals_may_be_registered_without_execution_approva
 
 def test_approval_requirement_must_be_a_boolean():
     registry, _ = _registry(lambda _: "executed")
-    with pytest.raises(ValueError, match="must be a boolean"):
+    with pytest.raises(TypeError, match="must be a boolean"):
         registry.register(ToolDefinition(
             name="run_with_invalid_approval_flag", capability="execution.run",
             schema={"type": "object", "properties": {}, "required": [],
