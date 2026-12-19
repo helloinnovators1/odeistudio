@@ -65,3 +65,84 @@ def test_continuation_tampering_is_rejected():
     envelope["ciphertext"] = base64.b64encode(raw).decode()
     with pytest.raises(NexusAgentLifecycleError):
         store._decrypt(envelope, aad)
+
+class _ContinuationCollection:
+    def __init__(self):
+        self.document = None
+
+    async def insert_one(self, document):
+        if self.document is not None:
+            raise RuntimeError("duplicate")
+        self.document = dict(document)
+
+    async def find_one_and_update(self, query, update, return_document=None):
+        if self.document is None:
+            return None
+        for key, expected in query.items():
+            actual = self.document.get(key)
+            if isinstance(expected, dict) and "$in" in expected:
+                if actual not in expected["$in"]:
+                    return None
+            elif isinstance(expected, dict) and "$gt" in expected:
+                if actual is None or actual <= expected["$gt"]:
+                    return None
+            elif actual != expected:
+                return None
+        self.document.update(update.get("$set", {}))
+        self.document["version"] += update.get("$inc", {}).get("version", 0)
+        return dict(self.document)
+
+
+def test_completed_checkpoint_is_terminal_and_cannot_be_loaded_for_resume():
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-terminal",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={"stage": "before_provider", "history": []},
+        )
+        assert version == 1
+        version = await store.save_continuation(
+            **scope, expected_version=version,
+            payload={"stage": "run_completed", "terminal_result": {"answer": "done"}},
+        )
+        assert version == 2
+        assert continuations.document["status"] == "completed"
+        with pytest.raises(NexusAgentLifecycleError, match="unavailable"):
+            await store.load_continuation(**scope)
+
+    asyncio.run(exercise())
+
+
+def test_continuation_rejects_unknown_checkpoint_stage():
+    import asyncio
+
+    store = MongoNexusAgentLifecycleStore(
+        continuations=_ContinuationCollection(), approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-stage",
+    }
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="stage"):
+            await store.save_continuation(
+                **scope, expected_version=0, payload={"stage": "unknown"},
+            )
+
+    asyncio.run(exercise())
