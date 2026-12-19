@@ -43,7 +43,7 @@ describe("NEXUS quarantined image transport", () => {
       base[0], base[1], base[2], "conversation", "token", fetcher,
     );
     expect(result).toHaveLength(1);
-    expect(result[0].model_usable).toBe(false);
+    expect(result[0]?.model_usable).toBe(false);
     expect(fetcher.mock.calls[0][1].method).toBe("GET");
   });
 
