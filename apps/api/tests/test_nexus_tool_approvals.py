@@ -174,7 +174,7 @@ class _ApprovalConsumeCollection:
         self.query = query
 
 
-def test_approval_consumption_requires_audited_decision():
+def test_approval_consumption_fails_closed_without_transaction_capability():
     collection = _ApprovalConsumeCollection()
     principal = SimpleNamespace(issuer="https://identity.example", subject="user-1")
     arguments = {"command": "safe-test"}
@@ -189,14 +189,15 @@ def test_approval_consumption_requires_audited_decision():
         approval_id="a" * 32,
     )
 
-    consumed = asyncio.run(consume_approved_tool_action(
-        collection,
-        None,
-        organization_id="org-1",
-        project_id="project-1",
-        principal=principal,
-        approval=approval,
-    ))
+    with pytest.raises(HTTPException) as unavailable:
+        asyncio.run(consume_approved_tool_action(
+            collection,
+            None,
+            organization_id="org-1",
+            project_id="project-1",
+            principal=principal,
+            approval=approval,
+        ))
 
-    assert consumed is False
-    assert collection.query["decision_audited"] is True
+    assert unavailable.value.status_code == 503
+    assert unavailable.value.detail["code"] == "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE"
