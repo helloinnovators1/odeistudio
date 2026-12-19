@@ -6,9 +6,9 @@ scanner and trusted decoder can attest to them.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
-import re
 
 from odei_api.services.nexus_attachments import NexusImageAttachmentError, validate_image_bytes
 
