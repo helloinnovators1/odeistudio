@@ -56,6 +56,7 @@ class NexusChatRequest(BaseModel):
     cloud_model_consent: StrictBool
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    resume_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     mode: Literal["ask", "debug", "agent"] = "ask"
     execution_repair_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     execution_repair_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
@@ -75,6 +76,7 @@ async def _append_nexus_chat_audit(
     tool_calls: int = 0,
     mode: str = "ask",
     action: str = "nexus.chat.request",
+    usage: dict[str, int] | None = None,
 ) -> None:
     """Audit NEXUS access without recording prompts, source text or model output."""
     store = getattr(request.app.state, "audit_event_store", None)
@@ -88,6 +90,12 @@ async def _append_nexus_chat_audit(
         metadata["model"] = model
     if tool_calls:
         metadata["tool_call_count"] = tool_calls
+    if usage is not None:
+        metadata.update({
+            "input_tokens": usage["input_tokens"],
+            "output_tokens": usage["output_tokens"],
+            "total_tokens": usage["total_tokens"],
+        })
     try:
         await store.append(
             organization_id=organization_id,
@@ -579,6 +587,7 @@ async def nexus_project_chat_stream(
 
     events: queue.Queue[tuple[str, str | None]] = queue.Queue(maxsize=16)
     cancelled = threading.Event()
+    usage_info: dict[str, int] = {}
 
     def publish(kind: str, value: str | None = None) -> bool:
         while not cancelled.is_set():
@@ -594,6 +603,8 @@ async def nexus_project_chat_stream(
             for delta in stream_nexus_chat(
                 client, model=model, messages=model_messages,
                 workspace_files=payload.workspace_files, mode=payload.mode,
+                on_usage=usage_info.update,
+                cancel_check=cancelled.is_set,
             ):
                 if not publish("delta", delta):
                     return
@@ -652,6 +663,7 @@ async def nexus_project_chat_stream(
                     request, principal, organization_id, project_id,
                     outcome="success", message_count=len(model_messages),
                     file_count=len(payload.workspace_files), mode=payload.mode, model=model,
+                    usage=usage_info or None,
                 )
             except Exception:  # noqa: BLE001 - persist/audit failures must not leak through SSE
                 try:
@@ -670,6 +682,7 @@ async def nexus_project_chat_stream(
                 "conversation_persisted": True,
                 "read_only": True,
                 "tools_executed": 0,
+                **({"usage": usage_info} if usage_info else {}),
             })
         except asyncio.CancelledError:
             cancelled.set()

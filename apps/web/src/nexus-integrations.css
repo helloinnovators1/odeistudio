@@ -1,0 +1,126 @@
+.nexus-integrations {
+  display: grid;
+  gap: 16px;
+  padding: 14px;
+  border-bottom: 1px solid var(--border, #30343b);
+  min-width: 0;
+}
+.nexus-integrations-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.nexus-integrations-heading p,
+.nexus-integrations-section > p,
+.nexus-integrations-footnote {
+  color: var(--muted, #9aa3ad);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 5px 0 0;
+}
+.nexus-integrations-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.nexus-integrations-section h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  margin: 0;
+}
+.nexus-integrations-section h3 span,
+.nexus-integration-item small {
+  color: var(--muted, #9aa3ad);
+  font-size: 11px;
+  font-weight: 400;
+}
+.nexus-integration-item {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--border, #30343b);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.nexus-integration-item-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nexus-integration-item-copy p {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--muted, #9aa3ad);
+}
+.nexus-integration-item-actions,
+.nexus-integration-credential {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nexus-integration-credential input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.nexus-integration-item button,
+.nexus-skill-import button {
+  border: 1px solid var(--border, #454b55);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: var(--surface, #20242a);
+  color: inherit;
+  cursor: pointer;
+}
+.nexus-integration-item button:disabled,
+.nexus-skill-import button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.nexus-skill-import {
+  display: grid;
+  gap: 9px;
+  border: 1px solid var(--border, #30343b);
+  border-radius: 8px;
+  padding: 12px;
+}
+.nexus-skill-import h4 {
+  margin: 0;
+  font-size: 12px;
+}
+.nexus-skill-import label {
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted, #9aa3ad);
+}
+.nexus-skill-import input,
+.nexus-skill-import textarea,
+.nexus-skill-import select,
+.nexus-integration-credential input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border, #454b55);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--surface, #20242a);
+  color: inherit;
+  font: inherit;
+}
+.nexus-integrations-notice {
+  color: var(--success, #72c99a);
+  font-size: 12px;
+  margin: 0;
+}
+.nexus-integrations-footnote {
+  border-top: 1px solid var(--border, #30343b);
+  padding-top: 10px;
+}
+@media (max-width: 560px) {
+  .nexus-integrations { padding: 10px; }
+  .nexus-integrations-heading { flex-direction: column; }
+  .nexus-integration-credential { display: grid; grid-template-columns: 1fr 1fr; }
+  .nexus-integration-credential input { grid-column: 1 / -1; }
+}

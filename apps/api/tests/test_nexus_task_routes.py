@@ -11,14 +11,35 @@ from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key, transition_task
 
 
+class EmptyCursor:
+    def sort(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, *_args, **_kwargs):
+        return self
+
+    async def to_list(self, length=None):
+        return []
+
+
 class Collection:
     def __init__(self, document=None):
         self.document = document
         self.query = None
 
-    async def find_one(self, query):
+    async def find_one(self, query, *_args, **_kwargs):
         self.query = query
         return self.document
+
+    def find(self, query, *_args, **_kwargs):
+        self.query = query
+        return EmptyCursor()
+
+    async def find_one_and_update(self, *_args, **_kwargs):
+        return None
+
+    async def update_one(self, *_args, **_kwargs):
+        return SimpleNamespace(matched_count=0, modified_count=0)
 
 
 class Database:
@@ -33,6 +54,12 @@ class Database:
             "project_memberships": Collection(None),
             "tasks": Collection(None),
             "task_events": Collection(None),
+            "nexus_agent_queue": Collection(None),
+            "nexus_agent_controls": Collection(None),
+            "nexus_tool_approvals": Collection(None),
+            "nexus_mcp_credentials": Collection(None),
+            "nexus_agent_preferences": Collection(None),
+            "nexus_skills": Collection(None),
         }
 
     def __getitem__(self, name):
@@ -183,11 +210,27 @@ class TaskStore:
         return updated
 
 
+class FakeCheckpointStore:
+    async def create(self, _continuation, **_scope):
+        return {"version": 1, "status": "ready"}
+
+    async def claim_for_resume(self, *, expected_version, **_scope):
+        assert expected_version == 1
+        return {"version": 2, "lease_token": "test-checkpoint-lease"}
+
+    async def release(self, *, expected_version, status, **_scope):
+        return {"version": expected_version + 1, "status": status}
+
+
 @pytest.fixture
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store")
+        for key in (
+            "mongo_database", "audit_event_store", "task_store",
+            "conversation_store", "patch_proposal_store",
+            "nexus_agent_checkpoint_store", "nexus_tool_execution_journal",
+        )
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
@@ -198,6 +241,10 @@ def route_state():
     app.state.conversation_store = conversations
     proposals = PatchProposalStore()
     app.state.patch_proposal_store = proposals
+    app.state.nexus_agent_checkpoint_store = FakeCheckpointStore()
+    # These tests replace the agent loop; the durable journal is preflighted
+    # but no model-generated tool dispatch is performed by their test doubles.
+    app.state.nexus_tool_execution_journal = object()
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example/",
     )

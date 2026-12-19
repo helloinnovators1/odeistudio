@@ -36,6 +36,7 @@ FILE_CREATE = 2
 FILE_ATTRIBUTE_NORMAL = 0x80
 FILE_DIRECTORY_FILE = 0x00000001
 FILE_NON_DIRECTORY_FILE = 0x00000040
+FILE_WRITE_THROUGH = 0x00000002
 FILE_SYNCHRONOUS_IO_NONALERT = 0x00000020
 OBJ_CASE_INSENSITIVE = 0x40
 FILE_ATTRIBUTE_TAG_INFO_CLASS = 9
@@ -95,6 +96,12 @@ def _apis():
     kernel32.WriteFile.restype = wintypes.BOOL
     kernel32.FlushFileBuffers.argtypes = [wintypes.HANDLE]
     kernel32.FlushFileBuffers.restype = wintypes.BOOL
+    kernel32.GetVolumeInformationByHandleW.argtypes = [
+        wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD), wintypes.LPWSTR, wintypes.DWORD,
+    ]
+    kernel32.GetVolumeInformationByHandleW.restype = wintypes.BOOL
     kernel32.SetFileInformationByHandle.argtypes = [
         wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD,
     ]
@@ -122,6 +129,17 @@ def _apis():
     ntdll.RtlNtStatusToDosError.argtypes = [ctypes.c_long]
     ntdll.RtlNtStatusToDosError.restype = wintypes.ULONG
     return kernel32, ntdll
+
+
+def _supports_durable_namespace_write_through(kernel32, root_handle) -> bool:
+    """Only claim rename/delete durability for the documented NTFS path."""
+    filesystem_name = ctypes.create_unicode_buffer(64)
+    if not kernel32.GetVolumeInformationByHandleW(
+        root_handle, None, 0, None, None, None,
+        filesystem_name, len(filesystem_name),
+    ):
+        return False
+    return filesystem_name.value.casefold() == "ntfs"
 
 
 def _attributes(kernel32, handle) -> int:
@@ -548,7 +566,7 @@ def _create_relative_file(kernel32, ntdll, parent, name: str):
         FILE_ATTRIBUTE_NORMAL,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         FILE_CREATE,
-        FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_WRITE_THROUGH | FILE_FLAG_OPEN_REPARSE_POINT,
         None,
         0,
     )
@@ -584,14 +602,14 @@ def _open_relative_file_for_delete(kernel32, ntdll, parent, name: str):
     handle = wintypes.HANDLE()
     status = ntdll.NtCreateFile(
         ctypes.byref(handle),
-        FILE_READ_DATA | FILE_READ_ATTRIBUTES | DELETE | SYNCHRONIZE,
+        FILE_READ_DATA | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | DELETE | SYNCHRONIZE,
         ctypes.byref(object_attributes),
         ctypes.byref(io_status),
         None,
         0,
         FILE_SHARE_READ,
         FILE_OPEN,
-        FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT | FILE_WRITE_THROUGH | FILE_FLAG_OPEN_REPARSE_POINT,
         None,
         0,
     )
@@ -766,9 +784,13 @@ def apply_single_file_patch_from_handle(root_handle, item: dict, parsed) -> dict
     stage = "open-relative-parent"
     kernel32, ntdll, parent, directories = _open_relative_parent(root_handle, parts)
     target_name = parts[-1]
+    supports_durable_write_through = _supports_durable_namespace_write_through(
+        kernel32, root_handle
+    )
     temporary_name = ".odei-" + secrets.token_hex(16) + ".tmp"
     temporary_handle = None
     temporary_installed = False
+    durability_confirmed = False
     try:
         stage = "read-current-target"
         current = _read_windows_file(root_handle, parts)
@@ -799,7 +821,11 @@ def apply_single_file_patch_from_handle(root_handle, item: dict, parsed) -> dict
                     or hashlib.sha256(data).hexdigest() != base_hash
                 ):
                     raise UnsafeWindowsPath("The file changed immediately before deletion")
-                _mark_for_delete(kernel32, msvcrt.get_osfhandle(descriptor))
+                delete_handle = msvcrt.get_osfhandle(descriptor)
+                # The target handle was opened with FILE_WRITE_THROUGH, so NTFS
+                # flushes the delete metadata as part of this disposition request.
+                _mark_for_delete(kernel32, delete_handle)
+                durability_confirmed = supports_durable_write_through
             finally:
                 if descriptor is not None:
                     try:
@@ -907,14 +933,20 @@ def apply_single_file_patch_from_handle(root_handle, item: dict, parsed) -> dict
                             pass
                     if target_handle is not None:
                         kernel32.CloseHandle(target_handle)
+            # The staged handle was opened with FILE_WRITE_THROUGH. Flush it
+            # after the handle-relative rename so NTFS persists the staged data
+            # and the rename metadata before the WAL can be committed.
+            if not kernel32.FlushFileBuffers(temporary_handle):
+                raise ctypes.WinError(ctypes.get_last_error())
             kernel32.CloseHandle(temporary_handle)
             temporary_handle = None
+            durability_confirmed = supports_durable_write_through
         return {
             "path": item["path"],
             "operation": operation,
             "result_sha256": result_hash or "",
             "applied": True,
-            "durability_confirmed": False,
+            "durability_confirmed": durability_confirmed,
         }
     except Exception as exc:
         if isinstance(exc, UnsafeWindowsPath):

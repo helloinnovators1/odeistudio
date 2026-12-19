@@ -63,7 +63,8 @@ def test_nexus_capability_policy_is_fail_closed_and_mode_scoped() -> None:
     assert NexusCapabilityPolicy.allows("plan", "task.plan")
     assert NexusCapabilityPolicy.allows("agent", "workspace.inspect")
     assert NexusCapabilityPolicy.allows("agent", "workspace.read")
-    assert NexusCapabilityPolicy.allows("agent", "execution.run")
+    # Write-capable execution remains deliberately disabled until lifecycle acceptance.
+    assert not NexusCapabilityPolicy.allows("agent", "execution.run")
     assert not NexusCapabilityPolicy.allows("ask", "execution.run")
     assert not NexusCapabilityPolicy.allows("plan", "execution.run")
     assert not NexusCapabilityPolicy.allows("debug", "execution.run")

@@ -156,3 +156,60 @@ def test_chat_runtime_rejects_agent_mode():
             messages=[{"role": "user", "content": "Inspect files"}],
             mode="agent",
         )
+
+
+def test_chat_stream_reports_verified_provider_token_usage():
+    usage = []
+    client = FakeStreamingClient([
+        SimpleNamespace(type="response.output_text.delta", delta="Metered response."),
+        SimpleNamespace(
+            type="response.completed",
+            response=SimpleNamespace(
+                usage=SimpleNamespace(input_tokens=31, output_tokens=7, total_tokens=38),
+            ),
+        ),
+    ])
+    answer = "".join(stream_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Count this request."}],
+        on_usage=usage.append,
+    ))
+    assert answer == "Metered response."
+    assert usage == [{
+        "input_tokens": 31,
+        "output_tokens": 7,
+        "total_tokens": 38,
+    }]
+
+
+def test_chat_stream_ignores_inconsistent_provider_usage():
+    usage = []
+    client = FakeStreamingClient([
+        SimpleNamespace(type="response.output_text.delta", delta="Safe response."),
+        SimpleNamespace(
+            type="response.completed",
+            response=SimpleNamespace(
+                usage=SimpleNamespace(input_tokens=31, output_tokens=7, total_tokens=99),
+            ),
+        ),
+    ])
+    list(stream_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Count this request."}],
+        on_usage=usage.append,
+    ))
+    assert usage == []
+
+
+def test_chat_stream_stops_after_cooperative_cancellation_between_provider_events():
+    checks = iter([False, True])
+    client = FakeStreamingClient([
+        SimpleNamespace(type="response.output_text.delta", delta="partial"),
+        SimpleNamespace(type="response.completed"),
+    ])
+    with pytest.raises(NexusChatError, match="cancellation was requested"):
+        list(stream_nexus_chat(
+            client, model="test-model",
+            messages=[{"role": "user", "content": "Stop this request."}],
+            cancel_check=lambda: next(checks),
+        ))

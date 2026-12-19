@@ -53,3 +53,73 @@ def test_open_relative_parent_closes_all_partial_handles_when_child_open_fails(m
         ("handle-second", "missing"),
     ]
     assert kernel32.closed == ["handle-second", "handle-first"]
+
+
+def test_windows_staged_patch_file_is_opened_with_write_through(monkeypatch):
+    captured = {}
+
+    class FakeNative:
+        def NtCreateFile(
+            self, output_handle, desired_access, _attributes, _io_status,
+            _allocation_size, _file_attributes, _share_access, _disposition,
+            create_options, _ea_buffer, _ea_length,
+        ):
+            captured["desired_access"] = desired_access
+            captured["create_options"] = create_options
+            output_handle._obj.value = 123
+            return 0
+
+    monkeypatch.setattr(windows_file_handles, "_check_type", lambda *_args, **_kwargs: None)
+    handle = windows_file_handles._create_relative_file(
+        object(), FakeNative(), windows_file_handles.wintypes.HANDLE(1), "staged.tmp"
+    )
+    assert handle.value == 123
+    assert captured["create_options"] & windows_file_handles.FILE_WRITE_THROUGH
+
+
+def test_windows_delete_target_is_opened_with_write_through(monkeypatch):
+    captured = {}
+
+    class FakeNative:
+        def NtCreateFile(
+            self, output_handle, desired_access, _attributes, _io_status,
+            _allocation_size, _file_attributes, _share_access, _disposition,
+            create_options, _ea_buffer, _ea_length,
+        ):
+            captured["desired_access"] = desired_access
+            captured["create_options"] = create_options
+            output_handle._obj.value = 456
+            return 0
+
+    monkeypatch.setattr(windows_file_handles, "_check_type", lambda *_args, **_kwargs: None)
+    handle = windows_file_handles._open_relative_file_for_delete(
+        object(), FakeNative(), windows_file_handles.wintypes.HANDLE(1), "target.txt"
+    )
+    assert handle.value == 456
+    assert captured["desired_access"] & windows_file_handles.FILE_WRITE_DATA
+    assert captured["create_options"] & windows_file_handles.FILE_WRITE_THROUGH
+
+
+def test_windows_durable_write_through_is_confirmed_only_for_ntfs():
+    class FakeKernel32:
+        def __init__(self, filesystem, succeeds=True):
+            self.filesystem = filesystem
+            self.succeeds = succeeds
+
+        def GetVolumeInformationByHandleW(
+            self, _handle, _volume_name, _volume_name_size, _serial,
+            _max_component, _flags, filesystem_name, _filesystem_name_size,
+        ):
+            if self.succeeds:
+                filesystem_name.value = self.filesystem
+            return self.succeeds
+
+    assert windows_file_handles._supports_durable_namespace_write_through(
+        FakeKernel32("NTFS"), "root"
+    ) is True
+    assert windows_file_handles._supports_durable_namespace_write_through(
+        FakeKernel32("exFAT"), "root"
+    ) is False
+    assert windows_file_handles._supports_durable_namespace_write_through(
+        FakeKernel32("NTFS", succeeds=False), "root"
+    ) is False

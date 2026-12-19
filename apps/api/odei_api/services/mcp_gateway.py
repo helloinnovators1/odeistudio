@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import threading
@@ -34,6 +35,22 @@ _ALLOWED_PROPERTY_TYPES = {"string", "integer", "number", "boolean"}
 
 class McpGatewayError(RuntimeError):
     """An MCP server, tool schema, or response failed closed validation."""
+
+
+def _require_read_only_annotations(annotations: Any) -> None:
+    """Reject absent or malformed safety hints rather than coercing their values."""
+    if (
+        not isinstance(annotations, dict)
+        or annotations.get("readOnlyHint") is not True
+        or (
+            "destructiveHint" in annotations
+            and (
+                type(annotations["destructiveHint"]) is not bool
+                or annotations["destructiveHint"] is not False
+            )
+        )
+    ):
+        raise McpGatewayError("MCP tool is not explicitly annotated as read-only")
 
 
 @dataclass(frozen=True)
@@ -119,27 +136,42 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     ):
         raise McpGatewayError("MCP tool input schema is invalid")
     narrowed: dict[str, Any] = {}
-    for name in required:
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
+    for name, spec in properties.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
             raise McpGatewayError("MCP tool argument name is invalid")
-        spec = properties[name]
         if not isinstance(spec, dict) or spec.get("type") not in _ALLOWED_PROPERTY_TYPES:
             raise McpGatewayError("MCP tool arguments must use supported primitive types")
         item = {"type": spec["type"]}
         for key in ("minLength", "maxLength", "minimum", "maximum", "enum"):
             if key in spec:
                 candidate = spec[key]
-                if key == "enum" and (
-                    not isinstance(candidate, list) or len(candidate) > 32
-                    or any(not isinstance(x, (str, int, float, bool)) for x in candidate)
-                ):
-                    raise McpGatewayError("MCP tool enum is invalid")
-                if key != "enum" and (
-                    isinstance(candidate, bool) or not isinstance(candidate, (int, float))
-                    or candidate < 0
-                ):
+                if key == "enum":
+                    if not isinstance(candidate, list) or not candidate or len(candidate) > 32:
+                        raise McpGatewayError("MCP tool enum is invalid")
+                    allowed_type = item["type"]
+                    for enum_value in candidate:
+                        if allowed_type == "string":
+                            valid_enum = isinstance(enum_value, str)
+                        elif allowed_type == "boolean":
+                            valid_enum = type(enum_value) is bool
+                        elif allowed_type == "integer":
+                            valid_enum = type(enum_value) is int
+                        elif allowed_type == "number":
+                            valid_enum = isinstance(enum_value, (int, float)) and not isinstance(enum_value, bool)
+                        else:
+                            valid_enum = False
+                        if not valid_enum or (isinstance(enum_value, float) and not math.isfinite(enum_value)):
+                            raise McpGatewayError("MCP tool enum is invalid")
+                elif key in {"minLength", "maxLength"}:
+                    if type(candidate) is not int or candidate < 0 or candidate > 2048:
+                        raise McpGatewayError("MCP tool argument bound is invalid")
+                elif isinstance(candidate, bool) or not isinstance(candidate, (int, float)) or not math.isfinite(candidate):
                     raise McpGatewayError("MCP tool argument bound is invalid")
                 item[key] = candidate
+        if "minLength" in item and "maxLength" in item and item["minLength"] > item["maxLength"]:
+            raise McpGatewayError("MCP tool string bounds are inconsistent")
+        if item["type"] in {"integer", "number"} and "minimum" in item and "maximum" in item and item["minimum"] > item["maximum"]:
+            raise McpGatewayError("MCP tool numeric bounds are inconsistent")
         if item["type"] == "string":
             item["maxLength"] = min(item.get("maxLength", 2048), 2048)
         if item["type"] in {"integer", "number"}:
@@ -148,6 +180,32 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
+def _validate_tool_arguments(arguments: dict[str, Any], schema: dict[str, Any]) -> None:
+    """Enforce the approved narrowed schema again at the dispatch boundary."""
+    properties = schema["properties"]
+    if set(arguments) - set(properties) or set(schema["required"]) - set(arguments):
+        raise McpGatewayError("MCP tool arguments do not match the approved schema")
+    for name, value in arguments.items():
+        spec = properties[name]
+        kind = spec["type"]
+        if kind == "string":
+            valid_type = isinstance(value, str)
+        elif kind == "boolean":
+            valid_type = type(value) is bool
+        elif kind == "integer":
+            valid_type = type(value) is int
+        elif kind == "number":
+            valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
+        else:
+            valid_type = False
+        if not valid_type:
+            raise McpGatewayError("MCP tool argument has an invalid type")
+        if kind == "string" and (len(value) < spec.get("minLength", 0) or len(value) > spec.get("maxLength", 2048)):
+            raise McpGatewayError("MCP tool string argument is outside its allowed length")
+        if kind in {"integer", "number"} and (not math.isfinite(value) or value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000)):
+            raise McpGatewayError("MCP tool numeric argument is outside its allowed range")
+        if "enum" in spec and value not in spec["enum"]:
+            raise McpGatewayError("MCP tool argument is not an allowed enum value")
 
 class McpGateway:
     """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
@@ -155,8 +213,10 @@ class McpGateway:
     def __init__(
         self, servers: tuple[McpServerConfig, ...], *,
         client: httpx.Client | None = None,
+        credential_overrides: dict[str, str] | None = None,
     ) -> None:
         self._servers = {item.server_id: item for item in servers}
+        self._credential_overrides = dict(credential_overrides or {})
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(12.0, connect=4.0),
             follow_redirects=False,
@@ -168,6 +228,7 @@ class McpGateway:
         self._sessions: dict[str, str] = {}
         self._initialized: set[str] = set()
         self._tool_schema_digests: dict[tuple[str, str], str] = {}
+        self._tool_schemas: dict[tuple[str, str], dict[str, Any]] = {}
 
     @property
     def configured(self) -> bool:
@@ -190,8 +251,10 @@ class McpGateway:
         }
         if server.server_id in self._sessions:
             headers["Mcp-Session-Id"] = self._sessions[server.server_id]
-        if server.bearer_token_env:
+        token = self._credential_overrides.get(server.server_id)
+        if token is None and server.bearer_token_env:
             token = os.environ.get(server.bearer_token_env, "")
+        if token is not None:
             if not token or len(token) > 8192 or any(ord(ch) < 33 or ord(ch) > 126 for ch in token):
                 raise McpGatewayError("MCP server credentials are unavailable or invalid")
             headers["Authorization"] = "Bearer " + token
@@ -288,18 +351,15 @@ class McpGateway:
                 names.add(name)
                 description = tool.get("description", "Approved read-only MCP integration tool")
                 annotations = tool.get("annotations")
-                if (
-                    not isinstance(description, str) or len(description) > 1000
-                    or not isinstance(annotations, dict)
-                    or annotations.get("readOnlyHint") is not True
-                    or annotations.get("destructiveHint") is True
-                ):
-                    raise McpGatewayError("MCP tool is not explicitly annotated as read-only")
+                if not isinstance(description, str) or len(description) > 1000:
+                    raise McpGatewayError("MCP tool description is invalid")
+                _require_read_only_annotations(annotations)
                 raw_schema = tool.get("inputSchema", {"type": "object"})
                 schema = _strict_tool_schema(raw_schema)
                 self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
                     json.dumps(raw_schema, sort_keys=True, separators=(",", ":")).encode("utf-8")
                 ).hexdigest()
+                self._tool_schemas[(server.server_id, tool_name)] = schema
                 exposed.append({
                     "name": name,
                     "description": redact_secrets(description)[:1000],
@@ -317,8 +377,18 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
+        if not isinstance(arguments, dict):
+            raise McpGatewayError("MCP tool arguments must be an object")
+        try:
+            serialized_arguments = json.dumps(arguments, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise McpGatewayError("MCP tool arguments are not valid JSON values") from exc
+        if len(serialized_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
+        approved_schema = self._tool_schemas.get((server_id, tool_name))
+        if approved_schema is None:
+            raise McpGatewayError("MCP tool schema was not approved for this session")
+        _validate_tool_arguments(arguments, approved_schema)
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
         if not isinstance(current, list):
@@ -329,14 +399,13 @@ class McpGateway:
         )
         if current_tool is None:
             raise McpGatewayError("MCP tool is no longer available")
+        current_annotations = current_tool.get("annotations")
+        _require_read_only_annotations(current_annotations)
         current_digest = __import__("hashlib").sha256(
             json.dumps(current_tool.get("inputSchema", {"type": "object"}), sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
         if current_digest != self._tool_schema_digests.get((server_id, tool_name)):
             raise McpGatewayError("MCP tool schema changed after it was approved for this session")
-        annotations = current_tool.get("annotations")
-        if not isinstance(annotations, dict) or annotations.get("readOnlyHint") is not True or annotations.get("destructiveHint") is True:
-            raise McpGatewayError("MCP tool is no longer marked read-only")
         result = self._rpc(server, "tools/call", {"name": tool_name, "arguments": arguments})
         if result.get("isError") is True:
             raise McpGatewayError("MCP tool reported an execution error")

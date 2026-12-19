@@ -287,6 +287,14 @@ def archive_base64():
 
 @pytest.fixture
 def execution_state():
+    from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
+
+    original_allows = NexusCapabilityPolicy.__dict__["allows"]
+    NexusCapabilityPolicy.allows = staticmethod(
+        lambda mode, capability: (
+            mode == "agent" and capability == "execution.run"
+        ) or original_allows.__func__(mode, capability)
+    )
     previous = {
         key: getattr(app.state, key, None)
         for key in ("mongo_database", "mongo_client", "audit_event_store", "task_store",
@@ -320,13 +328,16 @@ def execution_state():
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="task-owner", issuer="https://identity.example/",
     )
-    yield database, audit, tasks, snapshots, runs
-    app.dependency_overrides = previous_overrides
-    for key, value in previous.items():
-        if value is None and hasattr(app.state, key):
-            delattr(app.state, key)
-        else:
-            setattr(app.state, key, value)
+    try:
+        yield database, audit, tasks, snapshots, runs
+    finally:
+        app.dependency_overrides = previous_overrides
+        for key, value in previous.items():
+            if value is None and hasattr(app.state, key):
+                delattr(app.state, key)
+            else:
+                setattr(app.state, key, value)
+        NexusCapabilityPolicy.allows = original_allows
 
 
 def payload(**overrides):

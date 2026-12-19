@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -145,6 +145,8 @@ def stream_nexus_chat(
     messages: list[dict[str, str]],
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
+    on_usage: Callable[[dict[str, int]], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> Iterator[str]:
     """Yield incremental text deltas after streaming secret redaction.
 
@@ -169,6 +171,8 @@ def stream_nexus_chat(
             store=False,
         ) as stream:
             for event in stream:
+                if cancel_check is not None and cancel_check():
+                    raise NexusChatError("NEXUS stream cancellation was requested")
                 event_type = getattr(event, "type", None)
                 if event_type == "response.output_text.delta":
                     delta = getattr(event, "delta", "")
@@ -183,6 +187,21 @@ def stream_nexus_chat(
                         yield safe_delta
                 elif event_type == "response.completed":
                     completed = True
+                    provider_usage = getattr(getattr(event, "response", None), "usage", None)
+                    input_tokens = getattr(provider_usage, "input_tokens", None)
+                    output_tokens = getattr(provider_usage, "output_tokens", None)
+                    total_tokens = getattr(provider_usage, "total_tokens", None)
+                    if (
+                        on_usage is not None
+                        and type(input_tokens) is int and input_tokens >= 0
+                        and type(output_tokens) is int and output_tokens >= 0
+                        and type(total_tokens) is int and total_tokens == input_tokens + output_tokens
+                    ):
+                        on_usage({
+                            "input_tokens": input_tokens,
+                            "output_tokens": output_tokens,
+                            "total_tokens": total_tokens,
+                        })
                 elif event_type in {"response.failed", "response.incomplete", "error"}:
                     raise NexusChatError("The model could not complete the streamed response")
         final_delta = redactor.finish()

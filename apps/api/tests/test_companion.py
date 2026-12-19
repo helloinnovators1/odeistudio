@@ -4,6 +4,8 @@ import base64
 import ctypes
 import hashlib
 import os
+import sys
+from types import SimpleNamespace
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -11,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from odei_api import companion as companion_module
 from odei_api.companion import ApplyChallengeManager, PairingManager, create_companion_app
 from odei_api.config import Settings
 from odei_api.services.patch_approval import issue_patch_apply_capability
@@ -24,7 +27,7 @@ def _build_client(tmp_path):
     selected = tmp_path / "project"
     selected.mkdir()
     (selected / "main.py").write_text("print('ODEI')", encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     pairing = PairingManager()
     code = pairing.issue_pairing_code()
@@ -105,15 +108,28 @@ def test_companion_pairing_code_is_one_time_and_session_can_be_revoked(tmp_path)
         replay = client.post("/v1/pair", headers=headers, json={"code": code})
         assert replay.status_code == 401
 
+        renewed = client.post(
+            "/v1/session/renew",
+            headers={**headers, "Authorization": f"Bearer {token}"},
+        )
+        assert renewed.status_code == 200
+        rotated_token = renewed.json()["access_token"]
+        assert rotated_token != token
+        old_session = client.get(
+            "/v1/workspace/files",
+            headers={**headers, "Authorization": f"Bearer {token}"},
+        )
+        assert old_session.status_code == 401
+
         revoked = client.post(
             "/v1/session/revoke",
-            headers={**headers, "Authorization": f"Bearer {token}"},
+            headers={**headers, "Authorization": f"Bearer {rotated_token}"},
         )
         assert revoked.status_code == 204
 
         denied = client.get(
             "/v1/workspace/files",
-            headers={**headers, "Authorization": f"Bearer {token}"},
+            headers={**headers, "Authorization": f"Bearer {rotated_token}"},
         )
         assert denied.status_code == 401
     finally:
@@ -531,12 +547,27 @@ def test_companion_patch_preview_validates_paths_and_hashes_before_io(tmp_path) 
         registry.close()
 
 
+def _build_journalled_registry(tmp_path):
+    from odei_api.services.workspace_transaction_journal import (
+        DurableWorkspaceJournal,
+        DurableWorkspaceLease,
+    )
+
+    state = tmp_path / "state"
+    journal = DurableWorkspaceJournal(state / "workspace-journal.sqlite3")
+    lease = DurableWorkspaceLease(state / "workspace-leases")
+    return WorkspaceHandleRegistry(journal=journal, lease=lease), journal
+
+
 def _build_apply_client(tmp_path):
     selected = tmp_path / "project"
     selected.mkdir()
     original = "print('ODEI')"
     (selected / "main.py").write_text(original, encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     pairing = PairingManager()
     code = pairing.issue_pairing_code()
@@ -668,8 +699,9 @@ def test_companion_applies_only_a_signed_one_use_approved_patch(tmp_path):
         assert response.status_code == 200, response.text
         assert response.json()["applied"] is True
         assert len(response.json()["files"]) == 2
-        assert all(isinstance(item["durability_confirmed"], bool) for item in response.json()["files"])
-        assert response.json()["transaction_semantics"] == "per-file-atomic-with-compensating-rollback"
+        assert all(item["durability_confirmed"] is True for item in response.json()["files"])
+        assert response.json()["transaction_semantics"] == "durable-write-ahead-journal-with-crash-recovery"
+        assert isinstance(response.json()["transaction_id"], str)
         assert registry.read_text(workspace_id, "main.py") == replacement
         assert registry.read_text(workspace_id, "README.md") == second_content
         replay = client.post(
@@ -731,7 +763,7 @@ def test_companion_rejects_stale_or_mismatched_signed_patch_without_writing(tmp_
 def test_workspace_handle_applies_root_create_and_delete_atomically(tmp_path):
     selected = tmp_path / "project"
     selected.mkdir()
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     try:
         created_content = "print('created')"
@@ -744,7 +776,8 @@ def test_workspace_handle_applies_root_create_and_delete_atomically(tmp_path):
             "content": created_content,
         })
         assert created["applied"] is True
-        assert isinstance(created["durability_confirmed"], bool)
+        assert created["durability_confirmed"] is True
+        assert created["transaction_semantics"] == "durable-write-ahead-journal-with-crash-recovery"
         assert registry.read_text(workspace_id, "created.py") == created_content
 
         deleted = registry.apply_patch(workspace_id, {
@@ -755,6 +788,7 @@ def test_workspace_handle_applies_root_create_and_delete_atomically(tmp_path):
             "content": None,
         })
         assert deleted["operation"] == "delete"
+        assert deleted["durability_confirmed"] is True
         assert not (selected / "created.py").exists()
     finally:
         registry.close()
@@ -768,7 +802,7 @@ def test_workspace_handle_applies_multi_file_batch_with_hash_guarded_operations(
     original = "print('before')"
     (selected / "main.py").write_text(original, encoding="utf-8")
     (selected / "remove.txt").write_text("remove me", encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     try:
         replacement = "print('after')"
@@ -786,7 +820,8 @@ def test_workspace_handle_applies_multi_file_batch_with_hash_guarded_operations(
              "result_sha256": None, "content": None},
         ])
         assert result["applied"] is True
-        assert result["transaction_semantics"] == "per-file-atomic-with-compensating-rollback"
+        assert result["transaction_semantics"] == "durable-write-ahead-journal-with-crash-recovery"
+        assert all(item["durability_confirmed"] is True for item in result["files"])
         assert len(result["files"]) == 3
         assert registry.read_text(workspace_id, "main.py") == replacement
         assert registry.read_text(workspace_id, "new.txt") == created
@@ -802,7 +837,7 @@ def test_workspace_handle_compensates_prior_files_when_later_operation_fails(tmp
     selected.mkdir()
     original = "before"
     (selected / "main.py").write_text(original, encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     real_apply = workspace_patch_apply.apply_single_file_patch
     calls = {"count": 0}
@@ -840,7 +875,7 @@ def test_workspace_handle_reports_incomplete_batch_compensation(tmp_path, monkey
     selected = tmp_path / "project"
     selected.mkdir()
     (selected / "main.py").write_text("before", encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    registry, _journal = _build_journalled_registry(tmp_path)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     real_apply = workspace_patch_apply.apply_single_file_patch
     calls = {"count": 0}
@@ -1422,5 +1457,334 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
             params={"q": "x", "limit": 51},
         )
         assert oversized_limit.status_code == 422
+    finally:
+        registry.close()
+
+
+@pytest.mark.parametrize("allow_patch_apply", [False, True])
+def test_companion_cli_uses_exact_desktop_selected_workspace(
+    tmp_path, monkeypatch, allow_patch_apply
+) -> None:
+    """Desktop launch must not open a second picker or silently switch roots."""
+    selected = tmp_path / "desktop-selected"
+    selected.mkdir()
+    captured = {}
+
+    class FakeRegistry:
+        def __init__(self, journal=None):
+            pass
+
+        def register_selected_root(self, path, *, allow_patch_apply=False):
+            captured["path"] = path
+            captured["allow_patch_apply"] = allow_patch_apply
+            return "opaque-workspace-id"
+
+        def close(self):
+            captured["closed"] = True
+
+    monkeypatch.setenv("ODEI_COMPANION_ALLOWED_ORIGINS", ORIGIN)
+    monkeypatch.delenv("ODEI_PATCH_APPROVAL_ISSUER", raising=False)
+    monkeypatch.delenv("ODEI_PATCH_APPROVAL_PUBLIC_KEYS", raising=False)
+    monkeypatch.setattr(sys, "argv", [
+        "odei-companion", "--workspace-root", str(selected),
+        *(["--allow-patch-apply"] if allow_patch_apply else []),
+    ])
+    monkeypatch.setattr(companion_module, "DurableWorkspaceJournal", lambda _path: object())
+    monkeypatch.setattr(companion_module, "WorkspaceHandleRegistry", FakeRegistry)
+    monkeypatch.setattr(
+        companion_module, "select_directory_native",
+        lambda: pytest.fail("Desktop launch must not open a second folder picker"),
+    )
+    monkeypatch.setattr(
+        companion_module, "create_companion_app",
+        lambda *args, **kwargs: captured.update(app_args=args, app_kwargs=kwargs) or object(),
+    )
+    monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=lambda *args, **kwargs: None))
+
+    assert companion_module.main() == 0
+    assert captured["path"] == os.path.realpath(selected)
+    assert captured["allow_patch_apply"] is allow_patch_apply
+    assert captured["closed"] is True
+    assert captured["app_kwargs"]["allowed_origins"] == [ORIGIN]
+
+
+def test_read_only_workspace_registration_never_recovers_pending_patch_writes(tmp_path):
+    """A read-only grant must leave crash recovery for a later write-enabled open."""
+    from odei_api.services.workspace_transaction_journal import (
+        DurableWorkspaceJournal,
+        DurableWorkspaceLease,
+    )
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    before = "before"
+    after = "after"
+    target.write_text(before, encoding="utf-8")
+
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "workspace-journal.sqlite3")
+    lease = DurableWorkspaceLease(tmp_path / "state" / "workspace-leases")
+
+    # Use the platform-native selected-root identity on both POSIX and Windows.
+    identity_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        identity_id = identity_registry.register_selected_root(
+            selected, allow_patch_apply=False
+        )
+        root_key = identity_registry._grants[identity_id].root_key
+    finally:
+        identity_registry.close()
+
+    before_hash = hashlib.sha256(before.encode("utf-8")).hexdigest()
+    after_hash = hashlib.sha256(after.encode("utf-8")).hexdigest()
+    transaction_id = journal.prepare(
+        root_key,
+        [{
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": before_hash,
+            "result_sha256": after_hash,
+            "content": after,
+        }],
+        [before],
+    )
+    # Model a process crash after the approved replacement but before commit.
+    target.write_text(after, encoding="utf-8")
+
+    from odei_api.services.workspace_patch_apply import WorkspacePatchRecoveryRequired
+
+    read_only_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        with pytest.raises(
+            WorkspacePatchRecoveryRequired,
+            match="reopen with patch-write permission",
+        ):
+            read_only_registry.register_selected_root(
+                selected, allow_patch_apply=False
+            )
+        # The read-only attempt neither changes files nor consumes the journal.
+        assert target.read_text(encoding="utf-8") == after
+        assert len(journal.pending(root_key)) == 1
+    finally:
+        read_only_registry.close()
+
+    write_enabled_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        write_enabled_id = write_enabled_registry.register_selected_root(
+            selected, allow_patch_apply=True
+        )
+        assert write_enabled_registry.can_apply_patch(write_enabled_id) is True
+        assert write_enabled_registry.read_text(write_enabled_id, "main.py") == before
+        assert journal.pending(root_key) == []
+        receipt = journal.receipt(root_key, transaction_id)
+        assert receipt is not None
+        assert receipt["state"] == "recovered"
+        assert receipt["receipt"]["restored_paths"] == ["main.py"]
+    finally:
+        write_enabled_registry.close()
+
+    # A third-party edit must never be overwritten by crash recovery.
+    conflict_transaction_id = journal.prepare(
+        root_key,
+        [{
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": before_hash,
+            "result_sha256": after_hash,
+            "content": after,
+        }],
+        [before],
+    )
+    external_edit = "external edit"
+    target.write_text(external_edit, encoding="utf-8")
+    conflict_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        with pytest.raises(
+            WorkspacePatchRecoveryRequired,
+            match="conflicts with external file changes",
+        ):
+            conflict_registry.register_selected_root(
+                selected, allow_patch_apply=True
+            )
+        assert target.read_text(encoding="utf-8") == external_edit
+        conflict_receipt = journal.receipt(root_key, conflict_transaction_id)
+        assert conflict_receipt is not None
+        assert conflict_receipt["state"] == "conflict"
+        assert conflict_receipt["receipt"]["recovery_conflicts"] == ["main.py"]
+    finally:
+        conflict_registry.close()
+        journal.close()
+
+
+def test_unconfirmed_patch_durability_keeps_journal_pending_until_recovery(tmp_path, monkeypatch):
+    """Never commit a patch or permit another write when namespace durability is unknown."""
+    from odei_api.services import workspace_patch_apply
+    from odei_api.services.workspace_patch_apply import (
+        WorkspacePatchDurabilityUnconfirmed,
+        WorkspacePatchRecoveryRequired,
+    )
+    from odei_api.services.workspace_transaction_journal import (
+        DurableWorkspaceJournal,
+        DurableWorkspaceLease,
+    )
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    before = "before"
+    after = "after"
+    target.write_text(before, encoding="utf-8")
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "workspace-journal.sqlite3")
+    lease = DurableWorkspaceLease(tmp_path / "state" / "workspace-leases")
+    original_apply = workspace_patch_apply.apply_single_file_patch
+
+    def apply_without_durability_confirmation(grant, item):
+        result = original_apply(grant, item)
+        result["durability_confirmed"] = False
+        return result
+
+    monkeypatch.setattr(
+        workspace_patch_apply,
+        "apply_single_file_patch",
+        apply_without_durability_confirmation,
+    )
+    first_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        workspace_id = first_registry.register_selected_root(
+            selected, allow_patch_apply=True
+        )
+        root_key = first_registry._grants[workspace_id].root_key
+        patch = {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(before.encode("utf-8")).hexdigest(),
+            "result_sha256": hashlib.sha256(after.encode("utf-8")).hexdigest(),
+            "content": after,
+        }
+        with pytest.raises(WorkspacePatchDurabilityUnconfirmed) as failure:
+            first_registry.apply_patch_batch(workspace_id, [patch])
+        transaction_id = failure.value.transaction_id
+        assert target.read_text(encoding="utf-8") == after
+        assert [item["transaction_id"] for item in journal.pending(root_key)] == [
+            transaction_id
+        ]
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="earlier patch transaction"):
+            first_registry.apply_patch_batch(workspace_id, [patch])
+    finally:
+        first_registry.close()
+
+    # A recovery write whose directory durability is still unknown must retain
+    # the journal rather than clearing its before-image.
+    recovery_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        with pytest.raises(
+            WorkspacePatchRecoveryRequired,
+            match="durability could not be confirmed while restoring",
+        ):
+            recovery_registry.register_selected_root(
+                selected, allow_patch_apply=True
+            )
+        assert target.read_text(encoding="utf-8") == before
+        pending_receipt = journal.receipt(root_key, transaction_id)
+        assert pending_receipt is not None
+        assert pending_receipt["state"] == "conflict"
+        assert pending_receipt["receipt"]["durability_unconfirmed_paths"] == [
+            "main.py"
+        ]
+    finally:
+        recovery_registry.close()
+
+    # Once the restored before-image is observed on a later open, recovery can
+    # finish without performing another unconfirmed filesystem mutation.
+    monkeypatch.setattr(
+        workspace_patch_apply, "apply_single_file_patch", original_apply
+    )
+    final_registry = WorkspaceHandleRegistry(journal=journal, lease=lease)
+    try:
+        final_registry.register_selected_root(selected, allow_patch_apply=True)
+        final_receipt = journal.receipt(root_key, transaction_id)
+        assert final_receipt is not None
+        assert final_receipt["state"] == "recovered"
+        assert journal.pending(root_key) == []
+    finally:
+        final_registry.close()
+        journal.close()
+
+
+def test_commit_receipt_failure_keeps_applied_patch_recoverable(tmp_path, monkeypatch):
+    from odei_api.services.workspace_patch_apply import (
+        WorkspacePatchCommitUnconfirmed,
+        WorkspacePatchRecoveryRequired,
+    )
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    before = "before"
+    after = "after"
+    target.write_text(before, encoding="utf-8")
+    registry, journal = _build_journalled_registry(tmp_path)
+    original_finish = journal.finish
+
+    def fail_commit_receipt(transaction_id, *, state, receipt):
+        if state == "committed":
+            raise RuntimeError("injected journal commit failure")
+        return original_finish(transaction_id, state=state, receipt=receipt)
+
+    monkeypatch.setattr(journal, "finish", fail_commit_receipt)
+    try:
+        workspace_id = registry.register_selected_root(
+            selected, allow_patch_apply=True
+        )
+        root_key = registry._grants[workspace_id].root_key
+        patch = {
+            "path": "main.py",
+            "operation": "update",
+            "base_sha256": hashlib.sha256(before.encode("utf-8")).hexdigest(),
+            "result_sha256": hashlib.sha256(after.encode("utf-8")).hexdigest(),
+            "content": after,
+        }
+        with pytest.raises(WorkspacePatchCommitUnconfirmed) as failure:
+            registry.apply_patch_batch(workspace_id, [patch])
+        transaction_id = failure.value.transaction_id
+        assert target.read_text(encoding="utf-8") == after
+        pending = journal.pending(root_key)
+        assert [item["transaction_id"] for item in pending] == [transaction_id]
+        receipt = journal.receipt(root_key, transaction_id)
+        assert receipt is not None
+        assert receipt["state"] == "pending"
+        with pytest.raises(WorkspacePatchRecoveryRequired, match="earlier patch transaction"):
+            registry.apply_patch_batch(workspace_id, [patch])
+    finally:
+        registry.close()
+        journal.close()
+
+
+def test_workspace_handle_refuses_patch_writes_without_durable_journal(tmp_path):
+    from odei_api.services.workspace_handles import WorkspaceHandleError
+
+    selected = tmp_path / "project"
+    selected.mkdir()
+    target = selected / "main.py"
+    original = "before"
+    target.write_text(original, encoding="utf-8")
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(
+        selected, allow_patch_apply=True
+    )
+    try:
+        replacement = "after"
+        with pytest.raises(
+            WorkspaceHandleError,
+            match="Durable workspace transaction storage is required",
+        ):
+            registry.apply_patch(workspace_id, {
+                "path": "main.py",
+                "operation": "update",
+                "base_sha256": hashlib.sha256(original.encode("utf-8")).hexdigest(),
+                "result_sha256": hashlib.sha256(replacement.encode("utf-8")).hexdigest(),
+                "content": replacement,
+            })
+        assert target.read_text(encoding="utf-8") == original
     finally:
         registry.close()

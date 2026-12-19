@@ -18,6 +18,7 @@ export interface NexusChatRequest {
   cloudModelConsent: true;
   signal?: AbortSignal;
   conversationId?: string;
+  resumeRunId?: string;
   modelId?: string;
   mode?: "ask" | "debug" | "agent";
   executionRepairTaskId?: string;
@@ -427,10 +428,17 @@ export async function deleteNexusConversation(
 }
 
 
+export interface NexusChatUsage {
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+}
+
 export interface NexusChatStreamResult {
   model: string;
   conversation_id: string;
   conversation_persisted: true;
+  usage: NexusChatUsage | null;
 }
 
 export async function sendNexusChatStream(
@@ -560,10 +568,29 @@ export async function sendNexusChatStream(
         payload.conversation_persisted !== true ||
         payload.read_only !== true || payload.tools_executed !== 0
       ) throw new NexusChatTransportError("NEXUS returned an invalid stream completion contract.", response.status);
+      let usage: NexusChatUsage | null = null;
+      if (payload.usage !== undefined) {
+        if (!payload.usage || typeof payload.usage !== "object" || Array.isArray(payload.usage)) {
+          throw new NexusChatTransportError("NEXUS returned invalid token usage metadata.", response.status);
+        }
+        const candidate = payload.usage as Record<string, unknown>;
+        if (!Number.isSafeInteger(candidate.input_tokens) || (candidate.input_tokens as number) < 0
+          || !Number.isSafeInteger(candidate.output_tokens) || (candidate.output_tokens as number) < 0
+          || !Number.isSafeInteger(candidate.total_tokens)
+          || candidate.total_tokens !== (candidate.input_tokens as number) + (candidate.output_tokens as number)) {
+          throw new NexusChatTransportError("NEXUS returned invalid token usage metadata.", response.status);
+        }
+        usage = {
+          input_tokens: candidate.input_tokens as number,
+          output_tokens: candidate.output_tokens as number,
+          total_tokens: candidate.total_tokens as number,
+        };
+      }
       result = {
         model: payload.model,
         conversation_id: conversationId,
         conversation_persisted: true,
+        usage,
       };
     }
   }
@@ -610,6 +637,126 @@ export interface NexusChatInspectionProposal {
   application_enabled: false;
 }
 
+export interface NexusAgentRun {
+  run_id: string;
+  status: "ready" | "paused" | "claimed";
+  phase: string;
+  conversation_id: string | null;
+  lease_expires_at: string | null;
+  version: number;
+  updated_at: string;
+  expires_at: string;
+}
+
+export async function listNexusAgentRuns(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, status: "all" | "ready" | "paused" | "claimed" = "all",
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusAgentRun[]> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-runs?status=${status}&limit=100`;
+  const response = await fetcher(url, {
+    method: "GET",
+    headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 64_000) throw new NexusChatTransportError("NEXUS returned oversized agent-run metadata.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid agent-run metadata.", response.status);
+  }
+  if (!response.ok || !Array.isArray(payload.items) || payload.items.length > 100) {
+    throw new NexusChatTransportError("NEXUS could not list resumable agent runs.", response.status);
+  }
+  return payload.items.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new NexusChatTransportError("NEXUS returned an invalid agent-run entry.", response.status);
+    }
+    const item = entry as Record<string, unknown>;
+    if (
+      typeof item.run_id !== "string" || !item.run_id ||
+      !["ready", "paused", "claimed"].includes(String(item.status)) ||
+      typeof item.phase !== "string" ||
+      (item.conversation_id !== null && typeof item.conversation_id !== "string") ||
+      (item.lease_expires_at !== null && typeof item.lease_expires_at !== "string") ||
+      typeof item.version !== "number" || !Number.isInteger(item.version) ||
+      typeof item.updated_at !== "string" || typeof item.expires_at !== "string"
+    ) throw new NexusChatTransportError("NEXUS returned an invalid agent-run contract.", response.status);
+    return item as unknown as NexusAgentRun;
+  });
+}
+
+export interface NexusAgentRunReconciliation {
+  run_id: string;
+  status: "paused";
+  phase: "tool_results_recorded";
+  reconciled_call_count: number;
+  resumable: true;
+}
+
+export async function reconcileNexusAgentRun(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, runIdValue: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusAgentRunReconciliation> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const runId = requireIdentifier(runIdValue, "Run ID");
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(runId)) throw new TypeError("Invalid NEXUS run ID.");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const response = await fetcher(
+    `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-runs/${encodeURIComponent(runId)}/reconcile`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ decision: "skip_pending_calls" }),
+      cache: "no-store", credentials: "omit", redirect: "error", signal,
+    },
+  );
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized reconciliation data.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid reconciliation data.", response.status);
+  }
+  if (!response.ok) {
+    const detail = payload.detail && typeof payload.detail === "object"
+      ? payload.detail as Record<string, unknown> : payload;
+    throw new NexusChatTransportError(
+      "NEXUS could not reconcile this run. Refresh its state before retrying.",
+      response.status, typeof detail.code === "string" ? detail.code : undefined,
+    );
+  }
+  if (
+    payload.run_id !== runId || payload.status !== "paused" ||
+    payload.phase !== "tool_results_recorded" ||
+    typeof payload.reconciled_call_count !== "number" ||
+    !Number.isInteger(payload.reconciled_call_count) ||
+    payload.reconciled_call_count < 1 || payload.reconciled_call_count > 12 ||
+    payload.resumable !== true
+  ) throw new NexusChatTransportError("NEXUS returned an invalid reconciliation contract.", response.status);
+  return payload as unknown as NexusAgentRunReconciliation;
+}
+
 export interface NexusChatInspectionResponse {
   answer: string;
   model: string;
@@ -618,6 +765,7 @@ export interface NexusChatInspectionResponse {
   tool_names: string[];
   conversation_persisted: true;
   conversation_id: string;
+  run_id: string;
   repair_iteration?: number | null;
   max_repair_iterations?: number | null;
   patch_proposal?: NexusChatInspectionProposal | null;
@@ -639,8 +787,12 @@ export async function sendNexusChatInspection(
     throw new TypeError("A bounded conversation ending in a user message is required.");
   }
   const workspaceFiles = request.workspaceFiles ?? [];
-  if (!Array.isArray(workspaceFiles) || workspaceFiles.length < 1 || workspaceFiles.length > 5) {
-    throw new TypeError("Attach between one and five file excerpts before enabling inspection.");
+  if (!Array.isArray(workspaceFiles) || workspaceFiles.length > 5 ||
+      (workspaceFiles.length < 1 && !request.resumeRunId)) {
+    throw new TypeError("Attach one to five excerpts for a new inspection, or provide a run ID to resume.");
+  }
+  if (request.resumeRunId && !/^[A-Za-z0-9._:-]{1,128}$/.test(request.resumeRunId)) {
+    throw new TypeError("Invalid NEXUS resume run ID.");
   }
   let total = 0;
   for (const message of request.messages) {
@@ -675,6 +827,7 @@ export async function sendNexusChatInspection(
         conversation_id: conversationId,
         mode: "agent",
         ...(request.modelId ? { model_id: request.modelId } : {}),
+        ...(request.resumeRunId ? { resume_run_id: request.resumeRunId } : {}),
         ...(request.executionRepairTaskId && request.executionRepairRunId && request.executionRepairConsent === true ? {
           execution_repair_task_id: request.executionRepairTaskId,
           execution_repair_run_id: request.executionRepairRunId,
@@ -735,9 +888,148 @@ export async function sendNexusChatInspection(
     !Array.isArray(payload.tool_names) ||
     payload.tool_names.length > payload.tools_executed ||
     payload.tool_names.some((name) => typeof name !== "string" || !allowedTools.has(name)) ||
-    payload.conversation_persisted !== true || payload.conversation_id !== conversationId
+    payload.conversation_persisted !== true || payload.conversation_id !== conversationId ||
+    typeof payload.run_id !== "string" || !payload.run_id
   ) {
     throw new NexusChatTransportError("NEXUS returned an invalid inspection response contract.", response.status);
   }
   return payload as unknown as NexusChatInspectionResponse;
+}
+
+import type { AgentPreferences } from "./agent-preferences";
+
+export async function getNexusAgentPreferences(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<AgentPreferences> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const response = await fetcher(`${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-preferences`, {
+    method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized agent preferences.", response.status);
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid agent preferences.", response.status); }
+  if (!response.ok || !payload.preferences || typeof payload.preferences !== "object" || Array.isArray(payload.preferences)) {
+    throw new NexusChatTransportError("NEXUS could not load account preferences.", response.status);
+  }
+  return payload.preferences as AgentPreferences;
+}
+
+export async function putNexusAgentPreferences(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, preferences: AgentPreferences,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<AgentPreferences> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  const response = await fetcher(`${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/agent-preferences`, {
+    method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(preferences), cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized agent preferences.", response.status);
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid agent preferences.", response.status); }
+  if (!response.ok || !payload.preferences || typeof payload.preferences !== "object" || Array.isArray(payload.preferences)) {
+    throw new NexusChatTransportError("NEXUS could not save account preferences.", response.status);
+  }
+  return payload.preferences as AgentPreferences;
+}
+
+export interface NexusAgentQueueItem {
+  queue_id: string;
+  conversation_id: string;
+  content: string;
+  behavior: "steer" | "queue" | "interrupt";
+  status: "pending" | "claimed" | "completed" | "cancelled" | "failed";
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+export interface NexusAgentControlItem {
+  queue_item_id: string; conversation_id: string;
+  action: "steer" | "interrupt";
+  status: "requested" | "claimed" | "cancelled" | "completed";
+  version: number;
+}
+export async function enqueueNexusAgentMessage(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, conversationIdValue: string, content: string,
+  behavior: "steer" | "queue" | "interrupt", idempotencyKey: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusAgentQueueItem> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
+  const token = accessTokenValue.trim();
+  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    throw new TypeError("Invalid idempotency key.");
+  }
+  if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000) {
+    throw new TypeError("Queue request is invalid.");
+  }
+  const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations/${encodeURIComponent(conversationId)}/queue`;
+  const response = await fetcher(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ content, behavior, idempotency_key: idempotencyKey }),
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  if (raw.length > 24_000) throw new NexusChatTransportError("NEXUS returned oversized queue data.", response.status);
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid queue data.", response.status); }
+  const item = payload.item;
+  if (!response.ok || !item || typeof item !== "object" || Array.isArray(item)) {
+    const detail = payload.detail && typeof payload.detail === "object" ? payload.detail as Record<string, unknown> : payload;
+    throw new NexusChatTransportError("NEXUS could not persist the queued message.", response.status, typeof detail.code === "string" ? detail.code : undefined);
+  }
+  const value = item as Record<string, unknown>;
+  if (typeof value.queue_id !== "string" || typeof value.conversation_id !== "string" ||
+      !["steer", "queue", "interrupt"].includes(String(value.behavior)) ||
+      !["pending", "claimed", "completed", "cancelled", "failed"].includes(String(value.status))) {
+    throw new NexusChatTransportError("NEXUS returned an invalid queue item.", response.status);
+  }
+  return value as unknown as NexusAgentQueueItem;
+}
+export async function requestNexusAgentControl(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, conversationIdValue: string, content: string,
+  action: "steer" | "interrupt", fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusAgentControlItem> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const conversationId = requireIdentifier(conversationIdValue, "Conversation ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384 || !content.trim() || content.length > 8_000) throw new TypeError("Run-control request is invalid.");
+  const url = `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations/${encodeURIComponent(conversationId)}/control`;
+  const response = await fetcher(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ action, content }),
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const raw = await response.text();
+  let payload: Record<string, unknown>;
+  try { const parsed: unknown = JSON.parse(raw); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid"); payload = parsed as Record<string, unknown>; }
+  catch { throw new NexusChatTransportError("NEXUS returned invalid run-control data.", response.status); }
+  if (!response.ok || typeof payload.queue_item_id !== "string" ||
+      !["requested", "claimed", "cancelled", "completed"].includes(String(payload.status))) {
+    throw new NexusChatTransportError("NEXUS could not persist the run-control request.", response.status);
+  }
+  return payload as unknown as NexusAgentControlItem;
 }

@@ -101,7 +101,7 @@ test("settings dialog manages keyboard focus and restores its opener", async ({ 
   await opener.focus();
   await page.keyboard.press("Enter");
 
-  const dialog = page.getByRole("dialog", { name: "WORKSPACE SETTINGS" });
+  const dialog = page.getByRole("dialog", { name: "NEXUS AGENT SETTINGS" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close settings" })).toBeFocused();
 
@@ -222,7 +222,7 @@ test("OIPTECH Core Explorer view toolbar switches views and offers working guida
   await page.getByRole("button", { name: "Extensions view" }).click();
   await expect(page.getByText("Extensions are not installed into this browser workspace.")).toBeVisible();
   await page.getByRole("button", { name: "Explorer view", exact: true }).click();
-  await expect(page.getByText("Connect the companion to see your selected folders.")).toBeVisible();
+  await expect(page.getByText("Open Folder to grant ODEI read access to a folder you choose, or connect the local companion.")).toBeVisible();
   await page.getByRole("button", { name: "Terminal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Show Terminal Panel" }).click();
   await expect(page.getByRole("button", { name: "Open NEXUS execution console" })).toBeVisible();

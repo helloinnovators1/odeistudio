@@ -42,13 +42,21 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
+from odei_api.services.nexus_agent_checkpoint_store import MongoAgentCheckpointStore
+from odei_api.services.nexus_agent_state import router as nexus_agent_state_router
+from odei_api.services.nexus_cloud_sync import CloudAgentSyncWorker
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
+from odei_api.services.nexus_mcp_credentials import router as nexus_mcp_credentials_router
 from odei_api.services.nexus_patch_proposals import MongoPatchProposalStore
 from odei_api.services.nexus_patch_proposals import router as nexus_patch_proposals_router
 from odei_api.services.nexus_repository_bindings import router as nexus_repository_bindings_router
+from odei_api.services.nexus_skills import router as nexus_skills_router
 from odei_api.services.nexus_tasks import router as nexus_tasks_router
+from odei_api.services.nexus_tool_approvals import router as nexus_tool_approvals_router
+from odei_api.services.nexus_tool_execution_journal import MongoNexusToolExecutionJournal
+from odei_api.services.nexus_tool_journal_api import router as nexus_tool_journal_router
 from odei_api.services.parallel_jobs import MongoParallelJobStore
 from odei_api.services.parallel_jobs_api import router as parallel_jobs_router
 from odei_api.services.planning import PlanningError, create_task_plan
@@ -79,6 +87,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     client = None
     database_name = None
     snapshot_retention_task = None
+    cloud_sync_worker = None
+    cloud_sync_task = None
+    cloud_sync_stop_event = asyncio.Event()
     http_client = httpx.AsyncClient(timeout=5.0)
     application.state.http_client = http_client
     mcp_gateway = McpGateway(load_mcp_servers(settings.nexus_mcp_servers_json))
@@ -101,6 +112,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.mac_deployment_store = None
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
+        application.state.nexus_agent_checkpoint_store = None
+        application.state.nexus_tool_execution_journal = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -156,6 +169,60 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await conversation_store.initialize()
             application.state.conversation_store = conversation_store
+            await application.state.mongo_database["nexus_agent_preferences"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1)],
+                unique=True, name="nexus_agent_preferences_owner",
+            )
+            await application.state.mongo_database["nexus_agent_queue"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("idempotency_key", 1)],
+                unique=True, name="nexus_agent_queue_idempotency",
+            )
+            await application.state.mongo_database["nexus_agent_queue"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("conversation_id", 1), ("status", 1), ("created_at", 1)],
+                name="nexus_agent_queue_recovery",
+            )
+            await application.state.mongo_database["nexus_agent_controls"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("conversation_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("status", 1), ("created_at", 1)],
+                name="nexus_agent_controls_recovery",
+            )
+            await application.state.mongo_database["nexus_skills"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("skill_id", 1)],
+                unique=True, name="nexus_skills_owner_id",
+            )
+            await application.state.mongo_database["nexus_skills"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("enabled", 1), ("updated_at", -1)],
+                name="nexus_skills_enabled",
+            )
+            await application.state.mongo_database["nexus_mcp_credentials"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("server_id", 1)],
+                unique=True, name="nexus_mcp_credentials_owner_server",
+            )
+            checkpoint_store = MongoAgentCheckpointStore(application.state.mongo_database["nexus_agent_checkpoints"])
+            await checkpoint_store.initialize()
+            application.state.nexus_agent_checkpoint_store = checkpoint_store
+            tool_journal = MongoNexusToolExecutionJournal(
+                application.state.mongo_database["nexus_tool_execution_journal"],
+            )
+            await tool_journal.initialize()
+            # Any dispatch left in-flight beyond its lease is quarantined for
+            # explicit reconciliation; it is never replayed automatically.
+            await tool_journal.reconcile_expired_dispatches()
+            application.state.nexus_tool_execution_journal = tool_journal
+            await application.state.mongo_database["nexus_tool_approvals"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("approval_id", 1)],
+                unique=True, name="nexus_tool_approvals_scope_id",
+            )
+            await application.state.mongo_database["nexus_tool_approvals"].create_index(
+                [("organization_id", 1), ("project_id", 1), ("owner_issuer", 1), ("owner_subject", 1), ("status", 1), ("created_at", -1)],
+                name="nexus_tool_approvals_inbox",
+            )
+            await application.state.mongo_database["nexus_cloud_agent_sync_outbox"].create_index(
+                [("sync_id", 1)], unique=True, name="nexus_cloud_sync_id",
+            )
+            await application.state.mongo_database["nexus_cloud_agent_sync_outbox"].create_index(
+                [("status", 1), ("next_attempt_at", 1), ("created_at", 1)],
+                name="nexus_cloud_sync_delivery",
+            )
             patch_proposal_store = MongoPatchProposalStore(
                 application.state.mongo_database["nexus_patch_proposals"],
                 client,
@@ -204,11 +271,21 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             artifact_store = MongoExecutionArtifactStore(application.state.mongo_database)
             await artifact_store.initialize()
             application.state.execution_artifact_store = artifact_store
+            if settings.nexus_cloud_agent_sync_url and settings.nexus_cloud_agent_sync_token:
+                cloud_sync_worker = CloudAgentSyncWorker(
+                    application.state.mongo_database, settings=settings,
+                )
+                cloud_sync_task = asyncio.create_task(
+                    cloud_sync_worker.run_forever(cloud_sync_stop_event),
+                    name="odei-nexus-cloud-agent-sync",
+                )
         else:
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
             application.state.task_store = None
             application.state.conversation_store = None
+            application.state.nexus_preferences = None
+            application.state.nexus_message_queue = None
             application.state.patch_proposal_store = None
             application.state.execution_run_store = None
             application.state.repository_merge_approval_store = None
@@ -216,8 +293,21 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.workspace_snapshot_store = None
             application.state.repository_index_store = None
             application.state.execution_artifact_store = None
+            application.state.nexus_agent_checkpoint_store = None
         yield
     finally:
+        cloud_sync_stop_event.set()
+        if cloud_sync_task is not None:
+            try:
+                await asyncio.wait_for(cloud_sync_task, timeout=5.0)
+            except TimeoutError:
+                cloud_sync_task.cancel()
+                try:
+                    await cloud_sync_task
+                except asyncio.CancelledError:
+                    pass
+        if cloud_sync_worker is not None:
+            await cloud_sync_worker.close()
         if snapshot_retention_task is not None:
             snapshot_retention_task.cancel()
             try:
@@ -239,9 +329,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(nexus_tasks_router)
+app.include_router(nexus_tool_approvals_router)
+app.include_router(nexus_tool_journal_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
+app.include_router(nexus_agent_state_router)
+app.include_router(nexus_skills_router)
+app.include_router(nexus_mcp_credentials_router)
 app.include_router(nexus_inspection_router)
 app.include_router(nexus_patch_proposals_router)
 app.include_router(repository_intelligence_router)

@@ -144,15 +144,36 @@ class WorkspaceHandleRegistry:
                     + bytes(info.FileId).hex()
                 )
             grant.root_key = workspace_root_key(selected_path, identity)
+            # Recovery writes inverse patches through the retained native handle.
+            # A read-only workspace grant must never mutate files during registration;
+            # leave pending records intact until the owner explicitly reopens the root
+            # with patch-write rights, then recover under the same cross-process lease.
             if self._journal is not None:
                 from odei_api.services.workspace_patch_apply import (
+                    WorkspacePatchRecoveryRequired,
                     recover_pending_patch_transactions,
                 )
+
+                def recover_or_reject_read_only() -> None:
+                    if grant.allow_patch_apply:
+                        recover_pending_patch_transactions(
+                            grant, self._journal, grant.root_key
+                        )
+                    elif self._journal.pending(grant.root_key):
+                        # Do not expose a partially applied batch as a normal
+                        # read-only workspace. Leave the journal untouched.
+                        raise WorkspacePatchRecoveryRequired(
+                            "Workspace has an interrupted patch transaction; reopen with "
+                            "patch-write permission to recover before reading files."
+                        )
+
                 if self._lease is None:
-                    recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                    recover_or_reject_read_only()
                 else:
+                    # Serialize both recovery and the read-only pending check with
+                    # patch application so registration cannot race an active batch.
                     with self._lease.acquire(grant.root_key):
-                        recover_pending_patch_transactions(grant, self._journal, grant.root_key)
+                        recover_or_reject_read_only()
         except Exception:
             if grant.platform == "nt":
                 from odei_api.services.windows_file_handles import close_directory_handle
@@ -357,17 +378,15 @@ class WorkspaceHandleRegistry:
                 return None
             return self._journal.receipt(grant.root_key, transaction_id)
 
-    def apply_patch(self, workspace_id: str, file: dict) -> dict[str, str | bool]:
-        """Apply one signed, pre-authorized file operation beneath its held root."""
-        from odei_api.services.workspace_patch_apply import apply_single_file_patch
-
-        with self._borrow(workspace_id) as grant:
-            if not grant.allow_patch_apply:
-                raise WorkspaceHandleError("Workspace was opened read-only")
-            if self._lease is None:
-                return apply_single_file_patch(grant, file)
-            with self._lease.acquire(grant.root_key):
-                return apply_single_file_patch(grant, file)
+    def apply_patch(self, workspace_id: str, file: dict) -> dict:
+        """Apply one approved file operation through the durable batch journal."""
+        result = self.apply_patch_batch(workspace_id, [file])
+        return {
+            **result["files"][0],
+            "transaction_id": result["transaction_id"],
+            "transaction_semantics": result["transaction_semantics"],
+            "rollback_required": result["rollback_required"],
+        }
 
     def apply_patch_batch(self, workspace_id: str, files: list[dict]) -> dict:
         """Apply a signed multi-file batch under one workspace lock.
@@ -375,19 +394,33 @@ class WorkspaceHandleRegistry:
         Individual filesystem operations are atomic; a later failure triggers
         reverse-order, hash-guarded compensation before this lock is released.
         """
-        from odei_api.services.workspace_patch_apply import apply_file_patch_batch
+        from odei_api.services.workspace_patch_apply import (
+            WorkspacePatchRecoveryRequired,
+            apply_file_patch_batch,
+        )
 
         with self._borrow(workspace_id) as grant:
             if not grant.allow_patch_apply:
                 raise WorkspaceHandleError("Workspace was opened read-only")
+            if self._journal is None:
+                raise WorkspaceHandleError(
+                    "Durable workspace transaction storage is required for patch application"
+                )
+
+            def apply_when_recovered() -> dict:
+                if self._journal.pending(grant.root_key):
+                    raise WorkspacePatchRecoveryRequired(
+                        "An earlier patch transaction is unresolved; reopen the selected "
+                        "workspace to complete recovery before applying another patch."
+                    )
+                return apply_file_patch_batch(
+                    grant, files, journal=self._journal, root_key=grant.root_key
+                )
+
             if self._lease is None:
-                return apply_file_patch_batch(
-                    grant, files, journal=self._journal, root_key=grant.root_key
-                )
+                return apply_when_recovered()
             with self._lease.acquire(grant.root_key):
-                return apply_file_patch_batch(
-                    grant, files, journal=self._journal, root_key=grant.root_key
-                )
+                return apply_when_recovered()
 
     def revoke(self, workspace_id: str) -> bool:
         with self._lock:

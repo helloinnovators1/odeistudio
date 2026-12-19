@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: Public ODEI host base URL
+        description: Public standalone ODEI host base URL
         required: false
-        default: https://zurios.vercel.app
+        default: https://odeistudio.vercel.app
   schedule:
     - cron: "17 */6 * * *"
 
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      BASE_URL: ${{ inputs.base_url || 'https://zurios.vercel.app' }}
+      BASE_URL: ${{ inputs.base_url || 'https://odeistudio.vercel.app' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

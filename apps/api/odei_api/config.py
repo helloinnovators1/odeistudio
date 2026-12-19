@@ -1,3 +1,5 @@
+import base64
+import ipaddress
 import json
 import re
 from functools import lru_cache
@@ -40,6 +42,11 @@ class Settings(BaseSettings):
     github_app_id: int | None = Field(default=None, ge=1)
     github_app_private_key_b64: SecretStr | None = None
     nexus_mcp_servers_json: str = Field(default="", max_length=65_536)
+    nexus_mcp_credentials_encryption_key: SecretStr | None = None
+    nexus_agent_checkpoint_encryption_key: SecretStr | None = None
+    nexus_tool_approval_encryption_key: SecretStr | None = None
+    nexus_cloud_agent_sync_url: str | None = None
+    nexus_cloud_agent_sync_token: SecretStr | None = None
 
     @model_validator(mode="after")
     def validate_configuration(self):
@@ -61,6 +68,64 @@ class Settings(BaseSettings):
                 or parsed.path not in {"", "/"}
             ):
                 raise ValueError("PATCH_APPROVAL_ISSUER must be an exact HTTPS origin")
+        cloud_sync_configured = (
+            self.nexus_cloud_agent_sync_url is not None,
+            self.nexus_cloud_agent_sync_token is not None,
+        )
+        if any(cloud_sync_configured) and not all(cloud_sync_configured):
+            raise ValueError("NEXUS_CLOUD_AGENT_SYNC_URL and NEXUS_CLOUD_AGENT_SYNC_TOKEN must be configured together")
+        if self.nexus_agent_checkpoint_encryption_key is not None:
+            try:
+                checkpoint_key = base64.b64decode(
+                    self.nexus_agent_checkpoint_encryption_key.get_secret_value(),
+                    validate=True,
+                )
+            except (ValueError, TypeError) as exc:
+                raise ValueError("NEXUS_AGENT_CHECKPOINT_ENCRYPTION_KEY must be base64") from exc
+            if len(checkpoint_key) != 32:
+                raise ValueError("NEXUS_AGENT_CHECKPOINT_ENCRYPTION_KEY must decode to 32 bytes")
+        if self.nexus_tool_approval_encryption_key is not None:
+            try:
+                approval_key = base64.b64decode(
+                    self.nexus_tool_approval_encryption_key.get_secret_value(),
+                    validate=True,
+                )
+            except (ValueError, TypeError) as exc:
+                raise ValueError("NEXUS_TOOL_APPROVAL_ENCRYPTION_KEY must be base64") from exc
+            if len(approval_key) != 32:
+                raise ValueError("NEXUS_TOOL_APPROVAL_ENCRYPTION_KEY must decode to 32 bytes")
+        if self.nexus_mcp_credentials_encryption_key is not None:
+            try:
+                mcp_key = base64.b64decode(
+                    self.nexus_mcp_credentials_encryption_key.get_secret_value(),
+                    validate=True,
+                )
+            except (ValueError, TypeError) as exc:
+                raise ValueError("NEXUS_MCP_CREDENTIALS_ENCRYPTION_KEY must be base64") from exc
+            if len(mcp_key) != 32:
+                raise ValueError("NEXUS_MCP_CREDENTIALS_ENCRYPTION_KEY must decode to 32 bytes")
+        if self.nexus_cloud_agent_sync_url is not None:
+            parsed_sync = urlsplit(self.nexus_cloud_agent_sync_url)
+            try:
+                address = ipaddress.ip_address(parsed_sync.hostname or "")
+            except ValueError:
+                address = None
+            if (
+                parsed_sync.scheme != "https" or not parsed_sync.hostname
+                or parsed_sync.username or parsed_sync.password
+                or parsed_sync.query or parsed_sync.fragment
+                or parsed_sync.port not in {None, 443}
+                or parsed_sync.hostname.lower() in {"localhost", "localhost.localdomain"}
+                or parsed_sync.hostname.lower().endswith((".localhost", ".local", ".internal"))
+                or (address is not None and (
+                    address.is_private or address.is_loopback or address.is_link_local
+                    or address.is_multicast or address.is_reserved or address.is_unspecified
+                ))
+            ):
+                raise ValueError("NEXUS_CLOUD_AGENT_SYNC_URL must be a public HTTPS endpoint")
+            sync_token = self.nexus_cloud_agent_sync_token.get_secret_value()
+            if not sync_token.isascii() or len(sync_token) < 32 or len(sync_token) > 8192:
+                raise ValueError("NEXUS_CLOUD_AGENT_SYNC_TOKEN must contain 32 to 8192 ASCII characters")
         github_configured = (
             self.github_app_id is not None,
             self.github_app_private_key_b64 is not None,
@@ -68,7 +133,6 @@ class Settings(BaseSettings):
         if any(github_configured) and not all(github_configured):
             raise ValueError("GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY_B64 must be configured together")
         if self.github_app_private_key_b64 is not None:
-            import base64
             try:
                 key = base64.b64decode(
                     self.github_app_private_key_b64.get_secret_value(), validate=True,

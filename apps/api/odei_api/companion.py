@@ -45,7 +45,12 @@ from odei_api.services.workspace_handles import (
     WorkspaceHandleRegistry,
     WorkspaceNotFound,
 )
-from odei_api.services.workspace_patch_apply import WorkspacePatchBatchError
+from odei_api.services.workspace_patch_apply import (
+    WorkspacePatchBatchError,
+    WorkspacePatchCommitUnconfirmed,
+    WorkspacePatchDurabilityUnconfirmed,
+    WorkspacePatchRecoveryRequired,
+)
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     WorkspaceJournalError,
@@ -259,6 +264,16 @@ class PairingManager:
     def revoke(self, token: str) -> bool:
         digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
         return self._tokens.pop(digest, None) is not None
+
+    def renew(self, token: str) -> str | None:
+        """Rotate a live session token; expired or revoked tokens cannot renew."""
+        if not self.is_valid(token):
+            return None
+        self.revoke(token)
+        renewed = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(renewed.encode("utf-8")).hexdigest()
+        self._tokens[digest] = self._clock() + self.token_ttl_seconds
+        return renewed
 
 
 def _validate_origins(origins: Iterable[str]) -> set[str]:
@@ -492,6 +507,42 @@ def create_companion_app(
             raise HTTPException(status_code=404, detail="The selected workspace is no longer available") from exc
         except WorkspaceHandleError as exc:
             raise HTTPException(status_code=409, detail="The selected workspace is not enabled for patch application") from exc
+        except WorkspacePatchCommitUnconfirmed as exc:
+            logger.error(
+                "Patch commit receipt was not persisted (transaction=%s; paths=%s)",
+                exc.transaction_id, len(exc.paths),
+            )
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "PATCH_COMMIT_UNCONFIRMED",
+                    "message": "The files were written but the durable commit receipt could not be persisted. The transaction remains pending; reopen the workspace for recovery before retrying.",
+                    "transaction_id": exc.transaction_id,
+                    "paths": exc.paths,
+                },
+            ) from exc
+        except WorkspacePatchDurabilityUnconfirmed as exc:
+            logger.error(
+                "Patch transaction durability was not confirmed (transaction=%s; paths=%s)",
+                exc.transaction_id, len(exc.paths),
+            )
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "PATCH_DURABILITY_UNCONFIRMED",
+                    "message": "The patch was written but filesystem durability could not be confirmed. Its journal remains pending; reopen the workspace for recovery before retrying.",
+                    "transaction_id": exc.transaction_id,
+                    "paths": exc.paths,
+                },
+            ) from exc
+        except WorkspacePatchRecoveryRequired as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "PATCH_RECOVERY_REQUIRED",
+                    "message": "An earlier patch transaction must be recovered before another patch can be applied.",
+                },
+            ) from exc
         except WorkspacePatchBatchError as exc:
             logger.error(
                 "Patch batch failed (rollback_complete=%s; applied=%s; rolled_back=%s; rollback_failures=%s)",
@@ -733,6 +784,18 @@ def create_companion_app(
             raise HTTPException(status_code=400, detail="File is unavailable for safe reading") from exc
         return {"workspace_id": workspace_id, "path": path, "content": content}
 
+    @app.post("/v1/session/renew")
+    async def renew_session(request: Request):
+        token = require_bearer(request)
+        renewed = pairing.renew(token)
+        if renewed is None:
+            raise HTTPException(status_code=401, detail="Companion session has expired")
+        return {
+            "access_token": renewed,
+            "token_type": "Bearer",
+            "expires_in": pairing.token_ttl_seconds,
+        }
+
     @app.post("/v1/session/revoke", status_code=204)
     async def revoke_session(request: Request):
         token = require_bearer(request)
@@ -825,6 +888,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the ODEI read-only local workspace companion")
     parser.add_argument("--port", type=int, default=int(os.getenv("ODEI_COMPANION_PORT", DEFAULT_PORT)))
     parser.add_argument("--diagnose", action="store_true", help="check local prerequisites and exit")
+    parser.add_argument(
+        "--workspace-root",
+        help="canonical path to the exact folder already selected by the trusted desktop host",
+    )
+    parser.add_argument(
+        "--allow-patch-apply",
+        action="store_true",
+        help="grant the selected root write eligibility; signed server approval remains mandatory",
+    )
     args = parser.parse_args()
 
     origins = [
@@ -879,19 +951,31 @@ def main() -> int:
             return 2
 
     selected_paths: list[str] = []
-    while True:
+    if args.workspace_root:
+        # The desktop main process supplies the exact path chosen by the user.
+        # Do not open a second folder picker or silently substitute another root.
         try:
-            selected = select_directory_native()
-        except RuntimeError as exc:
-            print(str(exc), file=sys.stderr)
+            selected_root = os.path.realpath(os.path.expanduser(args.workspace_root))
+            if not os.path.isdir(selected_root):
+                raise ValueError("The desktop-selected workspace is not an accessible directory")
+            selected_paths.append(selected_root)
+        except (OSError, ValueError) as exc:
+            print(f"Invalid desktop-selected workspace: {exc}", file=sys.stderr)
             return 2
-        if not selected:
-            break
-        if selected not in selected_paths:
-            selected_paths.append(selected)
-        answer = input("Select another project folder? [y/N]: ").strip().casefold()
-        if answer not in {"y", "yes"}:
-            break
+    else:
+        while True:
+            try:
+                selected = select_directory_native()
+            except RuntimeError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            if not selected:
+                break
+            if selected not in selected_paths:
+                selected_paths.append(selected)
+            answer = input("Select another project folder? [y/N]: ").strip().casefold()
+            if answer not in {"y", "yes"}:
+                break
     if not selected_paths:
         print("No project folders selected.")
         return 1
@@ -907,7 +991,12 @@ def main() -> int:
     code = pairing.issue_pairing_code()
     try:
         for selected_path in selected_paths:
-            workspace_ids.append(registry.register_selected_root(selected_path))
+            workspace_ids.append(
+                registry.register_selected_root(
+                    selected_path,
+                    allow_patch_apply=args.allow_patch_apply,
+                )
+            )
         import uvicorn
 
         app = create_companion_app(
@@ -927,7 +1016,9 @@ def main() -> int:
             "Access is read-only; signed patch application is not configured."
         )
         print("Enter this one-time pairing code in the ODEI Studio web app:")
-        print(code)
+        # stdout is a pipe when launched by Electron; flush the one-time code
+        # before uvicorn blocks so the desktop pairing reader can receive it.
+        print(code, flush=True)
         print("The code expires in five minutes. Do not share it with anyone.")
         uvicorn.run(
             app,
@@ -936,6 +1027,9 @@ def main() -> int:
             log_level="warning",
             access_log=False,
         )
+    except WorkspacePatchRecoveryRequired as exc:
+        print(f"Workspace patch recovery is required before the companion can start: {exc}", file=sys.stderr)
+        return 2
     finally:
         registry.close()
     return 0

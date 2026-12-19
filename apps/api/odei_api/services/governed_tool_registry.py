@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -24,6 +25,10 @@ class GovernedToolError(RuntimeError):
 
 class GovernedToolInputError(GovernedToolError):
     """Model-supplied tool arguments do not satisfy the registered schema."""
+
+
+class GovernedToolExecutionUncertain(GovernedToolError):
+    """A handler raised after dispatch; external side effects cannot be ruled out."""
 
 
 class GovernedToolAuditError(GovernedToolError):
@@ -55,21 +60,79 @@ class ToolDefinition:
 
 
 def _validate_schema(schema: Mapping[str, Any]) -> None:
-    """Accept only strict object schemas supported by the governed dispatcher."""
+    """Accept only strict, fully validated primitive schemas for the dispatcher."""
+    if not isinstance(schema, Mapping) or set(schema) != {
+        "type", "properties", "required", "additionalProperties",
+    }:
+        raise ValueError("tool schema must be a strict object schema")
     properties = schema.get("properties")
     required = schema.get("required")
     if (
         schema.get("type") != "object"
         or not isinstance(properties, Mapping)
-        or not isinstance(required, list)
+        or type(required) is not list
+        or any(type(name) is not str for name in required)
+        or len(required) != len(set(required))
         or set(required) != set(properties)
         or schema.get("additionalProperties") is not False
     ):
         raise ValueError("tool schema must be a strict object schema")
-    allowed_types = {"string", "integer", "number", "boolean", "object", "array", "null"}
-    for specification in properties.values():
-        if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
+
+    # The dispatcher validates primitive values only. Reject nested schemas and
+    # malformed constraints here rather than allowing runtime coercion or errors.
+    allowed_types = {"string", "integer", "number", "boolean", "null"}
+    allowed_keys = {"type", "minLength", "maxLength", "enum", "minimum", "maximum"}
+    for name, specification in properties.items():
+        if (
+            type(name) is not str or not name
+            or not isinstance(specification, Mapping)
+            or type(specification.get("type")) is not str
+            or specification.get("type") not in allowed_types
+            or set(specification) - allowed_keys
+        ):
             raise ValueError("tool property schema is unsupported")
+        expected = specification["type"]
+        for bound in ("minLength", "maxLength"):
+            if bound in specification and (
+                expected != "string" or type(specification[bound]) is bool
+                or type(specification[bound]) is not int or specification[bound] < 0
+            ):
+                raise ValueError("tool string length constraint is invalid")
+        if (
+            "minLength" in specification and "maxLength" in specification
+            and specification["minLength"] > specification["maxLength"]
+        ):
+            raise ValueError("tool string length constraints are inconsistent")
+        for bound in ("minimum", "maximum"):
+            if bound in specification and (
+                expected not in {"integer", "number"}
+                or type(specification[bound]) is bool
+                or type(specification[bound]) not in (int, float)
+                or (type(specification[bound]) is float and not math.isfinite(specification[bound]))
+            ):
+                raise ValueError("tool numeric constraint is invalid")
+        if (
+            "minimum" in specification and "maximum" in specification
+            and specification["minimum"] > specification["maximum"]
+        ):
+            raise ValueError("tool numeric constraints are inconsistent")
+        if "enum" in specification:
+            values = specification["enum"]
+            if type(values) is not list or not values or len(values) > 128:
+                raise ValueError("tool enum constraint is invalid")
+            for value in values:
+                valid = (
+                    (expected == "string" and type(value) is str)
+                    or (expected == "integer" and type(value) is int)
+                    or (
+                        expected == "number" and type(value) in (int, float)
+                        and (type(value) is not float or math.isfinite(value))
+                    )
+                    or (expected == "boolean" and type(value) is bool)
+                    or (expected == "null" and value is None)
+                )
+                if not valid:
+                    raise ValueError("tool enum value has an invalid type")
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
@@ -88,12 +151,13 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
             raise GovernedToolError("tool argument schema is invalid")
         expected = specification.get("type")
         valid = (
-            (expected == "string" and isinstance(value, str))
-            or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
-            or (expected == "boolean" and isinstance(value, bool))
-            or (expected == "object" and isinstance(value, dict))
-            or (expected == "array" and isinstance(value, list))
+            (expected == "string" and type(value) is str)
+            or (expected == "integer" and type(value) is int)
+            or (
+                expected == "number" and type(value) in (int, float)
+                and (type(value) is not float or math.isfinite(value))
+            )
+            or (expected == "boolean" and type(value) is bool)
             or (expected == "null" and value is None)
         )
         if not valid:
@@ -134,6 +198,7 @@ class GovernedToolRegistry:
         actor_issuer: str,
         actor_subject: str,
         approval_consumer: Callable[[ToolApproval], bool] | None = None,
+        approval_resolver: Callable[[str, dict[str, Any]], ToolApproval | None] | None = None,
         audit_sink: Callable[[dict[str, Any]], None],
     ) -> None:
         if mode not in {"ask", "plan", "agent", "debug"}:
@@ -151,6 +216,7 @@ class GovernedToolRegistry:
         self._actor_issuer = actor_issuer
         self._actor_subject = actor_subject
         self._approval_consumer = approval_consumer
+        self._approval_resolver = approval_resolver
         self._audit = audit_sink
         self._tools: dict[str, ToolDefinition] = {}
         self._consumed: set[str] = set()
@@ -166,6 +232,24 @@ class GovernedToolRegistry:
         _validate_schema(definition.schema)
         if not isinstance(definition.description, str) or not definition.description.strip() or len(definition.description) > 1_000:
             raise ValueError("tool description is invalid")
+        if not isinstance(definition.approval_required, bool):
+            raise TypeError("tool approval_required must be a boolean")
+        # Only explicitly enumerated read-only capabilities may opt out of
+        # one-use approval. Unknown/future capabilities default to approval,
+        # preventing a newly introduced write capability from being registered
+        # with approval_required=False by mistake.
+        approval_exempt_capabilities = {
+            "chat.read", "chat.debug", "task.plan", "workspace.inspect",
+            "workspace.read", "patch.propose", "mcp.read", "web.search", "web.fetch",
+            "skills.read",
+        }
+        if (
+            definition.capability not in approval_exempt_capabilities
+            and not definition.approval_required
+        ):
+            raise GovernedToolError(
+                "approval is mandatory for capabilities that are not explicitly read-only"
+            )
         try:
             NexusCapabilityPolicy.require(self._mode, definition.capability)
         except NexusCapabilityDenied as exc:
@@ -185,10 +269,13 @@ class GovernedToolRegistry:
         ]
 
     @staticmethod
-    def _digest(arguments: dict[str, Any]) -> str:
+    def _digest(tool_name: str, arguments: dict[str, Any]) -> str:
+        if type(tool_name) is not str or type(arguments) is not dict:
+            raise GovernedToolError("tool arguments are not canonical JSON")
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                {"tool_name": tool_name, "arguments": arguments},
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
@@ -206,13 +293,29 @@ class GovernedToolRegistry:
         definition = self._tools.get(name)
         if definition is None:
             raise GovernedToolError("tool is not registered")
-        if not isinstance(arguments, dict):
-            raise GovernedToolError("tool arguments must be an object")
+        if type(arguments) is not dict:
+            raise GovernedToolError("tool arguments must be a JSON object")
         _validate_arguments(definition.schema, arguments)
-        digest = self._digest(arguments)
+        digest = self._digest(name, arguments)
         if definition.approval_required:
+            if approval is None and self._approval_resolver is not None:
+                approval = self._approval_resolver(name, dict(arguments))
             if approval is None or self._approval_consumer is None:
                 raise GovernedToolError("explicit user approval is required")
+            if type(approval) is not ToolApproval:
+                raise GovernedToolError("approval record is invalid")
+            approval_strings = (
+                approval.organization_id, approval.project_id, approval.actor_issuer,
+                approval.actor_subject, approval.tool_name, approval.arguments_sha256,
+                approval.approval_id,
+            )
+            if (
+                any(type(value) is not str or not value for value in approval_strings)
+                or re.fullmatch(r"[0-9a-f]{64}", approval.arguments_sha256) is None
+                or type(approval.expires_at) not in (int, float)
+                or not math.isfinite(approval.expires_at)
+            ):
+                raise GovernedToolError("approval record is invalid")
             expected = (
                 self._organization_id, self._project_id, self._actor_issuer,
                 self._actor_subject, name, digest,
@@ -221,13 +324,13 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            if actual != expected or approval.expires_at <= time.time():
                 raise GovernedToolError("approval does not match this action or has expired")
             with self._lock:
                 if approval.approval_id in self._consumed:
                     raise GovernedToolError("approval has already been consumed")
                 self._consumed.add(approval.approval_id)
-            if not self._approval_consumer(approval):
+            if self._approval_consumer(approval) is not True:
                 raise GovernedToolError("approval could not be verified or consumed")
 
         event = {
@@ -255,17 +358,21 @@ class GovernedToolRegistry:
                 self._audit({"event": "nexus.tool.failed", **event, "error_type": type(exc).__name__})
             except Exception as audit_exc:
                 raise GovernedToolAuditError("audit unavailable; tool failure could not be recorded") from audit_exc
-            raise
+            raise GovernedToolExecutionUncertain(
+                "tool handler failed after dispatch; external side effects are uncertain"
+            ) from exc
         except Exception as exc:
             try:
                 self._audit({"event": "nexus.tool.failed", **event, "error_type": type(exc).__name__})
             except Exception as audit_exc:
                 raise GovernedToolAuditError("audit unavailable; tool failure could not be recorded") from audit_exc
-            raise GovernedToolError("tool execution failed") from exc
+            raise GovernedToolExecutionUncertain(
+                "tool handler failed after dispatch; external side effects are uncertain"
+            ) from exc
         try:
             self._audit({"event": "nexus.tool.completed", **event})
         except Exception as exc:
-            raise GovernedToolError(
+            raise GovernedToolAuditError(
                 "tool result is uncertain because audit delivery failed"
             ) from exc
         return rendered

@@ -27,6 +27,30 @@ class WorkspacePatchApplyError(ValueError):
     """A patch cannot be safely applied to the current workspace snapshot."""
 
 
+class WorkspacePatchDurabilityUnconfirmed(RuntimeError):
+    """The filesystem changed, but durable namespace persistence was not confirmed."""
+
+    def __init__(self, transaction_id: str, paths: list[str]):
+        super().__init__(
+            "Patch contents were written but filesystem durability could not be confirmed; "
+            "the transaction remains pending for crash recovery."
+        )
+        self.transaction_id = transaction_id
+        self.paths = paths
+
+
+class WorkspacePatchCommitUnconfirmed(RuntimeError):
+    """File operations completed but the durable commit receipt was not persisted."""
+
+    def __init__(self, transaction_id: str, paths: list[str]):
+        super().__init__(
+            "Patch contents were written but the durable commit receipt could not be "
+            "persisted; the transaction remains pending for crash recovery."
+        )
+        self.transaction_id = transaction_id
+        self.paths = paths
+
+
 def _validate_file(item: dict[str, Any]) -> tuple[tuple[str, ...], str, str | None, str | None]:
     if not isinstance(item, dict) or set(item) != {
         "path", "operation", "base_sha256", "result_sha256", "content",
@@ -388,6 +412,21 @@ def apply_file_patch_batch(
             rollback_failures=rollback_failures,
         ) from failure
 
+    unconfirmed_paths = [
+        result["path"] for result in results
+        if result.get("durability_confirmed") is not True
+    ]
+    if unconfirmed_paths:
+        if transaction_id is None:
+            raise WorkspacePatchApplyError(
+                "Filesystem durability could not be confirmed and no recovery journal is available"
+            )
+        # Keep the write-ahead before-images. Never clear them or report a
+        # committed transaction when the filesystem cannot confirm the rename.
+        raise WorkspacePatchDurabilityUnconfirmed(
+            transaction_id, sorted(set(unconfirmed_paths))
+        )
+
     receipt = {
         "applied_paths": [item["path"] for item in items],
         "file_count": len(items),
@@ -396,7 +435,12 @@ def apply_file_patch_batch(
     if transaction_id is not None:
         # If this commit record cannot be persisted, leave the durable pending
         # before-images intact; startup recovery will safely reverse the batch.
-        journal.finish(transaction_id, state="committed", receipt=receipt)
+        try:
+            journal.finish(transaction_id, state="committed", receipt=receipt)
+        except Exception as exc:
+            raise WorkspacePatchCommitUnconfirmed(
+                transaction_id, [item["path"] for item in items]
+            ) from exc
 
     return {
         "applied": True,
@@ -429,6 +473,7 @@ def recover_pending_patch_transactions(
         transaction_id = transaction["transaction_id"]
         restored_paths: list[str] = []
         conflicts: list[str] = []
+        durability_unconfirmed: list[str] = []
         for entry in reversed(transaction["files"]):
             item = entry["patch"]
             before = entry["before"]
@@ -483,21 +528,34 @@ def recover_pending_patch_transactions(
                         "content": before,
                     }
                 if inverse is not None:
-                    apply_single_file_patch(grant, inverse)
+                    recovery_result = apply_single_file_patch(grant, inverse)
                     restored_paths.append(item["path"])
+                    if recovery_result.get("durability_confirmed") is not True:
+                        durability_unconfirmed.append(item["path"])
+                        conflicts.append(item["path"])
             except (OSError, ValueError, WorkspacePatchApplyError):
                 conflicts.append(item["path"])
 
         if conflicts:
             journal.finish(
                 transaction_id, state="conflict",
-                receipt={"recovery_conflicts": sorted(set(conflicts)),
-                         "restored_paths": restored_paths},
+                receipt={
+                    "recovery_conflicts": sorted(set(conflicts)),
+                    "durability_unconfirmed_paths": sorted(set(durability_unconfirmed)),
+                    "restored_paths": restored_paths,
+                },
             )
-            raise WorkspacePatchRecoveryRequired(
-                "A pending workspace transaction conflicts with external file changes: "
-                + ", ".join(sorted(set(conflicts)))
-            )
+            if durability_unconfirmed:
+                message = (
+                    "Filesystem durability could not be confirmed while restoring: "
+                    + ", ".join(sorted(set(durability_unconfirmed)))
+                )
+            else:
+                message = (
+                    "A pending workspace transaction conflicts with external file changes: "
+                    + ", ".join(sorted(set(conflicts)))
+                )
+            raise WorkspacePatchRecoveryRequired(message)
         journal.finish(
             transaction_id, state="recovered",
             receipt={"recovered": True, "restored_paths": restored_paths},

@@ -4,6 +4,7 @@ on:
   # Security checks must cover stacked fix/test/docs PRs as well as PRs
   # targeting main; otherwise dependent feature-branch reviews can bypass them.
   push:
+    branches: [main]
   pull_request:
   schedule:
     - cron: "23 4 * * 1"
@@ -14,8 +15,9 @@ permissions:
   security-events: write
 
 concurrency:
-  group: security-${{ github.ref }}
-  cancel-in-progress: false
+  # Supersede stale branch/PR checks instead of letting obsolete commits occupy the queue.
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   secrets:
