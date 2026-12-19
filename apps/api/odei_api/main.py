@@ -311,7 +311,10 @@ async def readiness(request: Request) -> dict[str, object]:
                 "checks": {"mongodb": "ok", "transactions": "unsupported"},
             },
         )
-    return {"status": "ready", "checks": {"mongodb": "ok", "transactions": "supported"}}
+    checks = {"mongodb": "ok", "transactions": "supported"}
+    if settings.environment == "production":
+        checks["data_source"] = "operator_confirmed"
+    return {"status": "ready", "checks": checks}
 
 
 @app.get(
