@@ -70,8 +70,8 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
     if (
         schema.get("type") != "object"
         or not isinstance(properties, Mapping)
-        or not isinstance(required, list)
-        or any(not isinstance(name, str) for name in required)
+        or type(required) is not list
+        or any(type(name) is not str for name in required)
         or len(required) != len(set(required))
         or set(required) != set(properties)
         or schema.get("additionalProperties") is not False
@@ -84,7 +84,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
     allowed_keys = {"type", "minLength", "maxLength", "enum", "minimum", "maximum"}
     for name, specification in properties.items():
         if (
-            not isinstance(name, str) or not name
+            type(name) is not str or not name
             or not isinstance(specification, Mapping)
             or specification.get("type") not in allowed_types
             or set(specification) - allowed_keys
@@ -93,8 +93,8 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         expected = specification["type"]
         for bound in ("minLength", "maxLength"):
             if bound in specification and (
-                expected != "string" or isinstance(specification[bound], bool)
-                or not isinstance(specification[bound], int) or specification[bound] < 0
+                expected != "string" or type(specification[bound]) is bool
+                or type(specification[bound]) is not int or specification[bound] < 0
             ):
                 raise ValueError("tool string length constraint is invalid")
         if (
@@ -105,9 +105,9 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         for bound in ("minimum", "maximum"):
             if bound in specification and (
                 expected not in {"integer", "number"}
-                or isinstance(specification[bound], bool)
-                or not isinstance(specification[bound], (int, float))
-                or (isinstance(specification[bound], float) and not math.isfinite(specification[bound]))
+                or type(specification[bound]) is bool
+                or type(specification[bound]) not in (int, float)
+                or (type(specification[bound]) is float and not math.isfinite(specification[bound]))
             ):
                 raise ValueError("tool numeric constraint is invalid")
         if (
@@ -117,18 +117,18 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
             raise ValueError("tool numeric constraints are inconsistent")
         if "enum" in specification:
             values = specification["enum"]
-            if not isinstance(values, list) or not values or len(values) > 128:
+            if type(values) is not list or not values or len(values) > 128:
                 raise ValueError("tool enum constraint is invalid")
             for value in values:
                 valid = (
-                    (expected == "string" and isinstance(value, str))
-                    or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
+                    (expected == "string" and type(value) is str)
+                    or (expected == "integer" and type(value) is int)
                     or (
-                        expected == "number" and isinstance(value, (int, float))
-                        and not isinstance(value, bool)
-                        and (not isinstance(value, float) or math.isfinite(value))
+                        expected == "number" and type(value) in (int, float)
+                        
+                        and (type(value) is not float or math.isfinite(value))
                     )
-                    or (expected == "boolean" and isinstance(value, bool))
+                    or (expected == "boolean" and type(value) is bool)
                     or (expected == "null" and value is None)
                 )
                 if not valid:
