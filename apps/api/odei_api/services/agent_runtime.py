@@ -230,10 +230,13 @@ def run_nexus_agent(
     seen_call_ids: set[str] = set()
     invoked_tools: list[str] = []
     if continuation is not None:
+        if not isinstance(continuation, dict):
+            raise AgentRuntimeError("NEXUS continuation metadata is invalid")
         phase = continuation.get("phase")
         continuation_version = continuation.get("schema_version")
         if (
-            isinstance(continuation_version, bool)
+            not isinstance(phase, str)
+            or isinstance(continuation_version, bool)
             or not isinstance(continuation_version, int)
             or continuation_version != 1
             or phase not in {
