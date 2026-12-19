@@ -363,3 +363,46 @@ test("concurrent companion GETs share one unauthorized-session recovery", async 
   assert.equal(stops, 1);
   assert.equal(launches, 1);
 });
+
+
+test("concurrent failed token renewals share one companion re-pair operation", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765; host.token = "expired-session"; host.workspaceId = "workspace-1";
+  host.workspaceRoot = "/selected/workspace";
+  host.sessionExpiresAt = Date.now() + 30_000;
+  let renewals = 0, reads = 0, stops = 0, launches = 0;
+  host.requestAt = async (_port, route, options) => {
+    if (route === "/v1/session/renew") {
+      renewals += 1;
+      assert.equal(options.token, "expired-session");
+      await new Promise(resolve => setImmediate(resolve));
+      const error = new Error("renewal rejected");
+      error.status = 401;
+      throw error;
+    }
+    reads += 1;
+    assert.equal(options.token, "repaired-session");
+    return { workspace_id: "workspace-1", files: [] };
+  };
+  host.stop = async () => {
+    stops += 1;
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  host.launch = async () => {
+    launches += 1;
+    host.port = 9876;
+    host.token = "repaired-session";
+    host.workspaceId = "workspace-1";
+    host.sessionExpiresAt = Date.now() + 3_600_000;
+  };
+  const [first, second] = await Promise.all([
+    host.request("/v1/workspaces/workspace-1/files"),
+    host.request("/v1/workspaces/workspace-1/files"),
+  ]);
+  assert.deepEqual(first.files, []);
+  assert.deepEqual(second.files, []);
+  assert.equal(renewals, 1);
+  assert.equal(stops, 1);
+  assert.equal(launches, 1);
+  assert.equal(reads, 2);
+});
