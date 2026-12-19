@@ -254,17 +254,17 @@ def test_agent_passes_remaining_wall_clock_budget_to_provider(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("field", "value", "error"),
+    ("field", "value", "exception", "error"),
     [
-        ("task", None, "task must be a string"),
-        ("task", 42, "task must be a string"),
-        ("model", None, "model must be a non-empty string"),
-        ("model", "   ", "model must be a non-empty string"),
-        ("mode", None, "mode must be a non-empty string"),
+        ("task", None, TypeError, "task must be a string"),
+        ("task", 42, TypeError, "task must be a string"),
+        ("model", None, TypeError, "model must be a string"),
+        ("model", "   ", ValueError, "model must be a non-empty string"),
+        ("mode", None, TypeError, "mode must be a string"),
     ],
 )
 def test_agent_rejects_invalid_core_input_types_before_any_side_effect(
-    tmp_path, field, value, error,
+    tmp_path, field, value, exception, error,
 ):
     registry = WorkspaceHandleRegistry()
     workspace_id = registry.register_selected_root(tmp_path)
@@ -278,7 +278,7 @@ def test_agent_rejects_invalid_core_input_types_before_any_side_effect(
     checkpoints = []
     kwargs["checkpoint_sink"] = checkpoints.append
     try:
-        with pytest.raises(ValueError, match=error):
+        with pytest.raises(exception, match=error):
             run_nexus_agent(**kwargs)
         assert client.responses.calls == []
         assert checkpoints == []
@@ -764,7 +764,7 @@ def test_agent_rejects_boolean_continuation_schema_version():
     continuation = _continuation("provider_requested")
     continuation["schema_version"] = True
     client = FakeClient([])
-    with pytest.raises(AgentRuntimeError, match="replay-safe boundary"):
+    with pytest.raises(AgentRuntimeError, match="continuation metadata is invalid"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
             workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
