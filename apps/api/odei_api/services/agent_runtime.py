@@ -73,7 +73,7 @@ class AgentRunResult:
 
 
 def _field(item: Any, name: str, default: Any = None) -> Any:
-    if isinstance(item, dict):
+    if type(item) is dict:
         return item.get(name, default)
     return getattr(item, name, default)
 
@@ -147,7 +147,7 @@ def run_nexus_agent(
 
     def checkpoint_item(item: Any) -> dict[str, Any]:
         """Convert provider SDK output to a bounded, allow-listed JSON replay item."""
-        if isinstance(item, dict):
+        if type(item) is dict:
             candidate = item
         else:
             dump = getattr(item, "model_dump", None)
@@ -311,11 +311,11 @@ def run_nexus_agent(
             )
     else:
         if prior_messages is not None:
-            if not isinstance(prior_messages, list) or len(prior_messages) > 19:
+            if type(prior_messages) is not list or len(prior_messages) > 19:
                 raise ValueError("prior_messages must contain at most 19 entries")
             for message in prior_messages:
                 if (
-                    not isinstance(message, dict) or set(message) != {"role", "content"}
+                    type(message) is not dict or set(message) != {"role", "content"}
                     or not isinstance(message["role"], str)
                     or message["role"] not in {"user", "assistant"}
                     or not isinstance(message["content"], str)
@@ -444,15 +444,15 @@ def run_nexus_agent(
             journal_lease = None
             try:
                 arguments = json.loads(raw_arguments)
-                if not isinstance(arguments, dict):
+                if type(arguments) is not dict:
                     raise ToolExecutionError("Tool arguments must be a JSON object")
                 if tool_journal_sink is not None:
                     journal_lease = tool_journal_sink("begin", {
                         "tool_call_id": call_id, "tool_name": name,
                         "arguments": arguments,
                     })
-                    lease_token = journal_lease.get("lease_token") if isinstance(journal_lease, dict) else None
-                    lease_version = journal_lease.get("version") if isinstance(journal_lease, dict) else None
+                    lease_token = journal_lease.get("lease_token") if type(journal_lease) is dict else None
+                    lease_version = journal_lease.get("version") if type(journal_lease) is dict else None
                     if (
                         not isinstance(lease_token, str) or not lease_token
                         or lease_token != lease_token.strip() or len(lease_token) > 128
