@@ -67,8 +67,8 @@ def build_offline_readiness_report(
 
     gates = [
         _gate(
-            "source_commit", "pass",
-            "A syntactically valid source commit was supplied; repository existence and branch policy are not verified by this offline planner.",
+            "source_commit", "unknown",
+            "A syntactically valid source commit was supplied, but repository existence, reachability and branch policy have not been verified.",
             ["repository lookup", "exact-head CI and security results"],
         ),
         _gate(
