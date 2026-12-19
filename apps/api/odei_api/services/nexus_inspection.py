@@ -317,6 +317,36 @@ async def inspect_attached_project_excerpts(
                 return
             persist_audit_event(event)
 
+        lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+        continuation_version = 0
+
+        def persist_continuation(checkpoint: dict) -> None:
+            nonlocal continuation_version
+            if lifecycle_store is None:
+                return
+            future = asyncio.run_coroutine_threadsafe(
+                lifecycle_store.save_continuation(
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    conversation_id=conversation_id,
+                    actor_issuer=principal.issuer,
+                    actor_subject=principal.subject,
+                    run_id=agent_run_id,
+                    expected_version=continuation_version,
+                    payload={
+                        **checkpoint,
+                        "model": model,
+                        "mode": payload.mode,
+                    },
+                ),
+                event_loop,
+            )
+            try:
+                continuation_version = future.result(timeout=15)
+            except Exception as exc:
+                future.cancel()
+                raise RuntimeError("NEXUS durable continuation checkpoint failed") from exc
+
         governed_tools = GovernedToolRegistry(
             mode=payload.mode,
             organization_id=organization_id,
@@ -398,6 +428,7 @@ async def inspect_attached_project_excerpts(
             cloud_model_consent=True, prior_messages=prior_messages,
             mode=payload.mode, event_sink=persist_runtime_event,
             governed_registry=governed_tools,
+            continuation_sink=persist_continuation if lifecycle_store is not None else None,
         )
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
