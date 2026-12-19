@@ -302,6 +302,20 @@ class GovernedToolRegistry:
                 approval = self._approval_resolver(name, dict(arguments))
             if approval is None or self._approval_consumer is None:
                 raise GovernedToolError("explicit user approval is required")
+            if type(approval) is not ToolApproval:
+                raise GovernedToolError("approval record is invalid")
+            approval_strings = (
+                approval.organization_id, approval.project_id, approval.actor_issuer,
+                approval.actor_subject, approval.tool_name, approval.arguments_sha256,
+                approval.approval_id,
+            )
+            if (
+                any(type(value) is not str or not value for value in approval_strings)
+                or re.fullmatch(r"[0-9a-f]{64}", approval.arguments_sha256) is None
+                or type(approval.expires_at) not in (int, float)
+                or not math.isfinite(approval.expires_at)
+            ):
+                raise GovernedToolError("approval record is invalid")
             expected = (
                 self._organization_id, self._project_id, self._actor_issuer,
                 self._actor_subject, name, digest,
@@ -310,7 +324,7 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            if actual != expected or approval.expires_at <= time.time():
                 raise GovernedToolError("approval does not match this action or has expired")
             with self._lock:
                 if approval.approval_id in self._consumed:
