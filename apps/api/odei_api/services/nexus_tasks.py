@@ -20,12 +20,21 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from odei_api.config import get_settings
-from odei_api.model_client import ModelConfigurationError, get_openai_client, list_available_models
+from odei_api.model_client import (
+    ModelConfigurationError,
+    get_openai_client,
+    list_available_models,
+    model_supports_images,
+)
 from odei_api.security.auth import Principal, get_current_principal, require_organization_membership
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_runs import ExecutionRunConflict
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_chat import NexusChatError, run_nexus_chat, stream_nexus_chat
+from odei_api.services.nexus_image_messages import (
+    NexusImageResolutionError,
+    resolve_clean_image_attachments,
+)
 from odei_api.services.planning import PlanningError, create_task_plan
 from odei_api.services.project_access import require_project_access
 from odei_api.services.tasks import (
@@ -53,6 +62,7 @@ class NexusChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     messages: list[dict[str, StrictStr]] = Field(min_length=1, max_length=20)
     workspace_files: list[dict[str, StrictStr]] = Field(default_factory=list, max_length=5)
+    attachment_ids: list[StrictStr] = Field(default_factory=list, max_length=8)
     cloud_model_consent: StrictBool
     model_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
@@ -541,11 +551,43 @@ async def nexus_project_chat_stream(
         )
         if conversation is None:
             raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
+        resolved_images = None
+        if payload.attachment_ids:
+            try:
+                if not model_supports_images(payload.model_id):
+                    raise HTTPException(status_code=422, detail={
+                        "code": "MODEL_IMAGE_INPUT_UNSUPPORTED",
+                        "message": "The selected NEXUS model is not configured for image input.",
+                    })
+            except ModelConfigurationError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "MODEL_NOT_CONFIGURED",
+                    "message": "The NEXUS model provider is not configured.",
+                }) from exc
+            attachment_store = getattr(request.app.state, "nexus_attachment_store", None)
+            if attachment_store is None:
+                raise HTTPException(status_code=503, detail={
+                    "code": "ATTACHMENT_STORE_UNAVAILABLE",
+                    "message": "NEXUS image storage is not configured.",
+                })
+            try:
+                resolved_images = await resolve_clean_image_attachments(
+                    attachment_store, list(payload.attachment_ids),
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=payload.conversation_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                )
+            except NexusImageResolutionError as exc:
+                raise HTTPException(status_code=422, detail={
+                    "code": "IMAGE_NOT_READY",
+                    "message": str(exc),
+                }) from exc
         persisted_user = await conversation_store.append(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             conversation_id=payload.conversation_id, role="user",
             content=payload.messages[-1]["content"], mode=payload.mode,
+            content_blocks=resolved_images.content_blocks if resolved_images else None,
             expected_version=conversation["version"],
         )
         if persisted_user is None:
@@ -594,6 +636,7 @@ async def nexus_project_chat_stream(
             for delta in stream_nexus_chat(
                 client, model=model, messages=model_messages,
                 workspace_files=payload.workspace_files, mode=payload.mode,
+                images=resolved_images.provider_images if resolved_images else None,
             ):
                 if not publish("delta", delta):
                     return
