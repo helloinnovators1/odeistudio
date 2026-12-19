@@ -384,6 +384,14 @@ async def test_put_preserves_gridfs_blobs_when_metadata_transaction_committed_bu
     assert metadata is not None
     assert metadata["stdout_blob_id"] in buckets["execution_stdout"].blobs
     assert metadata["stderr_blob_id"] in buckets["execution_stderr"].blobs
+    assert buckets["execution_stdout"].blobs[metadata["stdout_blob_id"]]["metadata"] == {
+        "organization_id": "org", "project_id": "project",
+        "task_id": "task", "run_id": "run",
+    }
+    assert buckets["execution_stderr"].blobs[metadata["stderr_blob_id"]]["metadata"] == {
+        "organization_id": "org", "project_id": "project",
+        "task_id": "task", "run_id": "run",
+    }
     assert buckets["execution_stdout"].deleted == []
     assert buckets["execution_stderr"].deleted == []
 
