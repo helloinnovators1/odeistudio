@@ -158,3 +158,27 @@ def test_metadata_route_never_returns_image_bytes(attachment_api_state):
     assert "payload" not in response.json()
     assert response.json()["scan_status"] == "quarantined"
     assert response.json()["model_usable"] is False
+
+
+def test_upload_rejects_compressed_request_bodies(attachment_api_state):
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=b"compressed-or-encoded-data",
+        headers={"Content-Type": "image/png", "Content-Encoding": "gzip"},
+    )
+    assert response.status_code == 415
+    assert response.json()["detail"]["code"] == "UNSUPPORTED_CONTENT_ENCODING"
+    assert attachment_api_state.records == {}
+
+
+def test_upload_rejects_unsupported_mime_before_persisting(attachment_api_state):
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=b"<svg></svg>",
+        headers={"Content-Type": "image/svg+xml"},
+    )
+    assert response.status_code == 415
+    assert response.json()["detail"]["code"] == "UNSUPPORTED_IMAGE_TYPE"
+    assert attachment_api_state.records == {}
