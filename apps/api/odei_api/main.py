@@ -281,17 +281,6 @@ async def readiness(request: Request) -> dict[str, object]:
             status_code=503,
             detail={"status": "not_ready", "checks": {"mongodb": "not_configured"}},
         )
-    if settings.environment == "production" and not settings.production_data_source_confirmed:
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "status": "not_ready",
-                "checks": {
-                    "mongodb": "not_checked",
-                    "data_source": "operator_confirmation_required",
-                },
-            },
-        )
     try:
         await client.admin.command("ping")
         topology = await client.admin.command("hello")
@@ -313,6 +302,17 @@ async def readiness(request: Request) -> dict[str, object]:
         )
     checks = {"mongodb": "ok", "transactions": "supported"}
     if settings.environment == "production":
+        if not settings.production_data_source_confirmed:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "status": "not_ready",
+                    "checks": {
+                        **checks,
+                        "data_source": "operator_confirmation_required",
+                    },
+                },
+            )
         checks["data_source"] = "operator_confirmed"
     return {"status": "ready", "checks": checks}
 
