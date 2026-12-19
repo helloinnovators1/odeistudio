@@ -12,7 +12,7 @@ describe("NEXUS quarantined image transport", () => {
     }), { status: 200 }));
     const result = await uploadNexusImageAttachment(...base, png, fetcher);
     expect(result.model_usable).toBe(false);
-    expect(fetcher.mock.calls[0][1].method).toBe("POST");
+    expect(fetcher.mock.calls[0][1]?.method).toBe("POST");
     expect(fetcher.mock.calls[0][1].credentials).toBe("omit");
   });
 
@@ -44,7 +44,7 @@ describe("NEXUS quarantined image transport", () => {
     );
     expect(result).toHaveLength(1);
     expect(result[0]?.model_usable).toBe(false);
-    expect(fetcher.mock.calls[0][1].method).toBe("GET");
+    expect(fetcher.mock.calls[0][1]?.method).toBe("GET");
   });
 
   it("rejects attachment-list entries that bypass quarantine", async () => {
@@ -63,6 +63,6 @@ describe("NEXUS quarantined image transport", () => {
     const id = "c".repeat(32);
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ attachment_id: id, deleted: true }), { status: 200 }));
     await expect(deleteNexusImageAttachment(base[0], base[1], base[2], "conversation", id, "token", fetcher)).resolves.toBeUndefined();
-    expect(fetcher.mock.calls[0][1].method).toBe("DELETE");
+    expect(fetcher.mock.calls[0][1]?.method).toBe("DELETE");
   });
 });
