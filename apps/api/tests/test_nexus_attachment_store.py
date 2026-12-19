@@ -64,6 +64,9 @@ class FakeAttachmentCollection:
             }
         return None
 
+    async def update_many(self, _query, _update):
+        return FakeUpdateResult(0)
+
     async def find_one_and_update(self, query, update, **_kwargs):
         document = self.document
         if document is None or document.get("scan_status") != "quarantined":
