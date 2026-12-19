@@ -937,7 +937,8 @@ async def inspect_attached_project_excerpts(
             result = await run_in_threadpool(
                 run_nexus_agent, client, model=model,
                 task=agent_task, workspace_tools=tools,
-                cloud_model_consent=True, prior_messages=prior_messages,
+                cloud_model_consent=True,
+                prior_messages=None if resume_continuation is not None else prior_messages,
                 mode=payload.mode, event_sink=persist_runtime_event,
                 governed_registry=governed_tools,
                 cancel_check=cancel_event.is_set,
