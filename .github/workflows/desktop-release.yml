@@ -72,6 +72,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install . pyinstaller
+          # PyMongo's optional C accelerator is architecture-specific. Omit it from the universal2 companion; PyMongo falls back to its supported pure-Python implementation.
+          if [[ "${{ matrix.platform }}" == "macos" ]]; then
+            python -c "import pathlib, pymongo; [item.unlink() for item in pathlib.Path(pymongo.__file__).parent.glob('_cmessage*.so')]"
+          fi
           python -m PyInstaller --noconfirm --clean --onefile --name odei-companion --paths . --collect-all fastapi --collect-all uvicorn --collect-all pydantic --collect-all starlette --collect-all cryptography --collect-all pathspec --collect-all regex --collect-all odei_api ${{ matrix.platform == 'macos' && '--target-arch universal2' || '' }} odei_api/companion.py
           if [[ "${{ matrix.platform }}" == "windows" ]]; then test -s dist/odei-companion.exe; else test -s dist/odei-companion; fi
       - name: Install desktop dependencies without running native scripts
