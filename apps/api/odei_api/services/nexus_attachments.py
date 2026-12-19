@@ -107,3 +107,26 @@ def validate_image_attachment_batch(
     if len(ids) != len(set(ids)):
         raise NexusImageAttachmentError("Duplicate image attachment references are not allowed")
     return attachments
+
+
+
+def validate_image_reference_matches_payload(
+    data: bytes,
+    declared_mime_type: str,
+    reference: NexusImageAttachmentRef,
+) -> None:
+    """Bind persisted metadata to the exact bytes before model-side resolution.
+
+    This is an integrity check, not an ownership check or malware scan. Callers
+    must separately verify the attachment's tenant/project/conversation/owner
+    fields and require a clean scanner verdict.
+    """
+    if not isinstance(reference, NexusImageAttachmentRef):
+        raise NexusImageAttachmentError("A validated image reference is required")
+    digest = validate_image_bytes(data, declared_mime_type)
+    if (
+        reference.mime_type != declared_mime_type
+        or reference.byte_size != len(data)
+        or reference.sha256 != digest
+    ):
+        raise NexusImageAttachmentError("Image reference metadata does not match the stored payload")
