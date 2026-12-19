@@ -153,3 +153,22 @@ def build_offline_readiness_report(
             "Attach exact-commit and target evidence; unknown gates are not passes."
         ),
     }
+
+
+
+def provider_catalogue() -> list[dict[str, Any]]:
+    """Return candidate provider roles without claiming adapters are connected."""
+    return [
+        {
+            "provider": key,
+            "candidate_roles": list(roles),
+            "connection_state": "requires_connection",
+            "adapter_status": "not_verified",
+            "operations_enabled": False,
+            "note": (
+                "Catalogue candidate only. Verify the exact provider product, plan, "
+                "official API, granted scopes and adapter conformance before enabling operations."
+            ),
+        }
+        for key, roles in sorted(_PROVIDER_ROLES.items())
+    ]
