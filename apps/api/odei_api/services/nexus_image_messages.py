@@ -4,8 +4,10 @@ from __future__ import annotations
 import base64
 import hashlib
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
+from odei_api.services.nexus_malware_scanner import MAX_SCANNER_SIGNATURE_AGE_SECONDS
 from odei_api.services.nexus_attachments import (
     MAX_IMAGE_ATTACHMENTS_PER_MESSAGE,
     NexusImageAttachmentRef,
@@ -59,6 +61,7 @@ async def resolve_clean_image_attachments(
         digest = metadata.get("sha256")
         width = metadata.get("decoded_width")
         height = metadata.get("decoded_height")
+        signature_updated_at = metadata.get("scanner_signature_updated_at")
         if (
             not isinstance(mime_type, str)
             or type(byte_size) is not int
@@ -69,8 +72,16 @@ async def resolve_clean_image_attachments(
             or not metadata.get("scanner_engine")
             or not isinstance(metadata.get("scanner_signature_version"), str)
             or not metadata.get("scanner_signature_version")
+            or not isinstance(signature_updated_at, datetime)
         ):
             raise NexusImageResolutionError("Verified image metadata is incomplete")
+        if signature_updated_at.tzinfo is None:
+            signature_updated_at = signature_updated_at.replace(tzinfo=timezone.utc)
+        signature_age = (
+            datetime.now(timezone.utc) - signature_updated_at
+        ).total_seconds()
+        if signature_age < -300 or signature_age > MAX_SCANNER_SIGNATURE_AGE_SECONDS:
+            raise NexusImageResolutionError("Image scanner signature evidence is stale")
         stored = await store.get_clean_payload_for_owner(
             **scope, expected_sha256=digest,
         )
