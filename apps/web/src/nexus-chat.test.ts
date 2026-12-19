@@ -80,6 +80,7 @@ describe("NEXUS chat transport", () => {
     }));
     const result = await sendNexusChat({ ...base, conversationId: "conversation-1" }, fetcher);
     expect(result.conversation_persisted).toBe(true);
+    expect(result.usage).toBeNull();
     expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
       conversation_id: "conversation-1",
     });
