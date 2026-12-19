@@ -181,6 +181,38 @@ class MongoNexusAgentLifecycleStore:
             "state": self._decrypt(record["encrypted_state"], aad),
         }
 
+    async def complete_continuation(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+        expected_version: int, result: dict[str, Any],
+    ) -> int:
+        """Atomically make a continuation terminal; completed runs cannot resume."""
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise NexusAgentLifecycleError("Continuation version is invalid")
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        now = datetime.now(timezone.utc)
+        envelope = self._encrypt({"terminal_result": result}, aad)
+        record = await self._continuations.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "conversation_id": conversation_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "version": expected_version, "status": {"$in": ["running", "waiting"]},
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"status": "completed", "encrypted_state": envelope,
+                      "completed_at": now, "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if record is None:
+            raise NexusAgentLifecycleError("Continuation cannot be completed from its current version or scope")
+        return int(record["version"])
+
     async def issue_approval(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str, tool_name: str,
