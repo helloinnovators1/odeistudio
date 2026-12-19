@@ -620,3 +620,68 @@ test("a newer workspace start supersedes an in-flight startup without waiting fo
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+
+test("companion exit aborts startup while pairing response is still pending", async () => {
+  const { EventEmitter } = require("node:events");
+  const { PassThrough } = require("node:stream");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-startup-exit-pairing-"));
+  const root = path.join(base, "workspace");
+  fs.mkdirSync(root);
+  const executablePath = path.join(base, "fake-companion");
+  fs.writeFileSync(executablePath, "test fixture");
+  let child;
+  const host = new CompanionHost({
+    executablePath,
+    origin: "https://odeistudio.vercel.app",
+    environment: {},
+    freePortImpl: async () => 8765,
+    spawnImpl: () => {
+      child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.exitCode = null;
+      child.killed = false;
+      child.kill = () => {
+        child.killed = true;
+        child.exitCode = 0;
+        child.emit("exit", 0, null);
+      };
+      setImmediate(() => child.stdout.write("one-time pairing code\\nabcdefghijklmnopqrstuvwx\\n"));
+      return child;
+    },
+  });
+  let releasePair;
+  const pendingPair = new Promise(resolve => { releasePair = resolve; });
+  let pairStarted = false;
+  host.requestAt = async (_port, route) => {
+    if (route === "/health") return { status: "ok" };
+    if (route === "/v1/pair") {
+      pairStarted = true;
+      return pendingPair;
+    }
+    throw new Error("Unexpected companion route: " + route);
+  };
+  try {
+    const starting = host.start(root);
+    while (!pairStarted) await new Promise(resolve => setImmediate(resolve));
+    child.exitCode = 1;
+    child.emit("exit", 1, null);
+    await assert.rejects(starting, /companion exited during startup/i);
+    assert.equal(host.child, null);
+    assert.equal(host.token, null);
+    assert.equal(host.workspaceId, null);
+    assert.equal(host.workspaceRoot, null);
+    releasePair({
+      access_token: "late-session", token_type: "Bearer", expires_in: 3600,
+      permissions: ["workspace:read"],
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(host.token, null);
+    assert.equal(host.workspaceId, null);
+    assert.equal(host.workspaceRoot, null);
+  } finally {
+    host.terminate();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
