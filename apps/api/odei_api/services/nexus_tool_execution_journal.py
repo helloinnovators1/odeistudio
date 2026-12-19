@@ -192,6 +192,8 @@ class MongoNexusToolExecutionJournal:
             indexed_tool_name = document.get("tool_name")
             indexed_digest = document.get("arguments_sha256")
             self._validate_tool_call_id(payload_call_id)
+            if type(indexed_call_id) is not str:
+                raise NexusToolJournalError("tool journal indexed tool_call_id is invalid")
             self._validate_tool_call_id(indexed_call_id)
             if type(indexed_tool_name) is not str or not _TOOL_NAME.fullmatch(indexed_tool_name):
                 raise NexusToolJournalError("tool journal indexed tool name is invalid")
