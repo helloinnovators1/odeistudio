@@ -5,6 +5,7 @@ import base64
 import json
 import math
 import os
+from collections.abc import Mapping
 from typing import Any
 
 from cryptography.exceptions import InvalidTag
