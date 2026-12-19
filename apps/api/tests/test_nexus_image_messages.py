@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -18,6 +19,7 @@ class CleanImageStore:
             "owner_issuer": "issuer", "owner_subject": "subject",
         }
         self.status = "clean"
+        self.signature_updated_at = datetime.now(timezone.utc)
         self.return_tampered = False
 
     async def get_for_owner(self, **scope):
@@ -27,7 +29,8 @@ class CleanImageStore:
             "scan_status": self.status, "mime_type": "image/png",
             "byte_size": len(self.payload), "sha256": self.digest,
             "decoded_width": 2, "decoded_height": 2,
-            "scanner_engine": "clamav", "scanner_signature_version": "test-db",
+            "scanner_engine": "clamav", "scanner_signature_version": "27801",
+            "scanner_signature_updated_at": self.signature_updated_at,
         }
 
     async def get_clean_payload_for_owner(self, **kwargs):
@@ -94,3 +97,15 @@ async def test_image_resolution_rejects_duplicate_ids_and_over_limit():
         await resolve_clean_image_attachments(store, ["a" * 32, "a" * 32], **scope)
     with pytest.raises(NexusImageResolutionError, match="at most eight"):
         await resolve_clean_image_attachments(store, ["a" * 32] * 9, **scope)
+
+
+@pytest.mark.asyncio
+async def test_image_dispatch_rejects_stale_scanner_signature_evidence():
+    store = CleanImageStore()
+    store.signature_updated_at = datetime.now(timezone.utc) - timedelta(days=8)
+    with pytest.raises(NexusImageResolutionError, match="signature evidence is stale"):
+        await resolve_clean_image_attachments(
+            store, ["a" * 32],
+            organization_id="org", project_id="project",
+            conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+        )
