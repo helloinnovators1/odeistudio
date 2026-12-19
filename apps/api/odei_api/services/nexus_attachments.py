@@ -22,8 +22,8 @@ ImageMimeType = Literal["image/jpeg", "image/png", "image/webp", "image/gif"]
 _SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 _ATTACHMENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 _SIGNATURES: dict[str, tuple[bytes, ...]] = {
-    "image/jpeg": (b"\\xff\\xd8\\xff",),
-    "image/png": (b"\\x89PNG\\r\\n\\x1a\\n",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
     "image/webp": (),  # RIFF/WEBP is checked separately.
     "image/gif": (b"GIF87a", b"GIF89a"),
 }
@@ -34,7 +34,11 @@ class NexusImageAttachmentError(ValueError):
 
 
 class NexusImageAttachmentRef(BaseModel):
-    """Safe message reference; never contains a storage key or public URL."""
+    """Safe message reference; never contains a storage key or public URL.
+
+    Width and height must be populated by a trusted server-side decoder, never
+    copied from browser-supplied metadata.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
@@ -97,6 +101,8 @@ def validate_image_attachment_batch(
         raise NexusImageAttachmentError("attachments must be a list")
     if len(attachments) > MAX_IMAGE_ATTACHMENTS_PER_MESSAGE:
         raise NexusImageAttachmentError("A message may contain at most 8 images")
+    if any(not isinstance(item, NexusImageAttachmentRef) for item in attachments):
+        raise NexusImageAttachmentError("Each image attachment must be a validated reference")
     ids = [item.attachment_id for item in attachments]
     if len(ids) != len(set(ids)):
         raise NexusImageAttachmentError("Duplicate image attachment references are not allowed")
