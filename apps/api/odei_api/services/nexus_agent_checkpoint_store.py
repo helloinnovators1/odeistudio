@@ -219,7 +219,8 @@ class MongoAgentCheckpointStore:
                            lease_seconds: int = 60) -> dict[str, Any]:
         """Persist a safe continuation boundary and renew its current live lease."""
         continuation = self._validate_continuation(continuation)
-        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+        if (not isinstance(lease_token, str) or not lease_token
+                or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
@@ -249,7 +250,8 @@ class MongoAgentCheckpointStore:
                       run_id: str, status: str = "paused") -> dict[str, Any]:
         if not isinstance(status, str) or status not in {"paused", "completed", "failed", "cancelled"}:
             raise ValueError("checkpoint terminal state is invalid")
-        if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
+        if (not isinstance(lease_token, str) or not lease_token
+                or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
