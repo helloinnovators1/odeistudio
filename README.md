@@ -19,11 +19,15 @@ Provider operations must use supported APIs and permission scopes. The MAC must 
 
 ## Current status
 
-**Audit: OPEN. Production: NO-GO.** Status snapshot: 2026-11-29. Whole-product logical module inventory: **30 total — 4 built foundations, 23 partial/in progress, 3 planned/not built**. The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point, not current main. See [canonical module catalog](docs/MODULE_CATALOG.md) and [current implementation status](docs/IMPLEMENTATION_STATUS.md).
+**Active development. Production release: NO-GO.** ODEI Studio contains working foundations and partially implemented product areas; the existence of a screen, API, merged pull request, or passing CI run does not by itself mean a complete or production-ready capability.
 
-The mainline contains foundational NEXUS, companion, workspace, execution, MAC and MAD features. Partial foundations are not complete modules and do not imply production readiness. PR #136 is merged and adds MAC-governed synthetic demo fixture lifecycle controls. MAC controls ON/OFF, hide/unhide, seed/refresh and remove through the dedicated MAC Console modal from the workbench View menu and Workspace Settings. Complete filtering/labeling across product modules and autonomous cross-module demo journeys remain unfinished. PR #137 is merged and adds an audited read-only fixture preview for MAC testing; PR #138 desktop IPC hardening is merged. PR #139 repository/snapshot lifecycle cleanup is merged; project-index deletion, workspace snapshot retention and fenced store lifecycle foundations are implemented, with production acceptance still open.
+Use these maintained documents for the evidence and acceptance state:
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md) and [canonical module catalog](docs/MODULE_CATALOG.md) — module-by-module evidence and remaining work.
+- [Implementation roadmap](docs/ROADMAP.md) — dependency order and engineering acceptance gates.
+- [Production readiness](docs/PRODUCTION_READINESS.md) — release blockers and go/no-go criteria.
+- [Public roadmap overview](docs/PUBLIC_ROADMAP.md) — plain-language direction for visitors.
 
-Production acceptance is still blocked by verified ODID setup, production MongoDB and secrets, credential rotation, hardened worker fleet, provider adapters, staging/rollback/restore drills, authenticated browser E2E/accessibility, physical target-device acceptance, monitoring/incident operations and branch protection/independent review. Do not treat historical deployment-status snapshots as current. See [production readiness](docs/PRODUCTION_READINESS.md).
+NEXUS remains under active development. Its end-to-end approval-to-execution, identity binding, one-use approval consumption, restart recovery, and verified-result gates must pass before write-capable tools are enabled. Production identity, MongoDB, secrets, isolated workers, provider integrations, rollback/restore, authenticated end-to-end testing, monitoring, and independent release controls remain subject to acceptance.
 
 ## Desktop distribution
 
@@ -77,3 +81,18 @@ npm run dev
 ```
 
 It binds to `127.0.0.1:3002`. Configure the local companion's `ODEI_COMPANION_ALLOWED_ORIGINS` to the exact origin `http://127.0.0.1:3002` (or the exact `localhost` origin if you open it that way). The browser pairing request must be initiated by the Connect button. The client keeps the bearer token in memory only and supports read-only file preview; it is not yet the full IDE.
+
+## Follow the build in public
+
+ODEI Studio is in active development. Follow verified engineering progress, product demonstrations, and community discussions:
+
+- [Implementation roadmap](docs/ROADMAP.md) — engineering status, dependencies, and acceptance gates.
+- [Public roadmap overview](docs/PUBLIC_ROADMAP.md) — visitor-friendly themes and how to follow progress.
+- [Launch and build-in-public playbook](docs/MARKETING_LAUNCH_BUILD_IN_PUBLIC_PLAYBOOK.md) — channel strategy and editorial standards.
+- [Visual identity guide](docs/BRAND_VISUAL_IDENTITY.md) — launch design direction and reusable graphic specifications.
+- [Launch graphics](assets/brand/) — editable landscape, square, and portrait SVG campaign assets.
+- [Weekly build report template](docs/BUILD_IN_PUBLIC_WEEKLY_REPORT_TEMPLATE.md) — evidence-led progress reporting.
+- [Official Telegram channel](https://t.me/+AGkiCHi28Oc1Y2Vk) — announcements.
+- [Official Telegram group](https://t.me/+UC63MIBSk9YwZjNk) — discussion and feedback.
+
+**Development disclosure:** ODEI Studio is not production-ready. Capabilities vary by module; consult the implementation roadmap and production-readiness gates before relying on any feature.
