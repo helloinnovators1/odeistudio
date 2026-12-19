@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     nexus_models_json: str = Field(default="", max_length=65_536)
     mongodb_uri: SecretStr | None = None
     mongodb_database: str = "odei_studio"
+    # Production readiness stays closed until an operator reconciles the intended database.
+    production_data_source_confirmed: bool = False
     execution_profiles_json: str = ""
     execution_runtime_path: str | None = None
     execution_workspace_root: str | None = None
