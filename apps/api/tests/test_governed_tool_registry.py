@@ -448,3 +448,41 @@ def test_registry_rejects_subclassed_required_names_and_schema_constraints():
                 schema=schema, handler=lambda _: "should-not-run",
                 approval_required=False,
             ))
+
+
+@pytest.mark.parametrize("expires_at", [True, "future", math.nan, math.inf])
+def test_dispatch_rejects_malformed_approval_expiry_before_consumption(expires_at):
+    calls = []
+    consumed = []
+    registry, events = _registry(
+        lambda args: calls.append(args) or "unexpected",
+        consume=lambda approval: consumed.append(approval) or True,
+    )
+    arguments = {"profile": "python"}
+    approval = _approval(arguments, expires_at=expires_at)
+    with pytest.raises(GovernedToolError, match="approval record is invalid"):
+        registry.execute("run_diagnostics", arguments, approval=approval)
+    assert calls == []
+    assert consumed == []
+    assert events == []
+
+
+def test_dispatch_rejects_approval_string_subclasses_before_consumption():
+    class ApprovalStringSubclass(str):
+        pass
+
+    calls = []
+    consumed = []
+    registry, events = _registry(
+        lambda args: calls.append(args) or "unexpected",
+        consume=lambda approval: consumed.append(approval) or True,
+    )
+    arguments = {"profile": "python"}
+    approval = _approval(
+        arguments, approval_id=ApprovalStringSubclass("approval-1")
+    )
+    with pytest.raises(GovernedToolError, match="approval record is invalid"):
+        registry.execute("run_diagnostics", arguments, approval=approval)
+    assert calls == []
+    assert consumed == []
+    assert events == []
