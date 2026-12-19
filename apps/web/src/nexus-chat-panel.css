@@ -151,3 +151,6 @@
 .nexus-voice-controls label{display:flex;align-items:center;gap:6px;min-width:0;color:#cbd7e3;font-size:9px}
 .nexus-voice-controls small,.nexus-voice-controls .nexus-error{grid-column:1/-1;margin:0;color:#9eacbc;font-size:9px;line-height:1.45}
 .nexus-voice-controls .nexus-error{color:#ff9c9c}
+
+.nexus-voice-language{display:flex;align-items:center;gap:5px;color:#aab9c9;font-size:9px}
+.nexus-voice-language select{max-width:112px;min-width:0;padding:4px 5px;font-size:9px}
