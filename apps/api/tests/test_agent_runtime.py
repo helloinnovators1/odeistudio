@@ -831,31 +831,7 @@ def test_agent_rejects_string_subclasses_at_public_entry(argument, value):
     assert client.responses.calls == []
 
 
-@pytest.mark.parametrize("field,value", [
-    ("history", type("CustomList", (list,), {})(
-        [{"role": "user", "content": "Continue the inspection"}]
-    )),
-    ("seen_call_ids", type("CustomList", (list,), {})()),
-    ("invoked_tools", type("CustomList", (list,), {})()),
-    ("phase", type("CustomString", (str,), {})("provider_requested")),
-    ("tool_calls", type("CustomInt", (int,), {})(0)),
-    ("tool_rounds", type("CustomInt", (int,), {})(0)),
-])
-def test_agent_rejects_noncanonical_continuation_field_types(field, value):
-    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
-    continuation = _continuation("provider_requested")
-    continuation[field] = value
-    client = FakeClient([])
-    checkpoints = []
-    with pytest.raises(AgentRuntimeError, match="continuation metadata is invalid"):
-        run_nexus_agent(
-            client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
-            continuation=continuation, checkpoint_sink=checkpoints.append,
-        )
-    assert client.responses.calls == []
-    assert checkpoints == []
 
 
 def test_agent_rejects_custom_history_item_and_model_binding_types():
@@ -1329,3 +1305,30 @@ def test_agent_rejects_invalid_tool_metadata_before_pending_checkpoint(
     assert journal_events == []
     assert checkpoint_phases == ["provider_requested"]
     assert len(client.responses.calls) == 1
+
+
+@pytest.mark.parametrize("field,value", [
+    ("history", type("CustomList", (list,), {})(
+        [{"role": "user", "content": "Continue the inspection"}]
+    )),
+    ("seen_call_ids", type("CustomList", (list,), {})()),
+    ("invoked_tools", type("CustomList", (list,), {})()),
+    ("phase", type("CustomString", (str,), {})("provider_requested")),
+    ("tool_calls", type("CustomInt", (int,), {})(0)),
+    ("tool_rounds", type("CustomInt", (int,), {})(0)),
+])
+def test_agent_rejects_noncanonical_continuation_field_types(field, value):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    continuation = _continuation("provider_requested")
+    continuation[field] = value
+    client = FakeClient([])
+    checkpoints = []
+    with pytest.raises(AgentRuntimeError, match="continuation metadata is invalid"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            continuation=continuation, checkpoint_sink=checkpoints.append,
+        )
+    assert client.responses.calls == []
+    assert checkpoints == []
