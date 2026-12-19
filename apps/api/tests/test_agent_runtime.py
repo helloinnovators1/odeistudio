@@ -380,9 +380,10 @@ def test_agent_checkpoints_each_provider_response_and_completed_tool_round(tmp_p
     assert result.answer == "The file prints ODEI."
     assert [item["stage"] for item in checkpoints] == [
         "before_provider", "provider_response", "tool_round_completed",
-        "provider_response",
+        "provider_response", "run_completed",
     ]
     assert checkpoints[1]["history"][-1]["call_id"] == "checkpoint_call_1"
     assert checkpoints[2]["history"][-1]["type"] == "function_call_output"
     assert checkpoints[2]["tool_calls"] == 1
     assert checkpoints[3]["history"][-1]["type"] == "message"
+    assert checkpoints[4]["terminal_result"]["answer"] == "The file prints ODEI."
