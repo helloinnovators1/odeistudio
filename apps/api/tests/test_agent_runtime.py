@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from odei_api.services.agent_runtime import (
+    MAX_TOOL_ARGUMENT_CHARS,
     AgentRuntimeError,
     AgentToolOutcomeUncertain,
     run_nexus_agent,
