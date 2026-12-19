@@ -614,6 +614,24 @@ def test_agent_rejects_boolean_continuation_schema_version():
     assert client.responses.calls == []
 
 
+@pytest.mark.parametrize("continuation", [
+    [],
+    {"schema_version": 1, "phase": []},
+    {"schema_version": 1, "phase": {}},
+])
+def test_agent_rejects_malformed_continuation_envelopes(continuation):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="continuation metadata|replay-safe boundary"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            continuation=continuation,
+        )
+    assert client.responses.calls == []
+
+
 def test_agent_refuses_to_replay_unreconciled_pending_tool_calls():
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
