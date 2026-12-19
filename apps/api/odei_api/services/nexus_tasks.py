@@ -530,8 +530,7 @@ async def _close_nexus_chat_stream(client: Any, worker: asyncio.Task) -> None:
 @router.post(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/chat/stream",
     tags=["nexus"],
-)
-
+ )
 async def nexus_project_chat_stream(
     payload: NexusChatRequest,
     request: Request,
