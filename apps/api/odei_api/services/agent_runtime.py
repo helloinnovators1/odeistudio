@@ -267,8 +267,11 @@ def run_nexus_agent(
             seen_call_ids.add(call_id)
             total_calls += 1
             emit_event("agent.tool.started", tool_name=name, call_number=total_calls)
+            arguments: dict[str, Any] | None = None
+            tool_succeeded = False
             try:
-                arguments = json.loads(raw_arguments)
+                parsed_arguments = json.loads(raw_arguments)
+                arguments = parsed_arguments
                 if not isinstance(arguments, dict):
                     raise ToolExecutionError("Tool arguments must be a JSON object")
                 result = (
@@ -277,6 +280,7 @@ def run_nexus_agent(
                     else workspace_tools.execute(name, arguments)
                 )
                 invoked_tools.append(name)
+                tool_succeeded = True
                 emit_event("agent.tool.completed", tool_name=name, call_number=total_calls)
             except (json.JSONDecodeError, ToolExecutionError, GovernedToolInputError, OSError, ValueError) as exc:
                 emit_event("agent.tool.failed", tool_name=name, call_number=total_calls, error_type=type(exc).__name__)
@@ -291,7 +295,7 @@ def run_nexus_agent(
                     "arguments_sha256": arguments_digest,
                     "result_sha256": hashlib.sha256(result.encode("utf-8")).hexdigest(),
                     "result_chars": len(result),
-                    "outcome": "success" if call_id in seen_call_ids and name in invoked_tools else "failed",
+                    "outcome": "success" if tool_succeeded else "failed",
                 }
                 try:
                     evidence_sink(evidence)
