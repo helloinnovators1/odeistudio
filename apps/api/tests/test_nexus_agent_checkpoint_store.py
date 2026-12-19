@@ -342,3 +342,11 @@ async def test_checkpoint_metadata_rejects_lease_expiry_outside_claimed_state(st
     store._collection.rows[0]["lease_expires_at"] = datetime.now(timezone.utc)
     with pytest.raises(AgentCheckpointStoreError, match="outside claimed state"):
         store._metadata(store._collection.rows[0])
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_metadata_rejects_lease_token_outside_claimed_state(store):
+    await store.create({"phase": "starting"}, **scope())
+    store._collection.rows[0]["lease_token"] = "stale-worker-token"
+    with pytest.raises(AgentCheckpointStoreError, match="outside claimed state"):
+        store._metadata(store._collection.rows[0])
