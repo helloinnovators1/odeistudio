@@ -371,10 +371,12 @@ def test_agent_checkpoints_each_provider_response_and_completed_tool_round(tmp_p
         _response([{"type": "message"}], "The file prints ODEI."),
     ])
     checkpoints = []
+    evidence = []
     result = run_nexus_agent(
         client, model="test-model", task="Inspect the file",
         workspace_tools=tools, cloud_model_consent=True,
         continuation_sink=checkpoints.append,
+        evidence_sink=evidence.append,
     )
 
     assert result.answer == "The file prints ODEI."
@@ -387,3 +389,9 @@ def test_agent_checkpoints_each_provider_response_and_completed_tool_round(tmp_p
     assert checkpoints[2]["tool_calls"] == 1
     assert checkpoints[3]["history"][-1]["type"] == "message"
     assert checkpoints[4]["terminal_result"]["answer"] == "The file prints ODEI."
+    assert len(evidence) == 1
+    assert evidence[0]["call_id"] == "checkpoint_call_1"
+    assert evidence[0]["tool_name"] == "read_attached_excerpt"
+    assert evidence[0]["outcome"] == "success"
+    assert len(evidence[0]["arguments_sha256"]) == 64
+    assert len(evidence[0]["result_sha256"]) == 64
