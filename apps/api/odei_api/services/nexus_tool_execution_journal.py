@@ -187,14 +187,24 @@ class MongoNexusToolExecutionJournal:
         ):
             raise NexusToolJournalError("tool journal payload shape is invalid")
         try:
+            payload_call_id = value.get("tool_call_id")
+            indexed_call_id = document.get("tool_call_id")
+            indexed_tool_name = document.get("tool_name")
+            indexed_digest = document.get("arguments_sha256")
+            self._validate_tool_call_id(payload_call_id)
+            self._validate_tool_call_id(indexed_call_id)
+            if type(indexed_tool_name) is not str or not _TOOL_NAME.fullmatch(indexed_tool_name):
+                raise NexusToolJournalError("tool journal indexed tool name is invalid")
+            if type(indexed_digest) is not str or not re.fullmatch(r"[0-9a-f]{64}", indexed_digest):
+                raise NexusToolJournalError("tool journal indexed argument digest is invalid")
             if (
-                value.get("tool_call_id") != document["tool_call_id"]
-                or value.get("tool_name") != document["tool_name"]
+                payload_call_id != indexed_call_id
+                or value.get("tool_name") != indexed_tool_name
             ):
                 raise NexusToolJournalError(
                     "tool journal payload does not match its indexed identity"
                 )
-            if self._digest(value["tool_name"], value["arguments"]) != document["arguments_sha256"]:
+            if self._digest(value["tool_name"], value["arguments"]) != indexed_digest:
                 raise NexusToolJournalError("tool journal argument digest does not match")
         except NexusToolJournalError:
             raise
