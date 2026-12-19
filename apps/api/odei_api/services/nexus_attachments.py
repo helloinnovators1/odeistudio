@@ -50,7 +50,7 @@ class NexusImageAttachmentRef(BaseModel):
     height: StrictInt = Field(ge=1, le=MAX_IMAGE_DIMENSION)
 
     @model_validator(mode="after")
-    def validate_identifiers(self) -> "NexusImageAttachmentRef":
+    def validate_identifiers(self) -> NexusImageAttachmentRef:
         if not _ATTACHMENT_ID_PATTERN.fullmatch(self.attachment_id):
             raise ValueError("attachment_id has an invalid format")
         if not _SHA256_PATTERN.fullmatch(self.sha256):
