@@ -389,6 +389,17 @@ class WorkspaceHandleRegistry:
                     grant, files, journal=self._journal, root_key=grant.root_key
                 )
 
+    def begin_deletion(self, workspace_id: str) -> bool:
+        """Fence this selected workspace after its server-side owner tombstone commits.
+
+        This internal companion primitive is deliberately not exposed as an HTTP
+        endpoint until the owner-authorized deletion coordinator is complete.
+        """
+        if self._lease is None:
+            raise WorkspaceHandleError("Durable workspace lifecycle storage is required")
+        with self._borrow(workspace_id) as grant:
+            return self._lease.begin_deletion(grant.root_key)
+
     def revoke(self, workspace_id: str) -> bool:
         with self._lock:
             grant = self._grants.pop(workspace_id, None)
