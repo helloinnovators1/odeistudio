@@ -94,8 +94,7 @@ class NexusImageVerificationWorker:
                 claimed = await self.run_once()
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:
-                logger.error("NEXUS image worker poll failed (%s)", type(exc).__name__)
+            except Exception as exc:  # noqa: BLE001 - keep polling and recover on the next lease
                 claimed = False
             if not claimed:
                 await asyncio.sleep(self.poll_seconds)
