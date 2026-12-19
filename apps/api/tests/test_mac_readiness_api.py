@@ -20,6 +20,44 @@ class Audit:
         self.events.append(event)
 
 
+class Transaction:
+    def __init__(self, app_state):
+        self.app_state = app_state
+
+    async def __aenter__(self):
+        self.records = list(self.app_state.mac_provider_connection_store.records)
+        self.events = list(self.app_state.audit_event_store.events)
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        if exc_type is not None:
+            self.app_state.mac_provider_connection_store.records[:] = self.records
+            self.app_state.audit_event_store.events[:] = self.events
+        return False
+
+
+class Session:
+    def __init__(self, app_state):
+        self.app_state = app_state
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+    def start_transaction(self):
+        return Transaction(self.app_state)
+
+
+class MongoClient:
+    def __init__(self, app_state):
+        self.app_state = app_state
+
+    def start_session(self):
+        return Session(self.app_state)
+
+
 def client(monkeypatch, *, roles=("read_only_auditor",), audit=None):
     module = importlib.import_module("odei_api.services.mac_readiness_api")
     principal = Principal(subject="operator-1", issuer="https://identity.example.test/")
@@ -34,6 +72,7 @@ def client(monkeypatch, *, roles=("read_only_auditor",), audit=None):
     app.include_router(router)
     app.state.audit_event_store = audit or Audit()
     app.state.mac_provider_connection_store = ProviderStore()
+    app.state.mongo_client = MongoClient(app.state)
     app.dependency_overrides[get_current_principal] = lambda: principal
     return TestClient(app), app.state.audit_event_store
 
@@ -93,7 +132,7 @@ class ProviderStore:
     async def list_connections(self):
         return list(self.records)
 
-    async def request_connection(self, *, provider, label, actor):
+    async def request_connection(self, *, provider, label, actor, session=None):
         from datetime import datetime, timezone
         if provider not in {"vercel", "namecheap", "bluehost"}:
             from odei_api.services.mac_provider_connections import MacProviderConnectionError
@@ -124,6 +163,19 @@ def test_provider_connection_intent_is_persisted_as_disconnected_and_secretless(
     assert record["credential_values_stored"] is False
     assert audit.events[0]["action"] == "mac.provider_connection.request"
     assert "Production Vercel" not in audit.events[0]["target_id"]
+
+
+def test_provider_connection_intent_rolls_back_when_audit_fails(monkeypatch):
+    http, audit = client(
+        monkeypatch, roles=("infrastructure_admin",), audit=Audit(fail=True)
+    )
+    response = http.post("/api/v1/mac/deployment-readiness/providers/connections", json={
+        "provider": "vercel", "label": "Production Vercel",
+    })
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "MAC_PROVIDER_TRANSACTION_UNAVAILABLE"
+    assert http.app.state.mac_provider_connection_store.records == []
+    assert audit.events == []
 
 
 def test_provider_connection_request_rejects_credentials_and_unknown_fields(monkeypatch):
