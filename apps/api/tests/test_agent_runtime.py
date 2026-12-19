@@ -628,6 +628,31 @@ def _continuation(phase, **extra):
     }
 
 
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"seen_call_ids": [" padded "], "tool_calls": 1},
+        {"seen_call_ids": ["x" * 129], "tool_calls": 1},
+        {"seen_call_ids": ["call-1"], "tool_calls": 1, "invoked_tools": [" padded "]},
+        {"seen_call_ids": ["call-1"], "tool_calls": 1, "invoked_tools": ["x" * 129]},
+    ],
+)
+def test_agent_rejects_malformed_continuation_identifiers_before_provider_or_checkpoint(metadata):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    checkpoints = []
+    with pytest.raises(AgentRuntimeError, match="continuation metadata is invalid"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            continuation=_continuation("provider_requested", **metadata),
+            checkpoint_sink=checkpoints.append,
+        )
+    assert client.responses.calls == []
+    assert checkpoints == []
+
+
 def test_agent_rejects_prior_messages_when_resuming_continuation_before_side_effects():
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
