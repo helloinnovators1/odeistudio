@@ -319,20 +319,41 @@ async def decide_tool_approval(
     if payload.decision not in {"approve", "deny"}:
         raise HTTPException(status_code=422, detail={"code": "INVALID_APPROVAL_DECISION", "message": "Decision must be approve or deny."})
     collection, audit = await _context(request, organization_id, project_id, principal)
-    now = datetime.now(timezone.utc)
     status = "approved" if payload.decision == "approve" else "denied"
+    mongo_client = getattr(request.app.state, "mongo_client", None)
+    if mongo_client is None or not callable(getattr(mongo_client, "start_session", None)):
+        raise HTTPException(status_code=503, detail={
+            "code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE",
+            "message": "Transactional approval decisions are unavailable.",
+        })
+
     try:
-        # Keep approvals non-executable until their decision audit is durable.
-        intermediate_status = "approval_auditing" if status == "approved" else "denied"
-        row = await collection.find_one_and_update(
-            {**_scope(organization_id, project_id, principal),
-             "approval_id": approval_id, "status": "pending",
-             "arguments_encrypted": {"$exists": True},
-             "version": payload.expected_version, "expires_at": {"$gt": now}},
-            {"$set": {"status": intermediate_status, "decided_at": now, "updated_at": now},
-             "$inc": {"version": 1}},
-            return_document=ReturnDocument.AFTER,
-        )
+        async def transaction(session):
+            now = datetime.now(timezone.utc)
+            row = await collection.find_one_and_update(
+                {**_scope(organization_id, project_id, principal),
+                 "approval_id": approval_id, "status": "pending",
+                 "arguments_encrypted": {"$exists": True},
+                 "version": payload.expected_version, "expires_at": {"$gt": now}},
+                {"$set": {
+                    "status": status, "decision_audited": True,
+                    "decided_at": now, "updated_at": now,
+                }, "$inc": {"version": 1}},
+                return_document=ReturnDocument.AFTER,
+                session=session,
+            )
+            if row is None:
+                return None
+            await _audit(
+                audit, principal, organization_id, project_id, approval_id,
+                f"nexus.tool_approval.{status}", "success",
+                {"tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"]},
+                session=session,
+            )
+            return row
+
+        async with mongo_client.start_session() as session:
+            row = await session.with_transaction(transaction)
         if row is None:
             existing = await collection.find_one(
                 {**_scope(organization_id, project_id, principal), "approval_id": approval_id},
@@ -341,23 +362,10 @@ async def decide_tool_approval(
             if existing is None:
                 raise HTTPException(status_code=404, detail={"code": "TOOL_APPROVAL_NOT_FOUND", "message": "Tool approval was not found."})
             raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_CONFLICT", "message": "Approval expired or changed. Refresh the approval before deciding."})
-        await _audit(audit, principal, organization_id, project_id, approval_id, f"nexus.tool_approval.{status}", "success", {"tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"]})
-        if status == "approved":
-            finalized_at = datetime.now(timezone.utc)
-            row = await collection.find_one_and_update(
-                {**_scope(organization_id, project_id, principal),
-                 "approval_id": approval_id, "status": "approval_auditing",
-                 "version": row["version"], "expires_at": {"$gt": finalized_at}},
-                {"$set": {"status": "approved", "decision_audited": True, "updated_at": finalized_at},
-                 "$inc": {"version": 1}},
-                return_document=ReturnDocument.AFTER,
-            )
-            if row is None:
-                raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_FINALIZE_CONFLICT", "message": "The audited approval could not be safely finalized. Request a new approval."})
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECISION_FAILED", "message": "Approval decision could not be durably audited."}) from exc
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_DECISION_FAILED", "message": "Approval decision and audit could not be committed atomically."}) from exc
     return _view(row, principal)
 
 
