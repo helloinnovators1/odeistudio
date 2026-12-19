@@ -105,7 +105,7 @@ def test_batch_rejects_unvalidated_items() -> None:
 
 
 def test_reference_must_match_exact_payload_size_mime_and_digest() -> None:
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"actual"
+    payload = b"\x89PNG\r\n\x1a\n" + b"actual"
     digest = hashlib.sha256(payload).hexdigest()
     from odei_api.services.nexus_attachments import validate_image_reference_matches_payload
 
