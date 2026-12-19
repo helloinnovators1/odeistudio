@@ -16,24 +16,25 @@ Status: Stage 1 contract validation started; all end-user modalities remain unav
 
 ## 1. Image and screenshot input
 
-### Current slice
-- `nexus_attachments.py` defines strict JPEG/PNG/WebP/GIF reference types.
-- MIME declarations are checked against file signatures; SVG and unknown types are rejected.
-- Image bytes are limited to 10 MiB; a message may reference at most eight images.
-- Attachment IDs, SHA-256 digests, dimensions, and extra/public URL fields are validated.
-- A helper binds the reference MIME, byte count and digest to the exact bytes.
+### Implemented backend foundation
+- `nexus_attachments.py` defines strict JPEG/PNG/WebP/GIF reference types and rejects SVG/unknown formats.
+- MIME declarations are checked against file signatures; payloads are capped at 10 MiB and references at eight per message.
+- Opaque IDs, SHA-256 digests, dimensions and extra/public URL fields are validated; payload metadata is bound to exact bytes.
+- `MongoNexusAttachmentStore` stores private image bytes in a tenant-scoped MongoDB collection, with unique IDs, ownership indexes and a 24-hour TTL expiry.
+- The storage boundary independently rechecks MIME/signature, byte count and SHA-256.
+- Authenticated upload, metadata-only read and owner-scoped delete routes are registered under each NEXUS conversation's attachments path.
+- Every upload is stored as `quarantined`; metadata responses explicitly set `model_usable: false`. No byte-download route or scan-promotion operation exists.
+- Conversation deletion removes its private attachments first and preserves the conversation if media cleanup fails.
+- Tests cover binary signatures, integrity, storage scoping, metadata hiding, quarantine and authenticated upload/metadata behavior.
 
 ### Remaining implementation
-1. Add private storage adapter (MongoDB GridFS or private object storage) with opaque server-generated keys.
-2. Add authenticated upload initiation, streaming upload, finalize, status, download and deletion operations.
-3. Enforce exact principal/org/project/conversation ownership in every operation; authorize the conversation before accepting media.
-4. Quarantine until a configured malware scanner returns a clean verdict. No scanner means no model access.
-5. Decode in a resource-limited worker; derive dimensions server-side, reject decompression bombs and malformed/truncated files.
-6. Add versioned multimodal message blocks containing attachment IDs only. Resolve IDs to bytes server-side and verify tenant scope, digest and clean verdict immediately before model dispatch.
-7. Add browser file picker, clipboard paste and drag/drop with progress, cancel, retry and removal.
-8. Add explicit Electron screenshot capture through a narrowly scoped preload IPC API. Require a user gesture, show the selected display/window, preview before upload and never capture silently.
-9. Add annotations as separate immutable, bounded metadata (normalized coordinates, text, arrows/shape allowlist); never modify original bytes.
-10. Add retention/cleanup for abandoned uploads, failed scans, deleted conversations and projects.
+1. Integrate a configured malware scanner and a fail-closed scan state transition; scanner timeout/error must retain quarantine.
+2. Decode in a resource-limited worker; derive dimensions server-side and reject decompression bombs and malformed/truncated files.
+3. Add authorized byte retrieval only after a clean verdict; add versioned multimodal message blocks containing attachment IDs only and resolve them server-side before provider dispatch.
+4. Add browser file picker, clipboard paste and drag/drop with progress, cancel, retry and removal.
+5. Add explicit Electron screenshot capture through a narrowly scoped preload IPC API. Require a user gesture, show the selected display/window, preview before upload and never capture silently.
+6. Add annotations as separate immutable, bounded metadata (normalized coordinates, text, arrows/shape allowlist); never modify original bytes.
+7. Add quotas, idempotent upload completion, cleanup for interrupted uploads, and retention/deletion coverage for projects and all derived media.
 
 ### Acceptance gates
 - Cross-tenant, cross-project, cross-conversation and cross-owner access attempts fail.
