@@ -259,7 +259,9 @@ def run_nexus_agent(
         checkpoint_model = continuation.get("model")
         checkpoint_mode = continuation.get("mode")
         if (
-            (checkpoint_model is not None and checkpoint_model != model)
+            (checkpoint_model is not None and type(checkpoint_model) is not str)
+            or (checkpoint_mode is not None and type(checkpoint_mode) is not str)
+            or (checkpoint_model is not None and checkpoint_model != model)
             or (checkpoint_mode is not None and checkpoint_mode != mode)
         ):
             raise AgentRuntimeError(
@@ -272,6 +274,7 @@ def run_nexus_agent(
         raw_rounds = continuation.get("tool_rounds", 0)
         if (
             type(raw_history) is not list or len(raw_history) > 256
+            or not all(type(item) is dict for item in raw_history)
             or type(raw_seen) is not list
             or not all(
                 type(item) is str and item and item == item.strip() and len(item) <= 128
