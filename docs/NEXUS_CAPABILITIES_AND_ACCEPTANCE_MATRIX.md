@@ -15,7 +15,7 @@ This document describes the NEXUS capability surface present in the integration 
 | Model selection | Model catalogue and selected model controls are present; actual models depend on configured providers and credentials. |
 | Message steering, queueing and interruption | Durable queue/control APIs and client preference handling are present. Cancellation is cooperative; an in-flight provider request may finish before cancellation takes effect. |
 | Run discovery and resume | Owner/project-scoped run discovery and encrypted continuation recovery exist for replay-safe boundaries. Pending tool calls require explicit reconciliation and are not replayed blindly. |
-| Usage summary | Provider-reported input/output/total token counts are returned for completed streamed chat, shown per response and recorded in the chat audit event. Historical aggregation, cost estimation and usage budgets are not yet integrated. |
+| Usage summary | Provider-reported input/output/total token counts are shown per response and accumulated for the current authenticated panel session; totals reset when the session ends and usage is recorded in the chat audit event. Historical aggregation, cost estimation and usage budgets are not yet integrated. |
 | Agent autocomplete | Contextual composer suggestions support `@` for eligible selected-workspace files and `/ask`, `/plan`, `/agent`, `/debug` mode shortcuts, with ArrowUp/ArrowDown selection, Enter acceptance, and pointer selection. Semantic symbol search is not yet implemented. |
 
 ## Workspace and coding assistance
