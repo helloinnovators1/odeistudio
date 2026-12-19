@@ -167,7 +167,7 @@ async def test_consumer_atomically_consumes_and_audits_once(monkeypatch, princip
         collection, audit, organization_id="org-1", project_id="project-1",
         principal=principal, approval=approval,
     ) is True
-    assert row["status"] == "consumed"
+    assert collection.rows[0]["status"] == "consumed"
     assert len(audit.events) == 1
     assert await consume_approved_tool_action(
         collection, audit, organization_id="org-1", project_id="project-1",
