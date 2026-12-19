@@ -3,8 +3,10 @@ export interface NexusImageAttachment {
   mime_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
   byte_size: number;
   sha256: string;
-  scan_status: "quarantined";
-  model_usable: false;
+  scan_status: "quarantined" | "clean" | "rejected" | "review_required";
+  model_usable: boolean;
+  width?: number;
+  height?: number;
 }
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -103,8 +105,13 @@ export async function listNexusImageAttachments(
       || typeof item.mime_type !== "string" || !ALLOWED_TYPES.has(item.mime_type)
       || !Number.isSafeInteger(item.byte_size) || (item.byte_size as number) < 1 || (item.byte_size as number) > MAX_IMAGE_BYTES
       || typeof item.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.sha256)
-      || item.scan_status !== "quarantined" || item.model_usable !== false) {
-      throw new Error("NEXUS returned invalid quarantined attachment metadata.");
+      || !["quarantined", "clean", "rejected", "review_required"].includes(String(item.scan_status))
+      || item.model_usable !== (item.scan_status === "clean")
+      || (item.scan_status === "clean" && (
+        !Number.isSafeInteger(item.width) || (item.width as number) < 1 || (item.width as number) > 8192
+        || !Number.isSafeInteger(item.height) || (item.height as number) < 1 || (item.height as number) > 8192
+      ))) {
+      throw new Error("NEXUS returned invalid attachment metadata.");
     }
     ids.add(item.attachment_id);
     return item as unknown as NexusImageAttachment;
