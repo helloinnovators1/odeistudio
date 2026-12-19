@@ -255,6 +255,7 @@ class MongoNexusAttachmentStore:
         conversation_id: str, owner_issuer: str, owner_subject: str,
         expected_sha256: str, width: int, height: int, decoded_format: str,
         scanner_engine: str, scanner_signature_version: str,
+        scanner_signature_updated_at: datetime,
     ) -> bool:
         """Atomically promote one unchanged quarantined record after both gates pass."""
         if (
@@ -263,6 +264,10 @@ class MongoNexusAttachmentStore:
             or type(height) is not int or not 1 <= height <= 8192
             or decoded_format not in {"JPEG", "PNG", "WEBP", "GIF"}
             or not scanner_engine or not scanner_signature_version
+            or not isinstance(scanner_signature_updated_at, datetime)
+            or scanner_signature_updated_at.tzinfo is None
+            or (datetime.now(timezone.utc) - scanner_signature_updated_at).total_seconds() < -300
+            or (datetime.now(timezone.utc) - scanner_signature_updated_at) > timedelta(days=7)
         ):
             raise NexusAttachmentStoreError("Clean promotion evidence is invalid")
         result = await self._collection.update_one(
@@ -277,6 +282,7 @@ class MongoNexusAttachmentStore:
                 "decoded_height": height, "decoded_format": decoded_format,
                 "scanner_engine": scanner_engine,
                 "scanner_signature_version": scanner_signature_version,
+                "scanner_signature_updated_at": scanner_signature_updated_at,
                 "verified_at": datetime.now(timezone.utc),
             }, "$unset": {
                 "verification_lease_id": "", "verification_lease_owner": "",
