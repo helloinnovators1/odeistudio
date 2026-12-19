@@ -64,16 +64,19 @@ class CompanionHost {
     catch { return false; }
   }
   async start(selectedRoot) {
-    if (this.starting) await this.starting;
     const root = fs.realpathSync(selectedRoot);
     if (!fs.statSync(root).isDirectory()) throw new Error("Selected workspace is not a directory");
     if (this.child && this.workspaceRoot === root && this.workspaceId) return this.status();
-    this.starting = this.launch(root);
-    try { return await this.starting; } finally { this.starting = null; }
+    const generation = ++this.recoveryGeneration;
+    const starting = this.launch(root, { recoveryGeneration: generation });
+    this.starting = starting;
+    try { return await starting; }
+    finally { if (this.starting === starting) this.starting = null; }
   }
   async launch(root, options = {}) {
-    await this.stop(options);
-    const generation = this.recoveryGeneration;
+    const generation = options.recoveryGeneration === undefined
+      ? this.recoveryGeneration : options.recoveryGeneration;
+    await this.stop({ recoveryGeneration: generation });
     const assertCurrent = () => {
       if (this.recoveryGeneration !== generation) throw new Error("Companion startup was superseded");
     };
