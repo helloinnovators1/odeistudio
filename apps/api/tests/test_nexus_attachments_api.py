@@ -62,6 +62,7 @@ class FakeAttachmentStore:
         self.records = {}
 
     async def create_quarantined(self, **record):
+        record["scan_status"] = "quarantined"
         self.records[record["attachment_id"]] = record
         return {
             "attachment_id": record["attachment_id"],
