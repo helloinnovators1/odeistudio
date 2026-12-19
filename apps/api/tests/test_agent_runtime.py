@@ -580,6 +580,40 @@ def test_agent_returns_persisted_final_answer_without_duplicate_provider_call():
     assert client.responses.calls == []
 
 
+@pytest.mark.parametrize("field,value", [
+    ("model", "different-model"),
+    ("mode", "plan"),
+])
+def test_agent_rejects_continuation_bound_to_different_model_or_mode(field, value):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    continuation = _continuation("provider_requested", model="test-model", mode="agent")
+    continuation[field] = value
+    client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="model or mode does not match"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            continuation=continuation,
+        )
+    assert client.responses.calls == []
+
+
+def test_agent_rejects_boolean_continuation_schema_version():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    continuation = _continuation("provider_requested")
+    continuation["schema_version"] = True
+    client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="replay-safe boundary"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            continuation=continuation,
+        )
+    assert client.responses.calls == []
+
+
 def test_agent_refuses_to_replay_unreconciled_pending_tool_calls():
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
