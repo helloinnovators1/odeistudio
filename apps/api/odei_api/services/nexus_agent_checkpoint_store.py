@@ -49,7 +49,7 @@ class MongoAgentCheckpointStore:
             "owner_issuer": owner_issuer, "owner_subject": owner_subject,
         }
         for name, value in values.items():
-            if (not isinstance(value, str) or not value
+            if (type(value) is not str or not value
                     or value != value.strip() or len(value) > 512):
                 raise ValueError(f"checkpoint {name} is invalid")
         if not owner_issuer.startswith("https://"):
@@ -63,20 +63,20 @@ class MongoAgentCheckpointStore:
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject,
         )
-        if (not isinstance(run_id, str) or not run_id
+        if (type(run_id) is not str or not run_id
                 or run_id != run_id.strip() or len(run_id) > 512):
             raise ValueError("checkpoint run_id is invalid")
         return {**owner, "run_id": run_id}
 
     @staticmethod
     def _validate_continuation(continuation: Any) -> dict[str, Any]:
-        if not isinstance(continuation, dict):
+        if type(continuation) is not dict:
             raise ValueError("continuation must be a JSON object")
         phase = continuation.get("phase")
-        if "phase" in continuation and not isinstance(phase, str):
+        if "phase" in continuation and type(phase) is not str:
             raise ValueError("continuation phase must be a string when provided")
         conversation_id = continuation.get("conversation_id")
-        if conversation_id is not None and not isinstance(conversation_id, str):
+        if conversation_id is not None and type(conversation_id) is not str:
             raise ValueError("continuation conversation_id must be a string")
         return continuation
 
