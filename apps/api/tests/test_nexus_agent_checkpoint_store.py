@@ -218,3 +218,23 @@ async def test_checkpoint_list_is_owner_scoped_and_never_exposes_encrypted_paylo
         organization_id="org-1", project_id="project-1",
         owner_issuer="https://identity.example", owner_subject="other-user",
     ) == []
+
+
+@pytest.mark.parametrize("continuation", [
+    [],
+    {"phase": []},
+    {"conversation_id": {}},
+])
+@pytest.mark.asyncio
+async def test_checkpoint_store_rejects_malformed_envelopes_before_persistence(store, continuation):
+    with pytest.raises(ValueError):
+        await store.create(continuation, **scope())
+    assert store._collection.rows == []
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_store_fails_closed_on_malformed_decrypted_envelope(store, monkeypatch):
+    await store.create({"phase": "starting"}, **scope())
+    monkeypatch.setattr(module, "decrypt_agent_checkpoint", lambda *_args, **_kwargs: [])
+    with pytest.raises(AgentCheckpointStoreError, match="authenticated or validated"):
+        await store.load(**scope())
