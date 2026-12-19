@@ -8,6 +8,7 @@ from PIL import Image
 from odei_api.services.nexus_malware_scanner import MalwareVerdict
 from odei_api.nexus_image_worker import NexusImageVerificationWorker
 from odei_api.services.nexus_image_verification import (
+    NexusImageRejectedError,
     NexusImageVerificationError,
     retrieve_clean_image_for_owner,
     verify_and_promote_quarantined_image,
@@ -131,10 +132,15 @@ class LeasedWorkerStore(Store):
         self.released = []
 
     async def claim_next_for_verification(self, **_kwargs):
-        return {**self.scope, "scan_attempts": 1}
+        return {**self.scope, "scan_attempts": 1, "sha256": self.digest}
 
     async def release_verification_claim(self, **kwargs):
         self.released.append(kwargs)
+        return True
+
+    async def reject_quarantined_image(self, **kwargs):
+        self.rejected = kwargs["reason_code"]
+        self.status = "rejected"
         return True
 
 
@@ -161,3 +167,16 @@ async def test_worker_releases_failed_image_for_bounded_retry():
     assert store.status == "quarantined"
     assert len(store.released) == 1
     assert store.released[0]["scan_attempts"] == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_infected_image_without_retrying():
+    store = LeasedWorkerStore()
+    scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
+    worker = NexusImageVerificationWorker(
+        store=store, scanner=scanner, worker_id="worker-test", poll_seconds=1,
+    )
+    assert await worker.run_once()
+    assert store.status == "rejected"
+    assert store.rejected == "malware_detected"
+    assert store.released == []
