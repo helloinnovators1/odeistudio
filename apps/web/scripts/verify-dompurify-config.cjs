@@ -10,10 +10,7 @@
 // dependency or Monaco's emitted bundle is patched; those require inspection.
 const fs = require("node:fs");
 const path = require("node:path");
-const typescriptModule = require("typescript");
-// TypeScript 7 exposes its compiler API through the default export when
-// loaded from CommonJS; retain compatibility with namespace-style builds.
-const ts = typescriptModule.default ?? typescriptModule;
+const ts = require("typescript");
 
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 
