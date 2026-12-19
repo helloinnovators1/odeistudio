@@ -27,15 +27,31 @@ function scriptKindForPath(fileName) {
   }
 }
 
+function staticStringValue(expression) {
+  const current = unwrapExpression(expression);
+  if (ts.isStringLiteral(current) || ts.isNoSubstitutionTemplateLiteral(current)) {
+    return current.text;
+  }
+  // Resolve simple compile-time concatenation so bracket writes and
+  // reflection calls cannot evade the guard with split string literals.
+  if (
+    ts.isBinaryExpression(current) &&
+    current.operatorToken.kind === ts.SyntaxKind.PlusToken
+  ) {
+    const left = staticStringValue(current.left);
+    const right = staticStringValue(current.right);
+    if (left !== undefined && right !== undefined) return left + right;
+  }
+  return undefined;
+}
+
 function propertyNameText(name) {
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
+  if (ts.isIdentifier(name)) return name.text;
+  if (ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
     return name.text;
   }
-  if (
-    ts.isComputedPropertyName(name) &&
-    (ts.isStringLiteral(name.expression) || ts.isNoSubstitutionTemplateLiteral(name.expression))
-  ) {
-    return name.expression.text;
+  if (ts.isComputedPropertyName(name)) {
+    return staticStringValue(name.expression);
   }
   return undefined;
 }
@@ -110,9 +126,8 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
           ? target.name.text
           : ts.isElementAccessExpression(target) &&
               target.argumentExpression &&
-              (ts.isStringLiteral(target.argumentExpression) ||
-                ts.isNoSubstitutionTemplateLiteral(target.argumentExpression))
-            ? target.argumentExpression.text
+              staticStringValue(target.argumentExpression) !== undefined
+            ? staticStringValue(target.argumentExpression)
             : undefined;
       if (propertyName === "SAFE_FOR_TEMPLATES") {
         unsafe = true;
@@ -130,9 +145,8 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
         const propertyName = ts.isPropertyAccessExpression(target)
           ? target.name.text
           : target.argumentExpression &&
-              (ts.isStringLiteral(target.argumentExpression) ||
-                ts.isNoSubstitutionTemplateLiteral(target.argumentExpression))
-            ? target.argumentExpression.text
+              staticStringValue(target.argumentExpression) !== undefined
+            ? staticStringValue(target.argumentExpression)
             : undefined;
         if (propertyName === "SAFE_FOR_TEMPLATES") {
           unsafe = true;
@@ -151,9 +165,8 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
       const method = ts.isPropertyAccessExpression(callee)
         ? callee.name.text
         : callee.argumentExpression &&
-            (ts.isStringLiteral(callee.argumentExpression) ||
-              ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression))
-          ? callee.argumentExpression.text
+            staticStringValue(callee.argumentExpression) !== undefined
+          ? staticStringValue(callee.argumentExpression)
           : undefined;
       const isMutationApi =
         (receiver === "Object" && (method === "defineProperty" || method === "defineProperties" || method === "assign")) ||
@@ -162,8 +175,7 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
       if (
         isMutationApi &&
         key &&
-        (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)) &&
-        key.text === "SAFE_FOR_TEMPLATES"
+        staticStringValue(key) === "SAFE_FOR_TEMPLATES"
       ) {
         unsafe = true;
         return;
