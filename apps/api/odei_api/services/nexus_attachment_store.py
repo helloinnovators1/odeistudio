@@ -101,6 +101,88 @@ class MongoNexusAttachmentStore:
         )
         return document
 
+    async def claim_next_for_verification(
+        self, *, worker_id: str, lease_id: str, lease_seconds: int = 300,
+        max_attempts: int = 5,
+    ) -> dict[str, Any] | None:
+        """Atomically lease the next eligible quarantined attachment."""
+        from pymongo import ReturnDocument
+
+        if (
+            not worker_id or len(worker_id) > 128 or not re.fullmatch(r"[a-f0-9]{32}", lease_id)
+            or type(lease_seconds) is not int or not 30 <= lease_seconds <= 900
+            or type(max_attempts) is not int or not 1 <= max_attempts <= 10
+        ):
+            raise NexusAttachmentStoreError("Image verification lease configuration is invalid")
+        now = datetime.now(timezone.utc)
+        return await self._collection.find_one_and_update(
+            {
+                "scan_status": "quarantined",
+                "scan_attempts": {"$lt": max_attempts},
+                "$and": [
+                    {"$or": [
+                        {"verification_lease_expires_at": {"$exists": False}},
+                        {"verification_lease_expires_at": {"$lte": now}},
+                    ]},
+                    {"$or": [
+                        {"next_verification_at": {"$exists": False}},
+                        {"next_verification_at": {"$lte": now}},
+                    ]},
+                ],
+            },
+            {
+                "$set": {
+                    "verification_lease_id": lease_id,
+                    "verification_lease_owner": worker_id,
+                    "verification_lease_expires_at": now + timedelta(seconds=lease_seconds),
+                },
+                "$inc": {"scan_attempts": 1},
+            },
+            sort=[("created_at", 1)],
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def release_verification_claim(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        worker_id: str, lease_id: str, scan_attempts: int,
+        max_attempts: int = 5,
+    ) -> bool:
+        """Release a failed lease with bounded exponential retry or manual-review state."""
+        if type(scan_attempts) is not int or scan_attempts < 1:
+            raise NexusAttachmentStoreError("Image verification attempt count is invalid")
+        now = datetime.now(timezone.utc)
+        query = {
+            "attachment_id": attachment_id,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "conversation_id": conversation_id,
+            "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+            "scan_status": "quarantined",
+            "verification_lease_owner": worker_id,
+            "verification_lease_id": lease_id,
+        }
+        if scan_attempts >= max_attempts:
+            update = {
+                "$set": {"scan_status": "review_required", "verification_failed_at": now},
+                "$unset": {
+                    "verification_lease_id": "", "verification_lease_owner": "",
+                    "verification_lease_expires_at": "",
+                },
+            }
+        else:
+            retry_seconds = min(300, 2 ** min(scan_attempts, 8))
+            update = {
+                "$set": {"next_verification_at": now + timedelta(seconds=retry_seconds)},
+                "$unset": {
+                    "verification_lease_id": "", "verification_lease_owner": "",
+                    "verification_lease_expires_at": "",
+                },
+            }
+        result = await self._collection.update_one(query, update)
+        return result.modified_count == 1
+
     async def get_quarantined_payload_for_owner(
         self, *, attachment_id: str, organization_id: str, project_id: str,
         conversation_id: str, owner_issuer: str, owner_subject: str,
