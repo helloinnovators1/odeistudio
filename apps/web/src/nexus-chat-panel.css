@@ -136,3 +136,55 @@
 .nexus-repository-search-result:first-of-type{border-top:0}
 .nexus-repository-search-result pre{margin:0;padding:7px;border-radius:4px;background:#0e141c;color:#aab9c9;font-size:9px;white-space:pre-wrap;overflow-wrap:anywhere}
 .nexus-repository-search-result small{color:#8794a4;font-size:8px;line-height:1.5;overflow-wrap:anywhere}
+
+.nexus-image-attachments{display:grid;gap:6px;margin:7px 0;padding:8px;border:1px solid #354252;border-radius:6px;background:#151c26}
+.nexus-image-attachments>button{justify-self:start}
+.nexus-image-attachments>small{color:#9eacbc;font-size:9px;line-height:1.45}
+.nexus-image-attachment{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:5px 7px;border:1px solid #354252;border-radius:5px;background:#1b2430}
+.nexus-image-attachment span{min-width:0;color:#cbd7e3;font-size:9px;overflow-wrap:anywhere}
+.nexus-media-consent{margin-top:7px}
+
+.nexus-image-attachments:focus-visible{outline:2px solid #8ab6d8;outline-offset:2px}
+.nexus-image-attachments[aria-label]{cursor:default}
+
+.nexus-voice-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin:0 0 8px;padding:7px 9px;border:1px solid #354252;border-radius:6px;background:#151c26}
+.nexus-voice-controls label{display:flex;align-items:center;gap:6px;min-width:0;color:#cbd7e3;font-size:9px}
+.nexus-voice-controls small,.nexus-voice-controls .nexus-error{grid-column:1/-1;margin:0;color:#9eacbc;font-size:9px;line-height:1.45}
+.nexus-voice-controls .nexus-error{color:#ff9c9c}
+
+.nexus-voice-language{display:flex;align-items:center;gap:5px;color:#aab9c9;font-size:9px}
+.nexus-voice-language select{max-width:112px;min-width:0;padding:4px 5px;font-size:9px}
+
+
+.nexus-composer-suggestions {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--nexus-border, #64748b);
+  border-radius: 0.65rem;
+  background: var(--nexus-panel, Canvas);
+}
+
+.nexus-composer-suggestions button {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 0.4rem;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nexus-composer-suggestions button[aria-selected="true"],
+.nexus-composer-suggestions button:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.nexus-composer-suggestions small {
+  opacity: 0.72;
+}

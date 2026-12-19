@@ -42,6 +42,8 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
+from odei_api.services.nexus_attachment_store import MongoNexusAttachmentStore
+from odei_api.services.nexus_attachments_api import router as nexus_attachments_router
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
 from odei_api.services.nexus_execution import router as nexus_execution_router
 from odei_api.services.nexus_inspection import router as nexus_inspection_router
@@ -156,6 +158,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await conversation_store.initialize()
             application.state.conversation_store = conversation_store
+            attachment_store = MongoNexusAttachmentStore(
+                application.state.mongo_database["nexus_attachments"],
+            )
+            await attachment_store.initialize()
+            application.state.nexus_attachment_store = attachment_store
             patch_proposal_store = MongoPatchProposalStore(
                 application.state.mongo_database["nexus_patch_proposals"],
                 client,
@@ -209,6 +216,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.mac_deployment_store = None
             application.state.task_store = None
             application.state.conversation_store = None
+            application.state.nexus_attachment_store = None
             application.state.patch_proposal_store = None
             application.state.execution_run_store = None
             application.state.repository_merge_approval_store = None
@@ -242,6 +250,7 @@ app.include_router(nexus_tasks_router)
 app.include_router(parallel_jobs_router)
 app.include_router(nexus_execution_router)
 app.include_router(nexus_conversations_router)
+app.include_router(nexus_attachments_router)
 app.include_router(nexus_inspection_router)
 app.include_router(nexus_patch_proposals_router)
 app.include_router(repository_intelligence_router)

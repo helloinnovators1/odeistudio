@@ -45,8 +45,11 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
+import { deleteNexusImageAttachment, listNexusImageAttachments, uploadNexusImageAttachment, type NexusImageAttachment } from "./nexus-attachments";
 import { buildNexusLocalDemoReply } from "./nexus-demo";
+import { createNexusSpeechRecognition, type NexusSpeechRecognition } from "./nexus-voice";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
+import { applyNexusComposerSuggestion, getNexusComposerSuggestions } from "./nexus-composer";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
 
@@ -131,6 +134,28 @@ export default function NexusChatPanel({
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
   const [draft, setDraft] = useState(initialPrompt);
+  const composerSuggestions = useMemo(() => getNexusComposerSuggestions(
+    draft,
+    [...(activeFile && isNexusContextPathAllowed(activeFile.path) ? [activeFile.path] : []),
+      ...(workspaceContext?.files ?? []).filter((file) => isNexusContextPathAllowed(file.path)).map((file) => file.path)],
+  ), [draft, activeFile?.path, workspaceContext?.files]);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
+  const [mediaUploadConsent, setMediaUploadConsent] = useState(false);
+  const [imageAttachments, setImageAttachments] = useState<Array<NexusImageAttachment & { file_name: string; conversation_id: string }>>([]);
+  const [imageUploadBusy, setImageUploadBusy] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState("");
+  const imageUploadAbortRef = useRef<AbortController | null>(null);
+  const imagePickerRef = useRef<HTMLInputElement | null>(null);
+  const [voiceConsent, setVoiceConsent] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState("en-US");
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const speechRecognitionRef = useRef<NexusSpeechRecognition | null>(null);
+  const voiceBaseDraftRef = useRef("");
+  useEffect(() => () => {
+    speechRecognitionRef.current?.abort();
+    speechRecognitionRef.current = null;
+  }, []);
   useEffect(() => { setDraft(initialPrompt); }, [initialPrompt]);
   useEffect(() => { setMode(initialMode); }, [initialMode]);
   const [consent, setConsent] = useState(false);
@@ -147,6 +172,26 @@ export default function NexusChatPanel({
   const [repositorySearchError, setRepositorySearchError] = useState("");
   const repositorySearchAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
+  useEffect(() => {
+    if (!access?.accessToken || !config.apiBaseUrl || !organizationId || !projectId || !conversationId) return;
+    const controller = new AbortController();
+    void listNexusImageAttachments(
+      config.apiBaseUrl, organizationId, projectId, conversationId,
+      access.accessToken, fetch, controller.signal,
+    ).then((items) => {
+      if (controller.signal.aborted) return;
+      setImageAttachments((current) => [
+        ...current.filter((item) => item.conversation_id !== conversationId),
+        ...items.map((item) => ({
+          ...item, file_name: "Image " + item.attachment_id.slice(0, 8),
+          conversation_id: conversationId,
+        })),
+      ]);
+    }).catch((cause) => {
+      if (!controller.signal.aborted) setImageUploadError(errorMessage(cause));
+    });
+    return () => controller.abort();
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, conversationId]);
   useEffect(() => {
     repositorySearchAbortRef.current?.abort();
     repositorySearchAbortRef.current = null;
@@ -1159,6 +1204,11 @@ export default function NexusChatPanel({
   }
 
   function signOut() {
+    imageUploadAbortRef.current?.abort();
+    imageUploadAbortRef.current = null;
+    setImageAttachments([]);
+    setImageUploadError("");
+    setMediaUploadConsent(false);
     workspaceSearchAbortRef.current?.abort();
     workspaceSearchAbortRef.current = null;
     setWorkspaceSearchResults(null);
@@ -1359,6 +1409,141 @@ export default function NexusChatPanel({
         workspaceSearchAbortRef.current = null;
         setWorkspaceSearchBusy(false);
       }
+    }
+  }
+
+  function toggleVoiceDictation() {
+    if (voiceActive) {
+      speechRecognitionRef.current?.stop();
+      setVoiceActive(false);
+      return;
+    }
+    if (!voiceConsent) {
+      setVoiceError("Confirm browser speech-processing consent before starting dictation.");
+      return;
+    }
+    const recognition = createNexusSpeechRecognition(window, voiceLanguage);
+    if (!recognition) {
+      setVoiceError("Voice dictation is not supported by this browser. You can continue typing.");
+      return;
+    }
+    voiceBaseDraftRef.current = draft;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((result) => result[0]?.transcript ?? "").join(" ").trim();
+      const base = voiceBaseDraftRef.current.trimEnd();
+      setDraft((base ? base + " " : "") + transcript.slice(0, Math.max(0, 8_000 - base.length - 1)));
+    };
+    recognition.onerror = (event) => {
+      setVoiceError(event.error === "not-allowed"
+        ? "Microphone permission was denied. Check your browser permissions."
+        : "Browser dictation stopped (" + (event.error || "speech error") + ").");
+      setVoiceActive(false);
+      speechRecognitionRef.current = null;
+    };
+    recognition.onend = () => {
+      setVoiceActive(false);
+      speechRecognitionRef.current = null;
+    };
+    speechRecognitionRef.current = recognition;
+    setVoiceError("");
+    try {
+      recognition.start();
+      setVoiceActive(true);
+    } catch {
+      speechRecognitionRef.current = null;
+      setVoiceActive(false);
+      setVoiceError("The browser could not start dictation. Try again or type your message.");
+    }
+  }
+
+  function clipboardImageFiles(data: DataTransfer): File[] {
+    const direct = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
+    const fromItems = Array.from(data.items)
+      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file !== null);
+    const seen = new Set<string>();
+    return [...direct, ...fromItems].filter((file) => {
+      const key = [file.name, file.size, file.lastModified, file.type].join(":");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  async function uploadImageFiles(files: FileList | File[]) {
+    if (imageUploadBusy) return;
+    const selected = Array.from(files);
+    if (!selected.length) return;
+    if (demoMode || !access || !projectId || !config.apiBaseUrl) {
+      setImageUploadError("Sign in and select an authorized project before uploading images.");
+      return;
+    }
+    if (!mediaUploadConsent) {
+      setImageUploadError("Confirm private image upload consent before adding image files.");
+      return;
+    }
+    if (imageAttachments.filter((item) => item.conversation_id === conversationId).length + selected.length > 8) {
+      setImageUploadError("A conversation may stage at most eight images in this panel.");
+      return;
+    }
+    imageUploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    imageUploadAbortRef.current = controller;
+    setImageUploadBusy(true);
+    setImageUploadError("");
+    try {
+      let activeConversationId = conversationId;
+      if (!activeConversationId) {
+        const created = await createNexusConversation(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          "NEXUS image attachments",
+        );
+        activeConversationId = created.conversation_id;
+        setConversationId(activeConversationId);
+        setConversations((current) => [
+          { conversation_id: created.conversation_id, title: created.title,
+            version: created.version, message_count: created.messages.length, updated_at: created.updated_at },
+          ...current.filter((item) => item.conversation_id !== created.conversation_id),
+        ].slice(0, 30));
+      }
+      const uploaded: Array<NexusImageAttachment & { file_name: string; conversation_id: string }> = [];
+      for (const file of selected) {
+        if (controller.signal.aborted) break;
+        const attachment = await uploadNexusImageAttachment(
+          config.apiBaseUrl, organizationId, projectId, activeConversationId,
+          access.accessToken, file, fetch, controller.signal,
+        );
+        uploaded.push({ ...attachment, file_name: file.name.slice(0, 160) || "image", conversation_id: activeConversationId });
+      }
+      if (uploaded.length) {
+        setImageAttachments((current) => [...current, ...uploaded]);
+        setNotice(controller.signal.aborted
+          ? "Upload cancelled after " + uploaded.length + " image(s) completed. Completed uploads remain listed for removal and stay quarantined."
+          : "Image upload completed. Files remain private and quarantined; they are not sent to a model.");
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setImageUploadError(errorMessage(cause));
+    } finally {
+      if (imageUploadAbortRef.current === controller) imageUploadAbortRef.current = null;
+      setImageUploadBusy(false);
+    }
+  }
+
+  async function removeImageAttachment(item: NexusImageAttachment & { file_name: string; conversation_id: string }) {
+    if (!access || !item.conversation_id || !config.apiBaseUrl || imageUploadBusy) return;
+    setImageUploadBusy(true);
+    setImageUploadError("");
+    try {
+      await deleteNexusImageAttachment(
+        config.apiBaseUrl, organizationId, projectId, item.conversation_id,
+        item.attachment_id, access.accessToken,
+      );
+      setImageAttachments((current) => current.filter((entry) => entry.attachment_id !== item.attachment_id));
+    } catch (cause) {
+      setImageUploadError(errorMessage(cause));
+    } finally {
+      setImageUploadBusy(false);
     }
   }
 
@@ -2335,7 +2520,81 @@ export default function NexusChatPanel({
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
               {demoMode ? "I understand this is a local UI test; my message will not be sent to an AI model or external service." : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
             </label>
+            <label className="nexus-consent nexus-media-consent">
+              <input type="checkbox" checked={mediaUploadConsent}
+                onChange={(event) => setMediaUploadConsent(event.target.checked)}
+                disabled={imageUploadBusy} />
+              I consent to storing selected images privately in this project's NEXUS quarantine. They will not be sent to an AI model.
+            </label>
+            <div className="nexus-image-attachments" aria-label="Quarantined image attachments"
+              tabIndex={0}
+              onPaste={(event) => {
+                const images = clipboardImageFiles(event.clipboardData);
+                if (images.length) {
+                  event.preventDefault();
+                  void uploadImageFiles(images);
+                }
+              }}
+              onDragOver={(event) => {
+                if (Array.from(event.dataTransfer.items).some((item) => item.kind === "file" && item.type.startsWith("image/"))) {
+                  event.preventDefault();
+                }
+              }}
+              onDrop={(event) => {
+                const images = clipboardImageFiles(event.dataTransfer);
+                if (images.length) {
+                  event.preventDefault();
+                  void uploadImageFiles(images);
+                }
+              }}>
+              <input ref={imagePickerRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple hidden disabled={imageUploadBusy}
+                onChange={(event) => {
+                  if (event.target.files) void uploadImageFiles(event.target.files);
+                  event.currentTarget.value = "";
+                }} />
+              <button type="button" className="nexus-secondary-button"
+                disabled={imageUploadBusy || !mediaUploadConsent || demoMode}
+                onClick={() => imagePickerRef.current?.click()}>
+                {imageUploadBusy ? "Uploading or removing…" : "Attach image"}
+              </button>
+              {imageAttachments.filter((item) => item.conversation_id === conversationId).map((item) => (
+                <div className="nexus-image-attachment" key={item.attachment_id}>
+                  <span>{item.file_name} · {Math.ceil(item.byte_size / 1024)} KB · quarantined</span>
+                  <button type="button" className="nexus-link-button"
+                    disabled={imageUploadBusy} onClick={() => void removeImageAttachment(item)}>Remove</button>
+                </div>
+              ))}
+              <small>Choose, drop, or focus this area and paste JPEG, PNG, WebP or GIF images · max 10 MiB each. Quarantined images cannot yet be viewed or used by models.</small>
+              {imageUploadError && <p className="nexus-error" role="alert">{imageUploadError}</p>}
+              {imageUploadBusy && <button type="button" className="nexus-link-button"
+                onClick={() => imageUploadAbortRef.current?.abort()}>Cancel upload</button>}
+            </div>
             <form className="chat-composer" onSubmit={(event) => void submitMessage(event)}>
+              <div className="nexus-voice-controls">
+                <label>
+                  <input type="checkbox" checked={voiceConsent} onChange={(event) => setVoiceConsent(event.target.checked)} />
+                  Allow browser speech recognition for dictation
+                </label>
+                <button type="button" className="nexus-secondary-button"
+                  disabled={!voiceConsent || sending || taskBusy || conversationBusy}
+                  onClick={toggleVoiceDictation}>
+                  {voiceActive ? "Stop dictation" : "Dictate"}
+                </button>
+                <label className="nexus-voice-language">Language
+                  <select value={voiceLanguage} disabled={voiceActive}
+                    onChange={(event) => setVoiceLanguage(event.target.value)}>
+                    <option value="en-US">English (US)</option>
+                    <option value="en-GB">English (UK)</option>
+                    <option value="sw-KE">Kiswahili</option>
+                    <option value="fr-FR">Français</option>
+                    <option value="es-ES">Español</option>
+                    <option value="ar">العربية</option>
+                  </select>
+                </label>
+                <small>Dictation is optional. Your browser may process microphone audio through its speech service; ODEI does not upload audio through this feature. Review and edit the transcript before sending.</small>
+                {voiceError && <p className="nexus-error" role="alert">{voiceError}</p>}
+              </div>
               <textarea
                 aria-label="NEXUS message"
                 placeholder={demoMode ? "Type a message to test the NEXUS chat…" : "Ask NEXUS about this project…"}
@@ -2343,14 +2602,76 @@ export default function NexusChatPanel({
                 maxLength={8_000}
                 value={draft}
                 disabled={sending || taskBusy || conversationBusy || !consent}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => { setDraft(event.target.value); setActiveSuggestionIndex(0); }}
+                aria-autocomplete="list"
+                aria-controls="nexus-composer-suggestions"
+                aria-activedescendant={composerSuggestions.length > 0 ? "nexus-composer-option-" + activeSuggestionIndex : undefined}
+                onPaste={(event) => {
+                  const images = clipboardImageFiles(event.clipboardData);
+                  if (images.length) {
+                    event.preventDefault();
+                    void uploadImageFiles(images);
+                  }
+                }}
                 onKeyDown={(event) => {
+                  if (composerSuggestions.length > 0 && !event.nativeEvent.isComposing) {
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setActiveSuggestionIndex((index) => (index + 1) % composerSuggestions.length);
+                      return;
+                    }
+                    if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setActiveSuggestionIndex((index) => (index + composerSuggestions.length - 1) % composerSuggestions.length);
+                      return;
+                    }
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      const suggestion = composerSuggestions[activeSuggestionIndex];
+                      if (suggestion) {
+                        setDraft((current) => applyNexusComposerSuggestion(current, suggestion));
+                        if (suggestion.kind === "mode") {
+                          setMode(suggestion.mode);
+                          setUseAttachedTools(suggestion.mode === "agent");
+                        } else {
+                          setSelectedContextPaths((current) => current.includes(suggestion.value)
+                            ? current : [...current, suggestion.value].slice(0, 5));
+                          setNotice("Added " + suggestion.value + " to the explicitly selected workspace context.");
+                        }
+                        setActiveSuggestionIndex(0);
+                      }
+                      return;
+                    }
+                  }
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
                   }
                 }}
               />
+              {composerSuggestions.length > 0 && (
+                <div id="nexus-composer-suggestions" className="nexus-composer-suggestions" role="listbox" aria-label="Contextual suggestions">
+                  {composerSuggestions.map((suggestion, index) => (
+                    <button id={"nexus-composer-option-" + index} key={suggestion.kind + ":" + suggestion.label}
+                      type="button" role="option" aria-selected={index === activeSuggestionIndex}
+                      onMouseEnter={() => setActiveSuggestionIndex(index)}
+                      onClick={() => {
+                        setDraft((current) => applyNexusComposerSuggestion(current, suggestion));
+                        setActiveSuggestionIndex(0);
+                        if (suggestion.kind === "mode") {
+                          setMode(suggestion.mode);
+                          setUseAttachedTools(suggestion.mode === "agent");
+                        } else {
+                          setSelectedContextPaths((current) => current.includes(suggestion.value)
+                            ? current : [...current, suggestion.value].slice(0, 5));
+                          setNotice("Added " + suggestion.value + " to the explicitly selected workspace context.");
+                        }
+                      }}>
+                      <strong>{suggestion.label}</strong><small>{suggestion.value}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div>
                 <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
