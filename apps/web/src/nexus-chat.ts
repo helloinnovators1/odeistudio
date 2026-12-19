@@ -82,6 +82,62 @@ export interface NexusChatUsage {
   total_tokens: number;
 }
 
+export interface NexusChatUsageTotals extends NexusChatUsage {
+  request_count: number;
+}
+
+export async function getNexusUsageTotals(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusChatUsageTotals> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  const response = await fetcher(
+    base + "/api/v1/organizations/" + encodeURIComponent(organizationId)
+      + "/projects/" + encodeURIComponent(projectId) + "/nexus/usage",
+    {
+      method: "GET",
+      headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+      cache: "no-store", credentials: "omit", redirect: "error", signal,
+    },
+  );
+  const raw = await response.text();
+  if (raw.length > 16_000) throw new NexusChatTransportError("NEXUS returned oversized usage totals.", response.status);
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid usage totals.", response.status);
+  }
+  if (!response.ok) {
+    const detail = payload.detail && typeof payload.detail === "object"
+      ? payload.detail as Record<string, unknown> : payload;
+    const code = typeof detail.code === "string" ? detail.code : undefined;
+    throw new NexusChatTransportError("NEXUS could not load durable usage totals.", response.status, code);
+  }
+  if (payload.source !== "provider_response_ledger" ||
+      !Number.isSafeInteger(payload.request_count) || (payload.request_count as number) < 0 ||
+      !Number.isSafeInteger(payload.input_tokens) || (payload.input_tokens as number) < 0 ||
+      !Number.isSafeInteger(payload.output_tokens) || (payload.output_tokens as number) < 0 ||
+      !Number.isSafeInteger(payload.total_tokens) ||
+      (payload.total_tokens as number) < (payload.input_tokens as number) + (payload.output_tokens as number)) {
+    throw new NexusChatTransportError("NEXUS returned invalid durable usage totals.", response.status);
+  }
+  return {
+    request_count: payload.request_count as number,
+    input_tokens: payload.input_tokens as number,
+    output_tokens: payload.output_tokens as number,
+    total_tokens: payload.total_tokens as number,
+  };
+}
+
 export interface NexusChatResponse {
   answer: string;
   model: string;
