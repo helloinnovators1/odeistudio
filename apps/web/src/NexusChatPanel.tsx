@@ -1638,7 +1638,7 @@ export default function NexusChatPanel({
           })),
         ]);
         if (latestImages.length !== stagedImages.length || latestImages.some((item) => !item.model_usable)) {
-          throw new Error("Images are still quarantined or require review. Wait for clean verification, then send again.");
+          throw new Error("Images are not currently model-usable (quarantined, review-required, or scanner evidence expired). Wait for verification, then send again.");
         }
         const selectedModel = availableModels.find((item) => item.id === selectedModelId)
           ?? availableModels.find((item) => item.is_default);
@@ -2595,7 +2595,7 @@ export default function NexusChatPanel({
               </button>
               {imageAttachments.filter((item) => item.conversation_id === conversationId).map((item) => (
                 <div className="nexus-image-attachment" key={item.attachment_id}>
-                  <span>{item.file_name} · {Math.ceil(item.byte_size / 1024)} KB · {item.scan_status.replace("_", " ")}</span>
+                  <span>{item.file_name} · {Math.ceil(item.byte_size / 1024)} KB · {item.scan_status.replace("_", " ")}{item.model_usable ? " · ready" : " · unavailable"}</span>
                   <button type="button" className="nexus-link-button"
                     disabled={imageUploadBusy} onClick={() => void removeImageAttachment(item)}>Remove</button>
                 </div>
