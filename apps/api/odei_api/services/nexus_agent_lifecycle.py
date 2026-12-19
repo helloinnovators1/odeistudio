@@ -1,0 +1,248 @@
+"""Encrypted, tenant-bound durable state and one-use approvals for NEXUS Agent runs.
+
+This module deliberately contains storage primitives only. Callers must still wire
+these primitives into the model/tool loop and keep write-capable tools disabled
+until the full lifecycle acceptance suite passes.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import uuid4
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from pymongo import ReturnDocument
+
+
+class NexusAgentLifecycleError(RuntimeError):
+    """Lifecycle state is invalid, unavailable, expired, or outside its owner scope."""
+
+
+def _canonical(value: Any) -> bytes:
+    try:
+        return json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise NexusAgentLifecycleError("Lifecycle payload is not canonical JSON") from exc
+
+
+def _scope_aad(*, organization_id: str, project_id: str, conversation_id: str,
+               actor_issuer: str, actor_subject: str, run_id: str) -> bytes:
+    values = (organization_id, project_id, conversation_id, actor_issuer, actor_subject, run_id)
+    if any(not isinstance(value, str) or not value.strip() or len(value) > 512 for value in values):
+        raise NexusAgentLifecycleError("Lifecycle identity binding is invalid")
+    return _canonical({
+        "v": 1, "organization_id": organization_id, "project_id": project_id,
+        "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+        "actor_subject": actor_subject, "run_id": run_id,
+    })
+
+
+def decode_lifecycle_key(encoded: str | None) -> bytes:
+    """Decode an exact 256-bit base64 key; never derive a key from an app secret."""
+    if not isinstance(encoded, str) or not encoded:
+        raise NexusAgentLifecycleError("NEXUS_AGENT_STATE_KEY is not configured")
+    try:
+        key = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise NexusAgentLifecycleError("NEXUS_AGENT_STATE_KEY must be valid base64") from exc
+    if len(key) != 32:
+        raise NexusAgentLifecycleError("NEXUS_AGENT_STATE_KEY must decode to exactly 32 bytes")
+    return key
+
+
+class MongoNexusAgentLifecycleStore:
+    """Mongo-backed encrypted continuation, atomic approval and evidence records."""
+
+    def __init__(self, *, continuations: Any, approvals: Any, evidence: Any,
+                 key: bytes, client: Any, projects: Any) -> None:
+        if not isinstance(key, bytes) or len(key) != 32:
+            raise NexusAgentLifecycleError("Lifecycle encryption key must be 256 bits")
+        self._continuations = continuations
+        self._approvals = approvals
+        self._evidence = evidence
+        self._cipher = AESGCM(key)
+        self._client = client
+        self._projects = projects
+
+    async def initialize(self) -> None:
+        await self._continuations.create_index(
+            [("organization_id", 1), ("project_id", 1), ("conversation_id", 1),
+             ("run_id", 1)], unique=True,
+        )
+        await self._continuations.create_index([("status", 1), ("expires_at", 1)])
+        await self._approvals.create_index(
+            [("organization_id", 1), ("project_id", 1), ("approval_id", 1)], unique=True,
+        )
+        await self._approvals.create_index([("status", 1), ("expires_at", 1)])
+        await self._evidence.create_index(
+            [("organization_id", 1), ("project_id", 1), ("run_id", 1), ("sequence", 1)],
+            unique=True,
+        )
+
+    def _encrypt(self, payload: dict[str, Any], aad: bytes) -> dict[str, str]:
+        nonce = secrets.token_bytes(12)
+        ciphertext = self._cipher.encrypt(nonce, _canonical(payload), aad)
+        return {
+            "nonce": base64.b64encode(nonce).decode("ascii"),
+            "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
+        }
+
+    def _decrypt(self, envelope: dict[str, str], aad: bytes) -> dict[str, Any]:
+        try:
+            nonce = base64.b64decode(envelope["nonce"], validate=True)
+            ciphertext = base64.b64decode(envelope["ciphertext"], validate=True)
+            value = json.loads(self._cipher.decrypt(nonce, ciphertext, aad))
+        except Exception as exc:
+            raise NexusAgentLifecycleError("Continuation authentication or decryption failed") from exc
+        if not isinstance(value, dict):
+            raise NexusAgentLifecycleError("Continuation payload is invalid")
+        return value
+
+    async def save_continuation(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str, expected_version: int,
+        payload: dict[str, Any], expires_in_seconds: int = 1800,
+    ) -> int:
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 0:
+            raise NexusAgentLifecycleError("Continuation version is invalid")
+        if not 60 <= expires_in_seconds <= 86_400:
+            raise NexusAgentLifecycleError("Continuation expiry is outside the allowed range")
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        now = datetime.now(timezone.utc)
+        envelope = self._encrypt(payload, aad)
+        query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "run_id": run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "version": expected_version, "status": {"$in": ["running", "waiting"]},
+            "expires_at": {"$gt": now},
+        }
+        update = {
+            "$set": {"encrypted_state": envelope, "updated_at": now,
+                     "expires_at": now + timedelta(seconds=expires_in_seconds),
+                     "status": "waiting"},
+            "$inc": {"version": 1},
+            "$setOnInsert": {"created_at": now},
+        }
+        if expected_version == 0:
+            query.pop("version")
+            query["status"] = {"$exists": False}
+            document = {
+                "organization_id": organization_id, "project_id": project_id,
+                "conversation_id": conversation_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "version": 1, "status": "waiting", "encrypted_state": envelope,
+                "created_at": now, "updated_at": now,
+                "expires_at": now + timedelta(seconds=expires_in_seconds),
+            }
+            try:
+                await self._continuations.insert_one(document)
+            except Exception as exc:
+                raise NexusAgentLifecycleError("Continuation already exists or storage is unavailable") from exc
+            return 1
+        result = await self._continuations.find_one_and_update(
+            query, update, return_document=ReturnDocument.AFTER,
+        )
+        if result is None:
+            raise NexusAgentLifecycleError("Continuation version, owner, or status changed")
+        return int(result["version"])
+
+    async def load_continuation(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        record = await self._continuations.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "run_id": run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "status": {"$in": ["running", "waiting"]}, "expires_at": {"$gt": now},
+        })
+        if record is None:
+            raise NexusAgentLifecycleError("Continuation is unavailable, expired, or not owned by this identity")
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        return {
+            "version": record["version"],
+            "status": record["status"],
+            "state": self._decrypt(record["encrypted_state"], aad),
+        }
+
+    async def issue_approval(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str, tool_name: str,
+        arguments_sha256: str, expires_in_seconds: int = 300,
+    ) -> str:
+        if not isinstance(arguments_sha256, str) or len(arguments_sha256) != 64:
+            raise NexusAgentLifecycleError("Approval argument digest is invalid")
+        if not 1 <= expires_in_seconds <= 600:
+            raise NexusAgentLifecycleError("Approval expiry is outside the allowed range")
+        approval_id = uuid4().hex
+        now = datetime.now(timezone.utc)
+        await self._approvals.insert_one({
+            "approval_id": approval_id, "organization_id": organization_id,
+            "project_id": project_id, "conversation_id": conversation_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "run_id": run_id, "tool_name": tool_name,
+            "arguments_sha256": arguments_sha256, "status": "pending",
+            "created_at": now, "expires_at": now + timedelta(seconds=expires_in_seconds),
+        })
+        return approval_id
+
+    async def consume_approval(
+        self, *, approval_id: str, organization_id: str, project_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+        run_id: str, tool_name: str, arguments_sha256: str,
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        approval = await self._approvals.find_one_and_update(
+            {
+                "approval_id": approval_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "run_id": run_id, "tool_name": tool_name,
+                "arguments_sha256": arguments_sha256,
+                "status": "pending", "expires_at": {"$gt": now},
+            },
+            {"$set": {"status": "consumed", "consumed_at": now}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if approval is None:
+            raise NexusAgentLifecycleError("Approval is invalid, expired, mismatched, or already consumed")
+        return approval
+
+    async def append_evidence(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str, sequence: int,
+        event_type: str, evidence: dict[str, Any],
+    ) -> str:
+        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+            raise NexusAgentLifecycleError("Evidence sequence is invalid")
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        safe_evidence = self._encrypt(evidence, aad)
+        digest = hashlib.sha256(_canonical(safe_evidence)).hexdigest()
+        await self._evidence.insert_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+            "actor_subject": actor_subject, "run_id": run_id, "sequence": sequence,
+            "event_type": event_type, "encrypted_evidence": safe_evidence,
+            "evidence_sha256": digest, "created_at": datetime.now(timezone.utc),
+        })
+        return digest

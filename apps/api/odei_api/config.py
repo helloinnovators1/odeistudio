@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     # JSON array of server-side, OpenAI-compatible model routes; API keys stay in server env.
     nexus_models_json: str = Field(default="", max_length=65_536)
     mongodb_uri: SecretStr | None = None
+    nexus_agent_state_key: SecretStr | None = None
     mongodb_database: str = "odei_studio"
     execution_profiles_json: str = ""
     execution_runtime_path: str | None = None

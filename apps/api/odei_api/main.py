@@ -42,6 +42,10 @@ from odei_api.services.mad_incidents import (
 )
 from odei_api.services.mad_telemetry import collect_mad_execution_metrics, evaluate_mad_alerts
 from odei_api.services.mcp_gateway import McpGateway, load_mcp_servers
+from odei_api.services.nexus_agent_lifecycle import (
+    MongoNexusAgentLifecycleStore,
+    decode_lifecycle_key,
+)
 from odei_api.services.nexus_attachment_store import MongoNexusAttachmentStore
 from odei_api.services.nexus_attachments_api import router as nexus_attachments_router
 from odei_api.services.nexus_conversations import router as nexus_conversations_router
@@ -105,6 +109,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.demo_data_store = None
         application.state.mad_incident_store = None
         application.state.nexus_usage_store = None
+        application.state.nexus_agent_lifecycle_store = None
         if application.state.mongo_database is not None:
             audit_store = MongoAuditEventStore(application.state.mongo_database["audit_events"])
             await audit_store.initialize()
@@ -160,6 +165,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await conversation_store.initialize()
             application.state.conversation_store = conversation_store
+            if settings.nexus_agent_state_key is not None:
+                lifecycle_store = MongoNexusAgentLifecycleStore(
+                    continuations=application.state.mongo_database["nexus_agent_continuations"],
+                    approvals=application.state.mongo_database["nexus_agent_approvals"],
+                    evidence=application.state.mongo_database["nexus_agent_evidence"],
+                    key=decode_lifecycle_key(settings.nexus_agent_state_key.get_secret_value()),
+                    client=client,
+                    projects=application.state.mongo_database["projects"],
+                )
+                await lifecycle_store.initialize()
+                application.state.nexus_agent_lifecycle_store = lifecycle_store
             attachment_store = MongoNexusAttachmentStore(
                 application.state.mongo_database["nexus_attachments"],
             )
@@ -223,6 +239,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.mac_deployment_store = None
             application.state.task_store = None
             application.state.conversation_store = None
+            application.state.nexus_agent_lifecycle_store = None
             application.state.nexus_attachment_store = None
             application.state.nexus_usage_store = None
             application.state.patch_proposal_store = None
