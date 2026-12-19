@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -106,6 +107,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
                 expected not in {"integer", "number"}
                 or isinstance(specification[bound], bool)
                 or not isinstance(specification[bound], (int, float))
+                or (isinstance(specification[bound], float) and not math.isfinite(specification[bound]))
             ):
                 raise ValueError("tool numeric constraint is invalid")
         if (
@@ -121,7 +123,8 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
                 valid = (
                     (expected == "string" and isinstance(value, str))
                     or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-                    or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+                    or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool)
+             and (not isinstance(value, float) or math.isfinite(value)))
                     or (expected == "boolean" and isinstance(value, bool))
                     or (expected == "null" and value is None)
                 )
