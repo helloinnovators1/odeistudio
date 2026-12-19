@@ -27,10 +27,40 @@ class Cursor:
         return self.rows[:length]
 
 
+class _TransactionSession:
+    def __init__(self, collection):
+        self.collection = collection
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return False
+
+    async def with_transaction(self, callback):
+        import copy
+        snapshot = copy.deepcopy(self.collection.rows)
+        try:
+            return await callback(self)
+        except Exception:
+            self.collection.rows[:] = snapshot
+            raise
+
+
+class _TransactionClient:
+    def __init__(self, collection):
+        self.collection = collection
+
+    def start_session(self):
+        return _TransactionSession(self.collection)
+
+
 class Collection:
     def __init__(self, rows):
+        from types import SimpleNamespace
         self.rows = rows
         self.last_query = None
+        self.database = SimpleNamespace(client=_TransactionClient(self))
 
     def find(self, query, _projection=None):
         self.last_query = query
@@ -43,7 +73,7 @@ class Collection:
         ]
         return Cursor(matches)
 
-    async def find_one_and_update(self, query, update, return_document=None):
+    async def find_one_and_update(self, query, update, return_document=None, session=None):
         self.last_query = query
         for row in self.rows:
             if (
@@ -191,15 +221,18 @@ async def test_consumer_audit_failure_never_returns_dispatch_authorization(monke
     )
     assert approval is not None
 
-    with pytest.raises(RuntimeError, match="audit store unavailable"):
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as failed:
         await consume_approved_tool_action(
             collection, FailingAudit(), organization_id="org-1",
             project_id="project-1", principal=principal, approval=approval,
         )
+    assert failed.value.status_code == 503
 
-    # A failed audit burns the one-use authorization; it cannot be replayed.
-    assert row["status"] == "consumed"
+    # Transaction rollback preserves the approval and prevents dispatch authorization.
+    assert row["status"] == "approved"
     assert await consume_approved_tool_action(
         collection, Audit(), organization_id="org-1", project_id="project-1",
         principal=principal, approval=approval,
-    ) is False
+    ) is True
+    assert row["status"] == "consumed"
