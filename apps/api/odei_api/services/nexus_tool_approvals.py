@@ -119,13 +119,14 @@ async def _context(request: Request, organization_id: str, project_id: str, prin
     return database["nexus_tool_approvals"], audit
 
 
-async def _audit(audit, principal: Principal, organization_id: str, project_id: str, approval_id: str, action: str, outcome: str, metadata: dict | None = None):
+async def _audit(audit, principal: Principal, organization_id: str, project_id: str, approval_id: str, action: str, outcome: str, metadata: dict | None = None, session=None):
     await audit.append(
         organization_id=organization_id, actor_issuer=principal.issuer,
         actor_subject=principal.subject, action=action,
         target_type="nexus_tool_approval", target_id=approval_id,
         outcome=outcome, request_id=uuid4().hex,
         metadata={"project_id": project_id, **(metadata or {})},
+        session=session,
     )
 
 
@@ -170,44 +171,63 @@ async def resolve_approved_tool_action(
         tool_name=tool_name,
         arguments_sha256=digest,
         expires_at=row["expires_at"].timestamp(),
-        approval_id=row["approval_id"],
-    )
-
-
-async def consume_approved_tool_action(
+        aasync def consume_approved_tool_action(
     collection, audit, *, organization_id: str, project_id: str,
     principal: Principal, approval: ToolApproval,
 ) -> bool:
-    """Atomically consume an exact approved action once, then durably audit it."""
-    now = datetime.now(timezone.utc)
-    row = await collection.find_one_and_update(
-        {
-            **_scope(organization_id, project_id, principal),
-            "approval_id": approval.approval_id,
-            "tool_name": approval.tool_name,
-            "arguments_sha256": approval.arguments_sha256,
-            "status": "approved", "decision_audited": True,
-            "arguments_encrypted": {"$exists": True},
-            "expires_at": {"$gt": now},
-        },
-        {"$set": {"status": "consumed", "consumed_at": now, "updated_at": now},
-         "$inc": {"version": 1}},
-        return_document=ReturnDocument.AFTER,
-    )
-    if row is None:
-        return False
-    # Re-authenticate stored arguments after the atomic consume. If the ciphertext
-    # was altered between resolution and consumption, no tool handler is invoked.
-    stored_arguments = _arguments(row, principal)
-    if _digest(approval.tool_name, stored_arguments) != approval.arguments_sha256:
-        raise HTTPException(status_code=409, detail={
-            "code": "TOOL_APPROVAL_ARGUMENTS_CHANGED",
-            "message": "The approved arguments no longer match the authenticated action.",
+    """Consume an exact approved action and its audit event in one Mongo transaction."""
+    database = getattr(collection, "database", None)
+    mongo_client = getattr(database, "client", None)
+    if mongo_client is None or not callable(getattr(mongo_client, "start_session", None)):
+        raise HTTPException(status_code=503, detail={
+            "code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE",
+            "message": "Transactional approval consumption is unavailable.",
         })
-    await _audit(
-        audit, principal, organization_id, project_id, approval.approval_id,
-        "nexus.tool_approval.consumed", "success",
-        {"tool_name": approval.tool_name, "arguments_sha256": approval.arguments_sha256},
+
+    async def transaction(session):
+        now = datetime.now(timezone.utc)
+        row = await collection.find_one_and_update(
+            {
+                **_scope(organization_id, project_id, principal),
+                "approval_id": approval.approval_id,
+                "tool_name": approval.tool_name,
+                "arguments_sha256": approval.arguments_sha256,
+                "status": "approved", "decision_audited": True,
+                "arguments_encrypted": {"$exists": True},
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"status": "consumed", "consumed_at": now, "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+            session=session,
+        )
+        if row is None:
+            return False
+        stored_arguments = _arguments(row, principal)
+        if _digest(approval.tool_name, stored_arguments) != approval.arguments_sha256:
+            raise HTTPException(status_code=409, detail={
+                "code": "TOOL_APPROVAL_ARGUMENTS_CHANGED",
+                "message": "The approved arguments no longer match the authenticated action.",
+            })
+        await _audit(
+            audit, principal, organization_id, project_id, approval.approval_id,
+            "nexus.tool_approval.consumed", "success",
+            {"tool_name": approval.tool_name, "arguments_sha256": approval.arguments_sha256},
+            session=session,
+        )
+        return True
+
+    try:
+        async with mongo_client.start_session() as session:
+            return await session.with_transaction(transaction)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "TOOL_APPROVAL_TRANSACTION_FAILED",
+            "message": "Approval consumption and its audit could not be committed.",
+        }) from exc
+guments_sha256},
     )
     return True
 
