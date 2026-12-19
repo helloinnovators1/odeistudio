@@ -18,7 +18,7 @@ export function getNexusComposerSuggestions(
   const query = match[2].toLowerCase();
   if (match[1] === "/") {
     return MODES.filter((item) => item.mode.startsWith(query) || item.label.slice(1).startsWith(query))
-      .map((item) => ({ kind: "mode", label: item.label, value: item.description, mode: item.mode }))
+      .map((item) => ({ kind: "mode" as const, label: item.label, value: item.description, mode: item.mode }))
       .slice(0, 4);
   }
   const unique = new Set<string>();
@@ -26,7 +26,7 @@ export function getNexusComposerSuggestions(
     if (typeof path !== "string" || !path || path.length > 1_024 || unique.has(path)) return false;
     unique.add(path);
     return path.toLowerCase().includes(query);
-  }).slice(0, 8).map((path) => ({ kind: "file", label: path, value: path }));
+  }).slice(0, 8).map((path) => ({ kind: "file" as const, label: path, value: path }));
 }
 
 export function applyNexusComposerSuggestion(draft: string, suggestion: NexusComposerSuggestion): string {
