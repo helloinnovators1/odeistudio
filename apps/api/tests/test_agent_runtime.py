@@ -943,8 +943,8 @@ def test_uncertain_governed_handler_failure_keeps_tool_journal_in_flight(tmp_pat
 
 
 def test_live_agent_loop_consumes_exact_one_use_approval_before_write_handler(monkeypatch):
-    import time
     from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
+    import time
 
     original_allows = NexusCapabilityPolicy.allows
     monkeypatch.setattr(
