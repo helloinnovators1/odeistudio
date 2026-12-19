@@ -118,7 +118,10 @@ class MongoNexusAttachmentStore:
         return await self._collection.find_one_and_update(
             {
                 "scan_status": "quarantined",
-                "scan_attempts": {"$lt": max_attempts},
+                "$or": [
+                    {"scan_attempts": {"$lt": max_attempts}},
+                    {"scan_attempts": {"$exists": False}},
+                ],
                 "$and": [
                     {"$or": [
                         {"verification_lease_expires_at": {"$exists": False}},
@@ -226,6 +229,9 @@ class MongoNexusAttachmentStore:
                 "scanner_engine": scanner_engine,
                 "scanner_signature_version": scanner_signature_version,
                 "verified_at": datetime.now(timezone.utc),
+            }, "$unset": {
+                "verification_lease_id": "", "verification_lease_owner": "",
+                "verification_lease_expires_at": "", "next_verification_at": "",
             }},
         )
         return result.modified_count == 1
