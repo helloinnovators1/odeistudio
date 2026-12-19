@@ -721,7 +721,7 @@ async def nexus_project_chat_stream(
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
 
     events: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=16)
-    usage_request_id = uuid4().hex
+    usage_request_id = persisted_user["messages"][-1]["message_id"]
     cancelled = threading.Event()
 
     def publish(kind: str, value: Any = None) -> bool:
@@ -778,6 +778,26 @@ async def nexus_project_chat_stream(
                 elif kind == "usage" and isinstance(value, dict):
                     usage_result = value
                 elif kind == "error":
+                    if usage_result is not None:
+                        try:
+                            usage_store = getattr(request.app.state, "nexus_usage_store", None)
+                            if usage_store is None:
+                                raise RuntimeError("Durable NEXUS usage storage is unavailable")
+                            await usage_store.record_provider_usage(
+                                request_id=usage_request_id,
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                owner_issuer=principal.issuer,
+                                owner_subject=principal.subject,
+                                conversation_id=payload.conversation_id,
+                                model=model,
+                                input_tokens=usage_result["input_tokens"],
+                                output_tokens=usage_result["output_tokens"],
+                                total_tokens=usage_result["total_tokens"],
+                            )
+                            usage_persisted = True
+                        except Exception as usage_error:
+                            logger.error("NEXUS interrupted-stream usage persistence failed (%s)", type(usage_error).__name__)
                     await _append_nexus_chat_audit(
                         request, principal, organization_id, project_id,
                         outcome="failure", message_count=len(model_messages),
@@ -1057,7 +1077,11 @@ async def nexus_project_chat(
             })
         try:
             await usage_store.record_provider_usage(
-                request_id=uuid4().hex,
+                request_id=(
+                    persisted_user_message["messages"][-1]["message_id"]
+                    if persisted_user_message is not None
+                    else uuid4().hex
+                ),
                 organization_id=organization_id,
                 project_id=project_id,
                 owner_issuer=principal.issuer,
