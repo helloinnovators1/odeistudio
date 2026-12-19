@@ -159,12 +159,12 @@ This addendum records a direct inspection of the connected MongoDB Atlas organiz
 
 ### Important distinction: infrastructure readiness is not application readiness
 
-The current `apps/api/odei_api/main.py` `/api/v1/health/ready` handler issues MongoDB `ping` and `hello` commands and checks that the topology is a replica set or sharded cluster. It does **not** verify the canonical production data source, migration/version state, required collections/indexes, tenant bootstrap state or application data. An empty but reachable replica set can therefore satisfy this infrastructure-only readiness handler.
+The current `apps/api/odei_api/main.py` `/api/v1/health/ready` handler issues MongoDB `ping` and `hello` commands and checks that the topology is a replica set or sharded cluster. The API lifespan separately initializes several stores and creates indexes during startup; startup awaits those initialization calls, so failures in those calls can prevent the process from starting. However, the readiness handler itself does **not** report a versioned migration state, independently inspect the resulting required collections/indexes, verify the canonical production data source, or validate tenant bootstrap/application data. An empty but reachable replica set can therefore satisfy the route after startup initialization even when the intended production data source or data state has not been reconciled.
 
 ### Required disposition
 
 1. Confirm whether this Atlas project/cluster/database is the intended production target and whether an empty database is expected. Reconcile against the authoritative source/backup without copying, deleting or seeding data until ownership and intended state are established.
-2. Verify startup index initialization and migration compatibility against the exact release, then add explicit versioned schema/application readiness evidence separate from process liveness and basic MongoDB topology checks.
+2. Verify the existing awaited startup store/index initialization against the exact release, establish whether a separate migration mechanism exists and is current, then add explicit versioned schema/application readiness evidence separate from process liveness and basic MongoDB topology checks.
 3. Identify exact API egress ranges or private-network connectivity before narrowing Atlas access. Do not remove the current broad access entry until the deployed API path is known and tested.
 4. Audit each database user and reduce privileges only after mapping runtime use; rotate the previously exposed credential in a coordinated operation that updates the managed runtime secret and verifies the replacement deployment before revoking the old credential.
 5. Validate encrypted backup/PITR configuration and perform an isolated restore drill with recorded RPO/RTO before production cutover.
