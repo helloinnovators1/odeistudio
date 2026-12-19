@@ -109,6 +109,27 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
         return;
       }
     }
+    // Increment/decrement are also writes and must not bypass the guard.
+    if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
+      const operator = node.operator;
+      if (
+        (operator === ts.SyntaxKind.PlusPlusToken || operator === ts.SyntaxKind.MinusMinusToken) &&
+        (ts.isPropertyAccessExpression(node.operand) || ts.isElementAccessExpression(node.operand))
+      ) {
+        const target = node.operand;
+        const propertyName = ts.isPropertyAccessExpression(target)
+          ? target.name.text
+          : target.argumentExpression &&
+              (ts.isStringLiteral(target.argumentExpression) ||
+                ts.isNoSubstitutionTemplateLiteral(target.argumentExpression))
+            ? target.argumentExpression.text
+            : undefined;
+        if (propertyName === "SAFE_FOR_TEMPLATES") {
+          unsafe = true;
+          return;
+        }
+      }
+    }
     ts.forEachChild(node, visit);
   }
   visit(sourceFile);
