@@ -72,6 +72,45 @@ export async function uploadNexusImageAttachment(
   return payload as unknown as NexusImageAttachment;
 }
 
+export async function listNexusImageAttachments(
+  apiBaseUrl: string, organizationIdValue: string, projectIdValue: string,
+  conversationIdValue: string, accessTokenValue: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusImageAttachment[]> {
+  const base = apiBase(apiBaseUrl);
+  const organizationId = identifier(organizationIdValue, "Organization ID");
+  const projectId = identifier(projectIdValue, "Project ID");
+  const conversationId = identifier(conversationIdValue, "Conversation ID");
+  const token = tokenValue(accessTokenValue);
+  const url = base + "/api/v1/organizations/" + encodeURIComponent(organizationId)
+    + "/projects/" + encodeURIComponent(projectId) + "/nexus/conversations/"
+    + encodeURIComponent(conversationId) + "/attachments";
+  const response = await fetcher(url, {
+    method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+    cache: "no-store", credentials: "omit", redirect: "error", signal,
+  });
+  const payload = await readJson(response);
+  if (!response.ok) throw new Error("NEXUS could not load image attachments (" + response.status + ").");
+  if (!Array.isArray(payload.attachments) || payload.attachments.length > 8) {
+    throw new Error("NEXUS returned an invalid attachment list.");
+  }
+  const ids = new Set<string>();
+  return payload.attachments.map((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("NEXUS returned invalid attachment metadata.");
+    const item = value as Record<string, unknown>;
+    if (typeof item.attachment_id !== "string" || !/^[a-f0-9]{32}$/.test(item.attachment_id)
+      || ids.has(item.attachment_id)
+      || typeof item.mime_type !== "string" || !ALLOWED_TYPES.has(item.mime_type)
+      || !Number.isSafeInteger(item.byte_size) || (item.byte_size as number) < 1 || (item.byte_size as number) > MAX_IMAGE_BYTES
+      || typeof item.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.sha256)
+      || item.scan_status !== "quarantined" || item.model_usable !== false) {
+      throw new Error("NEXUS returned invalid quarantined attachment metadata.");
+    }
+    ids.add(item.attachment_id);
+    return item as unknown as NexusImageAttachment;
+  });
+}
+
 export async function deleteNexusImageAttachment(
   apiBaseUrl: string, organizationIdValue: string, projectIdValue: string,
   conversationIdValue: string, attachmentIdValue: string, accessTokenValue: string,
