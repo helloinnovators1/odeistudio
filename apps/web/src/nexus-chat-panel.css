@@ -154,3 +154,37 @@
 
 .nexus-voice-language{display:flex;align-items:center;gap:5px;color:#aab9c9;font-size:9px}
 .nexus-voice-language select{max-width:112px;min-width:0;padding:4px 5px;font-size:9px}
+
+
+.nexus-composer-suggestions {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--nexus-border, #64748b);
+  border-radius: 0.65rem;
+  background: var(--nexus-panel, Canvas);
+}
+
+.nexus-composer-suggestions button {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 0.4rem;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nexus-composer-suggestions button[aria-selected="true"],
+.nexus-composer-suggestions button:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.nexus-composer-suggestions small {
+  opacity: 0.72;
+}
