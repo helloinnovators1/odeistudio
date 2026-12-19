@@ -306,3 +306,42 @@ async def test_worker_stops_running_sandbox_when_deletion_revokes_heartbeat(tmp_
     assert runs.finished["outcome"] is ExecutionRunStatus.CANCELLED
     assert artifacts.values is None
     assert list(workspace_root.iterdir()) == []
+
+@pytest.mark.asyncio
+async def test_worker_cancels_after_running_admission_before_sandbox(tmp_path):
+    """A cancellation committed after running admission must prevent sandbox launch."""
+    archive = make_archive()
+    digest_root = tmp_path / "digest"
+    digest_root.mkdir()
+    digest = WorkspaceSnapshotIngestor(digest_root).ingest(archive).sha256
+    for child in digest_root.iterdir():
+        if child.is_dir():
+            import shutil
+            shutil.rmtree(child)
+    workspace_root = tmp_path / "worker"
+    workspace_root.mkdir()
+    run = make_run(digest)
+
+    class CancelledAfterAdmissionRuns(Runs):
+        async def get(self, **_kwargs):
+            return replace(self.run, cancel_requested=True)
+
+    class NeverLaunchSandbox:
+        async def run(self, *_args, **_kwargs):
+            raise AssertionError("sandbox must not launch after cancellation is observed")
+
+    runs, artifacts = CancelledAfterAdmissionRuns(run), Artifacts()
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=runs,
+        snapshots=Snapshots({
+            "organization_id": "org-1", "project_id": "project-1",
+            "task_id": "task-1", "sha256": digest,
+        }, archive),
+        artifacts=artifacts, registry=Registry(), sandbox=NeverLaunchSandbox(),
+        workspace_root=workspace_root, tasks=object(), task_events=object(),
+    )
+
+    assert await worker.run_once() is True
+    assert runs.finished["outcome"] is ExecutionRunStatus.CANCELLED
+    assert artifacts.values is None
+    assert list(workspace_root.iterdir()) == []
