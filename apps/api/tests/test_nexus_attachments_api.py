@@ -189,7 +189,7 @@ def test_upload_rejects_malformed_content_length(attachment_api_state):
     client = TestClient(app)
     response = client.post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
-        content=b"\\x89PNG\\r\\n\\x1a\\n" + b"payload",
+        content=b"\x89PNG\r\n\x1a\n" + b"payload",
         headers={"Content-Type": "image/png", "Content-Length": "1.5"},
     )
     assert response.status_code == 400
@@ -211,7 +211,7 @@ def test_upload_rejects_oversized_declared_content_length_before_reading(attachm
 
 def test_upload_rejects_content_length_mismatch(attachment_api_state):
     client = TestClient(app)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"payload"
+    payload = b"\x89PNG\r\n\x1a\n" + b"payload"
     response = client.post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
         content=payload,
