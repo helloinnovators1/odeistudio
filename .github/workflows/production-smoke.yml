@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: Public ODEI host base URL
+        description: Standalone ODEI production host
         required: false
-        default: https://zurios.vercel.app
+        default: https://odeistudio.vercel.app
+      app_path:
+        description: ODEI application mount path
+        required: false
+        default: /odeistudio
   schedule:
     - cron: "17 */6 * * *"
 
@@ -19,13 +23,14 @@ concurrency:
 
 jobs:
   smoke:
-    name: Public frontend and routing acceptance
+    name: Standalone ODEI frontend and routing acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      BASE_URL: ${{ inputs.base_url || 'https://zurios.vercel.app' }}
+      BASE_URL: ${{ inputs.base_url || 'https://odeistudio.vercel.app' }}
+      APP_PATH: ${{ inputs.app_path || '/odeistudio' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Verify deployed application and routing
+      - name: Verify deployed ODEI application and routing
         run: bash scripts/smoke-production.sh
