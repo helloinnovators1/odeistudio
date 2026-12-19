@@ -386,6 +386,12 @@ class MongoNexusToolExecutionJournal:
         timestamps = ("created_at", "updated_at", "expires_at")
         if any(not isinstance(row.get(field), datetime) for field in timestamps):
             raise NexusToolJournalError("tool journal metadata timestamps are invalid")
+        lease_expires_at = row.get("lease_expires_at")
+        if row["status"] == "dispatching":
+            if not isinstance(lease_expires_at, datetime):
+                raise NexusToolJournalError("tool journal lease timestamp is invalid")
+        elif lease_expires_at is not None:
+            raise NexusToolJournalError("tool journal has lease metadata outside dispatching state")
         result = {
             "journal_id": row["_id"], "run_id": row["run_id"],
             "tool_call_id": row["tool_call_id"], "tool_name": row["tool_name"],
