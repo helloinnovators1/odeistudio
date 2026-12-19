@@ -124,6 +124,8 @@ def run_nexus_agent(
         raise TypeError("tool_journal_sink must be callable")
     if continuation is not None and not isinstance(continuation, dict):
         raise TypeError("continuation must be a dictionary")
+    if continuation is not None and prior_messages is not None:
+        raise ValueError("prior_messages cannot be supplied when resuming a continuation")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
