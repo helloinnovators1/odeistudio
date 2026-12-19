@@ -36,6 +36,22 @@ class McpGatewayError(RuntimeError):
     """An MCP server, tool schema, or response failed closed validation."""
 
 
+def _require_read_only_annotations(annotations: Any) -> None:
+    """Reject absent or malformed safety hints rather than coercing their values."""
+    if (
+        not isinstance(annotations, dict)
+        or annotations.get("readOnlyHint") is not True
+        or (
+            "destructiveHint" in annotations
+            and (
+                type(annotations["destructiveHint"]) is not bool
+                or annotations["destructiveHint"] is not False
+            )
+        )
+    ):
+        raise McpGatewayError("MCP tool is not explicitly annotated as read-only")
+
+
 @dataclass(frozen=True)
 class McpServerConfig:
     server_id: str
@@ -292,13 +308,9 @@ class McpGateway:
                 names.add(name)
                 description = tool.get("description", "Approved read-only MCP integration tool")
                 annotations = tool.get("annotations")
-                if (
-                    not isinstance(description, str) or len(description) > 1000
-                    or not isinstance(annotations, dict)
-                    or annotations.get("readOnlyHint") is not True
-                    or annotations.get("destructiveHint") is True
-                ):
-                    raise McpGatewayError("MCP tool is not explicitly annotated as read-only")
+                if not isinstance(description, str) or len(description) > 1000:
+                    raise McpGatewayError("MCP tool description is invalid")
+                _require_read_only_annotations(annotations)
                 raw_schema = tool.get("inputSchema", {"type": "object"})
                 schema = _strict_tool_schema(raw_schema)
                 self._tool_schema_digests[(server.server_id, tool_name)] = hashlib.sha256(
@@ -334,20 +346,12 @@ class McpGateway:
         if current_tool is None:
             raise McpGatewayError("MCP tool is no longer available")
         current_annotations = current_tool.get("annotations")
-        if (
-            not isinstance(current_annotations, dict)
-            or current_annotations.get("readOnlyHint") is not True
-            or current_annotations.get("destructiveHint") is True
-        ):
-            raise McpGatewayError("MCP tool is no longer explicitly annotated as read-only")
+        _require_read_only_annotations(current_annotations)
         current_digest = __import__("hashlib").sha256(
             json.dumps(current_tool.get("inputSchema", {"type": "object"}), sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
         if current_digest != self._tool_schema_digests.get((server_id, tool_name)):
             raise McpGatewayError("MCP tool schema changed after it was approved for this session")
-        annotations = current_tool.get("annotations")
-        if not isinstance(annotations, dict) or annotations.get("readOnlyHint") is not True or annotations.get("destructiveHint") is True:
-            raise McpGatewayError("MCP tool is no longer marked read-only")
         result = self._rpc(server, "tools/call", {"name": tool_name, "arguments": arguments})
         if result.get("isError") is True:
             raise McpGatewayError("MCP tool reported an execution error")
