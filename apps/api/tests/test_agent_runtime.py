@@ -358,3 +358,31 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+def test_agent_checkpoints_each_provider_response_and_completed_tool_round(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([
+        _response([{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "arguments": '{"path":"src/main.py"}', "call_id": "checkpoint_call_1",
+        }]),
+        _response([{"type": "message"}], "The file prints ODEI."),
+    ])
+    checkpoints = []
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect the file",
+        workspace_tools=tools, cloud_model_consent=True,
+        continuation_sink=checkpoints.append,
+    )
+
+    assert result.answer == "The file prints ODEI."
+    assert [item["stage"] for item in checkpoints] == [
+        "before_provider", "provider_response", "tool_round_completed",
+        "provider_response",
+    ]
+    assert checkpoints[1]["history"][-1]["call_id"] == "checkpoint_call_1"
+    assert checkpoints[2]["history"][-1]["type"] == "function_call_output"
+    assert checkpoints[2]["tool_calls"] == 1
+    assert checkpoints[3]["history"][-1]["type"] == "message"
