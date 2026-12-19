@@ -31,7 +31,7 @@ export function getNexusComposerSuggestions(
 
 export function applyNexusComposerSuggestion(draft: string, suggestion: NexusComposerSuggestion): string {
   if (!/(?:^|\\s)[@/][^\\s]*$/.test(draft)) return draft;
-  return draft.replace(/(?:^|\\s)([@/])([^\\s]*)$/, (token, trigger: string) => {
+  return draft.replace(/(?:^|\\s)([@/])([^\\s]*)$/, (token) => {
     const leadingSpace = token.startsWith(" ") ? " " : "";
     return leadingSpace + (suggestion.kind === "file" ? "@" + suggestion.value : suggestion.label) + " ";
   });
