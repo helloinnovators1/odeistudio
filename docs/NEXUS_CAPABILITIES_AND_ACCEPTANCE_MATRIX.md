@@ -15,8 +15,8 @@ This document describes the NEXUS capability surface present in the integration 
 | Model selection | Model catalogue and selected model controls are present; actual models depend on configured providers and credentials. |
 | Message steering, queueing and interruption | Durable queue/control APIs and client preference handling are present. Cancellation is cooperative; an in-flight provider request may finish before cancellation takes effect. |
 | Run discovery and resume | Owner/project-scoped run discovery and encrypted continuation recovery exist for replay-safe boundaries. Pending tool calls require explicit reconciliation and are not replayed blindly. |
-| Usage summary | Preference/UI placeholder only; chat-panel usage metering is not connected. |
-| Agent autocomplete | Preference placeholder; contextual prompt suggestions are not connected. |
+| Usage summary | Provider-reported input/output/total token counts are returned for completed streamed chat, shown per response and recorded in the chat audit event. Historical aggregation, cost estimation and usage budgets are not yet integrated. |
+| Agent autocomplete | Contextual composer suggestions support `@` for eligible selected-workspace files and `/ask`, `/plan`, `/agent`, `/debug` mode shortcuts. Keyboard navigation and semantic symbol search are not yet implemented. |
 
 ## Workspace and coding assistance
 
@@ -89,7 +89,7 @@ This document describes the NEXUS capability surface present in the integration 
 | Image attachment contracts | Strict JPEG/PNG/WebP/GIF metadata and payload validation, size/count limits and owner-scoped quarantine storage are implemented in PR #275. |
 | Image scanning and safe decoding | Not implemented in the current attachment foundation. |
 | Model-usable image retrieval and dispatch | Not implemented. Quarantined images must not be sent to a model. |
-| Chat message attachment binding and browser upload UX | Not yet end-to-end integrated. |
+| Chat message attachment binding and browser upload UX | Browser file picker, clipboard paste and drag/drop now upload with separate private-storage consent to the authenticated conversation quarantine API. Removal and cancellation are supported. Attachments are not bound to chat messages or model requests; they remain quarantined. |
 | Desktop screenshot capture and annotation | Not implemented. |
 | Voice dictation/realtime voice | Not implemented in the current NEXUS repository work. |
 | Video, camera and screen sharing | Not implemented. |
