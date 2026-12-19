@@ -146,3 +146,8 @@
 
 .nexus-image-attachments:focus-visible{outline:2px solid #8ab6d8;outline-offset:2px}
 .nexus-image-attachments[aria-label]{cursor:default}
+
+.nexus-voice-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin:0 0 8px;padding:7px 9px;border:1px solid #354252;border-radius:6px;background:#151c26}
+.nexus-voice-controls label{display:flex;align-items:center;gap:6px;min-width:0;color:#cbd7e3;font-size:9px}
+.nexus-voice-controls small,.nexus-voice-controls .nexus-error{grid-column:1/-1;margin:0;color:#9eacbc;font-size:9px;line-height:1.45}
+.nexus-voice-controls .nexus-error{color:#ff9c9c}
