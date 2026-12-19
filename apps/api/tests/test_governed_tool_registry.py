@@ -1,5 +1,6 @@
 import hashlib
 import json
+import math
 import time
 
 import pytest
@@ -10,6 +11,7 @@ from odei_api.services.governed_tool_registry import (
     GovernedToolRegistry,
     ToolApproval,
     ToolDefinition,
+    _validate_arguments,
 )
 
 
@@ -292,6 +294,52 @@ def test_registry_rejects_malformed_or_unsupported_tool_schema_constraints(schem
     with pytest.raises((TypeError, ValueError)):
         registry.register(ToolDefinition(
             name="malformed_schema", capability="workspace.read",
+            schema=schema, handler=lambda _: "should-not-run",
+            approval_required=False,
+        ))
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_governed_dispatch_rejects_non_finite_numeric_arguments(value):
+    schema = {
+        "type": "object",
+        "properties": {"amount": {"type": "number"}},
+        "required": ["amount"],
+        "additionalProperties": False,
+    }
+    with pytest.raises(GovernedToolError, match="invalid type"):
+        _validate_arguments(schema, {"amount": value})
+
+
+@pytest.mark.parametrize("bound", [math.nan, math.inf, -math.inf])
+def test_registry_rejects_non_finite_numeric_schema_bounds(bound):
+    registry, _ = _registry(lambda _: "should-not-run")
+    schema = {
+        "type": "object",
+        "properties": {"amount": {"type": "number", "minimum": bound}},
+        "required": ["amount"],
+        "additionalProperties": False,
+    }
+    with pytest.raises(ValueError, match="numeric constraint is invalid"):
+        registry.register(ToolDefinition(
+            name="non_finite_bound", capability="workspace.read",
+            schema=schema, handler=lambda _: "should-not-run",
+            approval_required=False,
+        ))
+
+
+@pytest.mark.parametrize("enum_value", [math.nan, math.inf, -math.inf])
+def test_registry_rejects_non_finite_numeric_enum_values(enum_value):
+    registry, _ = _registry(lambda _: "should-not-run")
+    schema = {
+        "type": "object",
+        "properties": {"amount": {"type": "number", "enum": [enum_value]}},
+        "required": ["amount"],
+        "additionalProperties": False,
+    }
+    with pytest.raises(ValueError, match="enum value has an invalid type"):
+        registry.register(ToolDefinition(
+            name="non_finite_enum", capability="workspace.read",
             schema=schema, handler=lambda _: "should-not-run",
             approval_required=False,
         ))
