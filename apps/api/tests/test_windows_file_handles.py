@@ -67,9 +67,7 @@ def test_windows_staged_patch_file_is_opened_with_write_through(monkeypatch):
         ):
             captured["desired_access"] = desired_access
             captured["create_options"] = create_options
-            ctypes.cast(
-                output_handle, ctypes.POINTER(windows_file_handles.wintypes.HANDLE)
-            ).contents.value = 123
+            output_handle._obj.value = 123
             return 0
 
     monkeypatch.setattr(windows_file_handles, "_apis", lambda: (object(), FakeNative()))
@@ -92,9 +90,7 @@ def test_windows_delete_target_is_opened_with_write_through(monkeypatch):
         ):
             captured["desired_access"] = desired_access
             captured["create_options"] = create_options
-            ctypes.cast(
-                output_handle, ctypes.POINTER(windows_file_handles.wintypes.HANDLE)
-            ).contents.value = 456
+            output_handle._obj.value = 456
             return 0
 
     monkeypatch.setattr(windows_file_handles, "_apis", lambda: (object(), FakeNative()))
