@@ -111,7 +111,7 @@ async def test_stale_worker_lease_cannot_read_or_promote_image():
 async def test_infected_image_stays_quarantined():
     store = Store()
     scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
-    with pytest.raises(NexusImageVerificationError, match="clean malware"):
+    with pytest.raises(NexusImageVerificationError, match="malware_detected"):
         await verify_and_promote_quarantined_image(
             store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
         )
