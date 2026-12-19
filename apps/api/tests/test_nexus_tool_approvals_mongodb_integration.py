@@ -4,16 +4,20 @@ from __future__ import annotations
 import asyncio
 import os
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
 from pymongo import AsyncMongoClient
+from starlette.requests import Request
 
+from odei_api.main import app
 from odei_api.security.auth import Principal
+from odei_api.services import nexus_tool_approvals as approvals
+from odei_api.services.nexus_tool_approvals import ToolApprovalDecision, decide_tool_approval
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.governed_tool_registry import ToolApproval
-from odei_api.services import nexus_tool_approvals as approvals
 
 
 @pytest.mark.asyncio
@@ -125,13 +129,6 @@ async def test_approval_consumption_rolls_back_audit_failure_and_allows_one_conc
 
 @pytest.mark.asyncio
 async def test_approval_decision_and_audit_commit_or_rollback_together(monkeypatch):
-    from types import SimpleNamespace
-
-    from starlette.requests import Request
-
-    from odei_api.services.nexus_tool_approvals import ToolApprovalDecision, decide_tool_approval
-    from odei_api.main import app
-
     uri = os.getenv("MONGODB_TEST_URI")
     if not uri:
         pytest.skip("MONGODB_TEST_URI is not configured")
