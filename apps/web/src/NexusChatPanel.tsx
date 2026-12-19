@@ -52,6 +52,7 @@ import "./nexus-chat-panel.css";
 import NexusIntegrationsPanel from "./NexusIntegrationsPanel";
 import NexusToolApprovalInbox from "./NexusToolApprovalInbox";
 import { readAgentPreferences, saveAgentPreferences, type AgentPreferences } from "./agent-preferences";
+import { applyNexusComposerSuggestion, getNexusComposerSuggestions } from "./nexus-composer";
 
 interface Props {
   onClose: () => void;
@@ -115,6 +116,11 @@ export default function NexusChatPanel({
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
   const executionFiles = workspaceContext?.files ?? localWorkspaceContext?.files ?? [];
   const executionWorkspaceKey = workspaceContext?.workspaceId ?? localWorkspaceContext?.workspaceKey ?? JSON.stringify(localWorkspaceContext?.files.map((file) => [file.path, file.size]) ?? []);
+  const composerSuggestions = useMemo(() => getNexusComposerSuggestions(
+    draft,
+    [...(activeFile && isNexusContextPathAllowed(activeFile.path) ? [activeFile.path] : []),
+      ...executionFiles.filter((file) => isNexusContextPathAllowed(file.path)).map((file) => file.path)],
+  ), [draft, activeFile?.path, executionFiles]);
   const [desktopAuthEnabled, setDesktopAuthEnabled] = useState(false);
   const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(!isDesktopHost);
   const authAvailable = Boolean(config.auth) && (!isDesktopHost || (desktopSettingsLoaded && desktopAuthEnabled));
@@ -2629,6 +2635,27 @@ export default function NexusChatPanel({
                   }
                 }}
               />
+              {composerSuggestions.length > 0 && (
+                <div className="nexus-composer-suggestions" role="listbox" aria-label="Contextual suggestions">
+                  {composerSuggestions.map((suggestion) => (
+                    <button key={suggestion.kind + ":" + suggestion.label} type="button" role="option"
+                      aria-selected="false"
+                      onClick={() => {
+                        setDraft((current) => applyNexusComposerSuggestion(current, suggestion));
+                        if (suggestion.kind === "mode") {
+                          setMode(suggestion.mode);
+                          setUseAttachedTools(suggestion.mode === "agent");
+                        } else {
+                          setSelectedContextPaths((current) => current.includes(suggestion.value)
+                            ? current : [...current, suggestion.value].slice(0, 5));
+                          setNotice("Added " + suggestion.value + " to the explicitly selected workspace context.");
+                        }
+                      }}>
+                      <strong>{suggestion.label}</strong><small>{suggestion.value}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div>
                 <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
