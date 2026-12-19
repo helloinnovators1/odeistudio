@@ -528,6 +528,56 @@ async def _close_nexus_chat_stream(client: Any, worker: asyncio.Task) -> None:
             worker.cancel()
             logger.warning("NEXUS provider stream did not stop within the cancellation grace period")
 
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/usage",
+    tags=["nexus"],
+)
+async def get_project_nexus_usage(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Return durable provider-reported token totals for this exact project owner."""
+    if organization_id != organization_id.strip() or project_id != project_id.strip():
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_RESOURCE_ID",
+            "message": "Resource identifier is invalid.",
+        })
+    try:
+        await _authorize_project(request, organization_id, project_id, principal)
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "PROJECT_STORE_UNAVAILABLE",
+            "message": "Project authorization is temporarily unavailable.",
+        }) from exc
+    usage_store = getattr(request.app.state, "nexus_usage_store", None)
+    if usage_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "USAGE_STORE_UNAVAILABLE",
+            "message": "NEXUS usage metering storage is not configured.",
+        })
+    try:
+        totals = await usage_store.totals_for_owner(
+            organization_id=organization_id,
+            project_id=project_id,
+            owner_issuer=principal.issuer,
+            owner_subject=principal.subject,
+        )
+    except Exception as exc:
+        logger.error("NEXUS usage totals read failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "USAGE_STORE_UNAVAILABLE",
+            "message": "NEXUS could not read durable usage totals.",
+        }) from exc
+    await _append_nexus_chat_audit(
+        request, principal, organization_id, project_id,
+        outcome="success", message_count=0, file_count=0, mode="ask",
+        action="nexus.usage.read",
+    )
+    return {"source": "provider_response_ledger", **totals}
+
+
 @router.post(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/chat/stream",
     tags=["nexus"],
@@ -671,7 +721,7 @@ async def nexus_project_chat_stream(
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
 
     events: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=16)
-    usage_request_id = uuid4().hex
+    usage_request_id = persisted_user["messages"][-1]["message_id"]
     cancelled = threading.Event()
 
     def publish(kind: str, value: Any = None) -> bool:
@@ -728,6 +778,26 @@ async def nexus_project_chat_stream(
                 elif kind == "usage" and isinstance(value, dict):
                     usage_result = value
                 elif kind == "error":
+                    if usage_result is not None:
+                        try:
+                            usage_store = getattr(request.app.state, "nexus_usage_store", None)
+                            if usage_store is None:
+                                raise RuntimeError("Durable NEXUS usage storage is unavailable")
+                            await usage_store.record_provider_usage(
+                                request_id=usage_request_id,
+                                organization_id=organization_id,
+                                project_id=project_id,
+                                owner_issuer=principal.issuer,
+                                owner_subject=principal.subject,
+                                conversation_id=payload.conversation_id,
+                                model=model,
+                                input_tokens=usage_result["input_tokens"],
+                                output_tokens=usage_result["output_tokens"],
+                                total_tokens=usage_result["total_tokens"],
+                            )
+                            usage_persisted = True
+                        except Exception as usage_error:
+                            logger.error("NEXUS interrupted-stream usage persistence failed (%s)", type(usage_error).__name__)
                     await _append_nexus_chat_audit(
                         request, principal, organization_id, project_id,
                         outcome="failure", message_count=len(model_messages),
@@ -1007,7 +1077,11 @@ async def nexus_project_chat(
             })
         try:
             await usage_store.record_provider_usage(
-                request_id=uuid4().hex,
+                request_id=(
+                    persisted_user_message["messages"][-1]["message_id"]
+                    if persisted_user_message is not None
+                    else uuid4().hex
+                ),
                 organization_id=organization_id,
                 project_id=project_id,
                 owner_issuer=principal.issuer,
