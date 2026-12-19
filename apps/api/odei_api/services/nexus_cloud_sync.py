@@ -94,6 +94,7 @@ class CloudAgentSyncWorker:
     async def run_once(self) -> bool:
         now = datetime.now(timezone.utc)
         collection = self._database["nexus_cloud_agent_sync_outbox"]
+        claim_token = uuid4().hex
         event = await collection.find_one_and_update(
             {
                 "attempts": {"$lt": _MAX_ATTEMPTS},
@@ -105,6 +106,7 @@ class CloudAgentSyncWorker:
             {
                 "$set": {
                     "status": "claimed", "worker_id": self._worker_id,
+                    "claim_token": claim_token,
                     "lease_expires_at": now + timedelta(seconds=45), "updated_at": now,
                 },
                 "$inc": {"attempts": 1},
@@ -149,15 +151,15 @@ class CloudAgentSyncWorker:
                     response_bytes += len(chunk)
                     if response_bytes > 4_096:
                         raise _PermanentSyncError("Cloud-agent endpoint returned an oversized response")
-            await self._finish(event["sync_id"], status="completed")
+            await self._finish(event["sync_id"], claim_token=event["claim_token"], status="completed")
         except _PermanentSyncError as exc:
-            await self._finish(event["sync_id"], status="failed", error=type(exc).__name__)
+            await self._finish(event["sync_id"], claim_token=event["claim_token"], status="failed", error=type(exc).__name__)
         except (httpx.HTTPError, ValueError) as exc:
             attempts = int(event.get("attempts", 1))
             terminal = attempts >= _MAX_ATTEMPTS
             delay = min(300, 2 ** min(attempts, 8))
             await self._finish(
-                event["sync_id"], status="failed" if terminal else "pending",
+                event["sync_id"], claim_token=event["claim_token"], status="failed" if terminal else "pending",
                 error=type(exc).__name__,
                 next_attempt_at=datetime.now(timezone.utc) + timedelta(seconds=delay),
             )
@@ -165,11 +167,11 @@ class CloudAgentSyncWorker:
         return True
 
     async def _finish(
-        self, sync_id: str, *, status: str, error: str | None = None,
+        self, sync_id: str, *, claim_token: str, status: str, error: str | None = None,
         next_attempt_at: datetime | None = None,
     ) -> None:
         values = {
-            "status": status, "worker_id": None, "lease_expires_at": None,
+            "status": status, "worker_id": None, "claim_token": None, "lease_expires_at": None,
             "updated_at": datetime.now(timezone.utc),
         }
         if error:
@@ -177,7 +179,8 @@ class CloudAgentSyncWorker:
         if next_attempt_at:
             values["next_attempt_at"] = next_attempt_at
         await self._database["nexus_cloud_agent_sync_outbox"].update_one(
-            {"sync_id": sync_id, "status": "claimed", "worker_id": self._worker_id},
+            {"sync_id": sync_id, "status": "claimed", "worker_id": self._worker_id,
+             "claim_token": claim_token},
             {"$set": values},
         )
 
