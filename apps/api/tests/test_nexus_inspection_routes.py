@@ -933,7 +933,7 @@ def test_inspection_resume_rejects_pending_tool_call_checkpoint_before_provider_
     )
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "NEXUS_RESUME_RECONCILIATION_REQUIRED"
-    assert fake_client.responses.calls == []
+    assert fake_client.responses.calls == 0
 
 
 
