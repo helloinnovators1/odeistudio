@@ -1,12 +1,14 @@
 import asyncio
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
-import pytest
 
+from odei_api.services import nexus_tool_approvals as approvals
 from odei_api.services.governed_tool_registry import ToolApproval
 from odei_api.services.nexus_tool_approvals import (
     ConsumeToolApproval,
@@ -205,9 +207,6 @@ def test_approval_consumption_fails_closed_without_transaction_capability():
 
 @pytest.mark.asyncio
 async def test_listing_expired_approvals_is_read_only_and_does_not_skip_audit(monkeypatch):
-    from datetime import datetime, timedelta, timezone
-    from odei_api.services import nexus_tool_approvals as approvals
-
     now = datetime.now(timezone.utc)
     expired_row = {
         "approval_id": "e" * 32, "tool_name": "workspace.read_file",
