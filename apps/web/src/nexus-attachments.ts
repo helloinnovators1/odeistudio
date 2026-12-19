@@ -106,8 +106,9 @@ export async function listNexusImageAttachments(
       || !Number.isSafeInteger(item.byte_size) || (item.byte_size as number) < 1 || (item.byte_size as number) > MAX_IMAGE_BYTES
       || typeof item.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.sha256)
       || !["quarantined", "clean", "rejected", "review_required"].includes(String(item.scan_status))
-      || item.model_usable !== (item.scan_status === "clean")
-      || (item.scan_status === "clean" && (
+      || typeof item.model_usable !== "boolean"
+      || (item.model_usable && item.scan_status !== "clean")
+      || (item.model_usable && (
         !Number.isSafeInteger(item.width) || (item.width as number) < 1 || (item.width as number) > 8192
         || !Number.isSafeInteger(item.height) || (item.height as number) < 1 || (item.height as number) > 8192
       ))) {
