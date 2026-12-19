@@ -56,3 +56,35 @@ def test_missing_or_invalid_encryption_key_fails_closed(monkeypatch):
     ))
     with pytest.raises(crypto.ToolApprovalEncryptionError):
         crypto.encrypt_tool_approval_arguments({"value": "secret"}, **_scope())
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {1: "integer-key"},
+        {"value": ("tuple",)},
+        {"value": b"bytes"},
+        {"value": float("nan")},
+        {"value": float("inf")},
+    ],
+)
+def test_encrypt_rejects_noncanonical_python_values(fixed_key, arguments):
+    with pytest.raises(crypto.ToolApprovalEncryptionError):
+        crypto.encrypt_tool_approval_arguments(arguments, **_scope())
+
+
+def test_encrypt_rejects_circular_arguments(fixed_key):
+    arguments = {}
+    arguments["self"] = arguments
+    with pytest.raises(crypto.ToolApprovalEncryptionError):
+        crypto.encrypt_tool_approval_arguments(arguments, **_scope())
+
+
+def test_encrypt_rejects_excessive_nesting(fixed_key):
+    arguments = {}
+    current = arguments
+    for _ in range(102):
+        current["nested"] = {}
+        current = current["nested"]
+    with pytest.raises(crypto.ToolApprovalEncryptionError):
+        crypto.encrypt_tool_approval_arguments(arguments, **_scope())
