@@ -106,6 +106,12 @@ def run_nexus_agent(
     """
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int) or not 1 <= timeout_seconds <= MAX_AGENT_WALL_SECONDS:
         raise ValueError(f"timeout_seconds must be between 1 and {MAX_AGENT_WALL_SECONDS}")
+    if not isinstance(model, str) or not model.strip():
+        raise ValueError("model must be a non-empty string")
+    if not isinstance(task, str):
+        raise ValueError("task must be a string")
+    if not isinstance(mode, str) or not mode.strip():
+        raise ValueError("mode must be a non-empty string")
     if cancel_check is not None and not callable(cancel_check):
         raise TypeError("cancel_check must be callable")
     if steer_check is not None and not callable(steer_check):
@@ -213,8 +219,6 @@ def run_nexus_agent(
         raise ValueError("task must not be empty")
     if len(clean_task) > MAX_AGENT_TASK_CHARS:
         raise ValueError(f"task exceeds {MAX_AGENT_TASK_CHARS} characters")
-    if not model.strip():
-        raise ValueError("model must be configured")
     if not cloud_model_consent:
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
     if tool_journal_sink is not None and governed_registry is None:
