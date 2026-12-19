@@ -297,3 +297,31 @@ test("companion may renew and retry an idempotent GET after a 401 response", asy
   assert.equal(calls, 2);
   assert.equal(restarts, 2);
 });
+
+
+test("concurrent companion requests share one rotating session renewal", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765; host.token = "old-session"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 30_000;
+  let renewals = 0, reads = 0;
+  host.requestAt = async (_port, route, options) => {
+    if (route === "/v1/session/renew") {
+      renewals += 1;
+      assert.equal(options.token, "old-session");
+      await new Promise(resolve => setImmediate(resolve));
+      return { access_token: "rotated-session", token_type: "Bearer", expires_in: 3600 };
+    }
+    reads += 1;
+    assert.equal(options.token, "rotated-session");
+    return { workspace_id: "workspace-1", files: [] };
+  };
+  const [first, second] = await Promise.all([
+    host.request("/v1/workspaces/workspace-1/files"),
+    host.request("/v1/workspaces/workspace-1/files"),
+  ]);
+  assert.deepEqual(first.files, []);
+  assert.deepEqual(second.files, []);
+  assert.equal(renewals, 1);
+  assert.equal(reads, 2);
+  assert.equal(host.token, "rotated-session");
+});
