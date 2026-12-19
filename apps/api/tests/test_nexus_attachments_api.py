@@ -81,7 +81,7 @@ class FakeAttachmentStore:
         return [
             {key: value for key, value in record.items() if key != "payload"}
             for record in self.records.values()
-            if all(record.get(key) == value for key, value in query.items())
+            if all(record.get(key) == value for key, value in query.items() if key != "limit")
         ][:query.get("limit", 8)]
 
     async def delete_for_owner(self, **query):
