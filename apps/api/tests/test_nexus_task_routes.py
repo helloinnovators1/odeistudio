@@ -208,11 +208,27 @@ class TaskStore:
         return updated
 
 
+class FakeCheckpointStore:
+    async def create(self, _continuation, **_scope):
+        return {"version": 1, "status": "ready"}
+
+    async def claim_for_resume(self, *, expected_version, **_scope):
+        assert expected_version == 1
+        return {"version": 2, "lease_token": "test-checkpoint-lease"}
+
+    async def release(self, *, expected_version, status, **_scope):
+        return {"version": expected_version + 1, "status": status}
+
+
 @pytest.fixture
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store")
+        for key in (
+            "mongo_database", "audit_event_store", "task_store",
+            "conversation_store", "patch_proposal_store",
+            "nexus_agent_checkpoint_store", "nexus_tool_execution_journal",
+        )
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
@@ -223,6 +239,10 @@ def route_state():
     app.state.conversation_store = conversations
     proposals = PatchProposalStore()
     app.state.patch_proposal_store = proposals
+    app.state.nexus_agent_checkpoint_store = FakeCheckpointStore()
+    # These tests replace the agent loop; the durable journal is preflighted
+    # but no model-generated tool dispatch is performed by their test doubles.
+    app.state.nexus_tool_execution_journal = object()
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example/",
     )
