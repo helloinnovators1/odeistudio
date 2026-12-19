@@ -170,6 +170,25 @@ def test_agent_replays_prior_conversation_and_reports_invoked_tool_names(tmp_pat
     assert client.responses.calls[0]["input"][-1]["content"] == "Explain the attached file"
 
 
+@pytest.mark.parametrize("prior_messages", [
+    type("CustomMessageList", (list,), {})(
+        [{"role": "user", "content": "Continue"}]
+    ),
+    [type("CustomMessage", (dict,), {})({"role": "user", "content": "Continue"})],
+])
+def test_agent_rejects_custom_prior_message_containers(prior_messages):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    with pytest.raises(ValueError, match="prior_messages"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            prior_messages=prior_messages,
+        )
+    assert client.responses.calls == []
+
+
 def test_agent_rejects_untrusted_prior_message_shapes_before_model_call(tmp_path) -> None:
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
