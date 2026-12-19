@@ -518,3 +518,28 @@ def test_tool_result_rejects_excessive_nesting(journal):
         payload = [payload]
     with pytest.raises(ValueError, match="canonical JSON"):
         journal._validate_result(payload)
+
+@pytest.mark.parametrize("arguments", [
+    {"nested": {1: "non-string-key"}},
+    {"nested": ("tuple", "is not JSON")},
+    {"nested": b"bytes are not JSON"},
+    {"nested": float("nan")},
+])
+def test_tool_argument_digest_rejects_python_values_that_json_would_coerce(arguments):
+    with pytest.raises(ValueError, match="canonical JSON"):
+        MongoNexusToolExecutionJournal._digest("workspace.read_file", arguments)
+
+
+def test_tool_argument_digest_rejects_circular_references():
+    arguments = {}
+    arguments["self"] = arguments
+    with pytest.raises(ValueError, match="canonical JSON"):
+        MongoNexusToolExecutionJournal._digest("workspace.read_file", arguments)
+
+
+def test_tool_argument_digest_rejects_excessive_nesting():
+    value = None
+    for _ in range(102):
+        value = [value]
+    with pytest.raises(ValueError, match="canonical JSON"):
+        MongoNexusToolExecutionJournal._digest("workspace.read_file", {"nested": value})
