@@ -1,3 +1,5 @@
+import asyncio
+import threading
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -8,6 +10,7 @@ from fastapi.testclient import TestClient
 from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.services.conversation_store import ConversationStoreError
+from odei_api.services.nexus_tasks import _close_nexus_chat_stream
 from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key, transition_task
 
 
@@ -1058,3 +1061,17 @@ def test_nexus_chat_maps_conversation_validation_errors_to_422(route_state):
         assert response.status_code == 422
         assert response.json()["detail"]["code"] == "INVALID_CONVERSATION_MESSAGE"
 
+
+
+@pytest.mark.asyncio
+async def test_stream_cancellation_closes_provider_client_and_waits_for_worker():
+    stopped = threading.Event()
+
+    class ProviderClient:
+        def close(self):
+            stopped.set()
+
+    worker = asyncio.create_task(asyncio.to_thread(stopped.wait, 5))
+    await _close_nexus_chat_stream(ProviderClient(), worker)
+    assert stopped.is_set()
+    assert worker.done()
