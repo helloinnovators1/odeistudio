@@ -904,3 +904,50 @@ def test_live_agent_loop_leaves_journal_in_flight_when_completion_audit_fails():
         "nexus.tool.started", "nexus.tool.completed",
     ]
     assert len(client.responses.calls) == 1
+
+
+def test_journal_completion_commit_failure_keeps_dispatched_tool_in_flight(tmp_path):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    handler_calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _event: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_probe", capability="workspace.read",
+        schema={"type": "object", "properties": {}, "required": [],
+                "additionalProperties": False},
+        handler=lambda _arguments: handler_calls.append("completed") or {"ok": True},
+        approval_required=False,
+    ))
+    client = FakeClient([_response([SimpleNamespace(
+        type="function_call", name="read_probe", arguments="{}",
+        call_id="journal-commit-failure",
+    )])])
+    journal_phases = []
+
+    def journal_sink(phase, _event):
+        journal_phases.append(phase)
+        if phase == "begin":
+            return {"lease_token": "lease-commit", "version": 1}
+        raise ValueError("journal result serialization failed")
+
+    with pytest.raises(
+        AgentToolOutcomeUncertain,
+        match="result was not durably recorded",
+    ):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            governed_registry=registry, tool_journal_sink=journal_sink,
+        )
+
+    assert handler_calls == ["completed"]
+    assert journal_phases == ["begin", "complete"]
+    assert len(client.responses.calls) == 1
