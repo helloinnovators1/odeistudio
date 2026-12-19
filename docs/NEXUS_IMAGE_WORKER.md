@@ -39,6 +39,10 @@ limits and must be load-tested against the selected ClamAV database and maximum
 - Upload creates `quarantined`; no API metadata endpoint returns media bytes.
 - The worker atomically leases an eligible quarantine record. Crashes leave a
   lease that expires; failed transient scans are retried with bounded backoff.
+- Before each scan, the client queries ClamAV VERSION and requires a numeric
+  signature database version with a valid UTC update timestamp no older than
+  seven days and no more than five minutes in the future. Missing, malformed or
+  stale signature evidence leaves the image quarantined.
 - A definitive malware verdict, digest/length mismatch, or decode failure moves
   the record to `rejected`. Repeated transient failures move it to
   `review_required` after five attempts.
