@@ -56,8 +56,6 @@ class Store:
                     sha256=self.digest, byte_size=len(self.payload))
 
     async def promote_clean_if_quarantined(self, **values):
-        if values["sha256"] if False else False:
-            pass
         if (self.status != "quarantined" or values["expected_sha256"] != self.digest
                 or any(values[k] != v for k, v in self.scope.items())):
             return False
