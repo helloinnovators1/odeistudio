@@ -48,9 +48,22 @@ class MongoAgentCheckpointStore:
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "run_id": run_id}
 
+    @staticmethod
+    def _validate_continuation(continuation: Any) -> dict[str, Any]:
+        if not isinstance(continuation, dict):
+            raise ValueError("continuation must be a JSON object")
+        phase = continuation.get("phase")
+        if phase is not None and not isinstance(phase, str):
+            raise ValueError("continuation phase must be a string")
+        conversation_id = continuation.get("conversation_id")
+        if conversation_id is not None and not isinstance(conversation_id, str):
+            raise ValueError("continuation conversation_id must be a string")
+        return continuation
+
     async def create(self, continuation: dict[str, Any], *, organization_id: str,
                      project_id: str, owner_issuer: str, owner_subject: str,
                      run_id: str) -> dict[str, Any]:
+        continuation = self._validate_continuation(continuation)
         scope = self._scope(organization_id=organization_id, project_id=project_id,
                             owner_issuer=owner_issuer, owner_subject=owner_subject,
                             run_id=run_id)
@@ -113,6 +126,7 @@ class MongoAgentCheckpointStore:
     async def replace(self, continuation: dict[str, Any], *, expected_version: int,
                       organization_id: str, project_id: str, owner_issuer: str,
                       owner_subject: str, run_id: str) -> dict[str, Any]:
+        continuation = self._validate_continuation(continuation)
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
@@ -168,6 +182,7 @@ class MongoAgentCheckpointStore:
                            owner_subject: str, run_id: str,
                            lease_seconds: int = 60) -> dict[str, Any]:
         """Persist a safe continuation boundary and renew its current live lease."""
+        continuation = self._validate_continuation(continuation)
         if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
             raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
