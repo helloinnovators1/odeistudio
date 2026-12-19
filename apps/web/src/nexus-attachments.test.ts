@@ -51,12 +51,26 @@ describe("NEXUS quarantined image transport", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       attachments: [{
         attachment_id: "d".repeat(32), mime_type: "image/png", byte_size: 8,
-        sha256: "e".repeat(64), scan_status: "clean", model_usable: true,
+        sha256: "e".repeat(64), scan_status: "quarantined", model_usable: true,
       }],
     }), { status: 200 }));
     await expect(listNexusImageAttachments(
       base[0], base[1], base[2], "conversation", "token", fetcher,
-    )).rejects.toThrow("invalid quarantined");
+    )).rejects.toThrow("invalid attachment metadata");
+  });
+
+  it("accepts clean metadata only with server-derived dimensions", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      attachments: [{
+        attachment_id: "f".repeat(32), mime_type: "image/png", byte_size: 8,
+        sha256: "e".repeat(64), scan_status: "clean", model_usable: true,
+        width: 2, height: 3,
+      }],
+    }), { status: 200 }));
+    const result = await listNexusImageAttachments(
+      base[0], base[1], base[2], "conversation", "token", fetcher,
+    );
+    expect(result[0]).toMatchObject({ scan_status: "clean", model_usable: true, width: 2, height: 3 });
   });
 
   it("deletes only the scoped attachment and validates the confirmation", async () => {
