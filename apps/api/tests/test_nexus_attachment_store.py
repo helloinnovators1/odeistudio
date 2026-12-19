@@ -33,6 +33,19 @@ class FakeAttachmentCursor:
 
 
 class FakeAttachmentCollection:
+    @staticmethod
+    def _matches(document, query):
+        if document is None:
+            return False
+        for key, expected in query.items():
+            actual = document.get(key)
+            if isinstance(expected, dict) and "$gt" in expected:
+                if actual is None or not actual > expected["$gt"]:
+                    return False
+            elif actual != expected:
+                return False
+        return True
+
     def __init__(self):
         self.document = None
         self.indexes = []
@@ -47,7 +60,7 @@ class FakeAttachmentCollection:
         return object()
 
     def find(self, query, projection):
-        if self.document is None or not all(self.document.get(key) == value for key, value in query.items()):
+        if not self._matches(self.document, query):
             return FakeAttachmentCursor([])
         document = {key: value for key, value in self.document.items() if projection.get(key, 1) != 0}
         return FakeAttachmentCursor([document])
@@ -57,7 +70,7 @@ class FakeAttachmentCollection:
         self.projection = projection
         if self.document is None:
             return None
-        if all(self.document.get(key) == value for key, value in query.items()):
+        if self._matches(self.document, query):
             return {
                 key: value for key, value in self.document.items()
                 if projection.get(key, 1) != 0
@@ -88,9 +101,7 @@ class FakeAttachmentCollection:
         return dict(document)
 
     async def update_one(self, query, update):
-        matched = self.document is not None and all(
-            self.document.get(key) == value for key, value in query.items()
-        )
+        matched = self._matches(self.document, query)
         if matched:
             self.document.update(update.get("$set", {}))
             for key in update.get("$unset", {}):
@@ -342,15 +353,23 @@ async def test_quarantine_pipeline_store_methods_require_exact_scope_and_atomic_
         **scope, mime_type="image/png", byte_size=len(payload),
         sha256=digest, payload=payload,
     )
-    quarantined = await store.get_quarantined_payload_for_owner(**scope)
+    claimed = await store.claim_next_for_verification(
+        worker_id="worker-1", lease_id="d" * 32,
+    )
+    assert claimed is not None
+    lease = {"worker_id": "worker-1", "lease_id": "d" * 32}
+    quarantined = await store.get_quarantined_payload_for_owner(**scope, **lease)
     assert quarantined["payload"] == payload
     assert quarantined["scan_status"] == "quarantined"
     assert await store.get_quarantined_payload_for_owner(
-        **{**scope, "owner_subject": "other"},
+        **scope, worker_id="worker-2", lease_id="e" * 32,
+    ) is None
+    assert await store.get_quarantined_payload_for_owner(
+        **{**scope, "owner_subject": "other"}, **lease,
     ) is None
 
     evidence = {
-        **scope, "expected_sha256": digest, "width": 4, "height": 3,
+        **scope, **lease, "expected_sha256": digest, "width": 4, "height": 3,
         "decoded_format": "PNG", "scanner_engine": "clamav",
         "scanner_signature_version": "db-version",
     }
