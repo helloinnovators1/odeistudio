@@ -647,7 +647,7 @@ test("companion exit aborts startup while pairing response is still pending", as
         child.exitCode = 0;
         child.emit("exit", 0, null);
       };
-      setImmediate(() => child.stdout.write("one-time pairing code\\nabcdefghijklmnopqrstuvwx\\n"));
+      setImmediate(() => child.stdout.write("one-time pairing code\nabcdefghijklmnopqrstuvwx\n"));
       return child;
     },
   });
