@@ -667,7 +667,8 @@ class CleanAttachmentStore:
             "scan_status": "clean", "mime_type": "image/png",
             "byte_size": len(self.payload), "sha256": self.digest,
             "decoded_width": 2, "decoded_height": 3,
-            "scanner_engine": "clamav", "scanner_signature_version": "test-db",
+            "scanner_engine": "clamav", "scanner_signature_version": "27801",
+            "scanner_signature_updated_at": datetime.now(timezone.utc),
         }
 
     async def get_clean_payload_for_owner(self, **kwargs):
@@ -687,8 +688,8 @@ def test_stream_chat_persists_clean_image_block_and_dispatches_provider_input(ro
     monkeypatch.setattr("odei_api.services.nexus_tasks.model_supports_images", lambda _model=None: True)
     captured = {}
 
-    def fake_stream(_client, *, images=None, **_kwargs):
-        captured["images"] = images
+    def fake_stream(_client, *, images_by_message=None, **_kwargs):
+        captured["images_by_message"] = images_by_message
         yield "Image understood."
 
     monkeypatch.setattr(
@@ -709,7 +710,7 @@ def test_stream_chat_persists_clean_image_block_and_dispatches_provider_input(ro
     saved = conversations.documents[item["conversation_id"]]["messages"]
     assert saved[0]["content_blocks"][0]["type"] == "image"
     assert saved[0]["content_blocks"][0]["attachment"]["width"] == 2
-    assert captured["images"][0]["data_url"].startswith("data:image/png;base64,")
+    assert captured["images_by_message"][0][0]["data_url"].startswith("data:image/png;base64,")
     assert saved[-1]["role"] == "assistant"
     assert audit.events[-1]["outcome"] == "success"
 
@@ -1026,3 +1027,99 @@ async def test_stream_cancellation_closes_provider_client_and_waits_for_worker()
     await _close_nexus_chat_stream(ProviderClient(), worker)
     assert stopped.is_set()
     assert worker.done()
+
+
+def test_stream_chat_rehydrates_prior_turn_image_through_authenticated_clean_store(route_state, monkeypatch):
+    _, audit, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Prior-turn image rehydration"},
+    ).json()
+    store = CleanAttachmentStore()
+    app.state.nexus_attachment_store = store
+    prior_block = {
+        "type": "image",
+        "attachment": {
+            "attachment_id": "a" * 32,
+            "mime_type": "image/png",
+            "byte_size": len(store.payload),
+            "sha256": store.digest,
+            "width": 2,
+            "height": 3,
+        },
+    }
+    conversations.documents[item["conversation_id"]]["messages"].append({
+        "message_id": "prior-user-message",
+        "role": "user",
+        "content": "Describe the earlier image.",
+        "content_blocks": [prior_block],
+        "mode": "ask",
+        "created_at": datetime.now(timezone.utc),
+    })
+    conversations.documents[item["conversation_id"]]["version"] += 1
+    monkeypatch.setattr("odei_api.services.nexus_tasks.model_supports_images", lambda _model=None: True)
+    captured = {}
+
+    def fake_stream(_client, *, images_by_message=None, **_kwargs):
+        captured["images_by_message"] = images_by_message
+        yield "I can compare the earlier image."
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (object(), "vision-model"),
+    )
+    monkeypatch.setattr("odei_api.services.nexus_tasks.stream_nexus_chat", fake_stream)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "What did I show earlier?"}],
+            "conversation_id": item["conversation_id"],
+            "cloud_model_consent": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert set(captured["images_by_message"]) == {0}
+    assert captured["images_by_message"][0][0]["data_url"].startswith("data:image/png;base64,")
+    saved = conversations.documents[item["conversation_id"]]["messages"]
+    assert saved[-1]["role"] == "assistant"
+    assert audit.events[-1]["outcome"] == "success"
+
+
+def test_stream_chat_rejects_prior_turn_image_for_unsupported_provider(route_state, monkeypatch):
+    _, _, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Unsupported prior image"},
+    ).json()
+    store = CleanAttachmentStore()
+    app.state.nexus_attachment_store = store
+    conversations.documents[item["conversation_id"]]["messages"].append({
+        "message_id": "prior-user-message",
+        "role": "user",
+        "content": "Earlier image.",
+        "content_blocks": [{
+            "type": "image",
+            "attachment": {
+                "attachment_id": "a" * 32, "mime_type": "image/png",
+                "byte_size": len(store.payload), "sha256": store.digest,
+                "width": 2, "height": 3,
+            },
+        }],
+        "mode": "ask",
+        "created_at": datetime.now(timezone.utc),
+    })
+    conversations.documents[item["conversation_id"]]["version"] += 1
+    monkeypatch.setattr("odei_api.services.nexus_tasks.model_supports_images", lambda _model=None: False)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "What did I show earlier?"}],
+            "conversation_id": item["conversation_id"],
+            "cloud_model_consent": True,
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "MODEL_IMAGE_INPUT_UNSUPPORTED"
+    assert len(conversations.documents[item["conversation_id"]]["messages"]) == 1

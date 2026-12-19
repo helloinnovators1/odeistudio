@@ -232,3 +232,52 @@ def test_chat_ignores_malformed_provider_usage_without_failing_answer():
     )
     assert result.answer == "Read-only answer"
     assert result.usage is None
+
+
+def test_chat_places_rehydrated_images_on_original_turns_with_workspace_context():
+    image = {
+        "mime_type": "image/png",
+        "data_url": "data:image/png;base64,iVBORw0KGgo=",
+    }
+    client = FakeClient("Compared both turns.")
+    run_nexus_chat(
+        client, model="vision-model",
+        messages=[
+            {"role": "user", "content": "Describe the first image."},
+            {"role": "assistant", "content": "It is a diagram."},
+            {"role": "user", "content": "Compare the second image."},
+        ],
+        workspace_files=[{"path": "src/app.py", "content": "safe context"}],
+        images_by_message={0: [image], 2: [image]},
+    )
+    sent = client.responses.calls[0]["input"]
+    assert sent[0]["content"][0] == {
+        "type": "input_text", "text": "Describe the first image.",
+    }
+    assert sent[0]["content"][1] == {
+        "type": "input_image", "image_url": image["data_url"],
+    }
+    assert sent[1]["content"] == "It is a diagram."
+    assert sent[3]["content"][0] == {
+        "type": "input_text", "text": "Compare the second image.",
+    }
+    assert sent[3]["content"][1] == {
+        "type": "input_image", "image_url": image["data_url"],
+    }
+
+
+def test_chat_rejects_rehydrated_images_on_assistant_messages():
+    image = {
+        "mime_type": "image/png",
+        "data_url": "data:image/png;base64,iVBORw0KGgo=",
+    }
+    with pytest.raises(NexusChatError, match="user message"):
+        run_nexus_chat(
+            FakeClient(), model="vision-model",
+            messages=[
+                {"role": "user", "content": "Question."},
+                {"role": "assistant", "content": "Answer."},
+                {"role": "user", "content": "Follow-up."},
+            ],
+            images_by_message={1: [image]},
+        )

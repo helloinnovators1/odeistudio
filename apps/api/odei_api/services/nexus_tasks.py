@@ -33,6 +33,7 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.nexus_chat import NexusChatError, run_nexus_chat, stream_nexus_chat
 from odei_api.services.nexus_image_messages import (
     NexusImageResolutionError,
+    rehydrate_persisted_image_messages,
     resolve_clean_image_attachments,
 )
 from odei_api.services.planning import PlanningError, create_task_plan
@@ -567,6 +568,22 @@ async def nexus_project_chat_stream(
         )
         if conversation is None:
             raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
+        prior_history_has_images = any(
+            bool(item.get("content_blocks"))
+            for item in conversation.get("messages", [])[-18:]
+        )
+        if prior_history_has_images and not payload.attachment_ids:
+            try:
+                if not model_supports_images(payload.model_id):
+                    raise HTTPException(status_code=422, detail={
+                        "code": "MODEL_IMAGE_INPUT_UNSUPPORTED",
+                        "message": "The selected NEXUS model is not configured for image input.",
+                    })
+            except ModelConfigurationError as exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "MODEL_NOT_CONFIGURED",
+                    "message": "The NEXUS model provider is not configured.",
+                }) from exc
         resolved_images = None
         if payload.attachment_ids:
             try:
@@ -616,10 +633,28 @@ async def nexus_project_chat_stream(
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
 
+    persisted_history = persisted_user["messages"][-19:]
     model_messages = [
         {"role": item["role"], "content": item["content"]}
-        for item in persisted_user["messages"][-19:]
+        for item in persisted_history
     ]
+    images_by_message: dict[int, list[dict[str, str]]] = {}
+    if any(item.get("content_blocks") for item in persisted_history):
+        attachment_store = getattr(request.app.state, "nexus_attachment_store", None)
+        try:
+            images_by_message = await rehydrate_persisted_image_messages(
+                persisted_history, attachment_store,
+                organization_id=organization_id,
+                project_id=project_id,
+                conversation_id=payload.conversation_id,
+                owner_issuer=principal.issuer,
+                owner_subject=principal.subject,
+            )
+        except NexusImageResolutionError as exc:
+            raise HTTPException(status_code=422, detail={
+                "code": "IMAGE_NOT_READY",
+                "message": str(exc),
+            }) from exc
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
         outcome="started", message_count=len(model_messages),
@@ -653,7 +688,7 @@ async def nexus_project_chat_stream(
             for delta in stream_nexus_chat(
                 client, model=model, messages=model_messages,
                 workspace_files=payload.workspace_files, mode=payload.mode,
-                images=resolved_images.provider_images if resolved_images else None,
+                images_by_message=images_by_message or None,
                 on_usage=lambda usage: publish("usage", usage),
             ):
                 if not publish("delta", delta):
@@ -830,6 +865,7 @@ async def nexus_project_chat(
     model_messages = payload.messages
     persisted_user_message = None
     resolved_images = None
+    images_by_message: dict[int, list[dict[str, str]]] = {}
     if payload.attachment_ids and payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={
             "code": "CONVERSATION_REQUIRED",
@@ -847,7 +883,11 @@ async def nexus_project_chat(
             )
             if conversation is None:
                 raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
-            if payload.attachment_ids:
+            history_contains_images = bool(payload.attachment_ids) or any(
+                bool(item.get("content_blocks"))
+                for item in conversation.get("messages", [])[-19:]
+            )
+            if history_contains_images:
                 try:
                     if not model_supports_images(payload.model_id):
                         raise HTTPException(status_code=422, detail={
@@ -859,6 +899,7 @@ async def nexus_project_chat(
                         "code": "MODEL_NOT_CONFIGURED",
                         "message": "The NEXUS model provider is not configured.",
                     }) from exc
+            if payload.attachment_ids:
                 attachment_store = getattr(request.app.state, "nexus_attachment_store", None)
                 if attachment_store is None:
                     raise HTTPException(status_code=503, detail={
@@ -886,10 +927,27 @@ async def nexus_project_chat(
             )
             if persisted_user_message is None:
                 raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before sending another message."})
+            persisted_history = persisted_user_message["messages"][-19:]
             model_messages = [
                 {"role": item["role"], "content": item["content"]}
-                for item in persisted_user_message["messages"][-19:]
+                for item in persisted_history
             ]
+            images_by_message: dict[int, list[dict[str, str]]] = {}
+            if any(item.get("content_blocks") for item in persisted_history):
+                attachment_store = getattr(request.app.state, "nexus_attachment_store", None)
+                try:
+                    images_by_message = await rehydrate_persisted_image_messages(
+                        persisted_history, attachment_store,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        conversation_id=payload.conversation_id,
+                        owner_issuer=principal.issuer,
+                        owner_subject=principal.subject,
+                    )
+                except NexusImageResolutionError as exc:
+                    raise HTTPException(status_code=422, detail={
+                        "code": "IMAGE_NOT_READY", "message": str(exc),
+                    }) from exc
         except ConversationStoreError as exc:
             raise HTTPException(
                 status_code=422,
@@ -906,7 +964,7 @@ async def nexus_project_chat(
             messages=model_messages,
             workspace_files=payload.workspace_files,
             mode=payload.mode,
-            images=resolved_images.provider_images if resolved_images else None,
+            images_by_message=images_by_message or None,
         )
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(

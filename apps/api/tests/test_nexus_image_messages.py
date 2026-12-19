@@ -1,9 +1,11 @@
 import hashlib
+from datetime import datetime, timezone
 
 import pytest
 
 from odei_api.services.nexus_image_messages import (
     NexusImageResolutionError,
+    rehydrate_persisted_image_messages,
     resolve_clean_image_attachments,
 )
 
@@ -27,7 +29,8 @@ class CleanImageStore:
             "scan_status": self.status, "mime_type": "image/png",
             "byte_size": len(self.payload), "sha256": self.digest,
             "decoded_width": 2, "decoded_height": 2,
-            "scanner_engine": "clamav", "scanner_signature_version": "test-db",
+            "scanner_engine": "clamav", "scanner_signature_version": "27801",
+            "scanner_signature_updated_at": datetime.now(timezone.utc),
         }
 
     async def get_clean_payload_for_owner(self, **kwargs):
@@ -94,3 +97,94 @@ async def test_image_resolution_rejects_duplicate_ids_and_over_limit():
         await resolve_clean_image_attachments(store, ["a" * 32, "a" * 32], **scope)
     with pytest.raises(NexusImageResolutionError, match="at most eight"):
         await resolve_clean_image_attachments(store, ["a" * 32] * 9, **scope)
+
+
+@pytest.mark.asyncio
+async def test_prior_turn_images_rehydrate_at_their_original_message_indexes():
+    store = CleanImageStore()
+    resolved = await resolve_clean_image_attachments(
+        store, ["a" * 32],
+        organization_id="org", project_id="project",
+        conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+    )
+    messages = [
+        {"role": "user", "content": "What is in this image?", "content_blocks": resolved.content_blocks},
+        {"role": "assistant", "content": "It appears to be a picture."},
+        {"role": "user", "content": "Compare it with the previous one.", "content_blocks": resolved.content_blocks},
+    ]
+    images = await rehydrate_persisted_image_messages(
+        messages, store,
+        organization_id="org", project_id="project",
+        conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+    )
+    assert set(images) == {0, 2}
+    assert images[0] == resolved.provider_images
+    assert images[2] == resolved.provider_images
+
+
+@pytest.mark.asyncio
+async def test_prior_turn_image_rehydration_fails_closed_for_scope_or_status_mismatch():
+    store = CleanImageStore()
+    resolved = await resolve_clean_image_attachments(
+        store, ["a" * 32],
+        organization_id="org", project_id="project",
+        conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+    )
+    messages = [{"role": "user", "content": "Look.", "content_blocks": resolved.content_blocks}]
+    with pytest.raises(NexusImageResolutionError, match="not verified clean"):
+        await rehydrate_persisted_image_messages(
+            messages, store,
+            organization_id="org", project_id="project",
+            conversation_id="conversation", owner_issuer="issuer", owner_subject="other",
+        )
+    store.status = "quarantined"
+    with pytest.raises(NexusImageResolutionError, match="not verified clean"):
+        await rehydrate_persisted_image_messages(
+            messages, store,
+            organization_id="org", project_id="project",
+            conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+        )
+
+
+@pytest.mark.asyncio
+async def test_prior_turn_image_rehydration_rejects_tampered_persisted_reference():
+    store = CleanImageStore()
+    resolved = await resolve_clean_image_attachments(
+        store, ["a" * 32],
+        organization_id="org", project_id="project",
+        conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+    )
+    tampered = [dict(resolved.content_blocks[0])]
+    tampered[0] = {**tampered[0], "attachment": {
+        **tampered[0]["attachment"], "sha256": "0" * 64,
+    }}
+    with pytest.raises(NexusImageResolutionError, match="reference is invalid|no longer matches"):
+        await rehydrate_persisted_image_messages(
+            [{"role": "user", "content": "Look.", "content_blocks": tampered}], store,
+            organization_id="org", project_id="project",
+            conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+        )
+
+
+@pytest.mark.asyncio
+async def test_prior_turn_images_must_belong_to_user_messages_and_stay_bounded():
+    store = CleanImageStore()
+    resolved = await resolve_clean_image_attachments(
+        store, ["a" * 32],
+        organization_id="org", project_id="project",
+        conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+    )
+    block = resolved.content_blocks[0]
+    with pytest.raises(NexusImageResolutionError, match="user messages"):
+        await rehydrate_persisted_image_messages(
+            [{"role": "assistant", "content": "No.", "content_blocks": [block]}], store,
+            organization_id="org", project_id="project",
+            conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+        )
+    messages = [{"role": "user", "content": "Look.", "content_blocks": [block]} for _ in range(9)]
+    with pytest.raises(NexusImageResolutionError, match="eight-image"):
+        await rehydrate_persisted_image_messages(
+            messages, store,
+            organization_id="org", project_id="project",
+            conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
+        )
