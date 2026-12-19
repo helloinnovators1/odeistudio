@@ -543,3 +543,97 @@ def test_tool_argument_digest_rejects_excessive_nesting():
         value = [value]
     with pytest.raises(ValueError, match="canonical JSON"):
         MongoNexusToolExecutionJournal._digest("workspace.read_file", {"nested": value})
+
+
+class _StringSubclass(str):
+    pass
+
+
+class _DictSubclass(dict):
+    pass
+
+
+class _IntSubclass(int):
+    pass
+
+
+class _DateTimeSubclass(datetime):
+    pass
+
+
+def test_journal_digest_rejects_custom_json_container_and_string_subclasses():
+    with pytest.raises(TypeError, match="JSON object"):
+        MongoNexusToolExecutionJournal._digest(
+            "workspace.read_file", _DictSubclass(path="src/main.py")
+        )
+    with pytest.raises(ValueError, match="tool_name"):
+        MongoNexusToolExecutionJournal._digest(
+            _StringSubclass("workspace.read_file"), {"path": "src/main.py"}
+        )
+
+
+@pytest.mark.asyncio
+async def test_journal_rejects_custom_identity_and_lease_type_subclasses_before_database_access(
+    journal,
+):
+    with pytest.raises(ValueError, match="run_id"):
+        await journal.load(
+            tool_call_id="call-1", **scope(run_id=_StringSubclass("run-1"))
+        )
+    with pytest.raises(ValueError, match="tool_call_id"):
+        await journal.load(
+            tool_call_id=_StringSubclass("call-1"), **scope()
+        )
+    with pytest.raises(ValueError, match="expected_version"):
+        await journal.begin_dispatch(
+            tool_call_id="call-1", expected_version=_IntSubclass(1),
+            worker_id="worker-a", **scope(),
+        )
+    assert journal._collection.rows == []
+
+
+@pytest.mark.asyncio
+async def test_journal_rejects_custom_worker_lease_and_limit_types(journal):
+    prepared = await journal.prepare(
+        tool_call_id="call-exact-types", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    with pytest.raises(ValueError, match="worker_id"):
+        await journal.begin_dispatch(
+            tool_call_id="call-exact-types", expected_version=prepared["version"],
+            worker_id=_StringSubclass("worker-a"), **scope(),
+        )
+    with pytest.raises(ValueError, match="lease_seconds"):
+        await journal.begin_dispatch(
+            tool_call_id="call-exact-types", expected_version=prepared["version"],
+            worker_id="worker-a", lease_seconds=_IntSubclass(60), **scope(),
+        )
+    with pytest.raises(ValueError, match="limit"):
+        await journal.list_for_owner(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example", owner_subject="user-1",
+            limit=_IntSubclass(10),
+        )
+    assert (await journal.load(tool_call_id="call-exact-types", **scope()))[0]["status"] == "prepared"
+
+
+@pytest.mark.asyncio
+async def test_journal_metadata_rejects_custom_persisted_field_subclasses(journal):
+    await journal.prepare(
+        tool_call_id="call-metadata-subclass", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    row = journal._collection.rows[0]
+    row["status"] = _StringSubclass("prepared")
+    with pytest.raises(NexusToolJournalError, match="identity"):
+        journal._metadata(row)
+
+    row["status"] = "prepared"
+    row["version"] = _IntSubclass(row["version"])
+    with pytest.raises(NexusToolJournalError, match="version"):
+        journal._metadata(row)
+
+    row["version"] = 1
+    row["created_at"] = _DateTimeSubclass(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(NexusToolJournalError, match="timestamps"):
+        journal._metadata(row)
