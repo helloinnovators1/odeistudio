@@ -70,10 +70,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         or schema.get("additionalProperties") is not False
     ):
         raise ValueError("tool schema must be a strict object schema")
-    allowed_types = {"string", "integer", "number", "boolean", "object", "array", "null"}
-    for specification in properties.values():
-        if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
-            raise ValueError("tool property schema is unsupported")
+    # Keep the dispatcher schema subset deliberately primitive.  Shallow\n    # object/array checks would otherwise accept arbitrary nested keys and values\n    # even when a nested JSON Schema declares tighter constraints.\n    allowed_types = {"string", "integer", "number", "boolean", "null"}\n    for name, specification in properties.items():\n        if (\n            not isinstance(name, str) or not name\n            or not isinstance(specification, Mapping)\n            or specification.get("type") not in allowed_types\n            or set(specification) - {"type", "minLength", "maxLength", "enum", "minimum", "maximum"}\n        ):\n            raise ValueError("tool property schema is unsupported")
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
