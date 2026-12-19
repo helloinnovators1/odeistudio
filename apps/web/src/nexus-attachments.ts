@@ -16,7 +16,7 @@ function apiBase(value: string): string {
   if ((url.protocol !== "https:" && !loopback) || url.username || url.password || url.search || url.hash) {
     throw new TypeError("NEXUS API must use HTTPS (or loopback HTTP) without URL credentials or query parameters.");
   }
-  return url.toString().replace(/\\/+$/, "");
+  return url.toString().replace(/\/+$/, "");
 }
 
 function identifier(value: string, label: string): string {
@@ -27,7 +27,7 @@ function identifier(value: string, label: string): string {
 
 function tokenValue(value: string): string {
   const token = value.trim();
-  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
   return token;
 }
 
