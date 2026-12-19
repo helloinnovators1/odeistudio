@@ -170,7 +170,7 @@ def test_metadata_route_never_returns_image_bytes(attachment_api_state):
 
 def test_attachment_list_exposes_model_usable_only_after_clean_promotion(attachment_api_state):
     client = TestClient(app)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"verified"
+    payload = b"\x89PNG\r\n\x1a\n" + b"verified"
     uploaded = client.post(
         "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
         content=payload, headers={"Content-Type": "image/png"},
