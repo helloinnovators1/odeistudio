@@ -1,6 +1,6 @@
 # NEXUS multimodal implementation and acceptance plan
 
-Status: Stage 1 contract validation started; all end-user modalities remain unavailable until their gates pass.
+Status: Browser image upload/paste/drop and opt-in dictation are implemented in draft PR #275. The clean-image verification and Ask/Debug model-dispatch path is implemented in draft PR #277. Production image use remains disabled until the PRs are reviewed/merged and the isolated worker plus ClamAV service are deployed and health-checked. Desktop capture, realtime voice, video, camera and screen sharing remain unavailable.
 
 ## Non-negotiable boundaries
 
@@ -16,12 +16,14 @@ Status: Stage 1 contract validation started; all end-user modalities remain unav
 
 ## 1. Image and screenshot input
 
-### Browser upload integration (implemented, quarantine-only)
+### Browser upload integration (implemented; model use is clean-state gated)
 - The NEXUS composer accepts JPEG, PNG, WebP and GIF through the file picker, clipboard paste and drag/drop.
 - A separate explicit consent checkbox authorizes private storage; cloud-model consent is not reused as upload consent.
 - The client uses authenticated raw-byte uploads, validates the returned opaque attachment contract, supports cancellation and owner-scoped removal, and keeps completed uploads visible when a multi-file upload is cancelled partway through.
-- The UI does not render unscanned bytes and explicitly warns that quarantined images are not available to models.
-- This is not end-to-end multimodal chat: scanner, safe decoder, clean-only retrieval and provider dispatch remain blocked.
+- The UI does not render unscanned bytes. It refreshes attachment metadata before send and blocks quarantined/review-required images.
+- After a deployed worker marks an image clean, Ask/Debug may send only opaque IDs when the selected server-configured model declares `supports_images: true` and the user has separately consented to cloud-model use.
+- The chat API rechecks exact organization/project/conversation/issuer/subject ownership, stored digest, scanner evidence and decoded dimensions; it persists typed image blocks and constructs provider image inputs from server-fetched clean bytes.
+- This path is implemented in draft PR #277, not production activated. Prior-turn image rehydration and clean-image preview remain outstanding.
 
 ### Implemented backend foundation
 - `nexus_attachments.py` defines strict JPEG/PNG/WebP/GIF reference types and rejects SVG/unknown formats.
@@ -30,18 +32,23 @@ Status: Stage 1 contract validation started; all end-user modalities remain unav
 - `MongoNexusAttachmentStore` stores private image bytes in a tenant-scoped MongoDB collection, with unique IDs, ownership indexes and a 24-hour TTL expiry.
 - The storage boundary independently rechecks MIME/signature, byte count and SHA-256.
 - Authenticated upload, metadata-only read and owner-scoped delete routes are registered under each NEXUS conversation's attachments path.
-- Every upload is stored as `quarantined`; metadata responses explicitly set `model_usable: false`. No byte-download route or scan-promotion operation exists.
+- Every upload is stored as `quarantined`; metadata responses keep `model_usable: false` until a worker atomically promotes the exact digest after both malware scan and safe decode pass. Clean metadata reports server-derived dimensions.
+- Clean-byte retrieval is owner-scoped and used internally by the authenticated chat dispatcher; there is no public or browser-facing raw-byte download route.
 - Conversation deletion removes its private attachments first and preserves the conversation if media cleanup fails.
 - Tests cover binary signatures, integrity, storage scoping, metadata hiding, quarantine and authenticated upload/metadata behavior.
 
+### Implemented in draft PR #277; deployment still required
+1. A dedicated worker claims quarantined attachments with bounded leases/retries, checks ClamAV VERSION and rejects stale/future signature databases, scans the exact stored bytes with INSTREAM, safely decodes in a bounded Pillow worker, derives dimensions, verifies SHA-256 and atomically promotes only clean records. Scanner/decoder errors fail closed; exhausted retries move to review.
+2. Authenticated Ask/Debug chat resolves exact owner-scoped clean refs, rechecks digest and scanner evidence, persists typed image blocks and dispatches provider image input only when the selected model has server-side `supports_images: true`.
+3. Browser sends opaque attachment IDs only and blocks submission until the latest attachment metadata reports clean/model-usable. Agent inspection and Plan remain text-only.
+4. The compose worker/ClamAV stack is committed, but not yet deployed. Production media remains unusable until the worker, ClamAV signatures and MongoDB connectivity are deployed and verified.
+
 ### Remaining implementation
-1. Integrate a configured malware scanner and a fail-closed scan state transition; scanner timeout/error must retain quarantine.
-2. Decode in a resource-limited worker; derive dimensions server-side and reject decompression bombs and malformed/truncated files.
-3. Add authorized byte retrieval only after a clean verdict; add versioned multimodal message blocks containing attachment IDs only and resolve them server-side before provider dispatch.
-4. Browser file picker, clipboard paste and drag/drop are now wired to the authenticated quarantine upload API. The composer requires separate private-storage consent, supports cancel and removal, and enforces a per-panel eight-image cap. Re-selecting a failed file retries its upload. Upload progress is currently a busy state rather than byte-level progress; attachment metadata is held in the active browser session and is not rehydrated after reload. Images remain quarantined and cannot be previewed or dispatched to a model.
-5. Add explicit Electron screenshot capture through a narrowly scoped preload IPC API. Require a user gesture, show the selected display/window, preview before upload and never capture silently.
-6. Add annotations as separate immutable, bounded metadata (normalized coordinates, text, arrows/shape allowlist); never modify original bytes.
-7. Add quotas, idempotent upload completion, cleanup for interrupted uploads, and retention/deletion coverage for projects and all derived media.
+1. Rehydrate clean image refs from prior conversation turns into later model requests; current dispatch includes images attached to the current user turn only.
+2. Add clean-image preview with authorized, short-lived access; do not expose storage URLs or raw bytes in browser history.
+3. Add explicit Electron screenshot capture through a narrowly scoped preload IPC API. Require a user gesture, show the selected display/window, preview before upload and never capture silently.
+4. Add annotations as separate immutable, bounded metadata (normalized coordinates, text, arrows/shape allowlist); never modify original bytes.
+5. Add quotas, idempotent upload completion, cleanup for interrupted uploads, and retention/deletion coverage for projects and all derived media.
 
 ### Acceptance gates
 - Cross-tenant, cross-project, cross-conversation and cross-owner access attempts fail.

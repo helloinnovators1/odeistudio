@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -15,11 +16,24 @@ from odei_api.services.nexus_attachments import (
     validate_image_bytes,
 )
 from odei_api.services.nexus_conversations import _audit, _context
+from odei_api.services.nexus_malware_scanner import MAX_SCANNER_SIGNATURE_AGE_SECONDS
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
+
+
+def _model_usable(document: dict) -> bool:
+    if document.get("scan_status") != "clean":
+        return False
+    updated_at = document.get("scanner_signature_updated_at")
+    if not isinstance(updated_at, datetime):
+        return False
+    if updated_at.tzinfo is None:
+        updated_at = updated_at.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - updated_at).total_seconds()
+    return -300 <= age <= MAX_SCANNER_SIGNATURE_AGE_SECONDS
 
 
 async def _conversation(request: Request, organization_id: str, project_id: str,
@@ -170,7 +184,11 @@ async def list_image_attachments(
             "byte_size": document["byte_size"],
             "sha256": document["sha256"],
             "scan_status": document["scan_status"],
-            "model_usable": False,
+            "model_usable": _model_usable(document),
+            **({
+                "width": document["decoded_width"],
+                "height": document["decoded_height"],
+            } if _model_usable(document) else {}),
         } for document in documents],
     }
 
@@ -211,7 +229,11 @@ async def get_image_attachment_metadata(
         "byte_size": document["byte_size"],
         "sha256": document["sha256"],
         "scan_status": document["scan_status"],
-        "model_usable": False,
+        "model_usable": _model_usable(document),
+        **({
+            "width": document["decoded_width"],
+            "height": document["decoded_height"],
+        } if _model_usable(document) else {}),
     }
 
 
