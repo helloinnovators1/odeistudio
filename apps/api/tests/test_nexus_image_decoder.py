@@ -33,7 +33,7 @@ def test_decoder_returns_server_derived_dimensions(mime: str, fmt: str) -> None:
 
 
 def test_decoder_rejects_mime_format_mismatch() -> None:
-    with pytest.raises(NexusImageAttachmentError, match="format"):
+    with pytest.raises(NexusImageAttachmentError, match="MIME"):
         decode_image_metadata(make_image("PNG"), "image/jpeg")
 
 
