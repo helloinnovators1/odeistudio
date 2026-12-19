@@ -145,6 +145,35 @@ class MongoNexusAttachmentStore:
             return_document=ReturnDocument.AFTER,
         )
 
+    async def reject_quarantined_image(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        worker_id: str, lease_id: str, expected_sha256: str, reason_code: str,
+    ) -> bool:
+        """Permanently reject a definitively unsafe payload and clear its lease."""
+        if (
+            not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
+            or reason_code not in {"malware_detected", "decode_failed", "integrity_failed"}
+        ):
+            raise NexusAttachmentStoreError("Image rejection evidence is invalid")
+        result = await self._collection.update_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "sha256": expected_sha256, "scan_status": "quarantined",
+                "verification_lease_owner": worker_id, "verification_lease_id": lease_id,
+            },
+            {"$set": {
+                "scan_status": "rejected", "verification_rejection_code": reason_code,
+                "verification_failed_at": datetime.now(timezone.utc),
+            }, "$unset": {
+                "verification_lease_id": "", "verification_lease_owner": "",
+                "verification_lease_expires_at": "", "next_verification_at": "",
+            }},
+        )
+        return result.modified_count == 1
+
     async def release_verification_claim(
         self, *, attachment_id: str, organization_id: str, project_id: str,
         conversation_id: str, owner_issuer: str, owner_subject: str,
