@@ -8,7 +8,6 @@ const { afterEach, test } = require("node:test");
 const {
   enablesUnsafeTemplateMode,
   findUnsafeTemplateMode,
-  maskCommentsAndStrings,
 } = require("./verify-dompurify-config.cjs");
 
 const temporaryRoots = [];
@@ -30,28 +29,30 @@ test("allows source that does not enable SAFE_FOR_TEMPLATES", () => {
   assert.deepEqual(findUnsafeTemplateMode(root), []);
 });
 
-test("rejects an enabled SAFE_FOR_TEMPLATES object property", () => {
+test("rejects enabled identifier and quoted object properties", () => {
   assert.equal(enablesUnsafeTemplateMode("sanitize(input, { SAFE_FOR_TEMPLATES: true });"), true);
+  assert.equal(enablesUnsafeTemplateMode('sanitize(input, { "SAFE_FOR_TEMPLATES": true });'), true);
 });
 
-test("allows explicit false SAFE_FOR_TEMPLATES configuration", () => {
+test("rejects computed keys and shorthand properties", () => {
+  assert.equal(enablesUnsafeTemplateMode('sanitize(input, { ["SAFE_FOR_TEMPLATES"]: true });'), true);
+  assert.equal(enablesUnsafeTemplateMode("const SAFE_FOR_TEMPLATES = true; sanitize(input, { SAFE_FOR_TEMPLATES });"), true);
+});
+
+test("allows an explicit false literal, including typed false", () => {
   assert.equal(enablesUnsafeTemplateMode("sanitize(input, { SAFE_FOR_TEMPLATES: false });"), false);
+  assert.equal(enablesUnsafeTemplateMode("sanitize(input, { SAFE_FOR_TEMPLATES: (false as const) });"), false);
 });
 
-test("ignores comments and string literals containing the option name", () => {
+test("ignores comments, string literals, and regular-expression literals", () => {
   const source = [
     "// SAFE_FOR_TEMPLATES: true",
     "/* { SAFE_FOR_TEMPLATES: true } */",
     'const documentation = "SAFE_FOR_TEMPLATES: true";',
+    "const pattern = /SAFE_FOR_TEMPLATES: true/;",
     "const options = { USE_PROFILES: { html: true } };",
   ].join("\n");
   assert.equal(enablesUnsafeTemplateMode(source), false);
-});
-
-test("masks comments and strings while preserving executable object syntax", () => {
-  const masked = maskCommentsAndStrings('/* SAFE_FOR_TEMPLATES: true */ const x = { SAFE_FOR_TEMPLATES: true };');
-  assert.equal(masked.includes("SAFE_FOR_TEMPLATES"), true);
-  assert.equal(enablesUnsafeTemplateMode(masked), true);
 });
 
 test("finds enabled mode in nested JavaScript and TypeScript source", () => {
@@ -68,6 +69,10 @@ test("ignores non-source files", () => {
   const root = fixture();
   fs.writeFileSync(path.join(root, "notes.md"), "SAFE_FOR_TEMPLATES: true");
   assert.deepEqual(findUnsafeTemplateMode(root), []);
+});
+
+test("fails closed when source cannot be parsed", () => {
+  assert.throws(() => enablesUnsafeTemplateMode("const broken = {", "broken.ts"), /Cannot parse source/);
 });
 
 test("fails when the source directory is missing", () => {
