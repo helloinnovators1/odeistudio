@@ -1166,6 +1166,11 @@ export default function NexusChatPanel({
   }
 
   function signOut() {
+    imageUploadAbortRef.current?.abort();
+    imageUploadAbortRef.current = null;
+    setImageAttachments([]);
+    setImageUploadError("");
+    setMediaUploadConsent(false);
     workspaceSearchAbortRef.current?.abort();
     workspaceSearchAbortRef.current = null;
     setWorkspaceSearchResults(null);
@@ -1370,6 +1375,7 @@ export default function NexusChatPanel({
   }
 
   async function uploadImageFiles(files: FileList | File[]) {
+    if (imageUploadBusy) return;
     const selected = Array.from(files);
     if (!selected.length) return;
     if (demoMode || !access || !projectId || !config.apiBaseUrl) {
