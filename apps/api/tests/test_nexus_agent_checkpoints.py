@@ -105,8 +105,7 @@ def test_checkpoint_rejects_custom_mapping_subclasses(encryption_settings):
     with pytest.raises(checkpoints.AgentCheckpointError, match="format is unsupported"):
         checkpoints.decrypt_agent_checkpoint(CustomDict(encrypted), **scope())
 
-    with pytest.raises(checkpoints.AgentCheckpointError):
-        checkpoints.checkpoint_scope_matches(CustomDict(scope()), **scope())
+    assert checkpoints.checkpoint_scope_matches(CustomDict(scope()), **scope()) is False
 
 
 @pytest.mark.parametrize("field", ["organization_id", "project_id", "owner_issuer", "owner_subject", "run_id"])
