@@ -47,6 +47,7 @@ import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type M
 import { RequestGeneration } from "./request-generation";
 import { deleteNexusImageAttachment, listNexusImageAttachments, uploadNexusImageAttachment, type NexusImageAttachment } from "./nexus-attachments";
 import { buildNexusLocalDemoReply } from "./nexus-demo";
+import { createNexusSpeechRecognition, type NexusSpeechRecognition } from "./nexus-voice";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
@@ -138,6 +139,15 @@ export default function NexusChatPanel({
   const [imageUploadError, setImageUploadError] = useState("");
   const imageUploadAbortRef = useRef<AbortController | null>(null);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
+  const [voiceConsent, setVoiceConsent] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const speechRecognitionRef = useRef<NexusSpeechRecognition | null>(null);
+  const voiceBaseDraftRef = useRef("");
+  useEffect(() => () => {
+    speechRecognitionRef.current?.abort();
+    speechRecognitionRef.current = null;
+  }, []);
   useEffect(() => { setDraft(initialPrompt); }, [initialPrompt]);
   useEffect(() => { setMode(initialMode); }, [initialMode]);
   const [consent, setConsent] = useState(false);
@@ -1394,6 +1404,50 @@ export default function NexusChatPanel({
     }
   }
 
+  function toggleVoiceDictation() {
+    if (voiceActive) {
+      speechRecognitionRef.current?.stop();
+      setVoiceActive(false);
+      return;
+    }
+    if (!voiceConsent) {
+      setVoiceError("Confirm browser speech-processing consent before starting dictation.");
+      return;
+    }
+    const recognition = createNexusSpeechRecognition(window);
+    if (!recognition) {
+      setVoiceError("Voice dictation is not supported by this browser. You can continue typing.");
+      return;
+    }
+    voiceBaseDraftRef.current = draft;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((result) => result[0]?.transcript ?? "").join(" ").trim();
+      const base = voiceBaseDraftRef.current.trimEnd();
+      setDraft((base ? base + " " : "") + transcript.slice(0, Math.max(0, 8_000 - base.length - 1)));
+    };
+    recognition.onerror = (event) => {
+      setVoiceError(event.error === "not-allowed"
+        ? "Microphone permission was denied. Check your browser permissions."
+        : "Browser dictation stopped (" + (event.error || "speech error") + ").");
+      setVoiceActive(false);
+      speechRecognitionRef.current = null;
+    };
+    recognition.onend = () => {
+      setVoiceActive(false);
+      speechRecognitionRef.current = null;
+    };
+    speechRecognitionRef.current = recognition;
+    setVoiceError("");
+    try {
+      recognition.start();
+      setVoiceActive(true);
+    } catch {
+      speechRecognitionRef.current = null;
+      setVoiceActive(false);
+      setVoiceError("The browser could not start dictation. Try again or type your message.");
+    }
+  }
+
   function clipboardImageFiles(data: DataTransfer): File[] {
     const direct = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
     const fromItems = Array.from(data.items)
@@ -2509,6 +2563,19 @@ export default function NexusChatPanel({
                 onClick={() => imageUploadAbortRef.current?.abort()}>Cancel upload</button>}
             </div>
             <form className="chat-composer" onSubmit={(event) => void submitMessage(event)}>
+              <div className="nexus-voice-controls">
+                <label>
+                  <input type="checkbox" checked={voiceConsent} onChange={(event) => setVoiceConsent(event.target.checked)} />
+                  Allow browser speech recognition for dictation
+                </label>
+                <button type="button" className="nexus-secondary-button"
+                  disabled={!voiceConsent || sending || taskBusy || conversationBusy}
+                  onClick={toggleVoiceDictation}>
+                  {voiceActive ? "Stop dictation" : "Dictate"}
+                </button>
+                <small>Dictation is optional. Your browser may process microphone audio through its speech service; ODEI does not upload audio through this feature. Review and edit the transcript before sending.</small>
+                {voiceError && <p className="nexus-error" role="alert">{voiceError}</p>}
+              </div>
               <textarea
                 aria-label="NEXUS message"
                 placeholder={demoMode ? "Type a message to test the NEXUS chat…" : "Ask NEXUS about this project…"}
