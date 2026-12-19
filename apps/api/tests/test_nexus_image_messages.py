@@ -85,10 +85,10 @@ async def test_image_resolution_rejects_cross_owner_and_tampered_bytes():
 @pytest.mark.asyncio
 async def test_image_resolution_rejects_duplicate_ids_and_over_limit():
     store = CleanImageStore()
-    scope = dict(
-        organization_id="org", project_id="project", conversation_id="conversation",
-        owner_issuer="issuer", owner_subject="subject",
-    )
+    scope = {
+        "organization_id": "org", "project_id": "project", "conversation_id": "conversation",
+        "owner_issuer": "issuer", "owner_subject": "subject",
+    }
     with pytest.raises(NexusImageResolutionError, match="Duplicate"):
         await resolve_clean_image_attachments(store, ["a" * 32, "a" * 32], **scope)
     with pytest.raises(NexusImageResolutionError, match="at most eight"):
