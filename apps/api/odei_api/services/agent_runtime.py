@@ -218,9 +218,18 @@ def run_nexus_agent(
             answer = _field(response, "output_text", "")
             if not isinstance(answer, str) or not answer.strip():
                 raise AgentRuntimeError("The model returned no final answer")
+            safe_answer = redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS])
+            checkpoint(
+                "run_completed",
+                replay_history=[*history, *output_items],
+                rounds_done=rounds,
+                calls_done=total_calls,
+                call_ids=seen_call_ids,
+                tool_names=invoked_tools,
+            )
             emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
             return AgentRunResult(
-                answer=redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS]),
+                answer=safe_answer,
                 model=model,
                 tool_calls=total_calls,
                 tool_rounds=rounds,
