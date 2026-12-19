@@ -604,6 +604,7 @@ async def nexus_project_chat_stream(
                 client, model=model, messages=model_messages,
                 workspace_files=payload.workspace_files, mode=payload.mode,
                 on_usage=usage_info.update,
+                cancel_check=cancelled.is_set,
             ):
                 if not publish("delta", delta):
                     return
