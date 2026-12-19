@@ -301,7 +301,7 @@ async def readiness(request: Request) -> dict[str, object]:
             },
         )
     checks = {"mongodb": "ok", "transactions": "supported"}
-    if settings.environment == "production":
+    if settings.environment.strip().casefold() == "production":
         if not settings.production_data_source_confirmed:
             raise HTTPException(
                 status_code=503,
