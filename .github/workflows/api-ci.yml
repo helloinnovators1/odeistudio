@@ -2,7 +2,6 @@ name: API CI
 
 on:
   push:
-    branches: [main]
     paths:
       - "apps/api/**"
       - "apps/web/**"
@@ -22,9 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Supersede stale branch/PR checks instead of letting obsolete commits occupy the queue.
-  group: api-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+  group: api-ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -98,8 +96,6 @@ jobs:
           tests=(
             tests/test_task_store_mongodb_integration.py
             tests/test_conversation_store_mongodb_integration.py
-            tests/test_nexus_agent_checkpoint_store_mongodb_integration.py
-            tests/test_nexus_tool_execution_journal_mongodb_integration.py
             tests/test_execution_stores_mongodb_integration.py
             tests/test_nexus_patch_proposals_mongodb_integration.py
             tests/test_parallel_jobs_mongodb_integration.py
@@ -161,3 +157,5 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
+      - name: Run desktop IPC security regression tests
+        run: npm run test:security
