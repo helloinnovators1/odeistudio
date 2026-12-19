@@ -144,5 +144,5 @@ def decrypt_tool_approval_arguments(encrypted: Mapping[str, Any], *, organizatio
         if canonical != plaintext:
             raise ValueError("decrypted approval arguments are not canonical JSON")
         return value
-    except (InvalidTag, KeyError, ValueError, TypeError, UnicodeDecodeError, RecursionError) as exc:
+    except (InvalidTag, KeyError, ValueError, TypeError, UnicodeDecodeError, UnicodeEncodeError, RecursionError) as exc:
         raise ToolApprovalEncryptionError("approval arguments failed authentication") from exc
