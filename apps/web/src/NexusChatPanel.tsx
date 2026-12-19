@@ -45,7 +45,7 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
-import { deleteNexusImageAttachment, uploadNexusImageAttachment, type NexusImageAttachment } from "./nexus-attachments";
+import { deleteNexusImageAttachment, listNexusImageAttachments, uploadNexusImageAttachment, type NexusImageAttachment } from "./nexus-attachments";
 import { buildNexusLocalDemoReply } from "./nexus-demo";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
@@ -154,6 +154,26 @@ export default function NexusChatPanel({
   const [repositorySearchError, setRepositorySearchError] = useState("");
   const repositorySearchAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { setSelectedContextPaths(initialContextPaths); }, [initialContextPaths]);
+  useEffect(() => {
+    if (!access?.accessToken || !config.apiBaseUrl || !organizationId || !projectId || !conversationId) return;
+    const controller = new AbortController();
+    void listNexusImageAttachments(
+      config.apiBaseUrl, organizationId, projectId, conversationId,
+      access.accessToken, fetch, controller.signal,
+    ).then((items) => {
+      if (controller.signal.aborted) return;
+      setImageAttachments((current) => [
+        ...current.filter((item) => item.conversation_id !== conversationId),
+        ...items.map((item) => ({
+          ...item, file_name: "Image " + item.attachment_id.slice(0, 8),
+          conversation_id: conversationId,
+        })),
+      ]);
+    }).catch((cause) => {
+      if (!controller.signal.aborted) setImageUploadError(errorMessage(cause));
+    });
+    return () => controller.abort();
+  }, [access?.accessToken, config.apiBaseUrl, organizationId, projectId, conversationId]);
   useEffect(() => {
     repositorySearchAbortRef.current?.abort();
     repositorySearchAbortRef.current = null;
