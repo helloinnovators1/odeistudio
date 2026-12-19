@@ -584,6 +584,23 @@ def _continuation(phase, **extra):
     }
 
 
+def test_agent_rejects_prior_messages_when_resuming_continuation_before_side_effects():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    checkpoints = []
+    with pytest.raises(ValueError, match="prior_messages cannot be supplied"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            continuation=_continuation("provider_requested"),
+            prior_messages=[{"role": "user", "content": "Conflicting history"}],
+            checkpoint_sink=checkpoints.append,
+        )
+    assert client.responses.calls == []
+    assert checkpoints == []
+
+
 def test_agent_resumes_replay_safe_provider_boundary_without_new_user_turn():
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
