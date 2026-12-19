@@ -174,7 +174,8 @@ class MongoNexusToolExecutionJournal:
                              run_id: str) -> dict[str, Any]:
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
-        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
+        if (not isinstance(worker_id, str) or not worker_id
+                or worker_id != worker_id.strip() or len(worker_id) > 128):
             raise ValueError("worker_id is invalid")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
@@ -328,9 +329,9 @@ class MongoNexusToolExecutionJournal:
         status: str | None = None, limit: int = 100,
     ) -> list[dict[str, Any]]:
         """List bounded, non-sensitive journal metadata for one authenticated owner."""
-        if status is not None and status not in {
+        if status is not None and (not isinstance(status, str) or status not in {
             "prepared", "dispatching", "succeeded", "failed", "reconciliation_required",
-        }:
+        }):
             raise ValueError("journal status is invalid")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("journal limit must be between 1 and 100")
@@ -396,8 +397,8 @@ class MongoNexusToolExecutionJournal:
         if include_lease:
             lease_token = row.get("lease_token")
             lease_expires_at = row.get("lease_expires_at")
-            if (not isinstance(lease_token, str) or not lease_token
-                    or not isinstance(lease_expires_at, datetime)):
+            if (row["status"] != "dispatching" or not isinstance(lease_token, str)
+                    or not lease_token or not isinstance(lease_expires_at, datetime)):
                 raise NexusToolJournalError("tool journal lease metadata is malformed")
             result["lease_token"] = lease_token
             result["lease_expires_at"] = lease_expires_at.isoformat()
