@@ -50,6 +50,17 @@ function patchNodeGypInstallFile(filePath) {
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes("tar v8 consumes input streams via its options object")) return false;
+
+  // node-gyp 13.2+ already uses tar v8's async-iterator input contract and
+  // drains the remaining source stream for checksum verification. Do not try
+  // to apply the older 13.1 compatibility rewrite to this newer implementation.
+  if (
+    source.includes("input: source.iterator({ destroyOnReturn: false })")
+    && source.includes("await finished(source.resume())")
+  ) {
+    return false;
+  }
+
   if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
     throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
   }
@@ -62,8 +73,8 @@ if (require.main === module) {
   const installFile = path.join(__dirname, "..", "node_modules", "node-gyp", "lib", "install.js");
   const changed = patchNodeGypInstallFile(installFile);
   process.stdout.write(changed
-    ? "Applied tar v8 stream compatibility patch to node-gyp.\n"
-    : "node-gyp tar v8 compatibility patch is already applied.\n");
+    ? "Applied tar v8 stream compatibility patch to node-gyp.\\n"
+    : "node-gyp already supports tar v8 or the compatibility patch is already applied.\\n");
 }
 
 module.exports = { patchNodeGypInstallFile };
