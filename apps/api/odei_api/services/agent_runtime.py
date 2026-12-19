@@ -122,7 +122,8 @@ def run_nexus_agent(
             raise AgentAuditError("NEXUS audit event delivery failed; execution stopped") from exc
 
     def checkpoint(stage: str, *, replay_history: list[Any], rounds_done: int,
-                   calls_done: int, call_ids: set[str], tool_names: list[str]) -> None:
+                   calls_done: int, call_ids: set[str], tool_names: list[str],
+                   terminal_result: dict[str, Any] | None = None) -> None:
         if continuation_sink is None:
             return
         serialized: list[Any] = []
@@ -137,6 +138,7 @@ def run_nexus_agent(
             "stage": stage, "history": serialized, "tool_rounds": rounds_done,
             "tool_calls": calls_done, "seen_call_ids": sorted(call_ids),
             "tool_names": list(tool_names),
+            **({"terminal_result": terminal_result} if terminal_result is not None else {}),
         })
 
     def remaining_seconds() -> float:
@@ -226,6 +228,11 @@ def run_nexus_agent(
                 calls_done=total_calls,
                 call_ids=seen_call_ids,
                 tool_names=invoked_tools,
+                terminal_result={
+                    "answer": safe_answer, "model": model,
+                    "tool_calls": total_calls, "tool_rounds": rounds,
+                    "tool_names": list(dict.fromkeys(invoked_tools)),
+                },
             )
             emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
             return AgentRunResult(
