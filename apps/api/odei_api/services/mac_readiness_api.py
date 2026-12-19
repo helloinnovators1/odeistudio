@@ -319,7 +319,8 @@ async def request_provider_connection(
         await audit.append(
             organization_id="platform", actor_issuer=principal.issuer,
             actor_subject=principal.subject, action="mac.provider_connection.request",
-            target_type="provider_connection", target_id=f"{record['provider']}:{record['label']}",
+            target_type="provider_connection",
+            target_id=("provider-" + hashlib.sha256((record["provider"] + ":" + record["label"]).encode()).hexdigest()[:24]),
             outcome="success", request_id=uuid4().hex,
             metadata={
                 "connection_state": record["connection_state"],
