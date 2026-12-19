@@ -269,6 +269,17 @@ def stream_nexus_chat(
     raw_characters = 0
     emitted_characters = 0
     completed = False
+    usage_reported = False
+
+    def report_terminal_usage(response: Any) -> None:
+        nonlocal usage_reported
+        if usage_reported:
+            return
+        usage = _provider_usage(response)
+        if usage is not None and on_usage is not None:
+            on_usage(usage)
+            usage_reported = True
+
     try:
         with client.responses.stream(
             model=model.strip(),
@@ -292,10 +303,9 @@ def stream_nexus_chat(
                         yield safe_delta
                 elif event_type == "response.completed":
                     completed = True
-                    usage = _provider_usage(getattr(event, "response", None))
-                    if usage is not None and on_usage is not None:
-                        on_usage(usage)
+                    report_terminal_usage(getattr(event, "response", None))
                 elif event_type in {"response.failed", "response.incomplete", "error"}:
+                    report_terminal_usage(getattr(event, "response", None))
                     raise NexusChatError("The model could not complete the streamed response")
         final_delta = redactor.finish()
         if final_delta:

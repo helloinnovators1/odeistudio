@@ -44,6 +44,21 @@ class Collection:
             if all(row.get(key) == value for key, value in query.items())
         ])
 
+    def aggregate(self, pipeline):
+        match = pipeline[0]["$match"]
+        rows = [
+            row for row in self.documents.values()
+            if all(row.get(key) == value for key, value in match.items())
+        ]
+        if not rows:
+            return Cursor([])
+        return Cursor([{
+            "request_count": len(rows),
+            "input_tokens": sum(row["input_tokens"] for row in rows),
+            "output_tokens": sum(row["output_tokens"] for row in rows),
+            "total_tokens": sum(row["total_tokens"] for row in rows),
+        }])
+
 
 @pytest.mark.asyncio
 async def test_usage_store_records_provider_tokens_without_prompt_content():
@@ -94,3 +109,46 @@ async def test_usage_store_rejects_invalid_token_counts():
             conversation_id="conversation", model="model",
             input_tokens=-1, output_tokens=1, total_tokens=0,
         )
+
+
+@pytest.mark.asyncio
+async def test_usage_totals_reconcile_all_durable_rows_and_isolate_owner_scope():
+    collection = Collection()
+    store = MongoNexusUsageStore(collection)
+    common = {
+        "organization_id": "org", "project_id": "project",
+        "owner_issuer": "issuer", "owner_subject": "subject",
+        "conversation_id": "conversation", "model": "model",
+    }
+    await store.record_provider_usage(
+        request_id="request-1", **common,
+        input_tokens=100, output_tokens=20, total_tokens=120,
+    )
+    await store.record_provider_usage(
+        request_id="request-2", **common,
+        input_tokens=30, output_tokens=10, total_tokens=40,
+    )
+    await store.record_provider_usage(
+        request_id="other-owner", **{**common, "owner_subject": "other"},
+        input_tokens=900, output_tokens=900, total_tokens=1800,
+    )
+    totals = await store.totals_for_owner(
+        organization_id="org", project_id="project",
+        owner_issuer="issuer", owner_subject="subject",
+    )
+    assert totals == {
+        "request_count": 2, "input_tokens": 130,
+        "output_tokens": 30, "total_tokens": 160,
+    }
+
+
+@pytest.mark.asyncio
+async def test_usage_totals_return_zero_for_empty_owner_scope():
+    store = MongoNexusUsageStore(Collection())
+    assert await store.totals_for_owner(
+        organization_id="org", project_id="project",
+        owner_issuer="issuer", owner_subject="subject",
+    ) == {
+        "request_count": 0, "input_tokens": 0,
+        "output_tokens": 0, "total_tokens": 0,
+    }

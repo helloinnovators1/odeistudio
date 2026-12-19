@@ -9,6 +9,7 @@ import {
   listNexusConversations,
   getNexusConversation,
   listNexusModels,
+  getNexusUsageTotals,
   type NexusChatRequest,
 } from "./nexus-chat";
 
@@ -403,5 +404,49 @@ describe("NEXUS chat transport", () => {
     await expect(sendNexusChat(base, malformed)).rejects.toThrow("unexpected response contract");
     const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response("x".repeat(32_001), { status: 200 }));
     await expect(sendNexusChat(base, oversized)).rejects.toThrow("oversized response");
+  });
+});
+
+
+describe("NEXUS durable usage totals", () => {
+  it("loads owner-scoped project ledger totals without caching or credentials in the URL", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      source: "provider_response_ledger",
+      request_count: 3,
+      input_tokens: 250,
+      output_tokens: 70,
+      total_tokens: 320,
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const totals = await getNexusUsageTotals(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, fetcher,
+    );
+    expect(totals).toEqual({
+      request_count: 3, input_tokens: 250,
+      output_tokens: 70, total_tokens: 320,
+    });
+    const [url, init] = fetcher.mock.calls[0];
+    expect(String(url)).toContain("/nexus/usage");
+    expect(String(url)).not.toContain("ephemeral-token");
+    expect(init?.method).toBe("GET");
+    expect(init?.cache).toBe("no-store");
+    expect(init?.credentials).toBe("omit");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("rejects totals that do not reconcile or claim an unrecognized source", async () => {
+    const inconsistent = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      source: "provider_response_ledger",
+      request_count: 2, input_tokens: 100, output_tokens: 50, total_tokens: 149,
+    }), { status: 200 }));
+    await expect(getNexusUsageTotals(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, inconsistent,
+    )).rejects.toThrow("invalid durable usage totals");
+    const untrusted = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      source: "client_estimate", request_count: 0,
+      input_tokens: 0, output_tokens: 0, total_tokens: 0,
+    }), { status: 200 }));
+    await expect(getNexusUsageTotals(
+      base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, untrusted,
+    )).rejects.toThrow("invalid durable usage totals");
   });
 });

@@ -281,3 +281,25 @@ def test_chat_rejects_rehydrated_images_on_assistant_messages():
             ],
             images_by_message={1: [image]},
         )
+
+
+def test_chat_stream_reports_provider_usage_when_provider_marks_response_incomplete():
+    usage = SimpleNamespace(input_tokens=40, output_tokens=8, total_tokens=48)
+    client = FakeStreamingClient([
+        SimpleNamespace(
+            type="response.output_text.delta", delta="Partial answer.",
+        ),
+        SimpleNamespace(
+            type="response.incomplete", response=SimpleNamespace(usage=usage),
+        ),
+    ])
+    reported = []
+    with pytest.raises(NexusChatError, match="could not complete"):
+        list(stream_nexus_chat(
+            client, model="test-model",
+            messages=[{"role": "user", "content": "Do some work."}],
+            on_usage=reported.append,
+        ))
+    assert reported == [{
+        "input_tokens": 40, "output_tokens": 8, "total_tokens": 48,
+    }]
