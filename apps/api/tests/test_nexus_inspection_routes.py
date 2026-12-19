@@ -836,6 +836,8 @@ def test_inspection_fails_closed_when_tool_journal_is_unavailable(
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "NEXUS_TOOL_JOURNAL_UNAVAILABLE"
     assert fake_client.responses.calls == 0
+    # Dependency preflight must not create or claim a durable run.
+    assert app.state.nexus_agent_checkpoint_store.records == {}
 
 
 def test_inspection_resumes_authenticated_replay_safe_checkpoint_without_duplicate_user_turn(
