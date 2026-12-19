@@ -315,14 +315,15 @@ async def test_journal_listing_fails_closed_on_corrupt_persisted_digest(journal)
 
 
 @pytest.mark.asyncio
-async def test_journal_dispatch_fails_closed_on_corrupt_lease_metadata(journal):
+async def test_journal_metadata_rejects_corrupt_lease_token(journal):
     await journal.prepare(
         tool_call_id="call-lease", tool_name="workspace.read_file",
         arguments={"path": "src/main.py"}, **scope(),
     )
-    prepared = journal._collection.rows[0]
-    prepared["lease_token"] = None
-    claim = await journal.begin_dispatch(
+    await journal.begin_dispatch(
         tool_call_id="call-lease", expected_version=1, worker_id="worker-a", **scope(),
     )
-    assert claim["lease_token"]
+    row = journal._collection.rows[0]
+    row["lease_token"] = None
+    with pytest.raises(NexusToolJournalError, match="lease metadata"):
+        journal._metadata(row, include_lease=True)
