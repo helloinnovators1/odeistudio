@@ -491,6 +491,25 @@ def test_agent_persists_checkpoint_boundaries_before_and_after_read_tool_dispatc
     assert checkpoints[-1]["final_answer"] == "Inspection complete."
 
 
+def test_agent_rejects_dict_subclass_provider_checkpoint_items():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    class CustomOutput(dict):
+        def items(self):
+            raise AssertionError("custom mapping method must not be invoked")
+
+    client = FakeClient([_response([CustomOutput({"type": "message"})], "Done.")])
+    checkpoints = []
+    with pytest.raises(AgentRuntimeError, match="provider output cannot be checkpointed safely"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            checkpoint_sink=checkpoints.append,
+        )
+    assert len(client.responses.calls) == 1
+    assert checkpoints == [{"schema_version": 1, "phase": "provider_requested", "model": "test-model", "mode": "agent", "history": [{"role": "user", "content": "Inspect"}], "tool_calls": 0, "tool_rounds": 0, "seen_call_ids": [], "invoked_tools": []}]
+
+
 def test_agent_stops_when_durable_checkpoint_delivery_fails(tmp_path):
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
