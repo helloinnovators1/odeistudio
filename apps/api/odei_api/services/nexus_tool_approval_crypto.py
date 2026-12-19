@@ -44,7 +44,7 @@ def _aad(*, organization_id: str, project_id: str, owner_issuer: str,
         "owner_subject": owner_subject,
         "approval_id": approval_id,
     }
-    if any(not isinstance(v, str) or not v or v != v.strip() or len(v) > 512 for v in scope.values()):
+    if any(type(v) is not str or not v or v != v.strip() or len(v) > 512 for v in scope.values()):
         raise ToolApprovalEncryptionError("approval encryption scope is invalid")
     if not owner_issuer.startswith("https://"):
         raise ToolApprovalEncryptionError("approval principal issuer must be HTTPS")
@@ -116,12 +116,16 @@ def encrypt_tool_approval_arguments(arguments: dict[str, Any], *, organization_i
             "ciphertext": base64.b64encode(ciphertext).decode()}
 
 
-def decrypt_tool_approval_arguments(encrypted: Mapping[str, Any], *, organization_id: str,
+def decrypt_tool_approval_arguments(encrypted: dict[str, Any], *, organization_id: str,
                                     project_id: str, owner_issuer: str,
                                     owner_subject: str, approval_id: str) -> dict[str, Any]:
-    if not isinstance(encrypted, Mapping) or encrypted.get("algorithm") != "AES-256-GCM":
+    if (type(encrypted) is not dict
+            or type(encrypted.get("algorithm")) is not str
+            or encrypted.get("algorithm") != "AES-256-GCM"):
         raise ToolApprovalEncryptionError("approval encryption format is unsupported")
     try:
+        if type(encrypted.get("nonce")) is not str or type(encrypted.get("ciphertext")) is not str:
+            raise TypeError("encrypted approval fields must be canonical strings")
         nonce = base64.b64decode(encrypted["nonce"], validate=True)
         ciphertext = base64.b64decode(encrypted["ciphertext"], validate=True)
         if len(nonce) != 12 or not 16 <= len(ciphertext) <= _MAX_BYTES + 16:
