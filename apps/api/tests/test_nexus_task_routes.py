@@ -89,7 +89,7 @@ class ConversationStore:
         del self.documents[conversation_id]
         return True
 
-    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None):
+    async def append(self, *, organization_id, project_id, owner_issuer, owner_subject, conversation_id, role, content, expected_version=None, mode=None, content_blocks=None):
         if self.reject_append:
             raise ConversationStoreError("Conversation message must contain 1 to 16,000 characters")
         item = await self.get_for_owner(
@@ -101,6 +101,7 @@ class ConversationStore:
             return None
         message = {
             "message_id": uuid4().hex, "role": role, "content": content,
+            **({"content_blocks": content_blocks} if content_blocks else {}),
             **({"mode": mode} if mode is not None else {}),
             "created_at": datetime.now(timezone.utc),
         }
@@ -187,7 +188,7 @@ class TaskStore:
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store")
+        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "nexus_attachment_store")
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
@@ -640,6 +641,99 @@ def test_nexus_stream_endpoint_persists_and_emits_redacted_sse_deltas(route_stat
     assert audit.events[-1]["outcome"] == "success"
 
 
+
+
+
+class CleanAttachmentStore:
+    def __init__(self):
+        import hashlib
+        self.payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image"
+        self.digest = hashlib.sha256(self.payload).hexdigest()
+
+    async def get_for_owner(self, **scope):
+        if (
+            scope["organization_id"] != "org-1"
+            or scope["project_id"] != "project-1"
+            or scope["conversation_id"] == ""
+            or scope["owner_issuer"] != "https://identity.example/"
+            or scope["owner_subject"] != "user-1"
+            or scope["attachment_id"] != "a" * 32
+        ):
+            return None
+        return {
+            "scan_status": "clean", "mime_type": "image/png",
+            "byte_size": len(self.payload), "sha256": self.digest,
+            "decoded_width": 2, "decoded_height": 3,
+        }
+
+    async def get_clean_payload_for_owner(self, **kwargs):
+        if kwargs.get("expected_sha256") != self.digest:
+            return None
+        return {"payload": self.payload}
+
+
+def test_stream_chat_persists_clean_image_block_and_dispatches_provider_input(route_state, monkeypatch):
+    _, audit, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Image chat"},
+    ).json()
+    app.state.nexus_attachment_store = CleanAttachmentStore()
+    monkeypatch.setattr("odei_api.services.nexus_tasks.model_supports_images", lambda _model=None: True)
+    captured = {}
+
+    def fake_stream(_client, *, images=None, **_kwargs):
+        captured["images"] = images
+        yield "Image understood."
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (object(), "vision-model"),
+    )
+    monkeypatch.setattr("odei_api.services.nexus_tasks.stream_nexus_chat", fake_stream)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "Describe this image."}],
+            "conversation_id": item["conversation_id"],
+            "attachment_ids": ["a" * 32],
+            "cloud_model_consent": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    saved = conversations.documents[item["conversation_id"]]["messages"]
+    assert saved[0]["content_blocks"][0]["type"] == "image"
+    assert saved[0]["content_blocks"][0]["attachment"]["width"] == 2
+    assert captured["images"][0]["data_url"].startswith("data:image/png;base64,")
+    assert saved[-1]["role"] == "assistant"
+    assert audit.events[-1]["outcome"] == "success"
+
+
+def test_stream_chat_rejects_image_when_model_capability_is_disabled(route_state, monkeypatch):
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Image capability gate"},
+    ).json()
+    app.state.nexus_attachment_store = CleanAttachmentStore()
+    monkeypatch.setattr("odei_api.services.nexus_tasks.model_supports_images", lambda _model=None: False)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "Describe this image."}],
+            "conversation_id": item["conversation_id"],
+            "attachment_ids": ["a" * 32],
+            "cloud_model_consent": True,
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "MODEL_IMAGE_INPUT_UNSUPPORTED"
+    assert conversations_message_count(item["conversation_id"], route_state) == 0
+
+
+def conversations_message_count(conversation_id, route_state):
+    return len(route_state[3].documents[conversation_id]["messages"])
 
 
 def test_nexus_chat_rejects_agent_mode_on_read_only_routes(route_state):
