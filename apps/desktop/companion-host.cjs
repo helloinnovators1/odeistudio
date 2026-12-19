@@ -196,10 +196,9 @@ class CompanionHost {
     if (this.sessionExpiresAt && Date.now() >= this.sessionExpiresAt - 60_000) {
       try { await this.renewSession(); }
       catch {
-        const root = this.workspaceRoot;
-        if (!root) throw new Error("Companion session expired and workspace binding is unavailable");
-        await this.stop();
-        await this.launch(root);
+        // All callers that observed the same failed single-flight renewal must
+        // share one re-pair operation rather than racing separate child launches.
+        await this.recoverSession();
       }
     }
     const requestPort = this.port;
