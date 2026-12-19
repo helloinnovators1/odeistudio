@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from odei_api.services.nexus_malware_scanner import MAX_SCANNER_SIGNATURE_AGE_SECONDS
 from odei_api.services.nexus_attachments import (
     MAX_IMAGE_ATTACHMENTS_PER_MESSAGE,
     NexusImageAttachmentRef,
     NexusImageContentBlock,
     validate_image_attachment_batch,
 )
+from odei_api.services.nexus_malware_scanner import MAX_SCANNER_SIGNATURE_AGE_SECONDS
 
 
 class NexusImageResolutionError(ValueError):
