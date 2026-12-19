@@ -424,10 +424,19 @@ def run_nexus_agent(
                     else workspace_tools.execute(name, arguments)
                 )
                 if tool_journal_sink is not None and journal_lease is not None:
-                    tool_journal_sink("complete", {
-                        "tool_call_id": call_id, "lease_token": journal_lease["lease_token"],
-                        "expected_version": journal_lease["version"], "result": result,
-                    })
+                    try:
+                        tool_journal_sink("complete", {
+                            "tool_call_id": call_id, "lease_token": journal_lease["lease_token"],
+                            "expected_version": journal_lease["version"], "result": result,
+                        })
+                    except Exception as exc:
+                        # The handler has already returned. A failed journal commit
+                        # cannot safely be downgraded to an ordinary tool failure:
+                        # preserve the in-flight intent for authenticated recovery.
+                        raise AgentToolOutcomeUncertain(
+                            "NEXUS tool completed but its result was not durably recorded; "
+                            "the intent remains in-flight for authenticated reconciliation."
+                        ) from exc
                 invoked_tools.append(name)
                 emit_event("agent.tool.completed", tool_name=name, call_number=total_calls)
             except GovernedToolExecutionUncertain as exc:
