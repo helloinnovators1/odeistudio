@@ -183,6 +183,7 @@ class MongoNexusAttachmentStore:
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "sha256": expected_sha256, "scan_status": "quarantined",
                 "verification_lease_owner": worker_id, "verification_lease_id": lease_id,
+                "verification_lease_expires_at": {"$gt": datetime.now(timezone.utc)},
             },
             {"$set": {
                 "scan_status": "rejected", "verification_rejection_code": reason_code,
@@ -214,6 +215,7 @@ class MongoNexusAttachmentStore:
             "scan_status": "quarantined",
             "verification_lease_owner": worker_id,
             "verification_lease_id": lease_id,
+            "verification_lease_expires_at": {"$gt": now},
         }
         if scan_attempts >= max_attempts:
             update = {
