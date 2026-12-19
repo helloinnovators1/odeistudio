@@ -925,7 +925,8 @@ async def nexus_project_chat(
             detail={"code": "NEXUS_CHAT_UNAVAILABLE", "message": "NEXUS chat is temporarily unavailable."},
         ) from exc
 
-    if result.usage is not None:
+    provider_usage = getattr(result, "usage", None)
+    if provider_usage is not None:
         usage_store = getattr(request.app.state, "nexus_usage_store", None)
         if usage_store is None:
             raise HTTPException(status_code=503, detail={
@@ -941,9 +942,9 @@ async def nexus_project_chat(
                 owner_subject=principal.subject,
                 conversation_id=payload.conversation_id or "stateless",
                 model=result.model,
-                input_tokens=result.usage["input_tokens"],
-                output_tokens=result.usage["output_tokens"],
-                total_tokens=result.usage["total_tokens"],
+                input_tokens=provider_usage["input_tokens"],
+                output_tokens=provider_usage["output_tokens"],
+                total_tokens=provider_usage["total_tokens"],
             )
         except Exception as exc:
             logger.error("NEXUS provider usage persistence failed (%s)", type(exc).__name__)
