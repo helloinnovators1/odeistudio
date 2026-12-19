@@ -2,6 +2,8 @@ services:
   clamav:
     image: ${CLAMAV_IMAGE:-clamav/clamav:stable}
     restart: unless-stopped
+    environment:
+      TZ: UTC
     mem_limit: 2g
     cpus: "2.0"
     healthcheck:
@@ -23,6 +25,7 @@ services:
         condition: service_healthy
     network_mode: "service:clamav"
     environment:
+      TZ: UTC
       MONGODB_URI: ${MONGODB_URI:?MONGODB_URI is required}
       MONGODB_DATABASE: ${MONGODB_DATABASE:-odei_studio}
       CLAMAV_PORT: "3310"
