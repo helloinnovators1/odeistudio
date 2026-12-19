@@ -51,8 +51,8 @@ class CompanionHost {
   constructor({ executablePath, origin, environment = process.env, fetchImpl = fetch }) {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
     this.environment = environment; this.fetchImpl = fetchImpl;
-    this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null;
-    this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.renewing = null; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
+    this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null; this.recovering = null;
+    this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
   }
   status() {
     return { running: Boolean(this.child && this.child.exitCode === null && !this.child.killed),
@@ -178,7 +178,20 @@ class CompanionHost {
     try { await renewal; }
     finally { if (this.renewing === renewal) this.renewing = null; }
   }
+  async recoverSession() {
+    if (this.recovering) return this.recovering;
+    const root = this.workspaceRoot;
+    if (!root) throw new Error("Companion session expired and workspace binding is unavailable");
+    const recovery = (async () => {
+      await this.stop();
+      await this.launch(root);
+    })();
+    this.recovering = recovery;
+    try { await recovery; }
+    finally { if (this.recovering === recovery) this.recovering = null; }
+  }
   async request(route, options = {}) {
+    if (this.recovering) await this.recovering;
     if (!this.port || !this.token || !this.workspaceId) throw new Error("Selected workspace companion is not paired");
     if (this.sessionExpiresAt && Date.now() >= this.sessionExpiresAt - 60_000) {
       try { await this.renewSession(); }
@@ -189,16 +202,18 @@ class CompanionHost {
         await this.launch(root);
       }
     }
-    try { return await this.requestAt(this.port, route, { ...options, token: this.token }); }
+    const requestPort = this.port;
+    const requestToken = this.token;
+    try { return await this.requestAt(requestPort, route, { ...options, token: requestToken }); }
     catch (error) {
       // Never replay a non-idempotent request after an authentication failure:
       // the caller must reconcile the operation before deciding whether to retry.
       const method = String(options.method || "GET").toUpperCase();
       if (error.status !== 401 || method !== "GET") throw error;
-      const root = this.workspaceRoot;
-      if (!root) throw error;
-      await this.stop();
-      await this.launch(root);
+      // Concurrent expired-session GETs share one stop/re-pair cycle. A request
+      // that lost the race waits for that cycle rather than killing its new child.
+      if (this.recovering) await this.recovering;
+      else if (this.port === requestPort && this.token === requestToken) await this.recoverSession();
       return this.requestAt(this.port, route, { ...options, token: this.token });
     }
   }
