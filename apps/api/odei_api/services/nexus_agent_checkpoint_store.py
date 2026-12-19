@@ -42,11 +42,31 @@ class MongoAgentCheckpointStore:
         )
 
     @staticmethod
-    def _scope(*, organization_id: str, project_id: str, owner_issuer: str,
+    def _owner_scope(*, organization_id: str, project_id: str,
+                     owner_issuer: str, owner_subject: str) -> dict[str, str]:
+        values = {
+            "organization_id": organization_id, "project_id": project_id,
+            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+        }
+        for name, value in values.items():
+            if (not isinstance(value, str) or not value
+                    or value != value.strip() or len(value) > 512):
+                raise ValueError(f"checkpoint {name} is invalid")
+        if not owner_issuer.startswith("https://"):
+            raise ValueError("checkpoint owner_issuer must be HTTPS")
+        return values
+
+    @classmethod
+    def _scope(cls, *, organization_id: str, project_id: str, owner_issuer: str,
                owner_subject: str, run_id: str) -> dict[str, str]:
-        return {"organization_id": organization_id, "project_id": project_id,
-                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
-                "run_id": run_id}
+        owner = cls._owner_scope(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+        )
+        if (not isinstance(run_id, str) or not run_id
+                or run_id != run_id.strip() or len(run_id) > 512):
+            raise ValueError("checkpoint run_id is invalid")
+        return {**owner, "run_id": run_id}
 
     @staticmethod
     def _validate_continuation(continuation: Any) -> dict[str, Any]:
@@ -92,8 +112,10 @@ class MongoAgentCheckpointStore:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("checkpoint limit must be between 1 and 100")
         scope = {
-            "organization_id": organization_id, "project_id": project_id,
-            "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+            **self._owner_scope(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=owner_issuer, owner_subject=owner_subject,
+            ),
             "status": {"$in": ["ready", "paused", "claimed"]},
             "expires_at": {"$gt": datetime.now(timezone.utc)},
         }
