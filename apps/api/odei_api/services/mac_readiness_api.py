@@ -6,11 +6,15 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
+import hashlib
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.security.mac_rbac import require_mac_permission, resolve_mac_access
 from odei_api.services.mac_readiness_engine import build_offline_readiness_report, provider_catalogue
+from odei_api.services.mac_provider_connections import (
+    MacProviderConnectionConflict, MacProviderConnectionError,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/mac/deployment-readiness", tags=["mac"])
@@ -194,3 +198,141 @@ async def read_provider_catalogue(
         "catalogue_status": "candidate_only",
         "operations_enabled": False,
     }
+
+
+class ProviderConnectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: StrictStr = Field(min_length=2, max_length=64)
+    label: StrictStr = Field(min_length=1, max_length=80)
+
+
+def _operator_id(principal: Principal) -> str:
+    identity = f"{principal.issuer}\\0{principal.subject}".encode()
+    return "oidc-" + hashlib.sha256(identity).hexdigest()
+
+
+async def _provider_context(request: Request, principal: Principal, permission: str):
+    settings = get_settings()
+    if not settings.mac_platform_operators_json.strip():
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_OPERATOR_REGISTRY_NOT_CONFIGURED",
+            "message": "Platform operator assignments are not configured.",
+        })
+    try:
+        access = resolve_mac_access(
+            settings.mac_platform_operators_json,
+            issuer=principal.issuer,
+            subject=principal.subject,
+        )
+        require_mac_permission(access, permission)
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            audit = getattr(request.app.state, "audit_event_store", None)
+            if audit is None:
+                raise HTTPException(status_code=503, detail={
+                    "code": "MAC_AUDIT_UNAVAILABLE",
+                    "message": "Provider access decisions cannot be audited.",
+                }) from exc
+            try:
+                await audit.append(
+                    organization_id="platform", actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, action="mac.provider_connection.access",
+                    target_type="provider_registry", target_id="provider-connections",
+                    outcome="denied", request_id=uuid4().hex,
+                    metadata={"required_permission": permission},
+                )
+            except Exception as audit_exc:
+                raise HTTPException(status_code=503, detail={
+                    "code": "MAC_AUDIT_UNAVAILABLE",
+                    "message": "Denied provider access could not be audited.",
+                }) from audit_exc
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_OPERATOR_REGISTRY_INVALID",
+            "message": "Platform operator assignments are unavailable.",
+        }) from exc
+    store = getattr(request.app.state, "mac_provider_connection_store", None)
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if store is None or audit is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_PROVIDER_STORAGE_UNAVAILABLE",
+            "message": "Provider connection inventory and audit storage are unavailable.",
+        })
+    return store, audit
+
+
+@router.get("/providers/connections")
+async def list_provider_connections(
+    request: Request,
+    principal: Principal = principal_dependency,
+):
+    store, audit = await _provider_context(request, principal, "mac:read")
+    try:
+        connections = await store.list_connections()
+        await audit.append(
+            organization_id="platform", actor_issuer=principal.issuer,
+            actor_subject=principal.subject, action="mac.provider_connections.list",
+            target_type="provider_registry", target_id="provider-connections",
+            outcome="success", request_id=uuid4().hex,
+            metadata={"connection_count": len(connections)},
+        )
+    except Exception as exc:
+        logger.error("MAC provider inventory read failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_PROVIDER_STORAGE_UNAVAILABLE",
+            "message": "Provider inventory could not be safely read and audited.",
+        }) from exc
+    return {"connections": connections}
+
+
+@router.post("/providers/connections", status_code=201)
+async def request_provider_connection(
+    payload: ProviderConnectionRequest,
+    request: Request,
+    principal: Principal = principal_dependency,
+):
+    store, audit = await _provider_context(request, principal, "mac:providers:manage")
+    try:
+        record = await store.request_connection(
+            provider=payload.provider,
+            label=payload.label,
+            actor=_operator_id(principal),
+        )
+    except MacProviderConnectionError as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "MAC_PROVIDER_CONNECTION_INVALID",
+            "message": str(exc),
+        }) from exc
+    except MacProviderConnectionConflict as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "MAC_PROVIDER_CONNECTION_CONFLICT",
+            "message": str(exc),
+        }) from exc
+    except Exception as exc:
+        logger.error("MAC provider connection request failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_PROVIDER_STORAGE_UNAVAILABLE",
+            "message": "Provider connection request could not be persisted.",
+        }) from exc
+    try:
+        await audit.append(
+            organization_id="platform", actor_issuer=principal.issuer,
+            actor_subject=principal.subject, action="mac.provider_connection.request",
+            target_type="provider_connection", target_id=f"{record['provider']}:{record['label']}",
+            outcome="success", request_id=uuid4().hex,
+            metadata={
+                "connection_state": record["connection_state"],
+                "credential_values_stored": False,
+                "adapter_status": record["adapter_status"],
+            },
+        )
+    except Exception as exc:
+        # This inventory entry is harmless and remains explicitly disconnected.
+        # Do not report a successful request if its audit event could not be stored.
+        logger.error("MAC provider connection audit failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_AUDIT_UNAVAILABLE",
+            "message": "Connection intent exists but its audit event failed; inspect the inventory before retrying.",
+        }) from exc
+    return {"connection": record}
