@@ -6,6 +6,7 @@ from io import BytesIO
 from PIL import Image
 
 from odei_api.services.nexus_malware_scanner import MalwareVerdict
+from odei_api.nexus_image_worker import NexusImageVerificationWorker
 from odei_api.services.nexus_image_verification import (
     NexusImageVerificationError,
     retrieve_clean_image_for_owner,
@@ -122,3 +123,41 @@ async def test_clean_retrieval_requires_owner_scope_and_digest():
             store, **{**store.scope, "owner_subject": "other"},
             expected_sha256=store.digest,
         )
+
+
+class LeasedWorkerStore(Store):
+    def __init__(self):
+        super().__init__()
+        self.released = []
+
+    async def claim_next_for_verification(self, **_kwargs):
+        return {**self.scope, "scan_attempts": 1}
+
+    async def release_verification_claim(self, **kwargs):
+        self.released.append(kwargs)
+        return True
+
+
+@pytest.mark.asyncio
+async def test_worker_claims_and_processes_quarantined_image():
+    store, scanner = LeasedWorkerStore(), Scanner()
+    worker = NexusImageVerificationWorker(
+        store=store, scanner=scanner, worker_id="worker-test", poll_seconds=1,
+    )
+    assert await worker.run_once()
+    assert store.status == "clean"
+    assert scanner.scanned == store.payload
+    assert store.released == []
+
+
+@pytest.mark.asyncio
+async def test_worker_releases_failed_image_for_bounded_retry():
+    store = LeasedWorkerStore()
+    scanner = Scanner(error=RuntimeError("clamd unavailable"))
+    worker = NexusImageVerificationWorker(
+        store=store, scanner=scanner, worker_id="worker-test", poll_seconds=1,
+    )
+    assert await worker.run_once()
+    assert store.status == "quarantined"
+    assert len(store.released) == 1
+    assert store.released[0]["scan_attempts"] == 1
