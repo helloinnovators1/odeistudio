@@ -241,9 +241,9 @@ def run_nexus_agent(
         phase = continuation.get("phase")
         continuation_version = continuation.get("schema_version")
         if (
-            not isinstance(phase, str)
+            type(phase) is not str
             or isinstance(continuation_version, bool)
-            or not isinstance(continuation_version, int)
+            or type(continuation_version) is not int
             or continuation_version != 1
             or phase not in {
                 "provider_requested", "tool_results_recorded", "steered", "final_answer",
@@ -271,23 +271,23 @@ def run_nexus_agent(
         raw_calls = continuation.get("tool_calls", 0)
         raw_rounds = continuation.get("tool_rounds", 0)
         if (
-            not isinstance(raw_history, list) or len(raw_history) > 256
-            or not isinstance(raw_seen, list)
+            type(raw_history) is not list or len(raw_history) > 256
+            or type(raw_seen) is not list
             or not all(
-                isinstance(item, str) and item and item == item.strip() and len(item) <= 128
+                type(item) is str and item and item == item.strip() and len(item) <= 128
                 for item in raw_seen
             )
             or len(raw_seen) > MAX_AGENT_TOOL_CALLS or len(set(raw_seen)) != len(raw_seen)
-            or not isinstance(raw_invoked, list)
+            or type(raw_invoked) is not list
             or len(raw_invoked) > MAX_AGENT_TOOL_CALLS
             or not all(
                 isinstance(item, str) and item and item == item.strip() and len(item) <= 128
                 for item in raw_invoked
             )
-            or isinstance(raw_calls, bool) or not isinstance(raw_calls, int)
+            or isinstance(raw_calls, bool) or type(raw_calls) is not int
             or not 0 <= raw_calls <= MAX_AGENT_TOOL_CALLS or raw_calls != len(raw_seen)
             or len(raw_invoked) > raw_calls
-            or isinstance(raw_rounds, bool) or not isinstance(raw_rounds, int)
+            or isinstance(raw_rounds, bool) or type(raw_rounds) is not int
             or not 0 <= raw_rounds <= MAX_AGENT_TURNS
         ):
             raise AgentRuntimeError("NEXUS continuation metadata is invalid")
@@ -300,7 +300,7 @@ def run_nexus_agent(
         invoked_tools = list(raw_invoked)
         if phase == "final_answer":
             final_answer = continuation.get("final_answer")
-            if not isinstance(final_answer, str) or not final_answer.strip():
+            if type(final_answer) is not str or not final_answer.strip():
                 raise AgentRuntimeError("NEXUS final-answer checkpoint is invalid")
             emit_event("agent.run.resumed", phase="final_answer")
             emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
