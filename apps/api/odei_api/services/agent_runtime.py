@@ -231,11 +231,30 @@ def run_nexus_agent(
     invoked_tools: list[str] = []
     if continuation is not None:
         phase = continuation.get("phase")
-        if continuation.get("schema_version") != 1 or phase not in {
-            "provider_requested", "tool_results_recorded", "steered", "final_answer",
-        }:
+        continuation_version = continuation.get("schema_version")
+        if (
+            isinstance(continuation_version, bool)
+            or not isinstance(continuation_version, int)
+            or continuation_version != 1
+            or phase not in {
+                "provider_requested", "tool_results_recorded", "steered", "final_answer",
+            }
+        ):
             raise AgentRuntimeError(
                 "NEXUS continuation is not at a replay-safe boundary; pending tool calls require reconciliation"
+            )
+        # New checkpoints persist the selected model and mode. When present,
+        # these must match the resumed request so a queued continuation cannot
+        # silently change execution policy or model context. Missing values are
+        # accepted only for legacy v1 checkpoints created before these bindings.
+        checkpoint_model = continuation.get("model")
+        checkpoint_mode = continuation.get("mode")
+        if (
+            (checkpoint_model is not None and checkpoint_model != model)
+            or (checkpoint_mode is not None and checkpoint_mode != mode)
+        ):
+            raise AgentRuntimeError(
+                "NEXUS continuation model or mode does not match the resumed run"
             )
         raw_history = continuation.get("history")
         raw_seen = continuation.get("seen_call_ids", [])
