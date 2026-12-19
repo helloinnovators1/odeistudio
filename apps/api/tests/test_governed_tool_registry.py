@@ -486,3 +486,18 @@ def test_dispatch_rejects_approval_string_subclasses_before_consumption():
     assert calls == []
     assert consumed == []
     assert events == []
+
+
+def test_dispatch_requires_literal_true_from_durable_approval_consumer():
+    calls = []
+    registry, events = _registry(
+        lambda args: calls.append(args) or "unexpected",
+        consume=lambda _approval: 1,
+    )
+    arguments = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="could not be verified or consumed"):
+        registry.execute(
+            "run_diagnostics", arguments, approval=_approval(arguments)
+        )
+    assert calls == []
+    assert events == []
