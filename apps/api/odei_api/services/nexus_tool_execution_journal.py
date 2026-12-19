@@ -404,6 +404,7 @@ class MongoNexusToolExecutionJournal:
         lease_expires_at = row.get("lease_expires_at")
         if row["status"] == "dispatching":
             if (not isinstance(lease_token, str) or not lease_token
+                    or lease_token != lease_token.strip() or len(lease_token) > 128
                     or not isinstance(lease_expires_at, datetime)):
                 raise NexusToolJournalError("tool journal lease metadata is invalid")
         elif lease_token is not None or lease_expires_at is not None:
