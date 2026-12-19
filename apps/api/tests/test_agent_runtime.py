@@ -942,8 +942,18 @@ def test_uncertain_governed_handler_failure_keeps_tool_journal_in_flight(tmp_pat
         workspace_registry.close()
 
 
-def test_live_agent_loop_consumes_exact_one_use_approval_before_write_handler():
+def test_live_agent_loop_consumes_exact_one_use_approval_before_write_handler(monkeypatch):
     import time
+    from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
+
+    original_allows = NexusCapabilityPolicy.allows
+    monkeypatch.setattr(
+        NexusCapabilityPolicy,
+        "allows",
+        staticmethod(lambda mode, capability: (
+            mode == "agent" and capability == "execution.run"
+        ) or original_allows(mode, capability)),
+    )
 
     from odei_api.services.governed_tool_registry import (
         GovernedToolRegistry,
@@ -1026,7 +1036,17 @@ def test_live_agent_loop_consumes_exact_one_use_approval_before_write_handler():
     ]
 
 
-def test_live_agent_loop_never_calls_write_handler_when_approval_consumption_fails():
+def test_live_agent_loop_never_calls_write_handler_when_approval_consumption_fails(monkeypatch):
+    from odei_api.services.nexus_capabilities import NexusCapabilityPolicy
+
+    original_allows = NexusCapabilityPolicy.allows
+    monkeypatch.setattr(
+        NexusCapabilityPolicy,
+        "allows",
+        staticmethod(lambda mode, capability: (
+            mode == "agent" and capability == "execution.run"
+        ) or original_allows(mode, capability)),
+    )
     from odei_api.services.governed_tool_registry import (
         GovernedToolRegistry,
         ToolApproval,
