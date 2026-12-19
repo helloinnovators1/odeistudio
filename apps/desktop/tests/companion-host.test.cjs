@@ -434,13 +434,16 @@ test("explicit companion stop cancels an in-flight automatic session recovery", 
 
 test("a newer companion start supersedes an older automatic recovery", async () => {
   const { EventEmitter } = require("node:events");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-recovery-generation-"));
+  const newRoot = path.join(base, "new-workspace");
+  fs.mkdirSync(newRoot);
   const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
   const child = new EventEmitter();
   child.exitCode = null;
   child.killed = false;
   child.kill = () => { child.killed = true; };
   host.child = child;
-  host.workspaceRoot = "/selected/workspace";
+  host.workspaceRoot = base;
   let launches = 0;
   host.launch = async (root, options = {}) => {
     launches += 1;
@@ -449,14 +452,19 @@ test("a newer companion start supersedes an older automatic recovery", async () 
     host.workspaceRoot = root;
     return host.status();
   };
-  const recovery = host.recoverSession();
-  await new Promise(resolve => setImmediate(resolve));
-  const newerStart = host.start("/new/workspace");
-  child.exitCode = 0;
-  child.emit("exit", 0, null);
-  const [recoveryResult, startResult] = await Promise.allSettled([recovery, newerStart]);
-  assert.equal(recoveryResult.status, "rejected");
-  assert.match(recoveryResult.reason.message, /superseded/i);
-  assert.equal(startResult.status, "fulfilled");
-  assert.equal(launches, 1);
+  try {
+    const recovery = host.recoverSession();
+    await new Promise(resolve => setImmediate(resolve));
+    const newerStart = host.start(newRoot);
+    child.exitCode = 0;
+    child.emit("exit", 0, null);
+    const [recoveryResult, startResult] = await Promise.allSettled([recovery, newerStart]);
+    assert.equal(recoveryResult.status, "rejected");
+    assert.match(recoveryResult.reason.message, /superseded/i);
+    assert.equal(startResult.status, "fulfilled");
+    assert.equal(launches, 1);
+  } finally {
+    host.terminate();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
