@@ -380,37 +380,37 @@ async def consume_tool_approval(
     """Internal execution handshake: atomically consume an approved exact action once."""
     digest = _digest(payload.tool_name, payload.arguments)
     collection, audit = await _context(request, organization_id, project_id, principal)
-    now = datetime.now(timezone.utc)
     try:
-        stored = await collection.find_one(
-            {**_scope(organization_id, project_id, principal),
-             "approval_id": approval_id, "tool_name": payload.tool_name,
-             "arguments_sha256": digest, "status": "approved",
-             "arguments_encrypted": {"$exists": True},
-             "expires_at": {"$gt": now}},
-            {"_id": 0},
+        approval = await resolve_approved_tool_action(
+            collection,
+            organization_id=organization_id,
+            project_id=project_id,
+            principal=principal,
+            tool_name=payload.tool_name,
+            arguments=payload.arguments,
         )
-        if stored is None or _arguments(stored, principal) != payload.arguments:
-            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_INVALID_OR_CONSUMED", "message": "Approval is missing, expired, denied, consumed, or does not match the authenticated stored arguments."})
-        row = await collection.find_one_and_update(
-            {**_scope(organization_id, project_id, principal),
-             "approval_id": approval_id, "tool_name": payload.tool_name,
-             "arguments_sha256": digest, "status": "approved",
-             "decision_audited": True, "arguments_encrypted": {"$exists": True},
-             "expires_at": {"$gt": now}},
-            {"$set": {"status": "consumed", "consumed_at": now, "updated_at": now},
-             "$inc": {"version": 1}},
-            return_document=ReturnDocument.AFTER,
+        if approval is None or approval.approval_id != approval_id:
+            raise HTTPException(status_code=409, detail={
+                "code": "TOOL_APPROVAL_INVALID_OR_CONSUMED",
+                "message": "Approval is missing, expired, denied, consumed, or does not match the exact authenticated action.",
+            })
+        consumed = await consume_approved_tool_action(
+            collection, audit,
+            organization_id=organization_id,
+            project_id=project_id,
+            principal=principal,
+            approval=approval,
         )
-        if row is None:
-            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_INVALID_OR_CONSUMED", "message": "Approval is missing, expired, denied, already consumed, or does not match the exact tool arguments."})
-        # Re-authenticate the exact ciphertext after atomic consumption.
-        consumed_arguments = _arguments(row, principal)
-        if consumed_arguments != payload.arguments or _digest(payload.tool_name, consumed_arguments) != digest:
-            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_ARGUMENTS_CHANGED", "message": "The consumed approval no longer matches its authenticated arguments."})
-        await _audit(audit, principal, organization_id, project_id, approval_id, "nexus.tool_approval.consumed", "success", {"tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"]})
+        if not consumed:
+            raise HTTPException(status_code=409, detail={
+                "code": "TOOL_APPROVAL_INVALID_OR_CONSUMED",
+                "message": "Approval is missing, expired, denied, already consumed, or does not match the exact tool arguments.",
+            })
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_CONSUME_FAILED", "message": "Approval consumption could not be durably audited."}) from exc
+        raise HTTPException(status_code=503, detail={
+            "code": "TOOL_APPROVAL_CONSUME_FAILED",
+            "message": "Approval consumption and its audit could not be committed atomically.",
+        }) from exc
     return {"approval_id": approval_id, "consumed": True, "tool_name": payload.tool_name, "arguments_sha256": digest}
