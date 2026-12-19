@@ -752,6 +752,28 @@ def test_agent_rejects_malformed_continuation_envelopes(continuation):
     assert client.responses.calls == []
 
 
+def test_agent_rejects_dict_subclass_continuation_before_side_effects():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    class CustomContinuation(dict):
+        def get(self, key, default=None):
+            if key == "phase":
+                return "final_answer"
+            return super().get(key, default)
+
+    client = FakeClient([])
+    checkpoints = []
+    with pytest.raises(TypeError, match="continuation must be a dictionary"):
+        run_nexus_agent(
+            client, model="test-model", task="resume-placeholder",
+            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            continuation=CustomContinuation(_continuation("provider_requested")),
+            checkpoint_sink=checkpoints.append,
+        )
+    assert client.responses.calls == []
+    assert checkpoints == []
+
+
 def test_agent_refuses_to_replay_unreconciled_pending_tool_calls():
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
