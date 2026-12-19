@@ -170,7 +170,7 @@ class MongoConversationStore:
                             "input": {"$ifNull": ["$messages", []]},
                             "as": "message",
                             "in": {"$add": [
-                                {"$strLenBytes": "$message.content"},
+                                {"$strLenBytes": {"$ifNull": ["$message.content", ""]}},
                                 {"$ifNull": ["$message.content_blocks_bytes", 0]},
                             ]},
                         }}},
