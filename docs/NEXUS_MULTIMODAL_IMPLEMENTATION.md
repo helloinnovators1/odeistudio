@@ -38,7 +38,7 @@ Status: Browser image upload/paste/drop and opt-in dictation are implemented in 
 - Tests cover binary signatures, integrity, storage scoping, metadata hiding, quarantine and authenticated upload/metadata behavior.
 
 ### Implemented in draft PR #277; deployment still required
-1. A dedicated worker claims quarantined attachments with bounded leases/retries, scans the exact stored bytes with ClamAV INSTREAM, safely decodes in a bounded Pillow worker, derives dimensions, verifies SHA-256 and atomically promotes only clean records. Scanner/decoder errors fail closed; exhausted retries move to review.
+1. A dedicated worker claims quarantined attachments with bounded leases/retries, checks ClamAV VERSION and rejects stale/future signature databases, scans the exact stored bytes with INSTREAM, safely decodes in a bounded Pillow worker, derives dimensions, verifies SHA-256 and atomically promotes only clean records. Scanner/decoder errors fail closed; exhausted retries move to review.
 2. Authenticated Ask/Debug chat resolves exact owner-scoped clean refs, rechecks digest and scanner evidence, persists typed image blocks and dispatches provider image input only when the selected model has server-side `supports_images: true`.
 3. Browser sends opaque attachment IDs only and blocks submission until the latest attachment metadata reports clean/model-usable. Agent inspection and Plan remain text-only.
 4. The compose worker/ClamAV stack is committed, but not yet deployed. Production media remains unusable until the worker, ClamAV signatures and MongoDB connectivity are deployed and verified.
