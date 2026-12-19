@@ -115,6 +115,26 @@ class MongoNexusAttachmentStore:
         ):
             raise NexusAttachmentStoreError("Image verification lease configuration is invalid")
         now = datetime.now(timezone.utc)
+        await self._collection.update_many(
+            {
+                "scan_status": "quarantined",
+                "scan_attempts": {"$gte": max_attempts},
+                "$or": [
+                    {"verification_lease_expires_at": {"$exists": False}},
+                    {"verification_lease_expires_at": {"$lte": now}},
+                ],
+            },
+            {
+                "$set": {
+                    "scan_status": "review_required",
+                    "verification_failed_at": now,
+                },
+                "$unset": {
+                    "verification_lease_id": "", "verification_lease_owner": "",
+                    "verification_lease_expires_at": "", "next_verification_at": "",
+                },
+            },
+        )
         return await self._collection.find_one_and_update(
             {
                 "scan_status": "quarantined",
