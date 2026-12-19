@@ -1,9 +1,9 @@
 # Production and Deployment Readiness
 
-**Assessment date:** 2026-11-29  
-**External deployment evidence last reported:** 2026-11-23 (current live status unverified)
+**Assessment date:** 2026-12-18
+**External deployment evidence last reported:** 2026-11-23 (live status has not been reverified for this assessment)
 **Assessed main baseline:** `1fdaaa2405682ad7839773e3aecbbc0f60349de8`  
-**Decision:** **NO-GO for full product production use.** The ODEI web shell was reported deployed on Vercel with `/odeistudio` host rewrites in a 2026-11-23 snapshot; the live deployment has not been independently reverified on 2026-11-29. The API, production identity, database, secret management, hardened workers, staging acceptance, and operational recovery have not been demonstrated. A working static frontend URL is not an accepted production platform.
+**Decision:** **NO-GO for full product production use.** The ODEI web shell was reported deployed on Vercel with `/odeistudio` host rewrites in a 2026-11-23 snapshot; the live deployment has not been independently reverified on 2026-12-18. The API, production identity, database, secret management, hardened workers, staging acceptance, and operational recovery have not been demonstrated. A working static frontend URL is not an accepted production platform.
 
 ## Verified repository and provider evidence
 
