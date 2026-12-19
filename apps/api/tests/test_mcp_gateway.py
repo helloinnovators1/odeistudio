@@ -306,3 +306,31 @@ def test_mcp_gateway_rejects_non_finite_and_non_json_arguments_before_dispatch()
             _validate_tool_arguments({"score": value}, schema)
     with pytest.raises(McpGatewayError):
         _validate_tool_arguments({"score": object()}, schema)
+
+
+def test_mcp_gateway_accepts_negative_numeric_bounds_and_enforces_them():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {"offset": {"type": "number", "minimum": -12.5, "maximum": 4}},
+        "required": ["offset"],
+    })
+    _validate_tool_arguments({"offset": -12.5}, schema)
+    _validate_tool_arguments({"offset": 0}, schema)
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments({"offset": -12.6}, schema)
+
+
+@pytest.mark.parametrize("property_schema", [
+    {"type": "string", "minLength": 1.5},
+    {"type": "integer", "enum": [True]},
+    {"type": "number", "enum": [float("inf")]},
+    {"type": "string", "minLength": 8, "maxLength": 2},
+    {"type": "number", "minimum": 10, "maximum": -10},
+])
+def test_mcp_gateway_rejects_invalid_schema_bounds_and_enums(property_schema):
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"value": property_schema},
+            "required": ["value"],
+        })
