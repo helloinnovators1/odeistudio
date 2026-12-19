@@ -145,3 +145,10 @@ Confirm any additional settings in the exact release commit's `apps/api/odei_api
 - Authenticated MAD metrics: `GET /api/v1/mad/execution-metrics` — requires verified identity and operator permission.
 
 A release is **GO** only when every release-blocking gate above has an evidence link, an owner and an approval. Until then, keep production traffic disabled and use isolated development/staging environments with synthetic data.
+
+
+### Production readiness data-source confirmation gate
+
+The API now has an explicit fail-closed production gate. In `ENVIRONMENT=production`, `/api/v1/health/ready` returns HTTP 503 with `data_source=operator_confirmation_required` unless the server-side setting `PRODUCTION_DATA_SOURCE_CONFIRMED=true` is present. After confirmation, the response reports `data_source=operator_confirmed` alongside the MongoDB and transaction checks.
+
+This setting is an operator attestation, not an automatic discovery mechanism and not a substitute for a migration-version check. Set it to true **only after** independently reconciling the deployed `MONGODB_DATABASE` and cluster identity with the approved production target, confirming whether an empty database is intended, and reviewing backup/restore evidence. Keep it unset/false while the source remains uncertain. Never put the MongoDB URI or credentials in this flag, logs, Git, or issue comments.
