@@ -220,6 +220,7 @@ export default function NexusChatPanel({
   const [inspectionRunning, setInspectionRunning] = useState(false);
   const [sending, setSending] = useState(false);
   const [lastChatUsage, setLastChatUsage] = useState<NexusChatUsage | null>(null);
+  const [panelChatUsage, setPanelChatUsage] = useState<NexusChatUsage>({ input_tokens: 0, output_tokens: 0, total_tokens: 0 });
   const [chatError, setChatError] = useState("");
   const [integrationsOpen, setIntegrationsOpen] = useState(false);
   const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
@@ -1746,6 +1747,13 @@ export default function NexusChatPanel({
         });
       });
       setLastChatUsage(response.usage);
+      if (response.usage) {
+        setPanelChatUsage((current) => ({
+          input_tokens: current.input_tokens + response.usage!.input_tokens,
+          output_tokens: current.output_tokens + response.usage!.output_tokens,
+          total_tokens: current.total_tokens + response.usage!.total_tokens,
+        }));
+      }
       setNotice("Streaming response saved from " + response.model + ". Conversation history is stored in your authorized project.");
     } catch (cause) {
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
@@ -2708,6 +2716,7 @@ export default function NexusChatPanel({
             {lastChatUsage && (
               <small className="nexus-usage-meter" aria-live="polite">
                 Last response · {lastChatUsage.input_tokens.toLocaleString()} input · {lastChatUsage.output_tokens.toLocaleString()} output · {lastChatUsage.total_tokens.toLocaleString()} total tokens (provider-reported)
+                <br />Panel session · {panelChatUsage.input_tokens.toLocaleString()} input · {panelChatUsage.output_tokens.toLocaleString()} output · {panelChatUsage.total_tokens.toLocaleString()} total tokens (sum of reported responses)
               </small>
             )}
           </>
