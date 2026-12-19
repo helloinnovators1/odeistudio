@@ -91,6 +91,12 @@ class CompanionHost {
       env: childEnvironment(this.environment, this.origin, port),
     });
     this.child = child; this.port = port; this.lastError = null;
+    const assertChildCurrent = () => {
+      assertCurrent();
+      if (this.child !== child || child.exitCode !== null) {
+        throw new Error("Companion exited or was replaced during startup");
+      }
+    };
     let awaitingCode = false, codeSeen = false, resolveCode, rejectCode;
     const codeReady = new Promise((resolve, reject) => { resolveCode = resolve; rejectCode = reject; });
     const lines = readline.createInterface({ input: child.stdout });
@@ -111,17 +117,17 @@ class CompanionHost {
       const code = await Promise.all([codeReady, this.waitHealthy(port, child)]).then(values => values[0]);
       assertCurrent();
       const pair = await this.requestAt(port, "/v1/pair", { method: "POST", body: { code } });
-      assertCurrent();
+      assertChildCurrent();
       if (!pair || typeof pair.access_token !== "string" || !pair.access_token ||
           pair.token_type !== "Bearer" || !Number.isInteger(pair.expires_in) || pair.expires_in < 1 || pair.expires_in > 86_400 ||
           !Array.isArray(pair.permissions) || !pair.permissions.includes("workspace:read")) throw new Error("Invalid companion pairing response");
       const list = await this.requestAt(port, "/v1/workspaces", { token: pair.access_token });
-      assertCurrent();
+      assertChildCurrent();
       if (!list || !Array.isArray(list.workspaces) || list.workspaces.length !== 1) throw new Error("Companion did not register exactly one selected workspace");
       const workspace = list.workspaces[0];
       const expectedAccess = this.allowPatchApply ? ["read-only", "approval-gated"] : ["read-only"];
       if (!workspace || typeof workspace.workspace_id !== "string" || workspace.name !== path.basename(root) || !expectedAccess.includes(workspace.access)) throw new Error("Companion workspace binding does not match the selected folder or configured write policy");
-      assertCurrent();
+      assertChildCurrent();
       this.token = pair.access_token; this.workspaceId = workspace.workspace_id; this.workspaceName = workspace.name; this.workspaceRoot = root; this.access = workspace.access; this.sessionExpiresAt = Date.now() + Math.max(1, Number(pair.expires_in) || 3600) * 1000;
       return this.status();
     } catch (error) {
