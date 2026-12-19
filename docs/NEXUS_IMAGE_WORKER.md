@@ -50,12 +50,21 @@ limits and must be load-tested against the selected ClamAV database and maximum
 - Any unknown scanner response, timeout, daemon outage, database error, or
   lost lease fails closed. A worker outage never makes an image model-usable.
 
-## Still required before model use
+## Clean-image chat dispatch
 
-This worker verifies and retrieves bytes, but it does not yet bind image blocks
-into persisted conversation messages or pass clean bytes to a provider. The
-authenticated chat request must resolve only clean references, enforce the
-selected model's image capability, construct provider-specific image content,
-and persist the message block under the same conversation transaction. Until
-that integration is implemented and tested, clients must continue to treat
-uploads as quarantined/unavailable and must not send them to a model.
+The authenticated Ask/Debug chat endpoints now accept only opaque attachment IDs.
+They resolve each reference under the exact organization/project/conversation/
+issuer/subject scope, require the clean state, fetch the clean bytes, and verify
+SHA-256 again. The user message persists a typed image content block containing
+only trusted metadata and the opaque reference; raw bytes are not persisted in
+the conversation. Provider input uses a data URL generated server-side from
+those verified bytes. Model catalogue entries must explicitly set
+supports_images=true; the default is false. The browser sends IDs only and
+will not submit images until the attachment list reports model_usable=true.
+
+Never accept the image-capability flag from a browser. Agent inspection remains
+excerpt-only and rejects image attachments. Image references are persisted in
+the conversation, but the current chat adapter dispatches images attached to
+the current user turn only. Rehydrating images from earlier turns into later
+model requests remains outstanding. Previewing clean images in the browser is
+also not implemented.
