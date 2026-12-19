@@ -43,7 +43,7 @@ test("Git paths are forced to literal pathspecs", () => {
   assert.equal(literalGitPath(":(glob)**/secret"), ":(literal):(glob)**/secret");
   assert.equal(literalGitPath("a\\b.txt"), ":(literal)a/b.txt");
   assert.throws(() => literalGitPath(""), TypeError);
-  assert.throws(() => literalGitPath("bad\0path"), TypeError);
+  assert.throws(() => literalGitPath("bad\\0path"), TypeError);
 });
 
 
@@ -70,15 +70,37 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     "                onwarn",
     "              })",
     "            )",
-  ].join("\n");
+  ].join("\\n");
+  const upstreamFixture = path.join(directory, "upstream-install.js");
+  const upstreamSource = [
+    "const { Transform, promises: { finished, pipeline } } = require('stream')",
+    "            await pipeline(",
+    "              res.body,",
+    "              new ShaSum((_, checksum) => checksum),",
+    "              async (source) => {",
+    "                await tar.extract({",
+    "                  input: source.iterator({ destroyOnReturn: false }),",
+    "                  strip: 1,",
+    "                  cwd: tarExtractDir,",
+    "                  filter: isValid,",
+    "                  onwarn",
+    "                })",
+    "                await finished(source.resume())",
+    "              }",
+    "            )",
+  ].join("\\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), true);
     const patched = fs.readFileSync(fixture, "utf8");
     assert.match(patched, /PassThrough/);
     assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /Promise\.all/);
+    assert.match(patched, /Promise\\.all/);
     assert.equal(patchNodeGypInstallFile(fixture), false);
+
+    fs.writeFileSync(upstreamFixture, upstreamSource);
+    assert.equal(patchNodeGypInstallFile(upstreamFixture), false);
+    assert.equal(fs.readFileSync(upstreamFixture, "utf8"), upstreamSource);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
