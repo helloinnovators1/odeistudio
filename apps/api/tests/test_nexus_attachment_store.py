@@ -418,3 +418,35 @@ async def test_image_verification_claim_uses_a_lease_and_bounded_retry_state():
     )
     assert "verification_lease_id" not in collection.document
     assert collection.document["next_verification_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_expired_image_verification_lease_cannot_read_or_promote():
+    collection = FakeAttachmentCollection()
+    store = MongoNexusAttachmentStore(collection)
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"lease-expiry"
+    digest = hashlib.sha256(payload).hexdigest()
+    scope = {
+        "attachment_id": "f" * 32, "organization_id": "org",
+        "project_id": "project", "conversation_id": "conversation",
+        "owner_issuer": "issuer", "owner_subject": "subject",
+    }
+    await store.create_quarantined(
+        **scope, mime_type="image/png", byte_size=len(payload),
+        sha256=digest, payload=payload,
+    )
+    await store.claim_next_for_verification(
+        worker_id="worker-1", lease_id="d" * 32,
+    )
+    collection.document["verification_lease_expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    )
+    assert await store.get_quarantined_payload_for_owner(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+    ) is None
+    assert not await store.promote_clean_if_quarantined(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+        expected_sha256=digest, width=4, height=3, decoded_format="PNG",
+        scanner_engine="clamav", scanner_signature_version="db-version",
+    )
+    assert collection.document["scan_status"] == "quarantined"
