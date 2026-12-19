@@ -304,5 +304,5 @@ def test_mcp_gateway_rejects_non_finite_and_non_json_arguments_before_dispatch()
     for value in (float("nan"), float("inf"), float("-inf")):
         with pytest.raises(McpGatewayError):
             _validate_tool_arguments({"score": value}, schema)
-    with pytest.raises(McpGatewayError, match="not valid JSON"):
-        json.dumps({"score": float("nan")}, allow_nan=False)
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments({"score": object()}, schema)
