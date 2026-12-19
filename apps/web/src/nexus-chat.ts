@@ -94,7 +94,7 @@ export async function getNexusUsageTotals(
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384 || /[\\r\\n]/.test(token)) {
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
   }
   const response = await fetcher(
