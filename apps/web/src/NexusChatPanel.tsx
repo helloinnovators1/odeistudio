@@ -498,6 +498,8 @@ export default function NexusChatPanel({
         void revokeODIDToken(config.auth, access.refreshToken, "refresh_token").catch(() => {});
       }
       setAccess(null); setAuthBusy(false); setAuthError(error);
+      setLastChatUsage(null);
+      setPanelChatUsage({ input_tokens: 0, output_tokens: 0, total_tokens: 0 });
       setOrganizations([]); setOrganizationId(""); setOrganizationError("");
       setProjects([]); setProjectId(""); setProjectError("");
       setMessages([]); setConversations([]); setConversationId("");
@@ -1262,6 +1264,8 @@ export default function NexusChatPanel({
     taskAbortRef.current?.abort(); taskAbortRef.current = null;
     executionGenerationRef.current += 1; executionAbortRef.current = null;
     setAccess(null); setAuthBusy(false); setAuthError("");
+    setLastChatUsage(null);
+    setPanelChatUsage({ input_tokens: 0, output_tokens: 0, total_tokens: 0 });
     try { clearODIDLoginTransaction(); } catch { /* no pending transaction to clear */ }
     if (config.auth && currentAccess) {
       void (async () => {
