@@ -49,6 +49,7 @@ import { deleteNexusImageAttachment, listNexusImageAttachments, uploadNexusImage
 import { buildNexusLocalDemoReply } from "./nexus-demo";
 import { createNexusSpeechRecognition, type NexusSpeechRecognition } from "./nexus-voice";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
+import { applyNexusComposerSuggestion, getNexusComposerSuggestions } from "./nexus-composer";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
 import "./nexus-chat-panel.css";
 
@@ -133,6 +134,12 @@ export default function NexusChatPanel({
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
   const [draft, setDraft] = useState(initialPrompt);
+  const composerSuggestions = useMemo(() => getNexusComposerSuggestions(
+    draft,
+    [...(activeFile && isNexusContextPathAllowed(activeFile.path) ? [activeFile.path] : []),
+      ...(workspaceContext?.files ?? []).filter((file) => isNexusContextPathAllowed(file.path)).map((file) => file.path)],
+  ), [draft, activeFile?.path, workspaceContext?.files]);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
   const [mediaUploadConsent, setMediaUploadConsent] = useState(false);
   const [imageAttachments, setImageAttachments] = useState<Array<NexusImageAttachment & { file_name: string; conversation_id: string }>>([]);
   const [imageUploadBusy, setImageUploadBusy] = useState(false);
@@ -2595,7 +2602,10 @@ export default function NexusChatPanel({
                 maxLength={8_000}
                 value={draft}
                 disabled={sending || taskBusy || conversationBusy || !consent}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => { setDraft(event.target.value); setActiveSuggestionIndex(0); }}
+                aria-autocomplete="list"
+                aria-controls="nexus-composer-suggestions"
+                aria-activedescendant={composerSuggestions.length > 0 ? "nexus-composer-option-" + activeSuggestionIndex : undefined}
                 onPaste={(event) => {
                   const images = clipboardImageFiles(event.clipboardData);
                   if (images.length) {
@@ -2604,12 +2614,64 @@ export default function NexusChatPanel({
                   }
                 }}
                 onKeyDown={(event) => {
+                  if (composerSuggestions.length > 0 && !event.nativeEvent.isComposing) {
+                    if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setActiveSuggestionIndex((index) => (index + 1) % composerSuggestions.length);
+                      return;
+                    }
+                    if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setActiveSuggestionIndex((index) => (index + composerSuggestions.length - 1) % composerSuggestions.length);
+                      return;
+                    }
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      const suggestion = composerSuggestions[activeSuggestionIndex];
+                      if (suggestion) {
+                        setDraft((current) => applyNexusComposerSuggestion(current, suggestion));
+                        if (suggestion.kind === "mode") {
+                          setMode(suggestion.mode);
+                          setUseAttachedTools(suggestion.mode === "agent");
+                        } else {
+                          setSelectedContextPaths((current) => current.includes(suggestion.value)
+                            ? current : [...current, suggestion.value].slice(0, 5));
+                          setNotice("Added " + suggestion.value + " to the explicitly selected workspace context.");
+                        }
+                        setActiveSuggestionIndex(0);
+                      }
+                      return;
+                    }
+                  }
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
                   }
                 }}
               />
+              {composerSuggestions.length > 0 && (
+                <div id="nexus-composer-suggestions" className="nexus-composer-suggestions" role="listbox" aria-label="Contextual suggestions">
+                  {composerSuggestions.map((suggestion, index) => (
+                    <button id={"nexus-composer-option-" + index} key={suggestion.kind + ":" + suggestion.label}
+                      type="button" role="option" aria-selected={index === activeSuggestionIndex}
+                      onMouseEnter={() => setActiveSuggestionIndex(index)}
+                      onClick={() => {
+                        setDraft((current) => applyNexusComposerSuggestion(current, suggestion));
+                        setActiveSuggestionIndex(0);
+                        if (suggestion.kind === "mode") {
+                          setMode(suggestion.mode);
+                          setUseAttachedTools(suggestion.mode === "agent");
+                        } else {
+                          setSelectedContextPaths((current) => current.includes(suggestion.value)
+                            ? current : [...current, suggestion.value].slice(0, 5));
+                          setNotice("Added " + suggestion.value + " to the explicitly selected workspace context.");
+                        }
+                      }}>
+                      <strong>{suggestion.label}</strong><small>{suggestion.value}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div>
                 <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
