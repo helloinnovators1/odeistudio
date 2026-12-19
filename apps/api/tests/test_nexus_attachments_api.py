@@ -178,7 +178,8 @@ def test_attachment_list_exposes_model_usable_only_after_clean_promotion(attachm
     stored = attachment_api_state.records[uploaded["attachment_id"]]
     stored.update({
         "scan_status": "clean", "decoded_width": 2, "decoded_height": 3,
-        "scanner_engine": "clamav", "scanner_signature_version": "test-db",
+        "scanner_engine": "clamav", "scanner_signature_version": "27801",
+        "scanner_signature_updated_at": datetime.now(timezone.utc),
     })
     response = client.get(
         "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
