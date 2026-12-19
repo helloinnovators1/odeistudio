@@ -226,7 +226,7 @@ def test_project_model_catalog_is_authenticated_project_scoped_and_audited(route
     assert response.json() == {
         "models": [{
             "id": "fast", "label": "Fast model", "provider": "openai",
-            "model": "model-fast", "is_default": True,
+            "model": "model-fast", "is_default": True, "supports_images": False,
         }],
         "default_model_id": "fast",
     }
