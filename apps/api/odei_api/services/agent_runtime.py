@@ -106,11 +106,15 @@ def run_nexus_agent(
     """
     if isinstance(timeout_seconds, bool) or type(timeout_seconds) is not int or not 1 <= timeout_seconds <= MAX_AGENT_WALL_SECONDS:
         raise ValueError(f"timeout_seconds must be between 1 and {MAX_AGENT_WALL_SECONDS}")
-    if type(model) is not str or not model.strip():
+    if type(model) is not str:
+        raise TypeError("model must be a string")
+    if not model.strip():
         raise ValueError("model must be a non-empty string")
     if type(task) is not str:
-        raise ValueError("task must be a string")
-    if type(mode) is not str or not mode.strip():
+        raise TypeError("task must be a string")
+    if type(mode) is not str:
+        raise TypeError("mode must be a string")
+    if not mode.strip():
         raise ValueError("mode must be a non-empty string")
     if cancel_check is not None and not callable(cancel_check):
         raise TypeError("cancel_check must be callable")
@@ -123,7 +127,9 @@ def run_nexus_agent(
     if tool_journal_sink is not None and not callable(tool_journal_sink):
         raise TypeError("tool_journal_sink must be callable")
     if continuation is not None and type(continuation) is not dict:
-        raise TypeError("continuation must be a dictionary")
+        if isinstance(continuation, dict):
+            raise TypeError("continuation must be a dictionary")
+        raise AgentRuntimeError("NEXUS continuation metadata is invalid")
     if continuation is not None and prior_messages is not None:
         raise ValueError("prior_messages cannot be supplied when resuming a continuation")
     deadline = time.monotonic() + timeout_seconds
@@ -147,6 +153,8 @@ def run_nexus_agent(
 
     def checkpoint_item(item: Any) -> dict[str, Any]:
         """Convert provider SDK output to a bounded, allow-listed JSON replay item."""
+        if isinstance(item, dict) and type(item) is not dict:
+            raise AgentRuntimeError("NEXUS provider output cannot be checkpointed safely")
         if type(item) is dict:
             candidate = item
         else:
@@ -240,15 +248,11 @@ def run_nexus_agent(
             raise AgentRuntimeError("NEXUS continuation metadata is invalid")
         phase = continuation.get("phase")
         continuation_version = continuation.get("schema_version")
-        if (
-            type(phase) is not str
-            or isinstance(continuation_version, bool)
-            or type(continuation_version) is not int
-            or continuation_version != 1
-            or phase not in {
-                "provider_requested", "tool_results_recorded", "steered", "final_answer",
-            }
-        ):
+        if type(phase) is not str or isinstance(continuation_version, bool) or type(continuation_version) is not int or continuation_version != 1:
+            raise AgentRuntimeError("NEXUS continuation metadata is invalid")
+        if phase not in {
+            "provider_requested", "tool_results_recorded", "steered", "final_answer",
+        }:
             raise AgentRuntimeError(
                 "NEXUS continuation is not at a replay-safe boundary; pending tool calls require reconciliation"
             )
@@ -356,6 +360,12 @@ def run_nexus_agent(
         # final-answer turn that would otherwise return without another tool.
         remaining_seconds()
         output_items = _field(response, "output", []) or []
+        if type(output_items) is not list:
+            raise AgentRuntimeError("NEXUS provider output cannot be checkpointed safely")
+        # Validate every provider item before interpreting it. Non-function
+        # items are also untrusted checkpoint input and must be canonical.
+        for output_item in output_items:
+            checkpoint_item(output_item)
         function_calls = [
             item for item in output_items
             if _field(item, "type") == "function_call"
