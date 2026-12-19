@@ -1410,7 +1410,7 @@ export default function NexusChatPanel({
           ...current.filter((item) => item.conversation_id !== created.conversation_id),
         ].slice(0, 30));
       }
-      const uploaded: Array<NexusImageAttachment & { file_name: string }> = [];
+      const uploaded: Array<NexusImageAttachment & { file_name: string; conversation_id: string }> = [];
       for (const file of selected) {
         if (controller.signal.aborted) break;
         const attachment = await uploadNexusImageAttachment(
@@ -1439,8 +1439,8 @@ export default function NexusChatPanel({
     setImageUploadError("");
     try {
       await deleteNexusImageAttachment(
-        config.apiBaseUrl, organizationId, projectId, conversationId,
-        attachmentId, access.accessToken,
+        config.apiBaseUrl, organizationId, projectId, item.conversation_id,
+        item.attachment_id, access.accessToken,
       );
       setImageAttachments((current) => current.filter((entry) => entry.attachment_id !== item.attachment_id));
     } catch (cause) {
