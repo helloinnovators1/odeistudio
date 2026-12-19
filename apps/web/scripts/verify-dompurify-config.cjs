@@ -86,6 +86,16 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
       unsafe = true;
       return;
     }
+    // Object-literal methods and getters also create a truthy/readable
+    // SAFE_FOR_TEMPLATES property without a PropertyAssignment node.
+    if (
+      (ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node)) &&
+      ts.isObjectLiteralExpression(node.parent) &&
+      propertyNameText(node.name) === "SAFE_FOR_TEMPLATES"
+    ) {
+      unsafe = true;
+      return;
+    }
     // Also reject post-construction mutation, including bracket notation and
     // logical/bitwise assignment operators. Object-literal-only scanning
     // would miss: options.SAFE_FOR_TEMPLATES = true.
