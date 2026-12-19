@@ -5,8 +5,8 @@ import pytest
 
 from odei_api.services.nexus_image_messages import (
     NexusImageResolutionError,
-    resolve_clean_image_attachments,
     rehydrate_persisted_image_messages,
+    resolve_clean_image_attachments,
 )
 
 
