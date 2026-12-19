@@ -319,6 +319,7 @@ async def inspect_attached_project_excerpts(
 
         lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
         continuation_version = 0
+        evidence_sequence = 0
 
         def persist_continuation(checkpoint: dict) -> None:
             nonlocal continuation_version
@@ -350,6 +351,31 @@ async def inspect_attached_project_excerpts(
             except Exception as exc:
                 future.cancel()
                 raise RuntimeError("NEXUS durable continuation checkpoint failed") from exc
+
+        def persist_tool_evidence(evidence: dict) -> None:
+            nonlocal evidence_sequence
+            if lifecycle_store is None:
+                raise RuntimeError("NEXUS durable evidence store is unavailable")
+            evidence_sequence += 1
+            future = asyncio.run_coroutine_threadsafe(
+                lifecycle_store.append_evidence(
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    conversation_id=conversation_id,
+                    actor_issuer=principal.issuer,
+                    actor_subject=principal.subject,
+                    run_id=agent_run_id,
+                    sequence=evidence_sequence,
+                    event_type="tool_result",
+                    evidence=evidence,
+                ),
+                event_loop,
+            )
+            try:
+                future.result(timeout=15)
+            except Exception as exc:
+                future.cancel()
+                raise RuntimeError("NEXUS tool-result evidence persistence failed") from exc
 
         governed_tools = GovernedToolRegistry(
             mode=payload.mode,
@@ -433,6 +459,7 @@ async def inspect_attached_project_excerpts(
             mode=payload.mode, event_sink=persist_runtime_event,
             governed_registry=governed_tools,
             continuation_sink=persist_continuation if lifecycle_store is not None else None,
+            evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
         )
         if lifecycle_store is not None:
             await lifecycle_store.complete_continuation(
