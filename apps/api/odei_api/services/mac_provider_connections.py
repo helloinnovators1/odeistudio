@@ -47,10 +47,18 @@ class MongoMacProviderConnectionStore:
         )
 
     async def list_connections(self) -> list[dict[str, Any]]:
+        # Inclusion projection is deliberate: future vault or provider adapter
+        # fields can never leak through this inventory endpoint by default.
+        public_fields = {
+            "provider": 1, "label": 1, "connection_state": 1,
+            "adapter_status": 1, "capabilities_verified": 1,
+            "credential_storage": 1, "credential_values_stored": 1,
+            "created_by": 1, "created_at": 1, "updated_at": 1,
+            "last_validated_at": 1, "last_error_code": 1,
+        }
         cursor = self.collection.find(
             {},
-            {"_id": 0, "vault_reference": 0, "access_token": 0, "refresh_token": 0,
-             "api_key": 0, "password": 0, "credential": 0},
+            {"_id": 0, **public_fields},
         ).sort([("provider", ASCENDING), ("created_at", DESCENDING)])
         return [item async for item in cursor]
 
