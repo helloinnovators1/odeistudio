@@ -200,7 +200,7 @@ async def test_consumer_rechecks_decrypted_arguments_after_atomic_claim(monkeypa
             principal=principal, approval=approval,
         )
     assert mismatch.value.status_code == 409
-    assert row["status"] == "consumed"
+    assert collection.rows[0]["status"] == "approved"
     assert audit.events == []
 
 
