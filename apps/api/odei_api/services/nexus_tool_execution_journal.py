@@ -23,6 +23,7 @@ from odei_api.services.nexus_agent_checkpoints import (
 
 _RETENTION_DAYS = 30
 _MAX_ARGUMENT_BYTES = 16_384
+_MAX_RESULT_BYTES = 64 * 1024
 _TOOL_NAME = re.compile(r"^[a-z][a-z0-9_.:-]{0,127}$")
 
 
@@ -102,6 +103,19 @@ class MongoNexusToolExecutionJournal:
         if len(encoded) > _MAX_ARGUMENT_BYTES:
             raise ValueError("tool arguments exceed the journal limit")
         return hashlib.sha256(encoded).hexdigest()
+
+    @staticmethod
+    def _validate_result(result: Any) -> None:
+        """Reject non-JSON or oversized tool results before journal encryption."""
+        try:
+            encoded = json.dumps(
+                result, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("tool result must be canonical JSON") from exc
+        if len(encoded) > _MAX_RESULT_BYTES:
+            raise ValueError("tool result exceeds the journal limit")
 
     def _decrypt(self, document: dict[str, Any], scope: dict[str, str]) -> dict[str, Any]:
         try:
@@ -229,6 +243,7 @@ class MongoNexusToolExecutionJournal:
         if current is None:
             raise NexusToolJournalError("tool dispatch lease is stale or no longer owned")
         payload = self._decrypt(current, scope)
+        self._validate_result(result)
         payload["result"] = result
         encrypted = encrypt_agent_checkpoint(payload, **scope)
         now = datetime.now(timezone.utc)
