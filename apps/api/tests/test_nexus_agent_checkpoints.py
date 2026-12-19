@@ -81,3 +81,12 @@ def test_checkpoint_scope_metadata_is_exact(encryption_settings):
     document = scope()
     assert checkpoints.checkpoint_scope_matches(document, **scope())
     assert not checkpoints.checkpoint_scope_matches(document, **scope(owner_subject="other"))
+
+
+@pytest.mark.parametrize("invalid_version", [True, 1.0, "1", None, 0, 2])
+def test_checkpoint_rejects_noncanonical_format_versions(encryption_settings, invalid_version):
+    encrypted = checkpoints.encrypt_agent_checkpoint({"messages": []}, **scope())
+    malformed = {**encrypted, "checkpoint_format": invalid_version}
+
+    with pytest.raises(checkpoints.AgentCheckpointError, match="format is unsupported"):
+        checkpoints.decrypt_agent_checkpoint(malformed, **scope())
