@@ -858,6 +858,38 @@ def test_agent_rejects_noncanonical_continuation_field_types(field, value):
     assert checkpoints == []
 
 
+def test_agent_rejects_custom_history_item_and_model_binding_types():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    cases = []
+    custom_item = type("CustomItem", (dict,), {})(
+        {"role": "user", "content": "Continue"}
+    )
+    bad_history = _continuation("provider_requested")
+    bad_history["history"] = [custom_item]
+    cases.append(bad_history)
+
+    bad_model = _continuation("provider_requested")
+    bad_model["model"] = type("CustomString", (str,), {})("test-model")
+    cases.append(bad_model)
+
+    bad_mode = _continuation("provider_requested")
+    bad_mode["mode"] = type("CustomString", (str,), {})("agent")
+    cases.append(bad_mode)
+
+    for continuation in cases:
+        client = FakeClient([])
+        checkpoints = []
+        with pytest.raises(AgentRuntimeError):
+            run_nexus_agent(
+                client, model="test-model", task="resume-placeholder",
+                workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+                continuation=continuation, checkpoint_sink=checkpoints.append,
+            )
+        assert client.responses.calls == []
+        assert checkpoints == []
+
+
 def test_agent_refuses_to_replay_unreconciled_pending_tool_calls():
     from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 
