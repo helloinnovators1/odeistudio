@@ -273,12 +273,29 @@ async def request_tool_approval(
         "status": "pending", "version": 1, "decision_audited": False,
         "created_at": now, "expires_at": now + timedelta(seconds=_TTL_SECONDS),
     }
+    mongo_client = getattr(request.app.state, "mongo_client", None)
+    if mongo_client is None or not callable(getattr(mongo_client, "start_session", None)):
+        raise HTTPException(status_code=503, detail={
+            "code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE",
+            "message": "Transactional approval creation is unavailable.",
+        })
     try:
-        await collection.insert_one(row)
-        await _audit(audit, principal, organization_id, project_id, approval_id, "nexus.tool_approval.requested", "success", {"tool_name": payload.tool_name, "arguments_sha256": digest})
+        async def transaction(session):
+            await collection.insert_one(row, session=session)
+            await _audit(
+                audit, principal, organization_id, project_id, approval_id,
+                "nexus.tool_approval.requested", "success",
+                {"tool_name": payload.tool_name, "arguments_sha256": digest},
+                session=session,
+            )
+
+        async with mongo_client.start_session() as session:
+            await session.with_transaction(transaction)
     except Exception as exc:
-        await collection.delete_one({"approval_id": approval_id, **_scope(organization_id, project_id, principal)})
-        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_PERSIST_FAILED", "message": "Tool approval could not be durably recorded and audited."}) from exc
+        raise HTTPException(status_code=503, detail={
+            "code": "TOOL_APPROVAL_PERSIST_FAILED",
+            "message": "Tool approval and its audit could not be committed atomically.",
+        }) from exc
     return _view(row, principal)
 
 
