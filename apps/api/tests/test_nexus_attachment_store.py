@@ -6,6 +6,11 @@ import pytest
 from odei_api.services.nexus_attachment_store import MongoNexusAttachmentStore
 
 
+class FakeUpdateResult:
+    def __init__(self, modified_count):
+        self.modified_count = modified_count
+
+
 class FakeDeleteResult:
     def __init__(self, deleted_count):
         self.deleted_count = deleted_count
@@ -58,6 +63,14 @@ class FakeAttachmentCollection:
                 if projection.get(key, 1) != 0
             }
         return None
+
+    async def update_one(self, query, update):
+        matched = self.document is not None and all(
+            self.document.get(key) == value for key, value in query.items()
+        )
+        if matched:
+            self.document.update(update.get("$set", {}))
+        return FakeUpdateResult(int(matched))
 
     async def delete_one(self, query):
         matched = self.document is not None and all(
@@ -284,3 +297,48 @@ async def test_attachment_store_lists_only_owner_scoped_metadata_without_payload
         organization_id="org", project_id="project", conversation_id="other",
         owner_issuer="issuer", owner_subject="subject",
     ) == []
+
+
+@pytest.mark.asyncio
+async def test_quarantine_pipeline_store_methods_require_exact_scope_and_atomic_state():
+    collection = FakeAttachmentCollection()
+    store = MongoNexusAttachmentStore(collection)
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"verified"
+    digest = hashlib.sha256(payload).hexdigest()
+    scope = {
+        "attachment_id": "b" * 32,
+        "organization_id": "org",
+        "project_id": "project",
+        "conversation_id": "conversation",
+        "owner_issuer": "issuer",
+        "owner_subject": "subject",
+    }
+    await store.create_quarantined(
+        **scope, mime_type="image/png", byte_size=len(payload),
+        sha256=digest, payload=payload,
+    )
+    quarantined = await store.get_quarantined_payload_for_owner(**scope)
+    assert quarantined["payload"] == payload
+    assert quarantined["scan_status"] == "quarantined"
+    assert await store.get_quarantined_payload_for_owner(
+        **{**scope, "owner_subject": "other"},
+    ) is None
+
+    evidence = {
+        **scope, "expected_sha256": digest, "width": 4, "height": 3,
+        "decoded_format": "PNG", "scanner_engine": "clamav",
+        "scanner_signature_version": "db-version",
+    }
+    assert await store.promote_clean_if_quarantined(**evidence)
+    assert collection.document["scan_status"] == "clean"
+    assert not await store.promote_clean_if_quarantined(**evidence)
+    clean = await store.get_clean_payload_for_owner(
+        **scope, expected_sha256=digest,
+    )
+    assert clean["payload"] == payload
+    assert await store.get_clean_payload_for_owner(
+        **{**scope, "owner_subject": "other"}, expected_sha256=digest,
+    ) is None
+    assert await store.get_clean_payload_for_owner(
+        **scope, expected_sha256="0" * 64,
+    ) is None
