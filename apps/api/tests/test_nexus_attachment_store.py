@@ -424,7 +424,7 @@ async def test_image_verification_claim_uses_a_lease_and_bounded_retry_state():
 async def test_expired_image_verification_lease_cannot_read_or_promote():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"lease-expiry"
+    payload = b"\x89PNG\r\n\x1a\n" + b"lease-expiry"
     digest = hashlib.sha256(payload).hexdigest()
     scope = {
         "attachment_id": "f" * 32, "organization_id": "org",
