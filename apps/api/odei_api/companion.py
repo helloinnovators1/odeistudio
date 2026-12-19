@@ -1016,7 +1016,9 @@ def main() -> int:
             "Access is read-only; signed patch application is not configured."
         )
         print("Enter this one-time pairing code in the ODEI Studio web app:")
-        print(code)
+        # stdout is a pipe when launched by Electron; flush the one-time code
+        # before uvicorn blocks so the desktop pairing reader can receive it.
+        print(code, flush=True)
         print("The code expires in five minutes. Do not share it with anyone.")
         uvicorn.run(
             app,
