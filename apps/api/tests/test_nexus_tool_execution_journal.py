@@ -464,7 +464,9 @@ async def test_journal_listing_validates_dispatch_lease_without_exposing_token(j
     assert "lease_token" not in items[0]
 
 @pytest.mark.asyncio
-async def test_tool_journal_rejects_non_json_and_oversized_results_without_completing_dispatch(journal):
+async def test_tool_journal_rejects_non_json_and_oversized_results_without_completing_dispatch(
+    journal,
+):
     prepared = await journal.prepare(
         tool_call_id="call-bounded-result", tool_name="workspace.read_file",
         arguments={"path": "src/main.py"}, **scope(),
