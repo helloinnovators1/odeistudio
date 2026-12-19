@@ -211,14 +211,31 @@ async def delete_conversation(
     principal: Principal = principal_dependency,
 ) -> dict:
     store = await _context(request, organization_id, project_id, principal)
+    # Remove private media before deleting the parent conversation. If cleanup
+    # fails, preserve the conversation so the owner can retry deletion.
     try:
-        deleted = await store.delete_for_owner(
+        existing = await store.get_for_owner(
             organization_id=organization_id, project_id=project_id,
             owner_issuer=principal.issuer, owner_subject=principal.subject,
             conversation_id=conversation_id,
         )
+        if existing is None:
+            deleted = False
+        else:
+            attachment_store = getattr(request.app.state, "nexus_attachment_store", None)
+            if attachment_store is not None:
+                await attachment_store.delete_for_conversation(
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=conversation_id,
+                    owner_issuer=principal.issuer, owner_subject=principal.subject,
+                )
+            deleted = await store.delete_for_owner(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                conversation_id=conversation_id,
+            )
     except PyMongoError as exc:
-        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_DELETE_FAILED", "message": "NEXUS could not delete this conversation."}) from exc
+        raise HTTPException(status_code=503, detail={"code": "CONVERSATION_DELETE_FAILED", "message": "NEXUS could not delete the conversation and its private attachments."}) from exc
     if not deleted:
         await _audit(request, principal, organization_id, project_id, "nexus.conversation.delete", "denied", conversation_id, {"reason": "not_found_or_not_owner"})
         raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
