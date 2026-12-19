@@ -11,6 +11,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
+if (!ts || typeof ts.createSourceFile !== "function" || !ts.ScriptTarget) {
+  throw new Error(
+    "The DOMPurify source guard requires the TypeScript 6 JavaScript Compiler API; install an API-compatible TypeScript release.",
+  );
+}
 
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 
