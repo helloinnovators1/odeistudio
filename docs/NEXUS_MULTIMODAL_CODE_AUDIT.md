@@ -145,3 +145,60 @@ Introduce versioned message content parts and durable attachment references with
 ## Immediate next engineering work
 
 Before adding all five modalities, implement the shared versioned attachment/message contract and private media storage/upload lifecycle, then image/screenshot input end-to-end. Keep the work in small PRs with exact-head tests. Do not add browser-only mock capability claims or expose provider secrets. Keep write-capable tools gated until the separate NEXUS durable approval-to-execution lifecycle passes its security and recovery acceptance tests.
+
+
+## Explicit implementation sequence and acceptance criteria (user-confirmed)
+
+The following sequence is the governing delivery order. Later phases must not be pulled forward merely because a provider SDK or browser API is available.
+
+### 1. Image and screenshot input
+
+Establish secure attachment storage and image-aware message contracts first. Deliver:
+- Paste, upload, and drag-and-drop for one or multiple images.
+- Desktop screenshot capture with explicit user action and narrowly scoped IPC permissions.
+- Image annotations (crop, arrows, text, numbered callouts) with normalized, persisted metadata.
+- Private object storage, tenant/project/conversation binding, short-lived access, MIME/content validation, scanning, quotas, retention, and audit.
+- Model capability checks and end-to-end tests before image blocks can reach a provider.
+
+**Exit gate:** authenticated image upload-to-message-to-model round-trip works; unauthorized/cross-tenant access, spoofed MIME, oversized/malformed files, expired links, cancellation, and permission denial fail safely.
+
+### 2. Voice dictation
+
+Deliver editable speech-to-text, push-to-talk, language selection, and a local Whisper-compatible transcription option.
+- Insert recognized text into the existing composer as an editable draft.
+- Never auto-submit a transcript.
+- Make microphone permission, provider disclosure, consent, cancellation, and local/cloud routing visible.
+
+**Exit gate:** supported languages and local/cloud paths are tested; permission denial, offline mode, timeout, cancellation, and transcription errors preserve the draft and never send audio without consent.
+
+### 3. Live voice conversation
+
+Deliver realtime audio, spoken agent responses, interruption/barge-in, synchronized transcripts, progress updates, and continuity of the underlying NEXUS task.
+- Use ephemeral session credentials and keep provider keys server-side.
+- Keep audio-session lifetime separate from durable task/conversation state.
+- Route all tool requests through the same authenticated principal/project binding, approval, one-use consumption, and audit controls as typed requests.
+
+**Exit gate:** reconnect/interruption and task recovery tests pass; no voice interaction bypasses approval or enables write-capable tools prematurely.
+
+### 4. Video uploads
+
+Deliver isolated video processing, audio transcription, sampled frames, and timestamped visual analysis.
+- Validate containers/codecs and enforce byte, duration, resolution, and quota limits.
+- Extract audio and frames only in isolated, cancellable workers; persist timestamped derived artifacts.
+- Expose processing status, progress, cancellation, retry, transcript, and timestamp navigation.
+
+**Exit gate:** malformed and oversized media, worker crashes, retries, cancellation, tenant isolation, and bounded sampling/cost behavior are tested. Public API processes never decode arbitrary uploaded media.
+
+### 5. Live camera and screen sharing
+
+Deliver only after the upload and live-voice foundations are stable:
+- Separate explicit opt-in for camera and screen.
+- Persistent, unmistakable active-sharing indicators and immediate stop controls.
+- Bounded frame sampling with timestamps, resource limits, and provider capability checks.
+- Revoke streams and ephemeral credentials immediately on stop/disconnect; preserve task continuity independently.
+
+**Exit gate:** permission denial, source switching, stop/disconnect, reconnect, stream-leakage, and browser/desktop behavior are tested. Sharing never starts implicitly.
+
+### Cross-phase rule
+
+Each phase is a separately reviewable implementation increment with exact-head tests and documented evidence. No phase may weaken tenant isolation, privacy/retention controls, auditability, or the NEXUS approval-to-execution gate. The sequence is: **image/screenshot → dictation → live voice → video upload → live camera/screen sharing**.
