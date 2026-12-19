@@ -64,6 +64,26 @@ class FakeAttachmentCollection:
             }
         return None
 
+    async def find_one_and_update(self, query, update, **_kwargs):
+        document = self.document
+        if document is None or document.get("scan_status") != "quarantined":
+            return None
+        attempts = document.get("scan_attempts", 0)
+        if attempts >= 5:
+            return None
+        import datetime
+        now = datetime.datetime.now(datetime.timezone.utc)
+        lease_expiry = document.get("verification_lease_expires_at")
+        next_time = document.get("next_verification_at")
+        if lease_expiry is not None and lease_expiry > now:
+            return None
+        if next_time is not None and next_time > now:
+            return None
+        document.update(update.get("$set", {}))
+        for key, amount in update.get("$inc", {}).items():
+            document[key] = document.get(key, 0) + amount
+        return dict(document)
+
     async def update_one(self, query, update):
         matched = self.document is not None and all(
             self.document.get(key) == value for key, value in query.items()
@@ -342,3 +362,35 @@ async def test_quarantine_pipeline_store_methods_require_exact_scope_and_atomic_
     assert await store.get_clean_payload_for_owner(
         **scope, expected_sha256="0" * 64,
     ) is None
+
+
+@pytest.mark.asyncio
+async def test_image_verification_claim_uses_a_lease_and_bounded_retry_state():
+    collection = FakeAttachmentCollection()
+    store = MongoNexusAttachmentStore(collection)
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"lease"
+    digest = hashlib.sha256(payload).hexdigest()
+    scope = {
+        "attachment_id": "c" * 32, "organization_id": "org",
+        "project_id": "project", "conversation_id": "conversation",
+        "owner_issuer": "issuer", "owner_subject": "subject",
+    }
+    await store.create_quarantined(
+        **scope, mime_type="image/png", byte_size=len(payload),
+        sha256=digest, payload=payload,
+    )
+    claimed = await store.claim_next_for_verification(
+        worker_id="worker-1", lease_id="d" * 32,
+    )
+    assert claimed["scan_attempts"] == 1
+    assert claimed["verification_lease_id"] == "d" * 32
+    assert await store.claim_next_for_verification(
+        worker_id="worker-2", lease_id="e" * 32,
+    ) is None
+
+    assert await store.release_verification_claim(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+        scan_attempts=1,
+    )
+    assert "verification_lease_id" not in collection.document
+    assert collection.document["next_verification_at"] is not None
