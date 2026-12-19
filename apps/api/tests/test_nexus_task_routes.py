@@ -216,7 +216,7 @@ def test_project_model_catalog_is_authenticated_project_scoped_and_audited(route
         "odei_api.services.nexus_tasks.list_available_models",
         lambda: [{
             "id": "fast", "label": "Fast model", "provider": "openai",
-            "model": "model-fast", "is_default": True,
+            "model": "model-fast", "is_default": True, "supports_images": False,
         }],
     )
     response = TestClient(app).get(
