@@ -186,6 +186,7 @@ export async function sendNexusChat(
         mode: request.mode ?? "ask",
         ...(request.modelId ? { model_id: request.modelId } : {}),
         ...(request.conversationId ? { conversation_id: request.conversationId } : {}),
+        ...(request.attachmentIds?.length ? { attachment_ids: request.attachmentIds } : {}),
       }),
       cache: "no-store",
       credentials: "omit",
