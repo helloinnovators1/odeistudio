@@ -48,19 +48,27 @@ class Store:
         self.payload = payload if payload is not None else png_bytes()
         self.digest = hashlib.sha256(self.payload).hexdigest()
         self.status = "quarantined"
+        self.worker_id = "worker-test"
+        self.lease_id = "d" * 32
         self.scope = {
             "attachment_id": "a" * 32, "organization_id": "org", "project_id": "project",
             "conversation_id": "conversation", "owner_issuer": "issuer", "owner_subject": "subject",
         }
 
     async def get_quarantined_payload_for_owner(self, **scope):
-        if scope != self.scope or self.status != "quarantined":
+        worker_id = scope.pop("worker_id")
+        lease_id = scope.pop("lease_id")
+        if (scope != self.scope or self.status != "quarantined"
+                or worker_id != self.worker_id or lease_id != self.lease_id):
             return None
         return {"payload": self.payload, "mime_type": "image/png",
                 "sha256": self.digest, "byte_size": len(self.payload)}
 
     async def promote_clean_if_quarantined(self, **values):
+        worker_id = values.pop("worker_id")
+        lease_id = values.pop("lease_id")
         if (self.status != "quarantined" or values["expected_sha256"] != self.digest
+                or worker_id != self.worker_id or lease_id != self.lease_id
                 or any(values[k] != v for k, v in self.scope.items())):
             return False
         self.status = "clean"
@@ -77,18 +85,36 @@ class Store:
 @pytest.mark.asyncio
 async def test_exact_stored_bytes_scanned_decoded_and_atomically_promoted():
     store, scanner = Store(), Scanner()
-    result = await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+    result = await verify_and_promote_quarantined_image(
+        store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+    )
     assert scanner.scanned == store.payload
     assert (result.width, result.height) == (4, 3)
     assert store.status == "clean"
 
 
 @pytest.mark.asyncio
+async def test_stale_worker_lease_cannot_read_or_promote_image():
+    store, scanner = Store(), Scanner()
+    active_lease = store.lease_id
+    store.lease_id = "e" * 32
+    with pytest.raises(NexusImageVerificationError, match="not found"):
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope,
+            worker_id=store.worker_id, lease_id=active_lease,
+        )
+    assert scanner.scanned is None
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
 async def test_infected_image_stays_quarantined():
     store = Store()
     scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
-    with pytest.raises(NexusImageVerificationError, match="malware_detected"):
-        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+    with pytest.raises(NexusImageVerificationError, match="clean malware"):
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
     assert store.status == "quarantined"
 
 
@@ -97,7 +123,9 @@ async def test_scanner_failure_leaves_quarantine_unchanged():
     store = Store()
     scanner = Scanner(error=RuntimeError("daemon unavailable"))
     with pytest.raises(RuntimeError):
-        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
     assert store.status == "quarantined"
 
 
@@ -107,7 +135,9 @@ async def test_tampered_stored_bytes_are_rejected_before_scan():
     store.payload += b"tamper"
     scanner = Scanner()
     with pytest.raises(NexusImageVerificationError, match="integrity"):
-        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
     assert scanner.scanned is None
     assert store.status == "quarantined"
 
@@ -115,7 +145,9 @@ async def test_tampered_stored_bytes_are_rejected_before_scan():
 @pytest.mark.asyncio
 async def test_clean_retrieval_requires_owner_scope_and_digest():
     store = Store()
-    await verify_and_promote_quarantined_image(store, Scanner(), **store.scope)
+    await verify_and_promote_quarantined_image(
+        store, Scanner(), **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+    )
     payload = await retrieve_clean_image_for_owner(
         store, **store.scope, expected_sha256=store.digest,
     )
@@ -132,7 +164,9 @@ class LeasedWorkerStore(Store):
         super().__init__()
         self.released = []
 
-    async def claim_next_for_verification(self, **_kwargs):
+    async def claim_next_for_verification(self, **kwargs):
+        self.worker_id = kwargs["worker_id"]
+        self.lease_id = kwargs["lease_id"]
         return {**self.scope, "scan_attempts": 1, "sha256": self.digest}
 
     async def release_verification_claim(self, **kwargs):
