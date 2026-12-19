@@ -13,6 +13,7 @@ from odei_api.services.nexus_image_verification import (
     retrieve_clean_image_for_owner,
     verify_and_promote_quarantined_image,
 )
+from odei_api.services.nexus_malware_scanner import MalwareVerdict
 
 
 def png_bytes():
