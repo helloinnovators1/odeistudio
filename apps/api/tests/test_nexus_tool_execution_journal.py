@@ -640,24 +640,21 @@ async def test_journal_metadata_rejects_custom_persisted_field_subclasses(journa
 
 
 
-def test_journal_decrypt_rejects_noncanonical_indexed_identity_types(journal):
+@pytest.mark.asyncio
+async def test_journal_decrypt_rejects_noncanonical_indexed_identity_types(journal):
     class CustomString(str):
         pass
 
-    async def scenario():
-        await journal.prepare(
-            tool_call_id="call-indexed-types", tool_name="workspace.read_file",
-            arguments={"path": "src/main.py"}, **scope(),
-        )
-        row = dict(journal._collection.rows[0])
-        row["tool_call_id"] = CustomString(row["tool_call_id"])
-        with pytest.raises(NexusToolJournalError, match="tool_call_id"):
-            journal._decrypt(row, scope())
+    await journal.prepare(
+        tool_call_id="call-indexed-types", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    row = dict(journal._collection.rows[0])
+    row["tool_call_id"] = CustomString(row["tool_call_id"])
+    with pytest.raises(NexusToolJournalError, match="tool_call_id"):
+        journal._decrypt(row, scope())
 
-        row = dict(journal._collection.rows[0])
-        row["arguments_sha256"] = CustomString(row["arguments_sha256"])
-        with pytest.raises(NexusToolJournalError, match="indexed argument digest"):
-            journal._decrypt(row, scope())
-
-    import asyncio
-    asyncio.run(scenario())
+    row = dict(journal._collection.rows[0])
+    row["arguments_sha256"] = CustomString(row["arguments_sha256"])
+    with pytest.raises(NexusToolJournalError, match="indexed argument digest"):
+        journal._decrypt(row)
