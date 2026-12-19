@@ -126,8 +126,8 @@ describe("NEXUS chat transport", () => {
 
   it("sends attachment references only as opaque IDs in the streamed chat request", async () => {
     const events = [
-      'event: delta\\ndata: {"delta":"Image understood"}\\n\\n',
-      'event: done\\ndata: {"model":"vision-model","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0}\\n\\n',
+      'event: delta\ndata: {"delta":"Image understood"}\n\n',
+      'event: done\ndata: {"model":"vision-model","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0}\n\n',
     ].join("");
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
       new ReadableStream<Uint8Array>({ start(controller) {
@@ -189,7 +189,7 @@ describe("NEXUS chat transport", () => {
     await sendNexusChatStream({ ...base, conversationId: "chat-one" }, (delta) => { answer += delta; }, fetcher);
     expect(answer).toBe("hello");
     const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response(
-      `event: delta\\ndata: ${"x".repeat(70_000)}\\n\\n`,
+      `event: delta\ndata: ${"x".repeat(70_000)}\n\n`,
       { status: 200, headers: { "Content-Type": "text/event-stream" } },
     ));
     await expect(sendNexusChatStream(
