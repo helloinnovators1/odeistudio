@@ -182,3 +182,41 @@ def test_upload_rejects_unsupported_mime_before_persisting(attachment_api_state)
     assert response.status_code == 415
     assert response.json()["detail"]["code"] == "UNSUPPORTED_IMAGE_TYPE"
     assert attachment_api_state.records == {}
+
+
+
+def test_upload_rejects_malformed_content_length(attachment_api_state):
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=b"\\x89PNG\\r\\n\\x1a\\n" + b"payload",
+        headers={"Content-Type": "image/png", "Content-Length": "1.5"},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "INVALID_CONTENT_LENGTH"
+    assert attachment_api_state.records == {}
+
+
+def test_upload_rejects_oversized_declared_content_length_before_reading(attachment_api_state):
+    client = TestClient(app)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=b"",
+        headers={"Content-Type": "image/png", "Content-Length": str(10 * 1024 * 1024 + 1)},
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "IMAGE_TOO_LARGE"
+    assert attachment_api_state.records == {}
+
+
+def test_upload_rejects_content_length_mismatch(attachment_api_state):
+    client = TestClient(app)
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"payload"
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+        content=payload,
+        headers={"Content-Type": "image/png", "Content-Length": str(len(payload) + 1)},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "CONTENT_LENGTH_MISMATCH"
+    assert attachment_api_state.records == {}
