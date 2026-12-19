@@ -83,8 +83,12 @@ class MongoNexusToolExecutionJournal:
             value = decrypt_agent_checkpoint(document["encrypted_payload"], **scope)
         except (AgentCheckpointError, KeyError, TypeError) as exc:
             raise NexusToolJournalError("tool journal payload failed authentication") from exc
-        if not isinstance(value, dict):
-            raise NexusToolJournalError("tool journal payload is not an object")
+        if (
+            not isinstance(value, dict)
+            or not {"tool_call_id", "tool_name", "arguments"}.issubset(value)
+            or not set(value).issubset({"tool_call_id", "tool_name", "arguments", "result"})
+        ):
+            raise NexusToolJournalError("tool journal payload shape is invalid")
         try:
             if (
                 value.get("tool_call_id") != document["tool_call_id"]
