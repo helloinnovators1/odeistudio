@@ -156,6 +156,30 @@ describe("NEXUS chat transport", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
   });
 
+  it("validates provider-reported token usage from the stream completion", async () => {
+    const events = [
+      'event: delta\\ndata: {"delta":"metered"}\\n\\n',
+      'event: done\\ndata: {"model":"test-model","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0,"usage":{"input_tokens":20,"output_tokens":8,"total_tokens":28}}\\n\\n',
+    ].join("");
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(events, {
+      status: 200, headers: { "Content-Type": "text/event-stream" },
+    }));
+    const result = await sendNexusChatStream(
+      { ...base, conversationId: "chat-one" }, () => undefined, fetcher,
+    );
+    expect(result.usage).toEqual({ input_tokens: 20, output_tokens: 8, total_tokens: 28 });
+  });
+
+  it("rejects inconsistent provider-reported token usage", async () => {
+    const events = 'event: done\\ndata: {"model":"test-model","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0,"usage":{"input_tokens":20,"output_tokens":8,"total_tokens":90}}\\n\\n';
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(events, {
+      status: 200, headers: { "Content-Type": "text/event-stream" },
+    }));
+    await expect(sendNexusChatStream(
+      { ...base, conversationId: "chat-one" }, () => undefined, fetcher,
+    )).rejects.toThrow("invalid token usage");
+  });
+
   it("parses CRLF-delimited SSE and rejects oversized event blocks", async () => {
     const crlf = [
       `event: delta\r\ndata: ${JSON.stringify({ delta: "hello" })}\r\n\r\n`,
