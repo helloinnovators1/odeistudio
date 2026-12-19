@@ -252,3 +252,48 @@ test("companion bridge preserves structured recovery details and transaction ide
       && /durability could not be confirmed/.test(error.message),
   );
 });
+
+
+test("companion never automatically replays a POST after a 401 response", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765; host.token = "session"; host.workspaceId = "workspace-1";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  let calls = 0, restarts = 0;
+  host.requestAt = async () => {
+    calls += 1;
+    const error = new Error("unauthorized");
+    error.status = 401;
+    throw error;
+  };
+  host.stop = async () => { restarts += 1; };
+  host.launch = async () => { restarts += 1; };
+  await assert.rejects(host.request("/v1/workspaces/workspace-1/apply-patch", {
+    method: "POST", body: { proposal_id: "proposal-1" },
+  }), error => error.status === 401);
+  assert.equal(calls, 1);
+  assert.equal(restarts, 0);
+});
+
+test("companion may renew and retry an idempotent GET after a 401 response", async () => {
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  host.port = 8765; host.token = "old-session"; host.workspaceId = "workspace-1";
+  host.workspaceRoot = "/selected/workspace";
+  host.sessionExpiresAt = Date.now() + 120_000;
+  let calls = 0, restarts = 0;
+  host.requestAt = async (_port, _route, options) => {
+    calls += 1;
+    if (calls === 1) {
+      const error = new Error("unauthorized");
+      error.status = 401;
+      throw error;
+    }
+    assert.equal(options.token, "new-session");
+    return { files: [] };
+  };
+  host.stop = async () => { restarts += 1; };
+  host.launch = async () => { restarts += 1; host.token = "new-session"; };
+  const result = await host.request("/v1/workspaces/workspace-1/files");
+  assert.deepEqual(result.files, []);
+  assert.equal(calls, 2);
+  assert.equal(restarts, 2);
+});
