@@ -105,6 +105,18 @@ class MongoAgentCheckpointStore:
         rows = await cursor.sort("updated_at", -1).limit(limit).to_list(length=limit)
         return [self._metadata(row) for row in rows]
 
+    @staticmethod
+    def _validate_document_binding(document: dict[str, Any],
+                                   continuation: dict[str, Any]) -> None:
+        # The encrypted continuation is authoritative. Indexed metadata is
+        # duplicated for efficient discovery, so reject drift rather than
+        # returning a misleading phase/conversation to recovery callers.
+        if "phase" in continuation and document.get("phase") != continuation["phase"]:
+            raise ValueError("checkpoint phase metadata does not match its continuation")
+        if ("conversation_id" in continuation
+                and document.get("conversation_id") != continuation["conversation_id"]):
+            raise ValueError("checkpoint conversation metadata does not match its continuation")
+
     async def load(self, *, organization_id: str, project_id: str,
                    owner_issuer: str, owner_subject: str, run_id: str,
                    allow_claimed: bool = False) -> tuple[dict[str, Any], dict[str, Any]] | None:
@@ -120,6 +132,7 @@ class MongoAgentCheckpointStore:
         try:
             continuation = decrypt_agent_checkpoint(document["encrypted_continuation"], **scope)
             continuation = self._validate_continuation(continuation)
+            self._validate_document_binding(document, continuation)
         except (AgentCheckpointError, KeyError, TypeError, ValueError) as exc:
             raise AgentCheckpointStoreError("checkpoint could not be authenticated or validated") from exc
         return self._metadata(document), continuation
