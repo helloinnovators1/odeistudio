@@ -230,7 +230,7 @@ async def test_consumer_audit_failure_never_returns_dispatch_authorization(monke
     assert failed.value.status_code == 503
 
     # Transaction rollback preserves the approval and prevents dispatch authorization.
-    assert row["status"] == "approved"
+    assert collection.rows[0]["status"] == "approved"
     assert await consume_approved_tool_action(
         collection, Audit(), organization_id="org-1", project_id="project-1",
         principal=principal, approval=approval,
