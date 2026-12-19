@@ -132,12 +132,22 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
     }
     // Static-key reflection APIs can mutate a property without an assignment
     // expression (for example Object.defineProperty(options, "SAFE_FOR_TEMPLATES", ...)).
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    if (
+      ts.isCallExpression(node) &&
+      (ts.isPropertyAccessExpression(node.expression) || ts.isElementAccessExpression(node.expression))
+    ) {
       const callee = node.expression;
+      const receiver = callee.expression.getText(sourceFile);
+      const method = ts.isPropertyAccessExpression(callee)
+        ? callee.name.text
+        : callee.argumentExpression &&
+            (ts.isStringLiteral(callee.argumentExpression) ||
+              ts.isNoSubstitutionTemplateLiteral(callee.argumentExpression))
+          ? callee.argumentExpression.text
+          : undefined;
       const isMutationApi =
-        (callee.expression.getText(sourceFile) === "Object" && callee.name.text === "defineProperty") ||
-        (callee.expression.getText(sourceFile) === "Reflect" &&
-          (callee.name.text === "defineProperty" || callee.name.text === "set"));
+        (receiver === "Object" && method === "defineProperty") ||
+        (receiver === "Reflect" && (method === "defineProperty" || method === "set"));
       const key = node.arguments[1];
       if (
         isMutationApi &&
