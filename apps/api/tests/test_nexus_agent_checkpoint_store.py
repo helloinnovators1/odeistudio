@@ -305,7 +305,7 @@ async def test_checkpoint_metadata_rejects_corrupt_lease_token(store):
     await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
     row = store._collection.rows[0]
     row["lease_token"] = None
-    with pytest.raises(AgentCheckpointStoreError, match="lease token"):
+    with pytest.raises(AgentCheckpointStoreError, match="lease metadata"):
         store._metadata(row, include_lease=True)
 
 
