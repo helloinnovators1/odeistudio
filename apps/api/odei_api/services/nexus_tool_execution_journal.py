@@ -83,10 +83,24 @@ class MongoNexusToolExecutionJournal:
             value = decrypt_agent_checkpoint(document["encrypted_payload"], **scope)
         except (AgentCheckpointError, KeyError, TypeError) as exc:
             raise NexusToolJournalError("tool journal payload failed authentication") from exc
-        if value.get("tool_call_id") != document["tool_call_id"] or value.get("tool_name") != document["tool_name"]:
-            raise NexusToolJournalError("tool journal payload does not match its indexed identity")
-        if self._digest(value["tool_name"], value["arguments"]) != document["arguments_sha256"]:
-            raise NexusToolJournalError("tool journal argument digest does not match")
+        if not isinstance(value, dict):
+            raise NexusToolJournalError("tool journal payload is not an object")
+        try:
+            if (
+                value.get("tool_call_id") != document["tool_call_id"]
+                or value.get("tool_name") != document["tool_name"]
+            ):
+                raise NexusToolJournalError(
+                    "tool journal payload does not match its indexed identity"
+                )
+            if self._digest(value["tool_name"], value["arguments"]) != document["arguments_sha256"]:
+                raise NexusToolJournalError("tool journal argument digest does not match")
+        except NexusToolJournalError:
+            raise
+        except (KeyError, TypeError, ValueError) as exc:
+            raise NexusToolJournalError(
+                "tool journal payload metadata is malformed"
+            ) from exc
         return value
 
     async def prepare(self, *, tool_call_id: str, tool_name: str,
