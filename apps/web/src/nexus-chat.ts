@@ -76,6 +76,12 @@ export async function listNexusModels(
   return models;
 }
 
+export interface NexusChatUsage {
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+}
+
 export interface NexusChatResponse {
   answer: string;
   model: string;
@@ -83,6 +89,7 @@ export interface NexusChatResponse {
   tools_executed: 0;
   conversation_persisted: boolean;
   conversation_id?: string | null;
+  usage?: NexusChatUsage;
 }
 
 export class NexusChatTransportError extends Error {
@@ -434,6 +441,7 @@ export interface NexusChatStreamResult {
   model: string;
   conversation_id: string;
   conversation_persisted: true;
+  usage?: NexusChatUsage;
 }
 
 export async function sendNexusChatStream(
@@ -564,10 +572,25 @@ export async function sendNexusChatStream(
         payload.conversation_persisted !== true ||
         payload.read_only !== true || payload.tools_executed !== 0
       ) throw new NexusChatTransportError("NEXUS returned an invalid stream completion contract.", response.status);
+      let usage: NexusChatUsage | undefined;
+      if (payload.usage !== undefined) {
+        if (!payload.usage || typeof payload.usage !== "object" || Array.isArray(payload.usage)) {
+          throw new NexusChatTransportError("NEXUS returned invalid usage data.", response.status);
+        }
+        const item = payload.usage as Record<string, unknown>;
+        if (
+          !Number.isSafeInteger(item.input_tokens) || (item.input_tokens as number) < 0 ||
+          !Number.isSafeInteger(item.output_tokens) || (item.output_tokens as number) < 0 ||
+          !Number.isSafeInteger(item.total_tokens) || (item.total_tokens as number) < (item.input_tokens as number) + (item.output_tokens as number) ||
+          payload.usage_persisted !== true
+        ) throw new NexusChatTransportError("NEXUS returned invalid or non-durable usage data.", response.status);
+        usage = item as unknown as NexusChatUsage;
+      }
       result = {
         model: payload.model,
         conversation_id: conversationId,
         conversation_persisted: true,
+        ...(usage ? { usage } : {}),
       };
     }
   }
