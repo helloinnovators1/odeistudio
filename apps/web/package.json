@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 3002 --strictPort",
-    "build": "node scripts/patch-monaco-dompurify.cjs && tsc --noEmit && vite build",
+    "build": "node scripts/patch-monaco-dompurify.cjs && node scripts/verify-dompurify-config.cjs && tsc --noEmit && vite build",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:auth": "playwright test --config=playwright.auth.config.ts",
-    "postinstall": "node scripts/patch-monaco-dompurify.cjs"
+    "postinstall": "node scripts/patch-monaco-dompurify.cjs && node scripts/verify-dompurify-config.cjs"
   },
   "dependencies": {
     "react": "^19.1.0",
