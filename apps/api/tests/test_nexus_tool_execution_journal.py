@@ -261,3 +261,21 @@ async def test_operator_skip_transitions_only_prepared_or_reconciliation_require
         await journal.skip_reconciliation_required(
             tool_call_id="call-skip-prepared", **scope(),
         )
+
+
+@pytest.mark.parametrize("payload", [
+    [],
+    {"tool_call_id": "call-corrupt", "tool_name": "workspace.read_file"},
+    {"tool_call_id": "call-corrupt", "tool_name": "workspace.read_file", "arguments": []},
+    {"tool_call_id": "call-corrupt", "tool_name": "workspace.read_file", "arguments": {"path": "x"}, "extra": "unexpected"},
+])
+def test_authenticated_journal_payload_shape_errors_fail_closed(journal, monkeypatch, payload):
+    monkeypatch.setattr(module, "decrypt_agent_checkpoint", lambda *_args, **_kwargs: payload)
+    document = {
+        "encrypted_payload": {"ciphertext": "opaque"},
+        "tool_call_id": "call-corrupt",
+        "tool_name": "workspace.read_file",
+        "arguments_sha256": "0" * 64,
+    }
+    with pytest.raises(NexusToolJournalError):
+        journal._decrypt(document, scope())
