@@ -925,6 +925,33 @@ async def nexus_project_chat(
             detail={"code": "NEXUS_CHAT_UNAVAILABLE", "message": "NEXUS chat is temporarily unavailable."},
         ) from exc
 
+    if result.usage is not None:
+        usage_store = getattr(request.app.state, "nexus_usage_store", None)
+        if usage_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "USAGE_STORE_UNAVAILABLE",
+                "message": "NEXUS usage metering storage is not configured.",
+            })
+        try:
+            await usage_store.record_provider_usage(
+                request_id=uuid4().hex,
+                organization_id=organization_id,
+                project_id=project_id,
+                owner_issuer=principal.issuer,
+                owner_subject=principal.subject,
+                conversation_id=payload.conversation_id or "stateless",
+                model=result.model,
+                input_tokens=result.usage["input_tokens"],
+                output_tokens=result.usage["output_tokens"],
+                total_tokens=result.usage["total_tokens"],
+            )
+        except Exception as exc:
+            logger.error("NEXUS provider usage persistence failed (%s)", type(exc).__name__)
+            raise HTTPException(status_code=503, detail={
+                "code": "USAGE_STORE_UNAVAILABLE",
+                "message": "NEXUS could not persist provider usage evidence.",
+            }) from exc
+
     if payload.conversation_id is not None and persisted_user_message is not None:
         try:
             saved = await conversation_store.append(
