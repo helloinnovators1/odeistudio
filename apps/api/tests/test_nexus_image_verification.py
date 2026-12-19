@@ -87,7 +87,7 @@ async def test_exact_stored_bytes_scanned_decoded_and_atomically_promoted():
 async def test_infected_image_stays_quarantined():
     store = Store()
     scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
-    with pytest.raises(NexusImageVerificationError, match="clean malware"):
+    with pytest.raises(NexusImageVerificationError, match="malware_detected"):
         await verify_and_promote_quarantined_image(store, scanner, **store.scope)
     assert store.status == "quarantined"
 
