@@ -104,13 +104,13 @@ def run_nexus_agent(
     as a per-request timeout to the provider. Cancellation is checked between
     operations; it cannot interrupt a synchronous provider request already in flight.
     """
-    if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int) or not 1 <= timeout_seconds <= MAX_AGENT_WALL_SECONDS:
+    if isinstance(timeout_seconds, bool) or type(timeout_seconds) is not int or not 1 <= timeout_seconds <= MAX_AGENT_WALL_SECONDS:
         raise ValueError(f"timeout_seconds must be between 1 and {MAX_AGENT_WALL_SECONDS}")
-    if not isinstance(model, str) or not model.strip():
+    if type(model) is not str or not model.strip():
         raise ValueError("model must be a non-empty string")
-    if not isinstance(task, str):
+    if type(task) is not str:
         raise ValueError("task must be a string")
-    if not isinstance(mode, str) or not mode.strip():
+    if type(mode) is not str or not mode.strip():
         raise ValueError("mode must be a non-empty string")
     if cancel_check is not None and not callable(cancel_check):
         raise TypeError("cancel_check must be callable")
@@ -168,7 +168,7 @@ def run_nexus_agent(
         allowed = {"type", "role", "content", "name", "arguments",
                    "call_id", "id", "status", "summary", "output"}
         bounded = {key: value for key, value in candidate.items() if key in allowed}
-        if isinstance(bounded.get("output"), str):
+        if type(bounded.get("output")) is str:
             bounded["output"] = redact_secrets(bounded["output"])
         try:
             encoded = json.dumps(bounded, ensure_ascii=False, allow_nan=False)
@@ -281,7 +281,7 @@ def run_nexus_agent(
             or type(raw_invoked) is not list
             or len(raw_invoked) > MAX_AGENT_TOOL_CALLS
             or not all(
-                isinstance(item, str) and item and item == item.strip() and len(item) <= 128
+                type(item) is str and item and item == item.strip() and len(item) <= 128
                 for item in raw_invoked
             )
             or isinstance(raw_calls, bool) or type(raw_calls) is not int
@@ -316,9 +316,9 @@ def run_nexus_agent(
             for message in prior_messages:
                 if (
                     type(message) is not dict or set(message) != {"role", "content"}
-                    or not isinstance(message["role"], str)
+                    or type(message["role"]) is not str
                     or message["role"] not in {"user", "assistant"}
-                    or not isinstance(message["content"], str)
+                    or type(message["content"]) is not str
                     or not message["content"].strip()
                     or len(message["content"]) > MAX_AGENT_OUTPUT_CHARS
                 ):
@@ -359,12 +359,12 @@ def run_nexus_agent(
         ]
         if not function_calls:
             answer = _field(response, "output_text", "")
-            if not isinstance(answer, str) or not answer.strip():
+            if type(answer) is not str or not answer.strip():
                 raise AgentRuntimeError("The model returned no final answer")
             persist_checkpoint(phase="final_answer", final_answer=answer)
             steering_message = steer_check() if steer_check is not None else None
             if steering_message is not None:
-                if not isinstance(steering_message, str) or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
+                if type(steering_message) is not str or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
                     raise AgentRuntimeError("A queued steering message is invalid")
                 history.append({"role": "assistant", "content": redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS])})
                 history.append({"role": "user", "content": redact_secrets(steering_message.strip())})
@@ -402,7 +402,7 @@ def run_nexus_agent(
         for call in function_calls:
             call_id = _field(call, "call_id")
             if (
-                not isinstance(call_id, str) or not call_id
+                type(call_id) is not str or not call_id
                 or call_id != call_id.strip() or len(call_id) > 128
                 or call_id in seen_call_ids or call_id in batch_call_ids
             ):
@@ -411,8 +411,8 @@ def run_nexus_agent(
             name = _field(call, "name")
             raw_arguments = _field(call, "arguments", "{}")
             if (
-                not isinstance(name, str) or not name or name != name.strip()
-                or not isinstance(raw_arguments, str)
+                type(name) is not str or not name or name != name.strip()
+                or type(raw_arguments) is not str
             ):
                 raise AgentRuntimeError("Model returned an invalid function call")
             if len(raw_arguments) > MAX_TOOL_ARGUMENT_CHARS:
@@ -429,12 +429,12 @@ def run_nexus_agent(
             name = _field(call, "name")
             raw_arguments = _field(call, "arguments", "{}")
             if (
-                not isinstance(call_id, str) or not call_id
+                type(call_id) is not str or not call_id
                 or call_id != call_id.strip() or len(call_id) > 128
                 or call_id in seen_call_ids
             ):
                 raise AgentRuntimeError("Model returned a missing, duplicate, or invalid tool call ID")
-            if not isinstance(name, str) or not isinstance(raw_arguments, str):
+            if type(name) is not str or type(raw_arguments) is not str:
                 raise AgentRuntimeError("Model returned an invalid function call")
             if len(raw_arguments) > MAX_TOOL_ARGUMENT_CHARS:
                 raise AgentRuntimeError("Model returned oversized tool arguments")
@@ -454,9 +454,9 @@ def run_nexus_agent(
                     lease_token = journal_lease.get("lease_token") if type(journal_lease) is dict else None
                     lease_version = journal_lease.get("version") if type(journal_lease) is dict else None
                     if (
-                        not isinstance(lease_token, str) or not lease_token
+                        type(lease_token) is not str or not lease_token
                         or lease_token != lease_token.strip() or len(lease_token) > 128
-                        or isinstance(lease_version, bool) or not isinstance(lease_version, int)
+                        or isinstance(lease_version, bool) or type(lease_version) is not int
                         or lease_version < 1
                     ):
                         raise AgentRuntimeError("NEXUS tool journal did not return a valid dispatch lease")
@@ -522,7 +522,7 @@ def run_nexus_agent(
         persist_checkpoint(phase="tool_results_recorded")
         steering_message = steer_check() if steer_check is not None else None
         if steering_message is not None:
-            if not isinstance(steering_message, str) or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
+            if type(steering_message) is not str or not steering_message.strip() or len(steering_message) > MAX_AGENT_TASK_CHARS:
                 raise AgentRuntimeError("A queued steering message is invalid")
             history.append({"role": "user", "content": redact_secrets(steering_message.strip())})
             history_chars += len(steering_message)
