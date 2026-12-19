@@ -406,3 +406,56 @@ test("concurrent failed token renewals share one companion re-pair operation", a
   assert.equal(launches, 1);
   assert.equal(reads, 2);
 });
+
+
+test("explicit companion stop cancels an in-flight automatic session recovery", async () => {
+  const { EventEmitter } = require("node:events");
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  const child = new EventEmitter();
+  child.exitCode = null;
+  child.killed = false;
+  child.kill = () => { child.killed = true; };
+  host.child = child;
+  host.workspaceRoot = "/selected/workspace";
+  let launches = 0;
+  host.launch = async () => { launches += 1; };
+  const recovery = host.recoverSession();
+  await new Promise(resolve => setImmediate(resolve));
+  const explicitStop = host.stop();
+  child.exitCode = 0;
+  child.emit("exit", 0, null);
+  const [recoveryResult, stopResult] = await Promise.allSettled([recovery, explicitStop]);
+  assert.equal(recoveryResult.status, "rejected");
+  assert.match(recoveryResult.reason.message, /superseded/i);
+  assert.equal(stopResult.status, "fulfilled");
+  assert.equal(launches, 0);
+  assert.equal(host.child, null);
+});
+
+test("a newer companion start supersedes an older automatic recovery", async () => {
+  const { EventEmitter } = require("node:events");
+  const host = new CompanionHost({ executablePath: "unused", origin: "https://odeistudio.vercel.app", environment: {} });
+  const child = new EventEmitter();
+  child.exitCode = null;
+  child.killed = false;
+  child.kill = () => { child.killed = true; };
+  host.child = child;
+  host.workspaceRoot = "/selected/workspace";
+  let launches = 0;
+  host.launch = async (root, options = {}) => {
+    launches += 1;
+    if (options.recoveryGeneration !== undefined) throw new Error("stale recovery must not launch");
+    host.workspaceRoot = root;
+    return host.status();
+  };
+  const recovery = host.recoverSession();
+  await new Promise(resolve => setImmediate(resolve));
+  const newerStart = host.start("/new/workspace");
+  child.exitCode = 0;
+  child.emit("exit", 0, null);
+  const [recoveryResult, startResult] = await Promise.allSettled([recovery, newerStart]);
+  assert.equal(recoveryResult.status, "rejected");
+  assert.match(recoveryResult.reason.message, /superseded/i);
+  assert.equal(startResult.status, "fulfilled");
+  assert.equal(launches, 1);
+});
