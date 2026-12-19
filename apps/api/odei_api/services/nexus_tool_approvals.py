@@ -125,8 +125,7 @@ async def _audit(audit, principal: Principal, organization_id: str, project_id: 
         actor_subject=principal.subject, action=action,
         target_type="nexus_tool_approval", target_id=approval_id,
         outcome=outcome, request_id=uuid4().hex,
-        metadata={"project_id": project_id, **(metadata or {})},
-        session=session,
+        metadata={"project_id": project_id, **(metadata or {})}, session=session,
     )
 
 
@@ -171,7 +170,11 @@ async def resolve_approved_tool_action(
         tool_name=tool_name,
         arguments_sha256=digest,
         expires_at=row["expires_at"].timestamp(),
-        aasync def consume_approved_tool_action(
+        approval_id=row["approval_id"],
+    )
+
+
+async def consume_approved_tool_action(
     collection, audit, *, organization_id: str, project_id: str,
     principal: Principal, approval: ToolApproval,
 ) -> bool:
@@ -179,57 +182,36 @@ async def resolve_approved_tool_action(
     database = getattr(collection, "database", None)
     mongo_client = getattr(database, "client", None)
     if mongo_client is None or not callable(getattr(mongo_client, "start_session", None)):
-        raise HTTPException(status_code=503, detail={
-            "code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE",
-            "message": "Transactional approval consumption is unavailable.",
-        })
-
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE", "message": "Transactional approval consumption is unavailable."})
     async def transaction(session):
         now = datetime.now(timezone.utc)
         row = await collection.find_one_and_update(
-            {
-                **_scope(organization_id, project_id, principal),
-                "approval_id": approval.approval_id,
-                "tool_name": approval.tool_name,
-                "arguments_sha256": approval.arguments_sha256,
-                "status": "approved", "decision_audited": True,
-                "arguments_encrypted": {"$exists": True},
-                "expires_at": {"$gt": now},
-            },
+            {**_scope(organization_id, project_id, principal),
+             "approval_id": approval.approval_id, "tool_name": approval.tool_name,
+             "arguments_sha256": approval.arguments_sha256, "status": "approved",
+             "decision_audited": True, "arguments_encrypted": {"$exists": True},
+             "expires_at": {"$gt": now}},
             {"$set": {"status": "consumed", "consumed_at": now, "updated_at": now},
              "$inc": {"version": 1}},
-            return_document=ReturnDocument.AFTER,
-            session=session,
+            return_document=ReturnDocument.AFTER, session=session,
         )
         if row is None:
             return False
         stored_arguments = _arguments(row, principal)
         if _digest(approval.tool_name, stored_arguments) != approval.arguments_sha256:
-            raise HTTPException(status_code=409, detail={
-                "code": "TOOL_APPROVAL_ARGUMENTS_CHANGED",
-                "message": "The approved arguments no longer match the authenticated action.",
-            })
-        await _audit(
-            audit, principal, organization_id, project_id, approval.approval_id,
+            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_ARGUMENTS_CHANGED", "message": "The approved arguments no longer match the authenticated action."})
+        await _audit(audit, principal, organization_id, project_id, approval.approval_id,
             "nexus.tool_approval.consumed", "success",
             {"tool_name": approval.tool_name, "arguments_sha256": approval.arguments_sha256},
-            session=session,
-        )
+            session=session)
         return True
-
     try:
         async with mongo_client.start_session() as session:
             return await session.with_transaction(transaction)
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=503, detail={
-            "code": "TOOL_APPROVAL_TRANSACTION_FAILED",
-            "message": "Approval consumption and its audit could not be committed.",
-        }) from exc
-guments_sha256},
-    )
-    return True
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_TRANSACTION_FAILED", "message": "Approval consumption and its audit could not be committed."}) from exc
 
 
 def _view(row: dict, principal: Principal) -> dict:
@@ -275,27 +257,18 @@ async def request_tool_approval(
     }
     mongo_client = getattr(request.app.state, "mongo_client", None)
     if mongo_client is None or not callable(getattr(mongo_client, "start_session", None)):
-        raise HTTPException(status_code=503, detail={
-            "code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE",
-            "message": "Transactional approval creation is unavailable.",
-        })
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE", "message": "Transactional approval creation is unavailable."})
     try:
         async def transaction(session):
             await collection.insert_one(row, session=session)
-            await _audit(
-                audit, principal, organization_id, project_id, approval_id,
+            await _audit(audit, principal, organization_id, project_id, approval_id,
                 "nexus.tool_approval.requested", "success",
                 {"tool_name": payload.tool_name, "arguments_sha256": digest},
-                session=session,
-            )
-
+                session=session)
         async with mongo_client.start_session() as session:
             await session.with_transaction(transaction)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail={
-            "code": "TOOL_APPROVAL_PERSIST_FAILED",
-            "message": "Tool approval and its audit could not be committed atomically.",
-        }) from exc
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_PERSIST_FAILED", "message": "Tool approval and its audit could not be committed atomically."}) from exc
     return _view(row, principal)
 
 
@@ -339,36 +312,25 @@ async def decide_tool_approval(
     status = "approved" if payload.decision == "approve" else "denied"
     mongo_client = getattr(request.app.state, "mongo_client", None)
     if mongo_client is None or not callable(getattr(mongo_client, "start_session", None)):
-        raise HTTPException(status_code=503, detail={
-            "code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE",
-            "message": "Transactional approval decisions are unavailable.",
-        })
-
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE", "message": "Transactional approval decisions are unavailable."})
     try:
         async def transaction(session):
             now = datetime.now(timezone.utc)
             row = await collection.find_one_and_update(
-                {**_scope(organization_id, project_id, principal),
-                 "approval_id": approval_id, "status": "pending",
-                 "arguments_encrypted": {"$exists": True},
+                {**_scope(organization_id, project_id, principal), "approval_id": approval_id,
+                 "status": "pending", "arguments_encrypted": {"$exists": True},
                  "version": payload.expected_version, "expires_at": {"$gt": now}},
-                {"$set": {
-                    "status": status, "decision_audited": True,
-                    "decided_at": now, "updated_at": now,
-                }, "$inc": {"version": 1}},
-                return_document=ReturnDocument.AFTER,
-                session=session,
+                {"$set": {"status": status, "decision_audited": True, "decided_at": now, "updated_at": now},
+                 "$inc": {"version": 1}},
+                return_document=ReturnDocument.AFTER, session=session,
             )
             if row is None:
                 return None
-            await _audit(
-                audit, principal, organization_id, project_id, approval_id,
+            await _audit(audit, principal, organization_id, project_id, approval_id,
                 f"nexus.tool_approval.{status}", "success",
                 {"tool_name": row["tool_name"], "arguments_sha256": row["arguments_sha256"]},
-                session=session,
-            )
+                session=session)
             return row
-
         async with mongo_client.start_session() as session:
             row = await session.with_transaction(transaction)
         if row is None:
@@ -399,35 +361,17 @@ async def consume_tool_approval(
     collection, audit = await _context(request, organization_id, project_id, principal)
     try:
         approval = await resolve_approved_tool_action(
-            collection,
-            organization_id=organization_id,
-            project_id=project_id,
-            principal=principal,
-            tool_name=payload.tool_name,
-            arguments=payload.arguments,
-        )
+            collection, organization_id=organization_id, project_id=project_id,
+            principal=principal, tool_name=payload.tool_name, arguments=payload.arguments)
         if approval is None or approval.approval_id != approval_id:
-            raise HTTPException(status_code=409, detail={
-                "code": "TOOL_APPROVAL_INVALID_OR_CONSUMED",
-                "message": "Approval is missing, expired, denied, consumed, or does not match the exact authenticated action.",
-            })
+            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_INVALID_OR_CONSUMED", "message": "Approval is missing, expired, denied, consumed, or does not match the exact authenticated action."})
         consumed = await consume_approved_tool_action(
-            collection, audit,
-            organization_id=organization_id,
-            project_id=project_id,
-            principal=principal,
-            approval=approval,
-        )
+            collection, audit, organization_id=organization_id, project_id=project_id,
+            principal=principal, approval=approval)
         if not consumed:
-            raise HTTPException(status_code=409, detail={
-                "code": "TOOL_APPROVAL_INVALID_OR_CONSUMED",
-                "message": "Approval is missing, expired, denied, already consumed, or does not match the exact tool arguments.",
-            })
+            raise HTTPException(status_code=409, detail={"code": "TOOL_APPROVAL_INVALID_OR_CONSUMED", "message": "Approval is missing, expired, denied, already consumed, or does not match the exact tool arguments."})
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=503, detail={
-            "code": "TOOL_APPROVAL_CONSUME_FAILED",
-            "message": "Approval consumption and its audit could not be committed atomically.",
-        }) from exc
+        raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_CONSUME_FAILED", "message": "Approval consumption and its audit could not be committed atomically."}) from exc
     return {"approval_id": approval_id, "consumed": True, "tool_name": payload.tool_name, "arguments_sha256": digest}
