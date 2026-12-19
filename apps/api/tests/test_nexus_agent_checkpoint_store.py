@@ -375,3 +375,17 @@ async def test_checkpoint_metadata_rejects_malformed_persisted_lease_tokens(stor
     row["lease_token"] = lease_token
     with pytest.raises(AgentCheckpointStoreError, match="lease metadata"):
         store._metadata(row, include_lease=True)
+
+@pytest.mark.asyncio
+async def test_checkpoint_listing_validates_claimed_lease_without_exposing_token(store):
+    await store.create({"phase": "working"}, **scope())
+    await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
+    items = await store.list_for_owner(
+        organization_id="org-1", project_id="project-1",
+        owner_issuer="https://identity.example", owner_subject="user-1",
+        status="claimed", limit=10,
+    )
+    assert len(items) == 1
+    assert items[0]["status"] == "claimed"
+    assert items[0]["lease_expires_at"] is not None
+    assert "lease_token" not in items[0]
