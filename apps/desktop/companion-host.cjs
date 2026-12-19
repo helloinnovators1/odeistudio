@@ -99,11 +99,11 @@ class CompanionHost {
     };
     let awaitingCode = false, codeSeen = false, resolveCode, rejectCode;
     const codeReady = new Promise((resolve, reject) => { resolveCode = resolve; rejectCode = reject; });
-    const childExited = new Promise(resolve => child.once("exit", resolve));
+    const childUnavailable = new Promise(resolve => { child.once("exit", resolve); child.once("error", resolve); });
     const requestWhileChildAlive = async (...args) => {
       const result = await Promise.race([
         this.requestAt(...args),
-        childExited.then(() => { throw new Error("Companion exited during startup"); }),
+        childUnavailable.then(() => { throw new Error("Companion exited or failed during startup"); }),
       ]);
       assertChildCurrent();
       return result;
