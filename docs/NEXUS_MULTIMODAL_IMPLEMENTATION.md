@@ -54,6 +54,15 @@ Status: Stage 1 contract validation started; all end-user modalities remain unav
 
 ## 2. Voice dictation
 
+### Current browser dictation slice (implemented, opt-in)
+- The composer feature-detects the standard and WebKit-prefixed browser SpeechRecognition APIs.
+- A separate consent checkbox is required before the user can start dictation; start is a user gesture and stop is explicit.
+- Interim/final browser transcripts populate the editable text composer and are never auto-submitted.
+- Unsupported browsers, denied microphone permission and recognition errors produce visible recoverable messages.
+- The recognition instance is aborted when the chat panel unmounts.
+- The browser may process microphone audio through its own speech service. This is not local Whisper inference and must not be represented as offline/private local transcription. ODEI does not upload audio through this adapter.
+- This slice is not realtime voice, does not stream audio to ODEI, and does not include explicit language selection, duration limits, audio worker processing or local Whisper.
+
 ### Scope
 - Push-to-talk starts only from an explicit user gesture; stop/cancel is always available.
 - Transcription is inserted into the editable composer, never submitted automatically.
