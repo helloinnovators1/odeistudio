@@ -286,13 +286,16 @@ class FakeStateDatabase:
 
 
 class FakeResponses:
-    def __init__(self):
+    def __init__(self, responses=None):
         self.calls = 0
         self.requests = []
+        self.queued_responses = list(responses or [])
 
     def create(self, **kwargs):
         self.requests.append(kwargs)
         self.calls += 1
+        if self.queued_responses:
+            return self.queued_responses.pop(0)
         if self.calls == 1:
             return SimpleNamespace(
                 output=[SimpleNamespace(
