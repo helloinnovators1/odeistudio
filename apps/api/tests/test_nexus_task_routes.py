@@ -50,6 +50,23 @@ class Audit:
         self.events.append(event)
 
 
+class UsageStore:
+    def __init__(self):
+        self.records = []
+        self.totals = {
+            "request_count": 2, "input_tokens": 130,
+            "output_tokens": 30, "total_tokens": 160,
+        }
+
+    async def totals_for_owner(self, **scope):
+        self.scope = scope
+        return dict(self.totals)
+
+    async def record_provider_usage(self, **record):
+        self.records.append(record)
+        return record
+
+
 class ConversationStore:
     def __init__(self):
         self.documents = {}
@@ -191,7 +208,7 @@ class TaskStore:
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "nexus_attachment_store")
+        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "nexus_attachment_store", "nexus_usage_store")
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
@@ -200,6 +217,7 @@ def route_state():
     app.state.task_store = tasks
     conversations = ConversationStore()
     app.state.conversation_store = conversations
+    app.state.nexus_usage_store = UsageStore()
     proposals = PatchProposalStore()
     app.state.patch_proposal_store = proposals
     app.dependency_overrides[get_current_principal] = lambda: Principal(
@@ -1123,3 +1141,76 @@ def test_stream_chat_rejects_prior_turn_image_for_unsupported_provider(route_sta
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "MODEL_IMAGE_INPUT_UNSUPPORTED"
     assert len(conversations.documents[item["conversation_id"]]["messages"]) == 1
+
+
+def test_project_usage_totals_are_authenticated_project_and_owner_scoped(route_state):
+    _, audit, _, _ = route_state
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/usage",
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "source": "provider_response_ledger",
+        "request_count": 2, "input_tokens": 130,
+        "output_tokens": 30, "total_tokens": 160,
+    }
+    assert app.state.nexus_usage_store.scope == {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example/", "owner_subject": "user-1",
+    }
+    assert audit.events[-1]["action"] == "nexus.usage.read"
+    assert audit.events[-1]["outcome"] == "success"
+
+
+def test_project_usage_totals_do_not_disclose_without_project_access(route_state):
+    database, _, _, _ = route_state
+    database.collections["projects"].document = None
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/usage",
+    )
+    assert response.status_code == 404
+    assert not hasattr(app.state.nexus_usage_store, "scope")
+
+
+def test_interrupted_stream_persists_provider_usage_reported_before_failure(route_state, monkeypatch):
+    _, _, _, _ = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Interrupted usage"},
+    ).json()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (object(), "test-model"),
+    )
+
+    def interrupted_stream(_client, *, on_usage=None, **_kwargs):
+        if on_usage:
+            on_usage({"input_tokens": 41, "output_tokens": 9, "total_tokens": 50})
+        raise RuntimeError("provider interrupted")
+        yield "unreachable"
+
+    monkeypatch.setattr("odei_api.services.nexus_tasks.stream_nexus_chat", interrupted_stream)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "Continue the work."}],
+            "conversation_id": item["conversation_id"],
+            "cloud_model_consent": True,
+        },
+    )
+    assert response.status_code == 200
+    assert "event: error" in response.text
+    records = app.state.nexus_usage_store.records
+    assert len(records) == 1
+    assert records[0]["conversation_id"] == item["conversation_id"]
+    assert records[0]["input_tokens"] == 41
+    assert records[0]["output_tokens"] == 9
+    assert records[0]["total_tokens"] == 50
+    assert records[0]["request_id"] == conversations_message_id(
+        app.state.conversation_store.documents[item["conversation_id"]]["messages"][0]
+    )
+
+
+def conversations_message_id(message):
+    return message["message_id"]
