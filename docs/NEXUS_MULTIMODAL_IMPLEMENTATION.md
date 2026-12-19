@@ -16,6 +16,13 @@ Status: Stage 1 contract validation started; all end-user modalities remain unav
 
 ## 1. Image and screenshot input
 
+### Browser upload integration (implemented, quarantine-only)
+- The NEXUS composer accepts JPEG, PNG, WebP and GIF through the file picker, clipboard paste and drag/drop.
+- A separate explicit consent checkbox authorizes private storage; cloud-model consent is not reused as upload consent.
+- The client uses authenticated raw-byte uploads, validates the returned opaque attachment contract, supports cancellation and owner-scoped removal, and keeps completed uploads visible when a multi-file upload is cancelled partway through.
+- The UI does not render unscanned bytes and explicitly warns that quarantined images are not available to models.
+- This is not end-to-end multimodal chat: scanner, safe decoder, clean-only retrieval and provider dispatch remain blocked.
+
 ### Implemented backend foundation
 - `nexus_attachments.py` defines strict JPEG/PNG/WebP/GIF reference types and rejects SVG/unknown formats.
 - MIME declarations are checked against file signatures; payloads are capped at 10 MiB and references at eight per message.
@@ -31,7 +38,7 @@ Status: Stage 1 contract validation started; all end-user modalities remain unav
 1. Integrate a configured malware scanner and a fail-closed scan state transition; scanner timeout/error must retain quarantine.
 2. Decode in a resource-limited worker; derive dimensions server-side and reject decompression bombs and malformed/truncated files.
 3. Add authorized byte retrieval only after a clean verdict; add versioned multimodal message blocks containing attachment IDs only and resolve them server-side before provider dispatch.
-4. Add browser file picker, clipboard paste and drag/drop with progress, cancel, retry and removal.
+4. Browser file picker, clipboard paste and drag/drop are now wired to the authenticated quarantine upload API. The composer requires separate private-storage consent, supports cancel and removal, and enforces a per-panel eight-image cap. Re-selecting a failed file retries its upload. Upload progress is currently a busy state rather than byte-level progress; attachment metadata is held in the active browser session and is not rehydrated after reload. Images remain quarantined and cannot be previewed or dispatched to a model.
 5. Add explicit Electron screenshot capture through a narrowly scoped preload IPC API. Require a user gesture, show the selected display/window, preview before upload and never capture silently.
 6. Add annotations as separate immutable, bounded metadata (normalized coordinates, text, arrows/shape allowlist); never modify original bytes.
 7. Add quotas, idempotent upload completion, cleanup for interrupted uploads, and retention/deletion coverage for projects and all derived media.
