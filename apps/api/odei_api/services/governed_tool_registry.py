@@ -123,8 +123,11 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
                 valid = (
                     (expected == "string" and isinstance(value, str))
                     or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-                    or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool)
-             and (not isinstance(value, float) or math.isfinite(value)))
+                    or (
+                        expected == "number" and isinstance(value, (int, float))
+                        and not isinstance(value, bool)
+                        and (not isinstance(value, float) or math.isfinite(value))
+                    )
                     or (expected == "boolean" and isinstance(value, bool))
                     or (expected == "null" and value is None)
                 )
@@ -150,7 +153,11 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
         valid = (
             (expected == "string" and isinstance(value, str))
             or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+            or (
+                expected == "number" and isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and (not isinstance(value, float) or math.isfinite(value))
+            )
             or (expected == "boolean" and isinstance(value, bool))
             or (expected == "object" and isinstance(value, dict))
             or (expected == "array" and isinstance(value, list))
