@@ -966,10 +966,14 @@ def test_agent_rejects_invalid_tool_call_ids_before_journal_dispatch(call_id):
         ])
     ])
     journal_events = []
+    checkpoint_phases = []
 
     def journal_sink(phase, payload):
         journal_events.append((phase, payload))
         return {"lease_token": "lease-token", "version": 2}
+
+    def checkpoint_sink(snapshot):
+        checkpoint_phases.append(snapshot["phase"])
 
     with pytest.raises(AgentRuntimeError, match="tool call ID"):
         run_nexus_agent(
@@ -977,7 +981,9 @@ def test_agent_rejects_invalid_tool_call_ids_before_journal_dispatch(call_id):
             workspace_tools=tools, cloud_model_consent=True,
             governed_registry=_governed_registry_for_tools(tools),
             tool_journal_sink=journal_sink,
+            checkpoint_sink=checkpoint_sink,
         )
 
     assert journal_events == []
+    assert checkpoint_phases == ["provider_requested"]
     assert len(client.responses.calls) == 1
