@@ -7,6 +7,7 @@ from odei_api.services.mcp_gateway import (
     McpGateway,
     McpGatewayError,
     load_mcp_servers,
+    _require_read_only_annotations,
 )
 
 
@@ -246,3 +247,23 @@ def test_mcp_gateway_rejects_invalid_per_user_bearer_credential():
     with pytest.raises(McpGatewayError, match="credentials"):
         gateway.agent_tools()
     client.close()
+
+
+
+@pytest.mark.parametrize("annotations", [
+    {"readOnlyHint": True, "destructiveHint": "false"},
+    {"readOnlyHint": True, "destructiveHint": 0},
+    {"readOnlyHint": True, "destructiveHint": 1},
+    {"readOnlyHint": True, "destructiveHint": None},
+])
+def test_mcp_gateway_rejects_malformed_destructive_hint(annotations):
+    with pytest.raises(McpGatewayError, match="not explicitly annotated as read-only"):
+        _require_read_only_annotations(annotations)
+
+
+def test_mcp_gateway_accepts_omitted_or_explicit_false_destructive_hint():
+    _require_read_only_annotations({"readOnlyHint": True})
+    _require_read_only_annotations({
+        "readOnlyHint": True,
+        "destructiveHint": False,
+    })
