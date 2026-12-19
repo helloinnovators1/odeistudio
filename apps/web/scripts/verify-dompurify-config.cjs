@@ -9,7 +9,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const forbidden = /\\bSAFE_FOR_TEMPLATES\\b/;
+const forbidden = /\bSAFE_FOR_TEMPLATES\b/;
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 
 function findUnsafeTemplateMode(sourceRoot) {
@@ -45,7 +45,7 @@ if (require.main === module) {
     );
   }
   process.stdout.write(
-    "DOMPurify configuration guard passed: ODEI web source does not enable SAFE_FOR_TEMPLATES.\\n",
+    "DOMPurify configuration guard passed: ODEI web source does not enable SAFE_FOR_TEMPLATES.\n",
   );
 }
 
