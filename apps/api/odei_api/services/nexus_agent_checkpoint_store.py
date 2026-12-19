@@ -70,7 +70,7 @@ class MongoAgentCheckpointStore:
         encrypted = encrypt_agent_checkpoint(continuation, **scope)
         now = datetime.now(timezone.utc)
         document = {"_id": uuid4().hex, **scope, "encrypted_continuation": encrypted,
-                    "phase": continuation.get("phase", "starting"),
+                    "phase": continuation.get("phase", "unknown"),
                     "conversation_id": continuation.get("conversation_id"),
                     "status": "ready", "version": 1, "lease_token": None,
                     "lease_expires_at": None, "created_at": now, "updated_at": now,
@@ -111,10 +111,9 @@ class MongoAgentCheckpointStore:
         # The encrypted continuation is authoritative. Indexed metadata is
         # duplicated for efficient discovery, so reject drift rather than
         # returning a misleading phase/conversation to recovery callers.
-        if "phase" in continuation and document.get("phase") != continuation["phase"]:
+        if document.get("phase", "unknown") != continuation.get("phase", "unknown"):
             raise ValueError("checkpoint phase metadata does not match its continuation")
-        if ("conversation_id" in continuation
-                and document.get("conversation_id") != continuation["conversation_id"]):
+        if document.get("conversation_id") != continuation.get("conversation_id"):
             raise ValueError("checkpoint conversation metadata does not match its continuation")
 
     async def load(self, *, organization_id: str, project_id: str,
