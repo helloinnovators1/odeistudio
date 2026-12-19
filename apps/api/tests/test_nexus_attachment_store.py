@@ -368,7 +368,7 @@ async def test_quarantine_pipeline_store_methods_require_exact_scope_and_atomic_
 async def test_image_verification_claim_uses_a_lease_and_bounded_retry_state():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"lease"
+    payload = b"\x89PNG\r\n\x1a\n" + b"lease"
     digest = hashlib.sha256(payload).hexdigest()
     scope = {
         "attachment_id": "c" * 32, "organization_id": "org",
