@@ -45,6 +45,7 @@ import {
 } from "./nexus-patch-proposals";
 import { getMadExecutionMetrics, listMadIncidents, transitionMadIncident, type MadIncident, type MadMetrics } from "./mad-operations";
 import { RequestGeneration } from "./request-generation";
+import { deleteNexusImageAttachment, uploadNexusImageAttachment, type NexusImageAttachment } from "./nexus-attachments";
 import { buildNexusLocalDemoReply } from "./nexus-demo";
 import { isNexusContextPathAllowed, loadNexusWorkspaceExcerpts } from "./nexus-context";
 import { approveMacEnvironment, createMacEnvironmentDraft, getMacEnvironment, promoteMacEnvironment, rollbackMacEnvironment, submitMacEnvironment, updateMacEnvironmentDraft, type MacEnvironmentRecord } from "./mac-environments";
@@ -131,6 +132,12 @@ export default function NexusChatPanel({
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
   const [draft, setDraft] = useState(initialPrompt);
+  const [mediaUploadConsent, setMediaUploadConsent] = useState(false);
+  const [imageAttachments, setImageAttachments] = useState<Array<NexusImageAttachment & { file_name: string }>>([]);
+  const [imageUploadBusy, setImageUploadBusy] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState("");
+  const imageUploadAbortRef = useRef<AbortController | null>(null);
+  const imagePickerRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => { setDraft(initialPrompt); }, [initialPrompt]);
   useEffect(() => { setMode(initialMode); }, [initialMode]);
   const [consent, setConsent] = useState(false);
@@ -1362,6 +1369,79 @@ export default function NexusChatPanel({
     }
   }
 
+  async function uploadImageFiles(files: FileList | File[]) {
+    const selected = Array.from(files);
+    if (!selected.length) return;
+    if (demoMode || !access || !projectId || !config.apiBaseUrl) {
+      setImageUploadError("Sign in and select an authorized project before uploading images.");
+      return;
+    }
+    if (!mediaUploadConsent) {
+      setImageUploadError("Confirm private image upload consent before adding image files.");
+      return;
+    }
+    if (imageAttachments.length + selected.length > 8) {
+      setImageUploadError("A conversation may stage at most eight images in this panel.");
+      return;
+    }
+    imageUploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    imageUploadAbortRef.current = controller;
+    setImageUploadBusy(true);
+    setImageUploadError("");
+    try {
+      let activeConversationId = conversationId;
+      if (!activeConversationId) {
+        const created = await createNexusConversation(
+          config.apiBaseUrl, organizationId, projectId, access.accessToken,
+          "NEXUS image attachments",
+        );
+        activeConversationId = created.conversation_id;
+        setConversationId(activeConversationId);
+        setConversations((current) => [
+          { conversation_id: created.conversation_id, title: created.title,
+            version: created.version, message_count: created.messages.length, updated_at: created.updated_at },
+          ...current.filter((item) => item.conversation_id !== created.conversation_id),
+        ].slice(0, 30));
+      }
+      const uploaded: Array<NexusImageAttachment & { file_name: string }> = [];
+      for (const file of selected) {
+        if (controller.signal.aborted) break;
+        const attachment = await uploadNexusImageAttachment(
+          config.apiBaseUrl, organizationId, projectId, activeConversationId,
+          access.accessToken, file, fetch, controller.signal,
+        );
+        uploaded.push({ ...attachment, file_name: file.name.slice(0, 160) || "image" });
+      }
+      if (!controller.signal.aborted) {
+        setImageAttachments((current) => [...current, ...uploaded]);
+        setNotice("Image upload completed. Files remain private and quarantined; they are not sent to a model.");
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setImageUploadError(errorMessage(cause));
+    } finally {
+      if (imageUploadAbortRef.current === controller) imageUploadAbortRef.current = null;
+      setImageUploadBusy(false);
+    }
+  }
+
+  async function removeImageAttachment(attachmentId: string) {
+    if (!access || !conversationId || !config.apiBaseUrl || imageUploadBusy) return;
+    setImageUploadBusy(true);
+    setImageUploadError("");
+    try {
+      await deleteNexusImageAttachment(
+        config.apiBaseUrl, organizationId, projectId, conversationId,
+        attachmentId, access.accessToken,
+      );
+      setImageAttachments((current) => current.filter((item) => item.attachment_id !== attachmentId));
+    } catch (cause) {
+      setImageUploadError(errorMessage(cause));
+    } finally {
+      setImageUploadBusy(false);
+    }
+  }
+
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
@@ -2335,6 +2415,36 @@ export default function NexusChatPanel({
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
               {demoMode ? "I understand this is a local UI test; my message will not be sent to an AI model or external service." : `I consent to sending this request${selectedContextCount > 0 ? ` and ${selectedContextCount} explicitly selected file excerpt(s)` : ""} to the configured cloud AI provider.`}
             </label>
+            <label className="nexus-consent nexus-media-consent">
+              <input type="checkbox" checked={mediaUploadConsent}
+                onChange={(event) => setMediaUploadConsent(event.target.checked)}
+                disabled={imageUploadBusy} />
+              I consent to storing selected images privately in this project's NEXUS quarantine. They will not be sent to an AI model.
+            </label>
+            <div className="nexus-image-attachments" aria-label="Quarantined image attachments">
+              <input ref={imagePickerRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple hidden disabled={imageUploadBusy}
+                onChange={(event) => {
+                  if (event.target.files) void uploadImageFiles(event.target.files);
+                  event.currentTarget.value = "";
+                }} />
+              <button type="button" className="nexus-secondary-button"
+                disabled={imageUploadBusy || !mediaUploadConsent || demoMode}
+                onClick={() => imagePickerRef.current?.click()}>
+                {imageUploadBusy ? "Uploading or removing…" : "Attach image"}
+              </button>
+              {imageAttachments.map((item) => (
+                <div className="nexus-image-attachment" key={item.attachment_id}>
+                  <span>{item.file_name} · {Math.ceil(item.byte_size / 1024)} KB · quarantined</span>
+                  <button type="button" className="nexus-link-button"
+                    disabled={imageUploadBusy} onClick={() => void removeImageAttachment(item.attachment_id)}>Remove</button>
+                </div>
+              ))}
+              <small>JPEG, PNG, WebP and GIF · max 10 MiB each. Quarantined images cannot yet be viewed or used by models.</small>
+              {imageUploadError && <p className="nexus-error" role="alert">{imageUploadError}</p>}
+              {imageUploadBusy && <button type="button" className="nexus-link-button"
+                onClick={() => imageUploadAbortRef.current?.abort()}>Cancel upload</button>}
+            </div>
             <form className="chat-composer" onSubmit={(event) => void submitMessage(event)}>
               <textarea
                 aria-label="NEXUS message"
@@ -2344,6 +2454,25 @@ export default function NexusChatPanel({
                 value={draft}
                 disabled={sending || taskBusy || conversationBusy || !consent}
                 onChange={(event) => setDraft(event.target.value)}
+                onPaste={(event) => {
+                  const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"));
+                  if (images.length) {
+                    event.preventDefault();
+                    void uploadImageFiles(images);
+                  }
+                }}
+                onDragOver={(event) => {
+                  if (Array.from(event.dataTransfer.items).some((item) => item.kind === "file" && item.type.startsWith("image/"))) {
+                    event.preventDefault();
+                  }
+                }}
+                onDrop={(event) => {
+                  const images = Array.from(event.dataTransfer.files).filter((file) => file.type.startsWith("image/"));
+                  if (images.length) {
+                    event.preventDefault();
+                    void uploadImageFiles(images);
+                  }
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
