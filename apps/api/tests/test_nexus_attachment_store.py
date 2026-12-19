@@ -303,7 +303,7 @@ async def test_attachment_store_lists_only_owner_scoped_metadata_without_payload
 async def test_quarantine_pipeline_store_methods_require_exact_scope_and_atomic_state():
     collection = FakeAttachmentCollection()
     store = MongoNexusAttachmentStore(collection)
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"verified"
+    payload = b"\x89PNG\r\n\x1a\n" + b"verified"
     digest = hashlib.sha256(payload).hexdigest()
     scope = {
         "attachment_id": "b" * 32,
