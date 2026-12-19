@@ -62,6 +62,7 @@ class MongoNexusUsageStore:
                 for key in (
                     "organization_id", "project_id", "owner_issuer",
                     "owner_subject", "conversation_id", "model",
+                    "input_tokens", "output_tokens", "total_tokens",
                 )
             ):
                 raise NexusUsageError("Usage request ID conflicts with another owner")
