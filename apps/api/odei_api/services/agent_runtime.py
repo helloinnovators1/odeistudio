@@ -163,7 +163,7 @@ def run_nexus_agent(
                                 "call_id", "id", "status", "summary", "output")
                     if _field(item, key) is not None
                 }
-        if not isinstance(candidate, dict):
+        if type(candidate) is not dict:
             raise AgentRuntimeError("NEXUS provider output cannot be checkpointed safely")
         allowed = {"type", "role", "content", "name", "arguments",
                    "call_id", "id", "status", "summary", "output"}
