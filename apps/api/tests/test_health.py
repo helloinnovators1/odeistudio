@@ -107,6 +107,17 @@ def test_production_readiness_checks_database_before_requiring_data_source_confi
     assert fake_client.admin.commands == ["ping", "hello"]
 
 
+@pytest.mark.parametrize("environment", ["Production", " production ", "PRODUCTION"])
+def test_production_readiness_gate_normalizes_environment_name(monkeypatch, environment):
+    monkeypatch.setattr(settings, "environment", environment)
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    response = _readiness_with_client(FakeMongoClient({"setName": "rs0"}))
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"]["data_source"] == "operator_confirmation_required"
+
+
 def test_production_readiness_reports_database_failure_before_attestation_gate(monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     monkeypatch.setattr(settings, "production_data_source_confirmed", False)
