@@ -181,6 +181,40 @@ class MongoNexusAgentLifecycleStore:
             "state": self._decrypt(record["encrypted_state"], aad),
         }
 
+    async def claim_continuation(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+        expected_version: int,
+    ) -> dict[str, Any]:
+        """Atomically claim one waiting continuation for a single recovery worker."""
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise NexusAgentLifecycleError("Continuation version is invalid")
+        now = datetime.now(timezone.utc)
+        record = await self._continuations.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "conversation_id": conversation_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "version": expected_version, "status": "waiting",
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"status": "running", "claimed_at": now, "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if record is None:
+            raise NexusAgentLifecycleError("Continuation is unavailable, already claimed, expired, or outside this scope")
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        return {
+            "version": int(record["version"]),
+            "status": record["status"],
+            "state": self._decrypt(record["encrypted_state"], aad),
+        }
+
     async def complete_continuation(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
