@@ -122,7 +122,7 @@ def run_nexus_agent(
         raise TypeError("checkpoint_sink must be callable")
     if tool_journal_sink is not None and not callable(tool_journal_sink):
         raise TypeError("tool_journal_sink must be callable")
-    if continuation is not None and not isinstance(continuation, dict):
+    if continuation is not None and type(continuation) is not dict:
         raise TypeError("continuation must be a dictionary")
     if continuation is not None and prior_messages is not None:
         raise ValueError("prior_messages cannot be supplied when resuming a continuation")
@@ -236,7 +236,7 @@ def run_nexus_agent(
     seen_call_ids: set[str] = set()
     invoked_tools: list[str] = []
     if continuation is not None:
-        if not isinstance(continuation, dict):
+        if type(continuation) is not dict:
             raise AgentRuntimeError("NEXUS continuation metadata is invalid")
         phase = continuation.get("phase")
         continuation_version = continuation.get("schema_version")
