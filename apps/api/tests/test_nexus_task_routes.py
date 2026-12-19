@@ -667,7 +667,8 @@ class CleanAttachmentStore:
             "scan_status": "clean", "mime_type": "image/png",
             "byte_size": len(self.payload), "sha256": self.digest,
             "decoded_width": 2, "decoded_height": 3,
-            "scanner_engine": "clamav", "scanner_signature_version": "test-db",
+            "scanner_engine": "clamav", "scanner_signature_version": "27801",
+            "scanner_signature_updated_at": datetime.now(timezone.utc),
         }
 
     async def get_clean_payload_for_owner(self, **kwargs):
