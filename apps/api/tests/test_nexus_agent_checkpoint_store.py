@@ -251,3 +251,18 @@ async def test_checkpoint_load_rejects_index_metadata_drift(store, metadata_fiel
 
     with pytest.raises(AgentCheckpointStoreError, match="authenticated or validated"):
         await store.load(**scope())
+
+
+@pytest.mark.parametrize(("metadata_field", "tampered_value"), [
+    ("phase", "forged-phase"),
+    ("conversation_id", "forged-conversation"),
+])
+@pytest.mark.asyncio
+async def test_checkpoint_load_rejects_metadata_added_when_continuation_omits_field(
+    store, metadata_field, tampered_value
+):
+    await store.create({}, **scope())
+    store._collection.rows[0][metadata_field] = tampered_value
+
+    with pytest.raises(AgentCheckpointStoreError, match="authenticated or validated"):
+        await store.load(**scope())
