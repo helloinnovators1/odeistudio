@@ -389,3 +389,35 @@ async def test_checkpoint_listing_validates_claimed_lease_without_exposing_token
     assert items[0]["status"] == "claimed"
     assert items[0]["lease_expires_at"] is not None
     assert "lease_token" not in items[0]
+
+
+class _StringSubclass(str):
+    pass
+
+
+class _DictSubclass(dict):
+    pass
+
+
+@pytest.mark.parametrize("continuation", [
+    _DictSubclass({"phase": "starting"}),
+    {"phase": _StringSubclass("starting")},
+    {"conversation_id": _StringSubclass("conversation-1")},
+])
+@pytest.mark.asyncio
+async def test_checkpoint_store_rejects_custom_json_container_and_string_subclasses(
+    store, continuation
+):
+    with pytest.raises(ValueError):
+        await store.create(continuation, **scope())
+    assert store._collection.rows == []
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_scope_rejects_string_subclasses_before_persistence(store):
+    with pytest.raises(ValueError, match="owner_subject"):
+        await store.create(
+            {"phase": "starting"},
+            **scope(owner_subject=_StringSubclass("user-1")),
+        )
+    assert store._collection.rows == []
