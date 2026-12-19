@@ -330,7 +330,7 @@ class GovernedToolRegistry:
                 if approval.approval_id in self._consumed:
                     raise GovernedToolError("approval has already been consumed")
                 self._consumed.add(approval.approval_id)
-            if not self._approval_consumer(approval):
+            if self._approval_consumer(approval) is not True:
                 raise GovernedToolError("approval could not be verified or consumed")
 
         event = {
