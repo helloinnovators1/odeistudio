@@ -12,7 +12,7 @@ from odei_api.services.nexus_attachments import (
 
 
 def test_validates_png_signature_and_returns_digest() -> None:
-    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"test"
+    payload = b"\x89PNG\r\n\x1a\n" + b"test"
     assert validate_image_bytes(payload, "image/png") == hashlib.sha256(payload).hexdigest()
 
 
@@ -33,7 +33,7 @@ def test_rejects_mismatched_or_unsupported_image_payload(payload: bytes, mime: s
 
 def test_rejects_oversized_image() -> None:
     with pytest.raises(NexusImageAttachmentError, match="10 MiB"):
-        validate_image_bytes(b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * (10 * 1024 * 1024), "image/png")
+        validate_image_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * (10 * 1024 * 1024), "image/png")
 
 
 def make_ref(attachment_id: str) -> NexusImageAttachmentRef:
@@ -84,7 +84,7 @@ def test_batch_enforces_unique_ids_and_limit() -> None:
 @pytest.mark.parametrize(
     ("payload", "mime"),
     [
-        (b"\\xff\\xd8\\xff" + b"jpeg-data", "image/jpeg"),
+        (b"\xff\xd8\xff" + b"jpeg-data", "image/jpeg"),
         (b"RIFF" + b"xxxx" + b"WEBP" + b"webp-data", "image/webp"),
         (b"GIF89a" + b"gif-data", "image/gif"),
     ],
@@ -95,4 +95,9 @@ def test_accepts_supported_image_signatures(payload: bytes, mime: str) -> None:
 
 def test_rejects_non_string_mime_type() -> None:
     with pytest.raises(NexusImageAttachmentError, match="not supported"):
-        validate_image_bytes(b"\\x89PNG\\r\\n\\x1a\\n", ["image/png"])
+        validate_image_bytes(b"\x89PNG\r\n\x1a\n", ["image/png"])
+
+
+def test_batch_rejects_unvalidated_items() -> None:
+    with pytest.raises(NexusImageAttachmentError, match="validated reference"):
+        validate_image_attachment_batch([{"attachment_id": "attachment_123456"}])
