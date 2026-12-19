@@ -284,15 +284,27 @@ async def list_tool_approvals(
     collection, audit = await _context(request, organization_id, project_id, principal)
     now = datetime.now(timezone.utc)
     try:
-        await collection.update_many(
-            {**_scope(organization_id, project_id, principal), "status": {"$in": ["pending", "approval_auditing", "approved"]}, "expires_at": {"$lte": now}},
-            {"$set": {"status": "expired", "updated_at": now}, "$inc": {"version": 1}},
-        )
-        rows = await collection.find(
-            {**_scope(organization_id, project_id, principal), "status": status, "arguments_encrypted": {"$exists": True}},
-            {"_id": 0},
-        ).sort("created_at", -1).limit(100).to_list(length=100)
-        await _audit(audit, principal, organization_id, project_id, "list", "nexus.tool_approval.list", "success", {"status": status, "count": len(rows)})
+        query = {**_scope(organization_id, project_id, principal),
+                 "arguments_encrypted": {"$exists": True}}
+        if status == "expired":
+            # Expiration is a derived read state, not a write-side transition.
+            # Avoid mutating approvals during a list request: bulk status updates
+            # bypass the approval/audit transaction and can silently erase evidence.
+            query.update({
+                "status": {"$in": ["pending", "approved", "approval_auditing"]},
+                "expires_at": {"$lte": now},
+            })
+        else:
+            query["status"] = status
+            if status in {"pending", "approved"}:
+                query["expires_at"] = {"$gt": now}
+        rows = await collection.find(query, {"_id": 0}).sort("created_at", -1).limit(100).to_list(length=100)
+        if status == "expired":
+            for row in rows:
+                row["status"] = "expired"
+        await _audit(audit, principal, organization_id, project_id, "list",
+            "nexus.tool_approval.list", "success",
+            {"status": status, "count": len(rows)})
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "TOOL_APPROVAL_STORE_UNAVAILABLE", "message": "Tool approvals are temporarily unavailable."}) from exc
     return {"items": [_view(row, principal) for row in rows]}
