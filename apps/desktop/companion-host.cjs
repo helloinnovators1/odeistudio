@@ -63,19 +63,20 @@ class CompanionHost {
     try { return Boolean(this.status().connected && this.workspaceRoot && this.workspaceRoot === fs.realpathSync(selectedRoot)); }
     catch { return false; }
   }
-  async start(selectedRoot) {
+  start(selectedRoot) {
     const root = fs.realpathSync(selectedRoot);
     if (!fs.statSync(root).isDirectory()) throw new Error("Selected workspace is not a directory");
-    if (this.child && this.workspaceRoot === root && this.workspaceId) return this.status();
+    if (this.child && this.workspaceRoot === root && this.workspaceId) return Promise.resolve(this.status());
     const generation = ++this.recoveryGeneration;
     const starting = this.launch(root, { recoveryGeneration: generation });
-    // A superseded start can reject before its original caller resumes from an
-    // awaited competing start. Attach a handler now while preserving the
-    // rejection for callers that await the returned promise.
-    starting.catch(() => {});
-    this.starting = starting;
-    try { return await starting; }
-    finally { if (this.starting === starting) this.starting = null; }
+    const result = starting.finally(() => {
+      if (this.starting === result) this.starting = null;
+    });
+    // Attach to the exact promise returned to callers. A competing workspace
+    // start may supersede it before its original caller resumes.
+    result.catch(() => {});
+    this.starting = result;
+    return result;
   }
   async launch(root, options = {}) {
     const generation = options.recoveryGeneration === undefined
@@ -217,23 +218,26 @@ class CompanionHost {
     try { await renewal; }
     finally { if (this.renewing === renewal) this.renewing = null; }
   }
-  async recoverSession() {
+  recoverSession() {
     if (this.recovering) return this.recovering;
     const root = this.workspaceRoot;
-    if (!root) throw new Error("Companion session expired and workspace binding is unavailable");
+    if (!root) return Promise.reject(new Error("Companion session expired and workspace binding is unavailable"));
     const generation = ++this.recoveryGeneration;
-    const recovery = (async () => {
-      await this.stop({ recoveryGeneration: generation });
-      if (this.recoveryGeneration !== generation) throw new Error("Companion recovery was superseded");
-      await this.launch(root, { recoveryGeneration: generation });
+    let recovery;
+    recovery = (async () => {
+      try {
+        await this.stop({ recoveryGeneration: generation });
+        if (this.recoveryGeneration !== generation) throw new Error("Companion recovery was superseded");
+        await this.launch(root, { recoveryGeneration: generation });
+      } finally {
+        if (this.recovering === recovery) this.recovering = null;
+      }
     })();
-    // A competing workspace start may supersede recovery before its caller
-    // resumes. Mark the rejection handled immediately while preserving it for
-    // every caller that awaits this shared recovery promise.
+    // This is the shared promise returned to all callers; handle a rejection
+    // immediately even when its first caller awaits only after another start.
     recovery.catch(() => {});
     this.recovering = recovery;
-    try { await recovery; }
-    finally { if (this.recovering === recovery) this.recovering = null; }
+    return recovery;
   }
   async request(route, options = {}) {
     if (this.recovering) await this.recovering;
