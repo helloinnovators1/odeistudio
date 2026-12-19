@@ -90,6 +90,7 @@ ODEI Studio is in active development. Follow verified engineering progress, prod
 - [Public roadmap overview](docs/PUBLIC_ROADMAP.md) — visitor-friendly themes and how to follow progress.
 - [Launch and build-in-public playbook](docs/MARKETING_LAUNCH_BUILD_IN_PUBLIC_PLAYBOOK.md) — channel strategy and editorial standards.
 - [Visual identity guide](docs/BRAND_VISUAL_IDENTITY.md) — launch design direction and reusable graphic specifications.
+- [Launch graphics](assets/brand/) — editable landscape, square, and portrait SVG campaign assets.
 - [Weekly build report template](docs/BUILD_IN_PUBLIC_WEEKLY_REPORT_TEMPLATE.md) — evidence-led progress reporting.
 - [Official Telegram channel](https://t.me/+AGkiCHi28Oc1Y2Vk) — announcements.
 - [Official Telegram group](https://t.me/+UC63MIBSk9YwZjNk) — discussion and feedback.
