@@ -183,7 +183,7 @@ Follow the journey, explore the public repository, and join the community.
 
 Website: https://odeistudio.vercel.app/  
 GitHub: https://github.com/helloinnovators1/odeistudio  
-Telegram: [Add the verified official Telegram invite URL]
+Telegram: https://t.me/+AGkiCHi28Oc1Y2Vk
 
 **ODEI Studio — Build. Automate. Engineer. Evolve.**
 
@@ -246,7 +246,8 @@ Limitations: [known limitations].
 Follow the build:
 GitHub: https://github.com/helloinnovators1/odeistudio
 Website: https://odeistudio.vercel.app/
-Telegram: [verified invite URL]
+Telegram Channel: https://t.me/+AGkiCHi28Oc1Y2Vk
+Telegram Group: https://t.me/+UC63MIBSk9YwZjNk
 
 ## 12. Demo production standards
 
@@ -356,8 +357,8 @@ Before a public hands-on pilot, verify the exact workflow and environment. In pa
 
 - Official website: https://odeistudio.vercel.app/
 - Public repository: https://github.com/helloinnovators1/odeistudio
-- Official Telegram invite: **not yet supplied or verified**
-- Dedicated social handles: **to be reserved and verified**
+- Official Telegram invite: https://t.me/+AGkiCHi28Oc1Y2Vk (user-provided official channel invite)
+- Dedicated social handles: to be inventoried and verified
 - Existing social handles: **to be inventoried**
 - Early-access registration URL: **to be created and privacy-reviewed**
 - Brand assets: **to be approved and stored in the project asset library**
