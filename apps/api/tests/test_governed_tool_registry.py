@@ -397,3 +397,54 @@ def test_governed_digest_rejects_custom_identity_and_argument_containers():
         GovernedToolRegistry._digest(
             "run_diagnostics", _DictSubclass(profile="python")
         )
+
+
+class _SchemaStringSubclass(str):
+    pass
+
+
+class _SchemaIntegerSubclass(int):
+    pass
+
+
+class _SchemaListSubclass(list):
+    pass
+
+
+def test_registry_rejects_subclassed_required_names_and_schema_constraints():
+    registry, _ = _registry(lambda _: "should-not-run")
+    base = {
+        "type": "object",
+        "properties": {"value": {"type": "string"}},
+        "required": ["value"],
+        "additionalProperties": False,
+    }
+    invalid_schemas = [
+        {**base, "required": _SchemaListSubclass(["value"])},
+        {**base, "required": [_SchemaStringSubclass("value")]},
+        {
+            **base,
+            "properties": {
+                "value": {"type": "string", "minLength": _SchemaIntegerSubclass(1)}
+            },
+        },
+        {
+            **base,
+            "properties": {
+                "value": {"type": "integer", "enum": [_SchemaIntegerSubclass(1)]}
+            },
+        },
+        {
+            **base,
+            "properties": {
+                "value": {"type": "string", "enum": [_SchemaStringSubclass("x")]}
+            },
+        },
+    ]
+    for schema in invalid_schemas:
+        with pytest.raises(ValueError):
+            registry.register(ToolDefinition(
+                name="strict_schema", capability="workspace.read",
+                schema=schema, handler=lambda _: "should-not-run",
+                approval_required=False,
+            ))
