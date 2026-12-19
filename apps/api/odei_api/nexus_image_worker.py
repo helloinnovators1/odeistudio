@@ -48,7 +48,10 @@ class NexusImageVerificationWorker:
             await verify_and_promote_quarantined_image(
                 self.store, self.scanner, **scope,
             )
-            logger.info("NEXUS image verification completed for attachment %s", scope["attachment_id"])
+            logger.info(
+                "NEXUS image verification completed for attachment %s",
+                scope["attachment_id"],
+            )
         except Exception as exc:
             logger.warning(
                 "NEXUS image verification failed for attachment %s (%s)",
@@ -66,7 +69,8 @@ class NexusImageVerificationWorker:
                     logger.warning("NEXUS image verification lease was no longer owned")
             except Exception as release_error:
                 logger.error(
-                    "NEXUS image verification lease release failed (%s); lease expiry will recover it",
+                    "NEXUS image verification lease release failed (%s); "
+                    "lease expiry will recover it",
                     type(release_error).__name__,
                 )
         return True
