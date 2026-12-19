@@ -101,6 +101,25 @@ class MongoNexusAttachmentStore:
         )
         return document
 
+    async def list_for_owner(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        owner_issuer: str, owner_subject: str, limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        if type(limit) is not int or not 1 <= limit <= 32:
+            raise NexusAttachmentStoreError("Attachment list limit is invalid")
+        cursor = self._collection.find(
+            {
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer,
+                "owner_subject": owner_subject,
+            },
+            {"_id": 0, "payload": 0},
+        ).sort("created_at", -1).limit(limit)
+        documents = await cursor.to_list(length=limit)
+        return [self._metadata(document) for document in documents]
+
     async def delete_for_owner(
         self, *, attachment_id: str, organization_id: str, project_id: str,
         conversation_id: str, owner_issuer: str, owner_subject: str,
