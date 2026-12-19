@@ -1,0 +1,120 @@
+"""Private, tenant-scoped quarantine storage for NEXUS image uploads.
+
+Bytes are persisted in MongoDB and never returned by this store's public
+metadata methods. Uploads remain quarantined until a separately configured
+scanner and trusted decoder can attest to them.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+
+class NexusAttachmentStoreError(ValueError):
+    """Attachment metadata or ownership constraint is invalid."""
+
+
+class MongoNexusAttachmentStore:
+    def __init__(self, collection: Any):
+        self._collection = collection
+
+    async def initialize(self) -> None:
+        await self._collection.create_index(
+            [("attachment_id", 1)], unique=True,
+        )
+        await self._collection.create_index(
+            [
+                ("organization_id", 1), ("project_id", 1),
+                ("conversation_id", 1), ("owner_issuer", 1),
+                ("owner_subject", 1), ("created_at", -1),
+            ],
+        )
+        await self._collection.create_index(
+            [("expires_at", 1)], expireAfterSeconds=0,
+        )
+
+    async def create_quarantined(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        mime_type: str, byte_size: int, sha256: str, payload: bytes,
+    ) -> dict[str, Any]:
+        if len(payload) != byte_size:
+            raise NexusAttachmentStoreError("Attachment byte count does not match payload")
+        now = datetime.now(timezone.utc)
+        document = {
+            "attachment_id": attachment_id,
+            "schema_version": 1,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "conversation_id": conversation_id,
+            "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+            "mime_type": mime_type,
+            "byte_size": byte_size,
+            "sha256": sha256,
+            "payload": payload,
+            "scan_status": "quarantined",
+            "created_at": now,
+            "expires_at": now + timedelta(hours=24),
+        }
+        await self._collection.insert_one(document)
+        return self._metadata(document)
+
+    @staticmethod
+    def _metadata(document: dict[str, Any]) -> dict[str, Any]:
+        return {
+            key: document[key]
+            for key in (
+                "attachment_id", "organization_id", "project_id",
+                "conversation_id", "mime_type", "byte_size", "sha256",
+                "scan_status", "created_at", "expires_at",
+            )
+        }
+
+    async def get_for_owner(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+    ) -> dict[str, Any] | None:
+        document = await self._collection.find_one(
+            {
+                "attachment_id": attachment_id,
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer,
+                "owner_subject": owner_subject,
+            },
+            {"_id": 0, "payload": 0},
+        )
+        return document
+
+    async def delete_for_owner(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+    ) -> bool:
+        result = await self._collection.delete_one(
+            {
+                "attachment_id": attachment_id,
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer,
+                "owner_subject": owner_subject,
+            }
+        )
+        return result.deleted_count == 1
+
+    async def delete_for_conversation(
+        self, *, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+    ) -> int:
+        result = await self._collection.delete_many(
+            {
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer,
+                "owner_subject": owner_subject,
+            }
+        )
+        return result.deleted_count
