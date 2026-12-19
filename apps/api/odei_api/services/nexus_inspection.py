@@ -434,6 +434,14 @@ async def inspect_attached_project_excerpts(
             })
         event_loop = asyncio.get_running_loop()
         agent_run_id = uuid4().hex
+        # Preflight durable dependencies before creating or claiming a checkpoint.
+        # A missing journal must not strand a fresh run in claimed state.
+        tool_journal = getattr(request.app.state, "nexus_tool_execution_journal", None)
+        if tool_journal is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_TOOL_JOURNAL_UNAVAILABLE",
+                "message": "Durable tool-call journaling is required before agent execution.",
+            })
         checkpoint_store = getattr(request.app.state, "nexus_agent_checkpoint_store", None)
         if checkpoint_store is None:
             raise HTTPException(status_code=503, detail={
@@ -506,12 +514,6 @@ async def inspect_attached_project_excerpts(
                 raise RuntimeError("NEXUS checkpoint persistence timed out") from exc
             checkpoint_version = updated["version"]
 
-        tool_journal = getattr(request.app.state, "nexus_tool_execution_journal", None)
-        if tool_journal is None:
-            raise HTTPException(status_code=503, detail={
-                "code": "NEXUS_TOOL_JOURNAL_UNAVAILABLE",
-                "message": "Durable tool-call journaling is required before agent execution.",
-            })
         tool_journal_leases: dict[str, dict] = {}
 
         def persist_tool_journal(phase: str, event: dict) -> dict | None:
