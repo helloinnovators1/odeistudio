@@ -306,3 +306,30 @@ async def test_checkpoint_metadata_rejects_corrupt_lease_token(store):
     row["lease_token"] = None
     with pytest.raises(AgentCheckpointStoreError, match="lease token"):
         store._metadata(row, include_lease=True)
+
+
+@pytest.mark.parametrize("status", [[], {}, True])
+@pytest.mark.asyncio
+async def test_checkpoint_listing_rejects_non_string_status(store, status):
+    with pytest.raises(ValueError, match="status"):
+        await store.list_for_owner(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example", owner_subject="user-1",
+            status=status,
+        )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_claim_rejects_whitespace_padded_worker_id(store):
+    await store.create({"phase": "starting"}, **scope())
+    with pytest.raises(ValueError, match="worker_id"):
+        await store.claim_for_resume(
+            expected_version=1, worker_id=" worker-a ", **scope(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_metadata_rejects_lease_fields_for_unclaimed_state(store):
+    await store.create({"phase": "starting"}, **scope())
+    with pytest.raises(AgentCheckpointStoreError, match="lease metadata"):
+        store._metadata(store._collection.rows[0], include_lease=True)
