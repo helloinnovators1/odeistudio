@@ -158,7 +158,7 @@ describe("NEXUS chat transport", () => {
       } }),
       { status: 200, headers: { "Content-Type": "text/event-stream" } },
     ));
-    const result = await sendNexusChatStream(base, () => undefined, fetcher);
+    const result = await sendNexusChatStream({ ...base, conversationId: "chat-one" }, () => undefined, fetcher);
     expect(result.usage).toEqual({ input_tokens: 40, output_tokens: 10, total_tokens: 50 });
   });
 
@@ -173,7 +173,7 @@ describe("NEXUS chat transport", () => {
       } }),
       { status: 200, headers: { "Content-Type": "text/event-stream" } },
     ));
-    await expect(sendNexusChatStream(base, () => undefined, fetcher)).rejects.toThrow("non-durable usage");
+    await expect(sendNexusChatStream({ ...base, conversationId: "chat-one" }, () => undefined, fetcher)).rejects.toThrow("non-durable usage");
   });
 
   it("parses incremental SSE deltas and validates durable completion", async () => {
