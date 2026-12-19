@@ -122,6 +122,7 @@ The names below are defined by the current API settings model. Supply values onl
 | `ENVIRONMENT` | Runtime environment | Set to `production`; verify docs disabled |
 | `MONGODB_URI` | MongoDB connection | Secret manager; TLS/private endpoint; replica set/sharded |
 | `MONGODB_DATABASE` | Database name | Explicitly provisioned and least-privilege |
+| `PRODUCTION_DATA_SOURCE_CONFIRMED` | Operator attestation that the configured production MongoDB source has been independently reconciled | Keep `false`/unset until database identity, intended data state, migration and backup/restore evidence are reviewed; never treat connectivity alone as confirmation |
 | `AUTH_ISSUER` | ODID issuer | Exact HTTPS issuer |
 | `AUTH_AUDIENCE` | API audience/resource | Exact production audience |
 | `AUTH_JWKS_URL` | Signing keys | HTTPS, monitored rotation |
@@ -149,6 +150,6 @@ A release is **GO** only when every release-blocking gate above has an evidence 
 
 ### Production readiness data-source confirmation gate
 
-The API now has an explicit fail-closed production gate. In `ENVIRONMENT=production`, `/api/v1/health/ready` returns HTTP 503 with `data_source=operator_confirmation_required` unless the server-side setting `PRODUCTION_DATA_SOURCE_CONFIRMED=true` is present. After confirmation, the response reports `data_source=operator_confirmed` alongside the MongoDB and transaction checks.
+The API now has an explicit fail-closed production gate. In `ENVIRONMENT=production`, `/api/v1/health/ready` returns HTTP 503 with `data_source=operator_confirmation_required` unless the server-side setting `PRODUCTION_DATA_SOURCE_CONFIRMED=true` is present. Environment matching is normalized by trimming whitespace and comparing case-insensitively, so capitalization or surrounding spaces cannot bypass the production gate. The endpoint first probes MongoDB connectivity and transaction topology; a missing client, failed ping/topology probe, or standalone topology remains not ready regardless of the attestation flag. After confirmation, the response reports `data_source=operator_confirmed` alongside the MongoDB and transaction checks.
 
 This setting is an operator attestation, not an automatic discovery mechanism and not a substitute for a migration-version check. Set it to true **only after** independently reconciling the deployed `MONGODB_DATABASE` and cluster identity with the approved production target, confirming whether an empty database is intended, and reviewing backup/restore evidence. Keep it unset/false while the source remains uncertain. Never put the MongoDB URI or credentials in this flag, logs, Git, or issue comments. The readiness endpoint still performs the MongoDB ping and topology check before applying this attestation gate, so operators can distinguish an unavailable database or unsupported topology from an unconfirmed data source; a successful connectivity check never overrides the attestation requirement.
