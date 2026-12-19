@@ -516,6 +516,24 @@ async def list_project_nexus_models(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/chat/stream",
     tags=["nexus"],
 )
+
+async def _close_nexus_chat_stream(client: Any, worker: asyncio.Task) -> None:
+    """Close the per-request HTTP client so an aborted stream releases its worker thread."""
+    close = getattr(client, "close", None)
+    if callable(close):
+        try:
+            await asyncio.to_thread(close)
+        except Exception:  # noqa: BLE001 - cleanup must not mask the stream outcome
+            logger.warning("NEXUS chat client close failed")
+    if not worker.done():
+        try:
+            await asyncio.wait_for(asyncio.shield(worker), timeout=3)
+        except asyncio.TimeoutError:
+            worker.cancel()
+            logger.warning("NEXUS provider stream did not stop within the cancellation grace period")
+
+
+
 async def nexus_project_chat_stream(
     payload: NexusChatRequest,
     request: Request,
@@ -749,8 +767,7 @@ async def nexus_project_chat_stream(
             raise
         finally:
             cancelled.set()
-            if not worker.done():
-                worker.cancel()
+            await _close_nexus_chat_stream(client, worker)
 
     return StreamingResponse(
         event_stream(),
