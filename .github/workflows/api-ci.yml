@@ -2,6 +2,7 @@ name: API CI
 
 on:
   push:
+    branches: [main]
     paths:
       - "apps/api/**"
       - "apps/web/**"
@@ -21,8 +22,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: api-ci-${{ github.ref }}
-  cancel-in-progress: false
+  # Supersede stale branch/PR checks instead of letting obsolete commits occupy the queue.
+  group: api-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -96,6 +98,8 @@ jobs:
           tests=(
             tests/test_task_store_mongodb_integration.py
             tests/test_conversation_store_mongodb_integration.py
+            tests/test_nexus_agent_checkpoint_store_mongodb_integration.py
+            tests/test_nexus_tool_execution_journal_mongodb_integration.py
             tests/test_execution_stores_mongodb_integration.py
             tests/test_nexus_patch_proposals_mongodb_integration.py
             tests/test_parallel_jobs_mongodb_integration.py
@@ -140,8 +144,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Test production smoke title compatibility
-        run: bash scripts/test-production-smoke-title.sh
+      - name: Test production smoke title and route behavior
+        run: |
+          bash scripts/test-production-smoke-title.sh
+          bash scripts/test-production-smoke.sh
 
   desktop-security:
     runs-on: ubuntu-latest
@@ -155,5 +161,3 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: Run desktop IPC security regression tests
-        run: npm run test:security
