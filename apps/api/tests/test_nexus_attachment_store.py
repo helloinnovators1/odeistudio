@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timezone
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -352,7 +353,8 @@ async def test_quarantine_pipeline_store_methods_require_exact_scope_and_atomic_
     evidence = {
         **scope, "expected_sha256": digest, "width": 4, "height": 3,
         "decoded_format": "PNG", "scanner_engine": "clamav",
-        "scanner_signature_version": "db-version",
+        "scanner_signature_version": "27801",
+        "scanner_signature_updated_at": datetime.now(timezone.utc),
     }
     assert await store.promote_clean_if_quarantined(**evidence)
     assert collection.document["scan_status"] == "clean"
