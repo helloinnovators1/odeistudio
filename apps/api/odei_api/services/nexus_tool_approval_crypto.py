@@ -83,6 +83,15 @@ def _reject_json_constant(value: str) -> None:
     raise ValueError(f"non-standard JSON constant {value} is forbidden")
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key is forbidden")
+        result[key] = value
+    return result
+
+
 def encrypt_tool_approval_arguments(arguments: dict[str, Any], *, organization_id: str,
                                     project_id: str, owner_issuer: str,
                                     owner_subject: str, approval_id: str) -> dict[str, str]:
@@ -121,9 +130,19 @@ def decrypt_tool_approval_arguments(encrypted: Mapping[str, Any], *, organizatio
             _aad(organization_id=organization_id, project_id=project_id,
                  owner_issuer=owner_issuer, owner_subject=owner_subject, approval_id=approval_id),
         )
-        value = json.loads(plaintext, parse_constant=_reject_json_constant)
-        if not isinstance(value, dict):
+        value = json.loads(
+            plaintext, parse_constant=_reject_json_constant,
+            object_pairs_hook=_unique_object,
+        )
+        if type(value) is not dict:
             raise TypeError("decrypted approval arguments are not an object")
+        _validate_json_value(value, set())
+        canonical = json.dumps(
+            value, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8")
+        if canonical != plaintext:
+            raise ValueError("decrypted approval arguments are not canonical JSON")
         return value
     except (InvalidTag, KeyError, ValueError, TypeError, UnicodeDecodeError) as exc:
         raise ToolApprovalEncryptionError("approval arguments failed authentication") from exc
