@@ -63,18 +63,27 @@ async def upload_image_attachment(
     media_store = await _conversation(
         request, organization_id, project_id, conversation_id, principal,
     )
+    content_encoding = request.headers.get("content-encoding", "identity").strip().lower()
+    if content_encoding not in ("", "identity"):
+        raise HTTPException(status_code=415, detail={
+            "code": "UNSUPPORTED_CONTENT_ENCODING",
+            "message": "Compressed request bodies are not accepted for image uploads.",
+        })
     content_length = request.headers.get("content-length")
     if content_length is not None:
-        try:
-            if int(content_length) > MAX_IMAGE_ATTACHMENT_BYTES:
-                raise HTTPException(status_code=413, detail={
-                    "code": "IMAGE_TOO_LARGE", "message": "Image exceeds the 10 MiB limit.",
-                })
-        except ValueError as exc:
+        if not content_length.isascii() or not content_length.isdecimal():
             raise HTTPException(status_code=400, detail={
                 "code": "INVALID_CONTENT_LENGTH", "message": "Content-Length is invalid.",
-            }) from exc
+            })
+        if int(content_length) > MAX_IMAGE_ATTACHMENT_BYTES:
+            raise HTTPException(status_code=413, detail={
+                "code": "IMAGE_TOO_LARGE", "message": "Image exceeds the 10 MiB limit.",
+            })
     mime_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if mime_type not in {"image/jpeg", "image/png", "image/webp", "image/gif"}:
+        raise HTTPException(status_code=415, detail={
+            "code": "UNSUPPORTED_IMAGE_TYPE", "message": "Image MIME type is not supported.",
+        })
     chunks: list[bytes] = []
     total = 0
     async for chunk in request.stream():
@@ -85,6 +94,11 @@ async def upload_image_attachment(
             })
         chunks.append(chunk)
     payload = b"".join(chunks)
+    if content_length is not None and len(payload) != int(content_length):
+        raise HTTPException(status_code=400, detail={
+            "code": "CONTENT_LENGTH_MISMATCH",
+            "message": "Content-Length does not match the received image bytes.",
+        })
     try:
         digest = validate_image_bytes(payload, mime_type)
     except NexusImageAttachmentError as exc:
