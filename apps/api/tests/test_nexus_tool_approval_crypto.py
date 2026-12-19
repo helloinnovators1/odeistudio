@@ -128,3 +128,38 @@ def test_decrypt_rejects_authenticated_lone_surrogate(fixed_key):
     encrypted = _encrypted_raw_json(b'{"value":"\\ud800"}')
     with pytest.raises(crypto.ToolApprovalEncryptionError):
         crypto.decrypt_tool_approval_arguments(encrypted, **_scope())
+
+
+
+def test_approval_crypto_rejects_custom_mapping_envelopes(fixed_key):
+    class CustomDict(dict):
+        def get(self, key, default=None):
+            raise AssertionError("custom mapping method must not execute")
+
+    encrypted = crypto.encrypt_tool_approval_arguments({"value": "safe"}, **_scope())
+    with pytest.raises(crypto.ToolApprovalEncryptionError, match="format is unsupported"):
+        crypto.decrypt_tool_approval_arguments(CustomDict(encrypted), **_scope())
+
+
+@pytest.mark.parametrize("field", [
+    "organization_id", "project_id", "owner_issuer", "owner_subject", "approval_id",
+])
+def test_approval_crypto_rejects_scope_string_subclasses(fixed_key, field):
+    class CustomString(str):
+        pass
+
+    scope = _scope()
+    scope[field] = CustomString(scope[field])
+    with pytest.raises(crypto.ToolApprovalEncryptionError, match="scope is invalid"):
+        crypto.encrypt_tool_approval_arguments({"value": "safe"}, **scope)
+
+
+@pytest.mark.parametrize("field", ["nonce", "ciphertext"])
+def test_approval_crypto_rejects_envelope_string_subclasses(fixed_key, field):
+    class CustomString(str):
+        pass
+
+    encrypted = crypto.encrypt_tool_approval_arguments({"value": "safe"}, **_scope())
+    encrypted[field] = CustomString(encrypted[field])
+    with pytest.raises(crypto.ToolApprovalEncryptionError, match="failed authentication"):
+        crypto.decrypt_tool_approval_arguments(encrypted, **_scope())
