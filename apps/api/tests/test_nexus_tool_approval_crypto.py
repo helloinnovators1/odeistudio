@@ -122,3 +122,9 @@ def test_decrypt_rejects_authenticated_excessive_nesting(fixed_key):
     encrypted = _encrypted_raw_json(plaintext)
     with pytest.raises(crypto.ToolApprovalEncryptionError):
         crypto.decrypt_tool_approval_arguments(encrypted, **_scope())
+
+
+def test_decrypt_rejects_authenticated_lone_surrogate(fixed_key):
+    encrypted = _encrypted_raw_json(b'{"value":"\\ud800"}')
+    with pytest.raises(crypto.ToolApprovalEncryptionError):
+        crypto.decrypt_tool_approval_arguments(encrypted, **_scope())
