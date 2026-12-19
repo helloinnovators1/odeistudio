@@ -361,3 +361,14 @@ async def test_journal_metadata_rejects_lease_fields_for_non_dispatching_state(j
     )
     with pytest.raises(NexusToolJournalError, match="lease metadata"):
         journal._metadata(journal._collection.rows[0], include_lease=True)
+
+
+@pytest.mark.asyncio
+async def test_journal_metadata_rejects_lease_expiry_outside_dispatching_state(journal):
+    await journal.prepare(
+        tool_call_id="call-expiry", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    journal._collection.rows[0]["lease_expires_at"] = datetime.now(timezone.utc)
+    with pytest.raises(NexusToolJournalError, match="outside dispatching state"):
+        journal._metadata(journal._collection.rows[0])
