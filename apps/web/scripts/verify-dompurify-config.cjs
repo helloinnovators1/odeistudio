@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const sourceRoot = path.resolve(__dirname, "..", "src");
-const forbidden = /\\bSAFE_FOR_TEMPLATES\\b/;
+const forbidden = /\bSAFE_FOR_TEMPLATES\b/;
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 const violations = [];
 
