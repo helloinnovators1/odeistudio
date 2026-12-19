@@ -101,3 +101,26 @@ def test_rejects_non_string_mime_type() -> None:
 def test_batch_rejects_unvalidated_items() -> None:
     with pytest.raises(NexusImageAttachmentError, match="validated reference"):
         validate_image_attachment_batch([{"attachment_id": "attachment_123456"}])
+
+
+
+def test_reference_must_match_exact_payload_size_mime_and_digest() -> None:
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"actual"
+    digest = hashlib.sha256(payload).hexdigest()
+    from odei_api.services.nexus_attachments import validate_image_reference_matches_payload
+
+    reference = NexusImageAttachmentRef(
+        attachment_id="attachment_123456",
+        mime_type="image/png",
+        byte_size=len(payload),
+        sha256=digest,
+        width=1,
+        height=1,
+    )
+    validate_image_reference_matches_payload(payload, "image/png", reference)
+
+    with pytest.raises(NexusImageAttachmentError, match="does not match"):
+        validate_image_reference_matches_payload(payload + b"x", "image/png", reference)
+
+    with pytest.raises(NexusImageAttachmentError, match="does not match"):
+        validate_image_reference_matches_payload(payload, "image/gif", reference)
