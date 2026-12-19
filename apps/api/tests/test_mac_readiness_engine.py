@@ -17,7 +17,8 @@ def test_offline_preflight_works_without_provider_account_and_never_claims_ready
     assert report["deployable"] is False
     assert report["overall_status"] == "blocked"
     assert next(g for g in report["gates"] if g["key"] == "provider_connection")["status"] == "requires_connection"
-    assert all(g["status"] != "pass" for g in report["gates"] if g["key"] != "source_commit")
+    assert next(g for g in report["gates"] if g["key"] == "source_commit")["status"] == "unknown"
+    assert all(g["status"] != "pass" for g in report["gates"])
 
 
 def test_unknown_provider_is_not_assigned_invented_capabilities():
