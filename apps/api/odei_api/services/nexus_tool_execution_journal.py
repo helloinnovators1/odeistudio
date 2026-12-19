@@ -61,7 +61,7 @@ class MongoNexusToolExecutionJournal:
             "owner_issuer": owner_issuer, "owner_subject": owner_subject,
         }
         for name, value in values.items():
-            if (not isinstance(value, str) or not value
+            if (type(value) is not str or not value
                     or value != value.strip() or len(value) > 512):
                 raise ValueError(f"journal {name} is invalid")
         if not owner_issuer.startswith("https://"):
@@ -75,23 +75,23 @@ class MongoNexusToolExecutionJournal:
             organization_id=organization_id, project_id=project_id,
             owner_issuer=owner_issuer, owner_subject=owner_subject,
         )
-        if (not isinstance(run_id, str) or not run_id
+        if (type(run_id) is not str or not run_id
                 or run_id != run_id.strip() or len(run_id) > 512):
             raise ValueError("journal run_id is invalid")
         return {**owner, "run_id": run_id}
 
     @staticmethod
     def _validate_tool_call_id(tool_call_id: Any) -> str:
-        if (not isinstance(tool_call_id, str) or not tool_call_id
+        if (type(tool_call_id) is not str or not tool_call_id
                 or tool_call_id != tool_call_id.strip() or len(tool_call_id) > 128):
             raise ValueError("tool_call_id is invalid")
         return tool_call_id
 
     @staticmethod
     def _digest(tool_name: str, arguments: dict[str, Any]) -> str:
-        if not isinstance(tool_name, str) or not _TOOL_NAME.fullmatch(tool_name):
+        if type(tool_name) is not str or not _TOOL_NAME.fullmatch(tool_name):
             raise ValueError("tool_name is invalid")
-        if not isinstance(arguments, dict):
+        if type(arguments) is not dict:
             raise TypeError("tool arguments must be a JSON object")
 
         def validate_value(value: Any, ancestors: set[int], depth: int = 0) -> None:
@@ -181,7 +181,7 @@ class MongoNexusToolExecutionJournal:
         except (AgentCheckpointError, KeyError, TypeError) as exc:
             raise NexusToolJournalError("tool journal payload failed authentication") from exc
         if (
-            not isinstance(value, dict)
+            type(value) is not dict
             or not {"tool_call_id", "tool_name", "arguments"}.issubset(value)
             or not set(value).issubset({"tool_call_id", "tool_name", "arguments", "result"})
         ):
@@ -251,12 +251,12 @@ class MongoNexusToolExecutionJournal:
                              owner_issuer: str, owner_subject: str,
                              run_id: str) -> dict[str, Any]:
         self._validate_tool_call_id(tool_call_id)
-        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        if type(expected_version) is not int or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
-        if (not isinstance(worker_id, str) or not worker_id
+        if (type(worker_id) is not str or not worker_id
                 or worker_id != worker_id.strip() or len(worker_id) > 128):
             raise ValueError("worker_id is invalid")
-        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
+        if type(lease_seconds) is not int or not 5 <= lease_seconds <= 300:
             raise ValueError("lease_seconds must be between 5 and 300")
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
@@ -284,10 +284,10 @@ class MongoNexusToolExecutionJournal:
                        owner_issuer: str, owner_subject: str,
                        run_id: str) -> dict[str, Any]:
         self._validate_tool_call_id(tool_call_id)
-        if (not isinstance(lease_token, str) or not lease_token
+        if (type(lease_token) is not str or not lease_token
                 or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
-        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        if type(expected_version) is not int or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
@@ -324,13 +324,13 @@ class MongoNexusToolExecutionJournal:
                    organization_id: str, project_id: str,
                    owner_issuer: str, owner_subject: str,
                    run_id: str) -> dict[str, Any]:
-        if not isinstance(error_code, str) or not re.fullmatch(r"[A-Z0-9_]{1,64}", error_code):
+        if type(error_code) is not str or not re.fullmatch(r"[A-Z0-9_]{1,64}", error_code):
             raise ValueError("error_code is invalid")
         self._validate_tool_call_id(tool_call_id)
-        if (not isinstance(lease_token, str) or not lease_token
+        if (type(lease_token) is not str or not lease_token
                 or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
-        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        if type(expected_version) is not int or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
         scope = self._scope(
             organization_id=organization_id, project_id=project_id,
@@ -415,11 +415,11 @@ class MongoNexusToolExecutionJournal:
         status: str | None = None, limit: int = 100,
     ) -> list[dict[str, Any]]:
         """List bounded, non-sensitive journal metadata for one authenticated owner."""
-        if status is not None and (not isinstance(status, str) or status not in {
+        if status is not None and (type(status) is not str or status not in {
             "prepared", "dispatching", "succeeded", "failed", "reconciliation_required",
         }):
             raise ValueError("journal status is invalid")
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("journal limit must be between 1 and 100")
         scope = {
             **self._owner_scope(
@@ -452,10 +452,10 @@ class MongoNexusToolExecutionJournal:
 
     @staticmethod
     def _metadata(row: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
-        if not isinstance(row, dict):
+        if type(row) is not dict:
             raise NexusToolJournalError("tool journal metadata is malformed")
         string_fields = ("_id", "run_id", "tool_call_id", "tool_name", "status")
-        if any(not isinstance(row.get(field), str) or not row[field]
+        if any(type(row.get(field)) is not str or not row[field]
                for field in string_fields):
             raise NexusToolJournalError("tool journal metadata identity is malformed")
         if row["status"] not in {
@@ -465,20 +465,20 @@ class MongoNexusToolExecutionJournal:
         if not _TOOL_NAME.fullmatch(row["tool_name"]):
             raise NexusToolJournalError("tool journal metadata tool name is invalid")
         digest = row.get("arguments_sha256")
-        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        if type(digest) is not str or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise NexusToolJournalError("tool journal metadata digest is invalid")
         version = row.get("version")
-        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        if type(version) is not int or version < 1:
             raise NexusToolJournalError("tool journal metadata version is invalid")
         timestamps = ("created_at", "updated_at", "expires_at")
-        if any(not isinstance(row.get(field), datetime) for field in timestamps):
+        if any(type(row.get(field)) is not datetime for field in timestamps):
             raise NexusToolJournalError("tool journal metadata timestamps are invalid")
         lease_token = row.get("lease_token")
         lease_expires_at = row.get("lease_expires_at")
         if row["status"] == "dispatching":
-            if (not isinstance(lease_token, str) or not lease_token
+            if (type(lease_token) is not str or not lease_token
                     or lease_token != lease_token.strip() or len(lease_token) > 128
-                    or not isinstance(lease_expires_at, datetime)):
+                    or type(lease_expires_at) is not datetime):
                 raise NexusToolJournalError("tool journal lease metadata is invalid")
         elif lease_token is not None or lease_expires_at is not None:
             raise NexusToolJournalError("tool journal has lease metadata outside dispatching state")
@@ -493,8 +493,8 @@ class MongoNexusToolExecutionJournal:
         if include_lease:
             lease_token = row.get("lease_token")
             lease_expires_at = row.get("lease_expires_at")
-            if (row["status"] != "dispatching" or not isinstance(lease_token, str)
-                    or not lease_token or not isinstance(lease_expires_at, datetime)):
+            if (row["status"] != "dispatching" or type(lease_token) is not str
+                    or not lease_token or type(lease_expires_at) is not datetime):
                 raise NexusToolJournalError("tool journal lease metadata is malformed")
             result["lease_token"] = lease_token
             result["lease_expires_at"] = lease_expires_at.isoformat()
