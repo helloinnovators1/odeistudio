@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -192,6 +192,14 @@ def test_attachment_list_exposes_model_usable_only_after_clean_promotion(attachm
     assert item["model_usable"] is True
     assert (item["width"], item["height"]) == (2, 3)
     assert "payload" not in item
+
+    stored["scanner_signature_updated_at"] = datetime.now(timezone.utc) - timedelta(days=8)
+    stale = client.get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/attachments",
+    ).json()["attachments"][0]
+    assert stale["scan_status"] == "clean"
+    assert stale["model_usable"] is False
+    assert "width" not in stale
 
 
 def test_upload_rejects_compressed_request_bodies(attachment_api_state):
