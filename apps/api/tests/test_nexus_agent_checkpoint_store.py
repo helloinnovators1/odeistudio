@@ -223,6 +223,7 @@ async def test_checkpoint_list_is_owner_scoped_and_never_exposes_encrypted_paylo
 @pytest.mark.parametrize("continuation", [
     [],
     {"phase": []},
+    {"phase": None},
     {"conversation_id": {}},
 ])
 @pytest.mark.asyncio
