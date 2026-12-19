@@ -91,6 +91,24 @@ def test_tool_approval_digest_rejects_excessive_nesting():
     assert invalid.value.status_code == 422
 
 
+def test_tool_approval_digest_rejects_dict_subclasses():
+    class CustomArguments(dict):
+        pass
+
+    with pytest.raises(HTTPException) as invalid:
+        _digest("workspace.write_file", CustomArguments(path="src/a.py"))
+    assert invalid.value.status_code == 422
+
+
+def test_tool_approval_digest_rejects_string_subclasses_as_tool_names():
+    class CustomToolName(str):
+        pass
+
+    with pytest.raises(HTTPException) as invalid:
+        _digest(CustomToolName("workspace.write_file"), {})
+    assert invalid.value.status_code == 422
+
+
 def test_tool_approval_digest_rejects_invalid_tool_names():
     with pytest.raises(HTTPException) as invalid:
         _digest("Workspace.Write_File", {})
