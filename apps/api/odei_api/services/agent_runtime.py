@@ -383,6 +383,20 @@ def run_nexus_agent(
         if total_calls + len(function_calls) > MAX_AGENT_TOOL_CALLS:
             raise AgentRuntimeError("NEXUS exceeded the maximum number of tool calls")
 
+        # Validate the entire provider batch before checkpointing it as pending.
+        # Otherwise a malformed/duplicate ID could strand a replay-blocking
+        # pending checkpoint even though no journal intent or handler dispatch exists.
+        batch_call_ids: set[str] = set()
+        for call in function_calls:
+            call_id = _field(call, "call_id")
+            if (
+                not isinstance(call_id, str) or not call_id
+                or call_id != call_id.strip() or len(call_id) > 128
+                or call_id in seen_call_ids or call_id in batch_call_ids
+            ):
+                raise AgentRuntimeError("Model returned a missing, duplicate, or invalid tool call ID")
+            batch_call_ids.add(call_id)
+
         # Persist pending tool-call intent before dispatch. This registry currently
         # exposes read-only/review-only tools; write tools remain disabled.
         history.extend(output_items)
