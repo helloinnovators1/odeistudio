@@ -789,6 +789,12 @@ async def nexus_project_chat(
     )
     model_messages = payload.messages
     persisted_user_message = None
+    resolved_images = None
+    if payload.attachment_ids and payload.conversation_id is None:
+        raise HTTPException(status_code=400, detail={
+            "code": "CONVERSATION_REQUIRED",
+            "message": "Image input requires a saved conversation.",
+        })
     conversation_store = getattr(request.app.state, "conversation_store", None)
     if payload.conversation_id is not None:
         if conversation_store is None:
@@ -801,11 +807,41 @@ async def nexus_project_chat(
             )
             if conversation is None:
                 raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
+            if payload.attachment_ids:
+                try:
+                    if not model_supports_images(payload.model_id):
+                        raise HTTPException(status_code=422, detail={
+                            "code": "MODEL_IMAGE_INPUT_UNSUPPORTED",
+                            "message": "The selected NEXUS model is not configured for image input.",
+                        })
+                except ModelConfigurationError as exc:
+                    raise HTTPException(status_code=503, detail={
+                        "code": "MODEL_NOT_CONFIGURED",
+                        "message": "The NEXUS model provider is not configured.",
+                    }) from exc
+                attachment_store = getattr(request.app.state, "nexus_attachment_store", None)
+                if attachment_store is None:
+                    raise HTTPException(status_code=503, detail={
+                        "code": "ATTACHMENT_STORE_UNAVAILABLE",
+                        "message": "NEXUS image storage is not configured.",
+                    })
+                try:
+                    resolved_images = await resolve_clean_image_attachments(
+                        attachment_store, list(payload.attachment_ids),
+                        organization_id=organization_id, project_id=project_id,
+                        conversation_id=payload.conversation_id,
+                        owner_issuer=principal.issuer, owner_subject=principal.subject,
+                    )
+                except NexusImageResolutionError as exc:
+                    raise HTTPException(status_code=422, detail={
+                        "code": "IMAGE_NOT_READY", "message": str(exc),
+                    }) from exc
             persisted_user_message = await conversation_store.append(
                 organization_id=organization_id, project_id=project_id,
                 owner_issuer=principal.issuer, owner_subject=principal.subject,
                 conversation_id=payload.conversation_id, role="user",
                 content=payload.messages[-1]["content"], mode=payload.mode,
+                content_blocks=resolved_images.content_blocks if resolved_images else None,
                 expected_version=conversation["version"],
             )
             if persisted_user_message is None:
@@ -830,6 +866,7 @@ async def nexus_project_chat(
             messages=model_messages,
             workspace_files=payload.workspace_files,
             mode=payload.mode,
+            images=resolved_images.provider_images if resolved_images else None,
         )
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
