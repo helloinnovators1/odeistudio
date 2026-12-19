@@ -138,6 +138,44 @@ async def upload_image_attachment(
 
 
 @router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/attachments",
+    tags=["nexus"],
+)
+async def list_image_attachments(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    media_store = await _conversation(
+        request, organization_id, project_id, conversation_id, principal,
+    )
+    try:
+        documents = await media_store.list_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            limit=8,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "ATTACHMENT_LIST_FAILED",
+            "message": "Attachment metadata is temporarily unavailable.",
+        }) from exc
+    return {
+        "attachments": [{
+            "attachment_id": document["attachment_id"],
+            "mime_type": document["mime_type"],
+            "byte_size": document["byte_size"],
+            "sha256": document["sha256"],
+            "scan_status": document["scan_status"],
+            "model_usable": False,
+        } for document in documents],
+    }
+
+
+@router.get(
     f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/attachments/{{attachment_id}}",
     tags=["nexus"],
 )
