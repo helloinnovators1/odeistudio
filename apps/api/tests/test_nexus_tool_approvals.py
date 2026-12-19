@@ -57,6 +57,45 @@ def test_tool_approval_digest_rejects_non_json_and_oversized_arguments():
         _digest("workspace.write_file", {"content": "x" * 20_000})
     assert oversized.value.status_code == 413
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {1: "integer-key"},
+        {"value": ("tuple",)},
+        {"value": b"bytes"},
+        {"value": float("inf")},
+    ],
+)
+def test_tool_approval_digest_rejects_noncanonical_python_values(arguments):
+    with pytest.raises(HTTPException) as invalid:
+        _digest("workspace.write_file", arguments)
+    assert invalid.value.status_code == 422
+
+
+def test_tool_approval_digest_rejects_circular_arguments():
+    arguments = {}
+    arguments["self"] = arguments
+    with pytest.raises(HTTPException) as invalid:
+        _digest("workspace.write_file", arguments)
+    assert invalid.value.status_code == 422
+
+
+def test_tool_approval_digest_rejects_excessive_nesting():
+    arguments = {}
+    current = arguments
+    for _ in range(102):
+        current["nested"] = {}
+        current = current["nested"]
+    with pytest.raises(HTTPException) as invalid:
+        _digest("workspace.write_file", arguments)
+    assert invalid.value.status_code == 422
+
+
+def test_tool_approval_digest_rejects_invalid_tool_names():
+    with pytest.raises(HTTPException) as invalid:
+        _digest("Workspace.Write_File", {})
+    assert invalid.value.status_code == 422
+
 
 @pytest.mark.parametrize("decision", ["approve", "deny"])
 def test_tool_approval_decisions_are_explicit(decision):
