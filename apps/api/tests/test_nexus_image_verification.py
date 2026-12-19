@@ -1,14 +1,14 @@
 from dataclasses import dataclass
+from io import BytesIO
 
 import pytest
+
 pytest.importorskip("PIL")
-from io import BytesIO
+
 from PIL import Image
 
-from odei_api.services.nexus_malware_scanner import MalwareVerdict
 from odei_api.nexus_image_worker import NexusImageVerificationWorker
 from odei_api.services.nexus_image_verification import (
-    NexusImageRejectedError,
     NexusImageVerificationError,
     retrieve_clean_image_for_owner,
     verify_and_promote_quarantined_image,
@@ -47,16 +47,16 @@ class Store:
         self.payload = payload if payload is not None else png_bytes()
         self.digest = hashlib.sha256(self.payload).hexdigest()
         self.status = "quarantined"
-        self.scope = dict(
-            attachment_id="a" * 32, organization_id="org", project_id="project",
-            conversation_id="conversation", owner_issuer="issuer", owner_subject="subject",
-        )
+        self.scope = {
+            "attachment_id": "a" * 32, "organization_id": "org", "project_id": "project",
+            "conversation_id": "conversation", "owner_issuer": "issuer", "owner_subject": "subject",
+        }
 
     async def get_quarantined_payload_for_owner(self, **scope):
         if scope != self.scope or self.status != "quarantined":
             return None
-        return dict(payload=self.payload, mime_type="image/png",
-                    sha256=self.digest, byte_size=len(self.payload))
+        return {"payload": self.payload, "mime_type": "image/png",
+                "sha256": self.digest, "byte_size": len(self.payload)}
 
     async def promote_clean_if_quarantined(self, **values):
         if (self.status != "quarantined" or values["expected_sha256"] != self.digest
