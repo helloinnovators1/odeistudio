@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from odei_api.main import app
+from odei_api.main import app, settings
 from odei_api.security.auth import Principal, get_current_principal
 
 client = TestClient(app)
@@ -86,6 +86,33 @@ def test_readiness_accepts_replica_set_topology():
     assert response.json() == {
         "status": "ready",
         "checks": {"mongodb": "ok", "transactions": "supported"},
+    }
+
+
+def test_production_readiness_fails_closed_until_data_source_is_confirmed(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    response = _readiness_with_client(FakeMongoClient({"setName": "rs0"}))
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {
+        "mongodb": "not_checked",
+        "data_source": "operator_confirmation_required",
+    }
+
+
+def test_production_readiness_reports_operator_confirmation(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", True)
+
+    response = _readiness_with_client(FakeMongoClient({"setName": "rs0"}))
+
+    assert response.status_code == 200
+    assert response.json()["checks"] == {
+        "mongodb": "ok",
+        "transactions": "supported",
+        "data_source": "operator_confirmed",
     }
 
 
