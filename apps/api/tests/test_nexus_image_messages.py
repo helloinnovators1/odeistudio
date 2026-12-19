@@ -10,7 +10,7 @@ from odei_api.services.nexus_image_messages import (
 
 class CleanImageStore:
     def __init__(self):
-        self.payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"clean-image"
+        self.payload = b"\x89PNG\r\n\x1a\n" + b"clean-image"
         self.digest = hashlib.sha256(self.payload).hexdigest()
         self.scope = {
             "attachment_id": "a" * 32, "organization_id": "org",
