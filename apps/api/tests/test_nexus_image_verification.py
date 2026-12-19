@@ -1,8 +1,9 @@
 from dataclasses import dataclass
 
 import pytest
-from PIL import Image
+pytest.importorskip("PIL")
 from io import BytesIO
+from PIL import Image
 
 from odei_api.services.nexus_malware_scanner import MalwareVerdict
 from odei_api.services.nexus_image_verification import (
