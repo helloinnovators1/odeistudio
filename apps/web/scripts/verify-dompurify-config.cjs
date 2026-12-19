@@ -86,6 +86,29 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
       unsafe = true;
       return;
     }
+    // Also reject post-construction mutation, including bracket notation and
+    // logical/bitwise assignment operators. Object-literal-only scanning
+    // would miss: options.SAFE_FOR_TEMPLATES = true.
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    ) {
+      const target = node.left;
+      const propertyName =
+        ts.isPropertyAccessExpression(target)
+          ? target.name.text
+          : ts.isElementAccessExpression(target) &&
+              target.argumentExpression &&
+              (ts.isStringLiteral(target.argumentExpression) ||
+                ts.isNoSubstitutionTemplateLiteral(target.argumentExpression))
+            ? target.argumentExpression.text
+            : undefined;
+      if (propertyName === "SAFE_FOR_TEMPLATES") {
+        unsafe = true;
+        return;
+      }
+    }
     ts.forEachChild(node, visit);
   }
   visit(sourceFile);
