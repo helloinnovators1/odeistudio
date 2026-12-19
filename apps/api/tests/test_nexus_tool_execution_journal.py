@@ -443,3 +443,22 @@ async def test_journal_metadata_rejects_malformed_persisted_lease_tokens(journal
     row["lease_token"] = lease_token
     with pytest.raises(NexusToolJournalError, match="lease metadata"):
         journal._metadata(row, include_lease=True)
+
+@pytest.mark.asyncio
+async def test_journal_listing_validates_dispatch_lease_without_exposing_token(journal):
+    prepared = await journal.prepare(
+        tool_call_id="call-list-dispatching", tool_name="workspace.read_file",
+        arguments={"path": "src/main.py"}, **scope(),
+    )
+    await journal.begin_dispatch(
+        tool_call_id="call-list-dispatching", expected_version=prepared["version"],
+        worker_id="worker-a", **scope(),
+    )
+    items = await journal.list_for_owner(
+        organization_id="org-1", project_id="project-1",
+        owner_issuer="https://identity.example", owner_subject="user-1",
+        status="dispatching", limit=10,
+    )
+    assert len(items) == 1
+    assert items[0]["status"] == "dispatching"
+    assert "lease_token" not in items[0]
