@@ -90,6 +90,8 @@ class FakeAttachmentCollection:
         )
         if matched:
             self.document.update(update.get("$set", {}))
+            for key in update.get("$unset", {}):
+                self.document.pop(key, None)
         return FakeUpdateResult(int(matched))
 
     async def delete_one(self, query):
