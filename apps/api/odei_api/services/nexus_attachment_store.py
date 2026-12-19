@@ -101,6 +101,71 @@ class MongoNexusAttachmentStore:
         )
         return document
 
+    async def get_quarantined_payload_for_owner(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+    ) -> dict[str, Any] | None:
+        """Fetch exact bytes only for an exact owner scope and quarantine state."""
+        return await self._collection.find_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "scan_status": "quarantined",
+            },
+            {"_id": 0},
+        )
+
+    async def promote_clean_if_quarantined(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        expected_sha256: str, width: int, height: int, decoded_format: str,
+        scanner_engine: str, scanner_signature_version: str,
+    ) -> bool:
+        """Atomically promote one unchanged quarantined record after both gates pass."""
+        if (
+            not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
+            or type(width) is not int or not 1 <= width <= 8192
+            or type(height) is not int or not 1 <= height <= 8192
+            or decoded_format not in {"JPEG", "PNG", "WEBP", "GIF"}
+            or not scanner_engine or not scanner_signature_version
+        ):
+            raise NexusAttachmentStoreError("Clean promotion evidence is invalid")
+        result = await self._collection.update_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "sha256": expected_sha256, "scan_status": "quarantined",
+            },
+            {"$set": {
+                "scan_status": "clean", "decoded_width": width,
+                "decoded_height": height, "decoded_format": decoded_format,
+                "scanner_engine": scanner_engine,
+                "scanner_signature_version": scanner_signature_version,
+                "verified_at": datetime.now(timezone.utc),
+            }},
+        )
+        return result.modified_count == 1
+
+    async def get_clean_payload_for_owner(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        expected_sha256: str,
+    ) -> dict[str, Any] | None:
+        """Return bytes only after clean promotion and a matching digest/scope."""
+        if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+            return None
+        return await self._collection.find_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "sha256": expected_sha256, "scan_status": "clean",
+            },
+            {"_id": 0},
+        )
+
     async def list_for_owner(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         owner_issuer: str, owner_subject: str, limit: int = 8,
