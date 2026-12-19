@@ -112,7 +112,7 @@ async def test_checkpoint_round_trip_is_bound_to_exact_owner(store):
 @pytest.mark.asyncio
 async def test_checkpoint_claim_save_and_release_are_versioned_and_fenced(store):
     await store.create({"step": 1}, **scope())
-    await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
+    claim = await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
     assert claim["status"] == "claimed"
     assert claim["version"] == 2
     token = claim["lease_token"]
@@ -302,7 +302,7 @@ async def test_checkpoint_listing_fails_closed_on_corrupt_persisted_timestamp(st
 @pytest.mark.asyncio
 async def test_checkpoint_metadata_rejects_corrupt_lease_token(store):
     await store.create({"step": 1}, **scope())
-    claim = await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
+    await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
     row = store._collection.rows[0]
     row["lease_token"] = None
     with pytest.raises(AgentCheckpointStoreError, match="lease token"):
