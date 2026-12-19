@@ -29,11 +29,12 @@ class ModelRoute:
     api_key: str
     base_url: str | None
     is_default: bool
+    supports_images: bool
 
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,127}$")
-_ALLOWED_KEYS = {"id", "label", "provider", "model", "api_key_env", "base_url", "default"}
+_ALLOWED_KEYS = {"id", "label", "provider", "model", "api_key_env", "base_url", "default", "supports_images"}
 
 
 def _secret_for(env_name: str) -> str:
@@ -117,7 +118,8 @@ def _configured_routes() -> list[ModelRoute]:
         elif base_url is not None:
             raise ModelConfigurationError("The openai provider does not accept a custom base_url")
         is_default = item.get("default", False)
-        if not isinstance(is_default, bool):
+        supports_images = item.get("supports_images", False)
+        if not isinstance(is_default, bool) or not isinstance(supports_images, bool):
             raise ModelConfigurationError("A NEXUS model default flag must be boolean")
         defaults += int(is_default)
         if defaults > 1:
@@ -128,6 +130,7 @@ def _configured_routes() -> list[ModelRoute]:
                 id=model_id, label=label.strip(), provider=provider,
                 model=model_name.strip(), api_key=api_key,
                 base_url=base_url, is_default=is_default,
+                supports_images=supports_images,
             ))
     return routes
 
@@ -143,6 +146,7 @@ def list_available_models() -> list[dict[str, str | bool]]:
         "provider": item.provider,
         "model": item.model,
         "is_default": item.is_default,
+        "supports_images": item.supports_images,
     } for item in routes]
 
 
@@ -168,3 +172,23 @@ def get_openai_client(model_id: str | None = None) -> tuple[OpenAI, str]:
         **({"base_url": selected.base_url} if selected.base_url else {}),
     )
     return client, selected.model
+
+
+def model_supports_images(model_id: str | None = None) -> bool:
+    """Return the explicitly configured image capability for the selected route."""
+    routes = _configured_routes()
+    if not routes:
+        raise ModelConfigurationError("No NEXUS model provider is configured")
+    if model_id is not None:
+        if not isinstance(model_id, str) or not _ID.fullmatch(model_id):
+            raise ModelConfigurationError("The requested NEXUS model is invalid")
+        selected = next((item for item in routes if item.id == model_id), None)
+        if selected is None:
+            raise ModelConfigurationError("The requested NEXUS model is not available")
+    else:
+        selected = next((item for item in routes if item.is_default), None)
+        if selected is None and len(routes) == 1:
+            selected = routes[0]
+        if selected is None:
+            raise ModelConfigurationError("Select a NEXUS model before sending a request")
+    return selected.supports_images
