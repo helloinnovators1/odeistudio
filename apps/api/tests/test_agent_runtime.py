@@ -987,3 +987,47 @@ def test_agent_rejects_invalid_tool_call_ids_before_journal_dispatch(call_id):
     assert journal_events == []
     assert checkpoint_phases == ["provider_requested"]
     assert len(client.responses.calls) == 1
+
+@pytest.mark.parametrize(
+    ("tool_name", "arguments", "error"),
+    [
+        (None, "{}", "invalid function call"),
+        (" ", "{}", "invalid function call"),
+        ("read_attached_excerpt", None, "invalid function call"),
+        ("read_attached_excerpt", "x" * (MAX_TOOL_ARGUMENT_CHARS + 1), "oversized tool arguments"),
+    ],
+)
+def test_agent_rejects_invalid_tool_metadata_before_pending_checkpoint(
+    tool_name, arguments, error,
+):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "README.md", "content": "safe"}])
+    client = FakeClient([
+        _response([SimpleNamespace(
+            type="function_call", name=tool_name,
+            arguments=arguments, call_id="valid-call-id",
+        )])
+    ])
+    journal_events = []
+    checkpoint_phases = []
+
+    def journal_sink(phase, payload):
+        journal_events.append((phase, payload))
+        return {"lease_token": "lease-token", "version": 2}
+
+    def checkpoint_sink(snapshot):
+        checkpoint_phases.append(snapshot["phase"])
+
+    with pytest.raises(AgentRuntimeError, match=error):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+            governed_registry=_governed_registry_for_tools(tools),
+            tool_journal_sink=journal_sink,
+            checkpoint_sink=checkpoint_sink,
+        )
+
+    assert journal_events == []
+    assert checkpoint_phases == ["provider_requested"]
+    assert len(client.responses.calls) == 1
