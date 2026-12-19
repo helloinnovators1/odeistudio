@@ -146,6 +146,7 @@ def stream_nexus_chat(
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
     on_usage: Callable[[dict[str, int]], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> Iterator[str]:
     """Yield incremental text deltas after streaming secret redaction.
 
@@ -170,6 +171,8 @@ def stream_nexus_chat(
             store=False,
         ) as stream:
             for event in stream:
+                if cancel_check is not None and cancel_check():
+                    raise NexusChatError("NEXUS stream cancellation was requested")
                 event_type = getattr(event, "type", None)
                 if event_type == "response.output_text.delta":
                     delta = getattr(event, "delta", "")
