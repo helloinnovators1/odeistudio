@@ -254,3 +254,20 @@ def test_durable_approval_consumer_failure_never_dispatches_handler():
     # Durable consumption/audit must complete before any tool handler runs.
     assert calls == []
     assert events == []
+
+
+
+@pytest.mark.parametrize("property_schema", [
+    {"type": "object", "properties": {"admin": {"type": "boolean"}},
+     "required": ["admin"], "additionalProperties": False},
+    {"type": "array", "items": {"type": "string"}},
+])
+def test_registry_rejects_nested_argument_schemas_without_recursive_validation(property_schema):
+    registry, _ = _registry(lambda _: "should-not-run")
+    with pytest.raises(ValueError, match="property schema is unsupported"):
+        registry.register(ToolDefinition(
+            name="nested_arguments", capability="workspace.read",
+            schema={"type": "object", "properties": {"payload": property_schema},
+                    "required": ["payload"], "additionalProperties": False},
+            handler=lambda _: "should-not-run", approval_required=False,
+        ))
