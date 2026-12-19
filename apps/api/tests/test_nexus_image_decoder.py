@@ -1,6 +1,9 @@
 from io import BytesIO
 
 import pytest
+
+pytest.importorskip("PIL")
+
 from PIL import Image
 
 from odei_api.services.nexus_attachments import NexusImageAttachmentError
