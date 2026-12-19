@@ -4,70 +4,92 @@
 // enabled and declarative partial updates are supported. Keep this mode
 // disabled in ODEI-owned browser code until a vendor-tagged fix is verified.
 //
-// This source guard detects executable object-property settings, not mentions
-// in comments/strings or an explicit false setting. It does not prove that a
-// dependency or Monaco's shipped bundle is patched; those require inspection.
+// Parse source with the already-required TypeScript compiler API so comments,
+// strings, regex literals and computed object keys are handled as syntax,
+// rather than approximated with a text search. This does not prove that a
+// dependency or Monaco's emitted bundle is patched; those require inspection.
 const fs = require("node:fs");
 const path = require("node:path");
+const ts = require("typescript");
 
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 
-// Remove comments and quoted/template text before checking executable syntax.
-// Preserve line breaks so diagnostics remain stable. Template expressions are
-// intentionally ignored; DOMPurify options should be ordinary object literals.
-function maskCommentsAndStrings(source) {
-  let output = "";
-  let state = "code";
-  for (let i = 0; i < source.length; i += 1) {
-    const char = source[i];
-    const next = source[i + 1];
-    if (state === "code") {
-      if (char === "/" && next === "/") {
-        output += "  ";
-        i += 1;
-        state = "line-comment";
-      } else if (char === "/" && next === "*") {
-        output += "  ";
-        i += 1;
-        state = "block-comment";
-      } else if (char === "'" || char === '"' || char === String.fromCharCode(96)) {
-        output += " ";
-        state = char === "'" ? "single-string" : char === '"' ? "double-string" : "template";
-      } else {
-        output += char;
-      }
-      continue;
-    }
-    if (state === "line-comment") {
-      if (char === "\n") {
-        output += "\n";
-        state = "code";
-      } else output += " ";
-      continue;
-    }
-    if (state === "block-comment") {
-      if (char === "*" && next === "/") {
-        output += "  ";
-        i += 1;
-        state = "code";
-      } else output += char === "\n" ? "\n" : " ";
-      continue;
-    }
-    const delimiter = state === "single-string" ? "'" : state === "double-string" ? '"' : String.fromCharCode(96);
-    if (char === "\\") {
-      output += "  ";
-      i += 1;
-    } else if (char === delimiter) {
-      output += " ";
-      state = "code";
-    } else output += char === "\n" ? "\n" : " ";
+function scriptKindForPath(fileName) {
+  switch (path.extname(fileName).toLowerCase()) {
+    case ".jsx":
+      return ts.ScriptKind.JSX;
+    case ".tsx":
+      return ts.ScriptKind.TSX;
+    case ".ts":
+      return ts.ScriptKind.TS;
+    default:
+      return ts.ScriptKind.JS;
   }
-  return output;
 }
 
-function enablesUnsafeTemplateMode(source) {
-  const executable = maskCommentsAndStrings(source);
-  return /\bSAFE_FOR_TEMPLATES\s*:(?!\s*false\b)/.test(executable);
+function propertyNameText(name) {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) {
+    return name.text;
+  }
+  if (
+    ts.isComputedPropertyName(name) &&
+    (ts.isStringLiteral(name.expression) || ts.isNoSubstitutionTemplateLiteral(name.expression))
+  ) {
+    return name.expression.text;
+  }
+  return undefined;
+}
+
+function unwrapExpression(expression) {
+  let current = expression;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isTypeAssertionExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKindForPath(fileName),
+  );
+  if (sourceFile.parseDiagnostics.length > 0) {
+    throw new Error(`Cannot parse source for DOMPurify guard: ${fileName}`);
+  }
+
+  let unsafe = false;
+  function visit(node) {
+    if (unsafe) return;
+    if (
+      ts.isPropertyAssignment(node) &&
+      propertyNameText(node.name) === "SAFE_FOR_TEMPLATES"
+    ) {
+      const initializer = unwrapExpression(node.initializer);
+      if (initializer.kind !== ts.SyntaxKind.FalseKeyword) {
+        unsafe = true;
+        return;
+      }
+    }
+    if (
+      ts.isShorthandPropertyAssignment(node) &&
+      node.name.text === "SAFE_FOR_TEMPLATES"
+    ) {
+      unsafe = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sourceFile);
+  return unsafe;
 }
 
 function findUnsafeTemplateMode(sourceRoot) {
@@ -82,8 +104,8 @@ function findUnsafeTemplateMode(sourceRoot) {
         visit(fullPath);
         continue;
       }
-      if (!entry.isFile() || !extensions.has(path.extname(entry.name))) continue;
-      if (enablesUnsafeTemplateMode(fs.readFileSync(fullPath, "utf8"))) {
+      if (!entry.isFile() || !extensions.has(path.extname(entry.name).toLowerCase())) continue;
+      if (enablesUnsafeTemplateMode(fs.readFileSync(fullPath, "utf8"), fullPath)) {
         violations.push(path.relative(sourceRoot, fullPath));
       }
     }
@@ -98,7 +120,7 @@ if (require.main === module) {
   if (violations.length > 0) {
     throw new Error(
       "Unsafe DOMPurify template mode is prohibited until a fixed release is verified. " +
-        "Remove SAFE_FOR_TEMPLATES: true from: " +
+        "Remove SAFE_FOR_TEMPLATES: true or shorthand configuration from: " +
         violations.join(", "),
     );
   }
@@ -107,4 +129,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { findUnsafeTemplateMode, enablesUnsafeTemplateMode, maskCommentsAndStrings };
+module.exports = { enablesUnsafeTemplateMode, findUnsafeTemplateMode, propertyNameText };
