@@ -32,6 +32,7 @@ from odei_api.services.execution_runs import MongoExecutionRunStore
 from odei_api.services.github_app import GitHubAppInstallationClient
 from odei_api.services.mac_demo_data_api import router as mac_demo_data_router
 from odei_api.services.mac_deployments import MongoMacDeploymentStore
+from odei_api.services.mac_provider_connections import MongoMacProviderConnectionStore
 from odei_api.services.mac_environment_api import router as mac_environment_router
 from odei_api.services.mac_readiness_api import router as mac_readiness_router
 from odei_api.services.mac_revision_environment_store import MongoMacRevisionEnvironmentStore
@@ -118,6 +119,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             )
             await mac_deployment_store.initialize()
             application.state.mac_deployment_store = mac_deployment_store
+            provider_connection_store = MongoMacProviderConnectionStore(
+                application.state.mongo_database["mac_provider_connections"]
+            )
+            await provider_connection_store.initialize()
+            application.state.mac_provider_connection_store = provider_connection_store
             demo_data_store = MongoDemoDataStore(
                 application.state.mongo_database["mac_demo_data_settings"],
                 application.state.mongo_database["mac_demo_fixtures"],
@@ -208,6 +214,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         else:
             application.state.mac_environment_store = None
             application.state.mac_deployment_store = None
+            application.state.mac_provider_connection_store = None
             application.state.task_store = None
             application.state.conversation_store = None
             application.state.patch_proposal_store = None
