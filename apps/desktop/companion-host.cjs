@@ -99,6 +99,15 @@ class CompanionHost {
     };
     let awaitingCode = false, codeSeen = false, resolveCode, rejectCode;
     const codeReady = new Promise((resolve, reject) => { resolveCode = resolve; rejectCode = reject; });
+    const childExited = new Promise(resolve => child.once("exit", resolve));
+    const requestWhileChildAlive = async (...args) => {
+      const result = await Promise.race([
+        this.requestAt(...args),
+        childExited.then(() => { throw new Error("Companion exited during startup"); }),
+      ]);
+      assertChildCurrent();
+      return result;
+    };
     const lines = readline.createInterface({ input: child.stdout });
     lines.on("line", line => {
       if (line.includes("one-time pairing code")) { awaitingCode = true; return; }
@@ -116,12 +125,12 @@ class CompanionHost {
     try {
       const code = await Promise.all([codeReady, this.waitHealthy(port, child)]).then(values => values[0]);
       assertCurrent();
-      const pair = await this.requestAt(port, "/v1/pair", { method: "POST", body: { code } });
+      const pair = await requestWhileChildAlive(port, "/v1/pair", { method: "POST", body: { code } });
       assertChildCurrent();
       if (!pair || typeof pair.access_token !== "string" || !pair.access_token ||
           pair.token_type !== "Bearer" || !Number.isInteger(pair.expires_in) || pair.expires_in < 1 || pair.expires_in > 86_400 ||
           !Array.isArray(pair.permissions) || !pair.permissions.includes("workspace:read")) throw new Error("Invalid companion pairing response");
-      const list = await this.requestAt(port, "/v1/workspaces", { token: pair.access_token });
+      const list = await requestWhileChildAlive(port, "/v1/workspaces", { token: pair.access_token });
       assertChildCurrent();
       if (!list || !Array.isArray(list.workspaces) || list.workspaces.length !== 1) throw new Error("Companion did not register exactly one selected workspace");
       const workspace = list.workspaces[0];
