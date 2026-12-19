@@ -230,3 +230,27 @@ def test_handler_exception_is_uncertain_even_when_it_is_value_or_os_error():
     assert [event["event"] for event in events] == [
         "nexus.tool.started", "nexus.tool.failed"
     ]
+
+
+def test_durable_approval_consumer_failure_never_dispatches_handler():
+    calls = []
+
+    def fail_consume(_approval):
+        raise RuntimeError("durable approval audit unavailable")
+
+    registry, events = _registry(
+        lambda args: calls.append(args) or {"unexpected": "dispatched"},
+        consume=fail_consume,
+    )
+    arguments = {"profile": "python"}
+
+    with pytest.raises(RuntimeError, match="durable approval audit unavailable"):
+        registry.execute(
+            "run_diagnostics",
+            arguments,
+            approval=_approval(arguments),
+        )
+
+    # Durable consumption/audit must complete before any tool handler runs.
+    assert calls == []
+    assert events == []
