@@ -207,7 +207,7 @@ def run_nexus_agent(
     rounds = 0
     seen_call_ids: set[str] = set()
     invoked_tools: list[str] = []
-    checkpoint("provider_response", replay_history=history, rounds_done=rounds,
+    checkpoint("provider_response", replay_history=[*history, *output_items], rounds_done=rounds,
                calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
 
     while True:
