@@ -607,6 +607,9 @@ test("a newer workspace start supersedes an in-flight startup without waiting fo
     assert.equal(host.child, children[1]);
     assert.equal(host.workspaceRoot, fs.realpathSync(newRoot));
     assert.equal(host.token, "replacement-session");
+    children[0].stderr.write("late stale stderr");
+    children[0].emit("error", new Error("late stale child error"));
+    assert.equal(host.lastError, null);
   } finally {
     host.terminate();
     fs.rmSync(base, { recursive: true, force: true });

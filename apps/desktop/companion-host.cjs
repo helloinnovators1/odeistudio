@@ -98,8 +98,8 @@ class CompanionHost {
       if (line.includes("one-time pairing code")) { awaitingCode = true; return; }
       if (awaitingCode && !codeSeen && /^[A-Za-z0-9_-]{20,128}$/.test(line.trim())) { codeSeen = true; resolveCode(line.trim()); }
     });
-    child.stderr.on("data", chunk => { const message = String(chunk).trim(); if (message) this.lastError = message.slice(0, 500); });
-    child.once("error", error => { rejectCode(error); this.lastError = error.message; });
+    child.stderr.on("data", chunk => { const message = String(chunk).trim(); if (this.child === child && message) this.lastError = message.slice(0, 500); });
+    child.once("error", error => { rejectCode(error); if (this.child === child) this.lastError = error.message; });
     child.once("exit", (code, signal) => {
       lines.close(); if (!codeSeen) rejectCode(new Error("Companion exited before pairing"));
       if (this.child === child) {
