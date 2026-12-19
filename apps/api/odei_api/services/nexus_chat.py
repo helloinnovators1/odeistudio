@@ -157,6 +157,45 @@ def _attach_image_inputs(
     messages[-1]["content"] = content
 
 
+
+def _attach_image_inputs_by_message(
+    messages: list[dict[str, Any]],
+    images_by_message: dict[int, list[dict[str, str]]] | None,
+    *,
+    original_message_count: int,
+    workspace_context_inserted: bool,
+) -> None:
+    """Attach clean image inputs to their original user turns, not just the final turn."""
+    if images_by_message is None:
+        return
+    if not isinstance(images_by_message, dict):
+        raise NexusChatError("Image history mapping is invalid")
+    for original_index, images in images_by_message.items():
+        if type(original_index) is not int or not 0 <= original_index < original_message_count:
+            raise NexusChatError("Image history message index is invalid")
+        target_index = original_index
+        if workspace_context_inserted and original_index >= original_message_count - 1:
+            target_index += 1
+        if target_index >= len(messages) or messages[target_index]["role"] != "user":
+            raise NexusChatError("Images may only be attached to an existing user message")
+        if not isinstance(images, list) or not 1 <= len(images) <= 8:
+            raise NexusChatError("Image history input list is invalid")
+        content: list[dict[str, str]] = [
+            {"type": "input_text", "text": messages[target_index]["content"]},
+        ]
+        for image in images:
+            if (
+                not isinstance(image, dict)
+                or set(image) != {"mime_type", "data_url"}
+                or image.get("mime_type") not in {"image/jpeg", "image/png", "image/webp", "image/gif"}
+                or not isinstance(image.get("data_url"), str)
+                or not image["data_url"].startswith("data:" + image["mime_type"] + ";base64,")
+            ):
+                raise NexusChatError("Image history input is invalid")
+            content.append({"type": "input_image", "image_url": image["data_url"]})
+        messages[target_index]["content"] = content
+
+
 def run_nexus_chat(
     client: Any,
     *,
@@ -165,6 +204,7 @@ def run_nexus_chat(
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
     images: list[dict[str, str]] | None = None,
+    images_by_message: dict[int, list[dict[str, str]]] | None = None,
 ) -> NexusChatResult:
     """Call Responses API without tools, persistence or execution side effects."""
     if not isinstance(model, str) or not model.strip():
@@ -172,7 +212,13 @@ def run_nexus_chat(
     if mode not in {"ask", "debug"}:
         raise NexusChatError("This runtime permits only Ask or Debug mode")
     clean_messages, total = _prepare_chat_input(messages, workspace_files)
-    _attach_image_inputs(clean_messages, images)
+    if images_by_message is not None:
+        _attach_image_inputs_by_message(
+            clean_messages, images_by_message, original_message_count=len(messages),
+            workspace_context_inserted=bool(workspace_files),
+        )
+    else:
+        _attach_image_inputs(clean_messages, images)
     response = client.responses.create(
         model=model.strip(),
         instructions=DEBUG_CHAT_INSTRUCTIONS if mode == "debug" else CHAT_INSTRUCTIONS,
@@ -199,6 +245,7 @@ def stream_nexus_chat(
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
     images: list[dict[str, str]] | None = None,
+    images_by_message: dict[int, list[dict[str, str]]] | None = None,
     on_usage: Callable[[dict[str, int]], None] | None = None,
 ) -> Iterator[str]:
     """Yield incremental text deltas after streaming secret redaction.
@@ -211,7 +258,13 @@ def stream_nexus_chat(
     if mode not in {"ask", "debug"}:
         raise NexusChatError("This runtime permits only Ask or Debug mode")
     clean_messages, _total = _prepare_chat_input(messages, workspace_files)
-    _attach_image_inputs(clean_messages, images)
+    if images_by_message is not None:
+        _attach_image_inputs_by_message(
+            clean_messages, images_by_message, original_message_count=len(messages),
+            workspace_context_inserted=bool(workspace_files),
+        )
+    else:
+        _attach_image_inputs(clean_messages, images)
     redactor = StreamingSecretRedactor()
     raw_characters = 0
     emitted_characters = 0
