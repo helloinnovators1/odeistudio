@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 3002 --strictPort",
     "build": "node scripts/patch-monaco-dompurify.cjs && node scripts/verify-dompurify-config.cjs && tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/verify-dompurify-config.test.cjs",
     "test:e2e": "playwright test",
     "test:e2e:auth": "playwright test --config=playwright.auth.config.ts",
     "postinstall": "node scripts/patch-monaco-dompurify.cjs && node scripts/verify-dompurify-config.cjs"
