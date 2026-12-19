@@ -1561,7 +1561,14 @@ export default function NexusChatPanel({
       setNotice("Local demo only · messages are not sent to an AI model or saved.");
       return;
     }
-    if (mode === "plan") { void planTask(); return; }
+    if (mode === "plan") {
+      if (imageAttachments.some((item) => item.conversation_id === conversationId)) {
+        setChatError("Image input is available in Ask and Debug mode; Plan mode currently accepts text only.");
+        return;
+      }
+      void planTask();
+      return;
+    }
     if (!access || !projectId || !consent || !content || sending || conversationBusy || !config.apiBaseUrl) return;
     if (content.length > 8_000) {
       setChatError("Messages are limited to 8,000 characters.");
