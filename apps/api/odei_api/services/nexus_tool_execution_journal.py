@@ -52,13 +52,31 @@ class MongoNexusToolExecutionJournal:
         )
 
     @staticmethod
-    def _scope(*, organization_id: str, project_id: str, owner_issuer: str,
-               owner_subject: str, run_id: str) -> dict[str, str]:
-        return {
+    def _owner_scope(*, organization_id: str, project_id: str,
+                     owner_issuer: str, owner_subject: str) -> dict[str, str]:
+        values = {
             "organization_id": organization_id, "project_id": project_id,
             "owner_issuer": owner_issuer, "owner_subject": owner_subject,
-            "run_id": run_id,
         }
+        for name, value in values.items():
+            if (not isinstance(value, str) or not value
+                    or value != value.strip() or len(value) > 512):
+                raise ValueError(f"journal {name} is invalid")
+        if not owner_issuer.startswith("https://"):
+            raise ValueError("journal owner_issuer must be HTTPS")
+        return values
+
+    @classmethod
+    def _scope(cls, *, organization_id: str, project_id: str, owner_issuer: str,
+               owner_subject: str, run_id: str) -> dict[str, str]:
+        owner = cls._owner_scope(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=owner_issuer, owner_subject=owner_subject,
+        )
+        if (not isinstance(run_id, str) or not run_id
+                or run_id != run_id.strip() or len(run_id) > 512):
+            raise ValueError("journal run_id is invalid")
+        return {**owner, "run_id": run_id}
 
     @staticmethod
     def _digest(tool_name: str, arguments: dict[str, Any]) -> str:
@@ -317,10 +335,10 @@ class MongoNexusToolExecutionJournal:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("journal limit must be between 1 and 100")
         scope = {
-            "organization_id": organization_id,
-            "project_id": project_id,
-            "owner_issuer": owner_issuer,
-            "owner_subject": owner_subject,
+            **self._owner_scope(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=owner_issuer, owner_subject=owner_subject,
+            ),
             "expires_at": {"$gt": datetime.now(timezone.utc)},
         }
         if status is not None:
