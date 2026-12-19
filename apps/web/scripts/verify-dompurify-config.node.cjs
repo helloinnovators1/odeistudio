@@ -39,6 +39,13 @@ test("rejects computed keys and shorthand properties", () => {
   assert.equal(enablesUnsafeTemplateMode("const SAFE_FOR_TEMPLATES = true; sanitize(input, { SAFE_FOR_TEMPLATES });"), true);
 });
 
+test("rejects post-construction property and bracket mutations", () => {
+  assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES = true;"), true);
+  assert.equal(enablesUnsafeTemplateMode('options["SAFE_FOR_TEMPLATES"] = true;'), true);
+  assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES ||= true;"), true);
+  assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES = false;"), true);
+});
+
 test("allows an explicit false literal, including typed false", () => {
   assert.equal(enablesUnsafeTemplateMode("sanitize(input, { SAFE_FOR_TEMPLATES: false });"), false);
   assert.equal(enablesUnsafeTemplateMode("sanitize(input, { SAFE_FOR_TEMPLATES: (false as const) });"), false);
