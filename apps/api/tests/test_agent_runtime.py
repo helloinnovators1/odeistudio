@@ -951,3 +951,33 @@ def test_journal_completion_commit_failure_keeps_dispatched_tool_in_flight(tmp_p
     assert handler_calls == ["completed"]
     assert journal_phases == ["begin", "complete"]
     assert len(client.responses.calls) == 1
+
+@pytest.mark.parametrize("call_id", ["", " padded-call ", "x" * 129])
+def test_agent_rejects_invalid_tool_call_ids_before_journal_dispatch(call_id):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "README.md", "content": "safe"}])
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name="read_attached_excerpt",
+                arguments='{"path":"README.md"}', call_id=call_id,
+            )
+        ])
+    ])
+    journal_events = []
+
+    def journal_sink(phase, payload):
+        journal_events.append((phase, payload))
+        return {"lease_token": "lease-token", "version": 2}
+
+    with pytest.raises(AgentRuntimeError, match="tool call ID"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+            governed_registry=_governed_registry_for_tools(tools),
+            tool_journal_sink=journal_sink,
+        )
+
+    assert journal_events == []
+    assert len(client.responses.calls) == 1
