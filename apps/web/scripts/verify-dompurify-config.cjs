@@ -30,7 +30,7 @@ function maskCommentsAndStrings(source) {
         output += "  ";
         i += 1;
         state = "block-comment";
-      } else if (char === "'" || char === '"' || char === "`") {
+      } else if (char === "'" || char === '"' || char === String.fromCharCode(96)) {
         output += " ";
         state = char === "'" ? "single-string" : char === '"' ? "double-string" : "template";
       } else {
@@ -53,8 +53,8 @@ function maskCommentsAndStrings(source) {
       } else output += char === "\n" ? "\n" : " ";
       continue;
     }
-    const delimiter = state === "single-string" ? "'" : state === "double-string" ? '"' : "`";
-    if (char === "\\\\") {
+    const delimiter = state === "single-string" ? "'" : state === "double-string" ? '"' : String.fromCharCode(96);
+    if (char === "\\") {
       output += "  ";
       i += 1;
     } else if (char === delimiter) {
@@ -67,7 +67,7 @@ function maskCommentsAndStrings(source) {
 
 function enablesUnsafeTemplateMode(source) {
   const executable = maskCommentsAndStrings(source);
-  return /\\bSAFE_FOR_TEMPLATES\\s*:\\s*(?!false\\b)/.test(executable);
+  return /\bSAFE_FOR_TEMPLATES\s*:\s*(?!false\b)/.test(executable);
 }
 
 function findUnsafeTemplateMode(sourceRoot) {
@@ -103,7 +103,7 @@ if (require.main === module) {
     );
   }
   process.stdout.write(
-    "DOMPurify configuration guard passed: ODEI web source does not enable SAFE_FOR_TEMPLATES.\\n",
+    "DOMPurify configuration guard passed: ODEI web source does not enable SAFE_FOR_TEMPLATES.\n",
   );
 }
 
