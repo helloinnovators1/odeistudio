@@ -52,9 +52,9 @@ class ConsumeToolApproval(BaseModel):
 
 
 def _digest(tool_name: str, arguments: dict) -> str:
-    if not isinstance(tool_name, str) or not _NAME.fullmatch(tool_name):
+    if type(tool_name) is not str or not _NAME.fullmatch(tool_name):
         raise HTTPException(status_code=422, detail={"code": "INVALID_TOOL_NAME", "message": "Tool name is invalid."})
-    if not isinstance(arguments, dict):
+    if type(arguments) is not dict:
         raise HTTPException(status_code=422, detail={"code": "INVALID_TOOL_ARGUMENTS", "message": "Tool arguments must be a JSON object."})
 
     def validate_value(value, ancestors: set[int], depth: int = 0) -> None:
