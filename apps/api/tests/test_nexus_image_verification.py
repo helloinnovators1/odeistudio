@@ -94,6 +94,20 @@ async def test_exact_stored_bytes_scanned_decoded_and_atomically_promoted():
 
 
 @pytest.mark.asyncio
+async def test_stale_worker_lease_cannot_read_or_promote_image():
+    store, scanner = Store(), Scanner()
+    active_lease = store.lease_id
+    store.lease_id = "e" * 32
+    with pytest.raises(NexusImageVerificationError, match="not found"):
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope,
+            worker_id=store.worker_id, lease_id=active_lease,
+        )
+    assert scanner.scanned is None
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
 async def test_infected_image_stays_quarantined():
     store = Store()
     scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
