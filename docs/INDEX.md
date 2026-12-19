@@ -83,3 +83,9 @@ Welcome to the engineering and product documentation for ODEI Studio, an African
 - [NEXUS Execution API](EXECUTION_API.md) — authenticated, approval-gated run creation, GridFS snapshot storage, task/run transactions and API deployment gates.
 - [NEXUS Execution Worker Operations](EXECUTION_WORKER.md) — standalone worker deployment, leases, sandbox lifecycle, cancellation, artifact retention and production controls.
 - [NEXUS Execution Chat Panel](NEXUS_EXECUTION_PANEL.md) — NEXUS task-to-execution UI, consent, run status, events, cancellation and artifact review.
+
+
+## NEXUS multimodal research
+
+- [Global multimodal agent research (2026-12-19)](NEXUS_MULTIMODAL_RESEARCH.md) — comparison of Cursor, Claude Code, Copilot, OpenHands, OpenAI GPT-Live and Gemini Live, plus proposed NEXUS voice/image/video architecture.
+- [NEXUS multimodal codebase audit (2026-12-19)](NEXUS_MULTIMODAL_CODEBASE_AUDIT_2026-12-19.md) — source-level inventory of image/screenshot, voice, video, live camera and screen-sharing readiness, gaps and implementation backlog.
