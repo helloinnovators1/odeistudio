@@ -93,7 +93,16 @@ Never use “production-ready”, “fully autonomous”, “available now”, o
 4. Keep a source asset and dated exports in a dedicated brand-assets folder.
 5. Record asset owner, version, and approval before publishing.
 
-## 9. Open decisions
+## 9. Repository launch assets
+
+Editable SVG launch assets are checked into the campaign branch:
+- [Landscape — 1200 × 627](../assets/brand/odei-studio-launch-landscape.svg)
+- [Square — 1080 × 1080](../assets/brand/odei-studio-launch-square.svg)
+- [Portrait — 1080 × 1350](../assets/brand/odei-studio-launch-portrait.svg)
+
+These are typographic campaign lockups, not a replacement for an approved canonical logo. Review the copy, contrast, responsive legibility, and status label before export or publication. Use the source SVGs to create platform-specific PNG/WebP exports; do not imply that these graphics are product screenshots.
+
+## 10. Open decisions
 
 - Canonical logo/vector source and brand ownership approval.
 - Final font licensing/hosting choice.
