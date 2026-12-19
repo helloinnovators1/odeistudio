@@ -357,7 +357,7 @@ class MongoNexusToolExecutionJournal:
         }
         if status is not None:
             scope["status"] = status
-        cursor = self._collection.find(scope, {"encrypted_payload": 0, "lease_token": 0})
+        cursor = self._collection.find(scope, {"encrypted_payload": 0})
         rows = await cursor.sort("updated_at", -1).limit(limit).to_list(length=limit)
         return [self._metadata(row) for row in rows]
 
