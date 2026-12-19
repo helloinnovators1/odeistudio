@@ -133,6 +133,8 @@ class MongoConversationStore:
             raise ConversationStoreError("Conversation message is empty after secret redaction")
         blocks: list[dict[str, Any]] = []
         if content_blocks is not None:
+            if role != "user":
+                raise ConversationStoreError("Only user messages may contain image blocks")
             if not isinstance(content_blocks, list) or len(content_blocks) > 8:
                 raise ConversationStoreError("Conversation image blocks exceed the message limit")
             try:
@@ -164,7 +166,10 @@ class MongoConversationStore:
                         {"$sum": {"$map": {
                             "input": {"$ifNull": ["$messages", []]},
                             "as": "message",
-                            "in": {"$strLenBytes": "$$message.content"},
+                            "in": {"$add": [
+                                {"$strLenBytes": "$message.content"},
+                                {"$ifNull": ["$message.content_blocks_bytes", 0]},
+                            ]},
                         }}},
                         len(content.encode("utf-8")) + block_bytes,
                     ]},
@@ -179,7 +184,7 @@ class MongoConversationStore:
             "message_id": uuid4().hex,
             "role": role,
             "content": content,
-            **({"content_blocks": blocks} if blocks else {}),
+            **({"content_blocks": blocks, "content_blocks_bytes": block_bytes} if blocks else {}),
             **({"mode": mode} if mode is not None else {}),
             "created_at": now,
         }
