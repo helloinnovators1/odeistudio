@@ -116,6 +116,7 @@ export default function NexusChatPanel({
   const isDesktopHost = typeof window !== "undefined" && Boolean(window.odeiDesktop);
   const executionFiles = workspaceContext?.files ?? localWorkspaceContext?.files ?? [];
   const executionWorkspaceKey = workspaceContext?.workspaceId ?? localWorkspaceContext?.workspaceKey ?? JSON.stringify(localWorkspaceContext?.files.map((file) => [file.path, file.size]) ?? []);
+  const [draft, setDraft] = useState(initialPrompt);
   const composerSuggestions = useMemo(() => getNexusComposerSuggestions(
     draft,
     [...(activeFile && isNexusContextPathAllowed(activeFile.path) ? [activeFile.path] : []),
@@ -150,7 +151,6 @@ export default function NexusChatPanel({
   const [resumeBusy, setResumeBusy] = useState(false);
   const [conversationId, setConversationId] = useState("");
   const [conversationBusy, setConversationBusy] = useState(false);
-  const [draft, setDraft] = useState(initialPrompt);
   const [agentPreferences, setAgentPreferences] = useState<AgentPreferences>(readAgentPreferences);
   const agentPreferencesHydratedRef = useRef(false);
   const agentPreferencesSaveAbortRef = useRef<AbortController | null>(null);
