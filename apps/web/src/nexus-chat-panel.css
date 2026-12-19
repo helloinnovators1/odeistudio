@@ -143,3 +143,6 @@
 .nexus-image-attachment{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:5px 7px;border:1px solid #354252;border-radius:5px;background:#1b2430}
 .nexus-image-attachment span{min-width:0;color:#cbd7e3;font-size:9px;overflow-wrap:anywhere}
 .nexus-media-consent{margin-top:7px}
+
+.nexus-image-attachments:focus-visible{outline:2px solid #8ab6d8;outline-offset:2px}
+.nexus-image-attachments[aria-label]{cursor:default}
