@@ -77,6 +77,13 @@ class FakeAttachmentStore:
             return None
         return {key: value for key, value in record.items() if key != "payload"}
 
+    async def list_for_owner(self, **query):
+        return [
+            {key: value for key, value in record.items() if key != "payload"}
+            for record in self.records.values()
+            if all(record.get(key) == value for key, value in query.items())
+        ][:query.get("limit", 8)]
+
     async def delete_for_owner(self, **query):
         record = await self.get_for_owner(**query)
         if record is None:
@@ -220,3 +227,24 @@ def test_upload_rejects_content_length_mismatch(attachment_api_state):
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "CONTENT_LENGTH_MISMATCH"
     assert attachment_api_state.records == {}
+
+
+def test_list_route_returns_only_owner_scoped_quarantined_metadata(attachment_api_state):
+    client = TestClient(app)
+    payload = b"\\x89PNG\\r\\n\\x1a\\n" + b"private-payload"
+    uploaded = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/chat-1/attachments",
+        content=payload, headers={"Authorization": "Bearer test", "Content-Type": "image/png"},
+    )
+    assert uploaded.status_code == 200
+    response = client.get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/chat-1/attachments",
+        headers={"Authorization": "Bearer test"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["attachments"]) == 1
+    assert body["attachments"][0]["attachment_id"] == uploaded.json()["attachment_id"]
+    assert body["attachments"][0]["scan_status"] == "quarantined"
+    assert body["attachments"][0]["model_usable"] is False
+    assert "payload" not in response.text
