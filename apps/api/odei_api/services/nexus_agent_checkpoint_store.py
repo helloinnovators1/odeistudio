@@ -224,7 +224,7 @@ class MongoAgentCheckpointStore:
             raise ValueError("lease_token is invalid")
         if type(expected_version) is not int or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
-        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 360:
+        if type(lease_seconds) is not int or not 5 <= lease_seconds <= 360:
             raise ValueError("lease_seconds must be between 5 and 360")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
                             owner_issuer=owner_issuer, owner_subject=owner_subject,
