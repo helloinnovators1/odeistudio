@@ -23,9 +23,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Isolate each commit so an older queued package run cannot block newer fixes.
-  group: desktop-release-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # Keep only the newest PR package run; release tags/manual runs remain independent.
+  group: desktop-release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   package:

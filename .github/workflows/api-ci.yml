@@ -21,8 +21,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: api-ci-${{ github.ref }}
-  cancel-in-progress: false
+  # Supersede stale branch/PR checks instead of letting obsolete commits occupy the queue.
+  group: api-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   test:
