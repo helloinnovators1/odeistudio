@@ -103,7 +103,6 @@ def test_batch_rejects_unvalidated_items() -> None:
         validate_image_attachment_batch([{"attachment_id": "attachment_123456"}])
 
 
-
 def test_reference_must_match_exact_payload_size_mime_and_digest() -> None:
     payload = b"\x89PNG\r\n\x1a\n" + b"actual"
     digest = hashlib.sha256(payload).hexdigest()
@@ -122,5 +121,5 @@ def test_reference_must_match_exact_payload_size_mime_and_digest() -> None:
     with pytest.raises(NexusImageAttachmentError, match="does not match"):
         validate_image_reference_matches_payload(payload + b"x", "image/png", reference)
 
-    with pytest.raises(NexusImageAttachmentError, match="does not match"):
+    with pytest.raises(NexusImageAttachmentError, match="declared MIME type"):
         validate_image_reference_matches_payload(payload, "image/gif", reference)
