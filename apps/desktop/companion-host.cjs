@@ -51,7 +51,7 @@ class CompanionHost {
   constructor({ executablePath, origin, environment = process.env, fetchImpl = fetch }) {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
     this.environment = environment; this.fetchImpl = fetchImpl;
-    this.child = null; this.port = null; this.token = null; this.workspaceId = null;
+    this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null;
     this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
   }
   status() {
@@ -157,13 +157,26 @@ class CompanionHost {
     return body;
   }
   async renewSession() {
-    const renewed = await this.requestAt(this.port, "/v1/session/renew", { method: "POST", token: this.token });
-    if (!renewed || typeof renewed.access_token !== "string" || !renewed.access_token ||
-        renewed.token_type !== "Bearer" || !Number.isInteger(renewed.expires_in) || renewed.expires_in < 1) {
-      throw new Error("Invalid companion session renewal");
-    }
-    this.token = renewed.access_token;
-    this.sessionExpiresAt = Date.now() + renewed.expires_in * 1000;
+    // Coalesce concurrent requests so one rotating bearer token is never
+    // renewed twice with the same predecessor token.
+    if (this.renewing) return this.renewing;
+    const port = this.port, token = this.token;
+    const renewal = (async () => {
+      const renewed = await this.requestAt(port, "/v1/session/renew", { method: "POST", token });
+      if (!renewed || typeof renewed.access_token !== "string" || !renewed.access_token ||
+          renewed.token_type !== "Bearer" || !Number.isInteger(renewed.expires_in) || renewed.expires_in < 1) {
+        throw new Error("Invalid companion session renewal");
+      }
+      // A stop/re-pair may have superseded this request while it was in flight.
+      if (this.port !== port || this.token !== token) {
+        throw new Error("Companion session changed during renewal");
+      }
+      this.token = renewed.access_token;
+      this.sessionExpiresAt = Date.now() + renewed.expires_in * 1000;
+    })();
+    this.renewing = renewal;
+    try { await renewal; }
+    finally { if (this.renewing === renewal) this.renewing = null; }
   }
   async request(route, options = {}) {
     if (!this.port || !this.token || !this.workspaceId) throw new Error("Selected workspace companion is not paired");
