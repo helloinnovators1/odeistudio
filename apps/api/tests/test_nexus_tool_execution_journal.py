@@ -383,3 +383,47 @@ async def test_journal_metadata_rejects_lease_token_outside_dispatching_state(jo
     journal._collection.rows[0]["lease_token"] = "stale-worker-token"
     with pytest.raises(NexusToolJournalError, match="outside dispatching state"):
         journal._metadata(journal._collection.rows[0])
+
+
+@pytest.mark.parametrize("operation", [
+    "prepare", "begin_dispatch", "complete", "fail",
+    "abandon_prepared", "skip_reconciliation_required", "load",
+])
+@pytest.mark.asyncio
+async def test_journal_rejects_untrusted_tool_call_id_before_database_queries(
+    journal, operation
+):
+    bad_id = {"$ne": None}
+    with pytest.raises(ValueError, match="tool_call_id"):
+        if operation == "prepare":
+            await journal.prepare(
+                tool_call_id=bad_id, tool_name="workspace.read_file",
+                arguments={"path": "src/main.py"}, **scope(),
+            )
+        elif operation == "begin_dispatch":
+            await journal.begin_dispatch(
+                tool_call_id=bad_id, expected_version=1, worker_id="worker-a", **scope(),
+            )
+        elif operation == "complete":
+            await journal.complete(
+                tool_call_id=bad_id, lease_token="lease-token",
+                expected_version=1, result={"ok": True}, **scope(),
+            )
+        elif operation == "fail":
+            await journal.fail(
+                tool_call_id=bad_id, lease_token="lease-token",
+                expected_version=1, error_code="TOOL_FAILED", **scope(),
+            )
+        elif operation == "abandon_prepared":
+            await journal.abandon_prepared(tool_call_id=bad_id, **scope())
+        elif operation == "skip_reconciliation_required":
+            await journal.skip_reconciliation_required(tool_call_id=bad_id, **scope())
+        else:
+            await journal.load(tool_call_id=bad_id, **scope())
+
+
+@pytest.mark.parametrize("tool_call_id", [" call-1", "call-1 ", ""])
+@pytest.mark.asyncio
+async def test_journal_rejects_untrimmed_or_empty_tool_call_ids(journal, tool_call_id):
+    with pytest.raises(ValueError, match="tool_call_id"):
+        await journal.load(tool_call_id=tool_call_id, **scope())
