@@ -107,7 +107,7 @@ class MongoAgentCheckpointStore:
         status: str | None = None, limit: int = 100,
     ) -> list[dict[str, Any]]:
         """List resumable checkpoint metadata without exposing continuation payloads."""
-        if status is not None and (not isinstance(status, str) or status not in {"ready", "paused", "claimed"}):
+        if status is not None and (type(status) is not str or status not in {"ready", "paused", "claimed"}):
             raise ValueError("checkpoint status is invalid")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("checkpoint limit must be between 1 and 100")
@@ -189,7 +189,7 @@ class MongoAgentCheckpointStore:
                                owner_subject: str, run_id: str) -> dict[str, Any]:
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
-        if (not isinstance(worker_id, str) or not worker_id
+        if (type(worker_id) is not str or not worker_id
                 or worker_id != worker_id.strip() or len(worker_id) > 128):
             raise ValueError("worker_id is invalid")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 360:
@@ -219,7 +219,7 @@ class MongoAgentCheckpointStore:
                            lease_seconds: int = 60) -> dict[str, Any]:
         """Persist a safe continuation boundary and renew its current live lease."""
         continuation = self._validate_continuation(continuation)
-        if (not isinstance(lease_token, str) or not lease_token
+        if (type(lease_token) is not str or not lease_token
                 or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
@@ -248,9 +248,9 @@ class MongoAgentCheckpointStore:
     async def release(self, *, lease_token: str, expected_version: int, organization_id: str,
                       project_id: str, owner_issuer: str, owner_subject: str,
                       run_id: str, status: str = "paused") -> dict[str, Any]:
-        if not isinstance(status, str) or status not in {"paused", "completed", "failed", "cancelled"}:
+        if type(status) is not str or status not in {"paused", "completed", "failed", "cancelled"}:
             raise ValueError("checkpoint terminal state is invalid")
-        if (not isinstance(lease_token, str) or not lease_token
+        if (type(lease_token) is not str or not lease_token
                 or lease_token != lease_token.strip() or len(lease_token) > 128):
             raise ValueError("lease_token is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
@@ -274,7 +274,7 @@ class MongoAgentCheckpointStore:
                      organization_id: str, project_id: str, owner_issuer: str,
                      owner_subject: str, run_id: str) -> dict[str, Any]:
         """Close an unclaimed run checkpoint with a version-fenced terminal state."""
-        if not isinstance(status, str) or status not in {"completed", "failed", "cancelled"}:
+        if type(status) is not str or status not in {"completed", "failed", "cancelled"}:
             raise ValueError("checkpoint terminal state is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
@@ -295,10 +295,10 @@ class MongoAgentCheckpointStore:
 
     @staticmethod
     def _metadata(document: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
-        if not isinstance(document, dict):
+        if type(document) is not dict:
             raise AgentCheckpointStoreError("checkpoint metadata is malformed")
         string_fields = ("_id", "run_id", "status")
-        if any(not isinstance(document.get(field), str) or not document[field]
+        if any(type(document.get(field)) is not str or not document[field]
                for field in string_fields):
             raise AgentCheckpointStoreError("checkpoint metadata identity is malformed")
         if document["status"] not in {
@@ -310,8 +310,8 @@ class MongoAgentCheckpointStore:
             raise AgentCheckpointStoreError("checkpoint metadata version is invalid")
         phase = document.get("phase", "unknown")
         conversation_id = document.get("conversation_id")
-        if not isinstance(phase, str) or (
-            conversation_id is not None and not isinstance(conversation_id, str)
+        if type(phase) is not str or (
+            conversation_id is not None and type(conversation_id) is not str
         ):
             raise AgentCheckpointStoreError("checkpoint metadata continuation fields are invalid")
         timestamps = ("created_at", "updated_at", "expires_at")
@@ -320,7 +320,7 @@ class MongoAgentCheckpointStore:
         lease_token = document.get("lease_token")
         lease_expires_at = document.get("lease_expires_at")
         if document["status"] == "claimed":
-            if (not isinstance(lease_token, str) or not lease_token
+            if (type(lease_token) is not str or not lease_token
                     or lease_token != lease_token.strip() or len(lease_token) > 128
                     or not isinstance(lease_expires_at, datetime)):
                 raise AgentCheckpointStoreError("checkpoint lease metadata is invalid")
@@ -339,7 +339,7 @@ class MongoAgentCheckpointStore:
         }
         if include_lease:
             lease_token = document.get("lease_token")
-            if (document["status"] != "claimed" or not isinstance(lease_token, str)
+            if (document["status"] != "claimed" or type(lease_token) is not str
                     or not lease_token or not isinstance(lease_expires_at, datetime)):
                 raise AgentCheckpointStoreError("checkpoint lease metadata is malformed")
             result["lease_token"] = lease_token
