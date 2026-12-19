@@ -269,6 +269,10 @@ export default function NexusChatPanel({
   }, [executionRun?.run_id]);
 
   useEffect(() => {
+    setLastChatUsage(null);
+  }, [conversationId]);
+
+  useEffect(() => {
     setMergeApproval(null);
     setMergeResult(null);
     setMergeError("");
