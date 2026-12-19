@@ -133,7 +133,7 @@ export default function NexusChatPanel({
   const [conversationBusy, setConversationBusy] = useState(false);
   const [draft, setDraft] = useState(initialPrompt);
   const [mediaUploadConsent, setMediaUploadConsent] = useState(false);
-  const [imageAttachments, setImageAttachments] = useState<Array<NexusImageAttachment & { file_name: string }>>([]);
+  const [imageAttachments, setImageAttachments] = useState<Array<NexusImageAttachment & { file_name: string; conversation_id: string }>>([]);
   const [imageUploadBusy, setImageUploadBusy] = useState(false);
   const [imageUploadError, setImageUploadError] = useState("");
   const imageUploadAbortRef = useRef<AbortController | null>(null);
@@ -1380,7 +1380,7 @@ export default function NexusChatPanel({
       setImageUploadError("Confirm private image upload consent before adding image files.");
       return;
     }
-    if (imageAttachments.length + selected.length > 8) {
+    if (imageAttachments.filter((item) => item.conversation_id === conversationId).length + selected.length > 8) {
       setImageUploadError("A conversation may stage at most eight images in this panel.");
       return;
     }
@@ -1411,11 +1411,13 @@ export default function NexusChatPanel({
           config.apiBaseUrl, organizationId, projectId, activeConversationId,
           access.accessToken, file, fetch, controller.signal,
         );
-        uploaded.push({ ...attachment, file_name: file.name.slice(0, 160) || "image" });
+        uploaded.push({ ...attachment, file_name: file.name.slice(0, 160) || "image", conversation_id: activeConversationId });
       }
-      if (!controller.signal.aborted) {
+      if (uploaded.length) {
         setImageAttachments((current) => [...current, ...uploaded]);
-        setNotice("Image upload completed. Files remain private and quarantined; they are not sent to a model.");
+        setNotice(controller.signal.aborted
+          ? "Upload cancelled after " + uploaded.length + " image(s) completed. Completed uploads remain listed for removal and stay quarantined."
+          : "Image upload completed. Files remain private and quarantined; they are not sent to a model.");
       }
     } catch (cause) {
       if (!controller.signal.aborted) setImageUploadError(errorMessage(cause));
@@ -1425,8 +1427,8 @@ export default function NexusChatPanel({
     }
   }
 
-  async function removeImageAttachment(attachmentId: string) {
-    if (!access || !conversationId || !config.apiBaseUrl || imageUploadBusy) return;
+  async function removeImageAttachment(item: NexusImageAttachment & { file_name: string; conversation_id: string }) {
+    if (!access || !item.conversation_id || !config.apiBaseUrl || imageUploadBusy) return;
     setImageUploadBusy(true);
     setImageUploadError("");
     try {
@@ -1434,7 +1436,7 @@ export default function NexusChatPanel({
         config.apiBaseUrl, organizationId, projectId, conversationId,
         attachmentId, access.accessToken,
       );
-      setImageAttachments((current) => current.filter((item) => item.attachment_id !== attachmentId));
+      setImageAttachments((current) => current.filter((entry) => entry.attachment_id !== item.attachment_id));
     } catch (cause) {
       setImageUploadError(errorMessage(cause));
     } finally {
@@ -2433,11 +2435,11 @@ export default function NexusChatPanel({
                 onClick={() => imagePickerRef.current?.click()}>
                 {imageUploadBusy ? "Uploading or removing…" : "Attach image"}
               </button>
-              {imageAttachments.map((item) => (
+              {imageAttachments.filter((item) => item.conversation_id === conversationId).map((item) => (
                 <div className="nexus-image-attachment" key={item.attachment_id}>
                   <span>{item.file_name} · {Math.ceil(item.byte_size / 1024)} KB · quarantined</span>
                   <button type="button" className="nexus-link-button"
-                    disabled={imageUploadBusy} onClick={() => void removeImageAttachment(item.attachment_id)}>Remove</button>
+                    disabled={imageUploadBusy} onClick={() => void removeImageAttachment(item)}>Remove</button>
                 </div>
               ))}
               <small>JPEG, PNG, WebP and GIF · max 10 MiB each. Quarantined images cannot yet be viewed or used by models.</small>
