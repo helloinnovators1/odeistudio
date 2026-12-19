@@ -201,3 +201,66 @@ def test_approval_consumption_fails_closed_without_transaction_capability():
 
     assert unavailable.value.status_code == 503
     assert unavailable.value.detail["code"] == "TOOL_APPROVAL_TRANSACTIONS_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_listing_expired_approvals_is_read_only_and_does_not_skip_audit(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from odei_api.services import nexus_tool_approvals as approvals
+
+    now = datetime.now(timezone.utc)
+    expired_row = {
+        "approval_id": "e" * 32, "tool_name": "workspace.read_file",
+        "tool_description": "Read a file", "arguments_encrypted": {},
+        "arguments_sha256": "digest", "status": "pending", "version": 1,
+        "created_at": now - timedelta(minutes=20),
+        "expires_at": now - timedelta(minutes=5),
+    }
+
+    class Cursor:
+        def __init__(self, rows):
+            self.rows = rows
+        def sort(self, *_args, **_kwargs):
+            return self
+        def limit(self, count):
+            self.rows = self.rows[:count]
+            return self
+        async def to_list(self, *, length):
+            return self.rows[:length]
+
+    class Collection:
+        def __init__(self):
+            self.rows = [expired_row]
+            self.query = None
+        def find(self, query, _projection):
+            self.query = query
+            return Cursor([row.copy() for row in self.rows
+                           if row["expires_at"] <= query["expires_at"]["$lte"]])
+        async def update_many(self, *_args, **_kwargs):
+            raise AssertionError("approval listing must not mutate stored approvals")
+
+    class Audit:
+        def __init__(self):
+            self.events = []
+        async def append(self, **event):
+            self.events.append(event)
+
+    collection = Collection()
+    audit = Audit()
+    principal = SimpleNamespace(issuer="https://identity.example", subject="user-1")
+    async def fake_context(*_args, **_kwargs):
+        return collection, audit
+    monkeypatch.setattr(approvals, "_context", fake_context)
+    monkeypatch.setattr(approvals, "_view", lambda row, _principal: {"status": row["status"]})
+
+    result = await approvals.list_tool_approvals(
+        request=SimpleNamespace(), status="expired",
+        organization_id="org-1", project_id="project-1", principal=principal,
+    )
+
+    assert result == {"items": [{"status": "expired"}]}
+    assert collection.rows[0]["status"] == "pending"
+    assert collection.query["status"]["$in"] == ["pending", "approved", "approval_auditing"]
+    assert len(audit.events) == 1
+    assert audit.events[0]["action"] == "nexus.tool_approval.list"
+    assert audit.events[0]["outcome"] == "success"
