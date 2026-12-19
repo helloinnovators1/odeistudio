@@ -316,8 +316,11 @@ class MongoAgentCheckpointStore:
         if any(not isinstance(document.get(field), datetime) for field in timestamps):
             raise AgentCheckpointStoreError("checkpoint metadata timestamps are invalid")
         lease_expires_at = document.get("lease_expires_at")
-        if lease_expires_at is not None and not isinstance(lease_expires_at, datetime):
-            raise AgentCheckpointStoreError("checkpoint lease timestamp is invalid")
+        if document["status"] == "claimed":
+            if not isinstance(lease_expires_at, datetime):
+                raise AgentCheckpointStoreError("checkpoint lease timestamp is invalid")
+        elif lease_expires_at is not None:
+            raise AgentCheckpointStoreError("checkpoint has lease metadata outside claimed state")
         result = {
             "checkpoint_id": document["_id"], "run_id": document["run_id"],
             "status": document["status"], "phase": phase,
