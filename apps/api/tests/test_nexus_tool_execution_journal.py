@@ -279,3 +279,22 @@ def test_authenticated_journal_payload_shape_errors_fail_closed(journal, monkeyp
     }
     with pytest.raises(NexusToolJournalError):
         journal._decrypt(document, scope())
+
+
+@pytest.mark.parametrize("field,value", [
+    ("organization_id", {"$ne": None}),
+    ("project_id", True),
+    ("owner_issuer", "not-https://identity.example"),
+    ("owner_subject", " user-1"),
+])
+@pytest.mark.asyncio
+async def test_journal_owner_listing_rejects_untrusted_scope_values_before_query(
+    journal, field, value
+):
+    owner = {
+        "organization_id": "org-1", "project_id": "project-1",
+        "owner_issuer": "https://identity.example", "owner_subject": "user-1",
+    }
+    owner[field] = value
+    with pytest.raises(ValueError):
+        await journal.list_for_owner(**owner)
