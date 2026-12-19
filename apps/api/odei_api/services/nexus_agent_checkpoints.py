@@ -112,6 +112,7 @@ def decrypt_agent_checkpoint(
         type(encrypted) is not dict
         or type(format_version) is not int
         or format_version != _FORMAT_VERSION
+        or type(encrypted.get("encryption_algorithm")) is not str
         or encrypted.get("encryption_algorithm") != _ALGORITHM
     ):
         raise AgentCheckpointError("agent checkpoint format is unsupported")
