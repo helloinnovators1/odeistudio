@@ -564,7 +564,10 @@ def _build_apply_client(tmp_path):
     selected.mkdir()
     original = "print('ODEI')"
     (selected / "main.py").write_text(original, encoding="utf-8")
-    registry = WorkspaceHandleRegistry()
+    from odei_api.services.workspace_transaction_journal import DurableWorkspaceJournal
+
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
     workspace_id = registry.register_selected_root(selected, allow_patch_apply=True)
     pairing = PairingManager()
     code = pairing.issue_pairing_code()
