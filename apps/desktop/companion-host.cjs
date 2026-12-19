@@ -51,7 +51,7 @@ class CompanionHost {
   constructor({ executablePath, origin, environment = process.env, fetchImpl = fetch }) {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
     this.environment = environment; this.fetchImpl = fetchImpl;
-    this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null; this.recovering = null;
+    this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null; this.recovering = null; this.recoveryGeneration = 0;
     this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
   }
   status() {
@@ -71,10 +71,16 @@ class CompanionHost {
     this.starting = this.launch(root);
     try { return await this.starting; } finally { this.starting = null; }
   }
-  async launch(root) {
-    await this.stop();
+  async launch(root, options = {}) {
+    await this.stop(options);
+    if (options.recoveryGeneration !== undefined && this.recoveryGeneration !== options.recoveryGeneration) {
+      throw new Error("Companion recovery was superseded");
+    }
     if (!this.executablePath || !fs.existsSync(this.executablePath)) throw new Error("Bundled ODEI companion executable is missing");
     const port = await freePort();
+    if (options.recoveryGeneration !== undefined && this.recoveryGeneration !== options.recoveryGeneration) {
+      throw new Error("Companion recovery was superseded");
+    }
     const args = ["--workspace-root", root, "--port", String(port)];
     if (this.allowPatchApply) args.push("--allow-patch-apply");
     const child = spawn(this.executablePath, args, {
@@ -182,9 +188,11 @@ class CompanionHost {
     if (this.recovering) return this.recovering;
     const root = this.workspaceRoot;
     if (!root) throw new Error("Companion session expired and workspace binding is unavailable");
+    const generation = ++this.recoveryGeneration;
     const recovery = (async () => {
-      await this.stop();
-      await this.launch(root);
+      await this.stop({ recoveryGeneration: generation });
+      if (this.recoveryGeneration !== generation) throw new Error("Companion recovery was superseded");
+      await this.launch(root, { recoveryGeneration: generation });
     })();
     this.recovering = recovery;
     try { await recovery; }
@@ -311,7 +319,9 @@ class CompanionHost {
     if (!result || result.workspace_id !== this.workspaceId || result.path !== relative || typeof result.content !== "string") throw new Error("Invalid companion file response");
     return result.content;
   }
-  async stop() {
+  async stop(options = {}) {
+    if (options.recoveryGeneration === undefined) this.recoveryGeneration += 1;
+    else if (this.recoveryGeneration !== options.recoveryGeneration) throw new Error("Companion recovery was superseded");
     const child = this.child, port = this.port, token = this.token;
     this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.renewing = null; this.access = "read-only"; this.port = null;
     if (port && token) { try { await this.requestAt(port, "/v1/session/revoke", { method: "POST", token }); } catch {} }
@@ -330,6 +340,9 @@ class CompanionHost {
     if (this.child === child) this.child = null;
   }
   terminate() {
+    this.recoveryGeneration += 1;
+    this.recovering = null;
+    this.renewing = null;
     const child = this.child; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.port = null; this.child = null;
     if (child && child.exitCode === null) { try { child.kill("SIGKILL"); } catch {} }
   }
