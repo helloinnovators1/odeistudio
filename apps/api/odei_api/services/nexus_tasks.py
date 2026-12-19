@@ -796,7 +796,7 @@ async def nexus_project_chat_stream(
                                 total_tokens=usage_result["total_tokens"],
                             )
                             usage_persisted = True
-                        except Exception as usage_error:
+                        except Exception as usage_error:  # noqa: BLE001 - usage failure must not mask stream termination
                             logger.error("NEXUS interrupted-stream usage persistence failed (%s)", type(usage_error).__name__)
                     await _append_nexus_chat_audit(
                         request, principal, organization_id, project_id,
