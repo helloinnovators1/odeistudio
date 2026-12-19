@@ -464,3 +464,41 @@ async def test_checkpoint_metadata_rejects_custom_persisted_status_subclass(stor
     row["status"] = _StringSubclass("ready")
     with pytest.raises(AgentCheckpointStoreError, match="metadata identity"):
         store._metadata(row)
+
+
+class _IntSubclass(int):
+    pass
+
+
+class _DateTimeSubclass(datetime):
+    pass
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_store_rejects_integer_subclasses_for_limits_and_leases(store):
+    await store.create({"phase": "starting"}, **scope())
+    with pytest.raises(ValueError, match="limit"):
+        await store.list_for_owner(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example", owner_subject="user-1",
+            limit=_IntSubclass(10),
+        )
+    with pytest.raises(ValueError, match="expected_version"):
+        await store.claim_for_resume(
+            expected_version=_IntSubclass(1), worker_id="worker-a", **scope(),
+        )
+    with pytest.raises(ValueError, match="lease_seconds"):
+        await store.claim_for_resume(
+            expected_version=1, worker_id="worker-a",
+            lease_seconds=_IntSubclass(60), **scope(),
+        )
+    assert store._collection.rows[0]["status"] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_metadata_rejects_datetime_subclasses(store):
+    await store.create({"phase": "starting"}, **scope())
+    row = store._collection.rows[0]
+    row["created_at"] = _DateTimeSubclass(2026, 12, 19, tzinfo=timezone.utc)
+    with pytest.raises(AgentCheckpointStoreError, match="timestamps"):
+        store._metadata(row)
