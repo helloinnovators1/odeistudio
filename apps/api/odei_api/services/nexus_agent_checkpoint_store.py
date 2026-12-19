@@ -292,17 +292,45 @@ class MongoAgentCheckpointStore:
 
     @staticmethod
     def _metadata(document: dict[str, Any], *, include_lease: bool = False) -> dict[str, Any]:
-        result = {"checkpoint_id": document["_id"], "run_id": document["run_id"],
-                  "status": document["status"], "phase": document.get("phase", "unknown"),
-                  "conversation_id": document.get("conversation_id"),
-                  "version": document["version"],
-                  "created_at": document["created_at"].isoformat(),
-                  "updated_at": document["updated_at"].isoformat(),
-                  "expires_at": document["expires_at"].isoformat()}
+        if not isinstance(document, dict):
+            raise AgentCheckpointStoreError("checkpoint metadata is malformed")
+        string_fields = ("_id", "run_id", "status")
+        if any(not isinstance(document.get(field), str) or not document[field]
+               for field in string_fields):
+            raise AgentCheckpointStoreError("checkpoint metadata identity is malformed")
+        if document["status"] not in {
+            "ready", "paused", "claimed", "completed", "failed", "cancelled",
+        }:
+            raise AgentCheckpointStoreError("checkpoint metadata status is invalid")
+        version = document.get("version")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise AgentCheckpointStoreError("checkpoint metadata version is invalid")
+        phase = document.get("phase", "unknown")
+        conversation_id = document.get("conversation_id")
+        if not isinstance(phase, str) or (
+            conversation_id is not None and not isinstance(conversation_id, str)
+        ):
+            raise AgentCheckpointStoreError("checkpoint metadata continuation fields are invalid")
+        timestamps = ("created_at", "updated_at", "expires_at")
+        if any(not isinstance(document.get(field), datetime) for field in timestamps):
+            raise AgentCheckpointStoreError("checkpoint metadata timestamps are invalid")
         lease_expires_at = document.get("lease_expires_at")
-        result["lease_expires_at"] = (
-            lease_expires_at.isoformat() if lease_expires_at is not None else None
-        )
+        if lease_expires_at is not None and not isinstance(lease_expires_at, datetime):
+            raise AgentCheckpointStoreError("checkpoint lease timestamp is invalid")
+        result = {
+            "checkpoint_id": document["_id"], "run_id": document["run_id"],
+            "status": document["status"], "phase": phase,
+            "conversation_id": conversation_id, "version": version,
+            "created_at": document["created_at"].isoformat(),
+            "updated_at": document["updated_at"].isoformat(),
+            "expires_at": document["expires_at"].isoformat(),
+            "lease_expires_at": (
+                lease_expires_at.isoformat() if lease_expires_at is not None else None
+            ),
+        }
         if include_lease:
-            result["lease_token"] = document["lease_token"]
+            lease_token = document.get("lease_token")
+            if not isinstance(lease_token, str) or not lease_token:
+                raise AgentCheckpointStoreError("checkpoint lease token is malformed")
+            result["lease_token"] = lease_token
         return result
