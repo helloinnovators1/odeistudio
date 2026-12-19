@@ -1,4 +1,7 @@
+from base64 import b64encode
+
 import pytest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from odei_api.services import nexus_tool_approval_crypto as crypto
 
@@ -91,9 +94,6 @@ def test_encrypt_rejects_excessive_nesting(fixed_key):
 
 
 def _encrypted_raw_json(plaintext: bytes):
-    from base64 import b64encode
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
     nonce = b"0123456789ab"
     ciphertext = AESGCM(bytes(range(32))).encrypt(
         nonce, plaintext, crypto._aad(**_scope())
