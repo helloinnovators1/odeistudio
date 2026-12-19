@@ -478,6 +478,7 @@ test("a superseded companion startup cannot restore a session or stop its replac
   const newRoot = path.join(base, "new-workspace");
   fs.mkdirSync(oldRoot);
   fs.mkdirSync(newRoot);
+  fs.writeFileSync(path.join(base, "fake-companion"), "test fixture");
   const children = [];
   const host = new CompanionHost({
     executablePath: path.join(base, "fake-companion"),
