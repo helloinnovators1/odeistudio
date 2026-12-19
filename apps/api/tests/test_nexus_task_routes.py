@@ -39,6 +39,15 @@ class Database:
         return self.collections[name]
 
 
+class FakeUsageStore:
+    def __init__(self):
+        self.records = []
+
+    async def record_provider_usage(self, **record):
+        self.records.append(record)
+        return record
+
+
 class Audit:
     def __init__(self):
         self.events = []
@@ -188,12 +197,13 @@ class TaskStore:
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "nexus_attachment_store")
+        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "nexus_attachment_store", "nexus_usage_store")
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
     app.state.mongo_database = database
     app.state.audit_event_store = audit
+    app.state.nexus_usage_store = FakeUsageStore()
     app.state.task_store = tasks
     conversations = ConversationStore()
     app.state.conversation_store = conversations
@@ -735,6 +745,45 @@ def test_stream_chat_rejects_image_when_model_capability_is_disabled(route_state
 
 def conversations_message_count(conversation_id, route_state):
     return len(route_state[3].documents[conversation_id]["messages"])
+
+
+
+def test_stream_chat_persists_provider_usage_and_returns_token_counts(route_state, monkeypatch):
+    _, audit, _, conversations = route_state
+    client = TestClient(app)
+    item = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations",
+        json={"title": "Usage metering"},
+    ).json()
+
+    def fake_stream(_client, *, on_usage=None, **_kwargs):
+        if on_usage:
+            on_usage({"input_tokens": 40, "output_tokens": 10, "total_tokens": 50})
+        yield "Usage captured."
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_tasks.get_openai_client",
+        lambda model_id=None: (object(), "metered-model"),
+    )
+    monkeypatch.setattr("odei_api.services.nexus_tasks.stream_nexus_chat", fake_stream)
+    response = client.post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "Count tokens."}],
+            "conversation_id": item["conversation_id"],
+            "cloud_model_consent": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert '"usage_persisted":true' in response.text
+    assert '"total_tokens":50' in response.text
+    records = app.state.nexus_usage_store.records
+    assert len(records) == 1
+    assert records[0]["model"] == "metered-model"
+    assert records[0]["owner_subject"] == "user-1"
+    assert "content" not in records[0]
+    assert audit.events[-1]["outcome"] == "success"
+    assert conversations.documents[item["conversation_id"]]["messages"][-1]["content"] == "Usage captured."
 
 
 def test_nexus_chat_rejects_agent_mode_on_read_only_routes(route_state):
