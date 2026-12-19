@@ -88,3 +88,37 @@ def test_encrypt_rejects_excessive_nesting(fixed_key):
         current = current["nested"]
     with pytest.raises(crypto.ToolApprovalEncryptionError):
         crypto.encrypt_tool_approval_arguments(arguments, **_scope())
+
+
+def _encrypted_raw_json(plaintext: bytes):
+    from base64 import b64encode
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    nonce = b"0123456789ab"
+    ciphertext = AESGCM(bytes(range(32))).encrypt(
+        nonce, plaintext, crypto._aad(**_scope())
+    )
+    return {
+        "algorithm": "AES-256-GCM",
+        "nonce": b64encode(nonce).decode("ascii"),
+        "ciphertext": b64encode(ciphertext).decode("ascii"),
+    }
+
+
+def test_decrypt_rejects_duplicate_json_object_keys(fixed_key):
+    encrypted = _encrypted_raw_json(b'{"value":1,"value":2}')
+    with pytest.raises(crypto.ToolApprovalEncryptionError):
+        crypto.decrypt_tool_approval_arguments(encrypted, **_scope())
+
+
+def test_decrypt_rejects_authenticated_but_noncanonical_json(fixed_key):
+    encrypted = _encrypted_raw_json(b'{ "value" : 1 }')
+    with pytest.raises(crypto.ToolApprovalEncryptionError):
+        crypto.decrypt_tool_approval_arguments(encrypted, **_scope())
+
+
+def test_decrypt_rejects_authenticated_excessive_nesting(fixed_key):
+    plaintext = b'{"value":' + (b'[' * 102) + b'0' + (b']' * 102) + b'}'
+    encrypted = _encrypted_raw_json(plaintext)
+    with pytest.raises(crypto.ToolApprovalEncryptionError):
+        crypto.decrypt_tool_approval_arguments(encrypted, **_scope())
