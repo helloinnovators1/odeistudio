@@ -178,7 +178,10 @@ class CompanionHost {
     }
     try { return await this.requestAt(this.port, route, { ...options, token: this.token }); }
     catch (error) {
-      if (error.status !== 401) throw error;
+      // Never replay a non-idempotent request after an authentication failure:
+      // the caller must reconcile the operation before deciding whether to retry.
+      const method = String(options.method || "GET").toUpperCase();
+      if (error.status !== 401 || method !== "GET") throw error;
       const root = this.workspaceRoot;
       if (!root) throw error;
       await this.stop();
