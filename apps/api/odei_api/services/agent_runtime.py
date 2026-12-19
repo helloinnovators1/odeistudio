@@ -85,6 +85,7 @@ def run_nexus_agent(
     cancel_check: Callable[[], bool] | None = None,
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
+    continuation_sink: Callable[[dict[str, Any]], None] | None = None,
 ) -> AgentRunResult:
     """Run bounded read-only tools after explicit cloud-model consent.
 
@@ -100,6 +101,8 @@ def run_nexus_agent(
         raise TypeError("cancel_check must be callable")
     if event_sink is not None and not callable(event_sink):
         raise TypeError("event_sink must be callable")
+    if continuation_sink is not None and not callable(continuation_sink):
+        raise TypeError("continuation_sink must be callable")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
@@ -117,6 +120,24 @@ def run_nexus_agent(
             event_sink(payload)
         except Exception as exc:
             raise AgentAuditError("NEXUS audit event delivery failed; execution stopped") from exc
+
+    def checkpoint(stage: str, *, replay_history: list[Any], rounds_done: int,
+                   calls_done: int, call_ids: set[str], tool_names: list[str]) -> None:
+        if continuation_sink is None:
+            return
+        serialized: list[Any] = []
+        for item in replay_history:
+            if isinstance(item, dict):
+                serialized.append(item)
+            elif hasattr(item, "model_dump"):
+                serialized.append(item.model_dump(mode="json"))
+            else:
+                raise AgentRuntimeError("Provider returned a non-serializable replay item")
+        continuation_sink({
+            "stage": stage, "history": serialized, "tool_rounds": rounds_done,
+            "tool_calls": calls_done, "seen_call_ids": sorted(call_ids),
+            "tool_names": list(tool_names),
+        })
 
     def remaining_seconds() -> float:
         if cancel_check is not None and cancel_check():
@@ -168,6 +189,9 @@ def run_nexus_agent(
         raise ValueError("prior_messages exceeds the maximum context budget")
     history.append({"role": "user", "content": redact_secrets(clean_task)})
     emit_event("agent.run.started", timeout_seconds=timeout_seconds)
+    checkpoint("before_provider", replay_history=history, rounds_done=0,
+               calls_done=0, call_ids=seen_call_ids if 'seen_call_ids' in locals() else set(),
+               tool_names=[])
     emit_event("agent.provider.requested", request_number=1)
     response = client.responses.create(
         timeout=remaining_seconds(),
@@ -183,6 +207,8 @@ def run_nexus_agent(
     rounds = 0
     seen_call_ids: set[str] = set()
     invoked_tools: list[str] = []
+    checkpoint("provider_response", replay_history=history, rounds_done=rounds,
+               calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
 
     while True:
         output_items = _field(response, "output", []) or []
@@ -256,6 +282,8 @@ def run_nexus_agent(
         history.extend(output_items)
         history.extend(outputs)
         rounds += 1
+        checkpoint("tool_round_completed", replay_history=history, rounds_done=rounds,
+                   calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
         emit_event("agent.provider.requested", request_number=rounds + 2)
         response = client.responses.create(
             timeout=remaining_seconds(),
