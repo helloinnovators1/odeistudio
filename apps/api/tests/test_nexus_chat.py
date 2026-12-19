@@ -199,3 +199,17 @@ def test_chat_stream_ignores_inconsistent_provider_usage():
         on_usage=usage.append,
     ))
     assert usage == []
+
+
+def test_chat_stream_stops_after_cooperative_cancellation_between_provider_events():
+    checks = iter([False, True])
+    client = FakeStreamingClient([
+        SimpleNamespace(type="response.output_text.delta", delta="partial"),
+        SimpleNamespace(type="response.completed"),
+    ])
+    with pytest.raises(NexusChatError, match="cancellation was requested"):
+        list(stream_nexus_chat(
+            client, model="test-model",
+            messages=[{"role": "user", "content": "Stop this request."}],
+            cancel_check=lambda: next(checks),
+        ))
