@@ -83,11 +83,11 @@ class MongoExecutionArtifactStore:
             stderr_id = await self._stderr.upload_from_stream(
                 f"{run_id}-stderr.txt", io.BytesIO(safe_stderr.encode("utf-8")),
                 metadata={
-                "organization_id": organization_id,
-                "project_id": project_id,
-                "task_id": task_id,
-                "run_id": run_id,
-            },
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "task_id": task_id,
+                    "run_id": run_id,
+                },
             )
             document = {
                 "_id": uuid4().hex, "organization_id": organization_id,
