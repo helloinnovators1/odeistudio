@@ -44,6 +44,10 @@ test("rejects post-construction property and bracket mutations", () => {
   assert.equal(enablesUnsafeTemplateMode('options["SAFE_FOR_TEMPLATES"] = true;'), true);
   assert.equal(enablesUnsafeTemplateMode("options[`SAFE_FOR_TEMPLATES`] = true;"), true);
   assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES ||= true;"), true);
+  assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES &&= true;"), true);
+  assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES ??= true;"), true);
+  assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES++;"), true);
+  assert.equal(enablesUnsafeTemplateMode("--options[`SAFE_FOR_TEMPLATES`];"), true);
   assert.equal(enablesUnsafeTemplateMode("options.SAFE_FOR_TEMPLATES = false;"), true);
 });
 
