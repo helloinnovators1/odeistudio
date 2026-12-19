@@ -365,3 +365,13 @@ async def test_checkpoint_rejects_padded_lease_tokens_before_database_queries(st
             await store.release(
                 lease_token=" lease-token ", expected_version=1, **scope(),
             )
+
+@pytest.mark.parametrize("lease_token", [" lease-token", "lease-token ", "x" * 129])
+@pytest.mark.asyncio
+async def test_checkpoint_metadata_rejects_malformed_persisted_lease_tokens(store, lease_token):
+    await store.create({"phase": "working"}, **scope())
+    await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
+    row = store._collection.rows[0]
+    row["lease_token"] = lease_token
+    with pytest.raises(AgentCheckpointStoreError, match="lease metadata"):
+        store._metadata(row, include_lease=True)
