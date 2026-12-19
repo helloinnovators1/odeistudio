@@ -48,9 +48,9 @@ async function freePort() {
   return port;
 }
 class CompanionHost {
-  constructor({ executablePath, origin, environment = process.env, fetchImpl = fetch }) {
+  constructor({ executablePath, origin, environment = process.env, fetchImpl = fetch, spawnImpl = spawn, freePortImpl = freePort }) {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
-    this.environment = environment; this.fetchImpl = fetchImpl;
+    this.environment = environment; this.fetchImpl = fetchImpl; this.spawnImpl = spawnImpl; this.freePortImpl = freePortImpl;
     this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null; this.recovering = null; this.recoveryGeneration = 0;
     this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
   }
@@ -73,17 +73,17 @@ class CompanionHost {
   }
   async launch(root, options = {}) {
     await this.stop(options);
-    if (options.recoveryGeneration !== undefined && this.recoveryGeneration !== options.recoveryGeneration) {
-      throw new Error("Companion recovery was superseded");
-    }
+    const generation = this.recoveryGeneration;
+    const assertCurrent = () => {
+      if (this.recoveryGeneration !== generation) throw new Error("Companion startup was superseded");
+    };
+    assertCurrent();
     if (!this.executablePath || !fs.existsSync(this.executablePath)) throw new Error("Bundled ODEI companion executable is missing");
-    const port = await freePort();
-    if (options.recoveryGeneration !== undefined && this.recoveryGeneration !== options.recoveryGeneration) {
-      throw new Error("Companion recovery was superseded");
-    }
+    const port = await this.freePortImpl();
+    assertCurrent();
     const args = ["--workspace-root", root, "--port", String(port)];
     if (this.allowPatchApply) args.push("--allow-patch-apply");
-    const child = spawn(this.executablePath, args, {
+    const child = this.spawnImpl(this.executablePath, args, {
       cwd: path.dirname(this.executablePath), windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
       env: childEnvironment(this.environment, this.origin, port),
     });
@@ -106,20 +106,27 @@ class CompanionHost {
     });
     try {
       const code = await Promise.all([codeReady, this.waitHealthy(port, child)]).then(values => values[0]);
+      assertCurrent();
       const pair = await this.requestAt(port, "/v1/pair", { method: "POST", body: { code } });
+      assertCurrent();
       if (!pair || typeof pair.access_token !== "string" || !pair.access_token ||
           pair.token_type !== "Bearer" || !Number.isInteger(pair.expires_in) || pair.expires_in < 1 || pair.expires_in > 86_400 ||
           !Array.isArray(pair.permissions) || !pair.permissions.includes("workspace:read")) throw new Error("Invalid companion pairing response");
       const list = await this.requestAt(port, "/v1/workspaces", { token: pair.access_token });
+      assertCurrent();
       if (!list || !Array.isArray(list.workspaces) || list.workspaces.length !== 1) throw new Error("Companion did not register exactly one selected workspace");
       const workspace = list.workspaces[0];
       const expectedAccess = this.allowPatchApply ? ["read-only", "approval-gated"] : ["read-only"];
       if (!workspace || typeof workspace.workspace_id !== "string" || workspace.name !== path.basename(root) || !expectedAccess.includes(workspace.access)) throw new Error("Companion workspace binding does not match the selected folder or configured write policy");
+      assertCurrent();
       this.token = pair.access_token; this.workspaceId = workspace.workspace_id; this.workspaceName = workspace.name; this.workspaceRoot = root; this.access = workspace.access; this.sessionExpiresAt = Date.now() + Math.max(1, Number(pair.expires_in) || 3600) * 1000;
       return this.status();
     } catch (error) {
-      this.lastError = String(error && error.message || error).slice(0, 500);
-      await this.stop(); throw error;
+      if (this.recoveryGeneration === generation && this.child === child) {
+        this.lastError = String(error && error.message || error).slice(0, 500);
+        await this.stop({ recoveryGeneration: generation });
+      }
+      throw error;
     }
   }
   async waitHealthy(port, child) {

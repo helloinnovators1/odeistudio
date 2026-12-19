@@ -468,3 +468,75 @@ test("a newer companion start supersedes an older automatic recovery", async () 
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+
+test("a superseded companion startup cannot restore a session or stop its replacement", async () => {
+  const { EventEmitter } = require("node:events");
+  const { PassThrough } = require("node:stream");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "odei-startup-generation-"));
+  const oldRoot = path.join(base, "old-workspace");
+  const newRoot = path.join(base, "new-workspace");
+  fs.mkdirSync(oldRoot);
+  fs.mkdirSync(newRoot);
+  const children = [];
+  const host = new CompanionHost({
+    executablePath: path.join(base, "fake-companion"),
+    origin: "https://odeistudio.vercel.app",
+    environment: {},
+    freePortImpl: async () => 8765 + children.length,
+    spawnImpl: () => {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.exitCode = null;
+      child.killed = false;
+      child.kill = () => {
+        child.killed = true;
+        child.exitCode = 0;
+        child.emit("exit", 0, null);
+      };
+      children.push(child);
+      setImmediate(() => child.stdout.write("one-time pairing code\\nabcdefghijklmnopqrstuvwx\\n"));
+      return child;
+    },
+  });
+  let releaseOldPair;
+  const oldPair = new Promise(resolve => { releaseOldPair = resolve; });
+  let pairCalls = 0;
+  host.requestAt = async (_port, route) => {
+    if (route === "/health") return { status: "ok" };
+    if (route === "/v1/pair") {
+      pairCalls += 1;
+      if (pairCalls === 1) return oldPair;
+      return { access_token: "new-session", token_type: "Bearer", expires_in: 3600, permissions: ["workspace:read"] };
+    }
+    if (route === "/v1/workspaces") {
+      return { workspaces: [{ workspace_id: "new-workspace-id", name: "new-workspace", access: "read-only" }] };
+    }
+    return null;
+  };
+  try {
+    host.workspaceRoot = oldRoot;
+    host.workspaceId = "old-workspace-id";
+    host.token = "old-session";
+    const recovery = host.recoverSession();
+    while (pairCalls === 0) await new Promise(resolve => setImmediate(resolve));
+    const replacement = host.start(newRoot);
+    const replacementResult = await replacement;
+    assert.equal(replacementResult.connected, true);
+    assert.equal(host.workspaceRoot, fs.realpathSync(newRoot));
+    assert.equal(host.token, "new-session");
+    assert.equal(children.length, 2);
+    releaseOldPair({
+      access_token: "stale-session", token_type: "Bearer", expires_in: 3600,
+      permissions: ["workspace:read"],
+    });
+    await assert.rejects(recovery, /superseded/i);
+    assert.equal(host.child, children[1]);
+    assert.equal(host.token, "new-session");
+    assert.equal(host.workspaceRoot, fs.realpathSync(newRoot));
+  } finally {
+    host.terminate();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
