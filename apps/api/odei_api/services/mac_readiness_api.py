@@ -1,19 +1,23 @@
 """Authenticated MAC credentialless deployment-readiness API."""
 from __future__ import annotations
 
+import hashlib
 import logging
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
-import hashlib
 
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.security.mac_rbac import require_mac_permission, resolve_mac_access
-from odei_api.services.mac_readiness_engine import build_offline_readiness_report, provider_catalogue
 from odei_api.services.mac_provider_connections import (
-    MacProviderConnectionConflict, MacProviderConnectionError,
+    MacProviderConnectionConflict,
+    MacProviderConnectionError,
+)
+from odei_api.services.mac_readiness_engine import (
+    build_offline_readiness_report,
+    provider_catalogue,
 )
 
 logger = logging.getLogger(__name__)
@@ -300,8 +304,7 @@ async def request_provider_connection(
             "message": "Transactional MongoDB storage is required for provider connection requests.",
         })
     try:
-        async with mongo_client.start_session() as session:
-            async with session.start_transaction():
+        async with mongo_client.start_session() as session, session.start_transaction():
                 record = await store.request_connection(
                     provider=payload.provider,
                     label=payload.label,
