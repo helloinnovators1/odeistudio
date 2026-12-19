@@ -228,7 +228,11 @@ class CompanionHost {
   recoverSession() {
     if (this.recovering) return this.recovering;
     const root = this.workspaceRoot;
-    if (!root) return Promise.reject(new Error("Companion session expired and workspace binding is unavailable"));
+    if (!root) {
+      const rejected = Promise.reject(new Error("Companion session expired and workspace binding is unavailable"));
+      rejected.catch(() => {});
+      return rejected;
+    }
     const generation = ++this.recoveryGeneration;
     let recovery;
     recovery = (async () => {
