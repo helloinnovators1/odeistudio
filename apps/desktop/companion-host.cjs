@@ -52,7 +52,7 @@ class CompanionHost {
     this.executablePath = executablePath; this.origin = validateOrigin(origin);
     this.environment = environment; this.fetchImpl = fetchImpl;
     this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.renewing = null;
-    this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
+    this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.renewing = null; this.access = "read-only"; this.allowPatchApply = Boolean(environment.ODEI_PATCH_APPROVAL_ISSUER && environment.ODEI_PATCH_APPROVAL_PUBLIC_KEYS); this.lastError = null; this.starting = null;
   }
   status() {
     return { running: Boolean(this.child && this.child.exitCode === null && !this.child.killed),
@@ -94,7 +94,7 @@ class CompanionHost {
     child.once("exit", (code, signal) => {
       lines.close(); if (!codeSeen) rejectCode(new Error("Companion exited before pairing"));
       if (this.child === child) {
-        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only";
+        this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.renewing = null; this.access = "read-only";
         if (code !== 0 && code !== null) this.lastError = "Companion exited (" + code + (signal ? ", " + signal : "") + ")";
       }
     });
@@ -299,7 +299,7 @@ class CompanionHost {
   }
   async stop() {
     const child = this.child, port = this.port, token = this.token;
-    this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only"; this.port = null;
+    this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.renewing = null; this.access = "read-only"; this.port = null;
     if (port && token) { try { await this.requestAt(port, "/v1/session/revoke", { method: "POST", token }); } catch {} }
     if (!child || child.exitCode !== null) { if (this.child === child) this.child = null; return; }
     await new Promise(resolve => {
