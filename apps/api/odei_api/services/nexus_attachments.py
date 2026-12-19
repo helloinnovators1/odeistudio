@@ -73,7 +73,7 @@ def validate_image_bytes(data: bytes, declared_mime_type: str) -> str:
         raise NexusImageAttachmentError("Image payload must be bytes")
     if not 1 <= len(data) <= MAX_IMAGE_ATTACHMENT_BYTES:
         raise NexusImageAttachmentError("Image payload is empty or exceeds the 10 MiB limit")
-    if declared_mime_type not in _SIGNATURES:
+    if not isinstance(declared_mime_type, str) or declared_mime_type not in _SIGNATURES:
         raise NexusImageAttachmentError("Image MIME type is not supported")
 
     if declared_mime_type == "image/webp":
