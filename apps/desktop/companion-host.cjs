@@ -103,7 +103,7 @@ class CompanionHost {
     const requestWhileChildAlive = async (...args) => {
       const result = await Promise.race([
         this.requestAt(...args),
-        childUnavailable.then(() => { throw new Error("Companion exited or failed during startup"); }),
+        childUnavailable.then(() => { throw new Error("Companion exited during startup (exit/error event)"); }),
       ]);
       assertChildCurrent();
       return result;
