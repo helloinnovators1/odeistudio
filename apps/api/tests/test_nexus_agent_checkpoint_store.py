@@ -333,3 +333,11 @@ async def test_checkpoint_metadata_rejects_lease_fields_for_unclaimed_state(stor
     await store.create({"phase": "starting"}, **scope())
     with pytest.raises(AgentCheckpointStoreError, match="lease metadata"):
         store._metadata(store._collection.rows[0], include_lease=True)
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_metadata_rejects_lease_expiry_outside_claimed_state(store):
+    await store.create({"phase": "starting"}, **scope())
+    store._collection.rows[0]["lease_expires_at"] = datetime.now(timezone.utc)
+    with pytest.raises(AgentCheckpointStoreError, match="outside claimed state"):
+        store._metadata(store._collection.rows[0])
