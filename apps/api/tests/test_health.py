@@ -117,6 +117,19 @@ def test_production_readiness_reports_database_failure_before_attestation_gate(m
     assert response.json()["detail"]["checks"] == {"mongodb": "unavailable"}
 
 
+def test_production_readiness_reports_unsupported_topology_before_attestation_gate(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    response = _readiness_with_client(FakeMongoClient({"isWritablePrimary": True}))
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {
+        "mongodb": "ok",
+        "transactions": "unsupported",
+    }
+
+
 def test_production_readiness_reports_operator_confirmation(monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
     monkeypatch.setattr(settings, "production_data_source_confirmed", True)
