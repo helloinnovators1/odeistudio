@@ -120,7 +120,7 @@ def _configured_routes() -> list[ModelRoute]:
         is_default = item.get("default", False)
         supports_images = item.get("supports_images", False)
         if not isinstance(is_default, bool) or not isinstance(supports_images, bool):
-            raise ModelConfigurationError("A NEXUS model default flag must be boolean")
+            raise ModelConfigurationError("NEXUS model default and supports_images flags must be boolean")
         defaults += int(is_default)
         if defaults > 1:
             raise ModelConfigurationError("Only one NEXUS model may be marked as the default")
