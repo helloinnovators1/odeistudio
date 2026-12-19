@@ -109,7 +109,7 @@ class MongoAgentCheckpointStore:
         """List resumable checkpoint metadata without exposing continuation payloads."""
         if status is not None and (type(status) is not str or status not in {"ready", "paused", "claimed"}):
             raise ValueError("checkpoint status is invalid")
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("checkpoint limit must be between 1 and 100")
         scope = {
             **self._owner_scope(
@@ -162,7 +162,7 @@ class MongoAgentCheckpointStore:
                       organization_id: str, project_id: str, owner_issuer: str,
                       owner_subject: str, run_id: str) -> dict[str, Any]:
         continuation = self._validate_continuation(continuation)
-        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        if type(expected_version) is not int or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
                             owner_issuer=owner_issuer, owner_subject=owner_subject,
@@ -192,7 +192,7 @@ class MongoAgentCheckpointStore:
         if (type(worker_id) is not str or not worker_id
                 or worker_id != worker_id.strip() or len(worker_id) > 128):
             raise ValueError("worker_id is invalid")
-        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 360:
+        if type(lease_seconds) is not int or not 5 <= lease_seconds <= 360:
             raise ValueError("lease_seconds must be between 5 and 360")
         scope = self._scope(organization_id=organization_id, project_id=project_id,
                             owner_issuer=owner_issuer, owner_subject=owner_subject,
@@ -315,14 +315,14 @@ class MongoAgentCheckpointStore:
         ):
             raise AgentCheckpointStoreError("checkpoint metadata continuation fields are invalid")
         timestamps = ("created_at", "updated_at", "expires_at")
-        if any(not isinstance(document.get(field), datetime) for field in timestamps):
+        if any(type(document.get(field)) is not datetime for field in timestamps):
             raise AgentCheckpointStoreError("checkpoint metadata timestamps are invalid")
         lease_token = document.get("lease_token")
         lease_expires_at = document.get("lease_expires_at")
         if document["status"] == "claimed":
             if (type(lease_token) is not str or not lease_token
                     or lease_token != lease_token.strip() or len(lease_token) > 128
-                    or not isinstance(lease_expires_at, datetime)):
+                    or type(lease_expires_at) is not datetime):
                 raise AgentCheckpointStoreError("checkpoint lease metadata is invalid")
         elif lease_token is not None or lease_expires_at is not None:
             raise AgentCheckpointStoreError("checkpoint has lease metadata outside claimed state")
