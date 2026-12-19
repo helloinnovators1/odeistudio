@@ -71,12 +71,12 @@ async def test_usage_store_records_provider_tokens_without_prompt_content():
 async def test_usage_store_is_idempotent_and_rejects_cross_owner_request_reuse():
     collection = Collection()
     store = MongoNexusUsageStore(collection)
-    args = dict(
-        request_id="request-1", organization_id="org", project_id="project",
-        owner_issuer="issuer", owner_subject="subject",
-        conversation_id="conversation", model="model",
-        input_tokens=1, output_tokens=2, total_tokens=3,
-    )
+    args = {
+        "request_id": "request-1", "organization_id": "org", "project_id": "project",
+        "owner_issuer": "issuer", "owner_subject": "subject",
+        "conversation_id": "conversation", "model": "model",
+        "input_tokens": 1, "output_tokens": 2, "total_tokens": 3,
+    }
     first = await store.record_provider_usage(**args)
     second = await store.record_provider_usage(**args)
     assert first["request_id"] == second["request_id"]
