@@ -151,16 +151,13 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
             raise GovernedToolError("tool argument schema is invalid")
         expected = specification.get("type")
         valid = (
-            (expected == "string" and isinstance(value, str))
-            or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
+            (expected == "string" and type(value) is str)
+            or (expected == "integer" and type(value) is int)
             or (
-                expected == "number" and isinstance(value, (int, float))
-                and not isinstance(value, bool)
-                and (not isinstance(value, float) or math.isfinite(value))
+                expected == "number" and type(value) in (int, float)
+                and (type(value) is not float or math.isfinite(value))
             )
-            or (expected == "boolean" and isinstance(value, bool))
-            or (expected == "object" and isinstance(value, dict))
-            or (expected == "array" and isinstance(value, list))
+            or (expected == "boolean" and type(value) is bool)
             or (expected == "null" and value is None)
         )
         if not valid:
@@ -273,6 +270,8 @@ class GovernedToolRegistry:
 
     @staticmethod
     def _digest(tool_name: str, arguments: dict[str, Any]) -> str:
+        if type(tool_name) is not str or type(arguments) is not dict:
+            raise GovernedToolError("tool arguments are not canonical JSON")
         try:
             encoded = json.dumps(
                 {"tool_name": tool_name, "arguments": arguments},
@@ -294,8 +293,8 @@ class GovernedToolRegistry:
         definition = self._tools.get(name)
         if definition is None:
             raise GovernedToolError("tool is not registered")
-        if not isinstance(arguments, dict):
-            raise GovernedToolError("tool arguments must be an object")
+        if type(arguments) is not dict:
+            raise GovernedToolError("tool arguments must be a JSON object")
         _validate_arguments(definition.schema, arguments)
         digest = self._digest(name, arguments)
         if definition.approval_required:
