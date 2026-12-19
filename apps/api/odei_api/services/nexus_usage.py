@@ -84,3 +84,40 @@ class MongoNexusUsageStore:
             {"_id": 0},
         ).sort("created_at", -1).limit(limit)
         return await cursor.to_list(length=limit)
+
+
+    async def totals_for_owner(
+        self, *, organization_id: str, project_id: str,
+        owner_issuer: str, owner_subject: str,
+    ) -> dict[str, int]:
+        """Return unbounded ledger totals for one exact project principal."""
+        scope = {
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+        }
+        cursor = self._collection.aggregate([
+            {"$match": scope},
+            {"$group": {
+                "_id": None,
+                "request_count": {"$sum": 1},
+                "input_tokens": {"$sum": "$input_tokens"},
+                "output_tokens": {"$sum": "$output_tokens"},
+                "total_tokens": {"$sum": "$total_tokens"},
+            }},
+        ])
+        rows = await cursor.to_list(length=1)
+        if not rows:
+            return {
+                "request_count": 0, "input_tokens": 0,
+                "output_tokens": 0, "total_tokens": 0,
+            }
+        row = rows[0]
+        totals = {
+            key: row.get(key, 0)
+            for key in ("request_count", "input_tokens", "output_tokens", "total_tokens")
+        }
+        if any(type(value) is not int or value < 0 for value in totals.values()):
+            raise NexusUsageError("Usage ledger totals are invalid")
+        return totals
