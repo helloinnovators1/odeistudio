@@ -156,7 +156,7 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
           ? callee.argumentExpression.text
           : undefined;
       const isMutationApi =
-        (receiver === "Object" && method === "defineProperty") ||
+        (receiver === "Object" && (method === "defineProperty" || method === "defineProperties" || method === "assign")) ||
         (receiver === "Reflect" && (method === "defineProperty" || method === "set"));
       const key = node.arguments[1];
       if (
@@ -164,6 +164,32 @@ function enablesUnsafeTemplateMode(source, fileName = "inline.ts") {
         key &&
         (ts.isStringLiteral(key) || ts.isNoSubstitutionTemplateLiteral(key)) &&
         key.text === "SAFE_FOR_TEMPLATES"
+      ) {
+        unsafe = true;
+        return;
+      }
+      // Object.assign(target, { SAFE_FOR_TEMPLATES: ... }) and
+      // Object.defineProperties(target, { SAFE_FOR_TEMPLATES: descriptor })
+      // mutate the target without a direct assignment expression.
+      if (
+        receiver === "Object" &&
+        (method === "assign" || method === "defineProperties") &&
+        node.arguments.slice(1).some((argument) => {
+          const candidate = unwrapExpression(argument);
+          if (!ts.isObjectLiteralExpression(candidate)) return false;
+          return candidate.properties.some((property) => {
+            if (
+              (ts.isPropertyAssignment(property) ||
+                ts.isShorthandPropertyAssignment(property) ||
+                ts.isMethodDeclaration(property) ||
+                ts.isGetAccessorDeclaration(property)) &&
+              propertyNameText(property.name) === "SAFE_FOR_TEMPLATES"
+            ) {
+              return true;
+            }
+            return false;
+          });
+        })
       ) {
         unsafe = true;
         return;
