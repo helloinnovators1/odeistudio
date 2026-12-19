@@ -98,7 +98,9 @@ async def test_infected_image_stays_quarantined():
     store = Store()
     scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
     with pytest.raises(NexusImageVerificationError, match="clean malware"):
-        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
     assert store.status == "quarantined"
 
 
@@ -107,7 +109,9 @@ async def test_scanner_failure_leaves_quarantine_unchanged():
     store = Store()
     scanner = Scanner(error=RuntimeError("daemon unavailable"))
     with pytest.raises(RuntimeError):
-        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
     assert store.status == "quarantined"
 
 
@@ -117,7 +121,9 @@ async def test_tampered_stored_bytes_are_rejected_before_scan():
     store.payload += b"tamper"
     scanner = Scanner()
     with pytest.raises(NexusImageVerificationError, match="integrity"):
-        await verify_and_promote_quarantined_image(store, scanner, **store.scope)
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
     assert scanner.scanned is None
     assert store.status == "quarantined"
 
