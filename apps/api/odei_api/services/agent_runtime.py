@@ -445,10 +445,13 @@ def run_nexus_agent(
                         "tool_call_id": call_id, "tool_name": name,
                         "arguments": arguments,
                     })
+                    lease_token = journal_lease.get("lease_token") if isinstance(journal_lease, dict) else None
+                    lease_version = journal_lease.get("version") if isinstance(journal_lease, dict) else None
                     if (
-                        not isinstance(journal_lease, dict)
-                        or not isinstance(journal_lease.get("lease_token"), str)
-                        or not isinstance(journal_lease.get("version"), int)
+                        not isinstance(lease_token, str) or not lease_token
+                        or lease_token != lease_token.strip() or len(lease_token) > 128
+                        or isinstance(lease_version, bool) or not isinstance(lease_version, int)
+                        or lease_version < 1
                     ):
                         raise AgentRuntimeError("NEXUS tool journal did not return a valid dispatch lease")
                 result = (
