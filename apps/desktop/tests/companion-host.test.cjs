@@ -497,7 +497,7 @@ test("a superseded companion startup cannot restore a session or stop its replac
         child.emit("exit", 0, null);
       };
       children.push(child);
-      setImmediate(() => child.stdout.write("one-time pairing code\\nabcdefghijklmnopqrstuvwx\\n"));
+      setImmediate(() => child.stdout.write("one-time pairing code\nabcdefghijklmnopqrstuvwx\n"));
       return child;
     },
   });
