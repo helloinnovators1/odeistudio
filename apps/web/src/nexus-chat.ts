@@ -428,10 +428,17 @@ export async function deleteNexusConversation(
 }
 
 
+export interface NexusChatUsage {
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+}
+
 export interface NexusChatStreamResult {
   model: string;
   conversation_id: string;
   conversation_persisted: true;
+  usage: NexusChatUsage | null;
 }
 
 export async function sendNexusChatStream(
@@ -561,10 +568,29 @@ export async function sendNexusChatStream(
         payload.conversation_persisted !== true ||
         payload.read_only !== true || payload.tools_executed !== 0
       ) throw new NexusChatTransportError("NEXUS returned an invalid stream completion contract.", response.status);
+      let usage: NexusChatUsage | null = null;
+      if (payload.usage !== undefined) {
+        if (!payload.usage || typeof payload.usage !== "object" || Array.isArray(payload.usage)) {
+          throw new NexusChatTransportError("NEXUS returned invalid token usage metadata.", response.status);
+        }
+        const candidate = payload.usage as Record<string, unknown>;
+        if (!Number.isSafeInteger(candidate.input_tokens) || (candidate.input_tokens as number) < 0
+          || !Number.isSafeInteger(candidate.output_tokens) || (candidate.output_tokens as number) < 0
+          || !Number.isSafeInteger(candidate.total_tokens)
+          || candidate.total_tokens !== (candidate.input_tokens as number) + (candidate.output_tokens as number)) {
+          throw new NexusChatTransportError("NEXUS returned invalid token usage metadata.", response.status);
+        }
+        usage = {
+          input_tokens: candidate.input_tokens as number,
+          output_tokens: candidate.output_tokens as number,
+          total_tokens: candidate.total_tokens as number,
+        };
+      }
       result = {
         model: payload.model,
         conversation_id: conversationId,
         conversation_persisted: true,
+        usage,
       };
     }
   }
