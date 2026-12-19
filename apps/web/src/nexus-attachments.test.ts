@@ -73,6 +73,19 @@ describe("NEXUS quarantined image transport", () => {
     expect(result[0]).toMatchObject({ scan_status: "clean", model_usable: true, width: 2, height: 3 });
   });
 
+  it("keeps clean attachments unavailable when scanner evidence is stale", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      attachments: [{
+        attachment_id: "f".repeat(32), mime_type: "image/png", byte_size: 8,
+        sha256: "e".repeat(64), scan_status: "clean", model_usable: false,
+      }],
+    }), { status: 200 }));
+    const result = await listNexusImageAttachments(
+      base[0], base[1], base[2], "conversation", "token", fetcher,
+    );
+    expect(result[0]).toMatchObject({ scan_status: "clean", model_usable: false });
+  });
+
   it("deletes only the scoped attachment and validates the confirmation", async () => {
     const id = "c".repeat(32);
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ attachment_id: id, deleted: true }), { status: 200 }));
