@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -51,14 +52,45 @@ class ConsumeToolApproval(BaseModel):
 
 
 def _digest(tool_name: str, arguments: dict) -> str:
+    if not isinstance(tool_name, str) or not _NAME.fullmatch(tool_name):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_TOOL_NAME", "message": "Tool name is invalid."})
     if not isinstance(arguments, dict):
         raise HTTPException(status_code=422, detail={"code": "INVALID_TOOL_ARGUMENTS", "message": "Tool arguments must be a JSON object."})
+
+    def validate_value(value, ancestors: set[int], depth: int = 0) -> None:
+        if depth > 100:
+            raise ValueError("tool arguments exceed the JSON nesting limit")
+        if value is None or type(value) in (str, bool, int):
+            return
+        if type(value) is float:
+            if not math.isfinite(value):
+                raise ValueError("tool arguments contain a non-finite number")
+            return
+        if type(value) not in (dict, list):
+            raise TypeError("tool arguments contain a non-JSON value")
+        identity = id(value)
+        if identity in ancestors:
+            raise ValueError("tool arguments contain a circular reference")
+        ancestors.add(identity)
+        try:
+            if type(value) is dict:
+                for key, child in value.items():
+                    if type(key) is not str:
+                        raise TypeError("tool argument object keys must be strings")
+                    validate_value(child, ancestors, depth + 1)
+            else:
+                for child in value:
+                    validate_value(child, ancestors, depth + 1)
+        finally:
+            ancestors.remove(identity)
+
     try:
+        validate_value(arguments, set())
         encoded = json.dumps(
             {"tool_name": tool_name, "arguments": arguments},
             sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
         ).encode("utf-8")
-    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise HTTPException(status_code=422, detail={"code": "INVALID_TOOL_ARGUMENTS", "message": "Tool arguments must be canonical JSON."}) from exc
     if len(encoded) > _MAX_ARGUMENT_BYTES:
         raise HTTPException(status_code=413, detail={"code": "TOOL_ARGUMENTS_TOO_LARGE", "message": "Tool arguments exceed the approval size limit."})
