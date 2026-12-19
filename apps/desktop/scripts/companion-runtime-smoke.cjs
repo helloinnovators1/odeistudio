@@ -26,27 +26,39 @@ async function main() {
   inherited.LOCALAPPDATA = localAppData;
   inherited.XDG_STATE_HOME = state;
   const host = new CompanionHost({ executablePath: executable, origin: "https://odeistudio.vercel.app", environment: inherited });
+  const watchdog = setTimeout(() => {
+    process.stderr.write("Bundled companion runtime smoke test exceeded its 60-second deadline.\\n");
+    host.terminate();
+    process.exit(124);
+  }, 60_000);
   try {
+    process.stdout.write("Starting bundled companion.\\n");
     const status = await host.start(workspace);
+    process.stdout.write("Companion authenticated and bound.\\n");
     if (!status.connected || status.access !== "read-only" || !host.isBoundTo(workspace)) {
       throw new Error("Bundled companion did not bind the exact selected root in read-only mode");
     }
+    process.stdout.write("Checking workspace inventory.\\n");
     const files = await host.listFiles();
     if (!files.some(file => file.path === "README.md") || !files.some(file => file.path === "src/main.ts") ||
         files.some(file => String(file.path).startsWith(".git/"))) {
       throw new Error("Bundled companion returned an invalid or unsafe workspace inventory");
     }
+    process.stdout.write("Checking scoped file reads.\\n");
     const content = await host.readFile("README.md");
     if (content !== "ODEI bundled companion smoke test\n") throw new Error("Bundled companion read returned unexpected content");
     await host.readFile("src/main.ts");
+    process.stdout.write("Checking read-only patch gate.\\n");
     let challengeRejected = false;
     try { await host.createApplyChallenge(); }
     catch (error) { challengeRejected = /read-only|approval/i.test(String(error.message)); }
     if (!challengeRejected) throw new Error("Read-only companion unexpectedly issued a patch challenge");
+    process.stdout.write("Stopping bundled companion.\\n");
     await host.stop();
     if (host.status().connected || host.status().running) throw new Error("Bundled companion did not shut down cleanly");
     process.stdout.write("Bundled companion runtime smoke test passed.\n");
   } finally {
+    clearTimeout(watchdog);
     await host.stop();
     fs.rmSync(temp, { recursive: true, force: true });
   }
