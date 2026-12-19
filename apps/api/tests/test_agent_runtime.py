@@ -183,7 +183,7 @@ def test_agent_rejects_custom_prior_message_containers(prior_messages):
     with pytest.raises(ValueError, match="prior_messages"):
         run_nexus_agent(
             client, model="test-model", task="Inspect",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             prior_messages=prior_messages,
         )
     assert client.responses.calls == []
@@ -329,7 +329,8 @@ def test_agent_cancellation_is_checked_between_tool_calls(tmp_path):
                 client, model="model", task="Inspect", workspace_tools=tools,
                 cloud_model_consent=True, cancel_check=lambda: next(checks),
             )
-        assert len(client.responses.calls) == 0
+        # The provider has already returned the batch; cancellation is enforced before the first tool dispatch.
+        assert len(client.responses.calls) == 1
     finally:
         registry.close()
 
@@ -522,7 +523,7 @@ def test_agent_rejects_dict_subclass_provider_checkpoint_items():
     with pytest.raises(AgentRuntimeError, match="provider output cannot be checkpointed safely"):
         run_nexus_agent(
             client, model="test-model", task="Inspect",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             checkpoint_sink=checkpoints.append,
         )
     assert len(client.responses.calls) == 1
@@ -683,7 +684,7 @@ def test_agent_rejects_malformed_continuation_identifiers_before_provider_or_che
     with pytest.raises(AgentRuntimeError, match="continuation metadata is invalid"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             continuation=_continuation("provider_requested", **metadata),
             checkpoint_sink=checkpoints.append,
         )
@@ -699,7 +700,7 @@ def test_agent_rejects_prior_messages_when_resuming_continuation_before_side_eff
     with pytest.raises(ValueError, match="prior_messages cannot be supplied"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             continuation=_continuation("provider_requested"),
             prior_messages=[{"role": "user", "content": "Conflicting history"}],
             checkpoint_sink=checkpoints.append,
@@ -751,7 +752,7 @@ def test_agent_rejects_continuation_bound_to_different_model_or_mode(field, valu
     with pytest.raises(AgentRuntimeError, match="model or mode does not match"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             continuation=continuation,
         )
     assert client.responses.calls == []
@@ -766,7 +767,7 @@ def test_agent_rejects_boolean_continuation_schema_version():
     with pytest.raises(AgentRuntimeError, match="replay-safe boundary"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             continuation=continuation,
         )
     assert client.responses.calls == []
@@ -784,7 +785,7 @@ def test_agent_rejects_malformed_continuation_envelopes(continuation):
     with pytest.raises(AgentRuntimeError, match="continuation metadata|replay-safe boundary"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             continuation=continuation,
         )
     assert client.responses.calls == []
@@ -804,7 +805,7 @@ def test_agent_rejects_dict_subclass_continuation_before_side_effects():
     with pytest.raises(TypeError, match="continuation must be a dictionary"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             continuation=CustomContinuation(_continuation("provider_requested")),
             checkpoint_sink=checkpoints.append,
         )
@@ -822,7 +823,7 @@ def test_agent_rejects_string_subclasses_at_public_entry(argument, value):
 
     kwargs = {
         "model": "test-model", "task": "Inspect", "mode": "agent",
-        "workspace_tools": SelectedExcerptTools([]), "cloud_model_consent": True,
+        "workspace_tools": SelectedExcerptTools([{"path": "README.md", "content": ""}]), "cloud_model_consent": True,
     }
     kwargs[argument] = value
     client = FakeClient([])
@@ -859,7 +860,7 @@ def test_agent_rejects_custom_history_item_and_model_binding_types():
         with pytest.raises(AgentRuntimeError):
             run_nexus_agent(
                 client, model="test-model", task="resume-placeholder",
-                workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+                workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
                 continuation=continuation, checkpoint_sink=checkpoints.append,
             )
         assert client.responses.calls == []
@@ -1178,7 +1179,7 @@ def test_journal_completion_commit_failure_keeps_dispatched_tool_in_flight(tmp_p
     ):
         run_nexus_agent(
             client, model="test-model", task="Inspect",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             governed_registry=registry, tool_journal_sink=journal_sink,
         )
 
@@ -1327,7 +1328,7 @@ def test_agent_rejects_noncanonical_continuation_field_types(field, value):
     with pytest.raises(AgentRuntimeError, match="continuation metadata is invalid"):
         run_nexus_agent(
             client, model="test-model", task="resume-placeholder",
-            workspace_tools=SelectedExcerptTools([]), cloud_model_consent=True,
+            workspace_tools=SelectedExcerptTools([{"path": "README.md", "content": ""}]), cloud_model_consent=True,
             continuation=continuation, checkpoint_sink=checkpoints.append,
         )
     assert client.responses.calls == []
