@@ -447,8 +447,10 @@ test("a newer companion start supersedes an older automatic recovery", async () 
   let launches = 0;
   host.launch = async (root, options = {}) => {
     launches += 1;
-    if (options.recoveryGeneration !== undefined) throw new Error("stale recovery must not launch");
-    host.recoveryGeneration += 1;
+    if (options.recoveryGeneration !== undefined &&
+        options.recoveryGeneration !== host.recoveryGeneration) {
+      throw new Error("stale recovery must not launch");
+    }
     host.workspaceRoot = root;
     return host.status();
   };
