@@ -421,3 +421,46 @@ async def test_checkpoint_scope_rejects_string_subclasses_before_persistence(sto
             **scope(owner_subject=_StringSubclass("user-1")),
         )
     assert store._collection.rows == []
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_listing_rejects_custom_status_string_subclass(store):
+    with pytest.raises(ValueError, match="status"):
+        await store.list_for_owner(
+            organization_id="org-1", project_id="project-1",
+            owner_issuer="https://identity.example", owner_subject="user-1",
+            status=_StringSubclass("ready"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_claim_rejects_custom_worker_id_string_subclass(store):
+    await store.create({"phase": "starting"}, **scope())
+    with pytest.raises(ValueError, match="worker_id"):
+        await store.claim_for_resume(
+            expected_version=1, worker_id=_StringSubclass("worker-a"), **scope(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_save_rejects_custom_lease_token_string_subclass(store):
+    await store.create({"phase": "starting"}, **scope())
+    claim = await store.claim_for_resume(
+        expected_version=1, worker_id="worker-a", **scope()
+    )
+    with pytest.raises(ValueError, match="lease_token"):
+        await store.save_claimed(
+            {"phase": "working"},
+            lease_token=_StringSubclass(claim["lease_token"]),
+            expected_version=claim["version"],
+            **scope(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_metadata_rejects_custom_persisted_status_subclass(store):
+    await store.create({"phase": "starting"}, **scope())
+    row = store._collection.rows[0]
+    row["status"] = _StringSubclass("ready")
+    with pytest.raises(AgentCheckpointStoreError, match="metadata identity"):
+        store._metadata(row)
