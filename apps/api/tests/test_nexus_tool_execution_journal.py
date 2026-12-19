@@ -657,4 +657,4 @@ async def test_journal_decrypt_rejects_noncanonical_indexed_identity_types(journ
     row = dict(journal._collection.rows[0])
     row["arguments_sha256"] = CustomString(row["arguments_sha256"])
     with pytest.raises(NexusToolJournalError, match="indexed argument digest"):
-        journal._decrypt(row)
+        journal._decrypt(row, scope())
