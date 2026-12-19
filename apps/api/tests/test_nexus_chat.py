@@ -6,13 +6,14 @@ from odei_api.services.nexus_chat import NexusChatError, run_nexus_chat, stream_
 
 
 class FakeResponses:
-    def __init__(self, answer="Read-only answer"):
+    def __init__(self, answer="Read-only answer", usage=None):
         self.answer = answer
+        self.usage = usage
         self.calls = []
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
-        return SimpleNamespace(output_text=self.answer)
+        return SimpleNamespace(output_text=self.answer, usage=self.usage)
 
 
 class FakeClient:
@@ -188,3 +189,46 @@ def test_chat_rejects_invalid_provider_image_content():
             messages=[{"role": "user", "content": "Describe this image."}],
             images=[{"mime_type": "image/png", "data_url": "https://attacker.example/image.png"}],
         ))
+
+
+def test_chat_returns_only_provider_reported_usage_counts():
+    usage = SimpleNamespace(input_tokens=120, output_tokens=30, total_tokens=150)
+    client = FakeClient()
+    client.responses.usage = usage
+    result = run_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Count usage."}],
+    )
+    assert result.usage == {
+        "input_tokens": 120, "output_tokens": 30, "total_tokens": 150,
+    }
+
+
+def test_chat_stream_emits_provider_usage_after_completed_response():
+    usage = SimpleNamespace(input_tokens=10, output_tokens=5, total_tokens=15)
+    client = FakeStreamingClient([
+        SimpleNamespace(type="response.output_text.delta", delta="Done."),
+        SimpleNamespace(type="response.completed", response=SimpleNamespace(usage=usage)),
+    ])
+    reported = []
+    answer = "".join(stream_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Count this."}],
+        on_usage=reported.append,
+    ))
+    assert answer == "Done."
+    assert reported == [{
+        "input_tokens": 10, "output_tokens": 5, "total_tokens": 15,
+    }]
+
+
+def test_chat_ignores_malformed_provider_usage_without_failing_answer():
+    usage = SimpleNamespace(input_tokens=-1, output_tokens=5, total_tokens=4)
+    client = FakeClient()
+    client.responses.usage = usage
+    result = run_nexus_chat(
+        client, model="test-model",
+        messages=[{"role": "user", "content": "Still answer."}],
+    )
+    assert result.answer == "Read-only answer"
+    assert result.usage is None

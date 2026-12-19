@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,6 +42,7 @@ class NexusChatResult:
     answer: str
     model: str
     input_characters: int
+    usage: dict[str, int] | None = None
 
 
 def _prepare_chat_input(
@@ -108,6 +109,29 @@ def _prepare_chat_input(
 
 
 
+
+def _provider_usage(response: Any) -> dict[str, int] | None:
+    """Extract token counts only from a provider-reported response usage object."""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return None
+
+    def read(name: str) -> object:
+        return usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+
+    values = (read("input_tokens"), read("output_tokens"), read("total_tokens"))
+    if any(type(value) is not int or value < 0 for value in values):
+        return None
+    input_tokens, output_tokens, total_tokens = values
+    if total_tokens < input_tokens + output_tokens:
+        return None
+    return {
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "total_tokens": total_tokens,
+    }
+
+
 def _attach_image_inputs(
     messages: list[dict[str, Any]],
     images: list[dict[str, str]] | None,
@@ -163,6 +187,7 @@ def run_nexus_chat(
         answer=redact_secrets(answer[:MAX_CHAT_OUTPUT_CHARS]),
         model=model.strip(),
         input_characters=total,
+        usage=_provider_usage(response),
     )
 
 
@@ -174,6 +199,7 @@ def stream_nexus_chat(
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
     images: list[dict[str, str]] | None = None,
+    on_usage: Callable[[dict[str, int]], None] | None = None,
 ) -> Iterator[str]:
     """Yield incremental text deltas after streaming secret redaction.
 
@@ -213,6 +239,9 @@ def stream_nexus_chat(
                         yield safe_delta
                 elif event_type == "response.completed":
                     completed = True
+                    usage = _provider_usage(getattr(event, "response", None))
+                    if usage is not None and on_usage is not None:
+                        on_usage(usage)
                 elif event_type in {"response.failed", "response.incomplete", "error"}:
                     raise NexusChatError("The model could not complete the streamed response")
         final_delta = redactor.finish()
