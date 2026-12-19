@@ -59,29 +59,74 @@ class ToolDefinition:
 
 
 def _validate_schema(schema: Mapping[str, Any]) -> None:
-    """Accept only strict object schemas supported by the governed dispatcher."""
+    """Accept only strict, fully validated primitive schemas for the dispatcher."""
+    if not isinstance(schema, Mapping) or set(schema) != {
+        "type", "properties", "required", "additionalProperties",
+    }:
+        raise ValueError("tool schema must be a strict object schema")
     properties = schema.get("properties")
     required = schema.get("required")
     if (
         schema.get("type") != "object"
         or not isinstance(properties, Mapping)
         or not isinstance(required, list)
+        or any(not isinstance(name, str) for name in required)
+        or len(required) != len(set(required))
         or set(required) != set(properties)
         or schema.get("additionalProperties") is not False
     ):
         raise ValueError("tool schema must be a strict object schema")
-    # Keep the dispatcher schema subset deliberately primitive. Shallow
-    # object/array checks would otherwise accept arbitrary nested keys and values
-    # even when a nested JSON Schema declares tighter constraints.
+
+    # The dispatcher validates primitive values only. Reject nested schemas and
+    # malformed constraints here rather than allowing runtime coercion or errors.
     allowed_types = {"string", "integer", "number", "boolean", "null"}
+    allowed_keys = {"type", "minLength", "maxLength", "enum", "minimum", "maximum"}
     for name, specification in properties.items():
         if (
             not isinstance(name, str) or not name
             or not isinstance(specification, Mapping)
             or specification.get("type") not in allowed_types
-            or set(specification) - {"type", "minLength", "maxLength", "enum", "minimum", "maximum"}
+            or set(specification) - allowed_keys
         ):
             raise ValueError("tool property schema is unsupported")
+        expected = specification["type"]
+        for bound in ("minLength", "maxLength"):
+            if bound in specification and (
+                expected != "string" or isinstance(specification[bound], bool)
+                or not isinstance(specification[bound], int) or specification[bound] < 0
+            ):
+                raise ValueError("tool string length constraint is invalid")
+        if (
+            "minLength" in specification and "maxLength" in specification
+            and specification["minLength"] > specification["maxLength"]
+        ):
+            raise ValueError("tool string length constraints are inconsistent")
+        for bound in ("minimum", "maximum"):
+            if bound in specification and (
+                expected not in {"integer", "number"}
+                or isinstance(specification[bound], bool)
+                or not isinstance(specification[bound], (int, float))
+            ):
+                raise ValueError("tool numeric constraint is invalid")
+        if (
+            "minimum" in specification and "maximum" in specification
+            and specification["minimum"] > specification["maximum"]
+        ):
+            raise ValueError("tool numeric constraints are inconsistent")
+        if "enum" in specification:
+            values = specification["enum"]
+            if not isinstance(values, list) or not values or len(values) > 128:
+                raise ValueError("tool enum constraint is invalid")
+            for value in values:
+                valid = (
+                    (expected == "string" and isinstance(value, str))
+                    or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
+                    or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+                    or (expected == "boolean" and isinstance(value, bool))
+                    or (expected == "null" and value is None)
+                )
+                if not valid:
+                    raise ValueError("tool enum value has an invalid type")
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
