@@ -299,8 +299,10 @@ async def test_checkpoint_listing_fails_closed_on_corrupt_persisted_timestamp(st
 
 
 @pytest.mark.asyncio
-async def test_checkpoint_claim_fails_closed_on_corrupt_lease_metadata(store):
+async def test_checkpoint_metadata_rejects_corrupt_lease_token(store):
     await store.create({"step": 1}, **scope())
-    store._collection.rows[0]["lease_token"] = None
     claim = await store.claim_for_resume(expected_version=1, worker_id="worker-a", **scope())
-    assert claim["lease_token"]
+    row = store._collection.rows[0]
+    row["lease_token"] = None
+    with pytest.raises(AgentCheckpointStoreError, match="lease token"):
+        store._metadata(row, include_lease=True)
