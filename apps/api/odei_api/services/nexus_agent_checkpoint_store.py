@@ -119,8 +119,9 @@ class MongoAgentCheckpointStore:
             return None
         try:
             continuation = decrypt_agent_checkpoint(document["encrypted_continuation"], **scope)
-        except (AgentCheckpointError, KeyError, TypeError) as exc:
-            raise AgentCheckpointStoreError("checkpoint could not be authenticated") from exc
+            continuation = self._validate_continuation(continuation)
+        except (AgentCheckpointError, KeyError, TypeError, ValueError) as exc:
+            raise AgentCheckpointStoreError("checkpoint could not be authenticated or validated") from exc
         return self._metadata(document), continuation
 
     async def replace(self, continuation: dict[str, Any], *, expected_version: int,
