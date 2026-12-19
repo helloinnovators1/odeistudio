@@ -55,7 +55,7 @@ class MongoMacProviderConnectionStore:
         return [item async for item in cursor]
 
     async def request_connection(
-        self, *, provider: str, label: str, actor: str,
+        self, *, provider: str, label: str, actor: str, session: Any | None = None,
     ) -> dict[str, Any]:
         if not isinstance(provider, str) or provider not in _SUPPORTED:
             raise MacProviderConnectionError("Provider is not in the MAC candidate catalogue")
@@ -82,7 +82,7 @@ class MongoMacProviderConnectionStore:
             "last_error_code": None,
         }
         try:
-            await self.collection.insert_one(record)
+            await self.collection.insert_one(record, session=session)
         except Exception as exc:
             if type(exc).__name__ == "DuplicateKeyError":
                 raise MacProviderConnectionConflict(
