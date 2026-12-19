@@ -133,9 +133,21 @@ class MongoAgentCheckpointStore:
         # The encrypted continuation is authoritative. Indexed metadata is
         # duplicated for efficient discovery, so reject drift rather than
         # returning a misleading phase/conversation to recovery callers.
-        if document.get("phase", "unknown") != continuation.get("phase", "unknown"):
+        if type(document) is not dict or type(continuation) is not dict:
+            raise ValueError("checkpoint binding objects are malformed")
+        document_phase = document.get("phase", "unknown")
+        continuation_phase = continuation.get("phase", "unknown")
+        document_conversation = document.get("conversation_id")
+        continuation_conversation = continuation.get("conversation_id")
+        if type(document_phase) is not str or type(continuation_phase) is not str:
+            raise ValueError("checkpoint phase binding types are invalid")
+        if (document_conversation is not None and type(document_conversation) is not str) or (
+            continuation_conversation is not None and type(continuation_conversation) is not str
+        ):
+            raise ValueError("checkpoint conversation binding types are invalid")
+        if document_phase != continuation_phase:
             raise ValueError("checkpoint phase metadata does not match its continuation")
-        if document.get("conversation_id") != continuation.get("conversation_id"):
+        if document_conversation != continuation_conversation:
             raise ValueError("checkpoint conversation metadata does not match its continuation")
 
     async def load(self, *, organization_id: str, project_id: str,
