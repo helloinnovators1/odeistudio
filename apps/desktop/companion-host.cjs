@@ -69,6 +69,10 @@ class CompanionHost {
     if (this.child && this.workspaceRoot === root && this.workspaceId) return this.status();
     const generation = ++this.recoveryGeneration;
     const starting = this.launch(root, { recoveryGeneration: generation });
+    // A superseded start can reject before its original caller resumes from an
+    // awaited competing start. Attach a handler now while preserving the
+    // rejection for callers that await the returned promise.
+    starting.catch(() => {});
     this.starting = starting;
     try { return await starting; }
     finally { if (this.starting === starting) this.starting = null; }
@@ -93,19 +97,22 @@ class CompanionHost {
     this.child = child; this.port = port; this.lastError = null;
     const assertChildCurrent = () => {
       assertCurrent();
-      if (this.child !== child || child.exitCode !== null) {
-        throw new Error("Companion exited or was replaced during startup");
-      }
+      if (this.child !== child) throw new Error("Companion was replaced during startup");
+      if (child.exitCode !== null) throw new Error("Companion exited during startup");
     };
     let awaitingCode = false, codeSeen = false, resolveCode, rejectCode;
     const codeReady = new Promise((resolve, reject) => { resolveCode = resolve; rejectCode = reject; });
     const childUnavailable = new Promise(resolve => { child.once("exit", resolve); child.once("error", resolve); });
     const requestWhileChildAlive = async (...args) => {
+      const childExited = Symbol("companion-exited");
       const result = await Promise.race([
         this.requestAt(...args),
-        childUnavailable.then(() => null),
+        childUnavailable.then(() => childExited),
       ]);
-      assertCurrent();
+      if (result === childExited) {
+        assertCurrent();
+        throw new Error("Companion exited during startup (exit/error event)");
+      }
       assertChildCurrent();
       return result;
     };
