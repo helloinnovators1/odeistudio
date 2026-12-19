@@ -85,3 +85,21 @@ Example shape (replace all illustrative values through the deployment's approved
 An empty registry disables MAC access and returns a configuration error. There is deliberately no self-service endpoint to grant platform roles. Initial assignments and role changes must be performed by an authorized deployment/configuration owner through a reviewed, audited change. Real issuer provisioning, scope/identity acceptance, role assignment operations, dual-control approvals, and access-review workflows remain outstanding.
 
 This is an authorization foundation, not a complete MAC console. The versioned environment lifecycle and durable deployment-attempt ledger/worker orchestration foundations exist, but the complete provider catalogue/connection registry, offline readiness engine, external secret resolver, concrete provider adapters, hardened deployment-worker service, provider-specific health/rollback and drift workflows remain outstanding. Every future privileged route must call the server-side permission guard, write an audit event, enforce approval policy where required, and fail closed on policy/audit failure.
+
+
+## Implemented deployment-readiness API slice
+
+The current implementation branch adds the following authenticated routes under `/api/v1/mac/deployment-readiness`:
+
+| Method and path | Current behavior |
+|---|---|
+| `POST /preflight` | Credentialless deterministic preflight. It validates the request and reports unknown/blocked evidence gates; it does not contact a provider or claim deployment readiness. |
+| `GET /providers/catalogue` | Returns candidate provider roles with connection required and adapter unverified. |
+| `GET /providers/connections` | Lists safe, allowlisted provider connection metadata from MongoDB. |
+| `POST /providers/connections` | Creates a metadata-only connection intent after `mac:providers:manage` authorization. |
+
+Provider connection intents are stored in the existing `mac_provider_connections` collection. A newly registered intent is always `authorization_required`, `not_verified`, and `credential_values_stored=false`. The store enforces a unique provider/normalized-label identity and its read path uses an inclusion projection so future credential or vault fields are not exposed accidentally.
+
+These routes do not yet perform provider OAuth/API authorization, verify provider scopes, store or resolve vault references, or enable deployment operations. The catalogue's provider names and roles are candidates, not proof that a provider adapter is available. The offline preflight does not yet ingest actual repository CI/build artifacts, runtime observations, DNS/TLS state, database readiness, identity configuration or worker evidence.
+
+The API implementation is covered by engine, route and provider-store tests in the branch. Exact-head CI and independent review remain required before merge or production use.
