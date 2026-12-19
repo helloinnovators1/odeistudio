@@ -10,6 +10,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from odei_api.services.nexus_attachments import NexusImageAttachmentError
 from odei_api.services.nexus_image_decoder import decode_image_metadata
 from odei_api.services.nexus_malware_scanner import MalwareVerdict
 
@@ -33,6 +34,14 @@ class VerifiedImage:
 
 class NexusImageVerificationError(RuntimeError):
     """An image failed verification or could not be safely promoted."""
+
+
+class NexusImageRejectedError(NexusImageVerificationError):
+    """A definitive integrity, malware, or decode failure; do not retry."""
+
+    def __init__(self, reason_code: str):
+        self.reason_code = reason_code
+        super().__init__(reason_code)
 
 
 async def verify_and_promote_quarantined_image(
@@ -73,15 +82,20 @@ async def verify_and_promote_quarantined_image(
         actual_digest != expected_digest
         or len(payload) != record.get("byte_size")
     ):
-        raise NexusImageVerificationError("Stored image bytes failed integrity verification")
+        raise NexusImageRejectedError("integrity_failed")
 
     verdict = await scanner.scan(payload)
     if getattr(verdict, "verdict", None) is not MalwareVerdict.CLEAN:
+        if getattr(verdict, "verdict", None) is MalwareVerdict.INFECTED:
+            raise NexusImageRejectedError("malware_detected")
         raise NexusImageVerificationError(
             "Image did not receive a definitive clean malware verdict"
         )
 
-    decoded = decode_image_metadata(payload, mime_type)
+    try:
+        decoded = decode_image_metadata(payload, mime_type)
+    except NexusImageAttachmentError as exc:
+        raise NexusImageRejectedError("decode_failed") from exc
     promoted = await store.promote_clean_if_quarantined(
         **scope,
         expected_sha256=actual_digest,
