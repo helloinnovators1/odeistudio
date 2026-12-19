@@ -38,7 +38,7 @@ def _scope(
         "run_id": run_id,
     }
     for name, value in values.items():
-        if not isinstance(value, str) or not value or value != value.strip() or len(value) > 512:
+        if type(value) is not str or not value or value != value.strip() or len(value) > 512:
             raise AgentCheckpointError(f"invalid checkpoint {name}")
     if not owner_issuer.startswith("https://"):
         raise AgentCheckpointError("checkpoint principal issuer must be HTTPS")
@@ -72,7 +72,7 @@ def encrypt_agent_checkpoint(
     owner_issuer: str, owner_subject: str, run_id: str,
 ) -> dict[str, Any]:
     """Encrypt bounded JSON continuation state; return ciphertext-only fields."""
-    if not isinstance(continuation, Mapping):
+    if type(continuation) is not dict:
         raise AgentCheckpointError("agent continuation must be a JSON object")
     scope = _scope(
         organization_id=organization_id, project_id=project_id,
@@ -107,16 +107,19 @@ def decrypt_agent_checkpoint(
         organization_id=organization_id, project_id=project_id,
         owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
     )
-    format_version = encrypted.get("checkpoint_format") if isinstance(encrypted, Mapping) else None
+    format_version = encrypted.get("checkpoint_format") if type(encrypted) is dict else None
     if (
-        not isinstance(encrypted, Mapping)
-        or isinstance(format_version, bool)
-        or not isinstance(format_version, int)
+        type(encrypted) is not dict
+        or type(format_version) is not int
         or format_version != _FORMAT_VERSION
         or encrypted.get("encryption_algorithm") != _ALGORITHM
     ):
         raise AgentCheckpointError("agent checkpoint format is unsupported")
     try:
+        if (type(encrypted.get("nonce")) is not str
+                or type(encrypted.get("ciphertext")) is not str
+                or type(encrypted.get("continuation_sha256")) is not str):
+            raise TypeError("checkpoint fields must be canonical strings")
         nonce = base64.b64decode(encrypted["nonce"], validate=True)
         ciphertext = base64.b64decode(encrypted["ciphertext"], validate=True)
         if len(nonce) != 12 or not 16 <= len(ciphertext) <= _MAX_CHECKPOINT_BYTES + 16:
@@ -126,7 +129,7 @@ def decrypt_agent_checkpoint(
         if encrypted.get("continuation_sha256") != expected_digest:
             raise ValueError("checkpoint digest mismatch")
         value = json.loads(plaintext)
-        if not isinstance(value, dict):
+        if type(value) is not dict:
             raise TypeError("checkpoint payload is not an object")
         return value
     except (InvalidTag, KeyError, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -142,4 +145,7 @@ def checkpoint_scope_matches(
         organization_id=organization_id, project_id=project_id,
         owner_issuer=owner_issuer, owner_subject=owner_subject, run_id=run_id,
     )
-    return all(document.get(key) == value for key, value in expected.items())
+    return type(document) is dict and all(
+        type(document.get(key)) is str and document.get(key) == value
+        for key, value in expected.items()
+    )
