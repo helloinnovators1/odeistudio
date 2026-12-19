@@ -70,7 +70,7 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     "                onwarn",
     "              })",
     "            )",
-  ].join("\\n");
+  ].join("\n");
   const upstreamFixture = path.join(directory, "upstream-install.js");
   const upstreamSource = [
     "const { Transform, promises: { finished, pipeline } } = require('stream')",
@@ -88,14 +88,14 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     "                await finished(source.resume())",
     "              }",
     "            )",
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), true);
     const patched = fs.readFileSync(fixture, "utf8");
     assert.match(patched, /PassThrough/);
     assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /Promise\\.all/);
+    assert.match(patched, /Promise\.all/);
     assert.equal(patchNodeGypInstallFile(fixture), false);
 
     fs.writeFileSync(upstreamFixture, upstreamSource);
