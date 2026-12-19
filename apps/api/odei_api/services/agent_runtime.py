@@ -188,10 +188,13 @@ def run_nexus_agent(
     if history_chars > MAX_AGENT_HISTORY_CHARS:
         raise ValueError("prior_messages exceeds the maximum context budget")
     history.append({"role": "user", "content": redact_secrets(clean_task)})
+    total_calls = 0
+    rounds = 0
+    seen_call_ids: set[str] = set()
+    invoked_tools: list[str] = []
     emit_event("agent.run.started", timeout_seconds=timeout_seconds)
-    checkpoint("before_provider", replay_history=history, rounds_done=0,
-               calls_done=0, call_ids=seen_call_ids if 'seen_call_ids' in locals() else set(),
-               tool_names=[])
+    checkpoint("before_provider", replay_history=history, rounds_done=rounds,
+               calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
     emit_event("agent.provider.requested", request_number=1)
     response = client.responses.create(
         timeout=remaining_seconds(),
@@ -203,15 +206,11 @@ def run_nexus_agent(
         max_output_tokens=MAX_AGENT_OUTPUT_TOKENS,
         store=False,
     )
-    total_calls = 0
-    rounds = 0
-    seen_call_ids: set[str] = set()
-    invoked_tools: list[str] = []
+    output_items = _field(response, "output", []) or []
     checkpoint("provider_response", replay_history=[*history, *output_items], rounds_done=rounds,
                calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
 
     while True:
-        output_items = _field(response, "output", []) or []
         function_calls = [
             item for item in output_items
             if _field(item, "type") == "function_call"
