@@ -79,3 +79,20 @@ def test_batch_enforces_unique_ids_and_limit() -> None:
     refs = [make_ref(f"attachment_{index:08d}") for index in range(9)]
     with pytest.raises(NexusImageAttachmentError, match="at most 8"):
         validate_image_attachment_batch(refs)
+
+
+@pytest.mark.parametrize(
+    ("payload", "mime"),
+    [
+        (b"\\xff\\xd8\\xff" + b"jpeg-data", "image/jpeg"),
+        (b"RIFF" + b"xxxx" + b"WEBP" + b"webp-data", "image/webp"),
+        (b"GIF89a" + b"gif-data", "image/gif"),
+    ],
+)
+def test_accepts_supported_image_signatures(payload: bytes, mime: str) -> None:
+    assert validate_image_bytes(payload, mime) == hashlib.sha256(payload).hexdigest()
+
+
+def test_rejects_non_string_mime_type() -> None:
+    with pytest.raises(NexusImageAttachmentError, match="not supported"):
+        validate_image_bytes(b"\\x89PNG\\r\\n\\x1a\\n", ["image/png"])
