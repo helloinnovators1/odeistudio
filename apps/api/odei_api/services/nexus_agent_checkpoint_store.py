@@ -107,7 +107,7 @@ class MongoAgentCheckpointStore:
         status: str | None = None, limit: int = 100,
     ) -> list[dict[str, Any]]:
         """List resumable checkpoint metadata without exposing continuation payloads."""
-        if status is not None and status not in {"ready", "paused", "claimed"}:
+        if status is not None and (not isinstance(status, str) or status not in {"ready", "paused", "claimed"}):
             raise ValueError("checkpoint status is invalid")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("checkpoint limit must be between 1 and 100")
@@ -189,7 +189,8 @@ class MongoAgentCheckpointStore:
                                owner_subject: str, run_id: str) -> dict[str, Any]:
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
-        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
+        if (not isinstance(worker_id, str) or not worker_id
+                or worker_id != worker_id.strip() or len(worker_id) > 128):
             raise ValueError("worker_id is invalid")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 360:
             raise ValueError("lease_seconds must be between 5 and 360")
@@ -246,7 +247,7 @@ class MongoAgentCheckpointStore:
     async def release(self, *, lease_token: str, expected_version: int, organization_id: str,
                       project_id: str, owner_issuer: str, owner_subject: str,
                       run_id: str, status: str = "paused") -> dict[str, Any]:
-        if status not in {"paused", "completed", "failed", "cancelled"}:
+        if not isinstance(status, str) or status not in {"paused", "completed", "failed", "cancelled"}:
             raise ValueError("checkpoint terminal state is invalid")
         if not isinstance(lease_token, str) or not lease_token or len(lease_token) > 128:
             raise ValueError("lease_token is invalid")
@@ -271,7 +272,7 @@ class MongoAgentCheckpointStore:
                      organization_id: str, project_id: str, owner_issuer: str,
                      owner_subject: str, run_id: str) -> dict[str, Any]:
         """Close an unclaimed run checkpoint with a version-fenced terminal state."""
-        if status not in {"completed", "failed", "cancelled"}:
+        if not isinstance(status, str) or status not in {"completed", "failed", "cancelled"}:
             raise ValueError("checkpoint terminal state is invalid")
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise ValueError("expected_version must be a positive integer")
@@ -330,7 +331,8 @@ class MongoAgentCheckpointStore:
         }
         if include_lease:
             lease_token = document.get("lease_token")
-            if not isinstance(lease_token, str) or not lease_token:
-                raise AgentCheckpointStoreError("checkpoint lease token is malformed")
+            if (document["status"] != "claimed" or not isinstance(lease_token, str)
+                    or not lease_token or not isinstance(lease_expires_at, datetime)):
+                raise AgentCheckpointStoreError("checkpoint lease metadata is malformed")
             result["lease_token"] = lease_token
         return result
