@@ -8,6 +8,8 @@ from odei_api.services.mcp_gateway import (
     McpGatewayError,
     load_mcp_servers,
     _require_read_only_annotations,
+    _strict_tool_schema,
+    _validate_tool_arguments,
 )
 
 
@@ -267,3 +269,40 @@ def test_mcp_gateway_accepts_omitted_or_explicit_false_destructive_hint():
         "readOnlyHint": True,
         "destructiveHint": False,
     })
+
+
+def test_mcp_gateway_enforces_required_optional_and_unknown_arguments_at_dispatch():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 10},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 5},
+        },
+        "required": ["query"],
+    })
+    assert set(schema["properties"]) == {"query", "limit"}
+    _validate_tool_arguments({"query": "docs"}, schema)
+    _validate_tool_arguments({"query": "docs", "limit": 3}, schema)
+    for arguments in (
+        {},
+        {"query": "docs", "unexpected": True},
+        {"query": "this query is too long"},
+        {"query": "docs", "limit": True},
+        {"query": "docs", "limit": 0},
+        {"query": "docs", "limit": 6},
+    ):
+        with pytest.raises(McpGatewayError):
+            _validate_tool_arguments(arguments, schema)
+
+
+def test_mcp_gateway_rejects_non_finite_and_non_json_arguments_before_dispatch():
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {"score": {"type": "number"}},
+        "required": ["score"],
+    })
+    for value in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(McpGatewayError):
+            _validate_tool_arguments({"score": value}, schema)
+    with pytest.raises(McpGatewayError, match="not valid JSON"):
+        json.dumps({"score": float("nan")}, allow_nan=False)
