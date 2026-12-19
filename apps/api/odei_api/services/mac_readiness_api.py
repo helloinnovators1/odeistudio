@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from odei_api.config import get_settings
 from odei_api.security.auth import Principal, get_current_principal
 from odei_api.security.mac_rbac import require_mac_permission, resolve_mac_access
-from odei_api.services.mac_readiness_engine import build_offline_readiness_report
+from odei_api.services.mac_readiness_engine import build_offline_readiness_report, provider_catalogue
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/mac/deployment-readiness", tags=["mac"])
@@ -115,3 +115,82 @@ async def offline_deployment_preflight(
             "message": "Readiness report was not returned because audit storage failed.",
         }) from exc
     return {"readiness": report}
+
+
+
+@router.get("/providers/catalogue")
+async def read_provider_catalogue(
+    request: Request,
+    principal: Principal = principal_dependency,
+):
+    """List candidate provider roles without implying connectivity or adapter readiness."""
+    settings = get_settings()
+    if not settings.mac_platform_operators_json.strip():
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_OPERATOR_REGISTRY_NOT_CONFIGURED",
+            "message": "Platform operator assignments are not configured.",
+        })
+    audit = getattr(request.app.state, "audit_event_store", None)
+    if audit is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_AUDIT_UNAVAILABLE",
+            "message": "MAC provider catalogue reads require durable audit storage.",
+        })
+    try:
+        access = resolve_mac_access(
+            settings.mac_platform_operators_json,
+            issuer=principal.issuer,
+            subject=principal.subject,
+        )
+        require_mac_permission(access, "mac:read")
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            try:
+                await audit.append(
+                    organization_id="platform",
+                    actor_issuer=principal.issuer,
+                    actor_subject=principal.subject,
+                    action="mac.provider_catalogue.read",
+                    target_type="provider_catalogue",
+                    target_id="candidate-providers",
+                    outcome="denied",
+                    request_id=uuid4().hex,
+                    metadata={"required_permission": "mac:read"},
+                )
+            except Exception as audit_exc:
+                logger.error("MAC provider catalogue denial audit failed (%s)", type(audit_exc).__name__)
+                raise HTTPException(status_code=503, detail={
+                    "code": "MAC_AUDIT_UNAVAILABLE",
+                    "message": "Denied MAC access cannot be durably audited.",
+                }) from audit_exc
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_OPERATOR_REGISTRY_INVALID",
+            "message": "MAC operator assignments are unavailable.",
+        }) from exc
+
+    providers = provider_catalogue()
+    try:
+        await audit.append(
+            organization_id="platform",
+            actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+            action="mac.provider_catalogue.read",
+            target_type="provider_catalogue",
+            target_id="candidate-providers",
+            outcome="success",
+            request_id=uuid4().hex,
+            metadata={"provider_count": len(providers), "operations_enabled": False},
+        )
+    except Exception as exc:
+        logger.error("MAC provider catalogue audit failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail={
+            "code": "MAC_AUDIT_UNAVAILABLE",
+            "message": "Provider catalogue was not returned because audit storage failed.",
+        }) from exc
+    return {
+        "providers": providers,
+        "catalogue_status": "candidate_only",
+        "operations_enabled": False,
+    }
