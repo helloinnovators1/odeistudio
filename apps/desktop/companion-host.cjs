@@ -227,6 +227,10 @@ class CompanionHost {
       if (this.recoveryGeneration !== generation) throw new Error("Companion recovery was superseded");
       await this.launch(root, { recoveryGeneration: generation });
     })();
+    // A competing workspace start may supersede recovery before its caller
+    // resumes. Mark the rejection handled immediately while preserving it for
+    // every caller that awaits this shared recovery promise.
+    recovery.catch(() => {});
     this.recovering = recovery;
     try { await recovery; }
     finally { if (this.recovering === recovery) this.recovering = null; }
