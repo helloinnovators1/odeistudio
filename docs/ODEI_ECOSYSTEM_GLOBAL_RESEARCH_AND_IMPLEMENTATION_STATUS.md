@@ -726,3 +726,14 @@ Current head remains 05bec89df38009b38a4e43776dd99c1bc7d087db, with fail-closed 
 PR #302 exact head 0a79fd4b3d9cd444b246499d23d693ce3b6ee612 now has complete green API CI (8/8), Security Scanning (5/5), and Windows/macOS/Linux Desktop Release (3/3); Container Build passed. PR #303 exact head 9c2a4059d6a59b91dcb2578ad6d95439b48f3b41 now has complete green API CI (8/8), Security Scanning (5/5), and Desktop Release (3/3); Container Build passed. Both remain open Draft PRs, not merged.
 
 PR #297 research ledger PR workflows remain queued/in progress; latest observation had Windows and macOS packaging in progress, Linux passed, and API/security jobs queued or partially passed. Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06. No merge/deploy; NEXUS write capability and production remain gated as above.
+
+
+## Exact-head CI refresh — 2026-12-20 (03:54 local)
+
+- PR #301 current head `05bec89df38009b38a4e43776dd99c1bc7d087db`: API CI run `50621546316` has 8 jobs created (Windows Python 3.10 in progress; other jobs queued); Security Scanning `50621546359` has CodeQL in progress and four jobs queued; API Container Build `50621546244` passed; Desktop Release `50621546332` has Linux/macOS passed and Windows in progress. This head is not fully validated.
+- PR #296 current head `f530385af4229549c455d540387b272379ae7bc5`: API CI `50621606747`, Security Scanning `50621606721`, and API Container Build `50621607252` all have jobs created; API CI Windows Python 3.12 and CodeQL are in progress, other jobs queued. No exact-head pass yet.
+- PR #302 head `0a79fd4b3d9cd444b246499d23d693ce3b6ee612`: API CI, Security Scanning, Desktop Release and API Container Build all completed successfully at workflow level.
+- PR #303 head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`: API CI, Security Scanning, Desktop Release and API Container Build all completed successfully at workflow level.
+- PR #297 research-ledger head `e1c79c4f05f3dcd2e2780d6e74472db933a8b6f4`: API CI remains partially queued/in progress; Security Scanning partially queued; all three desktop platform packaging jobs passed (PR release publication skipped).
+
+This refresh supersedes earlier pending/zero-job observations for the exact workflow runs above. Main remains `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; these PRs are still unmerged. Do not infer feature completeness from workflow-level success alone. NEXUS write-capable tools remain disabled pending authenticated approval, atomic one-use consumption, restart recovery, lease fencing and independent result verification. Production remains NO-GO pending MongoDB readiness, ODID production configuration, API/worker readiness and authenticated E2E.
