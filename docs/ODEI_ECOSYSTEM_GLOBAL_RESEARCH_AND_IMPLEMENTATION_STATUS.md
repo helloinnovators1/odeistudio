@@ -915,3 +915,11 @@ Production remains **NO-GO**. Keep write-capable NEXUS tools disabled until the 
 - PR #244 Gemini/OpenAI-compatible routing: API CI, API Container Build and Security Scanning passed; macOS packaging job was cancelled, so desktop release is not fully green.
 - PR #279 provider usage metering and PR #280 provider-transport cancellation returned no workflow runs at the latest poll; treat validation as not yet observed.
 - PR #274 multimodal status docs and PR #272 standalone smoke correction still fail Web dependency audit because the current merge base resolves vulnerable DOMPurify <=3.4.18. This is the same inherited dependency blocker tracked by #299/#300, not a reason to lower audit severity.
+
+
+### Latest exact-head workflow poll — 2026-12-20 07:47 PT
+
+- PR #192 head `42504567d5ac95e82c039bb82d5e6ae501318763`: API CI, API Container Build and Desktop Release have completed successfully; Security Scanning remains in progress at the latest poll. Do not call the complete check suite green until Security Scanning completes successfully.
+- PR #304 head `3d7f228993c96f19521d8269b75fb07b544048d3`: API CI, Security Scanning and Desktop Release completed successfully. No API Container Build workflow was returned for this exact head. The combined remediation branch is therefore materially validated but remains Draft/unmerged.
+- PR #305 head `60d557f93a29f7dc76fc7c942ce7706496f6fecf`: Desktop Release still fails on Linux, Windows and macOS at the patch:node-gyp step, because its branch is still based on the old compatibility script. PR #304 has a separate exact-head Desktop Release pass with the updated script; #305 does not inherit it because #304 is not merged into main. PR #306 has the same inherited node-gyp failure and DOMPurify web audit failure. Keep these as separate branch states; do not transfer green CI between branches.
+- Production remains NO-GO. No PR merged, no production deployment, no write-capable NEXUS enablement and no training execution enablement occurred in this pass.
