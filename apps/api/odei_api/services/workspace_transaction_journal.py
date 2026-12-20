@@ -369,7 +369,7 @@ class DurableWorkspaceJournal:
                     "SELECT transaction_id, state, created_at, updated_at, receipt_json "
                     "FROM patch_transactions WHERE root_key=? "
                     "ORDER BY updated_at DESC LIMIT ?",
-                    (root_key, limit),
+                    (root_key, limit + 1),
                 ).fetchall()
                 totals = connection.execute(
                     "SELECT state, COUNT(*) AS count FROM patch_transactions "
@@ -379,6 +379,8 @@ class DurableWorkspaceJournal:
         except sqlite3.Error as exc:
             raise WorkspaceJournalError("Could not read rollback telemetry") from exc
 
+        has_more = len(rows) > limit
+        rows = rows[:limit]
         counts = {row["state"]: int(row["count"]) for row in totals}
         events: list[dict[str, Any]] = []
         recovery_durations: list[float] = []
@@ -424,7 +426,7 @@ class DurableWorkspaceJournal:
 
         return {
             "source": "durable_workspace_transaction_journal",
-            "complete": len(rows) < limit,
+            "complete": not has_more,
             "sample_limit": limit,
             "transactions": sum(counts.values()),
             "committed_transactions": counts.get("committed", 0),
