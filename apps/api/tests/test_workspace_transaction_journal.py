@@ -486,3 +486,114 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+def test_rollback_metrics_are_derived_from_durable_receipts_and_workspace_scope(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    other_root = "f" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("src/main.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        transaction_id,
+        state="recovered",
+        receipt={
+            "applied_paths": ["src/main.py"],
+            "rolled_back_paths": ["src/main.py"],
+            "rollback_failures": [],
+        },
+    )
+    conflict_id = journal.prepare(
+        root_key, [_patch("src/worker.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        conflict_id,
+        state="conflict",
+        receipt={
+            "recovery_conflicts": ["src/worker.py"],
+            "restored_paths": [],
+        },
+    )
+
+    metrics = journal.rollback_metrics(root_key)
+    assert metrics["source"] == "durable_workspace_transaction_journal"
+    assert metrics["transactions"] == 2
+    assert metrics["rollback_events"] == 2
+    assert metrics["reverted_file_count"] == 1
+    assert metrics["recovered_transactions"] == 1
+    assert metrics["conflicted_transactions"] == 1
+    assert metrics["mean_recovery_seconds"] is not None
+    assert {event["impact_score"] for event in metrics["events"]} == {"MEDIUM", "CRITICAL"}
+    assert journal.rollback_metrics(other_root)["transactions"] == 0
+
+
+def test_rollback_metrics_limit_is_bounded(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="limit"):
+        journal.rollback_metrics("a" * 64, limit=501)
+
+
+def test_terminal_receipt_finalization_is_idempotent_for_exact_retry(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "a" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    receipt = {"applied": ["main.py"], "rollback_required": False}
+
+    journal.finish(transaction_id, state="committed", receipt=receipt)
+    # Repeating the exact terminal write after an ambiguous response is a no-op.
+    journal.finish(transaction_id, state="committed", receipt=receipt)
+
+    assert journal.pending(root_key) == []
+    assert journal.receipt(root_key, transaction_id) == {
+        "transaction_id": transaction_id,
+        "state": "committed",
+        "receipt": receipt,
+    }
+
+
+def test_terminal_receipt_finalization_rejects_conflicting_retry(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"]
+    )
+    journal.finish(
+        transaction_id, state="committed",
+        receipt={"applied": ["main.py"]},
+    )
+
+    with pytest.raises(WorkspaceJournalError, match="different outcome"):
+        journal.finish(
+            transaction_id, state="recovered",
+            receipt={"restored": ["main.py"]},
+        )
+    with pytest.raises(WorkspaceJournalError, match="different outcome"):
+        journal.finish(
+            transaction_id, state="committed",
+            receipt={"applied": []},
+        )
+
+    assert journal.receipt(root_key, transaction_id)["state"] == "committed"
+
+
+def test_rollback_metrics_complete_flag_distinguishes_exact_limit_from_truncation(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "9" * 64
+
+    first = journal.prepare(root_key, [_patch("first.py", "before", "after")], ["before"])
+    journal.finish(first, state="committed", receipt={"applied": ["first.py"]})
+
+    exact = journal.rollback_metrics(root_key, limit=1)
+    assert exact["transactions"] == 1
+    assert exact["complete"] is True
+
+    second = journal.prepare(root_key, [_patch("second.py", "before", "after")], ["before"])
+    journal.finish(second, state="committed", receipt={"applied": ["second.py"]})
+
+    truncated = journal.rollback_metrics(root_key, limit=1)
+    assert truncated["transactions"] == 2
+    assert truncated["complete"] is False
+    assert len(truncated["events"]) == 0

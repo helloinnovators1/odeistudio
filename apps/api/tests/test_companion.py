@@ -11,7 +11,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from odei_api.companion import ApplyChallengeManager, PairingManager, create_companion_app
+from odei_api.companion import (
+    ApplyChallengeManager,
+    PairingManager,
+    WorkspaceEventTicketManager,
+    create_companion_app,
+)
 from odei_api.config import Settings
 from odei_api.services.patch_approval import issue_patch_apply_capability
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
@@ -1424,3 +1429,46 @@ def test_companion_exact_search_requires_pairing_and_enforces_query_limits(tmp_p
         assert oversized_limit.status_code == 422
     finally:
         registry.close()
+
+
+
+def test_rollback_metrics_endpoint_is_session_gated_and_never_fabricates_data(tmp_path):
+    client, registry, _pairing, code = _build_client(tmp_path)
+    try:
+        workspace_id = next(iter(registry._grants))
+        denied = client.get(
+            f"/v1/workspaces/{workspace_id}/rollback-metrics",
+            headers={"Origin": ORIGIN},
+        )
+        assert denied.status_code == 401
+
+        paired = client.post("/v1/pair", headers={"Origin": ORIGIN}, json={"code": code})
+        token = paired.json()["access_token"]
+        response = client.get(
+            f"/v1/workspaces/{workspace_id}/rollback-metrics",
+            headers={"Origin": ORIGIN, "Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 200
+        assert response.json()["available"] is False
+        assert "reason" in response.json()
+        assert "events" not in response.json()
+    finally:
+        registry.close()
+
+
+def test_workspace_event_tickets_are_one_time_workspace_and_expiry_bound():
+    now = [100.0]
+    manager = WorkspaceEventTicketManager(ttl_seconds=30)
+    manager._clock = lambda: now[0]
+    ticket = manager.issue("workspace-a", "paired-session-token")
+    assert manager.consume(ticket, "workspace-b") is None
+    # A workspace mismatch consumes the ticket to prevent cross-workspace replay.
+    assert manager.consume(ticket, "workspace-a") is None
+
+    ticket = manager.issue("workspace-a", "paired-session-token")
+    assert manager.consume(ticket, "workspace-a") == "paired-session-token"
+    assert manager.consume(ticket, "workspace-a") is None
+
+    ticket = manager.issue("workspace-a", "paired-session-token")
+    now[0] += 31
+    assert manager.consume(ticket, "workspace-a") is None
