@@ -19,11 +19,18 @@ Provider operations must use supported APIs and permission scopes. The MAC must 
 
 ## Current status
 
-**Audit: OPEN. Production: NO-GO.** Status snapshot: 2026-11-29. Whole-product logical module inventory: **30 total — 4 built foundations, 23 partial/in progress, 3 planned/not built**. The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point, not current main. See [canonical module catalog](docs/MODULE_CATALOG.md) and [current implementation status](docs/IMPLEMENTATION_STATUS.md).
+**Audit: OPEN. Production: NO-GO. Status snapshot: 2026-12-20.** The repository contains substantial implemented foundations across the Studio shell, IDE workspace, NEXUS chat/task/execution services, ODID authorization, MAC/MAD, repository intelligence, MCP/skills and desktop companion. These are not equivalent to complete autonomous workflows or production acceptance.
 
-The mainline contains foundational NEXUS, companion, workspace, execution, MAC and MAD features. Partial foundations are not complete modules and do not imply production readiness. PR #136 is merged and adds MAC-governed synthetic demo fixture lifecycle controls. MAC controls ON/OFF, hide/unhide, seed/refresh and remove through the dedicated MAC Console modal from the workbench View menu and Workspace Settings. Complete filtering/labeling across product modules and autonomous cross-module demo journeys remain unfinished. PR #137 is merged and adds an audited read-only fixture preview for MAC testing; PR #138 desktop IPC hardening is merged. PR #139 repository/snapshot lifecycle cleanup is merged; project-index deletion, workspace snapshot retention and fenced store lifecycle foundations are implemented, with production acceptance still open.
+The previous 2026-11-29 module-count snapshot and 2026-12-03 module catalog are historical and must not be used as current counts. The current repository-grounded ecosystem map, global research, implementation evidence, active PRs, and release blockers are maintained in [ODEI ecosystem global research and implementation status](docs/ODEI_ECOSYSTEM_GLOBAL_RESEARCH_AND_IMPLEMENTATION_STATUS.md).
 
-Production acceptance is still blocked by verified ODID setup, production MongoDB and secrets, credential rotation, hardened worker fleet, provider adapters, staging/rollback/restore drills, authenticated browser E2E/accessibility, physical target-device acceptance, monitoring/incident operations and branch protection/independent review. Do not treat historical deployment-status snapshots as current. See [production readiness](docs/PRODUCTION_READINESS.md).
+Current priorities:
+1. Complete and security-test the durable NEXUS approval-to-execution lifecycle in the actual model-tool loop; write-capable tools remain disabled until one-use approval, principal/project/tool/argument binding, worker fencing, restart recovery and independent verification pass.
+2. Reconcile open PRs against current `main` without treating branch CI as merged implementation.
+3. Resolve production ODID, MongoDB identity/topology/data/backup/restore, secret management and hardened worker acceptance.
+4. Correct production smoke checks to target the standalone ODEI deployment, and complete exact-head CI/security and independent review.
+5. Complete authenticated browser/accessibility journeys and Windows/macOS/Linux desktop acceptance.
+
+A successful CI run, provider catalogue, UI surface, open PR or deployment URL is not by itself proof of production operation. See the current [production readiness gates](docs/PRODUCTION_READINESS.md) and the global research ledger for evidence and remaining acceptance requirements.
 
 ## Desktop distribution
 
