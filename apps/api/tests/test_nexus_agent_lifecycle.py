@@ -674,3 +674,38 @@ def test_continuation_rejects_invalid_runtime_metadata(metadata):
             "history": [{"role": "user", "content": "inspect"}],
             **metadata,
         })
+
+
+
+@pytest.mark.parametrize("workspace_files", [
+    [],
+    [{"path": "../secret.txt", "content": "x"}],
+    [{"path": "src\\\\secret.txt", "content": "x"}],
+    [{"path": "src/\x00secret.txt", "content": "x"}],
+    [{"path": "src/a.py", "content": "x"}, {"path": "SRC/A.PY", "content": "y"}],
+    [{"path": "src/a.py", "content": "x", "extra": "no"}],
+    [{"path": "src/a.py", "content": "x" * 8001}],
+])
+def test_continuation_rejects_invalid_attached_workspace_context(workspace_files):
+    from odei_api.services.nexus_agent_lifecycle import _validate_continuation_payload
+
+    with pytest.raises(NexusAgentLifecycleError):
+        _validate_continuation_payload({
+            "stage": "before_provider",
+            "history": [{"role": "user", "content": "inspect"}],
+            "model": "test-model",
+            "mode": "agent",
+            "workspace_files": workspace_files,
+        })
+
+
+def test_continuation_accepts_bounded_attached_workspace_context():
+    from odei_api.services.nexus_agent_lifecycle import _validate_continuation_payload
+
+    assert _validate_continuation_payload({
+        "stage": "before_provider",
+        "history": [{"role": "user", "content": "inspect"}],
+        "model": "test-model",
+        "mode": "agent",
+        "workspace_files": [{"path": "src/main.py", "content": "print('ok')"}],
+    }) == "before_provider"

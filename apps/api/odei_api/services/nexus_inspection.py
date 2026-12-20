@@ -355,7 +355,14 @@ async def inspect_attached_project_excerpts(
                 operation = lifecycle_store.save_continuation(
                     **scope,
                     expected_version=continuation_version,
-                    payload={**checkpoint, "model": model, "mode": payload.mode},
+                    payload={
+                        **checkpoint,
+                        "model": model,
+                        "mode": payload.mode,
+                        # Encrypted with the checkpoint so recovery can rebuild
+                        # the same bounded, user-attached read-only tool scope.
+                        "workspace_files": payload.workspace_files,
+                    },
                 )
             future = asyncio.run_coroutine_threadsafe(operation, event_loop)
             try:

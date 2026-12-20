@@ -480,3 +480,156 @@ def test_agent_rejects_ambiguous_or_non_finite_tool_arguments(tmp_path, argument
     assert len(outputs) == 1
     assert "error" in outputs[0]["output"]
     assert "print('ODEI')" not in outputs[0]["output"]
+
+
+
+def test_agent_resumes_from_safe_tool_round_checkpoint_without_replaying_tools(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    workspace_files = [{"path": "src/main.py", "content": "print('ODEI')"}]
+    tools = SelectedExcerptTools(workspace_files)
+    original = FakeClient([
+        _response([{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "arguments": '{"path":"src/main.py"}', "call_id": "resume_call_1",
+        }]),
+        _response([{"type": "message"}], "Finished after inspection."),
+    ])
+    checkpoints = []
+    run_nexus_agent(
+        original, model="test-model", task="Inspect the attached file",
+        workspace_tools=tools, cloud_model_consent=True, mode="agent",
+        continuation_sink=checkpoints.append,
+    )
+    safe_checkpoint = {
+        **checkpoints[2],
+        "model": "test-model",
+        "mode": "agent",
+        "workspace_files": workspace_files,
+    }
+
+    resumed_client = FakeClient([
+        _response([{"type": "message"}], "Recovered and completed."),
+    ])
+    resumed_checkpoints = []
+    result = run_nexus_agent(
+        resumed_client, model="test-model", task="",
+        workspace_tools=SelectedExcerptTools(workspace_files),
+        cloud_model_consent=True, mode="agent",
+        resume_checkpoint=safe_checkpoint,
+        continuation_sink=resumed_checkpoints.append,
+    )
+
+    assert result.answer == "Recovered and completed."
+    assert result.tool_calls == 1
+    assert result.tool_rounds == 1
+    assert result.tool_names == ("read_attached_excerpt",)
+    assert resumed_client.responses.calls[0]["input"] == safe_checkpoint["history"]
+    assert len(resumed_client.responses.calls) == 1
+    assert resumed_checkpoints[0]["stage"] == "before_provider"
+    assert resumed_checkpoints[0]["seen_call_ids"] == ["resume_call_1"]
+
+
+@pytest.mark.parametrize("stage", ["provider_response", "run_completed"])
+def test_agent_rejects_unsafe_or_terminal_resume_checkpoint_before_provider(stage, tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    checkpoint = {
+        "stage": stage,
+        "history": [],
+        "tool_rounds": 0,
+        "tool_calls": 0,
+        "seen_call_ids": [],
+        "tool_names": [],
+        "model": "test-model",
+        "mode": "agent",
+        "workspace_files": [{"path": "src/main.py", "content": "x"}],
+    }
+    if stage == "run_completed":
+        checkpoint["terminal_result"] = {"output": "already completed"}
+    with pytest.raises(AgentRuntimeError, match="safe replay boundary"):
+        run_nexus_agent(
+            client, model="test-model", task="",
+            workspace_tools=SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]),
+            cloud_model_consent=True, resume_checkpoint=checkpoint,
+        )
+    assert client.responses.calls == []
+
+
+def test_agent_rejects_resume_checkpoint_with_mismatched_model_or_mode(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    checkpoint = {
+        "stage": "before_provider",
+        "history": [{"role": "user", "content": "Inspect this"}],
+        "tool_rounds": 0,
+        "tool_calls": 0,
+        "seen_call_ids": [],
+        "tool_names": [],
+        "model": "different-model",
+        "mode": "agent",
+        "workspace_files": [{"path": "src/main.py", "content": "x"}],
+    }
+    with pytest.raises(AgentRuntimeError, match="model or mode"):
+        run_nexus_agent(
+            client, model="test-model", task="",
+            workspace_tools=SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]),
+            cloud_model_consent=True, resume_checkpoint=checkpoint,
+        )
+    assert client.responses.calls == []
+
+
+def test_agent_rejects_resume_checkpoint_with_inconsistent_call_history(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    checkpoint = {
+        "stage": "tool_round_completed",
+        "history": [
+            {"type": "function_call", "call_id": "different-call"},
+            {"type": "function_call_output", "call_id": "different-call", "output": "ok"},
+        ],
+        "tool_rounds": 1,
+        "tool_calls": 1,
+        "seen_call_ids": ["expected-call"],
+        "tool_names": ["read_attached_excerpt"],
+        "model": "test-model",
+        "mode": "agent",
+        "workspace_files": [{"path": "src/main.py", "content": "x"}],
+    }
+    with pytest.raises(AgentRuntimeError, match="replay counters"):
+        run_nexus_agent(
+            client, model="test-model", task="",
+            workspace_tools=SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]),
+            cloud_model_consent=True, resume_checkpoint=checkpoint,
+        )
+    assert client.responses.calls == []
+
+
+
+def test_agent_rejects_resume_when_attached_workspace_context_changes():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    checkpoint = {
+        "stage": "before_provider",
+        "history": [{"role": "user", "content": "Inspect this"}],
+        "tool_rounds": 0,
+        "tool_calls": 0,
+        "seen_call_ids": [],
+        "tool_names": [],
+        "model": "test-model",
+        "mode": "agent",
+        "workspace_files": [{"path": "src/original.py", "content": "trusted snapshot"}],
+    }
+    with pytest.raises(AgentRuntimeError, match="workspace context"):
+        run_nexus_agent(
+            client, model="test-model", task="",
+            workspace_tools=SelectedExcerptTools([
+                {"path": "src/replaced.py", "content": "different snapshot"},
+            ]),
+            cloud_model_consent=True, resume_checkpoint=checkpoint,
+        )
+    assert client.responses.calls == []

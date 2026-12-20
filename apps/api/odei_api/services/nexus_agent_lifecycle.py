@@ -11,6 +11,7 @@ import hashlib
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
+from pathlib import PurePosixPath
 from typing import Any
 from uuid import uuid4
 
@@ -71,7 +72,7 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
         raise NexusAgentLifecycleError("Continuation payload must be an object")
     allowed_fields = {
         "stage", "history", "tool_rounds", "tool_calls", "seen_call_ids",
-        "tool_names", "terminal_result", "model", "mode",
+        "tool_names", "terminal_result", "model", "mode", "workspace_files",
     }
     if set(payload) - allowed_fields:
         raise NexusAgentLifecycleError("Continuation payload contains unsupported fields")
@@ -85,6 +86,36 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
         not isinstance(mode, str) or mode not in {"ask", "plan", "agent", "debug"}
     ):
         raise NexusAgentLifecycleError("Continuation mode metadata is invalid")
+    workspace_files = payload.get("workspace_files")
+    if workspace_files is not None:
+        if not isinstance(workspace_files, list) or not 1 <= len(workspace_files) <= 5:
+            raise NexusAgentLifecycleError("Continuation workspace excerpts are invalid")
+        seen_paths: set[str] = set()
+        excerpt_characters = 0
+        for item in workspace_files:
+            if not isinstance(item, dict) or set(item) != {"path", "content"}:
+                raise NexusAgentLifecycleError("Continuation workspace excerpt shape is invalid")
+            path, content = item["path"], item["content"]
+            if (
+                not isinstance(path, str) or not path or len(path) > 1024
+                or "\\" in path or "\x00" in path
+                or not isinstance(content, str) or len(content) > 8000
+            ):
+                raise NexusAgentLifecycleError("Continuation workspace excerpt is invalid")
+            candidate = PurePosixPath(path)
+            if (
+                candidate.is_absolute() or not candidate.parts
+                or any(part in {"", ".", ".."} for part in candidate.parts)
+                or ":" in candidate.parts[0]
+            ):
+                raise NexusAgentLifecycleError("Continuation workspace path is unsafe")
+            folded = candidate.as_posix().casefold()
+            if folded in seen_paths:
+                raise NexusAgentLifecycleError("Continuation workspace paths are duplicated")
+            seen_paths.add(folded)
+            excerpt_characters += len(candidate.as_posix()) + len(content)
+        if excerpt_characters > 40_000:
+            raise NexusAgentLifecycleError("Continuation workspace excerpts exceed the context limit")
     stage = payload.get("stage")
     if not isinstance(stage, str) or stage not in {
         "before_provider", "provider_response", "tool_round_completed", "run_completed",
