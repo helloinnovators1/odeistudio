@@ -475,3 +475,30 @@ def test_lifecycle_canonical_json_rejects_non_finite_numbers():
     for value in (float("nan"), float("inf"), float("-inf")):
         with pytest.raises(NexusAgentLifecycleError, match="canonical JSON"):
             _canonical({"value": value})
+
+
+
+def test_revoked_project_access_blocks_evidence_persistence():
+    import asyncio
+
+    evidence = _ApprovalCollection()
+    revoked = MongoNexusAgentLifecycleStore(
+        continuations=object(), approvals=object(), evidence=evidence,
+        key=os.urandom(32), client=object(), projects=_RevokedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-revoked-evidence",
+    }
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
+            await revoked.append_evidence(
+                **scope, sequence=1, event_type="tool_result",
+                evidence={"result_sha256": "a" * 64},
+            )
+        assert evidence.documents == []
+
+    asyncio.run(exercise())
