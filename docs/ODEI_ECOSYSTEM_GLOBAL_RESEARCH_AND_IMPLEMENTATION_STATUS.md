@@ -737,3 +737,10 @@ PR #297 research ledger PR workflows remain queued/in progress; latest observati
 - PR #297 research-ledger head `e1c79c4f05f3dcd2e2780d6e74472db933a8b6f4`: API CI remains partially queued/in progress; Security Scanning partially queued; all three desktop platform packaging jobs passed (PR release publication skipped).
 
 This refresh supersedes earlier pending/zero-job observations for the exact workflow runs above. Main remains `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; these PRs are still unmerged. Do not infer feature completeness from workflow-level success alone. NEXUS write-capable tools remain disabled pending authenticated approval, atomic one-use consumption, restart recovery, lease fencing and independent result verification. Production remains NO-GO pending MongoDB readiness, ODID production configuration, API/worker readiness and authenticated E2E.
+
+
+## Additional NEXUS recovery hardening — 2026-12-20
+
+PR #296 was extended after source inspection found that recovery validation built a set from provider-controlled function-call IDs without first checking their types. A malformed list/dict call ID could raise an unhandled TypeError instead of failing closed. The validator now rejects non-string, empty and oversized function-call IDs before duplicate detection. Added parameterized regression cases for list, dict, boolean, empty and oversized IDs.
+
+Exact new head: `d225eead3a0e06b054964a854aba57eb87019f1a`. Fresh exact-head API CI, Security Scanning and API Container Build runs were created (IDs are recorded by GitHub Actions). Validation is pending; earlier PR #296 CI results do not validate this new commit. Write-capable tools remain disabled until the complete live approval-to-execution, restart-recovery and independent-verification gate passes.
