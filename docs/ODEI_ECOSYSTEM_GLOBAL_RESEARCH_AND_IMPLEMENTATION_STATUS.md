@@ -1313,3 +1313,10 @@ PR #311 exact head `fac6ac7c783e5c7eb291ac5ef7d58bca0a44ff78` completed API CI (
 Inspection of upstream node-gyp v13.2.0 `lib/install.js` confirmed it already supports tar v8 using `source.iterator({ destroyOnReturn: false })` and `finished(source.resume())`. The configured `node-gyp: ^13.1.0` range can resolve this newer layout. The existing compatibility script incorrectly treated this already-compatible upstream implementation as unknown.
 
 A separate Draft PR #312 was opened: `https://github.com/helloinnovators1/odeistudio/pull/312`, branch `fix/node-gyp-13-2-native-tar8-detection-20261220`, head `bee9562a285492fc40e5a29944c98eae38f3d083`. It recognizes the verified native tar v8 implementation as a safe no-op, preserves the fail-closed rewrite for the older layout, and adds a regression fixture proving the upstream implementation remains unchanged. Exact-head API, security and Windows/macOS/Linux packaging checks are pending. No release or deployment is claimed.
+
+
+### PR #312 follow-up: dependency audit root cause and correction (2026-12-20)
+
+PR #312 exact-head first pass `bee9562a285492fc40e5a29944c98eae38f3d083` passed all three desktop packaging jobs (Windows/macOS/Linux) and all 8 API CI jobs. CodeQL, secret scanning, Python dependency audit and desktop dependency audit passed. Web dependency audit failed because PR #312 was based directly on `main`, so it did not contain PR #311's DOMPurify 3.5.1 override; its lockfile still resolved DOMPurify 3.4.17 through Monaco.
+
+Corrected PR #312 to be independently safe against the inherited web dependency finding: added `overrides.dompurify=3.5.1` to `apps/web/package.json`, synchronized the root override and exact 3.5.1 package resolution/integrity in `apps/web/package-lock.json`. New head: `c885d717220606fe495d215bae6154a16cbc4842`. New exact-head workflows are pending; do not claim web audit passed until they finish. PR remains Draft/open/unmerged.
