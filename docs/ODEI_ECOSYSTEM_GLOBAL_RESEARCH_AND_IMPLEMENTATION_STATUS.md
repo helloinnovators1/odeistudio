@@ -1284,3 +1284,16 @@ A follow-up commit `923b20292a1b243e711e901d9a41bce34968a38a` fixes the observed
 ### PR #311 web dependency-audit remediation — 2026-12-20
 
 The exact-head Security Scanning result for the MCP validation correction passed CodeQL, secret scanning, Python dependency audit and desktop dependency audit, but failed the web dependency audit. The audit log identifies `dompurify <=3.4.18` (resolved as `3.4.17`) through `monaco-editor`, with two advisories including high severity. PR #307 already contained a DOMPurify 3.5.1 override, but remains Draft and is not in PR #311's base. To make the MCP PR independently auditable, PR #311 now also pins `dompurify: 3.5.1` in `apps/web/package.json` and its root package-lock override/resolution. These changes are committed on PR #311 at head `fac6ac7c783e5c7eb291ac5ef7d58bca0a44ff78`. New API CI, API Container Build, Security Scanning and Desktop Release workflows were queued for this exact head; results are pending and no security-audit pass is claimed yet. The API CI and container build had passed on the immediately preceding code-only head `923b20292a1b243e711e901d9a41bce34968a38a`. Vercel's GitHub bot reports the deployment limit as `api-deployments-free-per-day`; deployment was not retried or bypassed.
+
+
+### PR #311 exact-head CI completion and desktop packaging failure — 2026-12-20
+
+PR #311 `fix/mcp-tool-argument-validation-20261220`, exact head `fac6ac7c783e5c7eb291ac5ef7d58bca0a44ff78`, remains Draft/open/unmerged.
+
+- API CI run `50659469233`: all 8 jobs passed — web, Ubuntu/Windows Python 3.10/3.12 matrices, MongoDB integration, desktop security and production smoke script.
+- API Container Build run `50659469267`: passed.
+- Security Scanning run `50659469257`: all 5 jobs passed — secret scanning, CodeQL Python/TypeScript, Python dependency audit, Web dependency audit and Desktop dependency audit. The explicit DOMPurify 3.5.1 override removed the prior web audit finding on this exact head.
+- Desktop Release run `50659469252`: macOS, Windows and Linux packaging all failed in `apps/desktop/scripts/patch-node-gyp.cjs` with `Unsupported node-gyp install.js layout; refusing an unsafe partial patch`. Web typecheck/build succeeded before the patch step. Release asset publication was skipped. Logs were inspected for macOS and Windows; Linux package job also failed and requires its completed log to determine whether the cause is identical.
+- Vercel bot again reported `api-deployments-free-per-day`; no retry or quota workaround was attempted.
+
+**Interpretation:** MCP dispatch-boundary argument validation and all API/security checks are green at the exact PR #311 head. Desktop packaging is not green. The current mainline patch script assumes a specific node-gyp install.js layout and fails closed on the installed layout. Related Draft PRs #270 and #298 contain overlapping compatibility approaches, and the large NEXUS integration PR #259 also records a related tar-v8 fix. These are not to be merged independently without reconciling the actual installed node-gyp source and test coverage. Keep #311 Draft until desktop packaging is repaired and exact-head desktop CI passes; keep NEXUS write tools read-only.
