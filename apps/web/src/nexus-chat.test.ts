@@ -560,7 +560,7 @@ describe("NEXUS Agent lifecycle transport credentials", () => {
 
   it("rejects leading and trailing CR/LF in raw credentials before trimming", async () => {
     const fetcher = vi.fn<typeof fetch>();
-    for (const token of ["\\ntoken", "token\\n", "\\rtoken", "token\\r"]) {
+    for (const token of ["\ntoken", "token\n", "\rtoken", "token\r"]) {
       await expect(listNexusModels(
         base.apiBaseUrl, base.organizationId, base.projectId, token, fetcher,
       )).rejects.toThrow("valid in-memory access token");
