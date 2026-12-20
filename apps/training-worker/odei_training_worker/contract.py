@@ -151,7 +151,8 @@ def stage_artifact(source_root: str | Path, relative_path: str, destination_root
         not isinstance(relative_path, str)
         or not relative_path
         or Path(relative_path).is_absolute()
-        or any(part in {"", ".", ".."} for part in Path(relative_path).parts)
+        or "\\" in relative_path
+        or any(part in {"", ".", ".."} for part in relative_path.split("/"))
     ):
         raise ContractError("artifact source path must be a normalized relative path")
     source_root = Path(source_root).resolve(strict=True)
