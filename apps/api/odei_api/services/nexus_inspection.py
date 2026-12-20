@@ -966,3 +966,78 @@ async def resume_nexus_agent(
         project_id=project_id,
         principal=principal,
     )
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/continuation",
+    tags=["nexus"],
+)
+async def get_nexus_agent_continuation(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Return resumability metadata for the caller's saved conversation only."""
+    if (
+        organization_id != organization_id.strip()
+        or project_id != project_id.strip()
+        or conversation_id != conversation_id.strip()
+    ):
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_RESOURCE_ID",
+            "message": "Resource identifier is invalid.",
+        })
+    try:
+        await _authorize_project(request, organization_id, project_id, principal)
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "PROJECT_STORE_UNAVAILABLE",
+            "message": "Project authorization storage is temporarily unavailable.",
+        }) from exc
+    conversation_store = getattr(request.app.state, "conversation_store", None)
+    if conversation_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "CONVERSATION_STORE_UNAVAILABLE",
+            "message": "NEXUS conversation storage is not configured.",
+        })
+    try:
+        conversation = await conversation_store.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=conversation_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "CONVERSATION_STORE_UNAVAILABLE",
+            "message": "NEXUS conversation storage is temporarily unavailable.",
+        }) from exc
+    if conversation is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "CONVERSATION_NOT_FOUND",
+            "message": "Conversation was not found.",
+        })
+    lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+    if lifecycle_store is None:
+        return {"status": "none", "resumable": False}
+    try:
+        waiting = await lifecycle_store.get_latest_waiting_continuation(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
+            "message": "NEXUS could not load continuation status.",
+        }) from exc
+    if waiting is None:
+        return {"status": "none", "resumable": False}
+    return {
+        "status": "waiting",
+        "run_id": waiting["run_id"],
+        "continuation_version": waiting["version"],
+        "conversation_id": conversation_id,
+        "resumable": True,
+    }
