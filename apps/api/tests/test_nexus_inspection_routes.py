@@ -46,6 +46,9 @@ class FakeAgentLifecycleStore:
             "stop_request_id": "b" * 32,
         }
 
+    async def next_evidence_sequence(self, **_kwargs):
+        return 1
+
     async def complete_continuation(self, *, expected_version, **_kwargs):
         return expected_version + 1
 
