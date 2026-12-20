@@ -1574,3 +1574,10 @@ Reviewed provider connection inventory, credentialless readiness planning and AP
 - Training execution remains disabled until isolated-worker and artifact controls are accepted.
 - Production remains NO-GO until MongoDB identity/data state, topology, migrations, backup/restore, identity and authenticated workflows are independently verified.
 - Draft PR CI results apply only to the exact commit tested; they do not transfer to later commits or prove production readiness.
+
+
+## Exact-head CI refresh — 2026-12-20 15:xx UTC
+
+- PR #191 MAD rollback telemetry/workspace watcher head `5d604fd1e324435b12846cb8f93a5c9de376ef48`: API CI, API Container Build, Desktop Release, and Security Scanning all completed successfully. This supersedes the earlier queued/pending snapshot for this exact head. It does not validate a collaboration WebSocket protocol/load test, target-device acceptance, independent review, or production deployment.
+- Canonical research ledger PR #297 head `307eee184cae66ea7de21aff6c3536de9f62c341`: API CI, Security Scanning, and Desktop Release completed successfully. These results apply to this documentation commit only and do not establish runtime acceptance.
+- Both PRs remain Draft/unmerged. No merge, production readiness, collaboration acceptance, or deployment is claimed.
