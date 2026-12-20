@@ -72,6 +72,9 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
                 "tool_names": [],
                 "model": "integration-model",
                 "mode": "agent",
+                "workspace_files": [{"path": "src/main.py", "content": "print('ready')"}],
+                "tool_schema_sha256": "a" * 64,
+                "execution_context_sha256": "b" * 64,
             },
         )
         await database["nexus_agent_continuations"].update_one(
