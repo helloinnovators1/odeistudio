@@ -197,3 +197,52 @@ This is not a claim that nothing is implemented: substantial foundations exist. 
 **Primary external docs:** [Cursor voice](https://cursor.com/changelog/voice-chat) · [Cursor Design Mode](https://cursor.com/blog/design-mode) · [Claude voice](https://support.claude.com/en/articles/11101966-use-voice-mode) · [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision) · [Claude Code voice](https://claude.com/changelog/voice-conversations-in-claude-code) · [VS Code voice](https://code.visualstudio.com/docs/configure/accessibility/voice) · [VS Code chat context](https://code.visualstudio.com/docs/chat/copilot-chat-context) · [OpenHands Agent Canvas](https://docs.openhands.dev/openhands/usage/agent-canvas/overview) · [OpenAI live guide](https://developers.openai.com/api/docs/guides/live) · [OpenAI delegation](https://developers.openai.com/api/docs/guides/live-delegation) · [Gemini Live](https://docs.cloud.google.com/gemini/platform/models/live-api) · [MCP specification](https://modelcontextprotocol.io/specification) · [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) · [Aider](https://aider.chat/docs/) · [SWE-agent](https://swe-agent.com/latest/) · [vLLM](https://docs.vllm.ai/) · [Ollama](https://docs.ollama.com/).
 
 **Research limitation:** model IDs, feature availability, pricing, quotas, regions and APIs change. Revalidate official provider documentation and account-specific entitlements before implementation/deployment. This is a repository-grounded snapshot, not a claim that all external features are available to this account.
+
+
+## 2026-12-20 parallel-work refresh
+
+### Current external research signals
+
+The current platform landscape reinforces several ODEI design choices:
+
+- **Coding agents and IDEs:** Cursor, Claude Code, GitHub Copilot, Qoder, OpenHands, Aider, SWE-agent, Cline/Roo Code and Continue are useful workflow references for repository context, plan/act modes, controlled terminal/tool use, patch review, tests and resumable agent sessions. ODEI should benchmark observable workflows rather than clone proprietary internals.
+- **Durable orchestration:** use explicit durable state transitions, leases, idempotency, cancellation, recovery and operator-visible evidence. Keep the ODEI task/approval authority as the single source of truth rather than creating competing framework authorities.
+- **MCP and integrations:** MCP should remain a protocol boundary, not an authorization authority. Every connection needs tenant/project grants, schema validation, OAuth lifecycle, quotas, provenance and audit.
+- **Retrieval and code intelligence:** MongoDB Vector Search can combine semantic retrieval with full-text search and metadata filters in the same operational data plane. This is a viable option for a MongoDB-centered ODEI deployment, but it does not remove the need for deterministic path/symbol search, content hashes, ACL filters, stale-index checks and retrieval provenance. Evaluate Atlas vector search against Qdrant using measured relevance, cost, latency and operational burden before selecting one.
+- **Hosting and agent compute:** Vercel now documents full-stack Functions, Services/Containers, Daemons, Queues, Workflow SDK, AI Gateway, Sandbox and agent integrations. Cloudflare Workers for Platforms targets multi-tenant code execution and per-customer isolation. DigitalOcean App Platform supports Git/container deployments, worker components, scaling and monitoring. These are distinct execution models; ODEI should use an adapter-based provider layer and select based on persistent-worker needs, isolation, region, quotas and cost—not assume one host fits every workload.
+- **Model infrastructure:** retain provider-neutral contracts for cloud and local inference. Measure tool-call fidelity, streaming/cancellation, structured output, context size, rate limits, cost, latency and data residency for each provider/model. Training workers remain separate from public API processes.
+
+### Source links reviewed
+
+- Vercel platform and agent infrastructure: https://vercel.com/platform
+- Vercel multi-tenant platform architecture: https://vercel.com/for/platforms
+- Cloudflare for Platforms: https://developers.cloudflare.com/cloudflare-for-platforms/
+- DigitalOcean App Platform capabilities: https://docs.digitalocean.com/products/app-platform/details/features/
+- MongoDB Vector Search overview: https://www.mongodb.com/docs/vector-search/
+- MongoDB Search / Vector Search changelog: https://www.mongodb.com/docs/atlas/search-changelog/
+
+### Parallel implementation inventory
+
+| Module | Active work | Current evidence / next gate |
+|---|---|---|
+| NEXUS durable lifecycle | PR #296 | API CI 8/8, Security 5/5 and API Container Build 1/1 passed on exact head. Still needs approval-to-write integration, independent result verification and process-kill/multi-worker recovery acceptance. |
+| NEXUS repository intelligence | Issue #86; PR #192 | Bounded read-only Python AST symbol inspection exists on an open feature PR. Next: multi-language parsing, references/dependency graph, incremental updates, exclusions/deletion propagation and authenticated provenance UI. |
+| NEXUS companion transactions | Issue #87 | Single-file signed apply exists. Multi-file manifest, journal, before-images, atomic staging, rollback and crash-recovery acceptance remain. |
+| NEXUS browser/MCP/events | Issue #90 | MCP gateway/configuration and GitHub App path exist. Isolated browser worker, OAuth grant lifecycle, webhooks, scheduled jobs and replay/dead-letter acceptance remain. |
+| Parallel agents | Issue #89 | Governed planner, implementer, reviewer and test-specialist foundations exist in feature branches. Mainline integration, full worker isolation and multi-agent end-to-end acceptance remain. |
+| MAC deployment readiness | PR #264 | Credentialless readiness engine and provider-connection inventory are implemented in the feature branch. Exact-head CI is blocked by desktop packaging and web dependency audit failures addressed in PRs #298/#299; revalidate after those fixes and rebase/merge in dependency order. |
+| MAD and workspace watcher | PR #191 | Journal-derived rollback telemetry and bounded metadata-only watcher/SSE foundation exist. PR is based on an older base and needs current-main reconciliation, macOS packaging validation and independent review. |
+| Model training | PR #252 | Isolated worker contracts, leases, checkpoints, evaluation and registry foundations exist; training-worker CI and security checks passed on its head. Production compute, artifact lifecycle and integration with MAC/MAD remain. |
+| Responsive Studio | PR #255; issue #64 | Responsive shell and accessibility E2E foundations exist; authenticated journeys, keyboard/focus/accessibility and full viewport regression acceptance remain. |
+| Desktop packaging | PR #298 | First compatibility adjustment exposed a newer node-gyp iterator API variant. Latest revision now recognizes iterator input generically; exact-head CI has not yet reported after the newest commit. |
+| Web dependency security | PR #299 | API CI 8/8 and Security Scanning 5/5 passed; Desktop Release remained queued at last check. DOMPurify override still needs full release validation. |
+
+### Dependency-aware parallel execution
+
+Run independent code and validation streams concurrently, but preserve these gates:
+
+1. PR #298 desktop packaging and PR #299 DOMPurify dependency remediation must pass their exact current heads before dependent branches are rebased.
+2. Rebase/validate PR #191, #192, #255 and #264 against current protected main only after shared dependency fixes are stable; avoid merging stale duplicated dependency patches.
+3. Continue issues #86, #87, #89 and #90 in separate branches with no cross-tenant or cross-worker authority shortcuts.
+4. Keep NEXUS write-capable tools disabled until the full approval, recovery, independent verification and security acceptance passes.
+5. Keep production deployment NO-GO until Atlas/ODID/API/worker provisioning, backup-restore, authenticated E2E and rollback evidence is verified.
