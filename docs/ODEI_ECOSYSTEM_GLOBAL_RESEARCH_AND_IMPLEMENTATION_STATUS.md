@@ -302,3 +302,27 @@ Security Scanning's web audit failure on the earlier #298 head was independently
 Current `main` already contains a substantial durable multi-file transaction foundation: `workspace_transaction_journal.py`, `workspace_patch_apply.py`, and `workspace_handles.py` provide bounded manifests and before-images, SQLite WAL/FULL durability, cross-process workspace leases, duplicate-path/traversal validation, hash-guarded reverse compensation, restart recovery, and conflict preservation for external edits. Existing tests include process-restart recovery, external-edit conflicts, POSIX flush-boundary faults, and Windows native namespace mutation faults.
 
 The outstanding #87 work is exhaustive fault injection at all journal/rename/flush boundaries; real multi-process contention and retry/idempotency scenarios; complete Windows reparse-point, hard-link and case-fold coverage on supported runners/devices; macOS/Linux parity; receipt/replay semantics; and authenticated end-to-end approval binding in the UI. The issue remains open; the foundation is not yet fully accepted.
+
+
+## Global research refresh — agent continuity, harnesses and retrieval (2026-12-20)
+
+Recent official platform documentation reinforces several architectural decisions:
+
+- VS Code's current agent experience distinguishes agent harnesses from models, supports concurrent/background agent sessions, worktrees and remote/cloud continuation, and explicitly warns that worktrees are not themselves a security boundary. ODEI should keep its own tenant authorization, capability grants and execution isolation rather than equating Git worktree isolation with a sandbox.
+- The OpenAI Agents SDK documents app-managed state, persistent sessions, conversation IDs and previous-response continuation, plus durable workflow integrations for long waits, retries and human approval. ODEI's encrypted continuation and approval records should remain authoritative; provider conversation IDs are references, not authorization.
+- LangGraph Agent Server documents durable checkpointing, task queues, streaming, human review and concurrent thread input. These are useful workflow patterns to benchmark, not a reason to replace ODEI's MongoDB task/approval authority.
+- MongoDB Vector Search supports semantic search, full-text + vector hybrid retrieval and metadata filters. Evaluate it within the existing Atlas architecture before introducing a separate vector database; tenant/project filters and source provenance remain mandatory.
+- GitHub Copilot Agent Mode's official guidance confirms multi-step project edits, terminal/tool interactions and review/approval boundaries. ODEI should compete on integrated project context, recovery, provenance and governed execution—not simply autonomous editing.
+
+Official references:
+- VS Code AI agents overview: https://code.visualstudio.com/docs/agents/overview
+- OpenAI Agents SDK running agents: https://openai.github.io/openai-agents-python/running_agents/
+- LangGraph Agent Server: https://langchain-ai.github.io/langgraph/tutorials/langgraph-platform/local-server/
+- MongoDB Vector Search overview: https://www.mongodb.com/docs/vector-search/
+- GitHub Copilot agent mode: https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/use-copilot-agents/use-agent-mode
+
+## Companion cross-process acceptance PR — 2026-12-20
+
+PR #300 adds a spawn-based multiprocessing regression test for the existing SQLite-backed `DurableWorkspaceLease`: one process holds a selected-workspace lease while a second process must receive the bounded busy error, then the holder is released and joined. This tests actual process-level exclusion rather than only same-process locking. PR #300 is Draft; exact-head API CI/security and Windows/POSIX runner results are pending. It is one acceptance increment for Issue #87, not proof of the entire transaction protocol.
+- PR: https://github.com/helloinnovators1/odeistudio/pull/300
+- Head: `0bf759b150bcf76f3db47bd85b200530c1b2ea55`
