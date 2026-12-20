@@ -1291,3 +1291,5 @@ A follow-up review found that hashing both the selected path string and native d
 - Added a POSIX symlink-alias regression test.
 - Commits: `cf17309d3cad8edd331035618a70a3bc2b5a89d6`, `21fda08e5cf6576dac2ca058f75ac706239d1225`, `535f2455df1df1a951bb9f6a2c7cfa13f2f7183c`.
 - Exact-head CI had not appeared at the time of this audit. PR #301 remains Draft; Windows junction and filesystem race coverage remain required.
+
+- Exact-head workflows subsequently appeared for commit `535f2455df1df1a951bb9f6a2c7cfa13f2f7183c`: API CI `50638142548`, Security Scanning `50638142555`, API Container Build `50638142566`, Desktop Release `50638142544`; all were queued/pending at the latest poll.
