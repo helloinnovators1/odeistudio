@@ -1542,3 +1542,35 @@ Corrections on branch `feat/isolated-training-worker-reconciled`:
 
 ### Parallel work streams
 Continued independent source audits rather than serializing all effort behind NEXUS. Current parallel streams include Companion journaling, MAC deployment readiness, MAD telemetry/watcher, ODID identity readiness, model-training worker, MCP dispatch, repository indexing, desktop packaging, responsive Studio, multimodal attachments and provider usage/cancellation.
+
+
+## 2026-12-20 17:05 UTC — Latest exact-head validation and additional MAD race hardening
+
+### PR #191 — MAD watcher
+A second source audit found a shutdown race in `WorkspaceEventHub.publish_from_thread`: checking `loop.is_closed()` does not prevent the event loop from closing immediately before `call_soon_threadsafe`, which raises `RuntimeError` in the watchdog observer thread.
+
+Correction:
+- Catch the scheduling `RuntimeError` and safely discard the late filesystem notification during shutdown.
+- Added a regression test using a loop double that reports open and then raises on scheduling.
+- Commits: `5268e7fdd637067b9297ca2387ff0cff2c820d91` (source), `5d604fd1e324435b12846cb8f93a5c9de376ef48` (test/current PR head).
+- GitHub had created the Desktop Release workflow in queued state for this newest head; the full workflow matrix was not yet available. No CI pass is claimed for this latest change.
+
+Earlier head `5eb3edf3d2deb7dc64aafc08bd98998ade973d62` completed 30 check-runs: 29 success, one skipped release-publication check, zero failures. Those results do not transfer to the new head.
+
+### PR #296 — NEXUS lifecycle
+Current head `09c121241db3e25346882294032bdff601989900`: all 28 reported check-runs completed successfully, 28 passed, zero failures. This validates the cooperative-stop correction and corrected regression assertion at that exact head. It does not prove the entire NEXUS production lifecycle is accepted; authenticated tool-loop, approval one-use, restart recovery and independent tool-result verification remain mandatory.
+
+### PR #252 — Training worker
+Current head `db924957133fd39f0a69ed118e662290338ffd87`: 13/13 check-runs completed successfully, zero failures. This is code/test validation only. Training execution remains disabled pending independent isolation, resource, artifact and promotion acceptance.
+
+### PR #297 — Research ledger
+Current head `b944e9312279e7a7bc3a05760b5f77200dc38c6f`: 23 check-runs completed, 22 successful, one skipped, zero failures. This ledger update is committed on the PR branch and does not represent a merge to main.
+
+### Additional MAC audit
+Reviewed provider connection inventory, credentialless readiness planning and API authorization. Existing safeguards include strict provider/label validation, secretless connection intents, allowlist projection, transaction-backed intent+audit writes, explicit unknown evidence and disabled provider operations. No additional source mutation was made in that pass; real provider OAuth/vault adapters and account-scope validation remain unimplemented production work.
+
+### Current operating gates
+- NEXUS write-capable tools remain disabled until complete security and recovery acceptance.
+- Training execution remains disabled until isolated-worker and artifact controls are accepted.
+- Production remains NO-GO until MongoDB identity/data state, topology, migrations, backup/restore, identity and authenticated workflows are independently verified.
+- Draft PR CI results apply only to the exact commit tested; they do not transfer to later commits or prove production readiness.
