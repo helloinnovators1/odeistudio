@@ -482,6 +482,37 @@ class MongoNexusAgentLifecycleStore:
         )
         return {**requested, "run_id": record["run_id"]}
 
+    async def get_latest_waiting_continuation(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any] | None:
+        """Return the caller's latest unexpired, safely waiting Agent run."""
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
+        record = await self._continuations.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+            "actor_subject": actor_subject, "status": "waiting",
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        }, sort=[("updated_at", -1)])
+        if record is None:
+            return None
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=record["run_id"],
+        )
+        state = self._decrypt(record["encrypted_state"], aad)
+        if state.get("mode") != "agent" or not _is_recoverable_checkpoint(state):
+            return None
+        return {
+            "run_id": record["run_id"],
+            "version": int(record["version"]),
+            "status": "waiting",
+        }
+
     async def get_pending_stop_request(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
