@@ -1712,3 +1712,25 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #321 head 92ba89e2f417262deda99a4036b7fb63004c9112: API Container Build passed; API CI queued; Security Scanning failed only in Web dependency audit because of the known Monaco → vulnerable DOMPurify dependency. Desktop dependency audit, Python dependency audit, CodeQL Python/TypeScript and Secret scanning passed.
 - PR #318 head 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096: API Container Build passed; API CI queued; Security Scanning pending.
 - PRs remain Draft/open/unmerged. Do not describe queued or pending checks as passed.
+
+
+## 2026-12-20 MAC deployment attempt binding validation
+
+- PR #325 (fix/mac-deployment-attempt-binding-validation-20261220) validates claimed deployment attempt ID, environment, provider, worker identity, positive integer revision and bounded stable idempotency key without coercion.
+- Malformed environment records, revision collections and configuration mappings are rejected before provider deploy.
+- Regression tests assert malformed attempt fields never reach provider deployment.
+- Latest head: aee97f12cab76b2446b89908b1cc098b89f2c089. API CI, container build and security scanning were queued at latest poll.
+
+## NEXUS execution worker lint follow-up
+
+- PR #321 received a follow-up commit 95ff9d736b38bfe08b6be52fd241bc196df98e39 sorting standard-library imports in apps/api/odei_api/execution_worker.py after exact-head API CI identified a Ruff import-order failure.
+- Workflow records for the new head had not appeared at latest poll; rerun status remains unverified.
+
+## Latest CI refresh
+
+- PR #323 head c5169d426bf783ac5b0874b2e4c37bbf18643eed: API Container Build passed; API CI was in progress and Security Scanning queued at latest poll.
+- PR #324 head 195067766be8c8c852939930f982399afc692c1a: API CI and Security Scanning queued; API Container Build in progress.
+- PR #325 head aee97f12cab76b2446b89908b1cc098b89f2c089: API CI, API Container Build and Security Scanning queued.
+- PR #322 head 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228: API CI passed, container passed, Security Scanning failed in Web dependency audit only (Monaco → vulnerable DOMPurify).
+- PR #321 prior head 92ba89e2f417262deda99a4036b7fb63004c9112: API CI failed Ruff import sorting in execution_worker.py; follow-up commit above fixes that specific issue. Security Scanning also failed Web dependency audit due the shared Monaco → DOMPurify issue.
+- All PRs remain Draft/open/unmerged. Queued, pending and in-progress checks are not passes.
