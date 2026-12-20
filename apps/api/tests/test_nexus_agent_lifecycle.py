@@ -913,6 +913,7 @@ def test_worker_lease_fences_checkpoint_terminal_and_evidence_writes():
             worker_lease_id=active_lease, evidence={"result_sha256": "b" * 64},
         )
         assert len(evidence.documents) == 1
+        assert await store.next_evidence_sequence(**scope) == 2
 
     asyncio.run(exercise())
 
