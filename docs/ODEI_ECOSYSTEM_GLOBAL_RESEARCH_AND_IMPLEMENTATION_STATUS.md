@@ -242,7 +242,7 @@ The current platform landscape reinforces several ODEI design choices:
 Run independent code and validation streams concurrently, but preserve these gates:
 
 1. PR #298 desktop packaging and PR #299 DOMPurify dependency remediation must pass their exact current heads before dependent branches are rebased.
-2. Rebase/validate PR #191, #192, #255 and #264 against current protected main only after shared dependency fixes are stable; avoid merging stale duplicated dependency patches.
+2. Rebase/validate PR #191 and #192 (both based on an older base and containing duplicated dependency patches), #255 and #264 against current protected main only after shared dependency fixes are stable; avoid merging stale duplicated dependency patches.
 3. Continue issues #86, #87, #89 and #90 in separate branches with no cross-tenant or cross-worker authority shortcuts.
 4. Keep NEXUS write-capable tools disabled until the full approval, recovery, independent verification and security acceptance passes.
 5. Keep production deployment NO-GO until Atlas/ODID/API/worker provisioning, backup-restore, authenticated E2E and rollback evidence is verified.
