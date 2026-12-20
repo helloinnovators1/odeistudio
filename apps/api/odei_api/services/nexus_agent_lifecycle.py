@@ -111,7 +111,11 @@ class MongoNexusAgentLifecycleStore:
     ) -> int:
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 0:
             raise NexusAgentLifecycleError("Continuation version is invalid")
-        if not 60 <= expires_in_seconds <= 86_400:
+        if (
+            isinstance(expires_in_seconds, bool)
+            or not isinstance(expires_in_seconds, int)
+            or not 60 <= expires_in_seconds <= 86_400
+        ):
             raise NexusAgentLifecycleError("Continuation expiry is outside the allowed range")
         aad = _scope_aad(
             organization_id=organization_id, project_id=project_id,
@@ -384,6 +388,11 @@ class MongoNexusAgentLifecycleStore:
     ) -> str:
         if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
             raise NexusAgentLifecycleError("Evidence sequence is invalid")
+        if (
+            not isinstance(event_type, str) or not event_type.strip()
+            or len(event_type) > 64 or not isinstance(evidence, dict)
+        ):
+            raise NexusAgentLifecycleError("Evidence event or payload is invalid")
         aad = _scope_aad(
             organization_id=organization_id, project_id=project_id,
             conversation_id=conversation_id, actor_issuer=actor_issuer,
