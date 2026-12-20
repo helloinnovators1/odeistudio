@@ -14,6 +14,21 @@ from odei_api.services.nexus_tasks import _close_nexus_chat_stream
 from odei_api.services.tasks import TaskRecord, TaskStatus, identity_owner_key, transition_task
 
 
+class FakeAgentLifecycleStore:
+    """Explicit test double for routes whose Agent tests exercise model/tool behavior."""
+    async def save_continuation(self, *, expected_version, **_kwargs):
+        return expected_version + 1
+
+    async def complete_continuation(self, *, expected_version, **_kwargs):
+        return expected_version + 1
+
+    async def append_evidence(self, **_kwargs):
+        return {"sequence": _kwargs.get("sequence")}
+
+    async def fail_continuation(self, **_kwargs):
+        return _kwargs.get("expected_version", 0) + 1
+
+
 class Collection:
     def __init__(self, document=None):
         self.document = document
@@ -208,7 +223,7 @@ class TaskStore:
 def route_state():
     previous = {
         key: getattr(app.state, key, None)
-        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "nexus_attachment_store", "nexus_usage_store")
+        for key in ("mongo_database", "audit_event_store", "task_store", "conversation_store", "patch_proposal_store", "nexus_attachment_store", "nexus_usage_store", "nexus_agent_lifecycle_store")
     }
     database, audit = Database(), Audit()
     tasks = TaskStore(audit)
@@ -218,6 +233,7 @@ def route_state():
     conversations = ConversationStore()
     app.state.conversation_store = conversations
     app.state.nexus_usage_store = UsageStore()
+    app.state.nexus_agent_lifecycle_store = FakeAgentLifecycleStore()
     proposals = PatchProposalStore()
     app.state.patch_proposal_store = proposals
     app.dependency_overrides[get_current_principal] = lambda: Principal(
