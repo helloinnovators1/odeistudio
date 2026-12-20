@@ -1535,3 +1535,10 @@ The shared typography policy remains: Inter for interface text; JetBrains Mono f
 - MAC green CI validates source and package workflows, not connected production provider credentials, a real deployment, DNS/TLS, provider health or rollback acceptance.
 - Vercel deployment quota remains a hard constraint. No quota bypass, paid upgrade, production traffic switch or production database mutation was performed.
 - All referenced PRs remain Draft/open/unmerged; independent review and branch-protection requirements remain outstanding.
+
+
+### Documentation merge-ref blocker and integrated candidate refresh
+
+- PR #305's latest merge-ref Security Scanning run `50676229520` failed the Web dependency audit. The retrieved job log identifies DOMPurify `<=3.4.18` inherited through Monaco on the `main` merge base; this is not a Markdown-content failure. Secret scanning passed; other security jobs were still in progress at the latest poll. Desktop Release jobs were still in progress at the latest poll. Do not claim the PR #305 merge ref is green.
+- PR #307 already integrates the focused DOMPurify 3.5.1 and node-gyp compatibility remediation with the global ledger. To avoid losing the new exact-head and Google Fonts audit evidence, the latest canonical ledger from PR #305 was copied into PR #307's integration branch. New PR #307 head: `cfdb537899576394382225b7dd60b33ab161f3ae`. No workflow runs had been returned for this new head at the first poll; fresh exact-head CI/security/desktop checks are required.
+- PR #305 remains the documentation source branch; PR #307 remains the integration candidate. Neither is merged. Do not transfer passing checks between PR heads or assume the integration branch is green before its own checks complete.
