@@ -71,6 +71,15 @@ class NexusChatRequest(BaseModel):
     execution_repair_task_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     execution_repair_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     execution_repair_consent: StrictBool = False
+    resume_run_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    resume_expected_version: int | None = Field(default=None, ge=1)
+
+
+class NexusAgentResumeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    conversation_id: StrictStr = Field(min_length=1, max_length=128)
+    expected_version: int = Field(ge=1)
+    cloud_model_consent: StrictBool
 
 
 async def _append_nexus_chat_audit(

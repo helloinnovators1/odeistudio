@@ -4,6 +4,9 @@ import {
   sendNexusChat,
   sendNexusChatStream,
   sendNexusChatInspection,
+  requestNexusAgentStop,
+  resumeNexusAgent,
+  getNexusPendingContinuation,
   createNexusConversation,
   deleteNexusConversation,
   listNexusConversations,
@@ -11,6 +14,8 @@ import {
   listNexusModels,
   getNexusUsageTotals,
   type NexusChatRequest,
+  type NexusChatInspectionResponse,
+  type NexusChatInspectionCompletedResponse,
 } from "./nexus-chat";
 
 const base: NexusChatRequest = {
@@ -21,6 +26,12 @@ const base: NexusChatRequest = {
   messages: [{ role: "user", content: "Explain this project." }],
   cloudModelConsent: true,
 };
+
+function assertInspectionCompleted(
+  result: NexusChatInspectionResponse,
+): asserts result is NexusChatInspectionCompletedResponse {
+  if (result.status === "waiting") throw new Error("Expected a completed inspection response.");
+}
 
 function okResponse(overrides: Record<string, unknown> = {}) {
   return new Response(JSON.stringify({
@@ -255,6 +266,7 @@ describe("NEXUS chat transport", () => {
       ...base, conversationId: "conversation-1",
       workspaceFiles: [{ path: "src/main.py", content: "def hello(): pass" }],
     }, fetcher);
+    assertInspectionCompleted(result);
     expect(result.tools_executed).toBe(2);
     expect(result.tool_names).toContain("read_attached_excerpt");
     expect(String(fetcher.mock.calls[0][0])).toContain("/nexus/chat/inspect");
@@ -283,6 +295,7 @@ describe("NEXUS chat transport", () => {
       executionRepairTaskId: "task-1", executionRepairRunId: "run-1",
       executionRepairConsent: true,
     }, fetcher);
+    assertInspectionCompleted(result);
     expect(result.repair_iteration).toBe(2);
     const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
     expect(body).toMatchObject({
@@ -307,6 +320,7 @@ describe("NEXUS chat transport", () => {
       ...base, conversationId: "conversation-1",
       workspaceFiles: [{ path: "src/main.py", content: "print('old')" }],
     }, fetcher);
+    assertInspectionCompleted(result);
     expect(result.patch_proposal?.proposal_id).toBe("proposal-1");
     const unsafe = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answer: "x", model: "test", read_only: true, tools_executed: 1,
@@ -322,6 +336,98 @@ describe("NEXUS chat transport", () => {
       ...base, conversationId: "conversation-1",
       workspaceFiles: [{ path: "src/main.py", content: "x" }],
     }, unsafe)).rejects.toThrow("invalid inspection response contract");
+  });
+
+
+  it("accepts a durable safe-boundary suspension response from Agent inspection", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "waiting", run_id: "run-1", continuation_version: 4,
+      conversation_id: "conversation-1", read_only: true, resumable: true,
+    }), { status: 200 }));
+    const result = await sendNexusChatInspection({
+      ...base, conversationId: "conversation-1",
+      workspaceFiles: [{ path: "src/main.py", content: "print('ready')" }],
+    }, fetcher);
+    expect(result).toMatchObject({
+      status: "waiting", run_id: "run-1",
+      continuation_version: 4, resumable: true,
+    });
+  });
+
+  it("requests a project-scoped durable Agent stop without exposing credentials", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "stopping", run_id: "run-1",
+      continuation_version: 3, stop_requested: true,
+    }), { status: 200 }));
+    const result = await requestNexusAgentStop(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "conversation-1", base.accessToken, fetcher,
+    );
+    expect(result).toMatchObject({ status: "stopping", run_id: "run-1", continuation_version: 3 });
+    const [url, init] = fetcher.mock.calls[0];
+    expect(String(url)).toContain("/nexus/conversations/conversation-1/stop");
+    expect(init?.method).toBe("POST");
+    expect(init?.credentials).toBe("omit");
+    expect(init?.cache).toBe("no-store");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("refuses to resume an Agent checkpoint without fresh cloud-model consent", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(resumeNexusAgent(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "run-1", "conversation-1", 4, false, base.accessToken, fetcher,
+    )).rejects.toThrow("Explicit cloud-model consent is required");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("resumes a claimed Agent checkpoint with explicit consent and exact version", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      answer: "The recovered Agent completed the task.", model: "test-model",
+      read_only: true, tools_executed: 0, tool_names: [],
+      conversation_persisted: true, conversation_id: "conversation-1",
+      run_id: "run-1", resumed: true,
+    }), { status: 200 }));
+    const result = await resumeNexusAgent(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "run-1", "conversation-1", 4, true, base.accessToken, fetcher,
+    );
+    expect(result).toMatchObject({
+      answer: "The recovered Agent completed the task.",
+      run_id: "run-1", resumed: true,
+    });
+    const [url, init] = fetcher.mock.calls[0];
+    expect(String(url)).toContain("/nexus/agent-runs/run-1/resume");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      conversation_id: "conversation-1",
+      expected_version: 4,
+      cloud_model_consent: true,
+    });
+    expect(init?.credentials).toBe("omit");
+    expect(init?.cache).toBe("no-store");
+  });
+
+
+  it("restores only owner-scoped waiting Agent continuation metadata", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "waiting", run_id: "run-1", continuation_version: 8,
+      conversation_id: "conversation-1", resumable: true,
+    }), { status: 200 }));
+    const waiting = await getNexusPendingContinuation(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "conversation-1", base.accessToken, fetcher,
+    );
+    expect(waiting).toMatchObject({
+      status: "waiting", run_id: "run-1", continuation_version: 8,
+    });
+    expect(String(fetcher.mock.calls[0][0])).toContain("/nexus/conversations/conversation-1/continuation");
+    const none = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "none", resumable: false,
+    }), { status: 200 }));
+    await expect(getNexusPendingContinuation(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "conversation-1", base.accessToken, none,
+    )).resolves.toBeNull();
   });
 
   it("requires explicit attached excerpts before repository inspection", async () => {
@@ -448,5 +554,58 @@ describe("NEXUS durable usage totals", () => {
     await expect(getNexusUsageTotals(
       base.apiBaseUrl, base.organizationId, base.projectId, base.accessToken, untrusted,
     )).rejects.toThrow("invalid durable usage totals");
+  });
+});
+
+
+describe("NEXUS Agent lifecycle transport credentials", () => {
+
+  it("rejects newline bearer tokens across conversation, chat and inspection transports", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const malformed = "token\nInjected: value";
+    await expect(listNexusConversations(
+      base.apiBaseUrl, base.organizationId, base.projectId, malformed, fetcher,
+    )).rejects.toThrow("valid in-memory access token");
+    await expect(sendNexusChatStream(
+      { ...base, accessToken: malformed, conversationId: "conversation-1" }, () => undefined, fetcher,
+    )).rejects.toThrow("valid in-memory access token");
+    await expect(sendNexusChatInspection(
+      { ...base, accessToken: malformed, conversationId: "conversation-1",
+        workspaceFiles: [{ path: "README.md", content: "safe excerpt" }] }, fetcher,
+    )).rejects.toThrow("valid in-memory access token");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+
+
+  it("rejects leading and trailing CR/LF in raw credentials before trimming", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    for (const token of ["\ntoken", "token\n", "\rtoken", "token\r"]) {
+      await expect(listNexusModels(
+        base.apiBaseUrl, base.organizationId, base.projectId, token, fetcher,
+      )).rejects.toThrow("valid in-memory access token");
+      await expect(getNexusUsageTotals(
+        base.apiBaseUrl, base.organizationId, base.projectId, token, fetcher,
+      )).rejects.toThrow("valid in-memory access token");
+      await expect(sendNexusChat(
+        { ...base, accessToken: token, conversationId: "conversation-1" }, fetcher,
+      )).rejects.toThrow("valid in-memory access token");
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("rejects carriage returns and line feeds before issuing stop or resume requests", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    for (const token of ["token\nInjected: value", "token\rInjected: value"]) {
+      await expect(requestNexusAgentStop(
+        base.apiBaseUrl, base.organizationId, base.projectId,
+        "conversation-1", token, fetcher,
+      )).rejects.toThrow("valid in-memory access token");
+      await expect(resumeNexusAgent(
+        base.apiBaseUrl, base.organizationId, base.projectId,
+        "run-1", "conversation-1", 2, true, token, fetcher,
+      )).rejects.toThrow("valid in-memory access token");
+    }
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

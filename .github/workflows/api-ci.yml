@@ -7,22 +7,22 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "scripts/**"
-      - ".github/workflows/api-ci.yml"
+      - ".github/workflows/**"
   pull_request:
     paths:
       - "apps/api/**"
       - "apps/web/**"
       - "apps/desktop/**"
       - "scripts/**"
-      - ".github/workflows/api-ci.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: api-ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: api-ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -98,6 +98,7 @@ jobs:
             tests/test_conversation_store_mongodb_integration.py
             tests/test_execution_stores_mongodb_integration.py
             tests/test_nexus_patch_proposals_mongodb_integration.py
+            tests/test_nexus_agent_lifecycle_mongodb_integration.py
             tests/test_parallel_jobs_mongodb_integration.py
           )
           for optional_test in \

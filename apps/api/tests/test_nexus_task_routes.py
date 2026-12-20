@@ -28,6 +28,12 @@ class FakeAgentLifecycleStore:
     async def fail_continuation(self, **_kwargs):
         return _kwargs.get("expected_version", 0) + 1
 
+    async def get_pending_stop_request(self, **_kwargs):
+        return None
+
+    async def next_evidence_sequence(self, **_kwargs):
+        return 1
+
 
 class Collection:
     def __init__(self, document=None):

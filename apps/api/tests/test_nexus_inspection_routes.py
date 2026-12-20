@@ -12,10 +12,53 @@ class FakeAgentLifecycleStore:
     """Explicit test double for routes whose Agent tests exercise model/tool behavior."""
     def __init__(self):
         self.saved_continuations = []
+        self.auto_stop = False
+        self.stop_acknowledgements = []
+        self.waiting_continuation = None
 
     async def save_continuation(self, *, expected_version, **kwargs):
         self.saved_continuations.append(kwargs)
         return expected_version + 1
+
+    async def get_pending_stop_request(self, **kwargs):
+        if not self.auto_stop:
+            return None
+        return {
+            "stop_request_id": "b" * 32,
+            "version": 2,
+            "worker_id": kwargs["worker_lease_id"],
+        }
+
+    async def acknowledge_continuation_stop(self, *, expected_version, **kwargs):
+        self.stop_acknowledgements.append({
+            "expected_version": expected_version, **kwargs,
+        })
+        return {
+            "version": expected_version + 1,
+            "status": "waiting",
+            "state": self.saved_continuations[-1]["payload"],
+        }
+
+    async def request_latest_continuation_stop(self, **_kwargs):
+        return {
+            "run_id": "run-stop-route",
+            "version": 2,
+            "status": "stopping",
+            "stop_request_id": "b" * 32,
+        }
+
+    async def claim_continuation(self, *, expected_version, **_kwargs):
+        return {
+            "version": expected_version + 1,
+            "worker_lease_id": "6" * 32,
+            "state": self.saved_continuations[-1]["payload"],
+        }
+
+    async def next_evidence_sequence(self, **_kwargs):
+        return 1
+
+    async def get_latest_waiting_continuation(self, **_kwargs):
+        return self.waiting_continuation
 
     async def complete_continuation(self, *, expected_version, **_kwargs):
         return expected_version + 1
@@ -147,6 +190,11 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     assert response.json()["tool_names"] == ["read_attached_excerpt"]
     lifecycle = app.state.nexus_agent_lifecycle_store
     assert lifecycle.saved_continuations
+    worker_leases = {checkpoint["worker_lease_id"] for checkpoint in lifecycle.saved_continuations}
+    assert len(worker_leases) == 1
+    worker_lease_id = next(iter(worker_leases))
+    assert len(worker_lease_id) == 32
+    assert all(char in "0123456789abcdef" for char in worker_lease_id)
     for checkpoint in lifecycle.saved_continuations:
         persisted = checkpoint["payload"]
         assert persisted["model"] == "test-model"
@@ -532,3 +580,108 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
         app.state.execution_artifact_store = previous_artifact_store
         app.state.task_store = previous_task_store
 
+
+
+def test_authenticated_stop_endpoint_requests_latest_agent_run(inspection_state):
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/stop",
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "status": "stopping",
+        "run_id": "run-stop-route",
+        "continuation_version": 2,
+        "stop_requested": True,
+    }
+
+
+def test_inspection_acknowledges_durable_stop_at_safe_checkpoint(
+    inspection_state, monkeypatch,
+):
+    fake_client = FakeClient()
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.auto_stop = True
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "waiting"
+    assert response.json()["resumable"] is True
+    assert fake_client.responses.calls == 0
+    assert len(lifecycle.stop_acknowledgements) == 1
+    acknowledgement = lifecycle.stop_acknowledgements[0]
+    assert acknowledgement["expected_version"] == 2
+    assert acknowledgement["worker_id"] == acknowledgement["worker_lease_id"]
+
+
+def test_stopped_agent_resumes_from_authenticated_encrypted_checkpoint(
+    inspection_state, monkeypatch,
+):
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.auto_stop = True
+    first_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (first_client, "test-model"),
+    )
+    stopped = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert stopped.status_code == 200, stopped.text
+    assert stopped.json()["status"] == "waiting"
+    assert first_client.responses.calls == 0
+
+    class ResumeResponses:
+        def __init__(self):
+            self.calls = 0
+            self.requests = []
+
+        def create(self, **kwargs):
+            self.calls += 1
+            self.requests.append(kwargs)
+            return SimpleNamespace(
+                output=[{"type": "message"}],
+                output_text="The Agent resumed from its saved checkpoint.",
+            )
+
+    resumed_client = SimpleNamespace(responses=ResumeResponses())
+    lifecycle.auto_stop = False
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (resumed_client, "test-model"),
+    )
+    resumed = TestClient(app).post(
+        f"/api/v1/organizations/org-1/projects/project-1/nexus/agent-runs/{stopped.json()['run_id']}/resume",
+        json={
+            "conversation_id": "conversation-1",
+            "expected_version": stopped.json()["continuation_version"],
+            "cloud_model_consent": True,
+        },
+    )
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["resumed"] is True
+    assert resumed.json()["run_id"] == stopped.json()["run_id"]
+    assert resumed.json()["answer"] == "The Agent resumed from its saved checkpoint."
+    assert resumed_client.responses.calls == 1
+
+
+def test_conversation_continuation_status_is_owner_scoped_and_resumable(inspection_state):
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.waiting_continuation = {"run_id": "run-waiting", "version": 7, "status": "waiting"}
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/continuation",
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "status": "waiting",
+        "run_id": "run-waiting",
+        "continuation_version": 7,
+        "conversation_id": "conversation-1",
+        "resumable": True,
+    }

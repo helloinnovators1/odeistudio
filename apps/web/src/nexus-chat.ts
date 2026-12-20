@@ -42,6 +42,7 @@ export async function listNexusModels(
   const base = normalizeApiBaseUrl(apiBaseUrl);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
   const token = accessTokenValue.trim();
   if (!token || token.length > 16_384 || /[\r\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
   const url = base + "/api/v1/organizations/" + encodeURIComponent(organizationId) + "/projects/" + encodeURIComponent(projectId) + "/nexus/models";
@@ -93,6 +94,7 @@ export async function getNexusUsageTotals(
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
   const token = accessTokenValue.trim();
   if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
@@ -192,6 +194,7 @@ export async function sendNexusChat(
   const apiBaseUrl = normalizeApiBaseUrl(request.apiBaseUrl);
   const organizationId = requireIdentifier(request.organizationId, "Organization ID");
   const projectId = requireIdentifier(request.projectId, "Project ID");
+  if (/[\r\n]/.test(request.accessToken)) throw new TypeError("A valid in-memory access token is required.");
   const accessToken = request.accessToken.trim();
   if (!accessToken || accessToken.length > 16_384) {
     throw new TypeError("A valid in-memory access token is required.");
@@ -315,6 +318,183 @@ export async function sendNexusChat(
 }
 
 
+const allowedNexusInspectionTools = new Set([
+  "list_attached_excerpts", "read_attached_excerpt", "search_attached_excerpts",
+  "propose_attached_file_change",
+]);
+
+function parseNexusChatInspectionPayload(
+  payload: Record<string, unknown>, status: number, conversationId: string,
+): NexusChatInspectionResponse {
+  if (
+    payload.status === "waiting" &&
+    typeof payload.run_id === "string" && payload.run_id.length > 0 &&
+    Number.isSafeInteger(payload.continuation_version) &&
+    (payload.continuation_version as number) >= 1 &&
+    payload.conversation_id === conversationId &&
+    payload.read_only === true && payload.resumable === true
+  ) {
+    return {
+      status: "waiting",
+      run_id: payload.run_id,
+      continuation_version: payload.continuation_version as number,
+      conversation_id: conversationId,
+      read_only: true,
+      resumable: true,
+    };
+  }
+  const proposal = payload.patch_proposal;
+  const proposalIsValid = proposal === undefined || proposal === null || (
+    typeof proposal === "object" && !Array.isArray(proposal) &&
+    typeof (proposal as Record<string, unknown>).proposal_id === "string" &&
+    typeof (proposal as Record<string, unknown>).title === "string" &&
+    (proposal as Record<string, unknown>).status === "pending" &&
+    typeof (proposal as Record<string, unknown>).version === "number" &&
+    Number.isInteger((proposal as Record<string, unknown>).version) &&
+    typeof (proposal as Record<string, unknown>).file_count === "number" &&
+    Number.isInteger((proposal as Record<string, unknown>).file_count) &&
+    typeof (proposal as Record<string, unknown>).created_at === "string" &&
+    typeof (proposal as Record<string, unknown>).updated_at === "string" &&
+    typeof (proposal as Record<string, unknown>).can_decide === "boolean" &&
+    (proposal as Record<string, unknown>).application_enabled === false
+  );
+  if (!proposalIsValid ||
+    typeof payload.answer !== "string" || !payload.answer.trim() ||
+    typeof payload.model !== "string" || payload.read_only !== true ||
+    typeof payload.tools_executed !== "number" || !Number.isInteger(payload.tools_executed) ||
+    payload.tools_executed < 0 || payload.tools_executed > 12 ||
+    !Array.isArray(payload.tool_names) ||
+    payload.tool_names.length > payload.tools_executed ||
+    payload.tool_names.some((name) => typeof name !== "string" || !allowedNexusInspectionTools.has(name)) ||
+    payload.conversation_persisted !== true || payload.conversation_id !== conversationId
+  ) {
+    throw new NexusChatTransportError("NEXUS returned an invalid inspection response contract.", status);
+  }
+  return payload as unknown as NexusChatInspectionCompletedResponse;
+}
+
+async function lifecyclePost(
+  apiBaseUrlValue: string, organizationIdValue: string, projectIdValue: string,
+  accessTokenValue: string, path: string, body: Record<string, unknown>,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const base = normalizeApiBaseUrl(apiBaseUrlValue);
+  const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
+  const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
+  const token = accessTokenValue.trim();
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
+    throw new TypeError("A valid in-memory access token is required.");
+  }
+  const response = await fetcher(
+    `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}${path}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
+      cache: "no-store", credentials: "omit", redirect: "error", signal,
+    },
+  );
+  const raw = await response.text();
+  if (raw.length > MAX_RESPONSE_CHARS) {
+    throw new NexusChatTransportError("NEXUS returned an oversized lifecycle response.", response.status);
+  }
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    throw new NexusChatTransportError("NEXUS returned invalid lifecycle data.", response.status);
+  }
+  if (!response.ok) {
+    const detail = payload.detail && typeof payload.detail === "object"
+      ? payload.detail as Record<string, unknown> : payload;
+    const code = typeof detail.code === "string" ? detail.code : undefined;
+    throw new NexusChatTransportError(
+      code === "NEXUS_AGENT_NOT_RUNNING" ? "There is no active Agent run to stop."
+        : code === "NEXUS_CONTINUATION_NOT_RECOVERABLE" ? "This Agent checkpoint is no longer recoverable."
+        : "NEXUS could not complete the Agent lifecycle request.",
+      response.status, code,
+    );
+  }
+  return payload;
+}
+
+export async function requestNexusAgentStop(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  conversationId: string, accessToken: string, fetcher: typeof fetch = fetch,
+): Promise<NexusAgentStopResponse> {
+  const conversation = requireIdentifier(conversationId, "Conversation ID");
+  const payload = await lifecyclePost(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    `/nexus/conversations/${encodeURIComponent(conversation)}/stop`, {},
+    fetcher,
+  );
+  if (
+    payload.status !== "stopping" || typeof payload.run_id !== "string" ||
+    !Number.isSafeInteger(payload.continuation_version) ||
+    (payload.continuation_version as number) < 1 || payload.stop_requested !== true
+  ) throw new NexusChatTransportError("NEXUS returned an invalid stop acknowledgement.", 200);
+  return payload as unknown as NexusAgentStopResponse;
+}
+
+export async function resumeNexusAgent(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  runId: string, conversationId: string, expectedVersion: number,
+  cloudModelConsent: boolean, accessToken: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<NexusChatInspectionResponse> {
+  const run = requireIdentifier(runId, "Agent run ID");
+  const conversation = requireIdentifier(conversationId, "Conversation ID");
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+    throw new TypeError("A valid continuation version is required.");
+  }
+  if (cloudModelConsent !== true) {
+    throw new TypeError("Explicit cloud-model consent is required before resuming an Agent run.");
+  }
+  const payload = await lifecyclePost(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    `/nexus/agent-runs/${encodeURIComponent(run)}/resume`,
+    { conversation_id: conversation, expected_version: expectedVersion, cloud_model_consent: cloudModelConsent },
+    fetcher, signal,
+  );
+  return parseNexusChatInspectionPayload(payload, 200, conversation);
+}
+
+
+export async function getNexusPendingContinuation(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  conversationId: string, accessToken: string, fetcher: typeof fetch = fetch,
+): Promise<NexusAgentSuspensionResponse | null> {
+  const conversation = requireIdentifier(conversationId, "Conversation ID");
+  const payload = await conversationRequest(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    `/${encodeURIComponent(conversation)}/continuation`, "GET",
+    undefined, undefined, fetcher,
+  );
+  if (payload.status === "none" && payload.resumable === false) return null;
+  if (
+    payload.status !== "waiting" || typeof payload.run_id !== "string" ||
+    !Number.isSafeInteger(payload.continuation_version) ||
+    (payload.continuation_version as number) < 1 ||
+    payload.conversation_id !== conversation || payload.resumable !== true
+  ) throw new NexusChatTransportError("NEXUS returned invalid continuation status.", 200);
+  return {
+    status: "waiting",
+    run_id: payload.run_id,
+    continuation_version: payload.continuation_version as number,
+    conversation_id: conversation,
+    read_only: true,
+    resumable: true,
+  };
+}
+
+
 export interface NexusConversationMessage {
   message_id: string;
   role: "user" | "assistant";
@@ -356,8 +536,9 @@ async function conversationRequest(
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
   const response = await fetcher(
     `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations${path}`,
     {
@@ -517,8 +698,9 @@ export async function sendNexusChatStream(
   )) throw new TypeError("Execution-guided repair requires a task, failed run and explicit consent.");
   if (request.executionRepairTaskId) requireIdentifier(request.executionRepairTaskId, "Task ID");
   if (request.executionRepairRunId) requireIdentifier(request.executionRepairRunId, "Execution run ID");
+  if (/[\r\n]/.test(request.accessToken)) throw new TypeError("A valid in-memory access token is required.");
   const accessToken = request.accessToken.trim();
-  if (!accessToken || accessToken.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  if (!accessToken || accessToken.length > 16_384 || /[\r\n]/.test(accessToken)) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
   if (!Array.isArray(request.messages) || request.messages.length < 1 || request.messages.length > 20) {
     throw new TypeError("Conversation must contain between 1 and 20 messages.");
@@ -693,7 +875,8 @@ export interface NexusChatInspectionProposal {
   application_enabled: false;
 }
 
-export interface NexusChatInspectionResponse {
+export interface NexusChatInspectionCompletedResponse {
+  status?: "completed";
   answer: string;
   model: string;
   read_only: true;
@@ -701,9 +884,31 @@ export interface NexusChatInspectionResponse {
   tool_names: string[];
   conversation_persisted: true;
   conversation_id: string;
+  run_id?: string;
+  resumed?: boolean;
   repair_iteration?: number | null;
   max_repair_iterations?: number | null;
   patch_proposal?: NexusChatInspectionProposal | null;
+}
+
+export interface NexusAgentSuspensionResponse {
+  status: "waiting";
+  run_id: string;
+  continuation_version: number;
+  conversation_id: string;
+  read_only: true;
+  resumable: true;
+}
+
+export type NexusChatInspectionResponse =
+  | NexusChatInspectionCompletedResponse
+  | NexusAgentSuspensionResponse;
+
+export interface NexusAgentStopResponse {
+  status: "stopping";
+  run_id: string;
+  continuation_version: number;
+  stop_requested: true;
 }
 
 export async function sendNexusChatInspection(
@@ -714,8 +919,9 @@ export async function sendNexusChatInspection(
   const organizationId = requireIdentifier(request.organizationId, "Organization ID");
   const projectId = requireIdentifier(request.projectId, "Project ID");
   const conversationId = requireIdentifier(request.conversationId ?? "", "Conversation ID");
+  if (/[\r\n]/.test(request.accessToken)) throw new TypeError("A valid in-memory access token is required.");
   const accessToken = request.accessToken.trim();
-  if (!accessToken || accessToken.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  if (!accessToken || accessToken.length > 16_384 || /[\r\n]/.test(accessToken)) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
   if (!Array.isArray(request.messages) || request.messages.length < 1 || request.messages.length > 20 ||
       request.messages.at(-1)?.role !== "user") {
@@ -791,36 +997,5 @@ export async function sendNexusChatInspection(
       response.status, code,
     );
   }
-  const allowedTools = new Set([
-    "list_attached_excerpts", "read_attached_excerpt", "search_attached_excerpts",
-    "propose_attached_file_change",
-  ]);
-  const proposal = payload.patch_proposal;
-  const proposalIsValid = proposal === undefined || proposal === null || (
-    typeof proposal === "object" && !Array.isArray(proposal) &&
-    typeof (proposal as Record<string, unknown>).proposal_id === "string" &&
-    typeof (proposal as Record<string, unknown>).title === "string" &&
-    (proposal as Record<string, unknown>).status === "pending" &&
-    typeof (proposal as Record<string, unknown>).version === "number" &&
-    Number.isInteger((proposal as Record<string, unknown>).version) &&
-    typeof (proposal as Record<string, unknown>).file_count === "number" &&
-    Number.isInteger((proposal as Record<string, unknown>).file_count) &&
-    typeof (proposal as Record<string, unknown>).created_at === "string" &&
-    typeof (proposal as Record<string, unknown>).updated_at === "string" &&
-    typeof (proposal as Record<string, unknown>).can_decide === "boolean" &&
-    (proposal as Record<string, unknown>).application_enabled === false
-  );
-  if (!proposalIsValid || 
-    typeof payload.answer !== "string" || !payload.answer.trim() ||
-    typeof payload.model !== "string" || payload.read_only !== true ||
-    typeof payload.tools_executed !== "number" || !Number.isInteger(payload.tools_executed) ||
-    payload.tools_executed < 0 || payload.tools_executed > 12 ||
-    !Array.isArray(payload.tool_names) ||
-    payload.tool_names.length > payload.tools_executed ||
-    payload.tool_names.some((name) => typeof name !== "string" || !allowedTools.has(name)) ||
-    payload.conversation_persisted !== true || payload.conversation_id !== conversationId
-  ) {
-    throw new NexusChatTransportError("NEXUS returned an invalid inspection response contract.", response.status);
-  }
-  return payload as unknown as NexusChatInspectionResponse;
+  return parseNexusChatInspectionPayload(payload, response.status, conversationId);
 }

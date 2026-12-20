@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from threading import Event
+from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -13,7 +15,12 @@ from starlette.concurrency import run_in_threadpool
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, get_openai_client
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import (
+    AgentAuditError,
+    AgentRunCancelled,
+    AgentRuntimeError,
+    run_nexus_agent,
+)
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.governed_tool_registry import (
@@ -27,6 +34,7 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
+    NexusAgentResumeRequest,
     NexusChatRequest,
     _append_nexus_chat_audit,
     _authorize_project,
@@ -68,19 +76,25 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
     if payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Read-only inspection requires a saved conversation."})
-    if payload.attachment_ids:
-        raise HTTPException(status_code=422, detail={
-            "code": "AGENT_IMAGE_INPUT_UNSUPPORTED",
-            "message": "Agent inspection currently accepts selected text excerpts only.",
+    is_resume = payload.resume_run_id is not None or payload.resume_expected_version is not None
+    if is_resume and (
+        payload.resume_run_id is None or payload.resume_expected_version is None
+        or payload.mode != "agent" or payload.workspace_files
+    ):
+        raise HTTPException(status_code=400, detail={
+            "code": "INVALID_AGENT_RESUME_REQUEST",
+            "message": "Agent resume requires a run ID and expected version; workspace context is restored from the encrypted checkpoint.",
         })
-    if not payload.workspace_files:
+    if not is_resume and not payload.workspace_files:
         raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach at least one file excerpt before enabling inspection."})
     if not payload.messages or payload.messages[-1].get("role") != "user":
         raise HTTPException(status_code=422, detail={"code": "INVALID_CHAT_HISTORY", "message": "The final conversation message must be from the user."})
-    try:
-        tools = SelectedExcerptTools(payload.workspace_files)
-    except SelectedExcerptToolError as exc:
-        raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
+    tools = None
+    if not is_resume:
+        try:
+            tools = SelectedExcerptTools(payload.workspace_files)
+        except SelectedExcerptToolError as exc:
+            raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
 
     try:
         project = await _authorize_project(request, organization_id, project_id, principal)
@@ -90,15 +104,14 @@ async def inspect_attached_project_excerpts(
     # Agent mode must never silently downgrade to an in-memory, non-resumable
     # execution when durable lifecycle storage or its encryption key is absent.
     # Fail before appending the user turn or contacting the model provider.
-    if payload.mode == "agent" and getattr(
-        request.app.state, "nexus_agent_lifecycle_store", None
-    ) is None:
+    lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+    if payload.mode == "agent" and lifecycle_store is None:
         raise HTTPException(status_code=503, detail={
             "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
             "message": "Durable Agent lifecycle storage is not configured; Agent execution is disabled.",
         })
 
-    agent_task = payload.messages[-1]["content"]
+    agent_task = "" if is_resume else payload.messages[-1]["content"]
     repair_fields = (
         payload.execution_repair_task_id,
         payload.execution_repair_run_id,
@@ -231,6 +244,9 @@ async def inspect_attached_project_excerpts(
     if store is None:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
     conversation_id = payload.conversation_id
+    resume_checkpoint = None
+    claimed_continuation = None
+    workspace_files = payload.workspace_files
     try:
         conversation = await store.get_for_owner(
             organization_id=organization_id, project_id=project_id,
@@ -239,37 +255,93 @@ async def inspect_attached_project_excerpts(
         )
         if conversation is None:
             raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
-        prior_messages = []
-        prior_characters = 0
-        for item in reversed(conversation["messages"][-19:]):
-            content = item["content"]
-            if prior_characters + len(content) > 72_000:
-                break
-            prior_messages.append({"role": item["role"], "content": content})
-            prior_characters += len(content)
-        prior_messages.reverse()
-        user_turn = await store.append(
-            organization_id=organization_id, project_id=project_id,
-            owner_issuer=principal.issuer, owner_subject=principal.subject,
-            conversation_id=conversation_id, role="user",
-            content=payload.messages[-1]["content"], mode=payload.mode,
-            expected_version=conversation["version"],
-        )
-        if user_turn is None:
-            raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before inspecting attached files."})
+        if is_resume:
+            if repair_requested:
+                raise HTTPException(status_code=400, detail={
+                    "code": "RESUME_REPAIR_NOT_SUPPORTED",
+                    "message": "Execution repair context cannot be combined with continuation recovery.",
+                })
+            try:
+                claimed_continuation = await lifecycle_store.claim_continuation(
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=conversation_id, actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, run_id=payload.resume_run_id,
+                    expected_version=payload.resume_expected_version,
+                )
+            except NexusAgentLifecycleError as exc:
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_CONTINUATION_NOT_RECOVERABLE",
+                    "message": "The Agent continuation is no longer available for safe recovery.",
+                }) from exc
+            resume_checkpoint = claimed_continuation["state"]
+            if (
+                resume_checkpoint.get("mode") != "agent"
+                or (payload.model_id is not None and payload.model_id != resume_checkpoint.get("model"))
+            ):
+                await lifecycle_store.fail_continuation(
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=conversation_id, actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, run_id=payload.resume_run_id,
+                    expected_version=claimed_continuation["version"],
+                    worker_lease_id=claimed_continuation["worker_lease_id"],
+                    failure_code="resume_context_mismatch",
+                )
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_CONTINUATION_CONTEXT_MISMATCH",
+                    "message": "The saved Agent run cannot be resumed with a different execution context.",
+                })
+            workspace_files = resume_checkpoint["workspace_files"]
+            try:
+                tools = SelectedExcerptTools(workspace_files)
+            except SelectedExcerptToolError as exc:
+                await lifecycle_store.fail_continuation(
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=conversation_id, actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, run_id=payload.resume_run_id,
+                    expected_version=claimed_continuation["version"],
+                    worker_lease_id=claimed_continuation["worker_lease_id"],
+                    failure_code="resume_workspace_context_invalid",
+                )
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_CONTINUATION_CONTEXT_INVALID",
+                    "message": "The saved workspace context cannot be reconstructed safely.",
+                }) from exc
+            prior_messages = None
+            user_turn = conversation
+            message_count = len(conversation["messages"])
+        else:
+            prior_messages = []
+            prior_characters = 0
+            for item in reversed(conversation["messages"][-19:]):
+                content = item["content"]
+                if prior_characters + len(content) > 72_000:
+                    break
+                prior_messages.append({"role": item["role"], "content": content})
+                prior_characters += len(content)
+            prior_messages.reverse()
+            user_turn = await store.append(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                conversation_id=conversation_id, role="user",
+                content=payload.messages[-1]["content"], mode=payload.mode,
+                expected_version=conversation["version"],
+            )
+            if user_turn is None:
+                raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before inspecting attached files."})
+            message_count = len(prior_messages) + 1
     except ConversationStoreError as exc:
         raise HTTPException(status_code=422, detail={"code": "CONVERSATION_LIMIT_REACHED", "message": "The saved conversation has reached its storage limit. Start a new conversation."}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
 
-    message_count = len(prior_messages) + 1
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
         outcome="started", message_count=message_count,
-        file_count=len(payload.workspace_files), mode=payload.mode,
+        file_count=len(workspace_files), mode=payload.mode,
     )
     try:
-        client, model = get_openai_client(payload.model_id)
+        selected_model_id = resume_checkpoint["model"] if is_resume else payload.model_id
+        client, model = get_openai_client(selected_model_id)
         audit_store = getattr(request.app.state, "audit_event_store", None)
         if audit_store is None:
             raise HTTPException(status_code=503, detail={
@@ -277,7 +349,7 @@ async def inspect_attached_project_excerpts(
                 "message": "NEXUS tool audit storage is not configured.",
             })
         event_loop = asyncio.get_running_loop()
-        agent_run_id = uuid4().hex
+        agent_run_id = payload.resume_run_id if is_resume else uuid4().hex
 
         def persist_audit_event(event: dict) -> None:
             event_name = event.get("event")
@@ -329,39 +401,51 @@ async def inspect_attached_project_excerpts(
                 return
             persist_audit_event(event)
 
-        lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
-        continuation_version = 0
-        evidence_sequence = 0
+        worker_lease_id = (
+            claimed_continuation["worker_lease_id"] if is_resume else uuid4().hex
+        )
+        continuation_version = (
+            claimed_continuation["version"] if is_resume else 0
+        )
+        continuation_scope = {
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "conversation_id": conversation_id,
+            "actor_issuer": principal.issuer,
+            "actor_subject": principal.subject,
+            "run_id": agent_run_id,
+        }
+        evidence_sequence = (
+            await lifecycle_store.next_evidence_sequence(**continuation_scope)
+            if is_resume else 0
+        )
+        stop_requested = Event()
+        stop_request_info: dict[str, Any] = {}
 
         def persist_continuation(checkpoint: dict) -> None:
             nonlocal continuation_version
             if lifecycle_store is None:
                 return
-            scope = {
-                "organization_id": organization_id,
-                "project_id": project_id,
-                "conversation_id": conversation_id,
-                "actor_issuer": principal.issuer,
-                "actor_subject": principal.subject,
-                "run_id": agent_run_id,
-            }
+            scope = continuation_scope
             if checkpoint.get("stage") == "run_completed":
                 operation = lifecycle_store.complete_continuation(
                     **scope,
                     expected_version=continuation_version,
+                    worker_lease_id=worker_lease_id,
                     result=checkpoint.get("terminal_result", {}),
                 )
             else:
                 operation = lifecycle_store.save_continuation(
                     **scope,
                     expected_version=continuation_version,
+                    worker_lease_id=worker_lease_id,
                     payload={
                         **checkpoint,
                         "model": model,
                         "mode": payload.mode,
                         # Encrypted with the checkpoint so recovery can rebuild
                         # the same bounded, user-attached read-only tool scope.
-                        "workspace_files": payload.workspace_files,
+                        "workspace_files": workspace_files,
                     },
                 )
             future = asyncio.run_coroutine_threadsafe(operation, event_loop)
@@ -385,6 +469,7 @@ async def inspect_attached_project_excerpts(
                     actor_subject=principal.subject,
                     run_id=agent_run_id,
                     sequence=evidence_sequence,
+                    worker_lease_id=worker_lease_id,
                     event_type="tool_result",
                     evidence=evidence,
                 ),
@@ -408,6 +493,7 @@ async def inspect_attached_project_excerpts(
                     actor_subject=principal.subject,
                     run_id=agent_run_id,
                     expected_version=continuation_version,
+                    worker_lease_id=worker_lease_id,
                     failure_code=failure_code,
                 )
             except (NexusAgentLifecycleError, PyMongoError, RuntimeError) as exc:
@@ -492,22 +578,66 @@ async def inspect_attached_project_excerpts(
                 })
             agent_task += diagnostic_context
 
-        result = await run_in_threadpool(
-            run_nexus_agent, client, model=model,
-            task=agent_task, workspace_tools=tools,
-            cloud_model_consent=True, prior_messages=prior_messages,
-            mode=payload.mode, event_sink=persist_runtime_event,
-            governed_registry=governed_tools,
-            continuation_sink=persist_continuation if lifecycle_store is not None else None,
-            evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
-        )
+        stop_watch_task = None
+        stop_watch_done = asyncio.Event()
+
+        async def watch_for_durable_stop_request() -> None:
+            if lifecycle_store is None or payload.mode != "agent":
+                return
+            while not stop_watch_done.is_set():
+                try:
+                    pending = await lifecycle_store.get_pending_stop_request(
+                        **continuation_scope, worker_lease_id=worker_lease_id,
+                    )
+                    if pending is not None:
+                        stop_request_info.update(pending)
+                        stop_requested.set()
+                        return
+                except NexusAgentLifecycleError:
+                    # A revoked project grant is also a reason to stop at the
+                    # next safe boundary; it cannot be acknowledged as a user stop.
+                    stop_request_info["authorization_revoked"] = True
+                    stop_requested.set()
+                    return
+                except PyMongoError:
+                    # Retry transient store failures; an unobserved stop request
+                    # remains durable and cannot make an unsafe checkpoint claimable.
+                    await asyncio.sleep(0.5)
+                    continue
+                await asyncio.sleep(0.25)
+
+        if lifecycle_store is not None and payload.mode == "agent":
+            stop_watch_task = asyncio.create_task(watch_for_durable_stop_request())
+        try:
+            result = await run_in_threadpool(
+                run_nexus_agent, client, model=model,
+                task=agent_task, workspace_tools=tools,
+                cloud_model_consent=True, prior_messages=prior_messages,
+                mode=payload.mode, event_sink=persist_runtime_event,
+                governed_registry=governed_tools,
+                resume_checkpoint=resume_checkpoint,
+                continuation_sink=persist_continuation if lifecycle_store is not None else None,
+                evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
+                cooperative_stop_check=(
+                    stop_requested.is_set if lifecycle_store is not None and payload.mode == "agent"
+                    else None
+                ),
+            )
+        finally:
+            stop_watch_done.set()
+            if stop_watch_task is not None:
+                stop_watch_task.cancel()
+                try:
+                    await stop_watch_task
+                except asyncio.CancelledError:
+                    pass
     except ModelConfigurationError as exc:
         if "fail_active_continuation" in locals():
             await fail_active_continuation("model_configuration_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
     except McpGatewayError as exc:
@@ -534,6 +664,61 @@ async def inspect_attached_project_excerpts(
             "code": "AUDIT_STORE_UNAVAILABLE",
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
         }) from exc
+    except AgentRunCancelled as exc:
+        if lifecycle_store is None or payload.mode != "agent":
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_AGENT_STOP_UNAVAILABLE",
+                "message": "This Agent run cannot be safely suspended.",
+            }) from exc
+        pending = stop_request_info
+        if not pending.get("stop_request_id") and not pending.get("authorization_revoked"):
+            try:
+                latest = await lifecycle_store.get_pending_stop_request(
+                    **continuation_scope, worker_lease_id=worker_lease_id,
+                )
+                if latest is not None:
+                    pending.update(latest)
+            except (NexusAgentLifecycleError, PyMongoError):
+                pass
+        if pending.get("authorization_revoked"):
+            await fail_active_continuation("project_access_revoked")
+            raise HTTPException(status_code=403, detail={
+                "code": "PROJECT_ACCESS_REVOKED",
+                "message": "Project access was revoked; the Agent run was stopped at a safe boundary.",
+            }) from exc
+        if not pending.get("stop_request_id"):
+            await fail_active_continuation("cooperative_stop_request_missing")
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_STOP_REQUEST_UNAVAILABLE",
+                "message": "NEXUS reached a stop boundary without a verifiable durable stop request.",
+            }) from exc
+        try:
+            suspended = await lifecycle_store.acknowledge_continuation_stop(
+                **continuation_scope,
+                expected_version=max(continuation_version, int(pending["version"])),
+                worker_id=worker_lease_id,
+                stop_request_id=pending["stop_request_id"],
+                worker_lease_id=worker_lease_id,
+            )
+        except (NexusAgentLifecycleError, PyMongoError) as stop_error:
+            await fail_active_continuation("stop_acknowledgement_failed")
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_STOP_ACKNOWLEDGEMENT_FAILED",
+                "message": "NEXUS could not safely persist the cooperative stop acknowledgement.",
+            }) from stop_error
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="suspended", message_count=message_count,
+            file_count=len(payload.workspace_files), mode=payload.mode, model=model,
+        )
+        return {
+            "status": "waiting",
+            "run_id": agent_run_id,
+            "continuation_version": suspended["version"],
+            "conversation_id": conversation_id,
+            "read_only": True,
+            "resumable": True,
+        }
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
         logger.warning("NEXUS inspection rejected safely: %s", type(exc).__name__)
         if "fail_active_continuation" in locals():
@@ -647,7 +832,217 @@ async def inspect_attached_project_excerpts(
         "answer": result.answer, "model": result.model, "read_only": True,
         "tools_executed": result.tool_calls, "tool_names": list(result.tool_names),
         "conversation_persisted": True, "conversation_id": conversation_id,
+        "run_id": agent_run_id, "resumed": is_resume,
         "patch_proposal": patch_proposal,
         "repair_iteration": repair_iteration,
         "max_repair_iterations": _MAX_REPAIR_ITERATIONS if repair_iteration is not None else None,
+    }
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/stop",
+    tags=["nexus"],
+)
+async def stop_active_nexus_agent(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Request a durable cooperative stop for the caller's active Agent run."""
+    if (
+        organization_id != organization_id.strip()
+        or project_id != project_id.strip()
+        or conversation_id != conversation_id.strip()
+    ):
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_RESOURCE_ID",
+            "message": "Resource identifier is invalid.",
+        })
+    try:
+        await _authorize_project(request, organization_id, project_id, principal)
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "PROJECT_STORE_UNAVAILABLE",
+            "message": "Project authorization storage is temporarily unavailable.",
+        }) from exc
+
+    conversation_store = getattr(request.app.state, "conversation_store", None)
+    if conversation_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "CONVERSATION_STORE_UNAVAILABLE",
+            "message": "NEXUS conversation storage is not configured.",
+        })
+    try:
+        conversation = await conversation_store.get_for_owner(
+            organization_id=organization_id,
+            project_id=project_id,
+            owner_issuer=principal.issuer,
+            owner_subject=principal.subject,
+            conversation_id=conversation_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "CONVERSATION_STORE_UNAVAILABLE",
+            "message": "NEXUS conversation storage is temporarily unavailable.",
+        }) from exc
+    if conversation is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "CONVERSATION_NOT_FOUND",
+            "message": "Conversation was not found.",
+        })
+
+    lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+    if lifecycle_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
+            "message": "Durable Agent lifecycle storage is not configured.",
+        })
+    try:
+        requested = await lifecycle_store.request_latest_continuation_stop(
+            organization_id=organization_id,
+            project_id=project_id,
+            conversation_id=conversation_id,
+            actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+        )
+    except NexusAgentLifecycleError as exc:
+        raise HTTPException(status_code=409, detail={
+            "code": "NEXUS_AGENT_NOT_RUNNING",
+            "message": "There is no active Agent run available to stop.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
+            "message": "NEXUS could not persist the stop request.",
+        }) from exc
+
+    return {
+        "status": "stopping",
+        "run_id": requested["run_id"],
+        "continuation_version": requested["version"],
+        "stop_requested": True,
+    }
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/agent-runs/{{run_id}}/resume",
+    tags=["nexus"],
+)
+async def resume_nexus_agent(
+    payload: NexusAgentResumeRequest,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    run_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Claim and resume an authenticated Agent continuation from encrypted state."""
+    if (
+        organization_id != organization_id.strip()
+        or project_id != project_id.strip()
+        or run_id != run_id.strip()
+    ):
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_RESOURCE_ID",
+            "message": "Resource identifier is invalid.",
+        })
+    synthetic_request = NexusChatRequest(
+        messages=[{"role": "user", "content": "Resume the existing Agent run"}],
+        workspace_files=[],
+        attachment_ids=[],
+        cloud_model_consent=payload.cloud_model_consent,
+        model_id=None,
+        conversation_id=payload.conversation_id,
+        mode="agent",
+        resume_run_id=run_id,
+        resume_expected_version=payload.expected_version,
+    )
+    return await inspect_attached_project_excerpts(
+        payload=synthetic_request,
+        request=request,
+        organization_id=organization_id,
+        project_id=project_id,
+        principal=principal,
+    )
+
+
+@router.get(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/conversations/{{conversation_id}}/continuation",
+    tags=["nexus"],
+)
+async def get_nexus_agent_continuation(
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    conversation_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Return resumability metadata for the caller's saved conversation only."""
+    if (
+        organization_id != organization_id.strip()
+        or project_id != project_id.strip()
+        or conversation_id != conversation_id.strip()
+    ):
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_RESOURCE_ID",
+            "message": "Resource identifier is invalid.",
+        })
+    try:
+        await _authorize_project(request, organization_id, project_id, principal)
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "PROJECT_STORE_UNAVAILABLE",
+            "message": "Project authorization storage is temporarily unavailable.",
+        }) from exc
+    conversation_store = getattr(request.app.state, "conversation_store", None)
+    if conversation_store is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "CONVERSATION_STORE_UNAVAILABLE",
+            "message": "NEXUS conversation storage is not configured.",
+        })
+    try:
+        conversation = await conversation_store.get_for_owner(
+            organization_id=organization_id, project_id=project_id,
+            owner_issuer=principal.issuer, owner_subject=principal.subject,
+            conversation_id=conversation_id,
+        )
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "CONVERSATION_STORE_UNAVAILABLE",
+            "message": "NEXUS conversation storage is temporarily unavailable.",
+        }) from exc
+    if conversation is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "CONVERSATION_NOT_FOUND",
+            "message": "Conversation was not found.",
+        })
+    lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+    if lifecycle_store is None:
+        return {"status": "none", "resumable": False}
+    try:
+        waiting = await lifecycle_store.get_latest_waiting_continuation(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=principal.issuer,
+            actor_subject=principal.subject,
+        )
+    except NexusAgentLifecycleError as exc:
+        raise HTTPException(status_code=403, detail={
+            "code": "PROJECT_ACCESS_REVOKED",
+            "message": "Project access is no longer authorized.",
+        }) from exc
+    except PyMongoError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
+            "message": "NEXUS could not load continuation status.",
+        }) from exc
+    if waiting is None:
+        return {"status": "none", "resumable": False}
+    return {
+        "status": "waiting",
+        "run_id": waiting["run_id"],
+        "continuation_version": waiting["version"],
+        "conversation_id": conversation_id,
+        "resumable": True,
     }

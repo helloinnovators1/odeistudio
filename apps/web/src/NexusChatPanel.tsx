@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, getNexusUsageTotals, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusChatUsage, type NexusChatUsageTotals, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, getNexusPendingContinuation, getNexusUsageTotals, listNexusConversations, listNexusModels, requestNexusAgentStop, resumeNexusAgent, sendNexusChatInspection, sendNexusChatStream, type NexusAgentSuspensionResponse, type NexusChatMessage, type NexusChatUsage, type NexusChatUsageTotals, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -206,6 +206,8 @@ export default function NexusChatPanel({
   const [mode, setMode] = useState<"ask" | "plan" | "agent" | "debug">(initialMode);
   const [inspectionRunning, setInspectionRunning] = useState(false);
   const [sending, setSending] = useState(false);
+  const [stopRequested, setStopRequested] = useState(false);
+  const [pendingResume, setPendingResume] = useState<NexusAgentSuspensionResponse | null>(null);
   const [chatError, setChatError] = useState("");
   const [madOpen, setMadOpen] = useState(false);
   const [madMetrics, setMadMetrics] = useState<MadMetrics | null>(null);
@@ -442,10 +444,10 @@ export default function NexusChatPanel({
 
   useEffect(() => {
     if (!access || !config.apiBaseUrl || !organizationId || !projectId) {
-      setConversations([]); setConversationId(""); return;
+      setConversations([]); setConversationId(""); setPendingResume(null); setStopRequested(false); return;
     }
     let active = true;
-    setConversationBusy(true); setMessages([]); setConversationId("");
+    setConversationBusy(true); setMessages([]); setConversationId(""); setPendingResume(null); setStopRequested(false);
     void listNexusConversations(config.apiBaseUrl, organizationId, projectId, access.accessToken)
       .then(async (items) => {
         if (!active) return;
@@ -455,7 +457,15 @@ export default function NexusChatPanel({
           if (!active) return;
           setConversationId(latest.conversation_id);
           setMessages(latest.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
-          setNotice("Loaded your most recent saved conversation.");
+          const waiting = await getNexusPendingContinuation(
+            config.apiBaseUrl, organizationId, projectId,
+            latest.conversation_id, access.accessToken,
+          );
+          if (!active) return;
+          setPendingResume(waiting);
+          setNotice(waiting
+            ? "Loaded your most recent conversation with a paused Agent run ready to resume."
+            : "Loaded your most recent saved conversation.");
         } else { setNotice("No saved conversations in this project. Start a new conversation."); }
       })
       .catch((cause: unknown) => { if (active) setChatError(errorMessage(cause)); })
@@ -490,7 +500,7 @@ export default function NexusChatPanel({
       setAccess(null); setAuthBusy(false); setAuthError(error);
       setOrganizations([]); setOrganizationId(""); setOrganizationError("");
       setProjects([]); setProjectId(""); setProjectError("");
-      setMessages([]); setConversations([]); setConversationId("");
+      setMessages([]); setConversations([]); setConversationId(""); setPendingResume(null); setStopRequested(false);
       setDraft(""); setConsent(false); setAttachActiveFile(false); setUseAttachedTools(false); setChatError("");
       setTaskPlan(null); setTaskError(""); setPatchProposals([]); setSelectedPatch(null); setPatchError("");
       setExecutionProfiles([]); setExecutionProfileId(""); setExecutionRun(null); setExecutionEvents([]); executionEventVersionRef.current = -1; setExecutionArtifacts(null); setExecutionDiagnostics(null);
@@ -1589,6 +1599,10 @@ export default function NexusChatPanel({
       setNotice("Local demo only · messages are not sent to an AI model or saved.");
       return;
     }
+    if (pendingResume) {
+      setChatError("This conversation has a paused Agent run. Resume it or start a new conversation before sending another message.");
+      return;
+    }
     if (mode === "plan") {
       if (imageAttachments.some((item) => item.conversation_id === conversationId)) {
         setChatError("Image input is available in Ask and Debug mode; Plan mode currently accepts text only.");
@@ -1605,6 +1619,7 @@ export default function NexusChatPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     setSending(true);
+    setStopRequested(false);
     const requestedPaths = [...new Set([
       ...(attachActiveFile && activeFile ? [activeFile.path] : []),
       ...selectedContextPaths,
@@ -1697,6 +1712,14 @@ export default function NexusChatPanel({
           } : {}),
           signal: controller.signal,
         });
+        if (inspected.status === "waiting") {
+          setPendingResume(inspected);
+          setStopRequested(false);
+          setNotice("Agent paused safely. Resume this run to continue from its encrypted checkpoint.");
+          return;
+        }
+        setPendingResume(null);
+        setStopRequested(false);
         setMessages((current) => [...current, {
           id: "inspect-" + newMessageId(), role: "assistant" as const, content: inspected.answer, mode: "agent" as const,
         }].slice(-20));
@@ -1768,12 +1791,92 @@ export default function NexusChatPanel({
       ).then(setUsageTotals).catch((cause) => setUsageTotalsError(errorMessage(cause)));
       setNotice("Streaming response saved from " + response.model + ". Conversation history is stored in your authorized project.");
     } catch (cause) {
+      setStopRequested(false);
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
       if (controller.signal.aborted) {
         setNotice(isInspection ? "Inspection cancelled in the browser; server-side model work may finish." : "Stream cancelled. The submitted user turn remains saved; provider cancellation is best-effort.");
       } else {
         setChatError(errorMessage(cause));
       }
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setSending(false);
+      setInspectionRunning(false);
+    }
+  }
+
+
+  async function stopAgent() {
+    if (!access?.accessToken || !organizationId || !projectId || !conversationId || stopRequested) return;
+    setStopRequested(true);
+    setChatError("");
+    try {
+      await requestNexusAgentStop(
+        config.apiBaseUrl, organizationId, projectId,
+        conversationId, access.accessToken,
+      );
+      setNotice("Stop requested. NEXUS will finish its current provider/tool round and pause at a safe checkpoint.");
+    } catch (cause) {
+      setStopRequested(false);
+      setChatError(errorMessage(cause));
+    }
+  }
+
+  async function resumeAgent() {
+    if (!pendingResume || !access?.accessToken || !organizationId || !projectId || !conversationId || sending) return;
+    if (!consent) {
+      setChatError("Please confirm cloud-model consent before resuming this Agent run.");
+      return;
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setSending(true);
+    setInspectionRunning(true);
+    setStopRequested(false);
+    setChatError("");
+    try {
+      const resumed = await resumeNexusAgent(
+        config.apiBaseUrl, organizationId, projectId,
+        pendingResume.run_id, conversationId, pendingResume.continuation_version,
+        consent, access.accessToken, fetch, controller.signal,
+      );
+      if (resumed.status === "waiting") {
+        setPendingResume(resumed);
+        setStopRequested(false);
+        setNotice("Agent paused again at a safe checkpoint. Resume when ready.");
+        return;
+      }
+      setPendingResume(null);
+      setStopRequested(false);
+      setRepairContext(null);
+      setMessages((current) => [...current, {
+        id: "resume-" + newMessageId(),
+        role: "assistant" as const,
+        content: resumed.answer,
+        mode: "agent" as const,
+      }].slice(-20));
+      if (resumed.patch_proposal) {
+        setPatchProposals((items) => [
+          {
+            proposal_id: resumed.patch_proposal!.proposal_id,
+            title: resumed.patch_proposal!.title,
+            status: resumed.patch_proposal!.status,
+            version: resumed.patch_proposal!.version,
+            file_count: resumed.patch_proposal!.file_count,
+            created_at: resumed.patch_proposal!.created_at,
+            updated_at: resumed.patch_proposal!.updated_at,
+          },
+          ...items.filter((item) => item.proposal_id !== resumed.patch_proposal!.proposal_id),
+        ].slice(0, 30));
+        await loadPatchProposal(resumed.patch_proposal.proposal_id);
+        setNotice("Resumed Agent completed and saved a review-only patch proposal. Review it before applying.");
+      } else {
+        setNotice("Agent resumed from its encrypted checkpoint and completed the run.");
+      }
+    } catch (cause) {
+      setStopRequested(false);
+      if (controller.signal.aborted) setNotice("Resume request cancelled in the browser; server-side recovery may finish.");
+      else setChatError(errorMessage(cause));
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setSending(false);
@@ -1806,7 +1909,7 @@ export default function NexusChatPanel({
       <div className="pane-heading">
         <div><span className="pane-kicker">Tab · ODEI NEXUS</span><strong>{selectedProject?.name ?? "AI Chat"}</strong></div>
         <div className="nexus-header-actions">
-          {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
+          {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setPendingResume(null); setStopRequested(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
           {demoMode && <button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button>}
           {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button><button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
           <button className="icon-button" aria-label="Close NEXUS chat" onClick={onClose}>×</button>
@@ -1993,12 +2096,17 @@ export default function NexusChatPanel({
               <select id="nexus-conversation-id" value={conversationId} disabled={conversationBusy || sending}
                 onChange={async (event) => {
                   const selected = event.target.value;
-                  if (!selected) { setConversationId(""); setMessages([]); return; }
+                  if (!selected) { setConversationId(""); setMessages([]); setPendingResume(null); setStopRequested(false); return; }
                   setConversationBusy(true);
                   try {
                     const item = await getNexusConversation(config.apiBaseUrl, organizationId, projectId, access!.accessToken, selected);
                     setConversationId(item.conversation_id);
                     setMessages(item.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
+                    const waiting = await getNexusPendingContinuation(
+                      config.apiBaseUrl, organizationId, projectId, selected, access!.accessToken,
+                    );
+                    setPendingResume(waiting);
+                    setStopRequested(false);
                     setChatError("");
                   } catch (cause) { setChatError(errorMessage(cause)); }
                   finally { setConversationBusy(false); }
@@ -2008,9 +2116,15 @@ export default function NexusChatPanel({
               </select>
               <div className="nexus-conversation-actions">
                 <button type="button" className="nexus-link-button" disabled={sending || conversationBusy}
-                  onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setChatError(""); }}>
+                  onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setChatError(""); setPendingResume(null); setStopRequested(false); }}>
                   New
                 </button>
+                {pendingResume && conversationId && (
+                  <button type="button" className="nexus-link-button" disabled={sending || conversationBusy}
+                    onClick={() => void resumeAgent()}>
+                    Resume Agent
+                  </button>
+                )}
                 {conversationId && (
                   <button type="button" className="nexus-link-button" disabled={sending || conversationBusy}
                     onClick={async () => {
@@ -2021,6 +2135,8 @@ export default function NexusChatPanel({
                         setConversations((items) => items.filter((item) => item.conversation_id !== conversationId));
                         setConversationId("");
                         setMessages([]);
+                        setPendingResume(null);
+                        setStopRequested(false);
                         setNotice("Saved conversation deleted.");
                       } catch (cause) { setChatError(errorMessage(cause)); }
                       finally { setConversationBusy(false); }
@@ -2742,7 +2858,10 @@ export default function NexusChatPanel({
               <div>
                 <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
-                  ? <button type="button" onClick={() => abortRef.current?.abort()}>{inspectionRunning ? "Cancel inspection" : "Stop"}</button>
+                  ? <button type="button" disabled={inspectionRunning && (stopRequested || !conversationId)}
+                      onClick={() => { if (inspectionRunning) void stopAgent(); else abortRef.current?.abort(); }}>
+                      {inspectionRunning ? (stopRequested ? "Stop requested…" : "Stop Agent") : "Stop"}
+                    </button>
                   : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy}>Send</button>}
                 <button type="button" className="nexus-secondary-button" onClick={() => void planTask()}
                   disabled={demoMode || !draft.trim() || !consent || conversationBusy || sending || taskBusy} title={demoMode ? "Task planning requires authenticated API access" : "Plan task"}>
