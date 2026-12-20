@@ -1193,3 +1193,10 @@ PR #252 follow-up CI update: Training Worker CI run `50653610280` (push) complet
 **PR #301 — Companion journal validation.** Exact-head API CI `50649662649`, API Container Build `50649662684`, Security Scanning `50649662585` and Desktop Release `50649662578` completed successfully. All three desktop package jobs passed; release asset publication was skipped. PR remains Draft/open/unmerged.
 
 These exact-head workflow results validate only the code and tests in the named PR heads. They do not imply merge approval, production integration or deployment. Vercel deployment remains blocked by the documented daily build limit; no retries, quota workarounds, production traffic changes, production database mutations or secret changes were performed.
+
+
+### Release integration cross-check (2026-12-20)
+
+**PR #307 — release remediation integrated with the ecosystem ledger.** Head `47428593c33232ddd3fea0059ecea2792eb9559d`: API CI `50648788536` passed all 8 jobs; Security Scanning `50648788657` passed all 5 jobs; Desktop Release `50648788538` passed macOS, Windows and Linux packaging, while release asset publication was skipped. This PR contains the standalone ODEI production smoke correction, DOMPurify dependency remediation and node-gyp packaging compatibility fix. PR remains Draft/open/unmerged; no deployment or release publication is implied.
+
+**PR #305 — documentation-only ledger validation caveat.** Its earlier merge-ref Security Scanning run `50653492879` failed the web dependency audit because the merge ref still contained the vulnerable DOMPurify version (<=3.4.18), and Desktop Release run `50653492888` failed all three platform package jobs because the base merge ref's node-gyp compatibility patch did not recognize the installed upstream layout. These are the known mainline release blockers addressed by PR #307, not a failure in the ledger Markdown itself. PR #305 remains Draft/open/unmerged. Do not claim #305 CI is green; prefer reviewing the integrated #307 change set for the runtime/release fixes and retain the ledger PR as documentation until the dependent fixes are integrated.
