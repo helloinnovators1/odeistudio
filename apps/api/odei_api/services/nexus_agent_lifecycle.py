@@ -497,7 +497,16 @@ class MongoNexusAgentLifecycleStore:
         if record is None:
             return expected_version
         expires_at = record.get("expires_at")
-        if not isinstance(expires_at, datetime) or expires_at > now:
+        if not isinstance(expires_at, datetime):
+            return expected_version
+        # PyMongo returns naive UTC datetimes by default even when the stored
+        # BSON date was written with an aware UTC value. Normalize only for the
+        # Python comparison; keep the original value for the exact CAS query.
+        comparable_expiry = (
+            expires_at.replace(tzinfo=timezone.utc)
+            if expires_at.tzinfo is None else expires_at
+        )
+        if comparable_expiry > now:
             return expected_version
         if int(record.get("version", -1)) != expected_version:
             raise NexusAgentLifecycleError("Expired continuation version changed before recovery")
