@@ -46,6 +46,13 @@ class FakeAgentLifecycleStore:
             "stop_request_id": "b" * 32,
         }
 
+    async def claim_continuation(self, *, expected_version, **_kwargs):
+        return {
+            "version": expected_version + 1,
+            "worker_lease_id": "6" * 32,
+            "state": self.saved_continuations[-1]["payload"],
+        }
+
     async def next_evidence_sequence(self, **_kwargs):
         return 1
 
