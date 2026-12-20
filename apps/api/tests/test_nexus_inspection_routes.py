@@ -701,5 +701,7 @@ def test_nexus_agent_tool_capability_mapping_is_explicit_and_fail_closed():
         "unknown_future_tool",
         "mcp_unreviewed_server_tool",
         None,
+        [],
+        {},
     ):
         assert _registered_agent_tool_capability(unclassified) is None
