@@ -894,7 +894,7 @@ class MongoNexusAgentLifecycleStore:
         # conditional write to the continuation document forces a write conflict
         # with a concurrent stop acknowledgement/recovery claim, so a stale
         # worker cannot pass a read check and insert evidence after lease rotation.
-        async with self._client.start_session() as session, session.start_transaction():
+        async with self._client.start_session() as session, await session.start_transaction():
             active = await self._continuations.find_one_and_update(
                 active_lease_query,
                 {"$set": {"last_evidence_at": now}},
