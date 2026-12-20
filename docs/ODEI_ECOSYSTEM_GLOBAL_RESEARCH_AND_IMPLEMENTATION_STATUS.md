@@ -1908,3 +1908,8 @@ The following 2026 research results add concrete acceptance criteria to the exis
 7. Prompt-injection, memory poisoning, malicious tool output and dependency supply-chain red-team suites.
 8. Security-sensitive code generation tests mapped to CWE classes.
 9. Independent verification and reviewer calibration with false-acceptance sampling.
+
+
+### Training-worker checkpoint follow-up — current source head
+- Added a literal NUL-byte path regression fixture in commit 6c40109510f77a7b98cf932ca4d24b36f6f7016f; this is now the latest PR #252 source head.
+- Workflow lookup for this exact head returned no run record at the latest poll. Earlier Training Worker CI run 50681939268 belongs to superseded head 7070d771384ad380d52eb77a8b52392ca825c8c1 and does not validate this head. Recheck the exact head before claiming CI.
