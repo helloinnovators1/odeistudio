@@ -78,3 +78,18 @@ def test_malformed_metric_mappings_are_rejected(results, thresholds):
             dataset_fingerprint="dataset-r1", benchmark_suite_id="suite-v1",
             results=results, thresholds=thresholds,
         )
+
+
+@pytest.mark.parametrize("direction,actual,threshold", [
+    (["min"], 0.95, 0.9),
+    ("min", 10**10000, 0.9),
+    ("max", 0.95, 10**10000),
+])
+def test_malformed_direction_and_overflowing_numbers_are_rejected(direction, actual, threshold):
+    with pytest.raises(EvaluationError):
+        evaluate_metrics(
+            candidate_id="candidate-1", base_model_revision="base-r1",
+            dataset_fingerprint="dataset-r1", benchmark_suite_id="suite-v1",
+            results={"accuracy": actual},
+            thresholds={"accuracy": {"direction": direction, "threshold": threshold}},
+        )
