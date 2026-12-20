@@ -777,3 +777,8 @@ PR #301 was extended with durable receipt validation:
 PR #296 head `d225eead3a0e06b054964a854aba57eb87019f1a` now has successful API CI (8 jobs), Security Scanning (5 jobs) and API Container Build. This validates that commit's tests/build/scans only; it does not establish full governed model-tool write execution or production readiness.
 
 The ledger PR #297 head `50d43a7c70a9cdacf64d828b486c3b31f862a4a4` also completed API CI (8 jobs), Security Scanning (5 jobs) and Linux/Windows/macOS packaging successfully; draft release-asset publication was skipped.
+
+
+## Newest Companion receipt-hardening CI queued — 2026-12-20
+
+For PR #301 exact head `ff66da9b08f0d08809c77fdecf20bb09cd105ded`, GitHub created fresh workflows: API CI run `50622661373`, Security Scanning `50622661309`, Desktop Release `50622661407`, API Container Build `50622661357`. At the latest poll, API CI production smoke was in progress and other API jobs queued; security jobs were in progress/queued; Windows desktop packaging was in progress and Linux/macOS queued; container build queued. No pass is claimed for this newest head yet.
