@@ -1515,3 +1515,7 @@ Current head: `a2b8dd04f3ff584a78c9172593f744c0f8f076a5`.
 - CI success does not verify provider account connection or production MongoDB identity, intended data state, topology, migration or backup/restore.
 
 The ecosystem inventory remains the 18-domain research programme in this document. Current open PRs also cover multimodal attachments, provider usage metering, model routing, cancellation propagation, settings/Companion integration, responsive Studio, AST indexing, desktop packaging, MAC/MAD and dependency updates. These remain separately reviewable and may be stacked; reconcile dependencies and overlapping files before integration.
+
+
+### Follow-up CI poll — PR #191
+After the initial no-runs observation, GitHub Actions created four workflows for current head `5eb3edf3d2deb7dc64aafc08bd98998ade973d62`: API Container Build and API CI pending, Security Scanning pending, Desktop Release queued. No outcomes are available yet. The MAD watcher correction remains unverified until these complete.
