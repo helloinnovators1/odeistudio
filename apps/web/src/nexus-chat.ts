@@ -459,6 +459,34 @@ export async function resumeNexusAgent(
 }
 
 
+export async function getNexusPendingContinuation(
+  apiBaseUrl: string, organizationId: string, projectId: string,
+  conversationId: string, accessToken: string, fetcher: typeof fetch = fetch,
+): Promise<NexusAgentSuspensionResponse | null> {
+  const conversation = requireIdentifier(conversationId, "Conversation ID");
+  const payload = await conversationRequest(
+    apiBaseUrl, organizationId, projectId, accessToken,
+    `/${encodeURIComponent(conversation)}/continuation`, "GET",
+    undefined, undefined, fetcher,
+  );
+  if (payload.status === "none" && payload.resumable === false) return null;
+  if (
+    payload.status !== "waiting" || typeof payload.run_id !== "string" ||
+    !Number.isSafeInteger(payload.continuation_version) ||
+    (payload.continuation_version as number) < 1 ||
+    payload.conversation_id !== conversation || payload.resumable !== true
+  ) throw new NexusChatTransportError("NEXUS returned invalid continuation status.", 200);
+  return {
+    status: "waiting",
+    run_id: payload.run_id,
+    continuation_version: payload.continuation_version as number,
+    conversation_id: conversation,
+    read_only: true,
+    resumable: true,
+  };
+}
+
+
 export interface NexusConversationMessage {
   message_id: string;
   role: "user" | "assistant";
