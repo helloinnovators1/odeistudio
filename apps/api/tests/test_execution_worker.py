@@ -235,3 +235,29 @@ async def test_worker_fails_closed_when_snapshot_digest_does_not_match(tmp_path)
     assert runs.finished["outcome"] is ExecutionRunStatus.FAILED
     assert artifacts.values is None
     assert list(workspace_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("worker_id", [None, "", " ", "worker\\nunsafe", "x" * 129, [], {}])
+def test_execution_worker_rejects_invalid_worker_identifier(tmp_path, worker_id):
+    workspace_root = tmp_path / "worker"
+    workspace_root.mkdir()
+    with pytest.raises(ValueError, match="worker_id"):
+        ExecutionWorker(
+            worker_id=worker_id, runs=object(), snapshots=object(),
+            artifacts=object(), registry=object(), sandbox=object(),
+            workspace_root=workspace_root, tasks=object(), task_events=object(),
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("idle_seconds", [True, float("nan"), float("inf"), 0, 31, "1", None])
+async def test_execution_worker_rejects_invalid_supervisor_idle_interval(tmp_path, idle_seconds):
+    workspace_root = tmp_path / "worker"
+    workspace_root.mkdir()
+    worker = ExecutionWorker(
+        worker_id="worker-test", runs=object(), snapshots=object(),
+        artifacts=object(), registry=object(), sandbox=object(),
+        workspace_root=workspace_root, tasks=object(), task_events=object(),
+    )
+    with pytest.raises(ValueError, match="idle_seconds"):
+        await worker.serve(idle_seconds=idle_seconds)
