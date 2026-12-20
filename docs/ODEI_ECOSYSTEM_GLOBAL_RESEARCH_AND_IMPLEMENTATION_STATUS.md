@@ -1621,3 +1621,13 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #318 exact-head API CI, API container build and Security Scanning were queued at the last poll; no pass is claimed.
 - PR #319 exact-head workflow runs had not yet appeared at the last poll; no pass is claimed.
 - PR #305 ledger workflow runs are pending/queued on the latest recorded ledger commit; no pass is claimed.
+
+
+## 2026-12-20 NEXUS parallel worker configuration hardening
+
+- PR #320 (fix/parallel-worker-strict-config-types-20261220) rejects boolean, float and string values for integer lease, heartbeat and retry settings; validates worker identifiers at startup; and rejects boolean, non-finite and out-of-range supervisor idle intervals.
+- Added regression tests for malformed worker configuration and invalid idle intervals.
+- Latest PR #320 head: 4386ce3b102144e4af5c1269b5efb35b84374ce4. Workflow discovery had not returned exact-head runs at the last poll; no CI pass is claimed. PR remains Draft.
+- PR #318 API container build passed; API CI was in progress and Security Scanning remained queued at the last poll.
+- PR #319 API container build passed; API CI and Security Scanning remained queued at the last poll.
+
