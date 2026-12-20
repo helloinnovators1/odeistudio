@@ -173,6 +173,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                     key=decode_lifecycle_key(settings.nexus_agent_state_key.get_secret_value()),
                     client=client,
                     projects=application.state.mongo_database["projects"],
+                    project_memberships=application.state.mongo_database["project_memberships"],
                 )
                 await lifecycle_store.initialize()
                 application.state.nexus_agent_lifecycle_store = lifecycle_store
