@@ -1034,3 +1034,39 @@ PR #306 remains Draft. Re-run desktop packaging after PR #304's fix is merged/re
 - PR #306 remains Draft; its Desktop Release failed on the pre-existing node-gyp mainline incompatibility (PR #304 is the remediation), and its Security Scanning run remains pending with zero jobs.
 
 Issue #269 has been updated with this distinction. The Security Scanning zero-job recurrence remains unresolved; API CI's docs-only path-filter behavior should not be conflated with it.
+
+
+### Parallel PR exact-head validation matrix — 2026-12-20
+
+This matrix records the workflow conclusions retrieved during the latest repository audit. "Pass" means the named workflow completed successfully on the listed PR head, not that the PR is merged or production-ready.
+
+| PR / stream | Exact head | Latest retrieved checks | Result / remaining gate |
+|---|---|---|---|
+| #296 NEXUS lifecycle | `d225eead3a0e06b054964a854aba57eb87019f1a` | API CI, Security Scanning, API Container Build | All pass; end-to-end approval/worker/recovery acceptance remains |
+| #298 desktop node-gyp | `e9b8d912bb600d1c620cca53f339f9f5d6f857a9` | API CI, Security Scanning, Desktop Release | All pass on this PR head |
+| #299 DOMPurify | `50deeaee3199f7941ccd903a4aede06ede7975f5` | API CI, Security Scanning, Desktop Release | All pass on this PR head |
+| #300 Companion cross-process leases | `eac93cabc2dba68defd804010ce501ce7eec6a52` | API CI, Security Scanning, API Container Build, Desktop Release | All pass; integration with complete transaction recovery remains |
+| #301 Companion journal validation | `32d79334cf8a129e7b2e8d345acb224881b3ce82` | API CI, Security Scanning, API Container Build, Desktop Release | All pass on this PR head |
+| #302 MCP optional arguments | `0a79fd4b3d9cd444b246499d23d693ce3b6ee612` | API CI, Security Scanning, API Container Build, Desktop Release | All pass on this PR head |
+| #303 repository-index bounds | `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41` | API CI, Security Scanning, API Container Build, Desktop Release | All pass on this PR head |
+| #304 combined release remediation | `3d7f228993c96f19521d8269b75fb07b544048d3` | API CI, Security Scanning, Desktop Release | All pass on this PR head |
+| #264 MAC readiness | `186e4c1a582548409a096e0030873393589978eb` | API CI, Security Scanning, API Container Build, Desktop Release | All pass; provider operations and real deployment worker still unproven |
+| #255 responsive Studio | `048897d34cbb90a48e30e8b6023354972feae3c3` | API CI, Security Scanning, Desktop Release | All pass; full authenticated browser/accessibility acceptance remains |
+| #191 MAD/workspace watcher | `751be7c13a16cc9f6a76af4df2d6982e4986c89e` | API CI, Security Scanning, API Container Build, Desktop Release | All pass; branch reconciliation and operational telemetry acceptance remain |
+| #192 repository symbols | `727712a1328e316fe40dd87ce10d71b97c25e534` | API CI, Security Scanning, API Container Build, Desktop Release | All pass; bounded Python AST foundation only, multi-language/index lifecycle remains |
+| #252 training worker | `2d9d45ed767f2d5d93b62fba4d9423f526ce50cd` | Training Worker CI, Security Scanning | Both pass; production compute and full registry lifecycle remain |
+| #250 training platform | `295e5ed5eb51776004907e38c3389a105922f84f` | API CI, Security Scanning, API Container Build pass; Desktop Release Linux/Windows pass, macOS job cancelled | Not a full desktop pass; #252 is the newer training worker branch |
+| #259 Companion/settings integration | `297133e8f49058f3303b354abb74819498f9df8a` | API CI, Security Scanning, API Container Build pass; Desktop Release cancelled | Re-run desktop acceptance after dependency reconciliation |
+| #267 MongoDB fail-closed gate | `402f43db8662fe74a2a6140412a756319d36ae7c` | API CI and API Container Build pass; Security Scanning web audit fails on DOMPurify <=3.4.18 | #299/#304 contain the dependency remediation; rebase/revalidate before merge |
+| #273 multimodal research | `49bb5634e0f5c6504d8bd0c7e210ec42b837dc47` | Desktop Release fails on old node-gyp patch guard; Security Scanning web audit fails on DOMPurify | These are the same baseline defects addressed on #304; rebase/revalidate after dependency fixes are integrated |
+| #297 global research ledger | Latest head observed in PR metadata changed during audit; check live PR head before relying on prior SHA | API CI docs-only path filter can legitimately produce no jobs; Security Scanning zero-job pending has recurred; Desktop Release jobs were running | Keep #269 open; poll exact latest head before treating checks as complete |
+
+### Root-cause interpretation and next action
+
+1. The DOMPurify audit failure on #267/#273 is specifically the transitive Monaco dependency pulling DOMPurify `<=3.4.18`; PR #299 and combined PR #304 provide passing remediation branches. Reconcile those dependency changes into affected branches before rerunning their security scans.
+2. The old node-gyp patch guard failure on #273 is the pre-remediation install.js layout incompatibility; PR #298 and combined PR #304 have passing cross-platform Desktop Release checks on their respective heads.
+3. PR #250's macOS desktop job was cancelled, not passed. Do not describe its desktop matrix as fully green. Prefer the newer #252 worker stream and validate packaging on a branch that includes the #304 compatibility fix.
+4. PR #297's documentation-only API CI no-job result is expected from its code-only path filter. A pending Security Scanning run with no jobs remains a distinct scheduling anomaly; preserve the issue and gather additional evidence.
+5. The passing #264/#255/#191/#192/#252 and #300–303 branch checks are useful evidence for parallel module work, but the PRs are open Drafts and their end-to-end runtime acceptance remains separate.
+
+No workflow path filters, concurrency controls, security checks, approval policies or branch protections were relaxed to obtain these results.
