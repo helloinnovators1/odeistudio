@@ -494,3 +494,39 @@ For #300, the workflow-run job endpoint returned no jobs for several pending run
 The parallel tracks remain: (1) NEXUS durable approval-to-execution and recovery, (2) Companion journal/lease fault injection and platform parity, (3) repository intelligence multi-language/incremental indexing, (4) MCP/browser least-privilege grants and isolation, (5) Studio authenticated responsive E2E, (6) ODID/MAC/MAD provider and deployment readiness, (7) isolated model training and evaluation, and (8) release/CI/protected-main hygiene.
 
 No PR in this snapshot is authorized for automatic merge solely because one or more checks passed. NEXUS write-capable tools remain disabled until the full authenticated approval, atomic consumption, execution evidence, restart recovery and independent verification lifecycle is accepted. Production remains NO-GO until MongoDB readiness and authenticated production smoke tests pass.
+
+
+## Live repository refresh — 2026-12-20 11:20 UTC
+
+This refresh supersedes earlier queued/pending status rows above where the exact head SHA matches. Repository default branch `main` was observed at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`. The research ledger itself is on PR #297 branch `docs/global-ecosystem-research-status-20261220`, head `b6f61374212678ff07f9cbcd1734f47d2becf732`; it is still open and draft, not merged to main.
+
+### New independently scoped fixes and validation
+
+| PR | Exact head | Scope | Latest observed validation |
+|---|---|---|---|
+| #300 | `eac93cabc2dba68defd804010ce501ce7eec6a52` | Cross-process Companion workspace-lease exclusion acceptance | API CI, MongoDB integration, web, Windows/Linux Python matrix, security scanning and Linux/Windows desktop packaging succeeded |
+| #301 | `5ccebc3a0206bb2af9ceee1366051ce77c002c13` | Strict 64-character lowercase hexadecimal Companion journal root-key validation | API CI, MongoDB integration, web, Windows/Linux Python matrix, security scanning and macOS desktop packaging succeeded |
+| #302 | `7d79c66d097003f4ecb6c2fc16f6377c22d2ddd4` | Preserve and validate optional MCP tool arguments in narrowed schemas | API CI, MongoDB integration, web, Windows/Linux Python matrix, security scanning and Linux/macOS/Windows desktop packaging succeeded |
+| #303 | `d591e4a0d9efc9908a1f3daae6c6bfe9d2a0107c` | Bound repository-intelligence query limits and reject invalid types before database access | API CI, MongoDB integration, web, Windows/Linux Python matrix, security scanning and Linux/macOS/Windows desktop packaging succeeded |
+| #264 | `186e4c1a582548409a096e0030873393589978eb` | MAC deployment-readiness control-plane foundations | API CI, MongoDB integration, web, Windows/Linux Python matrix, security scanning, API container build and Linux/macOS/Windows packaging succeeded |
+| #296 | `fdc425faecd3da9c27bcae277cb06274b45e326d` | NEXUS worker stop acknowledgement and continuation fencing | API CI, MongoDB integration, web, Windows/Linux Python matrix, security scanning and container build succeeded |
+| #297 | `b6f61374212678ff07f9cbcd1734f47d2becf732` | This ecosystem research ledger and associated compatibility/dependency corrections | API CI, MongoDB integration, web, Windows/Linux Python matrix, security scanning and Linux/macOS/Windows packaging succeeded |
+
+The above are exact-head workflow observations, not production acceptance. The desktop release workflow's release-asset publication step was skipped on pull-request events; platform packaging jobs passed where listed. All listed PRs remained open/draft at this refresh. Passing CI does not authorize merging, enable NEXUS write tools, or establish provider/production readiness.
+
+### Implementation inventory refinements
+
+- **Companion:** PR #300 adds a real spawn-based cross-process lease-exclusion test; PR #301 aligns journal root-key validation with the lease's lowercase SHA-256 identity format. The remaining crash-point, concurrent external-edit, recovery and Windows/POSIX fault-injection matrix is still open.
+- **MCP:** PR #302 fixes schema narrowing so optional declared properties are retained and validated while required fields and `additionalProperties: false` remain intact. OAuth lifecycle, server trust, per-tool grants, refresh/revocation and hostile-server integration acceptance remain open.
+- **Repository intelligence:** PR #303 bounds symbol/reference result counts and dependency-edge retrieval, rejects booleans/floats/strings for integer limits, and rejects empty/oversized search names before database access. It does not complete multi-language parsing, incremental indexing, semantic ranking, freshness guarantees or retrieval-quality evaluation.
+- **MAC:** PR #264's readiness engine and authenticated/audited API foundations have green exact-head checks. Real provider adapters, production secret resolution, hardened deployment-worker hosting, provider rollback/compensation and live drift reconciliation remain unproven.
+- **NEXUS:** PR #296's stop acknowledgement and worker fencing checks pass. The complete authenticated approval-to-write journey, atomic one-use approval consumption in the actual model-tool loop, independent tool-result verification, crash/restart acceptance and bounded repair/reverification remain release blockers. Keep write-capable tools disabled.
+- **Global ledger:** PR #297 itself has green exact-head CI/security/desktop packaging checks. It remains a draft documentation/remediation PR until reviewed and merged.
+
+### Active issue register — refreshed
+
+The open issue search returned these outstanding work items: #87 Companion multi-file transaction/recovery; #88 governed NEXUS tool loop and automated verification/repair; #64 browser E2E/accessibility/responsive regression; #90 isolated browser automation/MCP/event-driven agents; #89 parallel agents/worktrees/durable jobs; #86 project-scoped repository indexing; #269 Actions runs pending with zero jobs; #265 production MongoDB readiness; #84 production deployment; #170 project deletion/Companion/GridFS recovery; #175 DOMPurify remediation tracking; #63 protected-main reviews and required checks; and #195 workflow dependency dispatch gating. Issue states should be refreshed before closing any item.
+
+### Current operational decision
+
+Production remains **NO-GO**. Main remains at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; the above work is in pull requests and is not part of main until merged. Continue the parallel engineering lanes, but do not merge solely on green CI. Preserve MongoDB/ODID/worker readiness gates, exact-principal approval binding, independent review, protected-main enforcement and the user's instruction not to use Vercel Sandbox.
