@@ -870,7 +870,7 @@ All five PRs remain open Draft PRs at this poll. Passing exact-head CI does not 
 
 ### Parallel remediation created during this audit
 
-- **PR #304** (`fix/standalone-smoke-and-dompurify-20261220`) integrates the standalone ODEI smoke correction from PR #272 with the DOMPurify 3.5.1 package/lockfile remediation from PR #299. It is Draft and its exact-head API CI and Security Scanning were pending at the time of this snapshot. It is not merged and must pass all checks and independent review.
+- **PR #304** (`fix/standalone-smoke-and-dompurify-20261220`) integrates the standalone ODEI smoke correction from PR #272, the DOMPurify 3.5.1 package/lockfile remediation from PR #299, and the node-gyp 13.2 tar v8 iterator compatibility patch plus regression tests from PR #298. Its initial exact-head Desktop Release run failed on all platforms at the node-gyp patch step; after integrating the compatibility fix, new exact-head API CI, Security Scanning and Desktop Release runs were queued. It remains Draft/unmerged and must pass all checks and independent review.
 - PRs #296 and #298–303 were inspected as open Draft work. Their latest observed exact-head API/security/container/desktop runs were successful where applicable; this is branch-level CI evidence only, not merge or production acceptance.
 - The latest observed PR #297 documentation head `f6e7ce24a551b84de784b99be84c2f3dd3c737b1` passed API CI, Security Scanning and Desktop Release. The branch remains Draft/unmerged; review the five-file scope carefully because it also includes the separate node-gyp and DOMPurify remediations now tracked by focused PRs.
 
