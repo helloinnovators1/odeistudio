@@ -546,3 +546,16 @@ def test_receipt_rejects_corrupt_or_non_object_persisted_json(tmp_path):
         )
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink alias identity")
+def test_workspace_root_key_unifies_symlink_aliases_for_same_native_directory(tmp_path):
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(selected, target_is_directory=True)
+    native_identity = f"posix:{os.stat(selected).st_dev}:{os.stat(selected).st_ino}"
+
+    assert workspace_root_key(selected, native_identity) == workspace_root_key(
+        alias, native_identity
+    )
