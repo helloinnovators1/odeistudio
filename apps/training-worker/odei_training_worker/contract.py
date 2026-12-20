@@ -147,14 +147,30 @@ class EnvelopeReplayGuard:
 
 def stage_artifact(source_root: str | Path, relative_path: str, destination_root: str | Path) -> dict[str, Any]:
     """Copy one regular file into a private staging area and verify its digest."""
+    if (
+        not isinstance(relative_path, str)
+        or not relative_path
+        or Path(relative_path).is_absolute()
+        or any(part in {"", ".", ".."} for part in Path(relative_path).parts)
+    ):
+        raise ContractError("artifact source path must be a normalized relative path")
     source_root = Path(source_root).resolve(strict=True)
     source = source_root / relative_path
     try:
+        # Reject symlinks in every path component, not just the final filename.
+        # A symlinked parent can otherwise resolve back inside the allowed root.
+        current = source_root
+        for part in Path(relative_path).parts:
+            current = current / part
+            if current.is_symlink():
+                raise ContractError("only regular non-symlink artifacts may be staged")
         resolved = source.resolve(strict=True)
         resolved.relative_to(source_root)
+    except ContractError:
+        raise
     except (OSError, ValueError) as exc:
         raise ContractError("artifact source is missing or escapes the allowed root") from exc
-    if source.is_symlink() or not resolved.is_file():
+    if not resolved.is_file():
         raise ContractError("only regular non-symlink artifacts may be staged")
 
     destination_root = Path(destination_root)
