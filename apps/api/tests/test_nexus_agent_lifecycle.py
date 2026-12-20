@@ -1114,3 +1114,40 @@ def test_worker_can_persist_evidence_and_terminal_state_while_stop_is_pending(te
         assert continuations.document["active_worker_lease_id"] is None
 
     asyncio.run(exercise())
+
+
+def test_waiting_checkpoint_without_runtime_reconstruction_metadata_is_interrupted():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-incomplete-resume-context",
+    }
+    lease = "3" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=lease,
+            payload={"stage": "tool_round_completed", "history": []},
+        )
+        suspended = await _request_and_acknowledge_worker_stop(
+            store, scope, version, lease_id=lease,
+        )
+        with pytest.raises(
+            NexusAgentLifecycleError,
+            match="incomplete, unsafe, or incompatible",
+        ):
+            await store.claim_continuation(
+                **scope, expected_version=suspended["version"],
+            )
+        assert continuations.document["status"] == "interrupted"
+        assert continuations.document["active_worker_lease_id"] is None
+
+    asyncio.run(exercise())
