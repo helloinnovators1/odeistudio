@@ -1254,3 +1254,12 @@ The DOMPurify fix is tracked separately in Draft PR #307 (Monaco 0.58.0 and DOMP
 **PR #310 — tenant/project authorization input hardening.** Head `2addf83f4589497a42d5a13609f1c9ed8b31ec17`: added canonical bounded validation for organization IDs, project IDs and verified identity issuer/subject values before database authorization queries, with regression tests asserting malformed values are rejected before collection access. PR `https://github.com/helloinnovators1/odeistudio/pull/310` is Draft/open/unmerged. GitHub had not returned PR-triggered workflow runs at the time of this ledger update; a Vercel bot comment confirms the API deployment attempt was blocked by the daily deployment limit. Do not treat either CI or deployment as passed.
 
 **Release / production boundaries remain unchanged.** Do not enable NEXUS write-capable tools, enable training execution, change production identity/secrets/database/traffic, publish releases, or bypass Vercel's daily limit based on these branch results. Require independent review and merge policy; exact-head CI does not equal production acceptance.
+
+
+### PR #310 workflow start follow-up — 2026-12-20
+
+The exact-head workflows have now materialized for PR #310 head `2addf83f4589497a42d5a13609f1c9ed8b31ec17`:
+- API Container Build `50656853838`: running.
+- API CI `50656853855`: running; production-smoke-script and desktop-security jobs passed, MongoDB integration, web and four Python matrix jobs were still running at last poll.
+- Security Scanning `50656853822`: running; secret scanning and desktop dependency audit passed, Web dependency audit failed on the same DOMPurify <=3.4.18 vulnerability inherited from main, while CodeQL and Python dependency audit were still running.
+The earlier note that no PR-triggered workflows had been returned is superseded by this update. No final API test/build conclusion is claimed yet. PR #310 remains Draft/unmerged.
