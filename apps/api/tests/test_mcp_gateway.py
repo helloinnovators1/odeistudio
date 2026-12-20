@@ -170,3 +170,74 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+
+def _argument_validation_gateway(arguments_to_send, dispatched):
+    schema = {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 20},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 5},
+            "mode": {"type": "string", "enum": ["compact", "full"]},
+        },
+        "required": ["query"],
+    }
+
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs", "description": "Search",
+                    "inputSchema": schema,
+                    "annotations": {"readOnlyHint": True, "destructiveHint": False},
+                }]},
+            })
+        if method == "tools/call":
+            dispatched.append(body["params"]["arguments"])
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"content": [{"type": "text", "text": "ok"}], "isError": False},
+            })
+        raise AssertionError("unexpected MCP method")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    return McpGateway(config(), client=client)
+
+
+def test_mcp_gateway_exposes_and_accepts_optional_schema_properties():
+    dispatched = []
+    gateway = _argument_validation_gateway({}, dispatched)
+    definition = gateway.agent_tools()[0]
+    assert set(definition["parameters"]["properties"]) == {"query", "limit", "mode"}
+    assert definition["handler"]({"query": "release", "limit": 3, "mode": "compact"}) == "ok"
+    assert dispatched == [{"query": "release", "limit": 3, "mode": "compact"}]
+    gateway._client.close()
+
+
+@pytest.mark.parametrize("arguments", [
+    {},
+    {"query": ""},
+    {"query": "release", "limit": True},
+    {"query": "release", "limit": 6},
+    {"query": "release", "mode": "verbose"},
+    {"query": "release", "unexpected": "field"},
+    {"query": 123},
+])
+def test_mcp_gateway_rejects_invalid_arguments_before_remote_tool_dispatch(arguments):
+    dispatched = []
+    gateway = _argument_validation_gateway(arguments, dispatched)
+    definition = gateway.agent_tools()[0]
+    with pytest.raises(McpGatewayError):
+        definition["handler"](arguments)
+    assert dispatched == []
+    gateway._client.close()
