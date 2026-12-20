@@ -52,7 +52,7 @@ function patchNodeGypInstallFile(filePath) {
 
   // node-gyp 13.2+ already uses tar v8's iterator-based input API. Do not
   // rewrite upstream code that has already adopted the compatible interface.
-  if (source.includes("input: source.iterator({ destroyOnReturn: false })")) {
+  if (/input:\\s*source\\.iterator\\s*\\(/.test(source)) {
     return false;
   }
 
