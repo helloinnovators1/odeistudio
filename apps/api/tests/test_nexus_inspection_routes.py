@@ -56,17 +56,22 @@ class FakeResponses:
         self.requests.append(kwargs)
         self.calls += 1
         if self.calls == 1:
+            # The durable continuation checkpoint serializes provider output
+            # items. Real SDK models expose model_dump(); dictionaries exercise
+            # the same JSON-safe contract without relying on test-only objects.
             return SimpleNamespace(
-                output=[SimpleNamespace(
-                    type="function_call",
-                    name="read_attached_excerpt",
-                    arguments='{"path":"src/main.py"}',
-                    call_id="read_call_1",
-                )],
+                output=[{
+                    "type": "function_call",
+                    "name": "read_attached_excerpt",
+                    "arguments": '{"path":"src/main.py"}',
+                    "call_id": "read_call_1",
+                }],
                 output_text="",
             )
-        return SimpleNamespace(output=[SimpleNamespace(type="message")],
-                               output_text="The file prints ODEI.")
+        return SimpleNamespace(
+            output=[{"type": "message"}],
+            output_text="The file prints ODEI.",
+        )
 
 
 class FakeClient:
