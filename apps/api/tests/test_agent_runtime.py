@@ -1,10 +1,12 @@
-import hashlib
-import json
 from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent, _tool_schema_fingerprint
+from odei_api.services.agent_runtime import (
+    AgentRuntimeError,
+    _tool_schema_fingerprint,
+    run_nexus_agent,
+)
 from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
