@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusChatUsage, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -255,6 +255,7 @@ export default function NexusChatPanel({
   const [patchBusy, setPatchBusy] = useState(false);
   const [patchError, setPatchError] = useState("");
   const [notice, setNotice] = useState("Sign in and select an authorized project to start.");
+  const [lastChatUsage, setLastChatUsage] = useState<NexusChatUsage | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const taskAbortRef = useRef<AbortController | null>(null);
   const callbackHandled = useRef(false);
@@ -266,6 +267,10 @@ export default function NexusChatPanel({
   useEffect(() => {
     setRepairContext(null);
   }, [executionRun?.run_id]);
+
+  useEffect(() => {
+    setLastChatUsage(null);
+  }, [conversationId]);
 
   useEffect(() => {
     setMergeApproval(null);
@@ -1734,6 +1739,7 @@ export default function NexusChatPanel({
             : message);
         });
       });
+      setLastChatUsage(response.usage ?? null);
       setNotice("Streaming response saved from " + response.model + ". Conversation history is stored in your authorized project.");
     } catch (cause) {
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
@@ -2725,6 +2731,7 @@ export default function NexusChatPanel({
         {chatError && <p className="nexus-error" role="alert">{chatError}</p>}
         {taskError && <p className="nexus-error" role="alert">{taskError}</p>}
         {patchError && <p className="nexus-error" role="alert">{patchError}</p>}
+        {lastChatUsage && <p className="nexus-disclaimer" role="status">Last response usage: {lastChatUsage.input_tokens.toLocaleString()} input · {lastChatUsage.output_tokens.toLocaleString()} output · {lastChatUsage.total_tokens.toLocaleString()} total tokens (provider-reported).</p>}
         <p className="nexus-disclaimer">{notice}</p>
       </div>
     </aside>

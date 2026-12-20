@@ -146,6 +146,36 @@ describe("NEXUS chat transport", () => {
     expect(body).not.toHaveProperty("data_url");
   });
 
+  it("returns only durably persisted provider token usage", async () => {
+    const events = [
+      'event: delta\ndata: {"delta":"Metered"}\n\n',
+      'event: done\ndata: {"model":"metered-model","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0,"usage_persisted":true,"usage":{"input_tokens":40,"output_tokens":10,"total_tokens":50}}\n\n',
+    ].join("");
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
+      new ReadableStream<Uint8Array>({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(events));
+        controller.close();
+      } }),
+      { status: 200, headers: { "Content-Type": "text/event-stream" } },
+    ));
+    const result = await sendNexusChatStream({ ...base, conversationId: "chat-one" }, () => undefined, fetcher);
+    expect(result.usage).toEqual({ input_tokens: 40, output_tokens: 10, total_tokens: 50 });
+  });
+
+  it("rejects usage that the server did not durably persist", async () => {
+    const events = [
+      'event: done\ndata: {"model":"metered-model","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0,"usage":{"input_tokens":40,"output_tokens":10,"total_tokens":50}}\n\n',
+    ].join("");
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
+      new ReadableStream<Uint8Array>({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(events));
+        controller.close();
+      } }),
+      { status: 200, headers: { "Content-Type": "text/event-stream" } },
+    ));
+    await expect(sendNexusChatStream({ ...base, conversationId: "chat-one" }, () => undefined, fetcher)).rejects.toThrow("non-durable usage");
+  });
+
   it("parses incremental SSE deltas and validates durable completion", async () => {
     const events = [
       'event: status\ndata: {"status":"generating"}\n\n',

@@ -10,7 +10,7 @@ import json
 import logging
 import queue
 import threading
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -619,10 +619,11 @@ async def nexus_project_chat_stream(
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
 
-    events: queue.Queue[tuple[str, str | None]] = queue.Queue(maxsize=16)
+    events: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=16)
+    usage_request_id = uuid4().hex
     cancelled = threading.Event()
 
-    def publish(kind: str, value: str | None = None) -> bool:
+    def publish(kind: str, value: Any = None) -> bool:
         while not cancelled.is_set():
             try:
                 events.put((kind, value), timeout=0.25)
@@ -637,6 +638,7 @@ async def nexus_project_chat_stream(
                 client, model=model, messages=model_messages,
                 workspace_files=payload.workspace_files, mode=payload.mode,
                 images=resolved_images.provider_images if resolved_images else None,
+                on_usage=lambda usage: publish("usage", usage),
             ):
                 if not publish("delta", delta):
                     return
@@ -653,6 +655,8 @@ async def nexus_project_chat_stream(
     async def event_stream():
         worker = asyncio.create_task(asyncio.to_thread(provider_worker))
         answer_parts: list[str] = []
+        usage_result: dict[str, int] | None = None
+        usage_persisted = False
         loop = asyncio.get_running_loop()
         last_heartbeat = loop.time()
         try:
@@ -670,6 +674,8 @@ async def nexus_project_chat_stream(
                 if kind == "delta" and value is not None:
                     answer_parts.append(value)
                     yield encode_event("delta", {"delta": value})
+                elif kind == "usage" and isinstance(value, dict):
+                    usage_result = value
                 elif kind == "error":
                     await _append_nexus_chat_audit(
                         request, principal, organization_id, project_id,
@@ -683,6 +689,23 @@ async def nexus_project_chat_stream(
             await worker
             answer = "".join(answer_parts)
             try:
+                if usage_result is not None:
+                    usage_store = getattr(request.app.state, "nexus_usage_store", None)
+                    if usage_store is None:
+                        raise RuntimeError("Durable NEXUS usage storage is unavailable")
+                    await usage_store.record_provider_usage(
+                        request_id=usage_request_id,
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        owner_issuer=principal.issuer,
+                        owner_subject=principal.subject,
+                        conversation_id=payload.conversation_id,
+                        model=model,
+                        input_tokens=usage_result["input_tokens"],
+                        output_tokens=usage_result["output_tokens"],
+                        total_tokens=usage_result["total_tokens"],
+                    )
+                    usage_persisted = True
                 saved = await conversation_store.append(
                     organization_id=organization_id, project_id=project_id,
                     owner_issuer=principal.issuer, owner_subject=principal.subject,
@@ -713,6 +736,8 @@ async def nexus_project_chat_stream(
                 "conversation_persisted": True,
                 "read_only": True,
                 "tools_executed": 0,
+                "usage_persisted": usage_persisted,
+                **({"usage": usage_result} if usage_result is not None else {}),
             })
         except asyncio.CancelledError:
             cancelled.set()
@@ -900,6 +925,34 @@ async def nexus_project_chat(
             detail={"code": "NEXUS_CHAT_UNAVAILABLE", "message": "NEXUS chat is temporarily unavailable."},
         ) from exc
 
+    provider_usage = getattr(result, "usage", None)
+    if provider_usage is not None:
+        usage_store = getattr(request.app.state, "nexus_usage_store", None)
+        if usage_store is None:
+            raise HTTPException(status_code=503, detail={
+                "code": "USAGE_STORE_UNAVAILABLE",
+                "message": "NEXUS usage metering storage is not configured.",
+            })
+        try:
+            await usage_store.record_provider_usage(
+                request_id=uuid4().hex,
+                organization_id=organization_id,
+                project_id=project_id,
+                owner_issuer=principal.issuer,
+                owner_subject=principal.subject,
+                conversation_id=payload.conversation_id or "stateless",
+                model=result.model,
+                input_tokens=provider_usage["input_tokens"],
+                output_tokens=provider_usage["output_tokens"],
+                total_tokens=provider_usage["total_tokens"],
+            )
+        except Exception as exc:
+            logger.error("NEXUS provider usage persistence failed (%s)", type(exc).__name__)
+            raise HTTPException(status_code=503, detail={
+                "code": "USAGE_STORE_UNAVAILABLE",
+                "message": "NEXUS could not persist provider usage evidence.",
+            }) from exc
+
     if payload.conversation_id is not None and persisted_user_message is not None:
         try:
             saved = await conversation_store.append(
@@ -929,4 +982,5 @@ async def nexus_project_chat(
         "tools_executed": 0,
         "conversation_persisted": payload.conversation_id is not None,
         **({"conversation_id": payload.conversation_id} if payload.conversation_id is not None else {}),
+        **({"usage": provider_usage} if provider_usage is not None else {}),
     }
