@@ -872,6 +872,7 @@ export interface NexusChatInspectionProposal {
 }
 
 export interface NexusChatInspectionCompletedResponse {
+  status?: "completed";
   answer: string;
   model: string;
   read_only: true;
