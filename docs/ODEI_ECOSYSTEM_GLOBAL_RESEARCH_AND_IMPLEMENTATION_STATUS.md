@@ -744,3 +744,13 @@ This refresh supersedes earlier pending/zero-job observations for the exact work
 PR #296 was extended after source inspection found that recovery validation built a set from provider-controlled function-call IDs without first checking their types. A malformed list/dict call ID could raise an unhandled TypeError instead of failing closed. The validator now rejects non-string, empty and oversized function-call IDs before duplicate detection. Added parameterized regression cases for list, dict, boolean, empty and oversized IDs.
 
 Exact new head: `d225eead3a0e06b054964a854aba57eb87019f1a`. Fresh exact-head API CI, Security Scanning and API Container Build runs were created (IDs are recorded by GitHub Actions). Validation is pending; earlier PR #296 CI results do not validate this new commit. Write-capable tools remain disabled until the complete live approval-to-execution, restart-recovery and independent-verification gate passes.
+
+
+## CI follow-up — 2026-12-20
+
+- PR #296 head `d225eead3a0e06b054964a854aba57eb87019f1a`: Ubuntu Python 3.10 and 3.12 plus desktop-security passed; Windows Python 3.10 was in progress; remaining API jobs queued. CodeQL was in progress; desktop dependency audit passed; other security jobs queued. API Container Build was queued. No complete exact-head pass yet.
+- PR #301 head `05bec89df38009b38a4e43776dd99c1bc7d087db`: all three desktop platform packaging jobs passed; API container passed; Windows Python 3.10/3.12, MongoDB integration, production smoke and desktop security passed; Ubuntu matrix and web jobs remained queued. Security CodeQL, desktop and web audits passed; Python dependency audit was in progress and secret scanning queued. Workflow completion not yet established.
+- PR #302 head `0a79fd4b3d9cd444b246499d23d693ce3b6ee612`: API CI, Security Scanning and API Container Build all passed; Desktop Release passed for Windows/Linux/macOS (release-asset publication skipped).
+- PR #303 head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`: API CI, Security Scanning and API Container Build all passed; Desktop Release passed for Windows/Linux/macOS (release-asset publication skipped).
+
+These are exact-head workflow observations, not proof of module completeness. Main remains unchanged; no merge or production deployment was performed. NEXUS write-capable tools remain disabled until the actual approval-to-execution lifecycle, restart recovery and independent result verification pass.
