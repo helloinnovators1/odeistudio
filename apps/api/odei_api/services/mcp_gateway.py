@@ -193,6 +193,37 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
 
+def _validate_tool_arguments(arguments: Any, schema: dict[str, Any]) -> dict[str, Any]:
+    """Validate actual dispatch arguments against the exact narrowed tool schema."""
+    if not isinstance(arguments, dict):
+        raise McpGatewayError("MCP tool arguments must be an object")
+    properties = schema["properties"]
+    required = schema["required"]
+    if set(arguments) - set(properties) or set(required) - set(arguments):
+        raise McpGatewayError("MCP tool arguments do not match the approved schema")
+    for name, value in arguments.items():
+        spec = properties[name]
+        kind = spec["type"]
+        if kind == "string":
+            valid = isinstance(value, str) and spec.get("minLength", 0) <= len(value) <= spec["maxLength"]
+        elif kind == "integer":
+            valid = isinstance(value, int) and not isinstance(value, bool)
+            if valid:
+                valid = spec["minimum"] <= value <= spec["maximum"]
+        elif kind == "number":
+            valid = (
+                isinstance(value, (int, float)) and not isinstance(value, bool)
+                and (not isinstance(value, float) or math.isfinite(value))
+            )
+            if valid:
+                valid = spec["minimum"] <= value <= spec["maximum"]
+        else:
+            valid = isinstance(value, bool)
+        if not valid or ("enum" in spec and value not in spec["enum"]):
+            raise McpGatewayError("MCP tool argument violates its approved schema")
+    return dict(arguments)
+
+
 class McpGateway:
     """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
 
@@ -361,7 +392,13 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
+        try:
+            serialized_arguments = json.dumps(
+                arguments, separators=(",", ":"), allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise McpGatewayError("MCP tool arguments are not valid JSON values") from exc
+        if len(serialized_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
@@ -378,6 +415,8 @@ class McpGateway:
         ).hexdigest()
         if current_digest != self._tool_schema_digests.get((server_id, tool_name)):
             raise McpGatewayError("MCP tool schema changed after it was approved for this session")
+        approved_schema = _strict_tool_schema(current_tool.get("inputSchema", {"type": "object"}))
+        arguments = _validate_tool_arguments(arguments, approved_schema)
         annotations = current_tool.get("annotations")
         if not isinstance(annotations, dict) or annotations.get("readOnlyHint") is not True or annotations.get("destructiveHint") is True:
             raise McpGatewayError("MCP tool is no longer marked read-only")
