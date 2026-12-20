@@ -52,10 +52,8 @@ def test_non_finite_metrics_are_rejected():
         )
 
 
-@pytest.mark.parametrize("required_metrics", [[], ["accuracy"], None, {1}, {" "}, {""}])
+@pytest.mark.parametrize("required_metrics", [[], ["accuracy"], {1}, {" "}, {""}])
 def test_invalid_required_metric_containers_or_names_are_rejected(required_metrics):
-    if required_metrics is None:
-        return
     with pytest.raises(EvaluationError):
         evaluate_metrics(
             candidate_id="candidate-1", base_model_revision="base-r1",
