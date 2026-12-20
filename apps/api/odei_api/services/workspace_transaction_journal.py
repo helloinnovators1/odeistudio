@@ -64,15 +64,15 @@ def default_journal_path() -> Path:
 
 
 def workspace_root_key(selected_path: str | os.PathLike[str], identity: str) -> str:
-    """Hash a canonical selected-root locator and native identity; never persist its path."""
+    """Hash the native directory identity so every path alias shares one lease key."""
     if not isinstance(identity, str) or not identity or len(identity) > 512:
         raise ValueError("A bounded native workspace identity is required")
-    # Resolve aliases before deriving the lock/journal identity. Different
-    # symlinked paths to the same native directory must share one lease key.
-    canonical = os.path.normcase(
-        os.path.realpath(os.path.abspath(os.path.expanduser(os.fspath(selected_path))))
-    )
-    material = (os.name + "\\0" + canonical + "\\0" + identity).encode("utf-8", "strict")
+    # The native identity is obtained from the retained directory handle
+    # (device/inode on POSIX; volume/file ID on Windows). Including the display
+    # path would let symlink, junction or bind-mount aliases acquire distinct
+    # locks for the same underlying workspace.
+    del selected_path
+    material = (os.name + "\\0" + identity).encode("utf-8", "strict")
     return hashlib.sha256(material).hexdigest()
 
 
