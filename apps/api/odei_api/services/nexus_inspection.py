@@ -358,6 +358,13 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=422, detail={"code": "CONVERSATION_LIMIT_REACHED", "message": "The saved conversation has reached its storage limit. Start a new conversation."}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
+    except Exception:
+        # Corrupt or unexpectedly shaped persisted continuation state must not
+        # strand a claimed lease. Explicit HTTP errors above already close their
+        # lease at the point where the failure is identified.
+        if claimed_continuation is not None and "fail_active_continuation" in locals():
+            await fail_active_continuation("resume_initialization_failed")
+        raise
 
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
