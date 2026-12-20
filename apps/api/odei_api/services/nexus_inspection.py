@@ -87,6 +87,17 @@ async def inspect_attached_project_excerpts(
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
 
+    # Agent mode must never silently downgrade to an in-memory, non-resumable
+    # execution when durable lifecycle storage or its encryption key is absent.
+    # Fail before appending the user turn or contacting the model provider.
+    if payload.mode == "agent" and getattr(
+        request.app.state, "nexus_agent_lifecycle_store", None
+    ) is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
+            "message": "Durable Agent lifecycle storage is not configured; Agent execution is disabled.",
+        })
+
     agent_task = payload.messages[-1]["content"]
     repair_fields = (
         payload.execution_repair_task_id,
