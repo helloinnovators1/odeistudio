@@ -8,6 +8,7 @@ from odei_api.services.nexus_agent_lifecycle import (
     NexusAgentLifecycleError,
     _scope_aad,
     decode_lifecycle_key,
+    _canonical,
 )
 
 
@@ -469,3 +470,8 @@ def test_revoked_project_access_blocks_every_continuation_mutation():
             )
 
     asyncio.run(exercise())
+
+def test_lifecycle_canonical_json_rejects_non_finite_numbers():
+    for value in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(NexusAgentLifecycleError, match="canonical JSON"):
+            _canonical({"value": value})
