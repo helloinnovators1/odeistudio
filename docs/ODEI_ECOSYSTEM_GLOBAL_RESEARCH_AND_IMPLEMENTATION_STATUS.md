@@ -955,3 +955,14 @@ This section supersedes earlier status statements only where it names the same P
 - PR #307 (`integrate-release-fixes-global-ledger-20261220`) combines the focused standalone ODEI smoke, DOMPurify 3.5.1 and node-gyp 13.2/tar v8 remediations previously validated on PR #304 with the current canonical README, implementation-status, module-catalog, index and global research ledger updates from PR #305.
 - PR #307 was created from the exact PR #304 source head and then received the five documentation files. The new combined head requires its own fresh exact-head API CI, container, Security Scanning, Desktop Release and smoke checks; prior PR #304 checks are not transferable.
 - PR #307 is Draft and unmerged. This consolidation is intended to avoid asking reviewers to merge a documentation branch whose merge-base still fails the known desktop/dependency checks. It does not make the old PR #305/#306 branches pass, and it does not alter production state.
+
+
+### Exact-head validation refresh — PR #307 — 2026-12-20
+
+- Current combined head: `6a1efaa2f54596c122baec11499b98d05a88af0e`.
+- Security Scanning run `50647664504`: completed successfully. Python dependency audit, CodeQL Python/TypeScript, secret scanning, desktop dependency audit and web dependency audit jobs all passed.
+- API CI run `50647664600`: completed successfully. MongoDB replica-set transaction commit/rollback integration, web test/build and Chromium browser E2E, production smoke-script tests, desktop IPC security regression tests, and Python 3.10/3.12 Ubuntu/Windows jobs all passed.
+- Desktop Release run `50647664566`: completed successfully. Linux, macOS and Windows packaging jobs all passed, including tar v8 node-gyp compatibility, native PTY rebuild, packaged renderer verification, checksums and artifact upload. GitHub release publication was skipped; notarization-key materialization was skipped on Linux/Windows and succeeded on macOS.
+- No API Container Build run was returned for this exact head. Do not mark that check as passed or infer container publication.
+- PR #307 remains Draft/unmerged. These checks validate this branch head only; they do not constitute merge, deployment, production smoke against a live deployment, MongoDB production readiness, authenticated NEXUS lifecycle acceptance or end-user desktop acceptance.
+- Safety disposition unchanged: NEXUS write-capable tools disabled, training execution disabled, production NO-GO until their independent acceptance gates pass.
