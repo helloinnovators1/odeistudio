@@ -61,6 +61,14 @@ class SelectedExcerptTools:
             }
 
     @property
+    def checkpoint_context(self) -> list[dict[str, str]]:
+        """Return the exact raw user-attached excerpts for encrypted run recovery."""
+        return [
+            {"path": path, "content": content}
+            for path, content in self._base_files.items()
+        ]
+
+    @property
     def proposed_changes(self) -> dict[str, str]:
         """Return redacted review-only replacements captured by the model."""
         return dict(self._proposed_changes)
