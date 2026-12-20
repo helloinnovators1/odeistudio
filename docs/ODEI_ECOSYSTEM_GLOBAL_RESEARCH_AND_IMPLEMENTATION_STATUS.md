@@ -1372,3 +1372,15 @@ PR #252 `feat/isolated-training-worker-reconciled`, exact head `6bcbd9a62c8c2882
 PR #311 (MCP server-side argument validation; head `fac6ac7c783e5c7eb291ac5ef7d58bca0a44ff78`) and PR #313 (governed-tool non-finite argument rejection; head `b26ed57cb04e66291adef462afe423d043d67f25`) both had green exact-head API CI and security scanning, but their Desktop Release runs failed because their original `main` merge trees inherited the old node-gyp patch script. PR #312 independently resolves that verified upstream-layout issue and has green exact-head API CI, security scanning and all three native packaging jobs. To avoid carrying known baseline packaging failures, PRs #311 and #313 were retargeted to PR #312's branch `fix/node-gyp-13-2-native-tar8-detection-20261220`. GitHub now reports both retargeted PRs mergeable. They remain Draft/open/unmerged. New merge-ref workflow results after retargeting must be checked before calling them fully accepted; prior exact-head checks are not silently re-labelled as post-retarget checks.
 
 PR #252 training worker exact-head pull-request workflows also completed successfully: Training Worker CI `50653635633` and Security Scanning `50653635703`. Training execution remains disabled; these checks do not prove production isolation or artifact promotion/recovery.
+
+
+## 2026-12-20 follow-up — desktop compatibility regression and remediation
+
+- Exact-head PR #313 API CI passed all 8 jobs, including Windows/Ubuntu Python 3.10/3.12, MongoDB integration, web/browser E2E, desktop security and production smoke.
+- Exact-head PR #313 Security Scanning passed all 5 jobs, including CodeQL, Python/web/desktop dependency audits and secret scanning.
+- Exact-head PR #313 Desktop Release failed on Linux, Windows and macOS at `npm run patch:node-gyp`. The failure was a fail-closed rejection of the installed node-gyp `lib/install.js` source layout; packaging and subsequent tests were skipped.
+- Retrieved Linux job log confirms the shared script failure, not a platform compiler failure.
+- Follow-up change on PR #312 branch adds package-version detection for node-gyp 13.2.0+ native tar v8 support, retains the older-layout guarded patch, and adds regression coverage for version-based detection. The semver regex escaping was corrected in a subsequent commit.
+- Follow-up PR #312 head: `a42e1c0000e148c17839abac0eb2d637ac121f2e`. Exact-head API CI, Desktop Release and Security Scanning are queued/pending; no pass is claimed yet.
+- PR #311 and #313 remain Draft and target the PR #312 remediation branch. Their earlier green API/security results do not establish green merge-ref desktop packaging.
+- Vercel API deployment remains blocked by the account's `api-deployments-free-per-day` quota. No workaround or repeated deployment attempt was made.
