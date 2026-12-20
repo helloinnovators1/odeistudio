@@ -7,8 +7,8 @@ from multiprocessing import get_context
 import pytest
 
 from odei_api.services.workspace_transaction_journal import (
-    DurableWorkspaceLease,
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
