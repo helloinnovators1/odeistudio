@@ -583,3 +583,26 @@ Exact new head: 003ba98b19de33f6f2908a2f636b021eba0860dd. The changed service an
 The current MCP security guidance reinforces audience-bound tokens, short-lived scoped credentials, explicit per-client consent, exact redirect URI matching, single-use OAuth state, and principal-bound state handles. ODEI's MCP roadmap must therefore add OAuth audience validation, least-privilege per-tool grants, explicit consent and revocation, while keeping server allowlists deployment-owned and tools read-only until governed approvals are proven. References: MCP Authorization Security Considerations and Security Best Practices; OWASP MCP Security Cheat Sheet.
 
 Production remains NO-GO. Main is unchanged at aceae134b7eb5acfeaa826aab2ecffd886bc4d06; the PRs above are unmerged. Continue parallel lanes, but require exact-head checks, review, dependency reconciliation, MongoDB/ODID/API-worker readiness and authenticated end-to-end evidence before release.
+
+
+## Live follow-up — parallel MCP and semantic-index validation (2026-12-20)
+
+### PR #302 — MCP schema cross-constraint validation
+
+The existing MCP optional-argument branch was extended again. The narrowed schema now checks that enum values also satisfy the declared string minLength/maxLength or numeric minimum/maximum constraints, preventing a contradictory schema from reaching model tool dispatch. New regression cases cover enum values outside string and numeric bounds. Exact head: 835b24c57293b83795f7017a5859bd4ad8f956a1. The service and test files were re-fetched and their latest blob IDs verified. GitHub has created fresh API CI, Security Scanning, API Container Build and Desktop Release runs for this exact head; at the last poll they were queued or pending, so no pass is claimed.
+
+### PR #303 — semantic vector input hardening
+
+The repository-index query-bounds branch was extended in parallel. Semantic search now rejects invalid limits (including booleans, floats and strings), malformed/empty/oversized embedding vectors, booleans, non-finite values and out-of-range magnitudes before querying MongoDB. It uses a stable Euclidean norm and skips malformed stored vectors rather than allowing them into ranking. Tests verify pre-database rejection, malformed stored-vector filtering, stable valid ranking and oversized integer handling. Exact head: 9c2a4059d6a59b91dcb2578ad6d95439b48f3b41. The changed service and test files were re-fetched and verified. No exact-head workflow run was visible at the last poll; validation remains pending and must not be inferred from older PR #303 checks.
+
+### PR #301 — Companion exact-head CI refresh
+
+PR #301 exact head aba4a26b059918899c0cc1fb4b145e8828cbe7cf now has completed API CI, API Container Build, Security Scanning and Desktop Release workflows, all with success conclusions. This is CI evidence for the current branch head, not proof that every Companion crash/recovery/platform acceptance requirement is complete. PR remains draft and unmerged.
+
+### NEXUS lifecycle remains governed
+
+PR #296's current branch documents successful exact-head API CI, security scanning and container build, with MongoDB integration and web/desktop checks in its stated validation. Its remaining gates are still the live authenticated approval creation/decision and atomic one-use consumption path, independent execution-result verification, process-kill/restart acceptance, and periodic lease recovery. Keep write-capable tools disabled until all gates are independently demonstrated.
+
+### Current integration boundary
+
+PR #302, #303, #301, #296 and this ledger PR remain open draft work, not merged to main. Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06 at this observation. PR #302 exact-head CI is pending/queued; PR #303 exact-head CI is not yet visible. No merge, production deployment, Vercel Sandbox use or production configuration change was performed. Continue exact-head validation, review and dependency reconciliation before integration.
