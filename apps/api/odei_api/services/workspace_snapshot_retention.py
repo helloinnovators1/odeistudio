@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from typing import Any
 
 from pymongo.errors import PyMongoError
@@ -19,8 +20,18 @@ async def run_snapshot_retention(
     already-missing GridFS blob and leaves snapshots referenced by active runs
     untouched. A failed batch is retried on the next interval.
     """
-    if interval_seconds <= 0 or not 1 <= batch_size <= 1000:
-        raise ValueError("snapshot retention worker bounds are invalid")
+    if (
+        isinstance(interval_seconds, bool)
+        or not isinstance(interval_seconds, (int, float))
+        or not math.isfinite(interval_seconds)
+        or not 0 < interval_seconds <= 86_400
+    ):
+        raise ValueError("snapshot retention interval must be a finite number in (0, 86400]")
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or not 1 <= batch_size <= 1000:
+        raise ValueError("snapshot retention batch size must be an integer in [1, 1000]")
+    if not callable(getattr(snapshot_store, "delete_expired", None)):
+        raise TypeError("snapshot store must expose callable delete_expired")
+
     while True:
         try:
             deleted = await snapshot_store.delete_expired(limit=batch_size)
