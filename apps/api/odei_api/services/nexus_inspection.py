@@ -401,10 +401,12 @@ async def inspect_attached_project_excerpts(
                 return
             persist_audit_event(event)
 
-        lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
-        worker_lease_id = uuid4().hex
-        continuation_version = 0
-        evidence_sequence = 0
+        worker_lease_id = (
+            claimed_continuation["worker_lease_id"] if is_resume else uuid4().hex
+        )
+        continuation_version = (
+            claimed_continuation["version"] if is_resume else 0
+        )
         continuation_scope = {
             "organization_id": organization_id,
             "project_id": project_id,
@@ -413,6 +415,10 @@ async def inspect_attached_project_excerpts(
             "actor_subject": principal.subject,
             "run_id": agent_run_id,
         }
+        evidence_sequence = (
+            await lifecycle_store.next_evidence_sequence(**continuation_scope)
+            if is_resume else 0
+        )
         stop_requested = Event()
         stop_request_info: dict[str, Any] = {}
 
@@ -439,7 +445,7 @@ async def inspect_attached_project_excerpts(
                         "mode": payload.mode,
                         # Encrypted with the checkpoint so recovery can rebuild
                         # the same bounded, user-attached read-only tool scope.
-                        "workspace_files": payload.workspace_files,
+                        "workspace_files": workspace_files,
                     },
                 )
             future = asyncio.run_coroutine_threadsafe(operation, event_loop)
@@ -630,7 +636,7 @@ async def inspect_attached_project_excerpts(
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
-            file_count=len(payload.workspace_files), mode=payload.mode,
+            file_count=len(workspace_files), mode=payload.mode,
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
     except McpGatewayError as exc:
