@@ -158,6 +158,7 @@ def run_nexus_agent(
             raise AgentAuditError("NEXUS audit event delivery failed; execution stopped") from exc
 
     tool_schema_sha256: str | None = None
+    execution_context_sha256: str | None = None
 
     def checkpoint(stage: str, *, replay_history: list[Any], rounds_done: int,
                    calls_done: int, call_ids: set[str], tool_names: list[str],
@@ -177,6 +178,7 @@ def run_nexus_agent(
             "tool_calls": calls_done, "seen_call_ids": sorted(call_ids),
             "tool_names": list(tool_names),
             **({"tool_schema_sha256": tool_schema_sha256} if tool_schema_sha256 is not None else {}),
+            **({"execution_context_sha256": execution_context_sha256} if execution_context_sha256 is not None else {}),
             **({"terminal_result": terminal_result} if terminal_result is not None else {}),
         })
 
@@ -209,6 +211,10 @@ def run_nexus_agent(
 
     tools = governed_registry.schemas() if governed_registry is not None else workspace_tools.schemas()
     tool_schema_sha256 = _tool_schema_fingerprint(tools)
+    execution_context_sha256 = (
+        getattr(governed_registry, "continuation_context_sha256", None)
+        if governed_registry is not None else None
+    )
     history: list[Any] = []
     history_chars = 0
     total_calls = 0
@@ -226,6 +232,10 @@ def run_nexus_agent(
             raise AgentRuntimeError("NEXUS continuation model or mode does not match the authorized run")
         if resume_checkpoint.get("tool_schema_sha256") != tool_schema_sha256:
             raise AgentRuntimeError("NEXUS continuation tool schema does not match the authorized tool registry")
+        if resume_checkpoint.get("execution_context_sha256") != execution_context_sha256:
+            raise AgentRuntimeError(
+                "NEXUS continuation identity or governed permission context does not match the authorized run"
+            )
         checkpoint_context = resume_checkpoint.get("workspace_files")
         current_context = getattr(workspace_tools, "checkpoint_context", None)
         if (
