@@ -398,3 +398,20 @@ These references inform architecture and release policy; they do not prove ODEI 
 ### Additional Companion lease identity regression — 2026-12-20
 
 PR #300 received an additional parameterized test in commit `f9c874ca80ead4f104ec4dc78f182561d97b2437`. It asserts empty, uppercase, non-hex, short and oversized root keys are rejected before any lease lock database is created. This supplements the cross-process exclusion test. The connector did not yet return exact-head workflow runs for this newest commit at the time of this note; validation is pending, not passed. The immediately preceding Ruff correction was commit `52b9768f173cd199a33d9adf2cfdfbc5ae1377c2`.
+
+
+## Autonomous remediation refresh — 2026-12-20 (latest exact-head work)
+
+This section records follow-up source changes and must supersede older pending notes only where the exact head matches.
+
+### Shared web and desktop dependency corrections
+
+- PR #299 (DOMPurify remediation) now also carries the tested node-gyp 13.2/tar v8 compatibility script from PR #298. Current head: `a9d633dde326cd1fdb69465b5bc8926b0b613ad8`. The Web dependency audit job passed on this head; API CI and desktop platform jobs were still queued/in progress at refresh. Do not claim the full PR is green yet.
+- PR #264 (MAC readiness) now carries both the DOMPurify 3.5.1 package override/lockfile correction and the node-gyp 13.2/tar v8 desktop compatibility script. Current head: `5a85d1ed55dd9786acccaec4b461bad87fe9cc56`. API container build passed; API CI, Security Scanning and Desktop Release were queued/in progress at refresh.
+- PR #303 (repository-index query bounds) now carries DOMPurify 3.5.1 in `apps/web/package.json` and `apps/web/package-lock.json`, plus the node-gyp compatibility script. Current head: `7cca46bd833f3c31c530cc7360213afd5a2f566d`. API Container Build passed; API CI and Desktop Release were running/queued and Security Scanning was pending at refresh. The previous desktop run failed specifically at the old node-gyp patch step; the new head includes the corrected script and must be revalidated.
+- PR #302 (MCP optional arguments) completed API CI, Security Scanning, API Container Build and Desktop Release successfully on its recorded head `0ad8f7c2275ce024e203674eafa27cb1d25a8abd`.
+- PR #300 (Companion cross-process lease acceptance) and PR #301 (root-key validation) each completed API CI, Security Scanning, API Container Build and Desktop Release successfully on their recorded heads `65214f166cf477c64fd4b954d0abff08180a4500` and `5ccebc3a0206bb2af9ceee1366051ce77c002c13`, respectively.
+- PR #296 (NEXUS stop-ack fencing) completed API CI, Security Scanning and API Container Build successfully on `fdc425faecd3da9c27bcae277cb06274b45e326d`; this remains only one lifecycle safety increment, not proof of the complete live model-tool approval flow.
+- PR #297 (this research ledger) completed API CI, Security Scanning and Desktop Release on its recorded head `cd457ce35302c31f67b9b759057788ee882ea03a`.
+
+All named PRs remain Draft/unmerged in this refresh. Passing CI does not equal merge or production acceptance. Keep NEXUS write-capable tools disabled until the actual model-tool loop passes principal/project/tool/argument binding, atomic one-use approval consumption, worker fencing, independent result verification and process-restart/multi-worker fault tests. Production remains NO-GO pending MongoDB readiness, ODID configuration, worker hosting and authenticated deployed workflow acceptance.
