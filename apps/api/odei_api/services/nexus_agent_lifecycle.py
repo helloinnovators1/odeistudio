@@ -632,7 +632,7 @@ class MongoNexusAgentLifecycleStore:
                     "version": int(record["version"]),
                     "status": "running",
                 },
-                {"$set": {"status": "interrupted", "updated_at": datetime.now(timezone.utc)}},
+                {"$set": {"status": "interrupted", "active_worker_lease_id": None, "updated_at": datetime.now(timezone.utc)}},
                 return_document=ReturnDocument.AFTER,
             )
             raise
@@ -648,11 +648,11 @@ class MongoNexusAgentLifecycleStore:
                     "version": int(record["version"]),
                     "status": "running",
                 },
-                {"$set": {"status": "interrupted", "updated_at": datetime.now(timezone.utc)}},
+                {"$set": {"status": "interrupted", "active_worker_lease_id": None, "updated_at": datetime.now(timezone.utc)}},
                 return_document=ReturnDocument.AFTER,
             )
             raise NexusAgentLifecycleError(
-                "Continuation stopped at an unsafe replay boundary and cannot be resumed"
+                "Continuation checkpoint is incomplete, unsafe, or incompatible with the current runtime and cannot be resumed"
             )
         return {
             "version": int(record["version"]),
