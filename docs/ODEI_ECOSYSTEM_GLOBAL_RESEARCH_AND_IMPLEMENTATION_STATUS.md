@@ -1166,3 +1166,10 @@ All these results are exact-head CI evidence for the listed PR commits only. No 
 **PR #191 — MAD rollback telemetry sample completeness.** Head `025111955599859332b03839b3cbdb71fbdc16d3`. API CI run `50652121906` passed 8/8; API Container Build run `50652121780` passed 1/1; Security Scanning run `50652121835` passed 5/5. Desktop Release run `50652121915` completed macOS, Windows and Linux packaging successfully; release asset publication was skipped. PR remains Draft/open/unmerged. This does not establish live MAD telemetry, alerting, SLOs or production operations.
 
 The Vercel deployment check remains blocked by the known build-rate-limit condition. No deployment retry, quota workaround, production traffic change, database mutation or secret change was made.
+
+
+### Model-training worker contract hardening — exact-head validation pending (2026-12-20)
+
+PR #252 received an additional fail-closed validation pass in the isolated worker envelope contract. The signed envelope now rejects boolean/floating/string schema versions (Python's `True == 1` edge case), requires an actual string job identifier instead of coercing arbitrary values, validates the supplied clock and maximum lifetime policy, and rejects non-canonical JSON including non-finite values. The durable replay guard now validates each identity field by its own type, validates the job ID format, and rejects boolean/non-integer/invalid expiry and clock values before SQLite mutation. Added regression cases for all these boundaries.
+
+Implementation commit: `5aa0c28dba0d0092d354e49e459305700c82e6fc`; test commit/current head: `9534c5586838b37dd96d484508ef405fc65d482e`. Training Worker CI runs `50653610280` (push) and `50653612228` (pull request) were queued; Security Scanning runs `50653610308` (push) and `50653612202` (pull request) were pending/queued at this update. No pass is claimed until exact-head runs finish. Training execution remains disabled: this package still does not launch isolated processes, enforce OS quotas, schedule GPUs, or provide distributed fencing/production artifact storage.
