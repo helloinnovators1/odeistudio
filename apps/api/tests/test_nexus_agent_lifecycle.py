@@ -36,13 +36,11 @@ def _store():
 async def _request_and_acknowledge_worker_stop(store, scope, version, worker_id="worker-1", lease_id=None):
     lease_id = lease_id or "a" * 32
     requested = await store.request_continuation_stop(
-        **scope, expected_version=version, worker_lease_id="a" * 32,
-            worker_id=worker_id, worker_lease_id=lease_id,
+        **scope, expected_version=version, worker_id=worker_id, worker_lease_id=lease_id,
     )
     return await store.acknowledge_continuation_stop(
         **scope, expected_version=requested["version"], worker_id=worker_id,
-        worker_lease_id="a" * 32,
-                stop_request_id=requested["stop_request_id"], worker_lease_id=lease_id,
+        stop_request_id=requested["stop_request_id"], worker_lease_id=lease_id,
     )
 
 
@@ -811,5 +809,101 @@ def test_worker_stop_acknowledgement_is_bound_to_worker_and_consumed_once():
                 worker_lease_id="a" * 32,
                 stop_request_id=requested["stop_request_id"],
             )
+
+    asyncio.run(exercise())
+
+
+def test_worker_lease_fences_checkpoint_terminal_and_evidence_writes():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    evidence = _ApprovalCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=evidence,
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-lease-fence",
+    }
+    active_lease = "a" * 32
+    stale_lease = "b" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=active_lease,
+            payload={"stage": "before_provider", "history": []},
+        )
+        with pytest.raises(NexusAgentLifecycleError, match="version, owner, or status changed"):
+            await store.save_continuation(
+                **scope, expected_version=version, worker_lease_id=stale_lease,
+                payload={"stage": "before_provider", "history": [{"role": "user", "content": "stale"}]},
+            )
+        with pytest.raises(NexusAgentLifecycleError, match="active worker lease"):
+            await store.append_evidence(
+                **scope, sequence=1, event_type="tool_result",
+                worker_lease_id=stale_lease, evidence={"result_sha256": "a" * 64},
+            )
+        with pytest.raises(NexusAgentLifecycleError, match="current version or scope"):
+            await store.complete_continuation(
+                **scope, expected_version=version, worker_lease_id=stale_lease,
+                result={"answer": "stale worker"},
+            )
+        assert continuations.document["status"] == "running"
+        version = await store.save_continuation(
+            **scope, expected_version=version, worker_lease_id=active_lease,
+            payload={"stage": "before_provider", "history": [{"role": "user", "content": "current"}]},
+        )
+        assert version == 2
+        await store.append_evidence(
+            **scope, sequence=1, event_type="tool_result",
+            worker_lease_id=active_lease, evidence={"result_sha256": "b" * 64},
+        )
+        assert len(evidence.documents) == 1
+
+    asyncio.run(exercise())
+
+
+def test_claim_rotates_worker_lease_and_rejects_previous_worker():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-lease-rotation",
+    }
+    old_lease = "c" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=old_lease,
+            payload={"stage": "tool_round_completed", "history": []},
+        )
+        suspended = await _request_and_acknowledge_worker_stop(
+            store, scope, version, lease_id=old_lease,
+        )
+        claimed = await store.claim_continuation(
+            **scope, expected_version=suspended["version"],
+        )
+        new_lease = claimed["worker_lease_id"]
+        assert len(new_lease) == 32 and new_lease != old_lease
+        with pytest.raises(NexusAgentLifecycleError, match="version, owner, or status changed"):
+            await store.save_continuation(
+                **scope, expected_version=claimed["version"], worker_lease_id=old_lease,
+                payload={"stage": "before_provider", "history": []},
+            )
+        next_version = await store.save_continuation(
+            **scope, expected_version=claimed["version"], worker_lease_id=new_lease,
+            payload={"stage": "before_provider", "history": []},
+        )
+        assert next_version == claimed["version"] + 1
 
     asyncio.run(exercise())
