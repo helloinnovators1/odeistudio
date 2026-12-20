@@ -445,6 +445,62 @@ class MongoNexusAgentLifecycleStore:
             "worker_id": worker_id,
         }
 
+    async def request_latest_continuation_stop(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str,
+    ) -> dict[str, Any]:
+        """Request a cooperative stop for the active run owned by this caller."""
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
+        now = datetime.now(timezone.utc)
+        scope = {
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+            "actor_subject": actor_subject, "status": "running",
+            "expires_at": {"$gt": now},
+        }
+        record = await self._continuations.find_one(scope, sort=[("updated_at", -1)])
+        if record is None:
+            raise NexusAgentLifecycleError("No active continuation is available to stop")
+        worker_lease_id = _validate_worker_lease_id(record.get("active_worker_lease_id"))
+        requested = await self.request_continuation_stop(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=record["run_id"],
+            expected_version=int(record["version"]), worker_id=worker_lease_id,
+            worker_lease_id=worker_lease_id,
+        )
+        return {**requested, "run_id": record["run_id"]}
+
+    async def get_pending_stop_request(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+        worker_lease_id: str,
+    ) -> dict[str, Any] | None:
+        """Poll the durable stop request for the exact active worker lease."""
+        worker_lease_id = _validate_worker_lease_id(worker_lease_id)
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
+        record = await self._continuations.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+            "actor_subject": actor_subject, "run_id": run_id,
+            "status": "stopping", "active_worker_lease_id": worker_lease_id,
+            "stop_worker_lease_id": worker_lease_id,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        if record is None:
+            return None
+        return {
+            "stop_request_id": record["stop_request_id"],
+            "version": int(record["version"]),
+            "worker_id": record["stop_worker_id"],
+        }
+
     async def acknowledge_continuation_stop(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
