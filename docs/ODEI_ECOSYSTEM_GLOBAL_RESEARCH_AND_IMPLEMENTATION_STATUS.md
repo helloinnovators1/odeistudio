@@ -1653,3 +1653,19 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #319 API container build passed; API CI was queued and Security Scanning failed on the web dependency audit. The web dependency issue remains unresolved pending the integrated DOMPurify remediation.
 - PR #320 API CI, API container build and Security Scanning remained pending at the last poll.
 - PR #321 exact-head API CI, container build and security scanning were queued at the last poll.
+
+
+## 2026-12-20 Repository intelligence embedding validation
+
+- PR #322 (fix/repository-embedding-vector-finite-validation-20261220) validates existing and newly generated embedding vectors for exact 1536-dimensional shape, numeric non-boolean components, and finite values.
+- Malformed provider vectors are rejected before persistence. Invalid stored vectors are not reused during incremental indexing. Regression tests cover NaN, positive/negative infinity, booleans, strings, null and wrong dimensions.
+- Latest PR #322 head: 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228. No exact-head workflow runs were returned at the last poll; validation is pending and no pass is claimed.
+
+## Exact-head workflow snapshot (latest poll)
+
+- PR #321 head 92ba89e2f417262deda99a4036b7fb63004c9112: API Container Build passed; API CI and Security Scanning queued.
+- PR #318 head 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096: API CI, API Container Build and Security Scanning pending.
+- PR #319 head 15f462800573ca826f81af979cda2305bbb60295: API CI passed, API Container Build passed, Security Scanning failed due the unresolved web dependency audit.
+- PR #320 head bddf533bc57fa79525735922992279fc93d75973: API CI, API Container Build and Security Scanning pending.
+- PR #322 head 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228: workflow runs not yet returned by GitHub at last poll.
+- All PRs remain Draft/open/unmerged. These results are source/CI evidence only and do not establish production acceptance.
