@@ -1041,3 +1041,37 @@ These are additions to research and acceptance requirements, not implementation 
 ### Companion packaging completion — PR #301
 
 A final poll of Desktop Release run `50649662578` for PR #301 head `8fd956f85891fec9b4a7d86c3608ef354b210a3f` shows Windows, macOS and Linux package jobs all completed successfully. GitHub release-asset publication was skipped by workflow conditions. Together with API CI, API Container Build and Security Scanning, all four workflow runs for this exact head completed successfully; release publication remains unverified/not performed. PR #301 remains Draft/unmerged pending review and integration.
+
+
+### Research update — long-horizon coding loops, roadmap-scale work and secure agent evaluation (2026-12-20)
+
+Additional primary research reviewed:
+
+- NL2Repo-Bench (ICML 2026): evaluates full repository generation from a requirements document and empty workspace; identifies premature termination, global-coherence loss, fragile cross-file dependencies and weak planning over hundreds of interactions. https://proceedings.mlr.press/v306/ding26j.html
+- RoadmapBench (2026): 115 long-horizon version-upgrade tasks across 17 repositories and five languages, with multi-target roadmaps and substantial cross-file changes. https://arxiv.org/abs/2605.15846
+- SWE-Marathon (2026): 20 ultra-long-horizon executable tasks; evaluates sustained work, memory, self-verification and adversarial resistance to reward hacking. https://www.swe-marathon.org/swe-marathon-paper.pdf
+- LoopsBench (2026): dependency-DAG tasks with ready-frontier testing and retained regression obligations; demonstrates that a passing earlier unit must remain a regression obligation as later work proceeds. https://www.alphaxiv.org/en/abs/2608.00267
+- MTAC-IFBench (2026): multi-turn agentic coding constraints and progressive instructions; tests whether agents preserve process requirements across long conversations. https://arxiv.org/abs/2609.14992
+- Agentic coding survey (2026): organizes systems by interaction, architecture, deployment, orchestration and oversight; highlights persistent state, interoperability, long-horizon completion and formal assurance gaps. https://link.springer.com/article/10.1007/s41019-026-00371-9
+- Focused code-agent security survey (Information and Software Technology, November 2026): maps attacks across tools, memory and supply chain and recommends prevention, detection, containment and recovery coverage. https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- ABC-Bench (Findings ACL 2026): 224 backend tasks across eight languages and 19 frameworks, with containerized service setup and external end-to-end API tests. https://aclanthology.org/2026.findings-acl.1142/
+
+#### New ODEI engineering requirements derived from this research
+
+1. Build NEXUS orchestration around dependency DAGs and a ready frontier; retain all completed acceptance tests as regression obligations for later changes.
+2. Add a durable outer continuation loop with explicit stop reasons, resumable checkpoints, bounded budgets, and detection of premature termination; distinguish a model saying "done" from independently verified completion.
+3. Track requirements and process constraints across turns as explicit acceptance items, not ephemeral prompt text.
+4. Add multi-repository and multi-language roadmap tasks to repository-intelligence evaluation; report unsupported language and framework boundaries.
+5. Add adversarial verifier review and anti-reward-hacking checks; tests must establish intended behavior rather than merely permit a green result.
+6. Test environment provisioning, container readiness, authenticated external API behavior and integration before marking backend work accepted.
+7. Measure task-DAG coverage, dependency-order correctness, regression retention, checkpoint recovery, premature stop rate, instruction retention, cost and variance.
+8. Maintain separate functional, security and operational oracles. Security mitigations must preserve benign task utility.
+
+These requirements are research-derived backlog and acceptance criteria, not claims that the corresponding runtime capabilities are complete.
+
+### Exact-head workflow snapshot — additional active streams (2026-12-20)
+
+- PR #286 durable provider usage reconciliation, head `3adb1b23ac8224d822cb2e810f79cfcdf0d261e4`: API CI, API Container Build and Security Scanning passed. This validates the recorded change set, not end-to-end billing reconciliation across all providers.
+- PR #294 safe stateless Agent checkpoint resume, head `8354c331ae53b78fbf623ce3200d694c351e096b`: API CI, API Container Build and Security Scanning passed. This is bounded checkpoint-resume foundation; it is not approval-to-write acceptance.
+- PR #290 durable Agent lifecycle storage foundation, head `83f3be7068785f30398828821d89dd9b54aac6ea`: API CI, API Container Build and Security Scanning passed. Storage primitives do not prove actual model-tool-loop integration or secure write execution.
+- PR #277 clean image verification/retrieval, head `6b5fb1d10a76bb1fd1494d0339d39b27d7ef814`: no workflow runs were returned for this exact commit in this poll; no CI pass is claimed.
