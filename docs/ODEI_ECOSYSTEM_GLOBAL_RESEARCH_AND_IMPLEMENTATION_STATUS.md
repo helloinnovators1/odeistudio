@@ -1348,3 +1348,6 @@ The change:
 - Adds regression tests asserting invalid values do not reach the handler or audit sink.
 
 API CI, container build and security scanning were queued when this ledger entry was written. Vercel API deployment status reported the existing free daily build-rate limit; no retry or quota workaround was attempted. PR remains Draft and unmerged; no write tools were enabled.
+
+
+PR #313 follow-up: its first exact-head security run exposed the same inherited DOMPurify 3.4.17 dependency in the web audit. The branch now also includes the DOMPurify 3.5.1 package override and matching lockfile resolution, as already accepted on PR #312. Updated PR #313 head is `b26ed57cb04e66291adef462afe423d043d67f25`. New exact-head API CI, container build, security scanning and desktop packaging workflows have started; final outcomes are pending. The earlier failed audit is retained as historical evidence and must not be confused with the updated head's result.
