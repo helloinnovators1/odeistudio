@@ -552,3 +552,10 @@ PR #297 remains open and Draft. Its current head at this refresh is `1f975b83686
 - NEXUS write-capable tools remain disabled until the actual model-tool loop has exact principal/project/tool/argument binding, atomic one-use approval consumption, restart recovery, execution evidence and independent verification.
 - Production remains NO-GO pending verified MongoDB, ODID, API/worker and authenticated end-to-end readiness. No Vercel Sandbox or production configuration was changed.
 
+
+
+### Follow-up — Companion recovery-manifest revalidation
+
+PR #301 was extended again at exact head `aba4a26b059918899c0cc1fb4b145e8828cbe7cf`. The pending-journal read path now re-runs the complete write-ahead manifest validator before returning records to recovery. This rechecks patch field shape, path safety, duplicate paths, operation semantics, UTF-8 content, before-image and result hashes, and aggregate size limits instead of trusting JSON merely because it was previously persisted. A regression test tampers with a persisted result hash and asserts that pending recovery rejects the record as corrupt. The branch, source, test and PR head were re-fetched and verified. Exact-head CI has started; Windows tests and macOS packaging were in progress while other jobs were queued. No test result is claimed until the jobs finish.
+
+This hardening protects the recovery consumer against malformed or tampered local journal payloads. It does not satisfy all of Issue #87's crash, concurrent-edit, native-handle and platform acceptance matrix.
