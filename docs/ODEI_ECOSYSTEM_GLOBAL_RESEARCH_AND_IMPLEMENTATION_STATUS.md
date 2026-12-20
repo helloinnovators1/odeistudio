@@ -1503,3 +1503,35 @@ A subsequent job-level poll confirmed that several earlier pending workflows are
 - PR #315 API CI and Security workflows have created all expected jobs; all are queued at this observation.
 
 Do not report these PRs as passed until every required job and workflow concludes successfully on the exact head SHA. The scheduling issue is improving on some runs, but remains an active monitoring concern.
+
+
+## 2026-12-20 exact-head validation refresh — 12:29 local
+
+### Completed checks on open Draft PRs
+The following exact PR heads were re-polled. These are CI/security results only; none of the PRs is merged or production accepted by this update.
+
+| PR | Head | Exact-head result |
+|---:|---|---|
+| #309 | `b50d2e8d11c9d3ca6d4dc13cd3e105b83be077d3` | API CI 8/8 passed; Security Scanning 5/5 passed; API Container Build passed. |
+| #310 | `f71cecbde4ad03c3fc3f07a0cfd149ac4b622c83` | API CI 8/8 passed; Security Scanning 5/5 passed; API Container Build passed. |
+| #311 | `857bc51552dae84d203c09c2e6bc294393529363` | API CI 8/8 passed; Security Scanning 5/5 passed; API Container Build passed. |
+| #312 | `a42e1c0000e148c17839abac0eb2d637ac121f2e` | API CI 8/8 passed; Security Scanning 5/5 passed; Windows/macOS/Linux packaging passed; release asset publication skipped. |
+| #313 | `0c315aa8a5936abbf7388dec9fd3facd0722a77e` | API CI 8/8 passed; Security Scanning 5/5 passed; API Container Build passed. |
+| #314 | `7f2f58982d7573b4b7066c4375ac5abaa028234f` | API CI 8/8 passed; Security Scanning 5/5 passed. |
+| #315 | `f48f8f16d3f472ec5aad371abb4bf7be2ac46b03` | API CI 8/8 passed; Security Scanning 5/5 passed. |
+| #308 | `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313` | API CI 8/8 passed; Security Scanning 5/5 passed; API Container Build passed. |
+| #301 | `8fd956f85891fec9b4a7d86c3608ef354b210a3f` | API CI 8/8 passed; Security Scanning 5/5 passed; API Container Build passed; Windows/macOS/Linux packaging passed; release asset publication skipped. |
+| #264 | `8746ef07681ad2f4a03798fdb97b2cc60a21837b` | API CI 8/8 passed; Security Scanning 5/5 passed; API Container Build passed; Windows/macOS/Linux packaging passed; release asset publication skipped. |
+| #252 | `6bcbd9a62c8c288227acc96f2745adac082f4174` | Isolated Training Worker CI passed; Security Scanning 5/5 passed. |
+
+### Google Fonts coverage audit
+The PR #315 branch was inspected across every tracked web UI TSX/JSX entry and all web CSS stylesheets. No additional inline font-family declarations or independent web UI entry point were found outside the shared typography system. The Electron desktop package embeds the same `apps/web/dist` renderer, so it inherits the shared Inter/JetBrains Mono tokens rather than maintaining a second renderer stylesheet. Native-only UI beyond that embedded renderer remains subject to platform-specific acceptance; do not claim universal native coverage without a concrete native UI surface audit.
+
+The shared typography policy remains: Inter for interface text; JetBrains Mono for code, terminal, diff, hashes and technical output; centralized CSS tokens; Google Fonts preconnect and `display=swap`; system fallbacks so blocked/offline font delivery does not prevent the UI from rendering. PR #314 and #315 remain Draft/unmerged.
+
+### Safety and release boundaries unchanged
+- NEXUS write-capable tools remain disabled until the complete authenticated approval-to-execution lifecycle, exact binding, atomic one-use approval, lease fencing, restart recovery, independent result verification and security tests pass.
+- Model training execution remains disabled. Green worker CI validates worker code and tests, not OS-enforced isolation/resource quotas, production compute, durable artifact retention or model promotion/rollback.
+- MAC green CI validates source and package workflows, not connected production provider credentials, a real deployment, DNS/TLS, provider health or rollback acceptance.
+- Vercel deployment quota remains a hard constraint. No quota bypass, paid upgrade, production traffic switch or production database mutation was performed.
+- All referenced PRs remain Draft/open/unmerged; independent review and branch-protection requirements remain outstanding.
