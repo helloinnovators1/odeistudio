@@ -1787,3 +1787,30 @@ The current Agent inspection loop registers workspace inspection/read and patch-
   - #326 `29d198dac4fc5dc51c4ee641ef21dd871f96a492`
 - Fresh exact-head workflows have been triggered for these commits. At this ledger update, all are queued, pending or in progress; none of the newly triggered security scans are yet recorded as passed.
 - PRs remain Draft/open/unmerged pending exact-head CI, security, desktop validation where applicable, and independent review.
+
+
+## 2026-12-20 cross-branch desktop compatibility correction
+
+### Failure analysis
+- Exact-head Desktop Release runs for PRs #318, #319, #320, #321, #322 and #324 failed in the shared `patch:node-gyp` step on all three operating systems.
+- The job log showed the installed node-gyp release already used a different upstream `install.js` layout, but the compatibility script only recognized the older source shape and stopped with "Unsupported node-gyp install.js layout".
+- This was a compatibility-script false negative, not a failure of the app build. The desktop renderer build had completed successfully before the patch step failed.
+- The correction uses node-gyp's installed package version contract (13.2.0+) and native tar-v8 support, while retaining conservative refusal for unknown older layouts. It also recognizes the already-native async-iterable implementation without rewriting upstream code.
+
+### Remediation commits
+- PR #317 branch: `1c3826892a099d940a17e9ce97b3f6bf3fa936c5` added the desktop compatibility correction; `be3689f5a35206bf57d8675f49d52b9fc64f5ccf` and `7791ab0a27927036a96429690c396f391fa68b36` applied the compatible DOMPurify 3.5.1 override and lockfile.
+- PR #318: `36869dea4ea4a5956350d671b738accad6ca6548`.
+- PR #319: `005fe8a9b278532a6b3c8cc8b8ef7ef9d87f979c`.
+- PR #320: `b9c546eeaf652c91b3a28e5d9375e4f665161a0b`.
+- PR #321: `7b34741f81cb38af73ba48c931dc77ec0402511a`.
+- PR #322: `4690e64c64d83c74243ecfecca0509920eee65b1`.
+- PR #323: `3cd41e7267a1feed61c00d9f27d386916d02e016`.
+- PR #324: `d1a5d785cfb14b2ac9fdebc63926a83854c79ba9`.
+- PR #325: `fb0b07774b5ede4fa21ccbf294279db131e1de8f`.
+- PR #326: `589fc431e3eb92fd85f5adca132a1eeeb5ccd1f8`.
+
+### Validation state
+- Fresh exact-head workflows were observed for PRs #318–#326 after the desktop compatibility correction. API CI, container build, security scan and desktop packaging were pending or queued at the last poll; no post-fix pass is claimed.
+- PR #317's updated head did not yet return workflow-run records at the last poll. Its validation is therefore unverified.
+- Earlier desktop failures remain failures for their earlier commits. Only fresh checks on the corrected heads can establish a pass.
+- All PRs remain Draft/open/unmerged. Do not merge solely on the basis of the source correction; wait for exact-head checks and independent review.
