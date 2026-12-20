@@ -272,7 +272,8 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
         assert continuations.document["status"] == "running"
         suspended = await _request_and_acknowledge_worker_stop(store, scope, version)
         assert suspended["status"] == "waiting"
-        assert suspended["version"] == version + 2
+        # Stop request preserves the checkpoint version; suspension acknowledgement advances it once.
+        assert suspended["version"] == version + 1
         with pytest.raises(NexusAgentLifecycleError, match="version, owner, or status changed"):
             await store.save_continuation(
                 **scope, expected_version=suspended["version"],
