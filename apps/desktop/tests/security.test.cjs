@@ -113,7 +113,7 @@ test("node-gyp 13.1 import layout receives the tar v8 compatibility patch", () =
     const patched = fs.readFileSync(fixture, "utf8");
     assert.match(patched, /PassThrough/);
     assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /Promise\\.all/);
+    assert.match(patched, /Promise\.all/);
     assert.match(patched, /finished/);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
