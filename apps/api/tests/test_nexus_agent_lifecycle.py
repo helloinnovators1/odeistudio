@@ -741,3 +741,45 @@ def test_continuation_rejects_invalid_tool_schema_fingerprint():
                 "stage": "before_provider", "history": [],
                 "tool_schema_sha256": fingerprint,
             })
+
+def test_worker_stop_acknowledgement_is_bound_to_worker_and_consumed_once():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-worker-ack-binding",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={"stage": "before_provider", "history": []},
+        )
+        requested = await store.request_continuation_stop(
+            **scope, expected_version=version, worker_id="worker-1",
+        )
+        with pytest.raises(NexusAgentLifecycleError, match="stale, mismatched"):
+            await store.acknowledge_continuation_stop(
+                **scope, expected_version=requested["version"], worker_id="worker-2",
+                stop_request_id=requested["stop_request_id"],
+            )
+        assert continuations.document["status"] == "stopping"
+        acknowledged = await store.acknowledge_continuation_stop(
+            **scope, expected_version=requested["version"], worker_id="worker-1",
+            stop_request_id=requested["stop_request_id"],
+        )
+        assert acknowledged["status"] == "waiting"
+        with pytest.raises(NexusAgentLifecycleError, match="stale, mismatched"):
+            await store.acknowledge_continuation_stop(
+                **scope, expected_version=requested["version"], worker_id="worker-1",
+                stop_request_id=requested["stop_request_id"],
+            )
+
+    asyncio.run(exercise())
