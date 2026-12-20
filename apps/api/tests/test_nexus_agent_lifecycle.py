@@ -95,8 +95,6 @@ class _ContinuationCollection:
 
 def test_completed_checkpoint_is_terminal_and_cannot_be_loaded_for_resume():
     import asyncio
-    from datetime import datetime, timedelta, timezone
-
     continuations = _ContinuationCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=object(),
