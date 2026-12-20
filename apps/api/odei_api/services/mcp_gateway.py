@@ -131,12 +131,17 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                 candidate = spec[key]
                 if key == "enum" and (
                     not isinstance(candidate, list) or not candidate or len(candidate) > 32
-                    or any(type(x) not in {str, int, float, bool} for x in candidate)
+                    or any(
+                        type(x) not in {str, int, float, bool}
+                        or (isinstance(x, float) and not math.isfinite(x))
+                        for x in candidate
+                    )
                 ):
                     raise McpGatewayError("MCP tool enum is invalid")
                 if key != "enum" and (
                     isinstance(candidate, bool) or not isinstance(candidate, (int, float))
                     or not math.isfinite(candidate) or candidate < 0
+                    or (key in {"minLength", "maxLength"} and not isinstance(candidate, int))
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
                 item[key] = candidate
@@ -150,9 +155,13 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
             raise McpGatewayError("MCP numeric bounds require a numeric argument")
         if item["type"] == "string":
             item["maxLength"] = min(item.get("maxLength", 2048), 2048)
+            if item.get("minLength", 0) > item["maxLength"]:
+                raise McpGatewayError("MCP tool string bounds exceed the supported limit")
         if item["type"] in {"integer", "number"}:
             item["maximum"] = min(item.get("maximum", 1_000_000), 1_000_000)
             item["minimum"] = max(item.get("minimum", -1_000_000), -1_000_000)
+            if item["minimum"] > item["maximum"]:
+                raise McpGatewayError("MCP tool numeric bounds exceed the supported limit")
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
@@ -357,7 +366,11 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
+        try:
+            encoded_arguments = json.dumps(arguments, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise McpGatewayError("MCP tool arguments are not valid JSON values") from exc
+        if len(encoded_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
