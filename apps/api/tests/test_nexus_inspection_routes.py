@@ -613,3 +613,55 @@ def test_inspection_acknowledges_durable_stop_at_safe_checkpoint(
     acknowledgement = lifecycle.stop_acknowledgements[0]
     assert acknowledgement["expected_version"] == 2
     assert acknowledgement["worker_id"] == acknowledgement["worker_lease_id"]
+
+
+def test_stopped_agent_resumes_from_authenticated_encrypted_checkpoint(
+    inspection_state, monkeypatch,
+):
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.auto_stop = True
+    first_client = FakeClient()
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (first_client, "test-model"),
+    )
+    stopped = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert stopped.status_code == 200, stopped.text
+    assert stopped.json()["status"] == "waiting"
+    assert first_client.responses.calls == 0
+
+    class ResumeResponses:
+        def __init__(self):
+            self.calls = 0
+            self.requests = []
+
+        def create(self, **kwargs):
+            self.calls += 1
+            self.requests.append(kwargs)
+            return SimpleNamespace(
+                output=[{"type": "message"}],
+                output_text="The Agent resumed from its saved checkpoint.",
+            )
+
+    resumed_client = SimpleNamespace(responses=ResumeResponses())
+    lifecycle.auto_stop = False
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (resumed_client, "test-model"),
+    )
+    resumed = TestClient(app).post(
+        f"/api/v1/organizations/org-1/projects/project-1/nexus/agent-runs/{stopped.json()['run_id']}/resume",
+        json={
+            "conversation_id": "conversation-1",
+            "expected_version": stopped.json()["continuation_version"],
+            "cloud_model_consent": True,
+        },
+    )
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["resumed"] is True
+    assert resumed.json()["run_id"] == stopped.json()["run_id"]
+    assert resumed.json()["answer"] == "The Agent resumed from its saved checkpoint."
+    assert resumed_client.responses.calls == 1
