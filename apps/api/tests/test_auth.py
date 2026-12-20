@@ -329,3 +329,65 @@ async def test_current_principal_fails_closed_without_allowed_client_ids(monkeyp
         await get_current_principal(SimpleNamespace(), None)
     assert error.value.status_code == 503
     assert error.value.detail["code"] == "AUTH_NOT_CONFIGURED"
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        "http://identity.example.test/",
+        "https://user:password@identity.example.test/",
+        "https://identity.example.test/?tenant=other",
+        "https://identity.example.test/#fragment",
+        "https://identity.example.test:invalid/",
+        " https://identity.example.test/",
+    ],
+)
+def test_verify_access_token_rejects_ambiguous_or_credential_bearing_issuer(issuer):
+    _, jwks, token, _ = make_signing_material()
+    with pytest.raises(ValueError, match="HTTPS"):
+        verify_access_token(
+            token,
+            jwks=jwks,
+            issuer=issuer,
+            audience="odei-studio-api",
+        )
+
+
+@pytest.mark.parametrize("audience", ["", " ", " odei-studio-api", "odei-studio-api "])
+def test_verify_access_token_rejects_non_exact_audience_configuration(audience):
+    _, jwks, token, _ = make_signing_material()
+    with pytest.raises(ValueError, match="exact non-empty"):
+        verify_access_token(
+            token,
+            jwks=jwks,
+            issuer="https://identity.example.test/",
+            audience=audience,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "jwks_url",
+    [
+        "http://identity.example.test/jwks.json",
+        "https://user:password@identity.example.test/jwks.json",
+        "https://identity.example.test/jwks.json?tenant=other",
+        "https://identity.example.test/jwks.json#fragment",
+        "https://identity.example.test:invalid/jwks.json",
+        " https://identity.example.test/jwks.json",
+    ],
+)
+async def test_load_jwks_rejects_ambiguous_or_credential_bearing_endpoint(jwks_url):
+    from odei_api.security.auth import load_jwks
+
+    request = SimpleNamespace(
+        app=SimpleNamespace(
+            state=SimpleNamespace(
+                http_client=FakeHttpClient({"keys": [{"kid": "key-1"}]}),
+                jwks_cache=None,
+                jwks_lock=asyncio.Lock(),
+            )
+        )
+    )
+    with pytest.raises(ValueError, match="HTTPS"):
+        await load_jwks(request, jwks_url)

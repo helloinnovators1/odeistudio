@@ -23,6 +23,28 @@ JWKS_MAX_KEYS = 100
 JWT_ACCESS_TOKEN_TYPES = {"at+jwt", "application/at+jwt"}
 
 
+def _validate_trusted_https_endpoint(value: str, label: str) -> None:
+    """Reject ambiguous or credential-bearing URLs for configured identity endpoints."""
+    if not isinstance(value, str) or not value or value.strip() != value:
+        raise ValueError(f"{label} must be an exact HTTPS URL")
+    try:
+        parsed = urlsplit(value)
+        hostname = parsed.hostname
+        # Accessing port also validates malformed port syntax.
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"{label} must be a valid HTTPS URL") from exc
+    if (
+        parsed.scheme != "https"
+        or not hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+        or parsed.query
+    ):
+        raise ValueError(f"{label} must be HTTPS without credentials, query or fragment")
+
+
 @dataclass(frozen=True)
 class Principal:
     """Verified identity claims; organization access is resolved separately."""
@@ -56,8 +78,7 @@ async def load_jwks(request: Request, jwks_url: str) -> dict[str, Any]:
         client = getattr(state, "http_client", None)
         if client is None:
             raise RuntimeError("Identity HTTP client is not initialized")
-        if urlsplit(jwks_url).scheme != "https":
-            raise ValueError("JWKS endpoint must use HTTPS")
+        _validate_trusted_https_endpoint(jwks_url, "JWKS endpoint")
         response = await client.get(jwks_url, timeout=JWKS_FETCH_TIMEOUT_SECONDS)
         response.raise_for_status()
         content = getattr(response, "content", b"")
@@ -83,10 +104,9 @@ def verify_access_token(
     audience: str,
 ) -> Principal:
     """Verify signature and mandatory OIDC claims; only RS256 is accepted."""
-    if urlsplit(issuer).scheme != "https" or not urlsplit(issuer).netloc:
-        raise ValueError("Identity issuer must be an HTTPS origin")
-    if not audience.strip():
-        raise ValueError("Identity audience is required")
+    _validate_trusted_https_endpoint(issuer, "Identity issuer")
+    if not isinstance(audience, str) or not audience or audience.strip() != audience:
+        raise ValueError("Identity audience must be an exact non-empty string")
     header = jwt.get_unverified_header(token)
     if header.get("typ") not in JWT_ACCESS_TOKEN_TYPES:
         raise jwt.InvalidTokenError("JWT is not explicitly typed as an OAuth access token")
