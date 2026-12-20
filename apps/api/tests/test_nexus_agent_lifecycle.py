@@ -144,3 +144,58 @@ def test_continuation_rejects_unknown_checkpoint_stage():
             )
 
     asyncio.run(exercise())
+
+def test_claim_rejects_provider_response_checkpoint_with_ambiguous_tool_replay():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-ambiguous",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={
+                "stage": "provider_response",
+                "history": [{"type": "function_call", "call_id": "call-1"}],
+            },
+        )
+        with pytest.raises(NexusAgentLifecycleError, match="unsafe replay boundary"):
+            await store.claim_continuation(**scope, expected_version=version)
+        assert continuations.document["status"] == "interrupted"
+
+    asyncio.run(exercise())
+
+
+def test_claim_allows_only_completed_tool_round_checkpoint():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-safe",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={"stage": "tool_round_completed", "history": []},
+        )
+        claimed = await store.claim_continuation(**scope, expected_version=version)
+        assert claimed["status"] == "running"
+        assert claimed["state"]["stage"] == "tool_round_completed"
+        assert claimed["version"] == version + 1
+
+    asyncio.run(exercise())
