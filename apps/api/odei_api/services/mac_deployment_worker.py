@@ -64,6 +64,17 @@ class MacDeploymentWorker:
             operation_timeout_seconds, int
         ) or not 1 <= operation_timeout_seconds <= 1800:
             raise ValueError("Operation timeout must be between 1 and 1800 seconds")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 15 <= lease_seconds <= 3600:
+            raise ValueError("Lease duration must be between 15 and 3600 seconds")
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 20:
+            raise ValueError("Maximum attempts must be between 1 and 20")
+        if not isinstance(providers, Mapping):
+            raise ValueError("Provider adapters must be supplied as a mapping")
+        for name, adapter in providers.items():
+            if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9._-]{0,63}", name):
+                raise ValueError("Provider adapter name is invalid")
+            if not callable(getattr(adapter, "deploy", None)) or not callable(getattr(adapter, "verify", None)):
+                raise ValueError("Provider adapter must implement deploy and verify")
         self.store = store
         self.environment_store = environment_store
         self.secret_resolver = secret_resolver
