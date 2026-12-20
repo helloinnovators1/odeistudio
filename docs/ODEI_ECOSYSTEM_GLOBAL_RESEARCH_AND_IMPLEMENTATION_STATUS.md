@@ -1640,3 +1640,16 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - Vercel bot reported the deployment quota is exhausted (more than 100 API deployments/day; retry after 24 hours). No quota bypass or additional deployment attempts were made. This is a deployment gate, not a GitHub CI result.
 - PR #318 API container build passed; API CI remained in progress and Security Scanning queued at the last poll.
 - PR #319 API container build passed; API CI and Security Scanning queued at the last poll.
+
+
+## 2026-12-20 NEXUS standalone execution worker hardening
+
+- PR #321 (fix/execution-worker-supervisor-input-validation-20261220) validates bounded worker identifiers at construction and rejects boolean, non-finite, non-numeric and out-of-range supervisor idle intervals before the worker loop starts.
+- Added regression tests for malformed worker identifiers and invalid idle intervals. Latest PR #321 head: 92ba89e2f417262deda99a4036b7fb63004c9112. API CI, container build and security scanning were queued at last check; no pass is claimed.
+
+## Latest validation follow-up
+
+- PR #318 initially failed API CI lint due Ruff TRY004 exception-type rules and failed security scanning due the web dependency audit. Corrected provider registry type errors to TypeError and aligned regression expectations in follow-up commits; latest head is 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096. New exact-head workflows had not yet appeared at last poll.
+- PR #319 API container build passed; API CI was queued and Security Scanning failed on the web dependency audit. The web dependency issue remains unresolved pending the integrated DOMPurify remediation.
+- PR #320 API CI, API container build and Security Scanning remained pending at the last poll.
+- PR #321 exact-head API CI, container build and security scanning were queued at the last poll.
