@@ -426,7 +426,7 @@ def test_approval_is_bound_and_atomically_consumed_once():
             )
         consumed = await store.consume_approval(approval_id=approval_id, **scope)
         assert consumed["status"] == "consumed"
-        with pytest.raises(NexusAgentLifecycleError, match="already consumed"):
+        with pytest.raises(NexusAgentLifecycleError, match="already been consumed"):
             await store.consume_approval(approval_id=approval_id, **scope)
 
     asyncio.run(exercise())
