@@ -100,6 +100,15 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
         assert winner["version"] == version + 2
         assert winner["worker_lease_id"] != old_lease
 
+        with pytest.raises(NexusAgentLifecycleError, match="active worker lease"):
+            await store.append_evidence(
+                **scope,
+                sequence=1,
+                event_type="tool_result",
+                worker_lease_id=old_lease,
+                evidence={"result_sha256": "d" * 64},
+            )
+
         with pytest.raises(NexusAgentLifecycleError):
             await store.save_continuation(
                 **scope,
