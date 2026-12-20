@@ -5,6 +5,7 @@ import time
 import pytest
 
 from odei_api.services.governed_tool_registry import (
+    GovernedToolAuditError,
     GovernedToolError,
     GovernedToolRegistry,
     ToolApproval,
@@ -144,3 +145,26 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+def test_completion_audit_failure_is_fatal_after_handler_may_have_run():
+    calls = []
+    audit_events = []
+
+    def audit(event):
+        audit_events.append(event["event"])
+        if event["event"] == "nexus.tool.completed":
+            raise RuntimeError("audit store unavailable")
+
+    registry, _ = _registry(
+        lambda args: calls.append(args) or {"changed": True},
+        audit=audit,
+    )
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolAuditError, match="completion audit"):
+        registry.execute("run_diagnostics", args, approval=_approval(args))
+
+    # The side effect may have happened, so the caller must stop and reconcile;
+    # it must never treat this as an ordinary recoverable tool error.
+    assert calls == [args]
+    assert audit_events == ["nexus.tool.started", "nexus.tool.completed"]
