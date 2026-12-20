@@ -685,3 +685,21 @@ def test_conversation_continuation_status_is_owner_scoped_and_resumable(inspecti
         "conversation_id": "conversation-1",
         "resumable": True,
     }
+
+
+def test_nexus_agent_tool_capability_mapping_is_explicit_and_fail_closed():
+    from odei_api.services.nexus_inspection import _registered_agent_tool_capability
+
+    assert _registered_agent_tool_capability("list_attached_excerpts") == "workspace.read"
+    assert _registered_agent_tool_capability("read_attached_excerpt") == "workspace.read"
+    assert _registered_agent_tool_capability("search_attached_excerpts") == "workspace.read"
+    assert _registered_agent_tool_capability("propose_attached_file_change") == "patch.propose"
+    for unclassified in (
+        "workspace_write",
+        "delete_attached_file",
+        "execute_shell",
+        "unknown_future_tool",
+        "mcp_unreviewed_server_tool",
+        None,
+    ):
+        assert _registered_agent_tool_capability(unclassified) is None
