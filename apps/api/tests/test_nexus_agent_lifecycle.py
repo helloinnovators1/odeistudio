@@ -354,7 +354,7 @@ class _FakeSession:
     async def __aexit__(self, exc_type, exc, traceback):
         return False
 
-    def start_transaction(self):
+    async def start_transaction(self):
         return _FakeTransaction()
 
 
