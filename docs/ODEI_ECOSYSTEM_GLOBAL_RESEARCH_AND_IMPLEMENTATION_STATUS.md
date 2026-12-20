@@ -1631,3 +1631,12 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #318 API container build passed; API CI was in progress and Security Scanning remained queued at the last poll.
 - PR #319 API container build passed; API CI and Security Scanning remained queued at the last poll.
 
+
+
+## 2026-12-20 NEXUS parallel-job canonical checkpoint validation
+
+- PR #320 now also rejects NaN and positive/negative infinity in durable parallel-job checkpoints before canonical JSON hashing; added regression tests for all three non-finite values.
+- Latest PR #320 head: bddf533bc57fa79525735922992279fc93d75973. Exact-head workflow discovery had not returned CI runs at the last poll. PR remains Draft/open/unmerged.
+- Vercel bot reported the deployment quota is exhausted (more than 100 API deployments/day; retry after 24 hours). No quota bypass or additional deployment attempts were made. This is a deployment gate, not a GitHub CI result.
+- PR #318 API container build passed; API CI remained in progress and Security Scanning queued at the last poll.
+- PR #319 API container build passed; API CI and Security Scanning queued at the last poll.
