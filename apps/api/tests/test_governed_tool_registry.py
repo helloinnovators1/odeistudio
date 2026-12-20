@@ -149,9 +149,25 @@ def test_tool_schema_description_is_exposed_to_model():
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 def test_numeric_tool_arguments_must_be_finite_before_approval_or_dispatch(value):
     calls = []
-    registry, events = _registry(lambda args: calls.append(args) or "ok")
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="measure", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "number", "minimum": 0, "maximum": 10}},
+            "required": ["value"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
     with pytest.raises(GovernedToolError, match="finite number"):
-        registry.execute("run_diagnostics", {"profile": value})
+        registry.execute("measure", {"value": value})
     assert calls == []
     assert events == []
 
