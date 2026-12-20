@@ -1491,3 +1491,15 @@ These are exact-head workflow observations. Queued/pending is not a pass. All PR
 - Every web-rendered ODEI module must consume the shared CSS tokens; do not add local font-family stacks or duplicate downloads.
 - Electron web renderer inherits the shared system. Native-only interfaces and future independent frontends must explicitly adopt the same role mapping before being declared compliant.
 - Offline fallback and font-token usage are now covered by PR #315 regression changes, pending exact-head CI.
+
+
+### Workflow progress update — exact-head jobs have started
+A subsequent job-level poll confirmed that several earlier pending workflows are now creating and executing jobs. This is not a final green status:
+- PR #309 API CI: web, Windows Python 3.12 and production smoke passed; Windows Python 3.10 in progress; MongoDB, Ubuntu matrices and desktop security queued. Security: web audit passed; secret/Python/CodeQL/desktop audits queued.
+- PR #310 API CI and Security jobs are now created and queued; container build passed.
+- PR #311 API CI: web, production smoke, Ubuntu Python 3.10/3.12, MongoDB, desktop security and Windows Python 3.12 passed; Windows Python 3.10 in progress. Security run completed 5/5 passed; container build passed.
+- PR #313 API CI: desktop security, MongoDB, production smoke, Windows Python 3.10/3.12 and Ubuntu Python 3.10 passed; Ubuntu Python 3.12 and web queued. Security: web audit, CodeQL and desktop audit passed; Python dependency and secret scans queued. Container build passed.
+- PR #314 API CI: MongoDB and Windows Python 3.10 in progress; Windows Python 3.12 passed; other jobs queued. Security: secret scan passed; remaining audits queued.
+- PR #315 API CI and Security workflows have created all expected jobs; all are queued at this observation.
+
+Do not report these PRs as passed until every required job and workflow concludes successfully on the exact head SHA. The scheduling issue is improving on some runs, but remains an active monitoring concern.
