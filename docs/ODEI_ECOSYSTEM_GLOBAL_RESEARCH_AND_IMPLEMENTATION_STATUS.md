@@ -1845,3 +1845,22 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - Added regression tests for malformed direction values and numeric overflow.
 - Latest PR #252 head: `1358231d9930ad8976bffef5938702147fb4e3a2`.
 - Earlier Training Worker CI and Security Scanning runs were queued/pending on a superseded head. The latest exact head did not yet return workflow records at the last poll; current validation remains pending/unverified, not passed.
+
+
+## 2026-12-20 latest exact-head workflow poll
+
+A fresh poll was performed against each current PR head, not earlier superseded commits. The following workflow runs were returned by GitHub and were queued or pending at poll time; none are recorded as passing in this snapshot:
+
+- PR #252 head `1358231d9930ad8976bffef5938702147fb4e3a2`: Training Worker CI run `50681456662` queued; Security Scanning run `50681456650` pending.
+- PR #317 head `7791ab0a27927036a96429690c396f391fa68b36`: API CI `50681043797`, API Container Build `50681043804`, Security Scanning `50681043762` pending; Desktop Release `50681043792` queued.
+- PR #318 head `36869dea4ea4a5956350d671b738accad6ca6548`: API CI `50680978624`, API Container Build `50680978603` pending; Security Scanning `50680978602` and Desktop Release `50680978613` queued.
+- PR #319 head `005fe8a9b278532a6b3c8cc8b8ef7ef9d87f979c`: API CI `50680983825`, API Container Build `50680983929`, Security Scanning `50680983858` and Desktop Release `50680983826` queued.
+- PR #320 head `b9c546eeaf652c91b3a28e5d9375e4f665161a0b`: API CI `50680991218`, API Container Build `50680991215` pending; Security Scanning `50680991387` and Desktop Release `50680991204` queued.
+- PR #321 head `7b34741f81cb38af73ba48c931dc77ec0402511a`: API CI `50680995838`, API Container Build `50680995897`, Security Scanning `50680995845` pending; Desktop Release `50680995867` queued.
+- PR #322 head `4690e64c64d83c74243ecfecca0509920eee65b1`: API CI `50680999346`, API Container Build `50680999258` pending; Security Scanning `50680999338` and Desktop Release `50680999328` queued.
+- PR #323 head `3cd41e7267a1feed61c00d9f27d386916d02e016`: API CI `50681007461`, API Container Build `50681007515`, Security Scanning `50681007428` and Desktop Release `50681007444` queued.
+- PR #324 head `d1a5d785cfb14b2ac9fdebc63926a83854c79ba9`: API CI `50681011340`, API Container Build `50681011342`, Security Scanning `50681011300` pending; Desktop Release `50681011292` queued.
+- PR #325 head `fb0b07774b5ede4fa21ccbf294279db131e1de8f`: API CI `50681017680`, API Container Build `50681017682`, Security Scanning `50681017708` pending; Desktop Release `50681017677` queued.
+- PR #326 head `589fc431e3eb92fd85f5adca132a1eeeb5ccd1f8`: API CI `50681027053`, API Container Build `50681027174`, Security Scanning `50681027051` pending; Desktop Release `50681027061` queued.
+
+This snapshot supersedes older workflow-state descriptions for these exact heads. It does not supersede older commits or claim any checks passed. Continue polling and inspect completed failures; fix root causes before retrying. All affected PRs remain Draft/open/unmerged pending exact-head validation and independent review. No deployment, production traffic change, training activation or NEXUS write-tool enablement was performed.
