@@ -1,3 +1,5 @@
+> **Status freshness warning (2026-12-20):** The dated snapshots below are retained as historical evidence and do not represent a complete live inventory of all current PR branches. Consult the [global ecosystem research and implementation ledger (PR #297)](https://github.com/helloinnovators1/odeistudio/pull/297) for the current cross-module audit. That ledger is itself an unmerged Draft PR; it does not imply its documented changes are in `main`.
+
 # Implementation Status
 
 > **Current repository state (2026-12-03):** Mainline and open-PR/branch status have been reconciled. See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the exact main SHA, merged PRs, remaining blockers, branch inventory and dependency order.
