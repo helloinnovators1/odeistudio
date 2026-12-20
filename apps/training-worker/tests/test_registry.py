@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from odei_training_worker.evaluation import evaluate_metrics
@@ -36,4 +38,21 @@ def test_registry_rejects_failed_or_tampered_evaluation(tmp_path):
             output_root=tmp_path, model_id="odei-small", model_version="0.1.0",
             base_model_revision="base-r1", dataset_fingerprint="dataset-r1",
             artifact_paths=["adapter.bin"], evaluation_report=report,
+        )
+
+
+def test_registry_rejects_symlinked_parent_even_when_target_stays_inside_root(tmp_path):
+    actual = tmp_path / "actual"
+    actual.mkdir()
+    (actual / "adapter.bin").write_bytes(b"adapter")
+    alias = tmp_path / "alias"
+    try:
+        alias.symlink_to(actual, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlink creation is unavailable")
+    with pytest.raises(RegistryError, match="symlinked path components"):
+        create_model_package(
+            output_root=tmp_path, model_id="odei-small", model_version="0.1.0",
+            base_model_revision="base-r1", dataset_fingerprint="dataset-r1",
+            artifact_paths=["alias/adapter.bin"], evaluation_report=passing_report(),
         )
