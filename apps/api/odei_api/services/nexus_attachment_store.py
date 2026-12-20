@@ -183,6 +183,7 @@ class MongoNexusAttachmentStore:
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "sha256": expected_sha256, "scan_status": "quarantined",
                 "verification_lease_owner": worker_id, "verification_lease_id": lease_id,
+                "verification_lease_expires_at": {"$gt": datetime.now(timezone.utc)},
             },
             {"$set": {
                 "scan_status": "rejected", "verification_rejection_code": reason_code,
@@ -214,6 +215,7 @@ class MongoNexusAttachmentStore:
             "scan_status": "quarantined",
             "verification_lease_owner": worker_id,
             "verification_lease_id": lease_id,
+            "verification_lease_expires_at": {"$gt": now},
         }
         if scan_attempts >= max_attempts:
             update = {
@@ -238,14 +240,20 @@ class MongoNexusAttachmentStore:
     async def get_quarantined_payload_for_owner(
         self, *, attachment_id: str, organization_id: str, project_id: str,
         conversation_id: str, owner_issuer: str, owner_subject: str,
+        worker_id: str, lease_id: str,
     ) -> dict[str, Any] | None:
-        """Fetch exact bytes only for an exact owner scope and quarantine state."""
+        """Fetch exact bytes only for the owner and currently valid worker lease."""
+        if not worker_id or len(worker_id) > 128 or not re.fullmatch(r"[a-f0-9]{32}", lease_id):
+            raise NexusAttachmentStoreError("Image verification lease identity is invalid")
         return await self._collection.find_one(
             {
                 "attachment_id": attachment_id, "organization_id": organization_id,
                 "project_id": project_id, "conversation_id": conversation_id,
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "scan_status": "quarantined",
+                "verification_lease_owner": worker_id,
+                "verification_lease_id": lease_id,
+                "verification_lease_expires_at": {"$gt": datetime.now(timezone.utc)},
             },
             {"_id": 0},
         )
@@ -256,6 +264,7 @@ class MongoNexusAttachmentStore:
         expected_sha256: str, width: int, height: int, decoded_format: str,
         scanner_engine: str, scanner_signature_version: str,
         scanner_signature_updated_at: datetime,
+        worker_id: str, lease_id: str,
     ) -> bool:
         """Atomically promote one unchanged quarantined record after both gates pass."""
         if (
@@ -268,6 +277,8 @@ class MongoNexusAttachmentStore:
             or scanner_signature_updated_at.tzinfo is None
             or (datetime.now(timezone.utc) - scanner_signature_updated_at).total_seconds() < -300
             or (datetime.now(timezone.utc) - scanner_signature_updated_at) > timedelta(days=7)
+            or not worker_id or len(worker_id) > 128
+            or not re.fullmatch(r"[a-f0-9]{32}", lease_id)
         ):
             raise NexusAttachmentStoreError("Clean promotion evidence is invalid")
         result = await self._collection.update_one(
@@ -276,6 +287,9 @@ class MongoNexusAttachmentStore:
                 "project_id": project_id, "conversation_id": conversation_id,
                 "owner_issuer": owner_issuer, "owner_subject": owner_subject,
                 "sha256": expected_sha256, "scan_status": "quarantined",
+                "verification_lease_owner": worker_id,
+                "verification_lease_id": lease_id,
+                "verification_lease_expires_at": {"$gt": datetime.now(timezone.utc)},
             },
             {"$set": {
                 "scan_status": "clean", "decoded_width": width,
