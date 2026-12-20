@@ -65,7 +65,21 @@ function patchNodeGypInstallFile(filePath) {
     ? [IMPORT_OLD_WITH_FINISHED, IMPORT_NEW_WITH_FINISHED]
     : [IMPORT_OLD, IMPORT_NEW];
   if (!source.includes(importPair[0]) || !source.includes(PIPELINE_OLD)) {
-    throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
+    const packagePath = path.join(path.dirname(filePath), "..", "package.json");
+    let nodeGypVersion = "unknown";
+    try {
+      const packageJson = require(path.join(path.dirname(filePath), "..", "node_modules", "node-gyp", "package.json"));
+      nodeGypVersion = packageJson.version || nodeGypVersion;
+    } catch {
+      // Preserve the original safe failure if package metadata cannot be read.
+    }
+    const relevantLines = source.split(/\\r?\\n/).filter((line) =>
+      /tar\\.extract|input:|iterator\\(|await pipeline|promises:/.test(line)
+    ).slice(0, 24);
+    throw new Error(
+      `Unsupported node-gyp ${nodeGypVersion} install.js layout; refusing an unsafe partial patch.\\n` +
+      `Relevant upstream lines:\\n${relevantLines.join("\\n")}`
+    );
   }
   source = source.replace(importPair[0], importPair[1]).replace(PIPELINE_OLD, PIPELINE_NEW);
   fs.writeFileSync(filePath, source, "utf8");
