@@ -681,7 +681,7 @@ def test_continuation_rejects_invalid_runtime_metadata(metadata):
     [],
     [{"path": "../secret.txt", "content": "x"}],
     [{"path": "src\\\\secret.txt", "content": "x"}],
-    [{"path": "src/\\x00secret.txt", "content": "x"}],
+    [{"path": "src/\x00secret.txt", "content": "x"}],
     [{"path": "src/a.py", "content": "x"}, {"path": "SRC/A.PY", "content": "y"}],
     [{"path": "src/a.py", "content": "x", "extra": "no"}],
     [{"path": "src/a.py", "content": "x" * 8001}],
