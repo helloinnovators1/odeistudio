@@ -1268,3 +1268,10 @@ Two additional concrete boundary defects were identified and fixed on existing m
 Both PRs remain Draft and unmerged. These changes strengthen local validation but do not establish production readiness. Training still lacks an OS-enforced isolated execution runtime, and MCP write-capable tools remain gated by NEXUS approval and recovery acceptance.
 
 The Vercel API deployment status at this audit reported the daily deployment-rate limit. Repository-level work and CI continue without repeated deployment attempts.
+
+
+**Training CI follow-up**
+- The first exact-head training-worker run failed one newly added path test: the dot-only path `.` was not rejected because `pathlib.Path` normalizes away that component. The other 50 tests passed; the overall job correctly remained failed.
+- Corrected the raw path-component validation to reject empty, dot, dot-dot and backslash components.
+- Fix commit: `d32d2a78b9b1c8b085b056582556bd92f9c227c5`.
+- New exact-head isolated-worker-tests run `50637915850` was queued at the last poll. No green result is claimed.
