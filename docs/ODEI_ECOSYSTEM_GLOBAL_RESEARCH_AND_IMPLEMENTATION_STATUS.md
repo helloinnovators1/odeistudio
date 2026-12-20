@@ -1082,3 +1082,28 @@ Updated existing training worker PR #252 on branch `feat/isolated-training-worke
 - Exact-head Security Scanning run `50633799800` was pending with zero jobs at the latest poll. Treat this as unresolved workflow scheduling evidence, not a pass or a training code failure.
 
 This hardening does not convert the training worker into a production training platform. It remains single-host SQLite lease coordination; multi-host fencing, OS-enforced isolation/resource limits, signed worker identity, durable remote artifact storage, framework training/resume, central registry integration and deployment approval remain outstanding.
+
+
+## 8. Exact-head CI refresh — 2026-12-20 (later UTC poll)
+
+This refresh supersedes earlier pending/zero-job observations where the exact PR head and run IDs below match. A green PR workflow is branch evidence only; it is not a merge, production deployment, independent security review or feature acceptance.
+
+| PR | Exact source head | Workflow evidence | Result |
+|---|---|---|---|
+| #252 training worker | `354faee19db3d6da3248afc6f305ef0abfa47faf` | Training Worker CI `50633799757`; Security Scanning `50633799800` | Both completed successfully. This supersedes the earlier pending Security Scanning observation. Worker remains non-production; multi-host coordination, OS-enforced isolation, signed worker identity, remote artifact storage and full training/registry integration remain open. |
+| #296 NEXUS lifecycle | `d225eead3a0e06b054964a854aba57eb87019f1a` | API CI `50621833415`; Security Scanning `50621833434`; API Container Build `50621833430` | All completed successfully on the current PR head. Existing approval-to-live-write acceptance, independent result verification and process-kill/restart acceptance gates remain outstanding. |
+| #297 ecosystem ledger | `ab8a8aa0760dff158ddaa4947b1e44565db4cb53` | Security Scanning `50633831882`; API CI `50633831891`; Desktop Release `50633831905` | All completed successfully. Desktop Linux, Windows and macOS packaging jobs succeeded; draft release publication was skipped as expected. |
+| #302 MCP schema | `0a79fd4b3d9cd444b246499d23d693ce3b6ee612` | API CI `50621004723`; Security Scanning `50621004724`; API Container Build `50621004788`; Desktop Release `50621004738` | All completed successfully. This validates schema/test changes, not production MCP OAuth or new tool authority. |
+| #303 repository index bounds | `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41` | API CI `50620532438`; Security Scanning `50620532329`; API Container Build `50620532332`; Desktop Release `50620532323` | All completed successfully. Bounded service inputs do not establish complete semantic indexing or retrieval evaluation. |
+| #304 release blocker integration | `3d7f228993c96f19521d8269b75fb07b544048d3` | API CI `50627547631`; Security Scanning `50627547503`; Desktop Release `50627547513` | All completed successfully. Standalone ODEI smoke correction, DOMPurify 3.5.1 and desktop node-gyp compatibility fix are branch-validated; PR remains Draft/unmerged. |
+
+### Documentation PRs with stale dependency base
+
+PR #305 (`92c134a1f3f99582e9bc9ba643c6c6dd7fa7d929`) and PR #306 (`f23360953e2cffc706505fdad93fb9063502b505`) are documentation-only branches based on main before the #304 release-blocker integration. Their exact-head Desktop Release runs failed at the node-gyp compatibility patch, and Security Scanning failed the web dependency audit. The failed runs are #305 Desktop `50626957105`, Security `50626957042`; #306 Desktop `50630104066`, Security `50630104161`. The failed steps were respectively the node-gyp compatibility patch and web dependency audit. These failures are not evidence that the newer #304 branch failed; #304's exact-head checks above passed. Do not merge the stale docs branches without rebasing/reconciling their base and rerunning exact-head checks.
+
+### Operational boundary
+
+- PRs #252, #296, #297, #302, #303 and #304 remain open Draft PRs at this refresh; passing CI does not authorize merging.
+- Keep NEXUS write-capable tools disabled until the actual model-tool loop, approval consumption, independent verification, audit and restart/recovery acceptance all pass.
+- Keep production traffic/deployment blocked pending verified production MongoDB identity, migration/backup/restore evidence, ODID/API/worker configuration and authenticated end-to-end acceptance.
+- No secrets, production environment variables, database records, deployment targets or protected-branch settings were changed by this status refresh.
