@@ -1049,3 +1049,59 @@ def test_expired_legacy_continuation_without_worker_lease_is_interrupted():
         assert continuations.document["status"] == "interrupted"
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("terminal_operation", ["complete", "fail"])
+def test_worker_can_persist_evidence_and_terminal_state_while_stop_is_pending(terminal_operation):
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    evidence = _ApprovalCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=evidence,
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": f"run-stop-finalize-{terminal_operation}",
+    }
+    lease = "2" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=lease,
+            payload={"stage": "before_provider", "history": []},
+        )
+        requested = await store.request_continuation_stop(
+            **scope, expected_version=version, worker_id="worker-1",
+            worker_lease_id=lease,
+        )
+        with pytest.raises(NexusAgentLifecycleError, match="changed before a cooperative stop"):
+            await store.request_continuation_stop(
+                **scope, expected_version=requested["version"], worker_id="worker-1",
+                worker_lease_id=lease,
+            )
+        await store.append_evidence(
+            **scope, sequence=1, event_type="tool_result",
+            worker_lease_id=lease, evidence={"result_sha256": "a" * 64},
+        )
+        assert len(evidence.documents) == 1
+        if terminal_operation == "complete":
+            terminal_version = await store.complete_continuation(
+                **scope, expected_version=requested["version"],
+                worker_lease_id=lease, result={"answer": "completed while stopping"},
+            )
+            assert terminal_version == requested["version"] + 1
+            assert continuations.document["status"] == "completed"
+        else:
+            terminal_version = await store.fail_continuation(
+                **scope, expected_version=requested["version"],
+                worker_lease_id=lease, failure_code="worker_cancelled",
+            )
+            assert terminal_version == requested["version"] + 1
+            assert continuations.document["status"] == "failed"
+        assert continuations.document["active_worker_lease_id"] is None
+
+    asyncio.run(exercise())
