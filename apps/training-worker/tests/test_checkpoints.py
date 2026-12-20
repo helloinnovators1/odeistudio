@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from odei_training_worker.checkpoints import CheckpointError, CheckpointStore
@@ -67,3 +69,20 @@ def test_recovery_skips_malformed_sequence_names(tmp_path):
         job_id=JOB, expected_base_model_revision="model-r1",
         expected_dataset_fingerprint="dataset-r1",
     ) is None
+
+
+def test_checkpoint_rejects_symlinked_parent_even_when_target_stays_inside_root(tmp_path):
+    actual = tmp_path / "actual"
+    actual.mkdir()
+    (actual / "adapter.bin").write_bytes(b"adapter")
+    alias = tmp_path / "alias"
+    try:
+        alias.symlink_to(actual, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlink creation is unavailable")
+    store = CheckpointStore(tmp_path)
+    with pytest.raises(CheckpointError, match="symlinked path components"):
+        store.commit(
+            job_id=JOB, sequence=1, base_model_revision="model-r1",
+            dataset_fingerprint="dataset-r1", artifact_paths=["alias/adapter.bin"],
+        )
