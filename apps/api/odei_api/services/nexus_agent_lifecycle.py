@@ -381,7 +381,7 @@ class MongoNexusAgentLifecycleStore:
                 "organization_id": organization_id, "project_id": project_id,
                 "conversation_id": conversation_id, "run_id": run_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-                "version": expected_version, "status": "running",
+                "version": expected_version, "status": {"$in": ["running", "stopping"]},
                 "active_worker_lease_id": worker_lease_id,
                 "expires_at": {"$gt": now},
             },
@@ -832,7 +832,8 @@ class MongoNexusAgentLifecycleStore:
             "organization_id": organization_id, "project_id": project_id,
             "conversation_id": conversation_id, "run_id": run_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-            "status": "running", "active_worker_lease_id": worker_lease_id,
+            "status": {"$in": ["running", "stopping"]},
+            "active_worker_lease_id": worker_lease_id,
             "expires_at": {"$gt": datetime.now(timezone.utc)},
         })
         if active is None:
