@@ -1336,3 +1336,21 @@ The open-PR list is a point-in-time inventory, not a statement that every branch
 - Training execution remains disabled until OS-enforced isolation, resource limits, signed job envelopes, artifact-path confinement and checkpoint/recovery acceptance pass.
 - Production remains NO-GO pending independently verified MongoDB source/data/topology/backup/restore, ODID/API/worker configuration, authenticated end-to-end acceptance and deployment availability.
 - No secret, database, production environment, protected-branch rule or production traffic change is made by this documentation refresh.
+
+
+## 2026-12-20 14:50 UTC — Companion journal persisted-record bounds
+
+A further source audit of the Companion journal identified that semantic validation occurred after decoding persisted JSON, but the read path did not enforce the existing write-side storage budgets before decoding. This could make a malformed or unexpectedly large local journal record consume excessive memory during workspace recovery or receipt inspection.
+
+Changes committed to PR #301:
+- `apps/api/odei_api/services/workspace_transaction_journal.py`: reject pending payload JSON larger than 16 MiB before JSON decoding; reject receipt JSON larger than 64 KiB before decoding. These ceilings are checked in addition to the existing file-count, aggregate-content, hash, path and receipt-object validation.
+- `apps/api/tests/test_workspace_transaction_journal.py`: add tampered-row regression tests for oversized pending payload and receipt records.
+- Source commit: `10a0f9f0f4038345f65d9b0d1e1fea7fa2d42a32`.
+- Test commit/current PR #301 head: `35ae32c0827e5916598eda45b20fa90693052bc8`.
+- Fresh workflows on this exact head were queued at inspection (security/dependency, CodeQL, build/smoke and desktop platform jobs); no passing result is claimed.
+
+This is a bounded local-state hardening improvement, not a substitute for full companion recovery acceptance. PR #301 remains Draft/unmerged. Recheck API CI, security, container and all desktop platform checks on the exact current head before review.
+
+### Follow-up status correction
+
+The previous #301 table in this ledger described an earlier head. Its earlier API CI subsequently completed most jobs successfully, but the Windows Python 3.10 test was still in progress when inspected. The new oversized-record hardening then advanced the PR to `35ae32c0827e5916598eda45b20fa90693052bc8`, invalidating inherited CI evidence. Only fresh exact-head results count for the current branch.
