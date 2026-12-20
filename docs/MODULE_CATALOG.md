@@ -1,3 +1,5 @@
+> **Status freshness warning (2026-12-20):** This catalog's numbered inventory and counts are a historical mainline snapshot, not the current live status of all merged and open work. Use the [global ecosystem research and implementation ledger (PR #297)](https://github.com/helloinnovators1/odeistudio/pull/297) for the latest workstream evidence and release gates. PR #297 remains Draft/unmerged; its content must not be mistaken for mainline implementation.
+
 # Canonical ODEI Studio Module Catalog
 
 > **Current repository state (2026-12-03):** Module status must be read alongside the latest [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md); open PRs and passing checks are not counted as merged or production accepted.
