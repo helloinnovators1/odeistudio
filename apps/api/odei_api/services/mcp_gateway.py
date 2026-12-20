@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-import math
 import json
+import math
 import os
 import re
 import threading
@@ -188,12 +188,14 @@ def _validate_tool_arguments(arguments: Any, schema: dict[str, Any]) -> None:
             valid = isinstance(value, bool)
         if not valid:
             raise McpGatewayError(f"MCP tool argument {name!r} has an invalid type")
-        if kind == "string":
-            if len(value) > spec.get("maxLength", 2048) or len(value) < spec.get("minLength", 0):
-                raise McpGatewayError(f"MCP tool argument {name!r} is outside its length bounds")
-        if kind in {"integer", "number"}:
-            if value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000):
-                raise McpGatewayError(f"MCP tool argument {name!r} is outside its numeric bounds")
+        if kind == "string" and (
+            len(value) > spec.get("maxLength", 2048) or len(value) < spec.get("minLength", 0)
+        ):
+            raise McpGatewayError(f"MCP tool argument {name!r} is outside its length bounds")
+        if kind in {"integer", "number"} and (
+            value < spec.get("minimum", -1_000_000) or value > spec.get("maximum", 1_000_000)
+        ):
+            raise McpGatewayError(f"MCP tool argument {name!r} is outside its numeric bounds")
         if "enum" in spec and not any(type(value) is type(option) and value == option for option in spec["enum"]):
             raise McpGatewayError(f"MCP tool argument {name!r} is outside its allowed values")
 
