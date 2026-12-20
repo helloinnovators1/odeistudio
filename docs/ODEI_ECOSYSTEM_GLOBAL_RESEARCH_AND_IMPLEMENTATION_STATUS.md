@@ -279,3 +279,26 @@ Keep the following streams moving concurrently, with shared dependency work sequ
 7. Companion transactions (#87), parallel agents (#89), repository intelligence (#86), and browser/MCP/events (#90): advance independently behind the shared tenant, approval, audit and least-privilege boundaries; do not represent planned work as implemented until source and acceptance evidence exist.
 
 No PR listed here is considered merged merely because its checks passed. No production deployment, provider account mutation, or write-capable NEXUS enablement is implied.
+
+
+## Follow-up root-cause correction — 2026-12-20
+
+### PR #298 node-gyp compatibility: exact installed version matters
+
+The first generic detector correction was insufficient. The latest failed desktop job logs showed that the installed node-gyp source follows the 13.1.0 import layout:
+
+```js
+const { Transform, promises: { finished, pipeline } } = require('stream')
+```
+
+Upstream node-gyp 13.1.0 still pipes directly into `tar.extract()`; 13.2.0 changes to an iterator-based input callback. The patch previously recognized the import without `finished`, so it rejected the actual 13.1.0 file. The compatibility script now preserves the `finished` import while adding `PassThrough`; a new regression fixture reproduces the 13.1.0 layout. The 13.2 iterator-native path remains unchanged. The fixture newline/regex escaping was also corrected.
+
+Latest head: `8aeb8a6754f27f1c9d577f0cfc1d540661fc32d7`. Fresh API CI, Security Scanning and Desktop Release were pending at refresh; Desktop Release had Linux and Windows in progress and macOS queued. Do not mark #298 fixed until all three platform jobs and the other exact-head checks complete.
+
+Security Scanning's web audit failure on the earlier #298 head was independently caused by DOMPurify <=3.4.18 in the base dependency tree. PR #299 updates DOMPurify and its exact-head API CI and Security Scanning pass, but its desktop jobs still failed at the shared node-gyp patch. Revalidate both PRs after #298's current correction; avoid mixing their independent changes into a false single-fix claim.
+
+### Issue #87 implementation inventory correction
+
+Current `main` already contains a substantial durable multi-file transaction foundation: `workspace_transaction_journal.py`, `workspace_patch_apply.py`, and `workspace_handles.py` provide bounded manifests and before-images, SQLite WAL/FULL durability, cross-process workspace leases, duplicate-path/traversal validation, hash-guarded reverse compensation, restart recovery, and conflict preservation for external edits. Existing tests include process-restart recovery, external-edit conflicts, POSIX flush-boundary faults, and Windows native namespace mutation faults.
+
+The outstanding #87 work is exhaustive fault injection at all journal/rename/flush boundaries; real multi-process contention and retry/idempotency scenarios; complete Windows reparse-point, hard-link and case-fold coverage on supported runners/devices; macOS/Linux parity; receipt/replay semantics; and authenticated end-to-end approval binding in the UI. The issue remains open; the foundation is not yet fully accepted.
