@@ -3,7 +3,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from odei_api.services.nexus_attachment_store import MongoNexusAttachmentStore
+from odei_api.services.nexus_attachment_store import (
+    MongoNexusAttachmentStore,
+    NexusAttachmentStoreError,
+)
 
 
 class FakeUpdateResult:
@@ -460,3 +463,18 @@ async def test_expired_image_verification_lease_cannot_read_or_promote():
         expected_sha256=digest, reason_code="malware_detected",
     )
     assert collection.document["scan_status"] == "quarantined"
+
+@pytest.mark.parametrize(
+    ("worker_id", "lease_id"),
+    [
+        (None, "d" * 32),
+        ("   ", "d" * 32),
+        ("w" * 129, "d" * 32),
+        ("worker", None),
+        ("worker", "not-a-lease"),
+    ],
+)
+def test_invalid_worker_lease_identity_is_rejected(worker_id, lease_id):
+    with pytest.raises(NexusAttachmentStoreError, match="lease identity"):
+        MongoNexusAttachmentStore._validate_worker_lease(worker_id, lease_id)
+
