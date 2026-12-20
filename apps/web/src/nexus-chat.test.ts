@@ -6,6 +6,7 @@ import {
   sendNexusChatInspection,
   requestNexusAgentStop,
   resumeNexusAgent,
+  getNexusPendingContinuation,
   createNexusConversation,
   deleteNexusConversation,
   listNexusConversations,
@@ -384,6 +385,29 @@ describe("NEXUS chat transport", () => {
     });
     expect(init?.credentials).toBe("omit");
     expect(init?.cache).toBe("no-store");
+  });
+
+
+  it("restores only owner-scoped waiting Agent continuation metadata", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "waiting", run_id: "run-1", continuation_version: 8,
+      conversation_id: "conversation-1", resumable: true,
+    }), { status: 200 }));
+    const waiting = await getNexusPendingContinuation(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "conversation-1", base.accessToken, fetcher,
+    );
+    expect(waiting).toMatchObject({
+      status: "waiting", run_id: "run-1", continuation_version: 8,
+    });
+    expect(String(fetcher.mock.calls[0][0])).toContain("/nexus/conversations/conversation-1/continuation");
+    const none = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "none", resumable: false,
+    }), { status: 200 }));
+    await expect(getNexusPendingContinuation(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "conversation-1", base.accessToken, none,
+    )).resolves.toBeNull();
   });
 
   it("requires explicit attached excerpts before repository inspection", async () => {
