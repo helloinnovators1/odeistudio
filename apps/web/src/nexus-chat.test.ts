@@ -539,6 +539,24 @@ describe("NEXUS durable usage totals", () => {
 
 
 describe("NEXUS Agent lifecycle transport credentials", () => {
+
+  it("rejects newline bearer tokens across conversation, chat and inspection transports", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const malformed = "token\\nInjected: value";
+    await expect(listNexusConversations(
+      base.apiBaseUrl, base.organizationId, base.projectId, malformed, fetcher,
+    )).rejects.toThrow("valid in-memory access token");
+    await expect(sendNexusChatStream(
+      { ...base, accessToken: malformed }, () => undefined, fetcher,
+    )).rejects.toThrow("valid in-memory access token");
+    await expect(sendNexusChatInspection(
+      { ...base, accessToken: malformed, conversationId: "conversation-1",
+        workspaceFiles: [{ path: "README.md", content: "safe excerpt" }] }, fetcher,
+    )).rejects.toThrow("valid in-memory access token");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+
   it("rejects carriage returns and line feeds before issuing stop or resume requests", async () => {
     const fetcher = vi.fn<typeof fetch>();
     for (const token of ["token\nInjected: value", "token\rInjected: value"]) {
