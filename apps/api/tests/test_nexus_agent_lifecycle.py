@@ -802,7 +802,7 @@ def test_worker_stop_acknowledgement_is_bound_to_worker_and_consumed_once():
         version = await store.save_continuation(
             **scope, expected_version=0,
             worker_lease_id="a" * 32,
-            payload={"stage": "before_provider", "history": []},
+            payload={"stage": "before_provider", "history": [], **_RECOVERY_METADATA},
         )
         requested = await store.request_continuation_stop(
             **scope, expected_version=version, worker_lease_id="a" * 32,
@@ -1145,15 +1145,17 @@ def test_waiting_checkpoint_without_runtime_reconstruction_metadata_is_interrupt
             **scope, expected_version=0, worker_lease_id=lease,
             payload={"stage": "tool_round_completed", "history": []},
         )
-        suspended = await _request_and_acknowledge_worker_stop(
-            store, scope, version, lease_id=lease,
+        requested = await store.request_continuation_stop(
+            **scope, expected_version=version, worker_id="worker-1",
+            worker_lease_id=lease,
         )
         with pytest.raises(
             NexusAgentLifecycleError,
-            match="incomplete, unsafe, or incompatible",
+            match="lacks the runtime context required",
         ):
-            await store.claim_continuation(
-                **scope, expected_version=suspended["version"],
+            await store.acknowledge_continuation_stop(
+                **scope, expected_version=requested["version"], worker_id="worker-1",
+                stop_request_id=requested["stop_request_id"], worker_lease_id=lease,
             )
         assert continuations.document["status"] == "interrupted"
         assert continuations.document["active_worker_lease_id"] is None
