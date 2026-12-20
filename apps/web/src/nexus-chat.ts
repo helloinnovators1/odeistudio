@@ -529,7 +529,7 @@ async function conversationRequest(
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
   const token = accessTokenValue.trim();
-  if (!token || token.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  if (!token || token.length > 16_384 || /[\r\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
   const response = await fetcher(
     `${base}/api/v1/organizations/${encodeURIComponent(organizationId)}/projects/${encodeURIComponent(projectId)}/nexus/conversations${path}`,
     {
@@ -690,7 +690,7 @@ export async function sendNexusChatStream(
   if (request.executionRepairTaskId) requireIdentifier(request.executionRepairTaskId, "Task ID");
   if (request.executionRepairRunId) requireIdentifier(request.executionRepairRunId, "Execution run ID");
   const accessToken = request.accessToken.trim();
-  if (!accessToken || accessToken.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  if (!accessToken || accessToken.length > 16_384 || /[\r\n]/.test(accessToken)) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
   if (!Array.isArray(request.messages) || request.messages.length < 1 || request.messages.length > 20) {
     throw new TypeError("Conversation must contain between 1 and 20 messages.");
@@ -909,7 +909,7 @@ export async function sendNexusChatInspection(
   const projectId = requireIdentifier(request.projectId, "Project ID");
   const conversationId = requireIdentifier(request.conversationId ?? "", "Conversation ID");
   const accessToken = request.accessToken.trim();
-  if (!accessToken || accessToken.length > 16_384) throw new TypeError("A valid in-memory access token is required.");
+  if (!accessToken || accessToken.length > 16_384 || /[\r\n]/.test(accessToken)) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
   if (!Array.isArray(request.messages) || request.messages.length < 1 || request.messages.length > 20 ||
       request.messages.at(-1)?.role !== "user") {
