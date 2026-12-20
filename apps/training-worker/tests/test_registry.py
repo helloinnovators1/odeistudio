@@ -61,7 +61,7 @@ def test_registry_rejects_symlinked_parent_even_when_target_stays_inside_root(tm
 @pytest.mark.parametrize("artifact_paths", [
     ["adapter.bin", "adapter.bin"],
     ["../outside.bin"],
-    ["folder\\\\adapter.bin"],
+    ["folder\\adapter.bin"],
     [None],
     [["nested"]],
 ])
