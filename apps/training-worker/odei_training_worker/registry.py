@@ -56,11 +56,20 @@ def create_model_package(
             raise RegistryError("artifact paths must be unique relative paths")
         candidate = root / relative
         try:
+            # Enforce the same no-symlink-components policy as worker staging;
+            # a final-file check alone misses symlinked parent directories.
+            current = root
+            for part in Path(relative).parts:
+                current = current / part
+                if current.is_symlink():
+                    raise RegistryError("model artifacts must not use symlinked path components")
             resolved = candidate.resolve(strict=True)
             resolved.relative_to(root)
+        except RegistryError:
+            raise
         except (OSError, ValueError) as exc:
             raise RegistryError("artifact path is missing or escapes package root") from exc
-        if candidate.is_symlink() or not resolved.is_file():
+        if not resolved.is_file():
             raise RegistryError("model artifacts must be regular non-symlink files")
         artifacts.append({
             "path": resolved.relative_to(root).as_posix(),
