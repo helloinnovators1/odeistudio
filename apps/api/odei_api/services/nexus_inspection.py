@@ -615,6 +615,7 @@ async def inspect_attached_project_excerpts(
                 cloud_model_consent=True, prior_messages=prior_messages,
                 mode=payload.mode, event_sink=persist_runtime_event,
                 governed_registry=governed_tools,
+                resume_checkpoint=resume_checkpoint,
                 continuation_sink=persist_continuation if lifecycle_store is not None else None,
                 evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
                 cooperative_stop_check=(
