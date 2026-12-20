@@ -686,3 +686,12 @@ Latest PR #301 head b63ae31a0b4fe1ca117838b2df31cf5871b65323 now has fresh pull-
 - Desktop Release 50621268067: three platform jobs created and queued.
 - API CI 50621268077, Security Scanning 50621268107, and API Container Build 50621268105: runs created but their latest Jobs API responses are empty at this observation. Push-event API CI 50621263789 and Security Scanning 50621263792 also remain pending with zero jobs.
 This is not a pass. The new node-gyp patch regression tests and desktop command integration must be validated on this exact head. Preserve all checks and continue tracking the zero-job scheduling anomaly under issue #269.
+
+
+## Latest job-level poll — 2026-12-20
+
+- PR #302 exact head 0a79fd4b3d9cd444b246499d23d693ce3b6ee612: API CI 50621004723 is fully green (8/8). Security Scanning 50621004724: Python and web dependency audits passed; CodeQL, secret scanning and desktop dependency audit remain queued. Desktop Release 50621004738: Linux and macOS passed; Windows remains in progress. API Container Build 50621004788 passed. Overall PR validation is incomplete.
+- PR #303 exact head 9c2a4059d6a59b91dcb2578ad6d95439b48f3b41: API CI 50620532438 has 7/8 jobs passed; MongoDB integration remains queued. Security Scanning 50620532329 has four checks passed; CodeQL remains in progress. Desktop Release 50620532323: Linux, macOS and Windows packaging passed; release-asset publication was skipped for the pull-request event. API Container Build passed. Overall PR validation is incomplete pending MongoDB integration and CodeQL.
+- PR #301 exact head b63ae31a0b4fe1ca117838b2df31cf5871b65323: Desktop Release created all three platform jobs, queued at last poll. API CI, Security Scanning and API Container Build runs exist but each latest Jobs API response is empty; no validation is claimed for the newly added desktop regression tests.
+
+No merges or deployments. Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06. The exact-head CI state above is a point-in-time snapshot and must be refreshed before any merge decision.
