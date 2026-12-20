@@ -7,14 +7,14 @@ on:
       - "apps/web/**"
       - "apps/desktop/**"
       - "scripts/**"
-      - ".github/workflows/api-ci.yml"
+      - ".github/workflows/**"
   pull_request:
     paths:
       - "apps/api/**"
       - "apps/web/**"
       - "apps/desktop/**"
       - "scripts/**"
-      - ".github/workflows/api-ci.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
