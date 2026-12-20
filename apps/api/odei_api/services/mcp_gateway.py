@@ -177,6 +177,18 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
             item["minimum"] = max(item.get("minimum", -1_000_000), -1_000_000)
             if item["minimum"] > item["maximum"]:
                 raise McpGatewayError("MCP tool numeric bounds are inconsistent")
+        if "enum" in item:
+            if item["type"] == "string" and any(
+                len(enum_value) < item.get("minLength", 0)
+                or len(enum_value) > item["maxLength"]
+                for enum_value in item["enum"]
+            ):
+                raise McpGatewayError("MCP tool string enum violates its length bounds")
+            if item["type"] in {"integer", "number"} and any(
+                enum_value < item["minimum"] or enum_value > item["maximum"]
+                for enum_value in item["enum"]
+            ):
+                raise McpGatewayError("MCP tool numeric enum violates its bounds")
         narrowed[name] = item
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
