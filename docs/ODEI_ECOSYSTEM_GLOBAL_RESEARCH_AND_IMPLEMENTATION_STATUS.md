@@ -376,3 +376,20 @@ This refresh supersedes the earlier pending/queued snapshot above where the same
 All three updated branches (#298, #300, #301) now share the DOMPurify 3.5.1 override/lockfile change from PR #299, rather than independently guessing a fix. Their new exact-head workflows have not completed at this refresh. Do not mark them green or merge until they do.
 
 The implementation gates remain unchanged: NEXUS write-capable tools stay disabled until approval principal/project binding, atomic one-use consumption, worker stop acknowledgement, independent tool-result verification, restart recovery and multi-worker fault acceptance pass. Production traffic remains gated on MongoDB readiness, deployed API/frontend compatibility and authenticated NEXUS workflow acceptance. No Vercel Sandbox use or production deployment was initiated.
+
+
+## Latest Companion CI correction and current external research — 2026-12-20
+
+### PR #300 exact-head correction
+
+The latest PR #300 API CI run on head `01b9416499ec9c2603011261bd04a10dd1e966f6` showed Ruff I001 still required `DurableWorkspaceJournal` before `DurableWorkspaceLease`. This was read directly from the Ruff diff in job `156175494071`; it was not inferred. The exact import order was corrected in commit `52b9768f173cd199a33d9adf2cfdfbc5ae1377c2`. Fresh exact-head workflows are pending: API CI run `50613814438`, Security Scanning run `50613814420`. The preceding Web dependency audit passed on the branch after DOMPurify 3.5.1 was carried over. No pass is claimed for the new head.
+
+### External research refresh
+
+- OpenAI's current agent guidance distinguishes the managed Agents API harness from the application-owned Agents SDK and lower-level Responses API. For ODEI, retain application-owned task state, tool dispatch, approvals, storage and execution policy; use SDK patterns selectively rather than replacing ODEI's orchestration authority: https://developers.openai.com/api/docs/guides/agents and https://developers.openai.com/api/docs/guides/agents/sdk.
+- OpenAI's MCP guidance emphasizes trusted servers, least-privilege credentials, keeping tokens out of URLs and approval for sensitive operations: https://openai.github.io/openai-agents-python/mcp/.
+- VS Code's current agent tool documentation distinguishes built-in, MCP and extension tools, and treats test output as a completion signal. ODEI should retain typed tool contracts, explicit permission levels and verified test evidence: https://code.visualstudio.com/docs/agents/concepts/tools.
+- Vercel's current deployment docs distinguish Local, Preview and Production environments and require deployment verification before promotion; READY and PROMOTED are different deployment states. This reinforces the ODEI release gate: https://vercel.com/docs/deployments and https://vercel.com/docs/deployments/environments.
+- Vercel Deployment Protection supports project-level access restrictions for preview and production URLs; evaluate this alongside ODID rather than assuming a hidden preview URL is private: https://vercel.com/docs/deployment-protection.
+
+These references inform architecture and release policy; they do not prove ODEI has implemented the referenced capability.
