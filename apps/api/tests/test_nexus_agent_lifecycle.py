@@ -413,3 +413,28 @@ def test_recovery_rechecks_current_project_membership_before_claim():
 
     asyncio.run(exercise())
 
+
+
+def test_revoked_project_access_blocks_continuation_load_and_approval_issue():
+    import asyncio
+
+    revoked = MongoNexusAgentLifecycleStore(
+        continuations=_ContinuationCollection(), approvals=_ApprovalCollection(),
+        evidence=object(), key=os.urandom(32), client=object(),
+        projects=_RevokedProjects(), project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-revoked-boundaries",
+    }
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
+            await revoked.load_continuation(**scope)
+        with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
+            await revoked.issue_approval(
+                **scope, tool_name="workspace_write", arguments_sha256="a" * 64,
+            )
+
+    asyncio.run(exercise())
