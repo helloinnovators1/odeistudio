@@ -1012,3 +1012,15 @@ Main's `.github/workflows/production-smoke.yml` and `scripts/smoke-production.sh
 - PR #306 is the documentation freshness correction; exact-head Actions results were not yet available at the time of this addendum.
 
 Production remains **NO-GO**. No deployment, production database mutation, secret rotation, merge, or NEXUS write enablement is claimed.
+
+
+### PR #306 exact-head validation update
+
+PR #306 contains four intended documentation changes: README.md, MODULE_CATALOG.md, IMPLEMENTATION_STATUS.md and ROADMAP.md. Its exact head is `f23360953e2cffc706505fdad93fb9063502b505`.
+
+- Desktop Release run `50630104066` created Linux, Windows and macOS jobs. Linux and macOS failed at `npm run patch:node-gyp` because this documentation branch is based on current `main`, where the node-gyp compatibility fix is not yet merged. The failure matches the already documented baseline defect; PR #304 carries the remediation. The Windows job was still in progress at inspection.
+- Security Scanning run `50630104161` remained pending with an empty job list, another occurrence of the Actions dispatch/queue symptom.
+- API CI was not triggered for PR #306 because the PR changes only documentation files and API CI's path filter is limited to code/scripts and its own workflow. This is expected path-filter behavior, not evidence of a code-test failure.
+- The current PR #297 documentation refresh head `b4b5ed633d72d91294f68ff249fc4c7af66782f6` created jobs for Security Scanning and Desktop Release; API CI appeared pending with no jobs because this ledger-only change does not match its path filter. Security and desktop jobs were running at inspection.
+
+PR #306 remains Draft. Re-run desktop packaging after PR #304's fix is merged/rebased into the validation base; do not weaken the desktop workflow to conceal a pre-existing mainline defect. Production remains NO-GO.
