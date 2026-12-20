@@ -107,6 +107,32 @@ def _prepare_chat_input(
     return clean_messages, total
 
 
+
+def _attach_image_inputs(
+    messages: list[dict[str, Any]],
+    images: list[dict[str, str]] | None,
+) -> None:
+    """Attach server-resolved clean image data URLs to the final user turn."""
+    if images is None:
+        return
+    if not isinstance(images, list) or not 1 <= len(images) <= 8 or not messages:
+        raise NexusChatError("Image input list is invalid")
+    content: list[dict[str, str]] = [
+        {"type": "input_text", "text": messages[-1]["content"]},
+    ]
+    for image in images:
+        if (
+            not isinstance(image, dict)
+            or set(image) != {"mime_type", "data_url"}
+            or image.get("mime_type") not in {"image/jpeg", "image/png", "image/webp", "image/gif"}
+            or not isinstance(image.get("data_url"), str)
+            or not image["data_url"].startswith("data:" + image["mime_type"] + ";base64,")
+        ):
+            raise NexusChatError("Image input is invalid")
+        content.append({"type": "input_image", "image_url": image["data_url"]})
+    messages[-1]["content"] = content
+
+
 def run_nexus_chat(
     client: Any,
     *,
@@ -114,6 +140,7 @@ def run_nexus_chat(
     messages: list[dict[str, str]],
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
+    images: list[dict[str, str]] | None = None,
 ) -> NexusChatResult:
     """Call Responses API without tools, persistence or execution side effects."""
     if not isinstance(model, str) or not model.strip():
@@ -121,6 +148,7 @@ def run_nexus_chat(
     if mode not in {"ask", "debug"}:
         raise NexusChatError("This runtime permits only Ask or Debug mode")
     clean_messages, total = _prepare_chat_input(messages, workspace_files)
+    _attach_image_inputs(clean_messages, images)
     response = client.responses.create(
         model=model.strip(),
         instructions=DEBUG_CHAT_INSTRUCTIONS if mode == "debug" else CHAT_INSTRUCTIONS,
@@ -145,6 +173,7 @@ def stream_nexus_chat(
     messages: list[dict[str, str]],
     workspace_files: list[dict[str, str]] | None = None,
     mode: str = "ask",
+    images: list[dict[str, str]] | None = None,
 ) -> Iterator[str]:
     """Yield incremental text deltas after streaming secret redaction.
 
@@ -156,6 +185,7 @@ def stream_nexus_chat(
     if mode not in {"ask", "debug"}:
         raise NexusChatError("This runtime permits only Ask or Debug mode")
     clean_messages, _total = _prepare_chat_input(messages, workspace_files)
+    _attach_image_inputs(clean_messages, images)
     redactor = StreamingSecretRedactor()
     raw_characters = 0
     emitted_characters = 0

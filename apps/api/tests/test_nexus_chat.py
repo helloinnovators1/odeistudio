@@ -156,3 +156,35 @@ def test_chat_runtime_rejects_agent_mode():
             messages=[{"role": "user", "content": "Inspect files"}],
             mode="agent",
         )
+
+
+def test_chat_stream_attaches_only_server_resolved_image_inputs():
+    image = {
+        "mime_type": "image/png",
+        "data_url": "data:image/png;base64,iVBORw0KGgo=",
+    }
+    client = FakeStreamingClient([
+        SimpleNamespace(type="response.output_text.delta", delta="I can see the image."),
+        SimpleNamespace(type="response.completed"),
+    ])
+    list(stream_nexus_chat(
+        client, model="vision-model",
+        messages=[{"role": "user", "content": "Describe this image."}],
+        images=[image],
+    ))
+    content = client.responses.calls[0]["input"][-1]["content"]
+    assert content[0] == {"type": "input_text", "text": "Describe this image."}
+    assert content[1] == {"type": "input_image", "image_url": image["data_url"]}
+
+
+def test_chat_rejects_invalid_provider_image_content():
+    client = FakeStreamingClient([
+        SimpleNamespace(type="response.output_text.delta", delta="unused"),
+        SimpleNamespace(type="response.completed"),
+    ])
+    with pytest.raises(NexusChatError, match="Image input is invalid"):
+        list(stream_nexus_chat(
+            client, model="vision-model",
+            messages=[{"role": "user", "content": "Describe this image."}],
+            images=[{"mime_type": "image/png", "data_url": "https://attacker.example/image.png"}],
+        ))

@@ -239,3 +239,42 @@ async def test_conversation_store_redacts_secret_like_titles_and_messages():
     )
     assert "super_secret_token_12345" not in saved["title"]
     assert "super_secret_token_12345" not in saved["messages"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_conversation_store_persists_only_validated_user_image_blocks():
+    collection = Collection()
+    store = make_store(collection)
+    created = await store.create(
+        organization_id="org-a", project_id="project-a",
+        owner_issuer="https://id.example/", owner_subject="alice", title="Image chat",
+    )
+    common = {
+        "organization_id": "org-a", "project_id": "project-a",
+        "owner_issuer": "https://id.example/", "owner_subject": "alice",
+        "conversation_id": created["conversation_id"],
+    }
+    block = {
+        "type": "image",
+        "attachment": {
+            "attachment_id": "a" * 32, "mime_type": "image/png",
+            "byte_size": 128, "sha256": "b" * 64, "width": 10, "height": 12,
+        },
+    }
+    saved = await store.append(
+        **common, role="user", content="Describe this image.",
+        content_blocks=[block], expected_version=0,
+    )
+    assert saved["messages"][0]["content_blocks"] == [block]
+    assert saved["messages"][0]["content_blocks_bytes"] > 0
+    with pytest.raises(ValueError, match="Only user"):
+        await store.append(
+            **common, role="assistant", content="An image block is not allowed here.",
+            content_blocks=[block], expected_version=1,
+        )
+    with pytest.raises(ValueError, match="contract is invalid"):
+        await store.append(
+            **common, role="user", content="Invalid image block.",
+            content_blocks=[{"type": "image", "attachment": {"attachment_id": "bad"}}],
+            expected_version=1,
+        )

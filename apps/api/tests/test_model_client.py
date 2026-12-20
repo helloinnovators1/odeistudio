@@ -51,6 +51,7 @@ def test_catalog_lists_only_models_with_configured_server_credentials(monkeypatc
         "provider": "openai-responses-compatible",
         "model": "vendor/fast",
         "is_default": True,
+        "supports_images": False,
     }]
 
 
@@ -141,6 +142,7 @@ def test_legacy_openai_configuration_remains_the_default(monkeypatch):
         "provider": "openai",
         "model": "legacy-model",
         "is_default": True,
+        "supports_images": False,
     }]
     assert client.api_key == "legacy-secret"
     assert client.base_url is None
@@ -158,3 +160,15 @@ def test_multiple_routes_require_an_explicit_or_default_model(monkeypatch):
 
     with pytest.raises(model_client.ModelConfigurationError, match="Select a NEXUS model"):
         model_client.get_openai_client()
+
+
+def test_image_capability_is_explicit_and_default_false(monkeypatch):
+    catalog = json.dumps([{
+        "id": "vision", "label": "Vision model", "provider": "openai",
+        "model": "vision-model", "api_key_env": "NEXUS_VISION_KEY",
+        "default": True, "supports_images": True,
+    }])
+    monkeypatch.setattr(model_client, "get_settings", lambda: settings(catalog))
+    monkeypatch.setenv("NEXUS_VISION_KEY", "server-secret")
+    assert model_client.model_supports_images("vision") is True
+    assert model_client.list_available_models()[0]["supports_images"] is True

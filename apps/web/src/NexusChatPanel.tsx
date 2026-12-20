@@ -1561,7 +1561,14 @@ export default function NexusChatPanel({
       setNotice("Local demo only · messages are not sent to an AI model or saved.");
       return;
     }
-    if (mode === "plan") { void planTask(); return; }
+    if (mode === "plan") {
+      if (imageAttachments.some((item) => item.conversation_id === conversationId)) {
+        setChatError("Image input is available in Ask and Debug mode; Plan mode currently accepts text only.");
+        return;
+      }
+      void planTask();
+      return;
+    }
     if (!access || !projectId || !consent || !content || sending || conversationBusy || !config.apiBaseUrl) return;
     if (content.length > 8_000) {
       setChatError("Messages are limited to 8,000 characters.");
@@ -1602,9 +1609,6 @@ export default function NexusChatPanel({
       ...messages,
       { id: newMessageId(), role: "user" as const, content, mode },
     ].slice(-20);
-    setMessages(next);
-    setDraft("");
-    setConsent(false);
     setChatError("");
     const isInspection = (mode === "agent" || useAttachedTools) && excerpt.length > 0;
     setInspectionRunning(isInspection);
@@ -1616,6 +1620,36 @@ export default function NexusChatPanel({
         setConversationId(activeConversationId);
         setConversations((current) => [{ conversation_id: created.conversation_id, title: created.title, version: created.version, message_count: created.messages.length, updated_at: created.updated_at }, ...current].slice(0, 30));
       }
+      let attachmentIds: string[] = [];
+      const stagedImages = imageAttachments.filter((item) => item.conversation_id === activeConversationId);
+      if (stagedImages.length > 0) {
+        if (isInspection) throw new Error("Image input is currently available in Ask and Debug mode; Agent inspection remains excerpt-only.");
+        const latestImages = await listNexusImageAttachments(
+          config.apiBaseUrl, organizationId, projectId, activeConversationId,
+          access.accessToken, fetch, controller.signal,
+        );
+        setImageAttachments((current) => [
+          ...current.filter((item) => item.conversation_id !== activeConversationId),
+          ...latestImages.map((item) => ({
+            ...item,
+            file_name: stagedImages.find((existing) => existing.attachment_id === item.attachment_id)?.file_name
+              ?? ("Image " + item.attachment_id.slice(0, 8)),
+            conversation_id: activeConversationId,
+          })),
+        ]);
+        if (latestImages.length !== stagedImages.length || latestImages.some((item) => !item.model_usable)) {
+          throw new Error("Images are not currently model-usable (quarantined, review-required, or scanner evidence expired). Wait for verification, then send again.");
+        }
+        const selectedModel = availableModels.find((item) => item.id === selectedModelId)
+          ?? availableModels.find((item) => item.is_default);
+        if (!selectedModel?.supports_images) {
+          throw new Error("The selected NEXUS model is not configured for image input. Choose an explicitly image-capable model.");
+        }
+        attachmentIds = latestImages.map((item) => item.attachment_id);
+      }
+      setMessages(next);
+      setDraft("");
+      setConsent(false);
       if (isInspection) {
         const inspected = await sendNexusChatInspection({
           apiBaseUrl: config.apiBaseUrl,
@@ -1687,6 +1721,7 @@ export default function NexusChatPanel({
         cloudModelConsent: true,
         mode: mode === "debug" ? "debug" : "ask",
         modelId: selectedModelId || undefined,
+        attachmentIds,
         signal: controller.signal,
       }, (delta) => {
         setMessages((current) => {
@@ -2524,9 +2559,9 @@ export default function NexusChatPanel({
               <input type="checkbox" checked={mediaUploadConsent}
                 onChange={(event) => setMediaUploadConsent(event.target.checked)}
                 disabled={imageUploadBusy} />
-              I consent to storing selected images privately in this project's NEXUS quarantine. They will not be sent to an AI model.
+              I consent to storing selected images privately. Images may be sent only after clean verification, if the selected model supports images, and with the separate cloud-model consent above.
             </label>
-            <div className="nexus-image-attachments" aria-label="Quarantined image attachments"
+            <div className="nexus-image-attachments" aria-label="Image attachments"
               tabIndex={0}
               onPaste={(event) => {
                 const images = clipboardImageFiles(event.clipboardData);
@@ -2560,12 +2595,12 @@ export default function NexusChatPanel({
               </button>
               {imageAttachments.filter((item) => item.conversation_id === conversationId).map((item) => (
                 <div className="nexus-image-attachment" key={item.attachment_id}>
-                  <span>{item.file_name} · {Math.ceil(item.byte_size / 1024)} KB · quarantined</span>
+                  <span>{item.file_name} · {Math.ceil(item.byte_size / 1024)} KB · {item.scan_status.replace("_", " ")}{item.model_usable ? " · ready" : " · unavailable"}</span>
                   <button type="button" className="nexus-link-button"
                     disabled={imageUploadBusy} onClick={() => void removeImageAttachment(item)}>Remove</button>
                 </div>
               ))}
-              <small>Choose, drop, or focus this area and paste JPEG, PNG, WebP or GIF images · max 10 MiB each. Quarantined images cannot yet be viewed or used by models.</small>
+              <small>Choose, drop, or focus this area and paste JPEG, PNG, WebP or GIF images · max 10 MiB each. Images remain unavailable until the verification worker marks them clean. Only explicitly image-capable models can receive clean images.</small>
               {imageUploadError && <p className="nexus-error" role="alert">{imageUploadError}</p>}
               {imageUploadBusy && <button type="button" className="nexus-link-button"
                 onClick={() => imageUploadAbortRef.current?.abort()}>Cancel upload</button>}

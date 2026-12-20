@@ -67,6 +67,11 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
     if payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Read-only inspection requires a saved conversation."})
+    if payload.attachment_ids:
+        raise HTTPException(status_code=422, detail={
+            "code": "AGENT_IMAGE_INPUT_UNSUPPORTED",
+            "message": "Agent inspection currently accepts selected text excerpts only.",
+        })
     if not payload.workspace_files:
         raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach at least one file excerpt before enabling inspection."})
     if not payload.messages or payload.messages[-1].get("role") != "user":

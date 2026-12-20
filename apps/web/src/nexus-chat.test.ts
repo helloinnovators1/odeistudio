@@ -35,7 +35,7 @@ function okResponse(overrides: Record<string, unknown> = {}) {
 describe("NEXUS chat transport", () => {
   it("loads a project-authorized model catalog without exposing credentials", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
-      models: [{ id: "fast", label: "Fast model", provider: "openai-compatible", model: "vendor/fast", is_default: true }],
+      models: [{ id: "fast", label: "Fast model", provider: "openai-compatible", model: "vendor/fast", is_default: true, supports_images: false }],
       default_model_id: "fast",
     }), { status: 200 }));
     const models = await listNexusModels(
@@ -123,6 +123,29 @@ describe("NEXUS chat transport", () => {
     expect(fetcher.mock.calls[0][1]?.credentials).toBe("omit");
   });
 
+
+  it("sends attachment references only as opaque IDs in the streamed chat request", async () => {
+    const events = [
+      'event: delta\ndata: {"delta":"Image understood"}\n\n',
+      'event: done\ndata: {"model":"vision-model","conversation_id":"chat-one","conversation_persisted":true,"read_only":true,"tools_executed":0}\n\n',
+    ].join("");
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(
+      new ReadableStream<Uint8Array>({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(events));
+        controller.close();
+      } }),
+      { status: 200, headers: { "Content-Type": "text/event-stream" } },
+    ));
+    await sendNexusChatStream(
+      { ...base, conversationId: "chat-one", attachmentIds: ["a".repeat(32)] },
+      () => undefined, fetcher,
+    );
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.attachment_ids).toEqual(["a".repeat(32)]);
+    expect(body).not.toHaveProperty("image_data");
+    expect(body).not.toHaveProperty("data_url");
+  });
+
   it("parses incremental SSE deltas and validates durable completion", async () => {
     const events = [
       'event: status\ndata: {"status":"generating"}\n\n',
@@ -166,7 +189,7 @@ describe("NEXUS chat transport", () => {
     await sendNexusChatStream({ ...base, conversationId: "chat-one" }, (delta) => { answer += delta; }, fetcher);
     expect(answer).toBe("hello");
     const oversized = vi.fn<typeof fetch>().mockResolvedValue(new Response(
-      `event: delta\\ndata: ${"x".repeat(70_000)}\\n\\n`,
+      `event: delta\ndata: ${"x".repeat(70_000)}\n\n`,
       { status: 200, headers: { "Content-Type": "text/event-stream" } },
     ));
     await expect(sendNexusChatStream(

@@ -101,6 +101,214 @@ class MongoNexusAttachmentStore:
         )
         return document
 
+    async def claim_next_for_verification(
+        self, *, worker_id: str, lease_id: str, lease_seconds: int = 300,
+        max_attempts: int = 5,
+    ) -> dict[str, Any] | None:
+        """Atomically lease the next eligible quarantined attachment."""
+        from pymongo import ReturnDocument
+
+        if (
+            not worker_id or len(worker_id) > 128 or not re.fullmatch(r"[a-f0-9]{32}", lease_id)
+            or type(lease_seconds) is not int or not 30 <= lease_seconds <= 900
+            or type(max_attempts) is not int or not 1 <= max_attempts <= 10
+        ):
+            raise NexusAttachmentStoreError("Image verification lease configuration is invalid")
+        now = datetime.now(timezone.utc)
+        await self._collection.update_many(
+            {
+                "scan_status": "quarantined",
+                "scan_attempts": {"$gte": max_attempts},
+                "$or": [
+                    {"verification_lease_expires_at": {"$exists": False}},
+                    {"verification_lease_expires_at": {"$lte": now}},
+                ],
+            },
+            {
+                "$set": {
+                    "scan_status": "review_required",
+                    "verification_failed_at": now,
+                },
+                "$unset": {
+                    "verification_lease_id": "", "verification_lease_owner": "",
+                    "verification_lease_expires_at": "", "next_verification_at": "",
+                },
+            },
+        )
+        return await self._collection.find_one_and_update(
+            {
+                "scan_status": "quarantined",
+                "$or": [
+                    {"scan_attempts": {"$lt": max_attempts}},
+                    {"scan_attempts": {"$exists": False}},
+                ],
+                "$and": [
+                    {"$or": [
+                        {"verification_lease_expires_at": {"$exists": False}},
+                        {"verification_lease_expires_at": {"$lte": now}},
+                    ]},
+                    {"$or": [
+                        {"next_verification_at": {"$exists": False}},
+                        {"next_verification_at": {"$lte": now}},
+                    ]},
+                ],
+            },
+            {
+                "$set": {
+                    "verification_lease_id": lease_id,
+                    "verification_lease_owner": worker_id,
+                    "verification_lease_expires_at": now + timedelta(seconds=lease_seconds),
+                },
+                "$inc": {"scan_attempts": 1},
+            },
+            sort=[("created_at", 1)],
+            return_document=ReturnDocument.AFTER,
+        )
+
+    async def reject_quarantined_image(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        worker_id: str, lease_id: str, expected_sha256: str, reason_code: str,
+    ) -> bool:
+        """Permanently reject a definitively unsafe payload and clear its lease."""
+        if (
+            not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
+            or reason_code not in {"malware_detected", "decode_failed", "integrity_failed"}
+        ):
+            raise NexusAttachmentStoreError("Image rejection evidence is invalid")
+        result = await self._collection.update_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "sha256": expected_sha256, "scan_status": "quarantined",
+                "verification_lease_owner": worker_id, "verification_lease_id": lease_id,
+            },
+            {"$set": {
+                "scan_status": "rejected", "verification_rejection_code": reason_code,
+                "verification_failed_at": datetime.now(timezone.utc),
+            }, "$unset": {
+                "verification_lease_id": "", "verification_lease_owner": "",
+                "verification_lease_expires_at": "", "next_verification_at": "",
+            }},
+        )
+        return result.modified_count == 1
+
+    async def release_verification_claim(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        worker_id: str, lease_id: str, scan_attempts: int,
+        max_attempts: int = 5,
+    ) -> bool:
+        """Release a failed lease with bounded exponential retry or manual-review state."""
+        if type(scan_attempts) is not int or scan_attempts < 1:
+            raise NexusAttachmentStoreError("Image verification attempt count is invalid")
+        now = datetime.now(timezone.utc)
+        query = {
+            "attachment_id": attachment_id,
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "conversation_id": conversation_id,
+            "owner_issuer": owner_issuer,
+            "owner_subject": owner_subject,
+            "scan_status": "quarantined",
+            "verification_lease_owner": worker_id,
+            "verification_lease_id": lease_id,
+        }
+        if scan_attempts >= max_attempts:
+            update = {
+                "$set": {"scan_status": "review_required", "verification_failed_at": now},
+                "$unset": {
+                    "verification_lease_id": "", "verification_lease_owner": "",
+                    "verification_lease_expires_at": "",
+                },
+            }
+        else:
+            retry_seconds = min(300, 2 ** min(scan_attempts, 8))
+            update = {
+                "$set": {"next_verification_at": now + timedelta(seconds=retry_seconds)},
+                "$unset": {
+                    "verification_lease_id": "", "verification_lease_owner": "",
+                    "verification_lease_expires_at": "",
+                },
+            }
+        result = await self._collection.update_one(query, update)
+        return result.modified_count == 1
+
+    async def get_quarantined_payload_for_owner(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+    ) -> dict[str, Any] | None:
+        """Fetch exact bytes only for an exact owner scope and quarantine state."""
+        return await self._collection.find_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "scan_status": "quarantined",
+            },
+            {"_id": 0},
+        )
+
+    async def promote_clean_if_quarantined(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        expected_sha256: str, width: int, height: int, decoded_format: str,
+        scanner_engine: str, scanner_signature_version: str,
+        scanner_signature_updated_at: datetime,
+    ) -> bool:
+        """Atomically promote one unchanged quarantined record after both gates pass."""
+        if (
+            not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
+            or type(width) is not int or not 1 <= width <= 8192
+            or type(height) is not int or not 1 <= height <= 8192
+            or decoded_format not in {"JPEG", "PNG", "WEBP", "GIF"}
+            or not scanner_engine or not scanner_signature_version
+            or not isinstance(scanner_signature_updated_at, datetime)
+            or scanner_signature_updated_at.tzinfo is None
+            or (datetime.now(timezone.utc) - scanner_signature_updated_at).total_seconds() < -300
+            or (datetime.now(timezone.utc) - scanner_signature_updated_at) > timedelta(days=7)
+        ):
+            raise NexusAttachmentStoreError("Clean promotion evidence is invalid")
+        result = await self._collection.update_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "sha256": expected_sha256, "scan_status": "quarantined",
+            },
+            {"$set": {
+                "scan_status": "clean", "decoded_width": width,
+                "decoded_height": height, "decoded_format": decoded_format,
+                "scanner_engine": scanner_engine,
+                "scanner_signature_version": scanner_signature_version,
+                "scanner_signature_updated_at": scanner_signature_updated_at,
+                "verified_at": datetime.now(timezone.utc),
+            }, "$unset": {
+                "verification_lease_id": "", "verification_lease_owner": "",
+                "verification_lease_expires_at": "", "next_verification_at": "",
+            }},
+        )
+        return result.modified_count == 1
+
+    async def get_clean_payload_for_owner(
+        self, *, attachment_id: str, organization_id: str, project_id: str,
+        conversation_id: str, owner_issuer: str, owner_subject: str,
+        expected_sha256: str,
+    ) -> dict[str, Any] | None:
+        """Return bytes only after clean promotion and a matching digest/scope."""
+        if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+            return None
+        return await self._collection.find_one(
+            {
+                "attachment_id": attachment_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "owner_issuer": owner_issuer, "owner_subject": owner_subject,
+                "sha256": expected_sha256, "scan_status": "clean",
+            },
+            {"_id": 0},
+        )
+
     async def list_for_owner(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         owner_issuer: str, owner_subject: str, limit: int = 8,
