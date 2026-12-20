@@ -165,3 +165,18 @@ def test_cross_file_reference_analysis_has_a_repository_wide_cap():
     result = analyze_repository(files)
     assert len(result["references"]) == 50_000
     assert result["analysis_truncated"] is True
+
+
+def test_embedding_vectors_reject_non_finite_and_non_numeric_components():
+    from odei_api.services.repository_intelligence import _valid_embedding_vector
+
+    valid = [0.25] * 1536
+    assert _valid_embedding_vector(valid) is True
+
+    for invalid_component in (float("nan"), float("inf"), float("-inf"), True, "0.25", None):
+        invalid = list(valid)
+        invalid[17] = invalid_component
+        assert _valid_embedding_vector(invalid) is False
+
+    assert _valid_embedding_vector(valid[:-1]) is False
+    assert _valid_embedding_vector(None) is False
