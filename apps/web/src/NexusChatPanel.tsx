@@ -1600,6 +1600,10 @@ export default function NexusChatPanel({
       return;
     }
     if (!access || !projectId || !consent || !content || sending || conversationBusy || !config.apiBaseUrl) return;
+    if (pendingResume) {
+      setChatError("This conversation has a paused Agent run. Resume it or start a new conversation before sending another message.");
+      return;
+    }
     if (content.length > 8_000) {
       setChatError("Messages are limited to 8,000 characters.");
       return;
@@ -1607,6 +1611,7 @@ export default function NexusChatPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     setSending(true);
+    setStopRequested(false);
     const requestedPaths = [...new Set([
       ...(attachActiveFile && activeFile ? [activeFile.path] : []),
       ...selectedContextPaths,
@@ -1699,6 +1704,13 @@ export default function NexusChatPanel({
           } : {}),
           signal: controller.signal,
         });
+        if ("status" in inspected && inspected.status === "waiting") {
+          setPendingResume(inspected);
+          setStopRequested(false);
+          setNotice("Agent paused safely. Resume this run to continue from its encrypted checkpoint.");
+          return;
+        }
+        setPendingResume(null);
         setMessages((current) => [...current, {
           id: "inspect-" + newMessageId(), role: "assistant" as const, content: inspected.answer, mode: "agent" as const,
         }].slice(-20));
@@ -1995,12 +2007,17 @@ export default function NexusChatPanel({
               <select id="nexus-conversation-id" value={conversationId} disabled={conversationBusy || sending}
                 onChange={async (event) => {
                   const selected = event.target.value;
-                  if (!selected) { setConversationId(""); setMessages([]); return; }
+                  if (!selected) { setConversationId(""); setMessages([]); setPendingResume(null); setStopRequested(false); return; }
                   setConversationBusy(true);
                   try {
                     const item = await getNexusConversation(config.apiBaseUrl, organizationId, projectId, access!.accessToken, selected);
+                    const waiting = await getNexusPendingContinuation(
+                      config.apiBaseUrl, organizationId, projectId, selected, access!.accessToken,
+                    );
                     setConversationId(item.conversation_id);
                     setMessages(item.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
+                    setPendingResume(waiting);
+                    setStopRequested(false);
                     setChatError("");
                   } catch (cause) { setChatError(errorMessage(cause)); }
                   finally { setConversationBusy(false); }
@@ -2010,7 +2027,7 @@ export default function NexusChatPanel({
               </select>
               <div className="nexus-conversation-actions">
                 <button type="button" className="nexus-link-button" disabled={sending || conversationBusy}
-                  onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setChatError(""); }}>
+                  onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setChatError(""); setPendingResume(null); setStopRequested(false); }}>
                   New
                 </button>
                 {conversationId && (
@@ -2023,6 +2040,8 @@ export default function NexusChatPanel({
                         setConversations((items) => items.filter((item) => item.conversation_id !== conversationId));
                         setConversationId("");
                         setMessages([]);
+                        setPendingResume(null);
+                        setStopRequested(false);
                         setNotice("Saved conversation deleted.");
                       } catch (cause) { setChatError(errorMessage(cause)); }
                       finally { setConversationBusy(false); }
