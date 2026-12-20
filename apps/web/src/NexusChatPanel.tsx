@@ -1824,6 +1824,10 @@ export default function NexusChatPanel({
 
   async function resumeAgent() {
     if (!pendingResume || !access?.accessToken || !organizationId || !projectId || !conversationId || sending) return;
+    if (!consent) {
+      setChatError("Please confirm cloud-model consent before resuming this Agent run.");
+      return;
+    }
     const controller = new AbortController();
     abortRef.current = controller;
     setSending(true);
@@ -1834,7 +1838,7 @@ export default function NexusChatPanel({
       const resumed = await resumeNexusAgent(
         config.apiBaseUrl, organizationId, projectId,
         pendingResume.run_id, conversationId, pendingResume.continuation_version,
-        access.accessToken, fetch, controller.signal,
+        consent, access.accessToken, fetch, controller.signal,
       );
       if (resumed.status === "waiting") {
         setPendingResume(resumed);
