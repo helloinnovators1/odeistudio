@@ -129,6 +129,10 @@ class MongoNexusAgentLifecycleStore:
         return value
 
     async def save_continuation(
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str, expected_version: int,
         payload: dict[str, Any], expires_in_seconds: int = 1800,
@@ -302,6 +306,10 @@ class MongoNexusAgentLifecycleStore:
         actor_issuer: str, actor_subject: str, run_id: str,
         expected_version: int, result: dict[str, Any],
     ) -> int:
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         """Atomically make a continuation terminal; completed runs cannot resume."""
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
@@ -334,6 +342,10 @@ class MongoNexusAgentLifecycleStore:
         actor_issuer: str, actor_subject: str, run_id: str,
         expected_version: int, failure_code: str,
     ) -> int:
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         """Make an active run terminal after a known failure; never leave it resumable."""
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
