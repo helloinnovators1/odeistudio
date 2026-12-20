@@ -475,6 +475,76 @@ class MongoNexusAgentLifecycleStore:
             "worker_id": worker_id,
         }
 
+    async def _reap_expired_worker(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+        expected_version: int, now: datetime,
+    ) -> int:
+        """Release an expired worker only from an authenticated safe checkpoint.
+
+        This is deliberately scoped to the caller's exact continuation. It is
+        invoked before an explicit claim, so no background process can broaden
+        tenant access or make a live worker's checkpoint claimable.
+        """
+        scope = {
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+            "actor_subject": actor_subject, "run_id": run_id,
+        }
+        record = await self._continuations.find_one({
+            **scope, "status": {"$in": ["running", "stopping"]},
+        })
+        if record is None:
+            return expected_version
+        expires_at = record.get("expires_at")
+        if not isinstance(expires_at, datetime) or expires_at > now:
+            return expected_version
+        if int(record.get("version", -1)) != expected_version:
+            raise NexusAgentLifecycleError("Expired continuation version changed before recovery")
+
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        safe_to_resume = False
+        try:
+            state = self._decrypt(record["encrypted_state"], aad)
+            stage = _validate_continuation_payload(state)
+            safe_to_resume = stage in {"before_provider", "tool_round_completed"}
+        except (KeyError, NexusAgentLifecycleError):
+            # Authentication or payload failure is terminal for this checkpoint.
+            safe_to_resume = False
+
+        next_status = "waiting" if safe_to_resume else "interrupted"
+        fields = {
+            "status": next_status,
+            "active_worker_lease_id": None,
+            "updated_at": now,
+        }
+        if safe_to_resume:
+            # Give the authenticated owner a bounded window to claim the released
+            # checkpoint. This is not a worker lease or a background retry.
+            fields["expires_at"] = now + timedelta(seconds=1800)
+        released = await self._continuations.find_one_and_update(
+            {
+                **scope,
+                "version": expected_version,
+                "status": record["status"],
+                "active_worker_lease_id": record.get("active_worker_lease_id"),
+                "expires_at": expires_at,
+            },
+            {"$set": fields, "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if released is None:
+            raise NexusAgentLifecycleError("Expired worker lease changed during recovery")
+        if not safe_to_resume:
+            raise NexusAgentLifecycleError(
+                "Expired worker checkpoint was unsafe or unauthenticatable and was interrupted"
+            )
+        return int(released["version"])
+
     async def claim_continuation(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
@@ -488,6 +558,12 @@ class MongoNexusAgentLifecycleStore:
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
         now = datetime.now(timezone.utc)
+        expected_version = await self._reap_expired_worker(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+            expected_version=expected_version, now=now,
+        )
         new_worker_lease_id = uuid4().hex
         record = await self._continuations.find_one_and_update(
             {
