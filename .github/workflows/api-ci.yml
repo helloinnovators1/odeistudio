@@ -140,8 +140,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Test production smoke title compatibility
-        run: bash scripts/test-production-smoke-title.sh
+      - name: Test production smoke title and route behavior
+        run: |
+          bash scripts/test-production-smoke-title.sh
+          bash scripts/test-production-smoke.sh
 
   desktop-security:
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # Canonical ODEI Studio Module Catalog
 
-> **Current repository state (2026-12-03):** Module status must be read alongside the latest [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md); open PRs and passing checks are not counted as merged or production accepted.
+> **Historical snapshot — superseded 2026-12-20:** The counts and module statuses below describe the 2026-11-29/2026-11-30 audit baseline and are not current counts. Use the [ODEI ecosystem global research and implementation status](ODEI_ECOSYSTEM_GLOBAL_RESEARCH_AND_IMPLEMENTATION_STATUS.md) for the current mainline/open-PR evidence and release gates. Open PRs and passing checks are not counted as merged or production accepted.
 
 
 **Snapshot date:** 2026-11-30 (branch-local; unmerged changes are identified in the inventory)  
