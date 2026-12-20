@@ -50,6 +50,7 @@ class NexusImageVerificationWorker:
         try:
             await verify_and_promote_quarantined_image(
                 self.store, self.scanner, **scope,
+                worker_id=self.worker_id, lease_id=lease_id,
             )
             logger.info(
                 "NEXUS image verification completed for attachment %s",
