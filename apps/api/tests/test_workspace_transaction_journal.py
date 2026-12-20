@@ -51,7 +51,6 @@ def test_terminal_commit_compacts_before_images_and_keeps_receipt(tmp_path):
     )
 
     assert journal.pending("b" * 64) == []
-    import sqlite3
     with sqlite3.connect(database) as connection:
         state, payload, receipt = connection.execute(
             "SELECT state, payload_json, receipt_json FROM patch_transactions WHERE transaction_id=?",
@@ -89,7 +88,6 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
 
 def test_pending_rejects_corrupt_manifest_before_recovery_consumes_it(tmp_path):
     import json
-    import sqlite3
 
     database = tmp_path / "journal.sqlite3"
     journal = DurableWorkspaceJournal(database)
@@ -531,7 +529,6 @@ def test_finish_rejects_non_object_and_non_json_receipts(tmp_path):
 
 
 def test_receipt_rejects_corrupt_or_non_object_persisted_json(tmp_path):
-    import sqlite3
 
     database = tmp_path / "journal.sqlite3"
     journal = DurableWorkspaceJournal(database)
