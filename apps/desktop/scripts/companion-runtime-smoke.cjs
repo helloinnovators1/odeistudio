@@ -64,7 +64,12 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  process.stderr.write(String(error && error.stack || error) + "\n");
-  process.exitCode = 1;
+// Node's built-in fetch keeps an idle undici connection pool alive after the
+// companion has exited. This one-shot CI smoke process must terminate once all
+// assertions and child cleanup have completed, rather than waiting for the
+// global HTTP keep-alive timeout.
+main().then(() => {
+  process.stdout.write("", () => process.exit(0));
+}).catch(error => {
+  process.stderr.write(String(error && error.stack || error) + "\n", () => process.exit(1));
 });
