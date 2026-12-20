@@ -14,6 +14,8 @@ import {
   listNexusModels,
   getNexusUsageTotals,
   type NexusChatRequest,
+  type NexusChatInspectionResponse,
+  type NexusChatInspectionCompletedResponse,
 } from "./nexus-chat";
 
 const base: NexusChatRequest = {
@@ -24,6 +26,12 @@ const base: NexusChatRequest = {
   messages: [{ role: "user", content: "Explain this project." }],
   cloudModelConsent: true,
 };
+
+function assertInspectionCompleted(
+  result: NexusChatInspectionResponse,
+): asserts result is NexusChatInspectionCompletedResponse {
+  if (result.status === "waiting") throw new Error("Expected a completed inspection response.");
+}
 
 function okResponse(overrides: Record<string, unknown> = {}) {
   return new Response(JSON.stringify({
@@ -258,6 +266,7 @@ describe("NEXUS chat transport", () => {
       ...base, conversationId: "conversation-1",
       workspaceFiles: [{ path: "src/main.py", content: "def hello(): pass" }],
     }, fetcher);
+    assertInspectionCompleted(result);
     expect(result.tools_executed).toBe(2);
     expect(result.tool_names).toContain("read_attached_excerpt");
     expect(String(fetcher.mock.calls[0][0])).toContain("/nexus/chat/inspect");
@@ -286,6 +295,7 @@ describe("NEXUS chat transport", () => {
       executionRepairTaskId: "task-1", executionRepairRunId: "run-1",
       executionRepairConsent: true,
     }, fetcher);
+    assertInspectionCompleted(result);
     expect(result.repair_iteration).toBe(2);
     const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
     expect(body).toMatchObject({
@@ -310,6 +320,7 @@ describe("NEXUS chat transport", () => {
       ...base, conversationId: "conversation-1",
       workspaceFiles: [{ path: "src/main.py", content: "print('old')" }],
     }, fetcher);
+    assertInspectionCompleted(result);
     expect(result.patch_proposal?.proposal_id).toBe("proposal-1");
     const unsafe = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answer: "x", model: "test", read_only: true, tools_executed: 1,
