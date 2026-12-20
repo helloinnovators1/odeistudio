@@ -1569,3 +1569,15 @@ The shared typography policy remains: Inter for interface text; JetBrains Mono f
 ### NEXUS security boundary confirmed by source inspection
 
 The current Agent inspection loop registers workspace inspection/read and patch-proposal tools only; those definitions are explicitly not approval-gated because they do not apply workspace writes. MCP tools are registered as read-only. The separate execution API has capability checks and repository-merge approval/atomic-consumption controls. The missing acceptance is the complete, authenticated, in-loop approval-to-write path with exact tool/argument binding and independently verified result. Therefore, do not enable workspace-write tools in the inspection registry or infer that the separate merge-approval endpoint completes the Agent model-tool loop. Existing encrypted continuation state, actor/project scoping, safe checkpoint recovery, lease fencing and one-use approval foundations remain valuable partial implementation, but end-to-end lifecycle acceptance is still outstanding.
+## 2026-12-20 NEXUS Agent capability allowlist hardening
+
+- PR #316 (`fix/nexus-explicit-tool-capability-allowlist-20261220`) replaces the implicit default `workspace.read` capability with an explicit map for the three attached-excerpt read tools and the review-only patch proposal tool. Unknown future tools are skipped and logged rather than silently registered in the model-facing catalogue.
+- Follow-up hardening rejects non-string tool names before set membership checks. This prevents malformed list/dict names from raising an unhandled `TypeError` and preserves fail-closed behavior. Regression tests cover list and dict names in addition to write, shell, delete, unknown, MCP-unreviewed and null names.
+- Latest PR #316 head: `c203eca4f17243d9e22e3abe73946633becb3ce5`. The preceding head `7017e3231005c9b1f56cc83efcf9face35fb183c` passed API CI 8/8, API Container Build and Security Scanning 5/5. Fresh exact-head API CI, container and security runs for the follow-up commit are queued (`50677658630`, `50677658643`, `50677658681`); do not transfer the prior green result to the new head.
+- This is capability-registration hardening, not the complete approval-to-write lifecycle. No write-capable tools are enabled. PR #316 remains Draft/open/unmerged pending exact-head checks and independent review.
+
+## 2026-12-20 release integration workflow status refresh
+
+- PR #305 head `0de02660dcca727e76f1d4595ebb444c808cd9b1`: API CI queued; Security Scanning in progress; Desktop Release in progress at the last poll.
+- PR #307 head `298312d888486d8e2c842626356a6b33250d6c6f`: API CI queued; Security Scanning queued; Desktop Release in progress at the last poll.
+- Do not call either combined branch release-ready until every required exact-head workflow completes successfully and review gates pass.
