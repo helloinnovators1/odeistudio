@@ -904,3 +904,14 @@ Production remains **NO-GO**. Keep write-capable NEXUS tools disabled until the 
 - Open PRs are not merged implementation. The active backlog includes NEXUS lifecycle, responsive UI, Companion lease/recovery, MCP, repository indexing, model routing, multimodal attachments, metering/cancellation, desktop packaging, dependency updates and production smoke correction.
 - Keep NEXUS write-capable tools disabled until actual model-tool-loop approval consumption, exact identity/scope binding, encrypted continuation, worker lease fencing, restart recovery, independently verified tool results and audit evidence pass.
 - Training execution remains disabled pending isolation/resource/artifact/promotion acceptance. Production remains NO-GO pending MongoDB target/data/topology/migration/backup evidence, ODID production identity configuration, provider secrets/vault, hardened workers, authenticated E2E and physical desktop acceptance.
+
+
+### NEXUS multimodal, metering and model-routing CI refresh
+
+- PR #275 strict image attachment contracts: exact-head API CI, API Container Build, Security Scanning and Desktop Release passed.
+- PR #277 quarantined image verification/clean retrieval: exact-head API CI, API Container Build and Security Scanning passed.
+- PR #283 prior-turn image rehydration from clean storage: exact-head API CI, API Container Build and Security Scanning passed.
+- PR #286 durable provider usage reconciliation/interruption handling: exact-head API CI, API Container Build and Security Scanning passed.
+- PR #244 Gemini/OpenAI-compatible routing: API CI, API Container Build and Security Scanning passed; macOS packaging job was cancelled, so desktop release is not fully green.
+- PR #279 provider usage metering and PR #280 provider-transport cancellation returned no workflow runs at the latest poll; treat validation as not yet observed.
+- PR #274 multimodal status docs and PR #272 standalone smoke correction still fail Web dependency audit because the current merge base resolves vulnerable DOMPurify <=3.4.18. This is the same inherited dependency blocker tracked by #299/#300, not a reason to lower audit severity.
