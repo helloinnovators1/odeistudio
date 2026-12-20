@@ -363,25 +363,39 @@ class MongoRepositoryIndexStore:
         self, *, organization_id: str, project_id: str,
         query_embedding: list[float], limit: int = 10,
     ) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 50 or not query_embedding:
-            raise ValueError("semantic search parameters are invalid")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+            raise ValueError("semantic search limit must be between 1 and 50")
+        if (
+            not isinstance(query_embedding, list)
+            or not 1 <= len(query_embedding) <= 4096
+            or any(
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or abs(value) > 1_000_000
+                or (isinstance(value, float) and not math.isfinite(value))
+                for value in query_embedding
+            )
+        ):
+            raise ValueError("query embedding is invalid")
+        query_norm = math.hypot(*query_embedding)
+        if not math.isfinite(query_norm) or query_norm == 0:
+            raise ValueError("query embedding is invalid")
         chunks = await self.get_active_chunks(
             organization_id=organization_id, project_id=project_id
         )
-        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in query_embedding):
-            raise ValueError("query embedding is invalid")
-        query_norm = math.sqrt(sum(value * value for value in query_embedding))
-        if query_norm == 0:
-            raise ValueError("query embedding is invalid")
         scored = []
         for chunk in chunks:
             vector = chunk.get("embedding")
             if (
                 not isinstance(vector, list) or len(vector) != len(query_embedding)
-                or any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector)
+                or any(
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    or abs(value) > 1_000_000
+                or (isinstance(value, float) and not math.isfinite(value))
+                    for value in vector
+                )
             ):
                 continue
-            norm = math.sqrt(sum(value * value for value in vector))
+            norm = math.hypot(*vector)
             if norm == 0:
                 continue
             score = sum(a * b for a, b in zip(query_embedding, vector)) / (query_norm * norm)
@@ -399,6 +413,10 @@ class MongoRepositoryIndexStore:
     async def search_symbols(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 50,
     ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("symbol search limit must be between 1 and 100")
+        if not isinstance(name, str) or not name or len(name) > 256:
+            raise ValueError("symbol search name is invalid")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -412,6 +430,10 @@ class MongoRepositoryIndexStore:
     async def search_references(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 100,
     ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("reference search limit must be between 1 and 200")
+        if not isinstance(name, str) or not name or len(name) > 256:
+            raise ValueError("reference search name is invalid")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -425,6 +447,8 @@ class MongoRepositoryIndexStore:
     async def dependency_graph(
         self, *, organization_id: str, project_id: str, limit: int = 2_000,
     ) -> dict[str, Any]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 2_000:
+            raise ValueError("dependency graph limit must be between 1 and 2000")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return {"revision": None, "nodes": [], "edges": []}

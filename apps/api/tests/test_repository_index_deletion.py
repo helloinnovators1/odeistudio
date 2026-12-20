@@ -201,3 +201,118 @@ async def test_unpublished_index_cleanup_does_not_write_after_project_is_closed(
         "repository_index_chunks",
     ):
         assert database.collections[name].queries == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, -1, 101, True, 1.5, "10"])
+async def test_symbol_search_rejects_unbounded_or_non_integer_limits_before_database_access(limit):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="symbol search limit"):
+        await store.search_symbols(
+            organization_id="org", project_id="project", name="Widget", limit=limit,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, -1, 201, True, 1.5, "10"])
+async def test_reference_search_rejects_unbounded_or_non_integer_limits_before_database_access(limit):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="reference search limit"):
+        await store.search_references(
+            organization_id="org", project_id="project", name="Widget", limit=limit,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, -1, 2001, True, 1.5, "10"])
+async def test_dependency_graph_rejects_unbounded_or_non_integer_limits_before_database_access(limit):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="dependency graph limit"):
+        await store.dependency_graph(
+            organization_id="org", project_id="project", limit=limit,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["search_symbols", "search_references"])
+@pytest.mark.parametrize("name", ["", "x" * 257, None])
+async def test_repository_name_search_rejects_empty_or_oversized_names(method, name):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="name is invalid"):
+        await getattr(store, method)(
+            organization_id="org", project_id="project", name=name,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, 51, True, 1.5, "10"])
+async def test_semantic_search_rejects_invalid_limits_before_database_access(limit, monkeypatch):
+    store = object.__new__(MongoRepositoryIndexStore)
+
+    async def unexpected_database_access(**_kwargs):
+        raise AssertionError("invalid semantic-search limits must fail before database access")
+
+    monkeypatch.setattr(store, "get_active_chunks", unexpected_database_access)
+    with pytest.raises(ValueError, match="semantic search limit"):
+        await store.search_semantic(
+            organization_id="org", project_id="project",
+            query_embedding=[0.1, 0.2], limit=limit,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("embedding", [
+    [],
+    (),
+    [True, 0.2],
+    [float("nan"), 0.2],
+    [float("inf"), 0.2],
+    [1_000_001.0, 0.2],
+    [10 ** 1000, 0.2],
+    [0.1] * 4097,
+])
+async def test_semantic_search_rejects_invalid_vectors_before_database_access(embedding, monkeypatch):
+    store = object.__new__(MongoRepositoryIndexStore)
+
+    async def unexpected_database_access(**_kwargs):
+        raise AssertionError("invalid embeddings must fail before database access")
+
+    monkeypatch.setattr(store, "get_active_chunks", unexpected_database_access)
+    with pytest.raises(ValueError, match="query embedding"):
+        await store.search_semantic(
+            organization_id="org", project_id="project", query_embedding=embedding,
+        )
+
+
+@pytest.mark.asyncio
+async def test_semantic_search_uses_stable_norm_and_skips_invalid_stored_vectors(monkeypatch):
+    store = object.__new__(MongoRepositoryIndexStore)
+
+    async def active_chunks(**_kwargs):
+        return [
+            {
+                "embedding": [True, 0.0], "path": "bad-bool.py",
+                "line_start": 1, "text": "invalid", "sha256": "bad",
+                "revision": 1, "snapshot_id": "snapshot",
+            },
+            {
+                "embedding": [1_000_001.0, 0.0], "path": "bad-range.py",
+                "line_start": 1, "text": "invalid", "sha256": "bad",
+                "revision": 1, "snapshot_id": "snapshot",
+            },
+            {
+                "embedding": [3.0, 4.0], "path": "valid.py",
+                "line_start": 2, "text": "valid vector", "sha256": "ok",
+                "revision": 2, "snapshot_id": "snapshot",
+            },
+        ]
+
+    monkeypatch.setattr(store, "get_active_chunks", active_chunks)
+    results = await store.search_semantic(
+        organization_id="org", project_id="project",
+        query_embedding=[3.0, 4.0],
+    )
+
+    assert len(results) == 1
+    assert results[0]["path"] == "valid.py"
+    assert results[0]["score"] == 1.0
