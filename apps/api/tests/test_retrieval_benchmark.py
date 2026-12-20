@@ -90,3 +90,33 @@ def test_benchmark_rejects_duplicate_query_ids_and_invalid_k():
             corpus_id="fixture", query_set_version="v1",
             embedding_model="fixture", k=0,
         )
+
+
+@pytest.mark.parametrize(
+    "hit",
+    [
+        {"document_id": 42, "path": "src/a.py"},
+        {"document_id": "   "},
+        {"document_id": "x" * 513},
+        {"path": " "},
+        {"path": "x" * 2049},
+    ],
+)
+def test_benchmark_rejects_malformed_or_unbounded_document_identifiers(hit):
+    with pytest.raises(RetrievalBenchmarkError):
+        run_retrieval_benchmark(
+            [{"query_id": "q", "query": "needle", "relevant_documents": ["src/a.py"]}],
+            lambda _query, _k: [hit],
+            corpus_id="fixture", query_set_version="v1",
+            embedding_model="fixture",
+        )
+
+
+def test_benchmark_rejects_non_callable_search_callback():
+    with pytest.raises(RetrievalBenchmarkError, match="search must be a callable"):
+        run_retrieval_benchmark(
+            [{"query_id": "q", "query": "needle", "relevant_documents": ["src/a.py"]}],
+            None,
+            corpus_id="fixture", query_set_version="v1",
+            embedding_model="fixture",
+        )

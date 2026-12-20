@@ -12,18 +12,25 @@ class RetrievalBenchmarkError(ValueError):
 
 def _document_id(item: Mapping[str, Any]) -> str:
     explicit = item.get("document_id")
-    if isinstance(explicit, str) and explicit.strip():
-        return explicit
+    if explicit is not None:
+        if not isinstance(explicit, str):
+            raise RetrievalBenchmarkError("document_id must be a non-empty bounded string")
+        normalized = explicit.strip()
+        if not normalized or len(normalized) > 512:
+            raise RetrievalBenchmarkError("document_id must be a non-empty bounded string")
+        return normalized
     path = item.get("path")
-    if not isinstance(path, str) or not path.strip():
+    if not isinstance(path, str):
         raise RetrievalBenchmarkError("retrieval results require document_id or path")
+    normalized_path = path.strip()
+    if not normalized_path or len(normalized_path) > 2048:
+        raise RetrievalBenchmarkError("path must be a non-empty bounded string")
     chunk_index = item.get("chunk_index")
     if chunk_index is None:
-        return path
+        return normalized_path
     if isinstance(chunk_index, bool) or not isinstance(chunk_index, int) or chunk_index < 0:
         raise RetrievalBenchmarkError("chunk_index must be a non-negative integer")
-    return f"{path}#{chunk_index}"
-
+    return f"{normalized_path}#{chunk_index}"
 
 def _validate_queries(queries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     if isinstance(queries, (str, bytes)) or not isinstance(queries, Sequence) or not queries:
@@ -65,6 +72,8 @@ def run_retrieval_benchmark(
     """Run labelled queries and report macro Recall, Precision, MRR and nDCG@k."""
     if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 100:
         raise RetrievalBenchmarkError("k must be between 1 and 100")
+    if not callable(search):
+        raise RetrievalBenchmarkError("search must be a callable retrieval function")
     for name, value in (
         ("corpus_id", corpus_id),
         ("query_set_version", query_set_version),
