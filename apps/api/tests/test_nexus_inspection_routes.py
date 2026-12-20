@@ -12,10 +12,39 @@ class FakeAgentLifecycleStore:
     """Explicit test double for routes whose Agent tests exercise model/tool behavior."""
     def __init__(self):
         self.saved_continuations = []
+        self.auto_stop = False
+        self.stop_acknowledgements = []
 
     async def save_continuation(self, *, expected_version, **kwargs):
         self.saved_continuations.append(kwargs)
         return expected_version + 1
+
+    async def get_pending_stop_request(self, **kwargs):
+        if not self.auto_stop or not self.saved_continuations:
+            return None
+        return {
+            "stop_request_id": "b" * 32,
+            "version": 2,
+            "worker_id": kwargs["worker_lease_id"],
+        }
+
+    async def acknowledge_continuation_stop(self, *, expected_version, **kwargs):
+        self.stop_acknowledgements.append({
+            "expected_version": expected_version, **kwargs,
+        })
+        return {
+            "version": expected_version + 1,
+            "status": "waiting",
+            "state": self.saved_continuations[-1]["payload"],
+        }
+
+    async def request_latest_continuation_stop(self, **_kwargs):
+        return {
+            "run_id": "run-stop-route",
+            "version": 2,
+            "status": "stopping",
+            "stop_request_id": "b" * 32,
+        }
 
     async def complete_continuation(self, *, expected_version, **_kwargs):
         return expected_version + 1
