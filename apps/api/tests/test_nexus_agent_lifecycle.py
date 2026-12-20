@@ -128,7 +128,7 @@ def test_completed_checkpoint_is_terminal_and_cannot_be_loaded_for_resume():
     continuations = _ContinuationCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
@@ -159,7 +159,7 @@ def test_continuation_rejects_unknown_checkpoint_stage():
 
     store = MongoNexusAgentLifecycleStore(
         continuations=_ContinuationCollection(), approvals=object(), evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
@@ -181,7 +181,7 @@ def test_claim_rejects_provider_response_checkpoint_with_ambiguous_tool_replay()
     continuations = _ContinuationCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
@@ -210,7 +210,7 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
     continuations = _ContinuationCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
@@ -236,7 +236,7 @@ def test_failed_continuation_is_terminal_and_cannot_be_claimed():
     continuations = _ContinuationCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
@@ -310,7 +310,7 @@ def test_approval_is_bound_and_atomically_consumed_once():
     approvals = _ApprovalCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=object(), approvals=approvals, evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
@@ -339,7 +339,7 @@ def test_approval_consume_rejects_changed_arguments_without_burning_valid_approv
     approvals = _ApprovalCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=object(), approvals=approvals, evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
@@ -366,7 +366,7 @@ def test_claim_marks_tampered_checkpoint_interrupted():
     continuations = _ContinuationCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
     scope = {
         "organization_id": "org", "project_id": "project",
