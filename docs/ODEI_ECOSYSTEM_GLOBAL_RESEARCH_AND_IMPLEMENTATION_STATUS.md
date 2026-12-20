@@ -331,3 +331,21 @@ PR #300 adds a spawn-based multiprocessing regression test for the existing SQLi
 ### PR #298 latest regression-test follow-up
 
 The latest Desktop Release run on head `8aeb8a6754f27f1c9d577f0cfc1d540661fc32d7` confirmed that the compatibility script now accepts the actual node-gyp 13.1 layout and that the iterator-native test passes. The new regression test itself failed on an over-escaped `Promise.all` assertion (7/8 desktop security tests passed). Corrected the assertion in head `9888749c7816a86e8685953a34396e4f778bec8a`. Fresh exact-head API CI, Security Scanning and Desktop Release were triggered; Linux/macOS/Windows jobs were queued at the latest refresh. Do not mark this fix validated until those new runs complete.
+
+
+## Companion journal hardening and CI feedback — 2026-12-20
+
+### PR #301 — strict workspace root-key validation
+
+Inspection found that `DurableWorkspaceJournal.prepare()` accepted any 64-character string as a root key, while `DurableWorkspaceLease.acquire()` already required exactly 64 lowercase hexadecimal characters. This mismatch could allow a malformed identity into the journal layer. PR #301 makes journal validation consistent with the SHA-256 identity contract and adds a regression test for a 64-character non-hex value.
+- PR: https://github.com/helloinnovators1/odeistudio/pull/301
+- Head: `3c0bb68df457cafc44aa6d5aa7a05888303cf598`
+- Draft; exact-head checks not yet reported.
+
+### PR #300 — CI lint failure corrected
+
+The initial exact-head API CI for the cross-process lease acceptance test failed only at Ruff lint: import ordering (I001) and nested context managers (SIM117). The test was updated to combine context managers. New head: `7e1b7045f8deed6d80419dcd0493b43a16601e8d`. Fresh exact-head API CI/security results are required; do not count the previous failure as a functional locking failure, nor mark the new head green before its checks finish.
+
+### PR #298 and #299 release status
+
+PR #298 head `9888749c7816a86e8685953a34396e4f778bec8a` remains under active validation (API CI queued, Security pending, Desktop Release in progress at refresh). PR #299 API CI and Security Scanning passed at its recorded head, but Desktop Release failed due the shared desktop compatibility issue. Both remain Draft and unmerged.
