@@ -330,7 +330,7 @@ async def inspect_attached_project_excerpts(
             persist_audit_event(event)
 
         lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
-        worker_lease_id = uuid4().hex if lifecycle_store is not None else None
+        worker_lease_id = uuid4().hex
         continuation_version = 0
         evidence_sequence = 0
 
