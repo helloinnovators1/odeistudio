@@ -517,7 +517,7 @@ describe("NEXUS durable usage totals", () => {
 describe("NEXUS Agent lifecycle transport credentials", () => {
   it("rejects carriage returns and line feeds before issuing stop or resume requests", async () => {
     const fetcher = vi.fn<typeof fetch>();
-    for (const token of ["token\\nInjected: value", "token\\rInjected: value"]) {
+    for (const token of ["token\nInjected: value", "token\rInjected: value"]) {
       await expect(requestNexusAgentStop(
         base.apiBaseUrl, base.organizationId, base.projectId,
         "conversation-1", token, fetcher,
