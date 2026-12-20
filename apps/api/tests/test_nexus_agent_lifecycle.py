@@ -199,3 +199,32 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
         assert claimed["version"] == version + 1
 
     asyncio.run(exercise())
+
+def test_failed_continuation_is_terminal_and_cannot_be_claimed():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-failed",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={"stage": "before_provider", "history": []},
+        )
+        version = await store.fail_continuation(
+            **scope, expected_version=version, failure_code="provider_error",
+        )
+        assert version == 2
+        assert continuations.document["status"] == "failed"
+        with pytest.raises(NexusAgentLifecycleError, match="unavailable"):
+            await store.claim_continuation(**scope, expected_version=version)
+
+    asyncio.run(exercise())
