@@ -497,6 +497,19 @@ class MongoNexusAgentLifecycleStore:
             raise NexusAgentLifecycleError(
                 "Worker cannot acknowledge suspension at an unsafe replay boundary"
             )
+        if not _is_recoverable_checkpoint(state):
+            await self._continuations.find_one_and_update(
+                query,
+                {"$set": {
+                    "status": "interrupted",
+                    "active_worker_lease_id": None,
+                    "updated_at": now,
+                }},
+                return_document=ReturnDocument.AFTER,
+            )
+            raise NexusAgentLifecycleError(
+                "Worker checkpoint lacks the runtime context required for safe recovery"
+            )
         acknowledged = await self._continuations.find_one_and_update(
             query,
             {"$set": {
