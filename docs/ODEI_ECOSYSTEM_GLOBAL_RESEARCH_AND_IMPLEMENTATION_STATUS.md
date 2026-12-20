@@ -1384,3 +1384,13 @@ PR #252 training worker exact-head pull-request workflows also completed success
 - Follow-up PR #312 head: `a42e1c0000e148c17839abac0eb2d637ac121f2e`. Exact-head API CI, Desktop Release and Security Scanning are queued/pending; no pass is claimed yet.
 - PR #311 and #313 remain Draft and target the PR #312 remediation branch. Their earlier green API/security results do not establish green merge-ref desktop packaging.
 - Vercel API deployment remains blocked by the account's `api-deployments-free-per-day` quota. No workaround or repeated deployment attempt was made.
+
+
+## 2026-12-20 follow-up — repository-index constructor and search flag validation
+
+- PR #312 exact head `a42e1c0000e148c17839abac0eb2d637ac121f2e`: API CI 8/8 passed; desktop packaging passed on Windows, macOS and Linux; security scanning 5/5 passed. GitHub release asset publication was skipped. PR remains Draft/unmerged.
+- PR #303 repository-index follow-up adds strict constructor validation for `max_files`, `max_file_bytes`, and `max_total_bytes`; booleans and non-integer values are rejected rather than accepted through Python's bool-is-int relationship.
+- PR #303 exact-head follow-up also rejects non-boolean `regex` and `case_sensitive` flags at the index search boundary.
+- Regression tests cover booleans, floats, strings, null values and invalid search flags.
+- Latest PR #303 head after these changes: `a3e7f4022adf417a65c24a01637d55a55948177b`. No workflow runs were returned at the time of ledger update; exact-head CI and security results remain pending/unverified.
+- PR #303 remains Draft/unmerged. Repository indexing is not yet accepted as complete multi-language semantic/symbol retrieval.
