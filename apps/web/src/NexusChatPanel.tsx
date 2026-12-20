@@ -454,13 +454,14 @@ export default function NexusChatPanel({
         setConversations(items);
         if (items.length > 0) {
           const latest = await getNexusConversation(config.apiBaseUrl, organizationId, projectId, access.accessToken, items[0].conversation_id);
+          if (!active) return;
+          setConversationId(latest.conversation_id);
+          setMessages(latest.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
           const waiting = await getNexusPendingContinuation(
             config.apiBaseUrl, organizationId, projectId,
             latest.conversation_id, access.accessToken,
           );
           if (!active) return;
-          setConversationId(latest.conversation_id);
-          setMessages(latest.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
           setPendingResume(waiting);
           setNotice(waiting
             ? "Loaded your most recent conversation with a paused Agent run ready to resume."
@@ -2092,11 +2093,11 @@ export default function NexusChatPanel({
                   setConversationBusy(true);
                   try {
                     const item = await getNexusConversation(config.apiBaseUrl, organizationId, projectId, access!.accessToken, selected);
+                    setConversationId(item.conversation_id);
+                    setMessages(item.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
                     const waiting = await getNexusPendingContinuation(
                       config.apiBaseUrl, organizationId, projectId, selected, access!.accessToken,
                     );
-                    setConversationId(item.conversation_id);
-                    setMessages(item.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
                     setPendingResume(waiting);
                     setStopRequested(false);
                     setChatError("");
