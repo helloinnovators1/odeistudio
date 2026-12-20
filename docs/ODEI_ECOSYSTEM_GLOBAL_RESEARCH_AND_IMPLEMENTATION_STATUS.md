@@ -957,3 +957,32 @@ Do not invent issuer/client values, environment variables, secrets, API origins 
 ### Updated release decision
 
 Production remains **NO-GO**. The zero-document production database observation and unrestricted Atlas network rule materially increase the importance of resolving #265 before any traffic cutover. Do not enable NEXUS write-capable tools, production provider connections, destructive Companion/project operations, or production deployment actions until their distinct authorization, recovery, data-integrity and acceptance gates pass. Green branch CI is necessary but is not a substitute for independent review, protected-main merge, environment readiness or authenticated production acceptance.
+
+
+## Live repository audit — 2026-12-20 (latest refresh)
+
+### Exact-head CI refresh
+
+- Research ledger PR #297, exact head `2670218a6fb722321732e7740257b1e385a5b17b`: API CI, Security Scanning and Desktop Release all completed successfully (workflow runs 50629209453, 50629209450 and 50629209587 respectively).
+- Release-remediation PR #304, exact head `3d7f228993c96f19521d8269b75fb07b544048d3`: API CI, Security Scanning and Desktop Release all completed successfully (workflow runs 50627547631, 50627547503 and 50627547513 respectively).
+- Both PRs remain open Draft PRs. These results validate their respective heads only; they do not mean either change is in main or deployed.
+
+### Current open PR / issue inventory
+
+The live repository search returned open Draft work for the research ledger (#297), release remediation (#304), companion journal validation (#301), NEXUS worker stop-acknowledgement fencing (#296), MCP optional-argument validation (#302), repository-index query bounds (#303), cross-process companion lease exclusion (#300), node-gyp compatibility (#298), MAC deployment readiness (#264), DOMPurify remediation (#299), responsive Studio (#255), training (#250), AST symbol inspection (#192), MAD rollback telemetry/workspace watcher (#191), and additional NEXUS lifecycle, multimodal, provider-routing, project-deletion and identity/deployment work. These branches require dependency-aware reconciliation and exact-head revalidation; they are not all merged or production-active.
+
+Open issue categories reconfirmed by live search:
+- Actions runs pending with zero jobs (#269).
+- Durable multi-file Companion transactions and crash recovery.
+- NEXUS governed tool loop and independent verification/repair.
+- Browser E2E, accessibility and responsive visual regression.
+- Isolated browser automation, MCP integrations and event-driven agents.
+- Parallel agents, worktrees, durable jobs and resumable sessions.
+- Project-scoped repository indexing and code intelligence.
+- Production MongoDB readiness and intended deployment path.
+- Project deletion / Companion lease / GridFS recovery.
+- DOMPurify remediation, protected-main review/check requirements and dependency-aware execution dispatch.
+
+### Release and safety decision
+
+Production remains **NO-GO** until production MongoDB identity/topology/data/backup/restore readiness, ODID issuer/client/scopes, API and worker deployment, authenticated NEXUS lifecycle E2E, independent verification, crash/restart and multi-worker fencing, browser/accessibility acceptance, protected-main review/check policy and production smoke all pass. Keep write-capable NEXUS tools disabled. Do not merge Draft PRs or change production configuration based only on green branch CI.
