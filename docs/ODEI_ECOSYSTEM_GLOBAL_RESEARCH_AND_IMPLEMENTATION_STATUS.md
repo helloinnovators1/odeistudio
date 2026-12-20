@@ -1581,3 +1581,10 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #305 head `0de02660dcca727e76f1d4595ebb444c808cd9b1`: API CI queued; Security Scanning in progress; Desktop Release in progress at the last poll.
 - PR #307 head `298312d888486d8e2c842626356a6b33250d6c6f`: API CI queued; Security Scanning queued; Desktop Release in progress at the last poll.
 - Do not call either combined branch release-ready until every required exact-head workflow completes successfully and review gates pass.
+
+## 2026-12-20 MAD telemetry and incident input hardening
+
+- PR #317 (fix/mad-telemetry-malformed-inputs-20261220) rejects non-string worker heartbeat statuses, alert severities and incident transition actions before enum membership checks. This prevents malformed JSON values such as arrays and objects from escaping the service's intended validation errors as unhandled TypeError exceptions.
+- Regression tests cover arrays, objects, integers and null values at all three boundaries.
+- PR #317 latest head: fc927e9afb21f1b8c259aa66f10fd74b688ec6bb; exact-head workflow discovery returned no runs at the time of this ledger update. No CI pass is claimed. Keep the PR Draft pending exact-head API, container and security checks and independent review.
+- This is MAD input-validation hardening, not live telemetry or production monitoring acceptance. It does not alter production configuration, incidents, credentials or deployment state.
