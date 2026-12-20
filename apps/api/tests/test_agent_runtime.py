@@ -671,3 +671,55 @@ def test_agent_rejects_resume_when_tool_schema_changes():
             resume_checkpoint=checkpoint,
         )
     assert resumed_client.responses.calls == []
+
+
+def test_agent_rejects_resume_when_governed_identity_or_permissions_change():
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    workspace_files = [{"path": "src/main.py", "content": "print('ODEI')"}]
+    tools = SelectedExcerptTools(workspace_files)
+
+    def registry_for(project_id):
+        registry = GovernedToolRegistry(
+            mode="agent", organization_id="org-1", project_id=project_id,
+            actor_issuer="https://identity.example", actor_subject="user-1",
+            audit_sink=lambda _: None,
+        )
+        for definition in tools.schemas():
+            name = definition["name"]
+            registry.register(ToolDefinition(
+                name=name,
+                capability="patch.propose" if name == "propose_attached_file_change" else "workspace.read",
+                schema=definition["parameters"],
+                handler=lambda arguments, tool_name=name: tools.execute(tool_name, arguments),
+                description=definition["description"],
+                approval_required=False,
+            ))
+        return registry
+
+    checkpoints = []
+    run_nexus_agent(
+        FakeClient([_response([{"type": "message"}], "checkpoint")]),
+        model="test-model", task="Inspect", workspace_tools=tools,
+        cloud_model_consent=True, governed_registry=registry_for("project-1"),
+        continuation_sink=checkpoints.append,
+    )
+    checkpoint = {
+        **checkpoints[0], "model": "test-model", "mode": "agent",
+        "workspace_files": workspace_files,
+    }
+    assert len(checkpoint["execution_context_sha256"]) == 64
+
+    resumed_client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="identity or governed permission context"):
+        run_nexus_agent(
+            resumed_client, model="test-model", task="",
+            workspace_tools=SelectedExcerptTools(workspace_files),
+            cloud_model_consent=True, governed_registry=registry_for("project-2"),
+            resume_checkpoint=checkpoint,
+        )
+    assert resumed_client.responses.calls == []
