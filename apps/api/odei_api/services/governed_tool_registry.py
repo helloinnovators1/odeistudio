@@ -265,7 +265,10 @@ class GovernedToolRegistry:
         try:
             self._audit({"event": "nexus.tool.completed", **event})
         except Exception as exc:
-            raise GovernedToolError(
-                "tool result is uncertain because audit delivery failed"
+            # The handler may already have performed a side effect. Treat this as
+            # an audit-integrity failure so the agent loop stops instead of
+            # returning a normal tool error and continuing with uncertain state.
+            raise GovernedToolAuditError(
+                "tool result is uncertain because completion audit delivery failed"
             ) from exc
         return rendered
