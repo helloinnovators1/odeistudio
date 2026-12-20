@@ -644,3 +644,24 @@ The corrected source is not yet validated; wait for new exact-head API CI and se
 At head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`, API Container Build passed and Desktop Release has three jobs created (macOS/Linux passed, Windows in progress). API CI `50620532438` and Security Scanning `50620532329` remain pending with zero jobs. This remains an Actions scheduling issue, not a passing test result.
 
 No branch protection or security checks were bypassed, no Draft PR was merged, and no production deployment was performed.
+
+
+## Live workflow refresh — 2026-12-20 (after MCP import-order correction)
+
+### PR #302 — corrected MCP schema branch
+Current PR head is `0a79fd4b3d9cd444b246499d23d693ce3b6ee612`. The earlier exact-head API CI run failed Ruff import sorting because `math` preceded `json`; the import order has been corrected. Fresh runs now create jobs (the previous zero-job observation is superseded):
+- API CI `50621004723`: all 8 jobs created. Production smoke passed; MongoDB integration, web, desktop security and four Python matrix jobs are running or queued.
+- Security Scanning `50621004724`: all 5 jobs created and queued.
+- API Container Build `50621004788`: passed.
+- Desktop Release `50621004738`: Linux packaging passed; Windows and macOS packaging are in progress.
+
+The corrected commit is not yet fully validated. Do not carry forward results from the prior failing commit or mark the PR green until all exact-head jobs complete.
+
+### PR #303 — repository intelligence query bounds
+Current head remains `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`. The API CI run `50620532438` now has all 8 jobs created; web and Python jobs are running while remaining jobs are queued. Security Scanning `50620532329` now has all 5 jobs created; secret scanning passed and four other jobs are queued. API Container Build and Desktop Release completed successfully. The earlier empty-jobs observation is superseded for these latest runs, but API CI/security are still incomplete.
+
+### CI scheduling issue #269
+The current #302 and #303 runs demonstrate that new jobs can be created; they do not establish the root cause of earlier pending/zero-job runs across other PRs. Preserve #269 as an infrastructure follow-up until the affected historical/current runs and Actions control-plane cause are reconciled. No required checks, branch protections or security workflows were weakened.
+
+### Integration boundary
+Main remains `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`. PR #302 and #303 remain open Draft branches. No merge or production deployment occurred. NEXUS write-capable tools remain disabled pending the full authenticated approval, atomic consumption, restart recovery, evidence and independent-verification gate. Production remains NO-GO pending MongoDB, ODID, API/worker and authenticated E2E readiness.
