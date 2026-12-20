@@ -1581,3 +1581,12 @@ Reviewed provider connection inventory, credentialless readiness planning and AP
 - PR #191 MAD rollback telemetry/workspace watcher head `5d604fd1e324435b12846cb8f93a5c9de376ef48`: API CI, API Container Build, Desktop Release, and Security Scanning all completed successfully. This supersedes the earlier queued/pending snapshot for this exact head. It does not validate a collaboration WebSocket protocol/load test, target-device acceptance, independent review, or production deployment.
 - Canonical research ledger PR #297 head `307eee184cae66ea7de21aff6c3536de9f62c341`: API CI, Security Scanning, and Desktop Release completed successfully. These results apply to this documentation commit only and do not establish runtime acceptance.
 - Both PRs remain Draft/unmerged. No merge, production readiness, collaboration acceptance, or deployment is claimed.
+
+
+## Follow-up source audit — Python AST workspace indexing
+
+- PR #192 source audit found that the parser's `ast.parse()` recursion exception was handled, but recursive `NodeVisitor.visit()` traversal could still raise `RecursionError` after successful parsing on deeply nested AST containers/expressions.
+- Added structured `visitor_recursion_limit` handling in commit `3df22e40446a8512b480220f802f970e928aac73` and a regression test in current PR head `42504567d5ac95e82c039bb82d5e6ae501318763`.
+- Exact-head workflow poll returned no runs at the time of recording; CI validation is pending. This remains read-only Python AST metadata extraction, not full multi-language semantic indexing.
+- PR #191 head `5d604fd1e324435b12846cb8f93a5c9de376ef48`: API CI, API Container Build, Desktop Release and Security Scanning all passed. This does not prove collaboration protocol/load acceptance or production readiness.
+- Ledger update is documentation evidence only; all PRs remain Draft/unmerged pending independent review and integration gates.
