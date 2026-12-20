@@ -559,3 +559,45 @@ def test_workspace_root_key_unifies_symlink_aliases_for_same_native_directory(tm
     assert workspace_root_key(selected, native_identity) == workspace_root_key(
         alias, native_identity
     )
+
+
+def test_pending_rejects_oversized_serialized_payload_before_json_decode(tmp_path, monkeypatch):
+    import sqlite3
+    from odei_api.services import workspace_transaction_journal as journal_module
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "c" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    monkeypatch.setattr(journal_module, "MAX_SERIALIZED_PAYLOAD_BYTES", 8)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            ('{"oversized":true}', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_receipt_rejects_oversized_persisted_json_before_decode(tmp_path, monkeypatch):
+    import sqlite3
+    from odei_api.services import workspace_transaction_journal as journal_module
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "d" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    journal.finish(
+        transaction_id, state="committed",
+        receipt={"applied": ["main.py"]},
+    )
+    monkeypatch.setattr(journal_module, "MAX_RECEIPT_BYTES", 8)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('{"oversized":true}', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
