@@ -232,3 +232,22 @@ def test_watcher_remains_started_when_shutdown_join_times_out(tmp_path):
         assert observer.stop_calls == 2
     finally:
         loop.close()
+
+
+def test_event_hub_ignores_loop_closed_during_threadsafe_dispatch_race():
+    hub = WorkspaceEventHub()
+
+    class ClosingLoop:
+        def is_closed(self):
+            return False
+
+        def call_soon_threadsafe(self, *_args):
+            raise RuntimeError("Event loop is closed")
+
+    # The loop can close after is_closed() but before call_soon_threadsafe().
+    # This race must not escape into watchdog's native observer thread.
+    hub.publish_from_thread(
+        ClosingLoop(),
+        "workspace-id",
+        {"label": "FILE_TREE_REFRESH", "event_type": "MODIFIED", "target": "src/a.py"},
+    )
