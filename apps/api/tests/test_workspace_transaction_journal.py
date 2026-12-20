@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-import multiprocessing
 import os
+from multiprocessing import get_context
 
 import pytest
 
@@ -34,7 +34,7 @@ def _patch(path: str, before: str, after: str) -> dict:
 
 
 def test_workspace_lease_excludes_a_second_process_until_release(tmp_path):
-    context = multiprocessing.get_context("spawn")
+    context = get_context("spawn")
     ready = context.Event()
     release = context.Event()
     root_key = "9" * 64
