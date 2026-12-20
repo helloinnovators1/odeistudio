@@ -387,12 +387,13 @@ def test_claim_marks_tampered_checkpoint_interrupted():
             **scope, expected_version=0,
             payload={"stage": "before_provider", "history": []},
         )
+        suspended = await store.suspend_continuation(**scope, expected_version=version)
         envelope = continuations.document["encrypted_state"]
         ciphertext = bytearray(base64.b64decode(envelope["ciphertext"]))
         ciphertext[-1] ^= 1
         envelope["ciphertext"] = base64.b64encode(ciphertext).decode()
         with pytest.raises(NexusAgentLifecycleError, match="decryption failed"):
-            await store.claim_continuation(**scope, expected_version=version)
+            await store.claim_continuation(**scope, expected_version=suspended["version"])
         assert continuations.document["status"] == "interrupted"
 
     asyncio.run(exercise())
