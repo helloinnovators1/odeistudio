@@ -190,6 +190,10 @@ class WorkspaceObserverDaemon:
             return
         self.observer.stop()
         self.observer.join(timeout=5)
-        self._started = False
         if self.observer.is_alive():
+            # Keep the daemon marked as started while the observer thread is
+            # still alive. A subsequent start must not call Observer.start()
+            # a second time; callers may retry stop_watching during shutdown.
             logger.error("Workspace watcher thread did not stop within the shutdown grace period")
+            return
+        self._started = False
