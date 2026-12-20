@@ -43,9 +43,8 @@ test("Git paths are forced to literal pathspecs", () => {
   assert.equal(literalGitPath(":(glob)**/secret"), ":(literal):(glob)**/secret");
   assert.equal(literalGitPath("a\\b.txt"), ":(literal)a/b.txt");
   assert.throws(() => literalGitPath(""), TypeError);
-  assert.throws(() => literalGitPath("bad\0path"), TypeError);
+  assert.throws(() => literalGitPath("bad\\0path"), TypeError);
 });
-
 
 test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
   const fs = require("node:fs");
@@ -77,8 +76,38 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     const patched = fs.readFileSync(fixture, "utf8");
     assert.match(patched, /PassThrough/);
     assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /Promise\.all/);
+    assert.match(patched, /Promise\\.all/);
     assert.equal(patchNodeGypInstallFile(fixture), false);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("node-gyp 13.2 iterator-based tar v8 support is left unchanged", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
+  const fixture = path.join(directory, "install.js");
+  const source = [
+    "const { Transform, promises: { pipeline } } = require('stream')",
+    "            await pipeline(",
+    "              res.body,",
+    "              async (source) => {",
+    "                await tar.extract({",
+    "                  input: source.iterator({ destroyOnReturn: false }),",
+    "                  strip: 1,",
+    "                  cwd: tarExtractDir,",
+    "                  filter: isValid,",
+    "                  onwarn",
+    "                })",
+    "              }",
+    "            )",
+  ].join("\n");
+  try {
+    fs.writeFileSync(fixture, source);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), source);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
