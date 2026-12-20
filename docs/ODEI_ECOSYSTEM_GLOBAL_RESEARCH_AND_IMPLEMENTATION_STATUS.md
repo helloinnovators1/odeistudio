@@ -1189,3 +1189,59 @@ The branch now contains both the production MongoDB data-source confirmation gat
 PR #267 remains Draft/open and requires independent review and normal protected-main checks. No merge, deployment, secret change, database mutation or production traffic switch is implied by these passing checks.
 
 Current parallel PR inventory checked at this refresh: #252 training worker, #264 MAC readiness, #267 production data-source gate, #296 NEXUS lifecycle, #297 research ledger, #300/#301 Companion, #302 MCP schema, #303 repository index, #304 release fixes, and stale documentation branches #305/#306. All were open Draft PRs at the time of inspection. Green checks are branch validation, not acceptance or merge authorization. Reconcile stale documentation branches with the current ledger instead of merging duplicate/outdated status documents.
+
+## 2026-12-20 autonomous follow-up audit — NEXUS consent and parallel exact-head status
+
+### NEXUS resume consent correction
+
+A source-level review of PR #296 found that the resume transport helper had hardcoded `cloud_model_consent: true`. The visible panel already resets consent after the initial send and exposes a separate checkbox for the resume action, but the transport API did not accept or forward that actual value. This made the client contract weaker than the API's explicit-consent requirement.
+
+The following correction was committed to PR #296:
+- `apps/web/src/nexus-chat.ts`: require a boolean consent argument, reject false before network access, and forward the supplied value.
+- `apps/web/src/NexusChatPanel.tsx`: require the current checkbox to be selected before resume and pass its value.
+- `apps/web/src/nexus-chat.test.ts`: add a regression test that false consent rejects without invoking fetch; update positive resume and token-validation calls.
+
+Commit: `c665bd876ea460f0845b5b93c12bc0eca4663622`.
+
+Exact-head workflow observation:
+- Security Scanning run `50636994075`: success.
+- API Container Build run `50636994198`: success.
+- API CI run `50636994085`: in progress at the latest poll; no passing result is claimed yet.
+
+This closes the client-side hardcoded-consent defect only. It does not close approval-to-write integration, atomic approval consumption, independent tool-result verification, process-kill/restart recovery, replica-set concurrency or the authenticated model-tool-loop acceptance. PR #296 remains Draft/unmerged and NEXUS write-capable tools remain disabled.
+
+### Latest exact-head workflow refresh
+
+The following states were retrieved from GitHub for the exact PR head SHAs:
+
+| PR | Exact head | Retrieved workflow result |
+|---|---|---|
+| #252 training worker | `354faee19db3d6da3248afc6f305ef0abfa47faf` | Training Worker CI and Security Scanning passed |
+| #264 MAC readiness | `186e4c1a582548409a096e0030873393589978eb` | API CI, Security Scanning, API Container Build and Desktop Release passed |
+| #267 production data-source gate | `4fa0c9dedb331a67bb13695a787b47a9072856c6` | API CI, Security Scanning, API Container Build and Desktop Release passed |
+| #296 NEXUS lifecycle | `c665bd876ea460f0845b5b93c12bc0eca4663622` | Security Scanning and API Container Build passed; API CI was in progress |
+| #297 research ledger | `0738fc0f26eef846f54ba502f0c3b382fc2184d2` | API CI, Security Scanning and Desktop Release passed |
+| #300 Companion leases | `eac93cabc2dba68defd804010ce501ce7eec6a52` | API CI, Security Scanning, API Container Build and Desktop Release passed |
+| #301 Companion journal | `32d79334cf8a129e7b2e8d345acb224881b3ce82` | API CI, Security Scanning, API Container Build and Desktop Release passed |
+| #302 MCP schema | `0a79fd4b3d9cd444b246499d23d693ce3b6ee612` | API CI, Security Scanning, API Container Build and Desktop Release passed |
+| #303 repository index | `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41` | API CI, Security Scanning, API Container Build and Desktop Release passed |
+| #304 release remediation | `3d7f228993c96f19521d8269b75fb07b544048d3` | API CI, Security Scanning and Desktop Release passed |
+
+All listed PRs were open and Draft when inspected. These are branch-level workflow results, not merge, integration or production acceptance.
+
+### Deployment quota constraint
+
+PR #302 contains Vercel bot reports that API deployment attempts were blocked by the project's daily deployment quota (`api-deployments-free-per-day`). Do not retry deployments in a way that burns further allowance. Continue repository-level tests and review while the quota window resets. No Vercel Sandbox or production deployment was initiated by this audit.
+
+### Next independent workstreams
+
+Continue in parallel with exact-head evidence and no weakening of security gates:
+1. NEXUS: authenticated approval-to-tool-loop, atomic one-use approval, restart/fault injection, independent verification and stale-worker fencing.
+2. Companion: journal crash-boundary and multi-file rollback/recovery matrix.
+3. MAC/MAD: real provider adapter readiness and telemetry/rollback evidence.
+4. Training: isolated worker identity, OS-enforced resource limits, signed jobs and remote artifact lifecycle.
+5. ODID: production issuer/client/resource/scope provisioning and authenticated tenant-bound tests.
+6. Repository intelligence: retrieval quality, incremental indexing and multi-language coverage.
+7. Studio/Desktop: authenticated responsive journeys, accessibility and cross-platform packaging.
+
+No production data-source attestation, deployment, secret change, protected-branch bypass or NEXUS write enablement is authorized by this follow-up.
