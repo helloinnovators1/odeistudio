@@ -160,7 +160,7 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
         stop_run_id = f"run-{uuid4().hex}"
         stop_scope = scope | {"run_id": stop_run_id}
         stop_lease = uuid4().hex
-        stop_version = await store.save_continuation(
+        await store.save_continuation(
             **stop_scope,
             expected_version=0,
             worker_lease_id=stop_lease,
