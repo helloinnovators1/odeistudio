@@ -7,6 +7,7 @@ import pytest
 from odei_api.services.governed_tool_registry import (
     GovernedToolAuditError,
     GovernedToolError,
+    GovernedToolInputError,
     GovernedToolRegistry,
     ToolApproval,
     ToolDefinition,
@@ -206,9 +207,9 @@ def test_non_finite_json_numbers_are_rejected_before_tool_execution():
         handler=lambda args: calls.append(args) or {"ok": True},
         approval_required=False,
     ))
-    with pytest.raises(GovernedToolError, match="canonical JSON"):
+    with pytest.raises(GovernedToolInputError, match="finite"):
         registry.execute("inspect_payload", {"payload": {"measurement": float("nan")}})
-    with pytest.raises(GovernedToolError, match="canonical JSON"):
+    with pytest.raises(GovernedToolInputError, match="finite"):
         registry.execute("inspect_payload", {"payload": {"measurement": float("inf")}})
     assert calls == []
 
