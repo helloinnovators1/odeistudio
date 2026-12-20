@@ -415,3 +415,34 @@ This section records follow-up source changes and must supersede older pending n
 - PR #297 (this research ledger) completed API CI, Security Scanning and Desktop Release on its recorded head `cd457ce35302c31f67b9b759057788ee882ea03a`.
 
 All named PRs remain Draft/unmerged in this refresh. Passing CI does not equal merge or production acceptance. Keep NEXUS write-capable tools disabled until the actual model-tool loop passes principal/project/tool/argument binding, atomic one-use approval consumption, worker fencing, independent result verification and process-restart/multi-worker fault tests. Production remains NO-GO pending MongoDB readiness, ODID configuration, worker hosting and authenticated deployed workflow acceptance.
+
+
+## Exact-head workflow and open-acceptance refresh — 2026-12-20 (current audit)
+
+### Workflow evidence at refresh time
+
+- PR #297 ledger head `3d3bad382f83d36adf63ce7fcd6b0091a5c08213`: API CI run `50616646487` queued, Security Scanning run `50616646594` queued, Desktop Release run `50616646457` in progress. This newer ledger head is not yet validated; earlier green results on `cd457ce...` do not transfer.
+- PR #299 head `a9d633dde326cd1fdb69465b5bc8926b0b613ad8`: Desktop Release run `50616419587` succeeded; API CI `50616419578` and Security Scanning `50616419568` were in progress.
+- PR #303 head `7cca46bd833f3c31c530cc7360213afd5a2f566d`: API Container Build `50616503213` succeeded; API CI `50616503233` and Security Scanning `50616503202` were queued; Desktop Release `50616503235` was in progress.
+- PR #264 head `5a85d1ed55dd9786acccaec4b461bad87fe9cc56`: API Container Build `50616475096` succeeded; API CI `50616474915` and Security Scanning `50616474927` were queued/in progress; Desktop Release `50616475059` was in progress.
+- PR #302 head `0ad8f7c2275ce024e203674eafa27cb1d25a8abd`: API CI, Security Scanning, API Container Build and Desktop Release all succeeded.
+- PR #300 head `65214f166cf477c64fd4b954d0abff08180a4500`: API CI, Security Scanning, API Container Build and Desktop Release all succeeded.
+- PR #301 head `5ccebc3a0206bb2af9ceee1366051ce77c002c13`: API CI, Security Scanning, API Container Build and Desktop Release all succeeded.
+- PR #296 head `fdc425faecd3da9c27bcae277cb06274b45e326d`: API CI, Security Scanning and API Container Build all succeeded. PR #296 is based on a feature branch, not main, and remains draft/unmerged.
+
+These are workflow states at the time of this audit, not claims that queued/in-progress jobs later passed. All PRs listed above remain open and draft; mergeability metadata is not a substitute for independent review or protected-main acceptance.
+
+### Acceptance backlog confirmed from open issues
+
+- **#88 — governed NEXUS tool loop:** still the critical integration gap. The planner, specialist, execution-worker, test-engineer and evidence components exist across feature branches, but the full authenticated plan → owner approval → dispatch → proposal → owner approval → Companion apply → fresh snapshot → test → repair proposal → human acceptance journey is not yet accepted end to end. Require principal/project/tool/argument binding, atomic one-use approval, idempotency, cancellation, restart recovery, independently verified tool results, bounded repair and auditable command evidence. Keep write-capable tools disabled.
+- **#87 — Companion transactions:** durable journal and lease foundations plus cross-process exclusion and root-key validation tests exist; the complete fault-injection matrix remains open: crash after each journal/write/rename/flush boundary, concurrent external edits, path aliasing, traversal, symlink/reparse/hard-link defenses, recovery before/during/after commit and Windows/POSIX parity.
+- **#90 — browser/MCP/background agents:** MCP gateway/configuration and GitHub App integration foundations exist, but isolated browser worker acceptance, domain/download restrictions, per-tenant OAuth grants, token isolation, schema-spoofing tests, webhook replay protection, scheduled-job recovery and skills/hooks authorization remain incomplete.
+- **#64 — browser, accessibility and responsive acceptance:** responsive shell foundations exist; authenticated end-to-end journeys, keyboard/focus behavior, axe-equivalent checks and deterministic visual regression are not complete.
+- **#63 — protected main:** main protection and active ruleset are documented; required-check integration and independent review/merge demonstration remain open. The connected GitHub integration cannot modify repository Administration settings.
+- **#195 — dependency dispatch gates:** implementation and MongoDB integration tests exist; competing-worker, lease-expiry/restart, cross-tenant rejection, unknown-commit idempotency and project-deletion drain acceptance remain open.
+
+### Parallel work policy and release gates
+
+Continue independent safe workstreams in parallel: NEXUS lifecycle integration and failure injection; Companion transaction recovery; repository-index correctness and retrieval quality; MCP/browser authorization; Studio responsive/accessibility journeys; MAC provider/deployment readiness; MAD telemetry; training worker isolation; ODID identity and tenant grants; dependency and desktop security maintenance. Reconcile stacked branches carefully and do not merge stale branches wholesale.
+
+No production deployment, Vercel Sandbox use, protected-main bypass, destructive branch cleanup or enabling of write-capable NEXUS tools is authorized by this audit. Production remains NO-GO until MongoDB readiness, ODID issuer/client/resource/scopes, persistent worker hosting, API/frontend compatibility, authenticated staging journeys and independent release review are evidenced.
