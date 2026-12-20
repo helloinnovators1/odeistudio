@@ -4,7 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const IMPORT_OLD = "const { Transform, promises: { pipeline } } = require('stream')";
+const IMPORT_OLD_WITH_FINISHED = "const { Transform, promises: { finished, pipeline } } = require('stream')";
 const IMPORT_NEW = "const { Transform, PassThrough, promises: { pipeline } } = require('stream')";
+const IMPORT_NEW_WITH_FINISHED = "const { Transform, PassThrough, promises: { finished, pipeline } } = require('stream')";
 const PIPELINE_OLD = `            await pipeline(
               res.body,
               // content checksum
@@ -59,10 +61,13 @@ function patchNodeGypInstallFile(filePath) {
   // Keep the older compatibility patch for node-gyp releases that still pipe
   // directly into tar.extract() as a writable stream.
   if (source.includes("tar v8 consumes input streams via its options object")) return false;
-  if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
+  const importPair = source.includes(IMPORT_OLD_WITH_FINISHED)
+    ? [IMPORT_OLD_WITH_FINISHED, IMPORT_NEW_WITH_FINISHED]
+    : [IMPORT_OLD, IMPORT_NEW];
+  if (!source.includes(importPair[0]) || !source.includes(PIPELINE_OLD)) {
     throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
   }
-  source = source.replace(IMPORT_OLD, IMPORT_NEW).replace(PIPELINE_OLD, PIPELINE_NEW);
+  source = source.replace(importPair[0], importPair[1]).replace(PIPELINE_OLD, PIPELINE_NEW);
   fs.writeFileSync(filePath, source, "utf8");
   return true;
 }
