@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from odei_api.services.agent_runtime import (
+    AgentRunCancelled,
     AgentRuntimeError,
     _tool_schema_fingerprint,
     run_nexus_agent,
@@ -723,3 +724,68 @@ def test_agent_rejects_resume_when_governed_identity_or_permissions_change():
             resume_checkpoint=checkpoint,
         )
     assert resumed_client.responses.calls == []
+
+
+def test_cooperative_stop_waits_for_inflight_tool_round_safe_checkpoint(tmp_path) -> None:
+    from threading import Event
+
+    source = tmp_path / "main.py"
+    source.write_text("print('ODEI')\n", encoding="utf-8")
+    registry = WorkspaceHandleRegistry()
+    workspace_id = registry.register_selected_root(tmp_path)
+    tools = ReadOnlyWorkspaceTools(registry, workspace_id)
+    stop_requested = Event()
+    checkpoints = []
+
+    class StopAfterProviderResponse(FakeResponses):
+        def create(self, **kwargs):
+            response = super().create(**kwargs)
+            if len(self.calls) == 1:
+                # The provider call was already in flight when stop was requested.
+                stop_requested.set()
+            return response
+
+    client = FakeClient([
+        _response([
+            SimpleNamespace(
+                type="function_call", name="read_project_file",
+                arguments='{"path":"main.py"}', call_id="call_stop_1",
+            )
+        ]),
+        _response([SimpleNamespace(type="message")], "finished"),
+    ])
+    client.responses = StopAfterProviderResponse(client.responses._responses)
+    try:
+        with pytest.raises(AgentRunCancelled, match="cooperative stop boundary"):
+            run_nexus_agent(
+                client, model="test-model", task="Read main.py",
+                workspace_tools=tools, cloud_model_consent=True,
+                cooperative_stop_check=stop_requested.is_set,
+                continuation_sink=checkpoints.append,
+            )
+        assert len(client.responses.calls) == 1
+        assert source.read_text(encoding="utf-8") == "print('ODEI')\n"
+        assert [item["stage"] for item in checkpoints][-2:] == [
+            "provider_response", "tool_round_completed",
+        ]
+    finally:
+        registry.close()
+
+
+def test_cooperative_stop_before_first_provider_uses_before_provider_checkpoint(tmp_path) -> None:
+    from threading import Event
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ready')"}])
+    stop_requested = Event()
+    stop_requested.set()
+    checkpoints = []
+    client = FakeClient([])
+    with pytest.raises(AgentRunCancelled, match="cooperative stop boundary"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect the selected file",
+            workspace_tools=tools, cloud_model_consent=True,
+            cooperative_stop_check=stop_requested.is_set,
+            continuation_sink=checkpoints.append,
+        )
+    assert checkpoints[-1]["stage"] == "before_provider"
+    assert client.responses.calls == []
