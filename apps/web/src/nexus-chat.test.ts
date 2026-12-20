@@ -547,7 +547,7 @@ describe("NEXUS Agent lifecycle transport credentials", () => {
       base.apiBaseUrl, base.organizationId, base.projectId, malformed, fetcher,
     )).rejects.toThrow("valid in-memory access token");
     await expect(sendNexusChatStream(
-      { ...base, accessToken: malformed }, () => undefined, fetcher,
+      { ...base, accessToken: malformed, conversationId: "conversation-1" }, () => undefined, fetcher,
     )).rejects.toThrow("valid in-memory access token");
     await expect(sendNexusChatInspection(
       { ...base, accessToken: malformed, conversationId: "conversation-1",
@@ -568,7 +568,7 @@ describe("NEXUS Agent lifecycle transport credentials", () => {
         base.apiBaseUrl, base.organizationId, base.projectId, token, fetcher,
       )).rejects.toThrow("valid in-memory access token");
       await expect(sendNexusChat(
-        { ...base, accessToken: token }, fetcher,
+        { ...base, accessToken: token, conversationId: "conversation-1" }, fetcher,
       )).rejects.toThrow("valid in-memory access token");
     }
     expect(fetcher).not.toHaveBeenCalled();
