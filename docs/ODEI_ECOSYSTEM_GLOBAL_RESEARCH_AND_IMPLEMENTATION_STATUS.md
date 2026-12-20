@@ -1142,3 +1142,22 @@ This remediation changes only the PR branch dependency manifest/lockfile. It doe
 - PR #267's dependency audit remediation is committed but awaits fresh CI evidence.
 - NEXUS write-capable execution remains disabled pending actual runtime security/recovery acceptance.
 - No production deployment, traffic switch, secret change or merge was performed by these updates.
+
+
+## 12. Follow-up remediation — stale desktop packaging patch on PR #267
+
+The first PR #267 dependency remediation caused fresh workflows to expose a separate stale-base macOS node-gyp patch failure. The dependency audit itself had passed, but the overall PR was not green.
+
+Carried the already-tested desktop compatibility implementation from PR #304 onto PR #267 without changing the workflow or bypassing packaging:
+
+- `apps/desktop/scripts/patch-node-gyp.cjs`: commit `022b1f6ae698b9db7436c9856bdcad5e50c8e6ea`
+- `apps/desktop/tests/security.test.cjs`: commit `4fa0c9dedb331a67bb13695a787b47a9072856c6`
+
+Current PR #267 head: `4fa0c9dedb331a67bb13695a787b47a9072856c6`.
+
+Exact-head checks observed after this change:
+- Desktop Release jobs: Linux and macOS in progress; Windows queued.
+- API Container build-and-smoke queued.
+- Fresh exact-head Security Scanning and API CI results were not yet present in the check-run list at the time of this refresh. Previous-head success is not inherited as current-head evidence.
+
+Continue polling all required checks. Do not merge until every required exact-head check succeeds and review is complete.
