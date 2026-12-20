@@ -1,16 +1,26 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import os
 
 import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
 
+
+
+def _hold_workspace_lease(directory, root_key, ready, release):
+    lease = DurableWorkspaceLease(directory, timeout_seconds=10)
+    with lease.acquire(root_key):
+        ready.set()
+        if not release.wait(10):
+            raise RuntimeError("Timed out waiting for parent to release workspace lease")
 
 def _patch(path: str, before: str, after: str) -> dict:
     return {
@@ -21,6 +31,32 @@ def _patch(path: str, before: str, after: str) -> dict:
         "content": after,
     }
 
+
+
+def test_workspace_lease_excludes_a_second_process_until_release(tmp_path):
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    release = context.Event()
+    root_key = "9" * 64
+    directory = tmp_path / "workspace-leases"
+    holder = context.Process(
+        target=_hold_workspace_lease,
+        args=(str(directory), root_key, ready, release),
+    )
+    holder.start()
+    try:
+        assert ready.wait(10), "First process did not acquire the workspace lease"
+        contender = DurableWorkspaceLease(directory, timeout_seconds=0.2)
+        with pytest.raises(WorkspaceJournalError, match="busy"):
+            with contender.acquire(root_key):
+                pytest.fail("A second process entered an already leased workspace")
+    finally:
+        release.set()
+        holder.join(10)
+        if holder.is_alive():
+            holder.terminate()
+            holder.join(5)
+    assert holder.exitcode == 0
 
 def test_pending_before_images_survive_journal_reopen(tmp_path):
     database = tmp_path / "private" / "journal.sqlite3"
