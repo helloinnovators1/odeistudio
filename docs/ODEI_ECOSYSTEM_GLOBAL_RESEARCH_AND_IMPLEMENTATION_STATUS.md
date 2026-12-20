@@ -101,7 +101,7 @@ Target lifecycle: governed data ingestion → provenance/consent/retention → d
 ### NEXUS
 **Implemented in integration work:** Ask/Plan/Agent/Debug surfaces; streaming chat; model catalogue/selection; project-scoped conversations; server-side provider routing; bounded and redacted workspace excerpts; task APIs; execution profiles; snapshot workflow; queue/status/cancellation; events, diagnostics and artifacts; governed tool registry; skills import/enable/disable/delete (imports untrusted and disabled); MCP allowlisting and encrypted per-user/project bearer credentials; encrypted continuation/checkpoint foundations; owner/project scope binding; version fencing and worker leases; stop/resume and run discovery; tool approval records and exact-argument binding; encrypted tool journal and ambiguous-side-effect reconciliation.
 
-**Partial / deployment-dependent:** provider credentials; worker fleet and concurrency; crash/restart acceptance; heartbeat/expiry sweeper; full independent result verification; autonomous repair/reverification; parallel/background scheduling; semantic indexing; MCP OAuth/refresh; cloud skill sync receiver configuration; historical usage/cost/budget aggregation; browser automation and event-driven agent integration.
+**Partial / deployment-dependent:** provider credentials; worker fleet and concurrency; crash/restart acceptance; heartbeat/expiry sweeper; full independent result verification; autonomous repair/reverification; parallel/background scheduling; semantic indexing; MCP OAuth/refresh; cloud skill sync receiver configuration; historical usage/cost/budget aggregation; browser automation and event-driven agent integration. PR #296's current head (`fdc425faecd3da9c27bcae277cb06274b45e326d`) now passes API CI 8/8, Security Scanning 5/5 (including CodeQL), and API Container Build 1/1; those checks do not close the acceptance gaps.
 
 **Not enabled:** write-capable Agent tools. Keep deny-by-default until full approval, one-use, verification, recovery and security gates pass. General-purpose arbitrary terminal execution is not established.
 
@@ -136,7 +136,9 @@ Target lifecycle: governed data ingestion → provenance/consent/retention → d
 
 | Work | State observed |
 |---|---|
-| PR #296 / issue #88 — durable NEXUS lifecycle and worker fencing | Draft; current exact-head CI correction in progress; full security/recovery acceptance remains |
+| PR #296 / issue #88 — durable NEXUS lifecycle and worker fencing | Draft; exact-head API CI 8/8, Security Scanning 5/5 and API Container Build 1/1 passed; approval-to-write integration and full security/recovery acceptance remain |
+| PR #298 — node-gyp 13.2 / tar v8 desktop packaging compatibility | Draft; adds safe upstream-API detection and regression tests; exact-head desktop/security checks running |
+| PR #299 — DOMPurify dependency security update | Draft; pins DOMPurify 3.5.1 and updates lockfile; exact-head validation pending |
 | PR #259 — NEXUS companion/settings/skills/MCP integration | Draft |
 | PR #290–295 — lifecycle storage, checkpoint, resume and schema binding | Draft |
 | PR #273 — multimodal research/audit | Draft documentation |
@@ -154,7 +156,7 @@ PRs listed above were observed open and Draft in this snapshot. Refresh live met
 ## 5. Priority execution sequence
 
 **P0 — NEXUS correctness/security**
-1. Fix current PR #296 exact-head API CI regression; rerun full matrix.
+1. Preserve exact-head CI on PR #296 and obtain independent review; the latest API, security and container checks now pass.
 2. Verify approval creation → explicit decision → exact principal/project/tool/argument binding → atomic one-use consumption in the actual model-tool loop.
 3. Add replica-set concurrency and process-kill/restart/multi-worker fault injection.
 4. Verify encrypted continuation, lease heartbeat/expiry, stop acknowledgement, stale-worker fencing and ambiguous-side-effect reconciliation.
@@ -184,7 +186,7 @@ PRs listed above were observed open and Draft in this snapshot. Refresh live met
 
 ## 6. Release decision
 
-**Production: NO-GO.** NEXUS lifecycle acceptance remains incomplete; the latest PR #296 API CI run exposed a test assertion mismatch after the approval transition fix; production MongoDB identity/data readiness, ODID configuration, worker fleet, authenticated lifecycle and production API deployment are not proven. Vercel deployment was previously blocked by daily deployment quota.
+**Production: NO-GO.** PR #296's latest exact-head API CI (8/8), Security Scanning (5/5) and API Container Build (1/1) now pass, but NEXUS approval-to-write integration, independent verification and crash/restart acceptance remain incomplete. The PR #297 documentation validation also exposed two separate baseline defects on `main`: the desktop node-gyp compatibility script rejects node-gyp 13.2's already-compatible iterator API (remediation PR #298), and the web audit detects vulnerable DOMPurify 3.4.17 (remediation PR #299). Production MongoDB identity/data readiness, ODID configuration, worker fleet, authenticated lifecycle and production API deployment are not proven. Vercel deployment was previously blocked by daily deployment quota.
 
 This is not a claim that nothing is implemented: substantial foundations exist. It means open PR implementation, CI success, provider connection, liveness and a deployed frontend must not be confused with production-ready end-to-end operation.
 
