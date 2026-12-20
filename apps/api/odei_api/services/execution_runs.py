@@ -115,11 +115,24 @@ class ExecutionRun:
                 or len(self.requester_subject) > 512
                 or any(ord(char) < 32 or ord(char) == 127 for char in self.requester_subject)):
             raise ValueError("requester_subject is invalid")
-        if not 1 <= self.max_attempts <= 10 or self.attempts < 0 or self.version < 0:
+        # Reject bools explicitly: bool is an int subclass in Python, but
+        # accepting True as an attempt/version counter makes persisted state
+        # ambiguous and can bypass numeric invariants.
+        counters = (self.version, self.attempts, self.max_attempts)
+        if any(isinstance(value, bool) or not isinstance(value, int) for value in counters):
+            raise ValueError("execution run counters must be integers")
+        if not 0 <= self.version <= 2**63 - 1 or not 0 <= self.attempts <= 10 or not 1 <= self.max_attempts <= 10:
             raise ValueError("execution run counters are invalid")
-        validate_execution_request(profile_id=self.profile_id,
-                                   snapshot_sha256=self.snapshot_sha256,
-                                   arguments=self.arguments)
+        if not isinstance(self.status, ExecutionRunStatus):
+            raise TypeError("execution run status must be an ExecutionRunStatus")
+        # Normalize accepted list inputs to an immutable tuple. A frozen
+        # dataclass does not freeze mutable objects stored inside its fields.
+        normalized_arguments = validate_execution_request(
+            profile_id=self.profile_id,
+            snapshot_sha256=self.snapshot_sha256,
+            arguments=self.arguments,
+        )
+        object.__setattr__(self, "arguments", normalized_arguments)
         repository_fields = (
             self.repository_binding_version, self.repository_id, self.repository_node_id,
             self.repository_installation_id, self.repository_owner, self.repository_name,

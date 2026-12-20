@@ -90,3 +90,29 @@ def test_execution_run_store_requires_project_lifecycle_collection():
         MongoExecutionRunStore(None, None, None)
     with pytest.raises(ValueError, match="Project lifecycle storage is required"):
         MongoExecutionRunStore(None, None, None, projects=None)
+
+
+@pytest.mark.parametrize(("overrides", "error_type"), [
+    ({"version": True}, ValueError),
+    ({"attempts": True}, ValueError),
+    ({"max_attempts": True}, ValueError),
+    ({"version": 1.5}, ValueError),
+    ({"attempts": -1}, ValueError),
+    ({"attempts": 11}, ValueError),
+    ({"max_attempts": 0}, ValueError),
+    ({"max_attempts": 11}, ValueError),
+    ({"status": "queued"}, TypeError),
+])
+def test_run_rejects_invalid_counter_and_status_types(overrides, error_type):
+    with pytest.raises(error_type):
+        make_run(**overrides)
+
+
+def test_run_normalizes_mutable_argument_input_to_immutable_tuple():
+    arguments = ["-q"]
+    run = make_run(arguments=arguments)
+
+    arguments.append("unexpected-after-validation")
+
+    assert run.arguments == ("-q",)
+    assert isinstance(run.arguments, tuple)
