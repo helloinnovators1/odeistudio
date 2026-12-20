@@ -986,3 +986,29 @@ Open issue categories reconfirmed by live search:
 ### Release and safety decision
 
 Production remains **NO-GO** until production MongoDB identity/topology/data/backup/restore readiness, ODID issuer/client/scopes, API and worker deployment, authenticated NEXUS lifecycle E2E, independent verification, crash/restart and multi-worker fencing, browser/accessibility acceptance, protected-main review/check policy and production smoke all pass. Keep write-capable NEXUS tools disabled. Do not merge Draft PRs or change production configuration based only on green branch CI.
+
+
+## 2026-12-20 live follow-up — documentation freshness and Actions scheduling
+
+### Mainline documentation drift
+
+The live README on `main` still carried a 2026-11-29 status snapshot and a fixed 30-module count, while the module catalog, implementation status and roadmap retained older dated snapshots. Those figures are not a safe representation of the current PR-heavy state. Draft PR #306 (`docs/reconcile-status-pointers-20261220`, exact head `f23360953e2cffc706505fdad93fb9063502b505`) now marks those older pages as historical and points readers to this ledger. PR #306 is Draft/unmerged; its changes are not in main.
+
+A second open research/status documentation PR (#305) exists alongside #297. Avoid merging two competing canonical ledgers. Consolidate any unique useful changes into one authoritative ledger before merge.
+
+### Actions zero-job diagnosis
+
+The current `.github/workflows/security.yml` on main is configured for `push`, `pull_request`, weekly `schedule`, and `workflow_dispatch`; it has **no path filters**. Therefore a documentation-only change should still trigger Security Scanning, and path-filter configuration does not explain a pending run with an empty jobs list. The workflow also sets `cancel-in-progress: false`, so its declared concurrency policy is not intentionally cancelling earlier runs. The observed run `50629789305` for ledger commit `9f0b4448155724e7b35d9d67a0cfaffdd44bea12` remained pending with zero jobs at inspection. This points to an Actions dispatch/queue/runner/control-plane problem or an unobserved GitHub-side condition; the available evidence does not identify the root cause. Issue #269 remains open. Do not weaken workflow triggers, concurrency, security checks or required status policies as a workaround.
+
+### Production smoke workflow source correction
+
+Main's `.github/workflows/production-smoke.yml` and `scripts/smoke-production.sh` still default to the Zuri OS root URL and assert a Zuri OS root title. PR #304 changes the smoke contract to target the standalone ODEI host by default, supports an explicit `APP_PATH` (default `/odeistudio`), and tests ODEI routing and fail-closed API behavior. PR #304 exact head `3d7f228993c96f19521d8269b75fb07b544048d3` passed API CI, Security Scanning and Desktop Release, but remains Draft/unmerged. Until it is reviewed and merged, mainline still contains the older smoke default; do not infer production route health from that baseline check.
+
+### Latest implementation/release evidence
+
+- PR #296 exact head `fdc425faecd3da9c27bcae277cb06274b45e326d`: API CI, Security Scanning and API Container Build completed successfully; full model-tool approval-to-execution and recovery acceptance remain open.
+- PR #297 exact head `2670218a6fb722321732e7740257b1e385a5b17b`: API CI, Security Scanning and Desktop Release completed successfully. A later documentation update triggered the zero-job recurrence above.
+- PR #304 exact head `3d7f228993c96f19521d8269b75fb07b544048d3`: API CI, Security Scanning and Desktop Release completed successfully.
+- PR #306 is the documentation freshness correction; exact-head Actions results were not yet available at the time of this addendum.
+
+Production remains **NO-GO**. No deployment, production database mutation, secret rotation, merge, or NEXUS write enablement is claimed.
