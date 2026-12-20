@@ -754,3 +754,10 @@ Exact new head: `d225eead3a0e06b054964a854aba57eb87019f1a`. Fresh exact-head API
 - PR #303 head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`: API CI, Security Scanning and API Container Build all passed; Desktop Release passed for Windows/Linux/macOS (release-asset publication skipped).
 
 These are exact-head workflow observations, not proof of module completeness. Main remains unchanged; no merge or production deployment was performed. NEXUS write-capable tools remain disabled until the actual approval-to-execution lifecycle, restart recovery and independent result verification pass.
+
+
+## CI observation refresh — 2026-12-20 (later poll)
+
+- PR #296 head `d225eead3a0e06b054964a854aba57eb87019f1a`: API container build completed successfully. API CI Ubuntu Python 3.10/3.12, desktop-security and production-smoke-script passed; Windows Python 3.10/3.12 were in progress and MongoDB integration/web were queued. Security CodeQL and desktop dependency audit passed; web dependency audit was in progress; secret and Python dependency scans queued. Overall workflows remain incomplete.
+- PR #301 head `05bec89df38009b38a4e43776dd99c1bc7d087db`: all five security jobs passed; API container build passed; Windows Python 3.10/3.12, MongoDB integration, production smoke and desktop-security passed; Ubuntu Python 3.10/3.12 and web jobs were in progress. Desktop packaging for Linux/Windows/macOS had passed. API CI and Security workflow completion still pending at the poll.
+- No merge, deployment, or production-readiness claim follows from these partial workflow results.
