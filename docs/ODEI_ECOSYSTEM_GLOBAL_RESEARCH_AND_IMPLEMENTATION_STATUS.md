@@ -1107,3 +1107,17 @@ PR #305 (`92c134a1f3f99582e9bc9ba643c6c6dd7fa7d929`) and PR #306 (`f23360953e2cf
 - Keep NEXUS write-capable tools disabled until the actual model-tool loop, approval consumption, independent verification, audit and restart/recovery acceptance all pass.
 - Keep production traffic/deployment blocked pending verified production MongoDB identity, migration/backup/restore evidence, ODID/API/worker configuration and authenticated end-to-end acceptance.
 - No secrets, production environment variables, database records, deployment targets or protected-branch settings were changed by this status refresh.
+
+
+## 9. Parallel module exact-head refresh — 2026-12-20
+
+| PR | Workstream | Exact source head | Checks | Outcome |
+|---|---|---|---|---|
+| #264 | MAC deployment readiness and provider connection inventory | `186e4c1a582548409a096e0030873393589978eb` | API CI `50617048169`; Security `50617048179`; Container `50617048146`; Desktop `50617048177` | All four completed successfully. This validates credentialless readiness and secretless provider-connection intent code, not connected provider adapters or deployment execution. |
+| #300 | Companion cross-process lease exclusion acceptance | `eac93cabc2dba68defd804010ce501ce7eec6a52` | API CI `50617296006`; Security `50617296007`; Container `50617296030`; Desktop `50617295986` | All four completed successfully. Cross-process test evidence is not equivalent to full crash/restart/rollback acceptance. |
+| #301 | Companion workspace journal root-key validation | `32d79334cf8a129e7b2e8d345acb224881b3ce82` | API CI `50623867415`; Security `50623867509`; Container `50623867426`; Desktop `50623867356` | All four completed successfully. Root-key validation does not close the entire recovery lifecycle. |
+| #267 | Production MongoDB source fail-closed gate | `402f43db8662fe74a2a6140412a756319d36ae7c` | API CI `50427962079`; Security `50427962154`; Container `50427962102` | API CI and Container passed. Security failed only the Web dependency audit; Python, desktop, secret scanning and CodeQL jobs passed. Reconcile its stale dependency base with PR #304's DOMPurify fix and rerun exact-head checks; do not waive the audit. |
+
+All four PRs above remain open Draft PRs. Green CI is not merge or production acceptance. PR #264 does not establish that any provider is connected, that credentials are safely vaulted, or that a real deployment can be executed and rolled back. PR #300/#301 are bounded companion safeguards and do not alone establish complete local workspace recovery.
+
+The research-ledger PR #297 received this follow-up documentation commit after its prior green exact-head checks. Fresh checks for the new documentation head are still required; prior PR #297 results do not validate a later commit.
