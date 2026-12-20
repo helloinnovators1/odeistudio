@@ -9,11 +9,9 @@ import pytest
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     DurableWorkspaceLease,
-    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
-
 
 
 def _hold_workspace_lease(directory, root_key, ready, release):
@@ -23,6 +21,7 @@ def _hold_workspace_lease(directory, root_key, ready, release):
         if not release.wait(10):
             raise RuntimeError("Timed out waiting for parent to release workspace lease")
 
+
 def _patch(path: str, before: str, after: str) -> dict:
     return {
         "path": path,
@@ -31,7 +30,6 @@ def _patch(path: str, before: str, after: str) -> dict:
         "result_sha256": hashlib.sha256(after.encode()).hexdigest(),
         "content": after,
     }
-
 
 
 def test_workspace_lease_excludes_a_second_process_until_release(tmp_path):
