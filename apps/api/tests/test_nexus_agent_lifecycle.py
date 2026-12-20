@@ -367,6 +367,16 @@ class _ApprovalCollection:
     def __init__(self):
         self.documents = []
 
+    async def find_one(self, query, sort=None):
+        matches = [
+            document for document in self.documents
+            if all(document.get(key) == value for key, value in query.items())
+        ]
+        if sort:
+            key, direction = sort[0]
+            matches.sort(key=lambda document: document.get(key, 0), reverse=direction < 0)
+        return dict(matches[0]) if matches else None
+
     async def insert_one(self, document, session=None):
         self.documents.append(dict(document))
 
