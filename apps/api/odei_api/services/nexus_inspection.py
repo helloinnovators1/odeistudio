@@ -832,6 +832,7 @@ async def inspect_attached_project_excerpts(
         "answer": result.answer, "model": result.model, "read_only": True,
         "tools_executed": result.tool_calls, "tool_names": list(result.tool_names),
         "conversation_persisted": True, "conversation_id": conversation_id,
+        "run_id": agent_run_id, "resumed": is_resume,
         "patch_proposal": patch_proposal,
         "repair_iteration": repair_iteration,
         "max_repair_iterations": _MAX_REPAIR_ITERATIONS if repair_iteration is not None else None,
