@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -47,12 +49,14 @@ class ParallelJobWorker:
         retry_base_seconds: int = 5,
         heartbeats: Any | None = None,
     ) -> None:
-        if not 5 <= lease_seconds <= 600:
-            raise ValueError("lease_seconds must be between 5 and 600")
-        if not 1 <= heartbeat_seconds < lease_seconds:
-            raise ValueError("heartbeat_seconds must be positive and shorter than the lease")
-        if not 0 <= retry_base_seconds <= 300:
-            raise ValueError("retry_base_seconds must be between 0 and 300")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be an integer between 5 and 600")
+        if isinstance(heartbeat_seconds, bool) or not isinstance(heartbeat_seconds, int) or not 1 <= heartbeat_seconds < lease_seconds:
+            raise ValueError("heartbeat_seconds must be an integer, positive and shorter than the lease")
+        if isinstance(retry_base_seconds, bool) or not isinstance(retry_base_seconds, int) or not 0 <= retry_base_seconds <= 300:
+            raise ValueError("retry_base_seconds must be an integer between 0 and 300")
+        if not isinstance(worker_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", worker_id):
+            raise ValueError("worker_id is invalid")
         if not callable(handler):
             raise TypeError("handler must be callable")
         self.store = store
@@ -211,8 +215,13 @@ class ParallelJobWorker:
                 return
 
     async def serve(self, *, idle_seconds: float = 1.0) -> None:
-        if not 0.1 <= idle_seconds <= 30:
-            raise ValueError("idle_seconds must be between 0.1 and 30")
+        if (
+            isinstance(idle_seconds, bool)
+            or not isinstance(idle_seconds, (int, float))
+            or not math.isfinite(idle_seconds)
+            or not 0.1 <= idle_seconds <= 30
+        ):
+            raise ValueError("idle_seconds must be a finite number between 0.1 and 30")
         try:
             await self._publish_heartbeat("idle")
             while True:

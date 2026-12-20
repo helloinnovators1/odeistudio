@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -73,6 +74,8 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
                 raise ValueError("checkpoint array exceeds the item limit")
             for nested in item:
                 validate(nested, depth=depth + 1)
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("checkpoint contains a non-finite number")
         elif item is not None and not isinstance(item, (str, int, float, bool)):
             raise ValueError("checkpoint contains a non-JSON value")
     validate(value)

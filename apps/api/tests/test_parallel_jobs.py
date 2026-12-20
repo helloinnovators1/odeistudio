@@ -647,3 +647,52 @@ async def test_expired_parallel_lease_is_not_requeued_during_project_deletion():
     projects.status = "deleting"
     assert await store.claim_next(worker_id="replacement") is None
     assert row["status"] == "failed"
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"lease_seconds": True}, "lease_seconds"),
+        ({"lease_seconds": 4.5}, "lease_seconds"),
+        ({"lease_seconds": "60"}, "lease_seconds"),
+        ({"heartbeat_seconds": True}, "heartbeat_seconds"),
+        ({"heartbeat_seconds": 1.5}, "heartbeat_seconds"),
+        ({"retry_base_seconds": True}, "retry_base_seconds"),
+        ({"retry_base_seconds": "5"}, "retry_base_seconds"),
+        ({"worker_id": []}, "worker_id"),
+        ({"worker_id": " "}, "worker_id"),
+    ],
+)
+def test_parallel_worker_rejects_invalid_configuration_types(override, message):
+    async def handler(*_args):
+        return None
+
+    options = {
+        "store": object(),
+        "worker_id": "worker-valid",
+        "handler": handler,
+    }
+    options.update(override)
+    with pytest.raises(ValueError, match=message):
+        ParallelJobWorker(**options)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("idle_seconds", [True, float("nan"), float("inf"), 0, 31, "1"])
+async def test_parallel_worker_rejects_invalid_idle_interval(idle_seconds):
+    async def handler(*_args):
+        return None
+
+    worker = ParallelJobWorker(
+        object(), worker_id="worker-valid", handler=handler,
+    )
+    with pytest.raises(ValueError, match="idle_seconds"):
+        await worker.serve(idle_seconds=idle_seconds)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_parallel_job_checkpoint_rejects_non_finite_numbers(value):
+    from odei_api.services.parallel_jobs import _checkpoint
+
+    with pytest.raises(ValueError, match="non-finite"):
+        _checkpoint({"progress": value})
