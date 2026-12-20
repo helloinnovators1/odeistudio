@@ -50,3 +50,33 @@ def test_non_finite_metrics_are_rejected():
             results={"accuracy": float("nan")},
             thresholds={"accuracy": {"direction": "min", "threshold": 0.9}},
         )
+
+
+@pytest.mark.parametrize("required_metrics", [[], ["accuracy"], None, {1}, {" "}, {""}])
+def test_invalid_required_metric_containers_or_names_are_rejected(required_metrics):
+    if required_metrics is None:
+        return
+    with pytest.raises(EvaluationError):
+        evaluate_metrics(
+            candidate_id="candidate-1", base_model_revision="base-r1",
+            dataset_fingerprint="dataset-r1", benchmark_suite_id="suite-v1",
+            results={"accuracy": 0.95},
+            thresholds={"accuracy": {"direction": "min", "threshold": 0.9}},
+            required_metrics=required_metrics,
+        )
+
+
+@pytest.mark.parametrize("results,thresholds", [
+    ([], {"accuracy": {"direction": "min", "threshold": 0.9}}),
+    ({"accuracy": 0.9}, []),
+    ({"accuracy": 0.9}, {"accuracy": []}),
+    ({"": 0.9}, {"accuracy": {"direction": "min", "threshold": 0.9}}),
+    ({"accuracy": 0.9}, {"": {"direction": "min", "threshold": 0.9}}),
+])
+def test_malformed_metric_mappings_are_rejected(results, thresholds):
+    with pytest.raises(EvaluationError):
+        evaluate_metrics(
+            candidate_id="candidate-1", base_model_revision="base-r1",
+            dataset_fingerprint="dataset-r1", benchmark_suite_id="suite-v1",
+            results=results, thresholds=thresholds,
+        )
