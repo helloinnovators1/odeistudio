@@ -709,3 +709,14 @@ def test_continuation_accepts_bounded_attached_workspace_context():
         "mode": "agent",
         "workspace_files": [{"path": "src/main.py", "content": "print('ok')"}],
     }) == "before_provider"
+
+
+def test_continuation_rejects_invalid_tool_schema_fingerprint():
+    from odei_api.services.nexus_agent_lifecycle import _validate_continuation_payload
+
+    for fingerprint in ("", "g" * 64, "a" * 63, 7):
+        with pytest.raises(NexusAgentLifecycleError, match="fingerprint"):
+            _validate_continuation_payload({
+                "stage": "before_provider", "history": [],
+                "tool_schema_sha256": fingerprint,
+            })
