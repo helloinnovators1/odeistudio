@@ -1240,13 +1240,22 @@ def test_owner_requests_stop_and_active_worker_polls_exact_durable_request():
         )
         assert requested["run_id"] == scope["run_id"]
         assert requested["status"] == "stopping"
-        assert requested["version"] == version + 1
+        # A stop request must not fence out the in-flight worker's next safe
+        # checkpoint. The checkpoint itself advances the version while keeping
+        # the continuation in stopping state.
+        assert requested["version"] == version
+        checkpoint_version = await store.save_continuation(
+            **scope, expected_version=version, worker_lease_id=lease,
+            payload={"stage": "before_provider", "history": [], **_RECOVERY_METADATA},
+        )
+        assert checkpoint_version == version + 1
+        assert continuations.document["status"] == "stopping"
         pending = await store.get_pending_stop_request(
             **scope, worker_lease_id=lease,
         )
         assert pending == {
             "stop_request_id": requested["stop_request_id"],
-            "version": requested["version"],
+            "version": checkpoint_version,
             "worker_id": lease,
         }
         assert await store.get_pending_stop_request(
