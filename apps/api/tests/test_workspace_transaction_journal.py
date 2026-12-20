@@ -2,14 +2,24 @@ from __future__ import annotations
 
 import hashlib
 import os
+from multiprocessing import get_context
 
 import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
+
+
+def _hold_workspace_lease(directory, root_key, ready, release):
+    lease = DurableWorkspaceLease(directory, timeout_seconds=10)
+    with lease.acquire(root_key):
+        ready.set()
+        if not release.wait(10):
+            raise RuntimeError("Timed out waiting for parent to release workspace lease")
 
 
 def _patch(path: str, before: str, after: str) -> dict:
@@ -21,6 +31,30 @@ def _patch(path: str, before: str, after: str) -> dict:
         "content": after,
     }
 
+
+def test_workspace_lease_excludes_a_second_process_until_release(tmp_path):
+    context = get_context("spawn")
+    ready = context.Event()
+    release = context.Event()
+    root_key = "9" * 64
+    directory = tmp_path / "workspace-leases"
+    holder = context.Process(
+        target=_hold_workspace_lease,
+        args=(str(directory), root_key, ready, release),
+    )
+    holder.start()
+    try:
+        assert ready.wait(10), "First process did not acquire the workspace lease"
+        contender = DurableWorkspaceLease(directory, timeout_seconds=0.2)
+        with pytest.raises(WorkspaceJournalError, match="busy"), contender.acquire(root_key):
+            pytest.fail("A second process entered an already leased workspace")
+    finally:
+        release.set()
+        holder.join(10)
+        if holder.is_alive():
+            holder.terminate()
+            holder.join(5)
+    assert holder.exitcode == 0
 
 def test_pending_before_images_survive_journal_reopen(tmp_path):
     database = tmp_path / "private" / "journal.sqlite3"
@@ -74,6 +108,10 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     with pytest.raises(ValueError, match="root key"):
         journal.prepare("not-a-root-key", [_patch("main.py", "old", "new")], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare("g" * 64, [_patch("main.py", "old", "new")], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare("A" * 64, [_patch("main.py", "old", "new")], ["old"])
     with pytest.raises(ValueError, match="between 1 and 20"):
         journal.prepare("d" * 64, [], [])
 
@@ -486,3 +524,16 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("root_key", ["", "g" * 64, "A" * 64, "a" * 63, "a" * 65])
+def test_workspace_lease_rejects_malformed_root_identity_before_lock_creation(
+    tmp_path, root_key,
+):
+    lease_directory = tmp_path / "leases"
+    lease = DurableWorkspaceLease(lease_directory)
+
+    with pytest.raises(ValueError, match="root identity is invalid"), lease.acquire(root_key):
+        pytest.fail("Malformed root identity must never acquire a lease")
+
+    assert list(lease_directory.iterdir()) == []
