@@ -42,6 +42,7 @@ export async function listNexusModels(
   const base = normalizeApiBaseUrl(apiBaseUrl);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
   const token = accessTokenValue.trim();
   if (!token || token.length > 16_384 || /[\r\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
   const url = base + "/api/v1/organizations/" + encodeURIComponent(organizationId) + "/projects/" + encodeURIComponent(projectId) + "/nexus/models";
@@ -93,6 +94,7 @@ export async function getNexusUsageTotals(
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
   const token = accessTokenValue.trim();
   if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
@@ -192,6 +194,7 @@ export async function sendNexusChat(
   const apiBaseUrl = normalizeApiBaseUrl(request.apiBaseUrl);
   const organizationId = requireIdentifier(request.organizationId, "Organization ID");
   const projectId = requireIdentifier(request.projectId, "Project ID");
+  if (/[\r\n]/.test(request.accessToken)) throw new TypeError("A valid in-memory access token is required.");
   const accessToken = request.accessToken.trim();
   if (!accessToken || accessToken.length > 16_384) {
     throw new TypeError("A valid in-memory access token is required.");
@@ -378,6 +381,7 @@ async function lifecyclePost(
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
   const token = accessTokenValue.trim();
   if (!token || token.length > 16_384 || /[\r\n]/.test(token)) {
     throw new TypeError("A valid in-memory access token is required.");
@@ -528,6 +532,7 @@ async function conversationRequest(
   const base = normalizeApiBaseUrl(apiBaseUrlValue);
   const organizationId = requireIdentifier(organizationIdValue, "Organization ID");
   const projectId = requireIdentifier(projectIdValue, "Project ID");
+  if (/[\r\n]/.test(accessTokenValue)) throw new TypeError("A valid in-memory access token is required.");
   const token = accessTokenValue.trim();
   if (!token || token.length > 16_384 || /[\r\n]/.test(token)) throw new TypeError("A valid in-memory access token is required.");
   const response = await fetcher(
@@ -689,6 +694,7 @@ export async function sendNexusChatStream(
   )) throw new TypeError("Execution-guided repair requires a task, failed run and explicit consent.");
   if (request.executionRepairTaskId) requireIdentifier(request.executionRepairTaskId, "Task ID");
   if (request.executionRepairRunId) requireIdentifier(request.executionRepairRunId, "Execution run ID");
+  if (/[\r\n]/.test(request.accessToken)) throw new TypeError("A valid in-memory access token is required.");
   const accessToken = request.accessToken.trim();
   if (!accessToken || accessToken.length > 16_384 || /[\r\n]/.test(accessToken)) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
@@ -908,6 +914,7 @@ export async function sendNexusChatInspection(
   const organizationId = requireIdentifier(request.organizationId, "Organization ID");
   const projectId = requireIdentifier(request.projectId, "Project ID");
   const conversationId = requireIdentifier(request.conversationId ?? "", "Conversation ID");
+  if (/[\r\n]/.test(request.accessToken)) throw new TypeError("A valid in-memory access token is required.");
   const accessToken = request.accessToken.trim();
   if (!accessToken || accessToken.length > 16_384 || /[\r\n]/.test(accessToken)) throw new TypeError("A valid in-memory access token is required.");
   if (request.cloudModelConsent !== true) throw new TypeError("Explicit cloud-model consent is required.");
