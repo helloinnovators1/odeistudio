@@ -579,3 +579,41 @@ def test_live_continuation_cannot_be_claimed_before_atomic_suspension():
         assert continuations.document["status"] == "running"
 
     asyncio.run(exercise())
+
+
+def test_waiting_continuation_cannot_be_completed_or_failed_without_recovery_claim():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-waiting-terminal-transition",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={"stage": "before_provider", "history": []},
+        )
+        suspended = await store.suspend_continuation(**scope, expected_version=version)
+        assert continuations.document["status"] == "waiting"
+        with pytest.raises(NexusAgentLifecycleError, match="cannot be completed"):
+            await store.complete_continuation(
+                **scope, expected_version=suspended["version"],
+                result={"answer": "must not be accepted"},
+            )
+        with pytest.raises(NexusAgentLifecycleError, match="cannot be failed"):
+            await store.fail_continuation(
+                **scope, expected_version=suspended["version"],
+                failure_code="must_not_be_accepted",
+            )
+        assert continuations.document["status"] == "waiting"
+        assert continuations.document["version"] == suspended["version"]
+
+    asyncio.run(exercise())
