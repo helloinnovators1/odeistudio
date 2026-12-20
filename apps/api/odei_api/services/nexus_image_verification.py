@@ -59,6 +59,8 @@ async def verify_and_promote_quarantined_image(
     conversation_id: str,
     owner_issuer: str,
     owner_subject: str,
+    worker_id: str,
+    lease_id: str,
 ) -> VerifiedImage:
     """Scan and decode the exact owner-scoped stored bytes before atomic promotion.
 
@@ -74,7 +76,9 @@ async def verify_and_promote_quarantined_image(
         "owner_issuer": owner_issuer,
         "owner_subject": owner_subject,
     }
-    record = await store.get_quarantined_payload_for_owner(**scope)
+    record = await store.get_quarantined_payload_for_owner(
+        **scope, worker_id=worker_id, lease_id=lease_id,
+    )
     if record is None:
         raise NexusImageVerificationError("Quarantined image was not found for this owner")
     payload = record.get("payload")
@@ -122,6 +126,8 @@ async def verify_and_promote_quarantined_image(
         scanner_engine=getattr(verdict, "engine", ""),
         scanner_signature_version=signature_version,
         scanner_signature_updated_at=signature_updated_at,
+        worker_id=worker_id,
+        lease_id=lease_id,
     )
     if not promoted:
         raise NexusImageVerificationError("Image changed state before atomic clean promotion")

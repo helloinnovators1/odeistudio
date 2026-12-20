@@ -3,7 +3,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from odei_api.services.nexus_attachment_store import MongoNexusAttachmentStore
+from odei_api.services.nexus_attachment_store import (
+    MongoNexusAttachmentStore,
+    NexusAttachmentStoreError,
+)
 
 
 class FakeUpdateResult:
@@ -33,6 +36,19 @@ class FakeAttachmentCursor:
 
 
 class FakeAttachmentCollection:
+    @staticmethod
+    def _matches(document, query):
+        if document is None:
+            return False
+        for key, expected in query.items():
+            actual = document.get(key)
+            if isinstance(expected, dict) and "$gt" in expected:
+                if actual is None or not actual > expected["$gt"]:
+                    return False
+            elif actual != expected:
+                return False
+        return True
+
     def __init__(self):
         self.document = None
         self.indexes = []
@@ -47,7 +63,7 @@ class FakeAttachmentCollection:
         return object()
 
     def find(self, query, projection):
-        if self.document is None or not all(self.document.get(key) == value for key, value in query.items()):
+        if not self._matches(self.document, query):
             return FakeAttachmentCursor([])
         document = {key: value for key, value in self.document.items() if projection.get(key, 1) != 0}
         return FakeAttachmentCursor([document])
@@ -57,7 +73,7 @@ class FakeAttachmentCollection:
         self.projection = projection
         if self.document is None:
             return None
-        if all(self.document.get(key) == value for key, value in query.items()):
+        if self._matches(self.document, query):
             return {
                 key: value for key, value in self.document.items()
                 if projection.get(key, 1) != 0
@@ -88,9 +104,7 @@ class FakeAttachmentCollection:
         return dict(document)
 
     async def update_one(self, query, update):
-        matched = self.document is not None and all(
-            self.document.get(key) == value for key, value in query.items()
-        )
+        matched = self._matches(self.document, query)
         if matched:
             self.document.update(update.get("$set", {}))
             for key in update.get("$unset", {}):
@@ -342,15 +356,23 @@ async def test_quarantine_pipeline_store_methods_require_exact_scope_and_atomic_
         **scope, mime_type="image/png", byte_size=len(payload),
         sha256=digest, payload=payload,
     )
-    quarantined = await store.get_quarantined_payload_for_owner(**scope)
+    claimed = await store.claim_next_for_verification(
+        worker_id="worker-1", lease_id="d" * 32,
+    )
+    assert claimed is not None
+    lease = {"worker_id": "worker-1", "lease_id": "d" * 32}
+    quarantined = await store.get_quarantined_payload_for_owner(**scope, **lease)
     assert quarantined["payload"] == payload
     assert quarantined["scan_status"] == "quarantined"
     assert await store.get_quarantined_payload_for_owner(
-        **{**scope, "owner_subject": "other"},
+        **scope, worker_id="worker-2", lease_id="e" * 32,
+    ) is None
+    assert await store.get_quarantined_payload_for_owner(
+        **{**scope, "owner_subject": "other"}, **lease,
     ) is None
 
     evidence = {
-        **scope, "expected_sha256": digest, "width": 4, "height": 3,
+        **scope, **lease, "expected_sha256": digest, "width": 4, "height": 3,
         "decoded_format": "PNG", "scanner_engine": "clamav",
         "scanner_signature_version": "27801",
         "scanner_signature_updated_at": datetime.now(timezone.utc),
@@ -400,3 +422,59 @@ async def test_image_verification_claim_uses_a_lease_and_bounded_retry_state():
     )
     assert "verification_lease_id" not in collection.document
     assert collection.document["next_verification_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_expired_image_verification_lease_cannot_read_or_promote():
+    collection = FakeAttachmentCollection()
+    store = MongoNexusAttachmentStore(collection)
+    payload = b"\x89PNG\r\n\x1a\n" + b"lease-expiry"
+    digest = hashlib.sha256(payload).hexdigest()
+    scope = {
+        "attachment_id": "f" * 32, "organization_id": "org",
+        "project_id": "project", "conversation_id": "conversation",
+        "owner_issuer": "issuer", "owner_subject": "subject",
+    }
+    await store.create_quarantined(
+        **scope, mime_type="image/png", byte_size=len(payload),
+        sha256=digest, payload=payload,
+    )
+    await store.claim_next_for_verification(
+        worker_id="worker-1", lease_id="d" * 32,
+    )
+    collection.document["verification_lease_expires_at"] = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    )
+    assert await store.get_quarantined_payload_for_owner(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+    ) is None
+    assert not await store.promote_clean_if_quarantined(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+        expected_sha256=digest, width=4, height=3, decoded_format="PNG",
+        scanner_engine="clamav", scanner_signature_version="db-version",
+        scanner_signature_updated_at=datetime.now(timezone.utc),
+    )
+    assert not await store.release_verification_claim(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+        scan_attempts=1,
+    )
+    assert not await store.reject_quarantined_image(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+        expected_sha256=digest, reason_code="malware_detected",
+    )
+    assert collection.document["scan_status"] == "quarantined"
+
+@pytest.mark.parametrize(
+    ("worker_id", "lease_id"),
+    [
+        (None, "d" * 32),
+        ("   ", "d" * 32),
+        ("w" * 129, "d" * 32),
+        ("worker", None),
+        ("worker", "not-a-lease"),
+    ],
+)
+def test_invalid_worker_lease_identity_is_rejected(worker_id, lease_id):
+    with pytest.raises(NexusAttachmentStoreError, match="lease identity"):
+        MongoNexusAttachmentStore._validate_worker_lease(worker_id, lease_id)
+
