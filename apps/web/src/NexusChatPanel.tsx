@@ -1718,6 +1718,7 @@ export default function NexusChatPanel({
           return;
         }
         setPendingResume(null);
+        setStopRequested(false);
         setMessages((current) => [...current, {
           id: "inspect-" + newMessageId(), role: "assistant" as const, content: inspected.answer, mode: "agent" as const,
         }].slice(-20));
@@ -1789,6 +1790,7 @@ export default function NexusChatPanel({
       ).then(setUsageTotals).catch((cause) => setUsageTotalsError(errorMessage(cause)));
       setNotice("Streaming response saved from " + response.model + ". Conversation history is stored in your authorized project.");
     } catch (cause) {
+      setStopRequested(false);
       setMessages((current) => current.filter((message) => !message.id.startsWith("stream-")));
       if (controller.signal.aborted) {
         setNotice(isInspection ? "Inspection cancelled in the browser; server-side model work may finish." : "Stream cancelled. The submitted user turn remains saved; provider cancellation is best-effort.");
@@ -2848,7 +2850,7 @@ export default function NexusChatPanel({
               <div>
                 <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
-                  ? <button type="button" disabled={inspectionRunning && stopRequested}
+                  ? <button type="button" disabled={inspectionRunning && (stopRequested || !conversationId)}
                       onClick={() => { if (inspectionRunning) void stopAgent(); else abortRef.current?.abort(); }}>
                       {inspectionRunning ? (stopRequested ? "Stop requested…" : "Stop Agent") : "Stop"}
                     </button>
