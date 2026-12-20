@@ -502,3 +502,31 @@ def test_revoked_project_access_blocks_evidence_persistence():
         assert evidence.documents == []
 
     asyncio.run(exercise())
+
+
+def test_continuation_payload_rejects_invalid_counters_call_ids_and_oversize_state():
+    store = _store()
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-invalid-payload",
+    }
+
+    async def exercise():
+        invalid_payloads = (
+            {"stage": "before_provider", "history": [], "tool_calls": True},
+            {"stage": "before_provider", "history": [], "tool_rounds": 7},
+            {"stage": "tool_round_completed", "history": [], "seen_call_ids": ["x", "x"]},
+            {"stage": "tool_round_completed", "history": [], "tool_names": [""]},
+            {"stage": "before_provider", "history": "not-an-array"},
+            {"stage": "before_provider", "history": [], "extra": "x" * 1_000_001},
+        )
+        for index, payload in enumerate(invalid_payloads):
+            with pytest.raises(NexusAgentLifecycleError):
+                await store.save_continuation(
+                    **{**scope, "run_id": f"{scope['run_id']}-{index}"},
+                    expected_version=0, payload=payload,
+                )
+
+    import asyncio
+    asyncio.run(exercise())
