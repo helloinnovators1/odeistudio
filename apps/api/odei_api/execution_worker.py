@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -48,6 +50,10 @@ class ExecutionWorker:
     """Lease-supervised worker that verifies immutable snapshots before sandbox execution."""
 
     def __init__(self, *, worker_id, runs, snapshots, artifacts, registry, sandbox, workspace_root, tasks, task_events, heartbeats=None, github_app=None, repository_bindings=None):
+        if not isinstance(worker_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", worker_id
+        ):
+            raise ValueError("worker_id must be a valid bounded identifier")
         self.worker_id = worker_id
         self.runs = runs
         self.snapshots = snapshots
@@ -252,6 +258,13 @@ class ExecutionWorker:
             await self._publish_heartbeat(status="idle")
 
     async def serve(self, *, idle_seconds: float = 1.0) -> None:
+        if (
+            isinstance(idle_seconds, bool)
+            or not isinstance(idle_seconds, (int, float))
+            or not math.isfinite(idle_seconds)
+            or not 0.1 <= idle_seconds <= 30
+        ):
+            raise ValueError("idle_seconds must be a finite number between 0.1 and 30")
         last_cleanup = 0.0
         last_heartbeat = 0.0
         try:
