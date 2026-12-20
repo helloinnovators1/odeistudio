@@ -368,6 +368,10 @@ class MongoNexusAgentLifecycleStore:
         actor_issuer: str, actor_subject: str, run_id: str, tool_name: str,
         arguments_sha256: str, expires_in_seconds: int = 300,
     ) -> str:
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         if (
             not isinstance(tool_name, str) or not tool_name.strip()
             or len(tool_name) > 128
