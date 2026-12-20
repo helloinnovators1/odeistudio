@@ -17,7 +17,7 @@
     "monaco-editor": "^0.58.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^7.0.2",
@@ -29,5 +29,11 @@
   "engines": {
     "node": ">=22 <23",
     "npm": ">=10 <11"
+  },
+  "overrides": {
+    "dompurify": "git+https://github.com/cure53/DOMPurify.git#ebaf408b80ba4cef41c669aae588f1d543cfc3ef",
+    "monaco-editor": {
+      "dompurify": "git+https://github.com/cure53/DOMPurify.git#ebaf408b80ba4cef41c669aae588f1d543cfc3ef"
+    }
   }
 }
