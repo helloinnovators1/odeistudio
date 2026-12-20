@@ -1320,3 +1320,17 @@ A separate Draft PR #312 was opened: `https://github.com/helloinnovators1/odeist
 PR #312 exact-head first pass `bee9562a285492fc40e5a29944c98eae38f3d083` passed all three desktop packaging jobs (Windows/macOS/Linux) and all 8 API CI jobs. CodeQL, secret scanning, Python dependency audit and desktop dependency audit passed. Web dependency audit failed because PR #312 was based directly on `main`, so it did not contain PR #311's DOMPurify 3.5.1 override; its lockfile still resolved DOMPurify 3.4.17 through Monaco.
 
 Corrected PR #312 to be independently safe against the inherited web dependency finding: added `overrides.dompurify=3.5.1` to `apps/web/package.json`, synchronized the root override and exact 3.5.1 package resolution/integrity in `apps/web/package-lock.json`. New head: `c885d717220606fe495d215bae6154a16cbc4842`. New exact-head workflows are pending; do not claim web audit passed until they finish. PR remains Draft/open/unmerged.
+
+
+### PR #312 exact-head acceptance update — 2026-12-20
+
+PR #312 latest head: `c885d717220606fe495d215bae6154a16cbc4842`.
+
+The initial workflow set for older head `bee9562a285492fc40e5a29944c98eae38f3d083` showed all three desktop packaging jobs passing, but the web dependency audit failed because that earlier checked commit's merged tree still contained DOMPurify 3.4.17. The branch was subsequently updated to include the explicit `dompurify: 3.5.1` override in `apps/web/package.json` and the matching lockfile root override and 3.5.1 package resolution.
+
+Exact latest-head workflow runs:
+- API CI `50662765387`: all 8 jobs passed (Ubuntu/Windows Python 3.10/3.12 matrices, MongoDB integration, web, desktop security, production smoke).
+- Security Scanning `50662765392`: all 5 jobs passed (CodeQL, secret scanning, Python dependency audit, desktop dependency audit, web dependency audit).
+- Desktop Release `50662765374`: Windows, macOS and Linux packaging all passed. GitHub release asset publication was skipped.
+
+PR #312 remains Draft/open/unmerged; this is CI and packaging acceptance evidence, not a published release or production deployment. The earlier failing run is retained in history; use the latest exact-head checks for current branch status.
