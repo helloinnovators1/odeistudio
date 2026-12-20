@@ -136,7 +136,21 @@ def extract_python_symbols(source: str) -> dict[str, Any]:
         }
 
     visitor = _SymbolVisitor()
-    visitor.visit(tree)
+    try:
+        visitor.visit(tree)
+    except RecursionError:
+        # AST traversal is recursive too: deeply nested expressions and
+        # statement containers can exhaust Python recursion after parsing
+        # succeeds. Keep hostile source inside the structured API contract.
+        return {
+            "index_version": INDEX_VERSION,
+            "symbols": [],
+            "symbol_count": 0,
+            "truncated": False,
+            "parse_error": {
+                "line": None, "offset": None, "kind": "visitor_recursion_limit",
+            },
+        }
     return {
         "index_version": INDEX_VERSION,
         "symbols": visitor.symbols,
