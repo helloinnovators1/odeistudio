@@ -104,7 +104,7 @@ def test_checkpoint_rejects_symlinked_parent_even_when_target_stays_inside_root(
         ["folder\\\\adapter.bin"],
         ["C:/outside.bin"],
         ["\\\\server\\\\share\\\\adapter.bin"],
-        ["bad\\x00name.bin"],
+        ["bad\x00name.bin"],
     ],
 )
 def test_checkpoint_rejects_malformed_or_nonportable_artifact_paths(tmp_path, artifact_paths):
