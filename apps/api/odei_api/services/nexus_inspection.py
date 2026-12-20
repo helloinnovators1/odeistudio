@@ -377,6 +377,23 @@ async def inspect_attached_project_excerpts(
                 future.cancel()
                 raise RuntimeError("NEXUS tool-result evidence persistence failed") from exc
 
+        async def fail_active_continuation(failure_code: str) -> None:
+            if lifecycle_store is None or continuation_version < 1:
+                return
+            try:
+                await lifecycle_store.fail_continuation(
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    conversation_id=conversation_id,
+                    actor_issuer=principal.issuer,
+                    actor_subject=principal.subject,
+                    run_id=agent_run_id,
+                    expected_version=continuation_version,
+                    failure_code=failure_code,
+                )
+            except Exception:
+                logger.warning("NEXUS continuation failure state could not be persisted")
+
         governed_tools = GovernedToolRegistry(
             mode=payload.mode,
             organization_id=organization_id,
@@ -462,6 +479,7 @@ async def inspect_attached_project_excerpts(
             evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
         )
     except ModelConfigurationError as exc:
+        await fail_active_continuation("model_configuration_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -469,6 +487,7 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
     except McpGatewayError as exc:
+        await fail_active_continuation("mcp_gateway_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -479,6 +498,7 @@ async def inspect_attached_project_excerpts(
             "message": "A configured MCP integration could not be safely initialized.",
         }) from exc
     except (AgentAuditError, GovernedToolAuditError) as exc:
+        await fail_active_continuation("audit_delivery_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -489,6 +509,7 @@ async def inspect_attached_project_excerpts(
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
         }) from exc
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
+        await fail_active_continuation("agent_runtime_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -498,6 +519,7 @@ async def inspect_attached_project_excerpts(
     except HTTPException:
         raise
     except Exception as exc:
+        await fail_active_continuation("inspection_unavailable")
         logger.warning("NEXUS read-only inspection failed: %s", type(exc).__name__)
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
