@@ -392,3 +392,39 @@ def test_mad_operator_route_fails_closed_when_access_audit_write_fails():
         app.state.mongo_client = previous_client
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "MAD_INCIDENTS_UNAVAILABLE"
+
+
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        None,
+        [],
+        {"workers": [], "queue": {}, "executions_24h": {}},
+        {"workers": {}, "queue": {"queued": "many"}, "executions_24h": {}},
+        {"workers": {}, "queue": {"active": True}, "executions_24h": {}},
+        {"workers": {"fresh": -1}, "queue": {}, "executions_24h": {}},
+        {"workers": {}, "queue": {}, "executions_24h": {"failed": 1.5}},
+        {"workers": {"state": []}, "queue": {}, "executions_24h": {}},
+        {"workers": {}, "queue": {"oldest_queued_at": 42}, "executions_24h": {}},
+    ],
+)
+def test_mad_alert_evaluator_rejects_malformed_aggregate_metric_shapes(metrics):
+    from odei_api.services.mad_telemetry import (
+        MadTelemetryValidationError,
+        evaluate_mad_alerts,
+    )
+
+    with pytest.raises(MadTelemetryValidationError):
+        evaluate_mad_alerts(metrics)
+
+
+def test_mad_alert_evaluator_rejects_boolean_and_negative_counters():
+    from odei_api.services.mad_telemetry import MadTelemetryValidationError, evaluate_mad_alerts
+
+    for value in (True, -1, 1.25, "5"):
+        with pytest.raises(MadTelemetryValidationError):
+            evaluate_mad_alerts({
+                "workers": {"state": "healthy", "fresh": 1},
+                "queue": {"queued": value, "active": 0},
+                "executions_24h": {"failed": 0},
+            })
