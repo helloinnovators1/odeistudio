@@ -15,7 +15,10 @@ from typing import Any
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import HTTPException
 from pymongo import ReturnDocument
+
+from odei_api.services.project_access import require_project_access
 
 
 class NexusAgentLifecycleError(RuntimeError):
@@ -60,7 +63,7 @@ class MongoNexusAgentLifecycleStore:
     """Mongo-backed encrypted continuation, atomic approval and evidence records."""
 
     def __init__(self, *, continuations: Any, approvals: Any, evidence: Any,
-                 key: bytes, client: Any, projects: Any) -> None:
+                 key: bytes, client: Any, projects: Any, project_memberships: Any | None = None) -> None:
         if not isinstance(key, bytes) or len(key) != 32:
             raise NexusAgentLifecycleError("Lifecycle encryption key must be 256 bits")
         self._continuations = continuations
@@ -69,6 +72,27 @@ class MongoNexusAgentLifecycleStore:
         self._cipher = AESGCM(key)
         self._client = client
         self._projects = projects
+        self._project_memberships = project_memberships
+
+    async def _authorize_project_scope(
+        self, *, organization_id: str, project_id: str,
+        actor_issuer: str, actor_subject: str,
+    ) -> None:
+        """Re-check current project ownership/membership at sensitive state boundaries."""
+        if self._project_memberships is None:
+            raise NexusAgentLifecycleError(
+                "Project membership authorization is unavailable for lifecycle recovery"
+            )
+        try:
+            await require_project_access(
+                self._projects, self._project_memberships,
+                organization_id=organization_id, project_id=project_id,
+                identity_issuer=actor_issuer, identity_subject=actor_subject,
+            )
+        except HTTPException as exc:
+            raise NexusAgentLifecycleError(
+                "Project access is no longer authorized for this lifecycle operation"
+            ) from exc
 
     async def initialize(self) -> None:
         await self._continuations.create_index(
@@ -174,6 +198,10 @@ class MongoNexusAgentLifecycleStore:
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
     ) -> dict[str, Any]:
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         now = datetime.now(timezone.utc)
         record = await self._continuations.find_one({
             "organization_id": organization_id, "project_id": project_id,
@@ -200,6 +228,10 @@ class MongoNexusAgentLifecycleStore:
         expected_version: int,
     ) -> dict[str, Any]:
         """Atomically claim one waiting continuation for a single recovery worker."""
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
         now = datetime.now(timezone.utc)
@@ -368,6 +400,10 @@ class MongoNexusAgentLifecycleStore:
         conversation_id: str, actor_issuer: str, actor_subject: str,
         run_id: str, tool_name: str, arguments_sha256: str,
     ) -> dict[str, Any]:
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         if (
             not isinstance(approval_id, str) or not approval_id
             or not isinstance(tool_name, str) or not tool_name.strip()
