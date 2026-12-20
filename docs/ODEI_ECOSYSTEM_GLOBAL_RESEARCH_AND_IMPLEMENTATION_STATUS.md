@@ -1443,3 +1443,20 @@ Correction committed to PR #296:
 - Fresh check-runs for this exact head had not appeared at the first poll; no CI pass is claimed.
 
 This is a concrete concurrency correctness improvement, not completion of the full NEXUS approval-to-write lifecycle. Keep write-capable tools disabled. PR #296 remains Draft/unmerged pending exact-head CI, MongoDB replica-set concurrency/restart acceptance, authenticated model-tool-loop testing and independent review.
+
+
+## 2026-12-20 16:12 UTC — Exact-head CI refresh
+
+### PR #301 — Companion journal
+Current head remains `a2b8dd04f3ff584a78c9172593f744c0f8f076a5`.
+- Completed successfully: Ubuntu Python 3.10, Windows Python 3.12, MongoDB integration, web, desktop-security, production-smoke-script, Linux/macOS packaging, build-and-smoke, secret scanning, Python dependency audit, Web dependency audit and Desktop dependency audit.
+- Still in progress/queued at poll: Ubuntu Python 3.12, Windows Python 3.10, Windows packaging, CodeQL (both observed runs).
+- Therefore #301 is not yet fully green; do not merge or describe the full matrix as passed.
+
+### PR #296 — NEXUS lifecycle
+Current head: `1896af8f7d8ba54533d278f61f6e6e8cf7761b58`.
+- New exact-head API matrix, MongoDB integration, web, desktop-security and production-smoke jobs were queued.
+- Security/dependency audits and build-and-smoke had started.
+- No pass is claimed for the new cooperative-stop race fix until this exact head completes.
+
+The earlier PR #296 baseline `c665bd876ea460f0845b5b93c12bc0eca4663622` had API CI, security scanning and container build pass. Those results do not transfer to the new head.
