@@ -469,6 +469,12 @@ class MongoNexusAgentLifecycleStore:
             or len(event_type) > 64 or not isinstance(evidence, dict)
         ):
             raise NexusAgentLifecycleError("Evidence event or payload is invalid")
+        # Evidence is tenant data too: re-check live project membership before
+        # persisting it, rather than relying only on the earlier run authorization.
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
         aad = _scope_aad(
             organization_id=organization_id, project_id=project_id,
             conversation_id=conversation_id, actor_issuer=actor_issuer,
