@@ -68,7 +68,7 @@ def create_model_package(
             or not relative
             or len(relative) > 1024
             or Path(relative).is_absolute()
-            or "\\\\" in relative
+            or "\\" in relative
             or any(part in {"", ".", ".."} for part in relative.split("/"))
             for relative in artifact_paths
         )
