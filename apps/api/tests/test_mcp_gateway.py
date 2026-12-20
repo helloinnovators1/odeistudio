@@ -229,6 +229,10 @@ def test_mcp_tool_schema_preserves_bounded_optional_arguments():
     {"type": "object", "properties": {"count": {"type": "integer", "enum": [1, 1]}}},
     {"type": "object", "properties": {"count": {"type": "integer", "minimum": 8, "maximum": 2}}},
     {"type": "object", "properties": {"count": {"type": "integer", "enum": [10 ** 1000]}}},
+    {"type": "object", "properties": {"name": {"type": "string", "minLength": 3, "enum": ["ok"]}}},
+    {"type": "object", "properties": {"name": {"type": "string", "maxLength": 2, "enum": ["long"]}}},
+    {"type": "object", "properties": {"count": {"type": "integer", "minimum": 4, "enum": [3]}}},
+    {"type": "object", "properties": {"count": {"type": "number", "maximum": 2, "enum": [3.5]}}},
 ])
 def test_mcp_tool_schema_rejects_non_finite_or_inconsistent_bounds(schema):
     from odei_api.services.mcp_gateway import _strict_tool_schema
