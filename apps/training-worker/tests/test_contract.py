@@ -91,3 +91,23 @@ def test_invalid_resource_limit_types_rejected():
             "cpu_cores": True, "memory_mb": 1024, "gpu_count": 0,
             "disk_mb": 1024, "wall_time_seconds": 60,
         })
+
+
+@pytest.mark.parametrize("relative_path", ["", ".", "../outside", "/etc/passwd", None])
+def test_artifact_staging_rejects_non_relative_or_unnormalized_paths(tmp_path, relative_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    with pytest.raises(ContractError, match="normalized relative path"):
+        stage_artifact(source, relative_path, tmp_path / "staged")
+
+
+def test_artifact_staging_rejects_symlinked_parent_even_when_target_is_inside_root(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    real = source / "real"
+    real.mkdir()
+    (real / "weights.bin").write_bytes(b"adapter")
+    (source / "alias").symlink_to(real, target_is_directory=True)
+
+    with pytest.raises(ContractError, match="non-symlink"):
+        stage_artifact(source, "alias/weights.bin", tmp_path / "staged")
