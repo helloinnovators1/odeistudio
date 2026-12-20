@@ -682,7 +682,7 @@ def test_waiting_continuation_cannot_be_completed_or_failed_without_recovery_cla
         version = await store.save_continuation(
             **scope, expected_version=0,
             worker_lease_id="a" * 32,
-            payload={"stage": "before_provider", "history": []},
+            payload={"stage": "before_provider", "history": [], **_RECOVERY_METADATA},
         )
         suspended = await _request_and_acknowledge_worker_stop(store, scope, version)
         assert continuations.document["status"] == "waiting"
