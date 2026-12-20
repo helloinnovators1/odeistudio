@@ -198,9 +198,12 @@ def test_claim_rejects_provider_response_checkpoint_with_ambiguous_tool_replay()
                 "history": [{"type": "function_call", "call_id": "call-1"}],
             },
         )
+        assert continuations.document["status"] == "running"
         with pytest.raises(NexusAgentLifecycleError, match="unsafe replay boundary"):
+            await store.suspend_continuation(**scope, expected_version=version)
+        with pytest.raises(NexusAgentLifecycleError, match="already claimed|unavailable"):
             await store.claim_continuation(**scope, expected_version=version)
-        assert continuations.document["status"] == "interrupted"
+        assert continuations.document["status"] == "running"
 
     asyncio.run(exercise())
 
@@ -224,10 +227,14 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
             **scope, expected_version=0,
             payload={"stage": "tool_round_completed", "history": []},
         )
-        claimed = await store.claim_continuation(**scope, expected_version=version)
+        assert continuations.document["status"] == "running"
+        suspended = await store.suspend_continuation(**scope, expected_version=version)
+        assert suspended["status"] == "waiting"
+        assert suspended["version"] == version + 1
+        claimed = await store.claim_continuation(**scope, expected_version=suspended["version"])
         assert claimed["status"] == "running"
         assert claimed["state"]["stage"] == "tool_round_completed"
-        assert claimed["version"] == version + 1
+        assert claimed["version"] == suspended["version"] + 1
 
     asyncio.run(exercise())
 
@@ -536,3 +543,31 @@ def test_all_encrypted_lifecycle_payloads_share_the_size_limit():
     store = _store()
     with pytest.raises(NexusAgentLifecycleError, match="size limit"):
         store._encrypt({"payload": "x" * 1_000_001}, b"test-scope")
+
+
+def test_live_continuation_cannot_be_claimed_before_atomic_suspension():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-live-not-claimable",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={"stage": "before_provider", "history": []},
+        )
+        assert continuations.document["status"] == "running"
+        with pytest.raises(NexusAgentLifecycleError, match="already claimed|unavailable"):
+            await store.claim_continuation(**scope, expected_version=version)
+        assert continuations.document["status"] == "running"
+
+    asyncio.run(exercise())
