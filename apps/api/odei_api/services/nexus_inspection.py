@@ -61,6 +61,8 @@ _REVIEW_ONLY_AGENT_TOOL_NAMES = frozenset({"propose_attached_file_change"})
 
 def _registered_agent_tool_capability(tool_name: Any) -> str | None:
     """Return the narrow capability for a known tool; fail closed for all others."""
+    if not isinstance(tool_name, str):
+        return None
     if tool_name in _READ_ONLY_AGENT_TOOL_NAMES:
         return "workspace.read"
     if tool_name in _REVIEW_ONLY_AGENT_TOOL_NAMES:
