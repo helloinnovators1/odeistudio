@@ -665,3 +665,16 @@ The current #302 and #303 runs demonstrate that new jobs can be created; they do
 
 ### Integration boundary
 Main remains `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`. PR #302 and #303 remain open Draft branches. No merge or production deployment occurred. NEXUS write-capable tools remain disabled pending the full authenticated approval, atomic consumption, restart recovery, evidence and independent-verification gate. Production remains NO-GO pending MongoDB, ODID, API/worker and authenticated E2E readiness.
+
+
+## Parallel desktop regression follow-up — 2026-12-20
+
+PR #301 Companion journal hardening was extended on the same branch after inspection found that the node-gyp compatibility script printed literal backslash-n sequences instead of line breaks. The script now emits actual line breaks. Added desktop Node regression tests for legacy tar-v8 patch application/idempotency and for leaving modern iterator-based node-gyp code unchanged; the desktop test command now runs all tests/*.test.cjs files.
+
+Latest PR #301 head: b63ae31a0b4fe1ca117838b2df31cf5871b65323. The updated files were re-fetched and verified. No exact-head workflow run was visible immediately after the final commit, so the new regression tests and output fix remain awaiting CI; prior green PR #301 checks do not validate this new head.
+
+### Latest validation poll — PRs #302 and #303
+- PR #302 head 0a79fd4b3d9cd444b246499d23d693ce3b6ee612: API CI 50621004723 completed 8/8 successfully, including MongoDB integration, web, desktop security, production smoke and all four Python jobs. Security Scanning 50621004724 has 5 jobs created; Python dependency audit passed and the remaining four jobs were queued at the last poll. API Container Build 50621004788 passed. Desktop Release 50621004738: Linux passed; Windows and macOS remained in progress. PR is not fully validated until security and desktop complete.
+- PR #303 head 9c2a4059d6a59b91dcb2578ad6d95439b48f3b41: API CI 50620532438 has all 8 jobs; web, production smoke, Ubuntu Python 3.10/3.12 and Windows Python 3.12 passed, Windows Python 3.10 remained in progress, and MongoDB integration/desktop security were queued. Security Scanning 50620532329: secret scanning, desktop and web dependency audits passed; CodeQL was in progress and Python dependency audit queued. API Container Build and Desktop Release completed successfully. Do not report the full PR as green until the remaining jobs finish.
+
+Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06; PRs remain unmerged. NEXUS write tools remain disabled and production remains NO-GO pending the previously documented lifecycle, MongoDB, ODID, worker and authenticated E2E gates.
