@@ -5,6 +5,11 @@ const net = require("node:net");
 const readline = require("node:readline");
 const { spawn } = require("node:child_process");
 
+function companionExitMessage(lastError) {
+  const detail = typeof lastError === "string" ? lastError.trim().slice(0, 500) : "";
+  return detail ? "Companion exited before pairing: " + detail : "Companion exited before pairing";
+}
+
 function validateOrigin(value) {
   let url;
   try { url = new URL(value); } catch { throw new TypeError("Invalid companion origin"); }
@@ -92,7 +97,7 @@ class CompanionHost {
     child.stderr.on("data", chunk => { const message = String(chunk).trim(); if (message) this.lastError = message.slice(0, 500); });
     child.once("error", error => { rejectCode(error); this.lastError = error.message; });
     child.once("exit", (code, signal) => {
-      lines.close(); if (!codeSeen) rejectCode(new Error("Companion exited before pairing"));
+      lines.close(); if (!codeSeen) rejectCode(new Error(companionExitMessage(this.lastError)));
       if (this.child === child) {
         this.child = null; this.port = null; this.token = null; this.workspaceId = null; this.workspaceName = null; this.workspaceRoot = null; this.sessionExpiresAt = 0; this.access = "read-only";
         if (code !== 0 && code !== null) this.lastError = "Companion exited (" + code + (signal ? ", " + signal : "") + ")";
@@ -304,4 +309,4 @@ class CompanionHost {
     if (child && child.exitCode === null) { try { child.kill("SIGKILL"); } catch {} }
   }
 }
-module.exports = { CompanionHost, validateOrigin, safeRelativePath, childEnvironment, freePort };
+module.exports = { CompanionHost, validateOrigin, safeRelativePath, childEnvironment, freePort, companionExitMessage };
