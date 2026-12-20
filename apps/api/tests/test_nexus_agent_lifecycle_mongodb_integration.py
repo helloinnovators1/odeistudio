@@ -65,11 +65,14 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
             worker_lease_id=old_lease,
             payload={
                 "stage": "tool_round_completed",
-                "history": [{"role": "user", "content": "continue safely"}],
+                "history": [
+                    {"type": "function_call", "call_id": "call-1", "name": "read_file", "arguments": "{}"},
+                    {"type": "function_call_output", "call_id": "call-1", "output": "ready"},
+                ],
                 "tool_rounds": 1,
-                "tool_calls": 0,
-                "seen_call_ids": [],
-                "tool_names": [],
+                "tool_calls": 1,
+                "seen_call_ids": ["call-1"],
+                "tool_names": ["read_file"],
                 "model": "integration-model",
                 "mode": "agent",
                 "workspace_files": [{"path": "src/main.py", "content": "print('ready')"}],
