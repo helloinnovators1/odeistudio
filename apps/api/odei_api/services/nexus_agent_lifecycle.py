@@ -267,6 +267,45 @@ class MongoNexusAgentLifecycleStore:
             "state": self._decrypt(record["encrypted_state"], aad),
         }
 
+    async def suspend_continuation(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+        expected_version: int,
+    ) -> dict[str, Any]:
+        """Atomically yield a live run only at a checkpoint safe to replay."""
+        loaded = await self.load_continuation(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise NexusAgentLifecycleError("Continuation version is invalid")
+        if loaded["version"] != expected_version or loaded["status"] != "running":
+            raise NexusAgentLifecycleError("Only the current running continuation can be suspended")
+        state = loaded["state"]
+        if state.get("stage") not in {"before_provider", "tool_round_completed"}:
+            raise NexusAgentLifecycleError(
+                "Continuation cannot be suspended at an unsafe replay boundary"
+            )
+        now = datetime.now(timezone.utc)
+        record = await self._continuations.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "conversation_id": conversation_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "version": expected_version, "status": "running",
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"status": "waiting", "suspended_at": now, "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if record is None:
+            raise NexusAgentLifecycleError(
+                "Continuation changed before suspension could be committed"
+            )
+        return {"version": int(record["version"]), "status": "waiting", "state": state}
+
     async def claim_continuation(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
