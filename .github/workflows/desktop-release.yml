@@ -104,6 +104,7 @@ jobs:
         run: npm run test:security
       - name: Smoke test bundled companion process
         working-directory: apps/desktop
+        timeout-minutes: 3
         run: npm run test:companion-runtime
       - name: Rebuild native PTY dependency for Electron
         working-directory: apps/desktop
