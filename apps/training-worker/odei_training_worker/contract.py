@@ -60,7 +60,13 @@ class ResourceLimits:
 
 
 def canonical_json(payload: Mapping[str, Any]) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    try:
+        return json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8", errors="strict")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise ContractError("envelope payload must be canonical JSON") from exc
 
 
 def sign_envelope(payload: Mapping[str, Any], secret: bytes) -> str:
@@ -76,20 +82,34 @@ def verify_envelope(
     now: int | None = None,
     max_lifetime_seconds: int = 900,
 ) -> dict[str, Any]:
-    if len(secret) < 32:
+    if not isinstance(secret, bytes) or len(secret) < 32:
         raise ContractError("worker signing secret is not configured securely")
-    if set(envelope) != _REQUIRED | {"signature"}:
+    if not isinstance(envelope, Mapping) or set(envelope) != _REQUIRED | {"signature"}:
         raise ContractError("envelope fields do not match the contract")
     payload = {key: envelope[key] for key in _REQUIRED}
     signature = envelope.get("signature")
     if not isinstance(signature, str) or not hmac.compare_digest(sign_envelope(payload, secret), signature):
         raise ContractError("invalid envelope signature")
-    if payload["schema_version"] != 1 or not _JOB_ID.fullmatch(str(payload["job_id"])):
+    if (
+        isinstance(payload["schema_version"], bool)
+        or not isinstance(payload["schema_version"], int)
+        or payload["schema_version"] != 1
+        or not isinstance(payload["job_id"], str)
+        or not _JOB_ID.fullmatch(payload["job_id"])
+    ):
         raise ContractError("unsupported schema or invalid job identifier")
     for field in ("organization_id", "project_id", "dataset_fingerprint", "base_model_revision", "recipe_id", "idempotency_key"):
         if not isinstance(payload[field], str) or not payload[field].strip() or len(payload[field]) > 512:
             raise ContractError(f"invalid {field}")
     current = int(time.time()) if now is None else now
+    if isinstance(current, bool) or not isinstance(current, int) or current < 0:
+        raise ContractError("worker clock must be a non-negative integer Unix timestamp")
+    if (
+        isinstance(max_lifetime_seconds, bool)
+        or not isinstance(max_lifetime_seconds, int)
+        or not 1 <= max_lifetime_seconds <= 86_400
+    ):
+        raise ContractError("maximum envelope lifetime is outside policy")
     issued, expires = payload["issued_at"], payload["expires_at"]
     if isinstance(issued, bool) or isinstance(expires, bool) or not isinstance(issued, int) or not isinstance(expires, int):
         raise ContractError("envelope timestamps must be integer Unix seconds")
@@ -121,11 +141,23 @@ class EnvelopeReplayGuard:
 
     def consume(self, verified_payload: Mapping[str, Any], *, now: int | None = None) -> None:
         """Consume a payload returned by verify_envelope exactly once."""
-        required = ("organization_id", "idempotency_key", "job_id", "expires_at")
-        if any(not isinstance(verified_payload.get(key), (str, int)) for key in required):
+        if not isinstance(verified_payload, Mapping):
             raise ContractError("verified envelope identity is incomplete")
+        string_fields = ("organization_id", "idempotency_key", "job_id")
+        if any(
+            not isinstance(verified_payload.get(key), str)
+            or not verified_payload[key].strip()
+            or len(verified_payload[key]) > 512
+            for key in string_fields
+        ) or not _JOB_ID.fullmatch(verified_payload["job_id"]):
+            raise ContractError("verified envelope identity is incomplete")
+        expires_at = verified_payload.get("expires_at")
+        if isinstance(expires_at, bool) or not isinstance(expires_at, int) or expires_at < 1:
+            raise ContractError("verified envelope expiry is invalid")
         current = int(time.time()) if now is None else now
-        if verified_payload["expires_at"] <= current:
+        if isinstance(current, bool) or not isinstance(current, int) or current < 0:
+            raise ContractError("replay-guard clock must be a non-negative integer")
+        if expires_at <= current:
             raise ContractError("cannot consume an expired envelope")
         with self._connect() as connection:
             connection.execute("DELETE FROM consumed_envelopes WHERE expires_at<=?", (current,))
