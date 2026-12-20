@@ -370,7 +370,8 @@ class MongoRepositoryIndexStore:
             or not 1 <= len(query_embedding) <= 4096
             or any(
                 isinstance(value, bool) or not isinstance(value, (int, float))
-                or not math.isfinite(value) or abs(value) > 1_000_000
+                or abs(value) > 1_000_000
+                or (isinstance(value, float) and not math.isfinite(value))
                 for value in query_embedding
             )
         ):
@@ -388,7 +389,8 @@ class MongoRepositoryIndexStore:
                 not isinstance(vector, list) or len(vector) != len(query_embedding)
                 or any(
                     isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value) or abs(value) > 1_000_000
+                    or abs(value) > 1_000_000
+                or (isinstance(value, float) and not math.isfinite(value))
                     for value in vector
                 )
             ):
