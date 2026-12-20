@@ -1027,6 +1027,11 @@ async def get_nexus_agent_continuation(
             conversation_id=conversation_id, actor_issuer=principal.issuer,
             actor_subject=principal.subject,
         )
+    except NexusAgentLifecycleError as exc:
+        raise HTTPException(status_code=403, detail={
+            "code": "PROJECT_ACCESS_REVOKED",
+            "message": "Project access is no longer authorized.",
+        }) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={
             "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
