@@ -170,3 +170,51 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+
+def test_mcp_tool_schema_preserves_bounded_optional_arguments():
+    def respond(request):
+        body = json.loads(request.content)
+        method = body.get("method")
+        if method == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if method == "notifications/initialized":
+            return httpx.Response(202)
+        if method == "tools/list":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": [{
+                    "name": "search_docs",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string", "maxLength": 100},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+                        },
+                        "required": ["query"],
+                    },
+                    "annotations": {"readOnlyHint": True, "destructiveHint": False},
+                }]},
+            })
+        if method == "tools/call":
+            assert body["params"]["arguments"] == {"query": "release", "limit": 5}
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"content": [{"type": "text", "text": "Found five results"}]},
+            })
+        raise AssertionError("unexpected MCP method")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    definition = gateway.agent_tools()[0]
+
+    assert definition["parameters"]["required"] == ["query"]
+    assert set(definition["parameters"]["properties"]) == {"query", "limit"}
+    assert definition["parameters"]["properties"]["limit"] == {
+        "type": "integer", "minimum": 1, "maximum": 20,
+    }
+    assert definition["handler"]({"query": "release", "limit": 5}) == "Found five results"
+    client.close()
