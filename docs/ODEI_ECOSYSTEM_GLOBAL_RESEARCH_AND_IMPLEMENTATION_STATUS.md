@@ -1099,3 +1099,12 @@ ODEI implications: (1) preserve dependency-ready frontiers and regression obliga
 ### New source change — NEXUS resumed-worker request-abort cleanup (2026-12-20)
 
 PR #308, branch `fix/nexus-resume-http-failure-fencing-20261220`, adds a fail-closed cleanup path when a request-level HTTP exception aborts a resumed Agent after its durable continuation lease is claimed but before the runtime resumes. It persists failure code `request_aborted` against the exact claimed run and worker lease, and adds a route regression test for provider setup failure. The change is intentionally stacked on PR #296's worker-stop/fencing branch; PR #308 therefore targets that branch, not `main`. Exact head: `e0f1b8ef22068cb5fcf747fd3410b3f9594582d9`. API CI and Security Scanning were queued at the time of this ledger update. No write-capable tool is enabled by this change; approval-to-write lifecycle acceptance remains incomplete.
+
+
+### NEXUS remediation follow-up — early lease-handler ordering (2026-12-20)
+
+The first PR #308 exact-head run exposed a regression-test failure across all four Python matrix combinations: the provider-setup HTTP exception occurred before the continuation failure callback was defined. This means the initial cleanup implementation did not cover the pre-runtime portion of a resumed request.
+
+Follow-up commit `828469359d1dd3361b450e81b8db1720124aa819` moves a narrowly scoped failure handler to immediately after the durable continuation claim, before provider setup and audit prerequisites. It uses the exact claimed run, version and worker-lease identity. The existing later runtime callback remains responsible for failures after runtime state/version advances. If durable closure fails, the API returns a fail-closed state-unavailable response rather than reporting ordinary provider failure.
+
+The follow-up exact-head API CI, container build and security workflows were triggered. At ledger update time, desktop-security and secret scanning plus web dependency audit had passed; Python test matrix, MongoDB integration, web, production smoke, container build and remaining security jobs were still running. No overall CI pass is claimed. PR #308 remains Draft and stacked on PR #296. Write-capable tools remain disabled.
