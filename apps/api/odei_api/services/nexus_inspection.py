@@ -618,7 +618,7 @@ async def inspect_attached_project_excerpts(
         try:
             suspended = await lifecycle_store.acknowledge_continuation_stop(
                 **continuation_scope,
-                expected_version=continuation_version,
+                expected_version=max(continuation_version, int(pending["version"])),
                 worker_id=worker_lease_id,
                 stop_request_id=pending["stop_request_id"],
                 worker_lease_id=worker_lease_id,
