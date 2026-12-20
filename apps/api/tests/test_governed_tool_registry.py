@@ -115,6 +115,25 @@ def test_audit_failure_prevents_handler_execution_and_secrets_are_redacted():
 
 
 
+def test_tool_schema_rejects_non_object_nested_schema_nodes():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=lambda _: None,
+    )
+    with pytest.raises(TypeError, match="schema node must be an object"):
+        registry.register(ToolDefinition(
+            name="invalid_nested_schema", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"payload": []},
+                "required": ["payload"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: None, approval_required=False,
+        ))
+
+
 def test_tool_schema_is_enforced_before_audit_or_handler():
     calls = []
     registry, events = _registry(lambda args: calls.append(args) or "ok")
