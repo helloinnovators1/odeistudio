@@ -116,6 +116,7 @@ def run_nexus_agent(
     mode: str = "agent",
     timeout_seconds: int = 90,
     cancel_check: Callable[[], bool] | None = None,
+    cooperative_stop_check: Callable[[], bool] | None = None,
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
     continuation_sink: Callable[[dict[str, Any]], None] | None = None,
@@ -133,6 +134,8 @@ def run_nexus_agent(
         raise ValueError(f"timeout_seconds must be between 1 and {MAX_AGENT_WALL_SECONDS}")
     if cancel_check is not None and not callable(cancel_check):
         raise TypeError("cancel_check must be callable")
+    if cooperative_stop_check is not None and not callable(cooperative_stop_check):
+        raise TypeError("cooperative_stop_check must be callable")
     if event_sink is not None and not callable(event_sink):
         raise TypeError("event_sink must be callable")
     if continuation_sink is not None and not callable(continuation_sink):
@@ -159,10 +162,13 @@ def run_nexus_agent(
 
     tool_schema_sha256: str | None = None
     execution_context_sha256: str | None = None
+    last_checkpoint_stage: str | None = None
 
     def checkpoint(stage: str, *, replay_history: list[Any], rounds_done: int,
                    calls_done: int, call_ids: set[str], tool_names: list[str],
                    terminal_result: dict[str, Any] | None = None) -> None:
+        nonlocal last_checkpoint_stage
+        last_checkpoint_stage = stage
         if continuation_sink is None:
             return
         serialized: list[Any] = []
@@ -185,6 +191,15 @@ def run_nexus_agent(
     def remaining_seconds() -> float:
         if cancel_check is not None and cancel_check():
             raise AgentRunCancelled("NEXUS agent run was cancelled")
+        # Cooperative stop requests are honored only at reconstructable replay
+        # boundaries. If a provider response or tool round is in flight, finish
+        # that operation and persist its result before suspending the run.
+        if (
+            cooperative_stop_check is not None
+            and last_checkpoint_stage in {"before_provider", "tool_round_completed"}
+            and cooperative_stop_check()
+        ):
+            raise AgentRunCancelled("NEXUS agent run reached a cooperative stop boundary")
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise AgentRuntimeError("NEXUS exceeded its wall-clock execution budget")
