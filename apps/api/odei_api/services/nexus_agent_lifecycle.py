@@ -180,6 +180,25 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
     return stage
 
 
+def _is_recoverable_checkpoint(payload: dict[str, Any]) -> bool:
+    """Return true only for a complete checkpoint the live runtime can rebuild."""
+    try:
+        stage = _validate_continuation_payload(payload)
+    except NexusAgentLifecycleError:
+        return False
+    return (
+        stage in {"before_provider", "tool_round_completed"}
+        and isinstance(payload.get("model"), str) and bool(payload["model"].strip())
+        and payload.get("mode") in {"ask", "plan", "agent", "debug"}
+        and isinstance(payload.get("workspace_files"), list)
+        and 1 <= len(payload["workspace_files"]) <= 5
+        and isinstance(payload.get("tool_schema_sha256"), str)
+        and len(payload["tool_schema_sha256"]) == 64
+        and isinstance(payload.get("execution_context_sha256"), str)
+        and len(payload["execution_context_sha256"]) == 64
+    )
+
+
 class MongoNexusAgentLifecycleStore:
     """Mongo-backed encrypted continuation, atomic approval and evidence records."""
 
@@ -523,8 +542,7 @@ class MongoNexusAgentLifecycleStore:
             # assuming that an old process has stopped.
             _validate_worker_lease_id(record.get("active_worker_lease_id"))
             state = self._decrypt(record["encrypted_state"], aad)
-            stage = _validate_continuation_payload(state)
-            safe_to_resume = stage in {"before_provider", "tool_round_completed"}
+            safe_to_resume = _is_recoverable_checkpoint(state)
         except (KeyError, NexusAgentLifecycleError):
             # Missing lease identity, authentication failure, or malformed
             # payload is terminal for this checkpoint.
@@ -618,7 +636,7 @@ class MongoNexusAgentLifecycleStore:
                 return_document=ReturnDocument.AFTER,
             )
             raise
-        if state.get("stage") not in {"before_provider", "tool_round_completed"}:
+        if not _is_recoverable_checkpoint(state):
             await self._continuations.find_one_and_update(
                 {
                     "organization_id": organization_id,
