@@ -268,6 +268,7 @@ async def test_semantic_search_rejects_invalid_limits_before_database_access(lim
     [float("nan"), 0.2],
     [float("inf"), 0.2],
     [1_000_001.0, 0.2],
+    [10 ** 1000, 0.2],
     [0.1] * 4097,
 ])
 async def test_semantic_search_rejects_invalid_vectors_before_database_access(embedding, monkeypatch):
