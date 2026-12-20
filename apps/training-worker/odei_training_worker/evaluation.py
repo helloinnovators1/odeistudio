@@ -15,6 +15,15 @@ class EvaluationError(ValueError):
     """Evaluation evidence is incomplete, malformed or incompatible."""
 
 
+def _finite_number(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _digest(value: Mapping[str, Any]) -> str:
     try:
         encoded = json.dumps(
@@ -68,9 +77,9 @@ def evaluate_metrics(
             raise EvaluationError(f"invalid threshold policy for {name}")
         direction = policy.get("direction")
         target = policy.get("threshold")
-        if direction not in {"min", "max"} or isinstance(actual, bool) or not isinstance(actual, (int, float)) or not math.isfinite(actual):
+        if not isinstance(direction, str) or direction not in {"min", "max"} or not _finite_number(actual):
             raise EvaluationError(f"invalid result or threshold direction for {name}")
-        if isinstance(target, bool) or not isinstance(target, (int, float)) or not math.isfinite(target):
+        if not _finite_number(target):
             raise EvaluationError(f"invalid threshold for {name}")
         passed = actual >= target if direction == "min" else actual <= target
         checks.append({
