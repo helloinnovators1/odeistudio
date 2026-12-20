@@ -225,22 +225,22 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
 
 
 @pytest.mark.parametrize(
-    ("override", "message"),
+    ("override", "message", "error_type"),
     [
-        ({"lease_seconds": True}, "Lease duration"),
-        ({"lease_seconds": 0}, "Lease duration"),
-        ({"lease_seconds": 14}, "Lease duration"),
-        ({"lease_seconds": 3601}, "Lease duration"),
-        ({"max_attempts": False}, "Maximum attempts"),
-        ({"max_attempts": 0}, "Maximum attempts"),
-        ({"max_attempts": 21}, "Maximum attempts"),
-        ({"operation_timeout_seconds": True}, "Operation timeout"),
-        ({"providers": []}, "Provider adapters"),
-        ({"providers": {"AWS": FakeProvider()}}, "Provider adapter name"),
-        ({"providers": {"aws": object()}}, "must implement deploy and verify"),
+        ({"lease_seconds": True}, "Lease duration", ValueError),
+        ({"lease_seconds": 0}, "Lease duration", ValueError),
+        ({"lease_seconds": 14}, "Lease duration", ValueError),
+        ({"lease_seconds": 3601}, "Lease duration", ValueError),
+        ({"max_attempts": False}, "Maximum attempts", ValueError),
+        ({"max_attempts": 0}, "Maximum attempts", ValueError),
+        ({"max_attempts": 21}, "Maximum attempts", ValueError),
+        ({"operation_timeout_seconds": True}, "Operation timeout", ValueError),
+        ({"providers": []}, "Provider adapters", TypeError),
+        ({"providers": {"AWS": FakeProvider()}}, "Provider adapter name", ValueError),
+        ({"providers": {"aws": object()}}, "must implement deploy and verify", TypeError),
     ],
 )
-def test_worker_rejects_invalid_runtime_configuration(override, message):
+def test_worker_rejects_invalid_runtime_configuration(override, message, error_type):
     options = {
         "store": FakeStore(None),
         "environment_store": FakeEnvironmentStore(),
@@ -249,5 +249,5 @@ def test_worker_rejects_invalid_runtime_configuration(override, message):
         "worker_id": "worker-config-validation",
     }
     options.update(override)
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(error_type, match=message):
         MacDeploymentWorker(**options)
