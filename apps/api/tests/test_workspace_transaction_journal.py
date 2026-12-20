@@ -516,3 +516,33 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+def test_finish_rejects_non_object_and_non_json_receipts(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare("a" * 64, [_patch("main.py", "old", "new")], ["old"])
+    with pytest.raises(ValueError, match="must be an object"):
+        journal.finish(transaction_id, state="committed", receipt=["not", "an object"])
+    with pytest.raises(ValueError, match="valid JSON"):
+        journal.finish(transaction_id, state="committed", receipt={"invalid": float("nan")})
+    assert journal.pending("a" * 64)
+
+
+def test_receipt_rejects_corrupt_or_non_object_persisted_json(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "b" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    journal.finish(
+        transaction_id, state="committed",
+        receipt={"applied": ["main.py"], "rollback_required": False},
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('["unexpected", "array"]', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
