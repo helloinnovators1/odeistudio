@@ -2102,6 +2102,12 @@ export default function NexusChatPanel({
                   onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setChatError(""); setPendingResume(null); setStopRequested(false); }}>
                   New
                 </button>
+                {pendingResume && conversationId && (
+                  <button type="button" className="nexus-link-button" disabled={sending || conversationBusy}
+                    onClick={() => void resumeAgent()}>
+                    Resume Agent
+                  </button>
+                )}
                 {conversationId && (
                   <button type="button" className="nexus-link-button" disabled={sending || conversationBusy}
                     onClick={async () => {
@@ -2835,7 +2841,10 @@ export default function NexusChatPanel({
               <div>
                 <span>{demoMode ? "Local UI test · no API calls" : "Chat · inspect · plan · propose · approved execution"}</span>
                 {sending
-                  ? <button type="button" onClick={() => abortRef.current?.abort()}>{inspectionRunning ? "Cancel inspection" : "Stop"}</button>
+                  ? <button type="button" disabled={inspectionRunning && stopRequested}
+                      onClick={() => { if (inspectionRunning) void stopAgent(); else abortRef.current?.abort(); }}>
+                      {inspectionRunning ? (stopRequested ? "Stop requested…" : "Stop Agent") : "Stop"}
+                    </button>
                   : <button type="submit" disabled={!draft.trim() || !consent || conversationBusy || taskBusy}>Send</button>}
                 <button type="button" className="nexus-secondary-button" onClick={() => void planTask()}
                   disabled={demoMode || !draft.trim() || !consent || conversationBusy || sending || taskBusy} title={demoMode ? "Task planning requires authenticated API access" : "Plan task"}>
