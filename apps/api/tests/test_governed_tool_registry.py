@@ -5,7 +5,9 @@ import time
 import pytest
 
 from odei_api.services.governed_tool_registry import (
+    GovernedToolAuditError,
     GovernedToolError,
+    GovernedToolInputError,
     GovernedToolRegistry,
     ToolApproval,
     ToolDefinition,
@@ -114,6 +116,25 @@ def test_audit_failure_prevents_handler_execution_and_secrets_are_redacted():
 
 
 
+def test_tool_schema_rejects_non_object_nested_schema_nodes():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=lambda _: None,
+    )
+    with pytest.raises(TypeError, match="schema node must be an object"):
+        registry.register(ToolDefinition(
+            name="invalid_nested_schema", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"payload": []},
+                "required": ["payload"],
+                "additionalProperties": False,
+            },
+            handler=lambda _: None, approval_required=False,
+        ))
+
+
 def test_tool_schema_is_enforced_before_audit_or_handler():
     calls = []
     registry, events = _registry(lambda args: calls.append(args) or "ok")
@@ -144,3 +165,219 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+def test_completion_audit_failure_is_fatal_after_handler_may_have_run():
+    calls = []
+    audit_events = []
+
+    def audit(event):
+        audit_events.append(event["event"])
+        if event["event"] == "nexus.tool.completed":
+            raise RuntimeError("audit store unavailable")
+
+    registry, _ = _registry(
+        lambda args: calls.append(args) or {"changed": True},
+        audit=audit,
+    )
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolAuditError, match="completion audit"):
+        registry.execute("run_diagnostics", args, approval=_approval(args))
+
+    # The side effect may have happened, so the caller must stop and reconcile;
+    # it must never treat this as an ordinary recoverable tool error.
+    assert calls == [args]
+    assert audit_events == ["nexus.tool.started", "nexus.tool.completed"]
+
+def test_non_finite_json_numbers_are_rejected_before_tool_execution():
+    calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object", "properties": {"measurement": {"type": "number"}}, "required": ["measurement"], "additionalProperties": False}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or {"ok": True},
+        approval_required=False,
+    ))
+    with pytest.raises(GovernedToolInputError, match="finite"):
+        registry.execute("inspect_payload", {"payload": {"measurement": float("nan")}})
+    with pytest.raises(GovernedToolInputError, match="finite"):
+        registry.execute("inspect_payload", {"payload": {"measurement": float("inf")}})
+    assert calls == []
+
+
+def _nested_registry(handler):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_nested", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {
+                "payload": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "minLength": 1, "maxLength": 80},
+                        "flags": {
+                            "type": "array", "minItems": 1, "maxItems": 3,
+                            "items": {"type": "string", "enum": ["safe", "dry_run"]},
+                        },
+                    },
+                    "required": ["path", "flags"],
+                    "additionalProperties": False,
+                }
+            },
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=handler,
+        approval_required=False,
+    ))
+    return registry
+
+
+@pytest.mark.parametrize("arguments", [
+    {"payload": {"path": "src/main.py", "flags": ["safe"], "admin": True}},
+    {"payload": {"path": "", "flags": ["safe"]}},
+    {"payload": {"path": "src/main.py", "flags": ["unsafe"]}},
+    {"payload": {"path": "src/main.py", "flags": [42]}},
+    {"payload": {"path": "src/main.py", "flags": []}},
+    {"payload": {"path": "src/main.py", "flags": ["safe"]}, "tenant": "other"},
+])
+def test_nested_tool_arguments_are_recursively_constrained(arguments):
+    calls = []
+    registry = _nested_registry(lambda value: calls.append(value) or "ok")
+    with pytest.raises(GovernedToolError):
+        registry.execute("inspect_nested", arguments)
+    assert calls == []
+
+
+def test_nested_tool_arguments_accept_only_schema_conforming_values():
+    calls = []
+    registry = _nested_registry(lambda value: calls.append(value) or "ok")
+    arguments = {"payload": {"path": "src/main.py", "flags": ["safe", "dry_run"]}}
+    assert registry.execute("inspect_nested", arguments) == "ok"
+    assert calls == [arguments]
+
+
+def test_nested_array_schema_must_define_item_schema():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="item constraints"):
+        registry.register(ToolDefinition(
+            name="unsafe_schema", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"values": {"type": "array"}},
+                "required": ["values"], "additionalProperties": False,
+            },
+            handler=lambda _: "no",
+            approval_required=False,
+        ))
+
+
+@pytest.mark.parametrize("schema", [
+    {
+        "type": "object", "properties": {"path": {"type": "string", "pattern": "^src/"}},
+        "required": ["path"], "additionalProperties": False,
+    },
+    {
+        "type": "object", "properties": {"path": {"type": "string", "format": "uri"}},
+        "required": ["path"], "additionalProperties": False,
+    },
+])
+def test_tool_schema_rejects_unenforced_constraints(schema):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="unsupported or unenforced"):
+        registry.register(ToolDefinition(
+            name="unsupported_schema", capability="workspace.read",
+            schema=schema, handler=lambda _: "no", approval_required=False,
+        ))
+
+
+def test_tool_schema_rejects_cyclic_or_excessively_deep_definitions():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    cyclic = {"type": "object", "properties": {}, "required": ["self"], "additionalProperties": False}
+    cyclic["properties"]["self"] = cyclic
+    with pytest.raises(ValueError, match="cyclic or too deep"):
+        registry.register(ToolDefinition(
+            name="cyclic_schema", capability="workspace.read",
+            schema=cyclic, handler=lambda _: "no", approval_required=False,
+        ))
+
+    nested = {"type": "string"}
+    for _ in range(18):
+        nested = {"type": "array", "items": nested}
+    deep = {
+        "type": "object", "properties": {"value": nested},
+        "required": ["value"], "additionalProperties": False,
+    }
+    with pytest.raises(ValueError, match="cyclic or too deep"):
+        registry.register(ToolDefinition(
+            name="deep_schema", capability="workspace.read",
+            schema=deep, handler=lambda _: "no", approval_required=False,
+        ))
+
+
+@pytest.mark.parametrize("enum", [
+    [True, 1],
+    ["valid", 42],
+    [float("nan")],
+    ["duplicate", "duplicate"],
+])
+def test_tool_schema_rejects_wrong_typed_nonfinite_or_duplicate_enum_values(enum):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="enum"):
+        registry.register(ToolDefinition(
+            name="invalid_enum", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"value": {"type": "string", "enum": enum}},
+                "required": ["value"], "additionalProperties": False,
+            },
+            handler=lambda _: "no", approval_required=False,
+        ))
+
+
+def test_tool_schema_accepts_type_consistent_enum_values():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="valid_enum", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "integer", "enum": [1, 2]}},
+            "required": ["value"], "additionalProperties": False,
+        },
+        handler=lambda _: "ok", approval_required=False,
+    ))
+    assert registry.execute("valid_enum", {"value": 2}) == "ok"

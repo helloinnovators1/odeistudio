@@ -358,3 +358,125 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+def test_agent_checkpoints_each_provider_response_and_completed_tool_round(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([
+        _response([{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "arguments": '{"path":"src/main.py"}', "call_id": "checkpoint_call_1",
+        }]),
+        _response([{"type": "message"}], "The file prints ODEI."),
+    ])
+    checkpoints = []
+    evidence = []
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect the file",
+        workspace_tools=tools, cloud_model_consent=True,
+        continuation_sink=checkpoints.append,
+        evidence_sink=evidence.append,
+    )
+
+    assert result.answer == "The file prints ODEI."
+    assert [item["stage"] for item in checkpoints] == [
+        "before_provider", "provider_response", "tool_round_completed",
+        "provider_response", "run_completed",
+    ]
+    assert checkpoints[1]["history"][-1]["call_id"] == "checkpoint_call_1"
+    assert checkpoints[2]["history"][-1]["type"] == "function_call_output"
+    assert checkpoints[2]["tool_calls"] == 1
+    assert checkpoints[3]["history"][-1]["type"] == "message"
+    assert checkpoints[4]["terminal_result"]["answer"] == "The file prints ODEI."
+    assert len(evidence) == 1
+    assert evidence[0]["call_id"] == "checkpoint_call_1"
+    assert evidence[0]["tool_name"] == "read_attached_excerpt"
+    assert evidence[0]["outcome"] == "success"
+    assert len(evidence[0]["arguments_sha256"]) == 64
+    assert len(evidence[0]["result_sha256"]) == 64
+
+def test_agent_persists_failed_governed_tool_result_evidence(tmp_path):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolError,
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+
+    def fail_tool(_arguments):
+        raise GovernedToolError("tool execution failed safely")
+
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _event: None,
+    )
+    governed.register(ToolDefinition(
+        name="failing_read",
+        capability="workspace.read",
+        schema={
+            "type": "object", "properties": {}, "required": [],
+            "additionalProperties": False,
+        },
+        handler=fail_tool,
+        approval_required=False,
+    ))
+    client = FakeClient([
+        _response([{
+            "type": "function_call", "name": "failing_read",
+            "arguments": "{}", "call_id": "failed_evidence_call",
+        }]),
+        _response([{"type": "message"}], "The tool failed safely."),
+    ])
+    evidence = []
+
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect safely",
+        workspace_tools=tools, cloud_model_consent=True,
+        governed_registry=governed, evidence_sink=evidence.append,
+    )
+
+    assert result.answer == "The tool failed safely."
+    assert len(evidence) == 1
+    assert evidence[0]["call_id"] == "failed_evidence_call"
+    assert evidence[0]["outcome"] == "failed"
+    assert evidence[0]["arguments_sha256"] is not None
+    assert len(evidence[0]["result_sha256"]) == 64
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        '{"path":"src/main.py","path":"other.py"}',
+        '{"path":NaN}',
+        '{"path":Infinity}',
+    ],
+)
+def test_agent_rejects_ambiguous_or_non_finite_tool_arguments(tmp_path, arguments):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([
+        _response([{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "arguments": arguments, "call_id": "invalid_json_call",
+        }]),
+        _response([{"type": "message"}], "Malformed arguments were rejected."),
+    ])
+
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect the attached file",
+        workspace_tools=tools, cloud_model_consent=True,
+    )
+
+    assert result.answer == "Malformed arguments were rejected."
+    outputs = [
+        item for item in client.responses.calls[1]["input"]
+        if isinstance(item, dict) and item.get("type") == "function_call_output"
+    ]
+    assert len(outputs) == 1
+    assert "error" in outputs[0]["output"]
+    assert "print('ODEI')" not in outputs[0]["output"]

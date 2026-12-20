@@ -8,6 +8,21 @@ from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 
 
+class FakeAgentLifecycleStore:
+    """Explicit test double for routes whose Agent tests exercise model/tool behavior."""
+    async def save_continuation(self, *, expected_version, **_kwargs):
+        return expected_version + 1
+
+    async def complete_continuation(self, *, expected_version, **_kwargs):
+        return expected_version + 1
+
+    async def append_evidence(self, **_kwargs):
+        return {"sequence": _kwargs.get("sequence")}
+
+    async def fail_continuation(self, **_kwargs):
+        return _kwargs.get("expected_version", 0) + 1
+
+
 class FakeAuditStore:
     def __init__(self, fail_action=None):
         self.events = []
@@ -41,17 +56,22 @@ class FakeResponses:
         self.requests.append(kwargs)
         self.calls += 1
         if self.calls == 1:
+            # The durable continuation checkpoint serializes provider output
+            # items. Real SDK models expose model_dump(); dictionaries exercise
+            # the same JSON-safe contract without relying on test-only objects.
             return SimpleNamespace(
-                output=[SimpleNamespace(
-                    type="function_call",
-                    name="read_attached_excerpt",
-                    arguments='{"path":"src/main.py"}',
-                    call_id="read_call_1",
-                )],
+                output=[{
+                    "type": "function_call",
+                    "name": "read_attached_excerpt",
+                    "arguments": '{"path":"src/main.py"}',
+                    "call_id": "read_call_1",
+                }],
                 output_text="",
             )
-        return SimpleNamespace(output=[SimpleNamespace(type="message")],
-                               output_text="The file prints ODEI.")
+        return SimpleNamespace(
+            output=[{"type": "message"}],
+            output_text="The file prints ODEI.",
+        )
 
 
 class FakeClient:
@@ -68,10 +88,12 @@ def inspection_state(monkeypatch):
         "execution_run_store": getattr(app.state, "execution_run_store", None),
         "execution_artifact_store": getattr(app.state, "execution_artifact_store", None),
         "task_store": getattr(app.state, "task_store", None),
+        "nexus_agent_lifecycle_store": getattr(app.state, "nexus_agent_lifecycle_store", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
     app.state.conversation_store = FakeConversationStore()
+    app.state.nexus_agent_lifecycle_store = FakeAgentLifecycleStore()
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example.test/",
     )
@@ -244,6 +266,36 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
         app.state.execution_run_store = previous_run_store
         app.state.execution_artifact_store = previous_artifact_store
         app.state.task_store = previous_task_store
+
+
+def test_failure_to_persist_terminal_agent_state_is_reported_as_unavailable(
+    inspection_state, monkeypatch,
+):
+    class ProviderFailure:
+        class responses:
+            @staticmethod
+            def create(**_kwargs):
+                raise RuntimeError("provider transport failed")
+
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    original_fail = lifecycle.fail_continuation
+
+    async def unavailable_failure_state(**_kwargs):
+        raise RuntimeError("lifecycle storage unavailable")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (ProviderFailure(), "test-model"),
+    )
+    monkeypatch.setattr(lifecycle, "fail_continuation", unavailable_failure_state)
+
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "NEXUS_CONTINUATION_STATE_UNAVAILABLE"
+    monkeypatch.setattr(lifecycle, "fail_continuation", original_fail)
 
 
 def test_execution_repair_context_requires_explicit_consent(inspection_state):

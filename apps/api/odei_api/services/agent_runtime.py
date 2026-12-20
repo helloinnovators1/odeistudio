@@ -1,6 +1,7 @@
 """Bounded, stateless Responses API tool loop for read-only NEXUS context."""
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from collections.abc import Callable
@@ -8,7 +9,8 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from odei_api.services.governed_tool_registry import (
-    GovernedToolInputError,
+    GovernedToolAuditError,
+    GovernedToolError,
     GovernedToolRegistry,
 )
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
@@ -72,6 +74,19 @@ def _field(item: Any, name: str, default: Any = None) -> Any:
     return getattr(item, name, default)
 
 
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Non-finite JSON number is not permitted: {value}")
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON object key is not permitted: {key}")
+        result[key] = value
+    return result
+
+
 def run_nexus_agent(
     client: ResponsesClient,
     *,
@@ -85,6 +100,8 @@ def run_nexus_agent(
     cancel_check: Callable[[], bool] | None = None,
     event_sink: Callable[[dict[str, Any]], None] | None = None,
     governed_registry: GovernedToolRegistry | None = None,
+    continuation_sink: Callable[[dict[str, Any]], None] | None = None,
+    evidence_sink: Callable[[dict[str, Any]], None] | None = None,
 ) -> AgentRunResult:
     """Run bounded read-only tools after explicit cloud-model consent.
 
@@ -100,6 +117,10 @@ def run_nexus_agent(
         raise TypeError("cancel_check must be callable")
     if event_sink is not None and not callable(event_sink):
         raise TypeError("event_sink must be callable")
+    if continuation_sink is not None and not callable(continuation_sink):
+        raise TypeError("continuation_sink must be callable")
+    if evidence_sink is not None and not callable(evidence_sink):
+        raise TypeError("evidence_sink must be callable")
     deadline = time.monotonic() + timeout_seconds
     started_at = time.monotonic()
 
@@ -117,6 +138,26 @@ def run_nexus_agent(
             event_sink(payload)
         except Exception as exc:
             raise AgentAuditError("NEXUS audit event delivery failed; execution stopped") from exc
+
+    def checkpoint(stage: str, *, replay_history: list[Any], rounds_done: int,
+                   calls_done: int, call_ids: set[str], tool_names: list[str],
+                   terminal_result: dict[str, Any] | None = None) -> None:
+        if continuation_sink is None:
+            return
+        serialized: list[Any] = []
+        for item in replay_history:
+            if isinstance(item, dict):
+                serialized.append(item)
+            elif hasattr(item, "model_dump"):
+                serialized.append(item.model_dump(mode="json"))
+            else:
+                raise AgentRuntimeError("Provider returned a non-serializable replay item")
+        continuation_sink({
+            "stage": stage, "history": serialized, "tool_rounds": rounds_done,
+            "tool_calls": calls_done, "seen_call_ids": sorted(call_ids),
+            "tool_names": list(tool_names),
+            **({"terminal_result": terminal_result} if terminal_result is not None else {}),
+        })
 
     def remaining_seconds() -> float:
         if cancel_check is not None and cancel_check():
@@ -167,7 +208,13 @@ def run_nexus_agent(
     if history_chars > MAX_AGENT_HISTORY_CHARS:
         raise ValueError("prior_messages exceeds the maximum context budget")
     history.append({"role": "user", "content": redact_secrets(clean_task)})
+    total_calls = 0
+    rounds = 0
+    seen_call_ids: set[str] = set()
+    invoked_tools: list[str] = []
     emit_event("agent.run.started", timeout_seconds=timeout_seconds)
+    checkpoint("before_provider", replay_history=history, rounds_done=rounds,
+               calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
     emit_event("agent.provider.requested", request_number=1)
     response = client.responses.create(
         timeout=remaining_seconds(),
@@ -179,13 +226,10 @@ def run_nexus_agent(
         max_output_tokens=MAX_AGENT_OUTPUT_TOKENS,
         store=False,
     )
-    total_calls = 0
-    rounds = 0
-    seen_call_ids: set[str] = set()
-    invoked_tools: list[str] = []
-
     while True:
         output_items = _field(response, "output", []) or []
+        checkpoint("provider_response", replay_history=[*history, *output_items], rounds_done=rounds,
+                   calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
         function_calls = [
             item for item in output_items
             if _field(item, "type") == "function_call"
@@ -194,9 +238,23 @@ def run_nexus_agent(
             answer = _field(response, "output_text", "")
             if not isinstance(answer, str) or not answer.strip():
                 raise AgentRuntimeError("The model returned no final answer")
+            safe_answer = redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS])
+            checkpoint(
+                "run_completed",
+                replay_history=[*history, *output_items],
+                rounds_done=rounds,
+                calls_done=total_calls,
+                call_ids=seen_call_ids,
+                tool_names=invoked_tools,
+                terminal_result={
+                    "answer": safe_answer, "model": model,
+                    "tool_calls": total_calls, "tool_rounds": rounds,
+                    "tool_names": list(dict.fromkeys(invoked_tools)),
+                },
+            )
             emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
             return AgentRunResult(
-                answer=redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS]),
+                answer=safe_answer,
                 model=model,
                 tool_calls=total_calls,
                 tool_rounds=rounds,
@@ -223,8 +281,15 @@ def run_nexus_agent(
             seen_call_ids.add(call_id)
             total_calls += 1
             emit_event("agent.tool.started", tool_name=name, call_number=total_calls)
+            arguments: dict[str, Any] | None = None
+            tool_succeeded = False
             try:
-                arguments = json.loads(raw_arguments)
+                parsed_arguments = json.loads(
+                    raw_arguments,
+                    parse_constant=_reject_json_constant,
+                    object_pairs_hook=_unique_json_object,
+                )
+                arguments = parsed_arguments
                 if not isinstance(arguments, dict):
                     raise ToolExecutionError("Tool arguments must be a JSON object")
                 result = (
@@ -233,10 +298,31 @@ def run_nexus_agent(
                     else workspace_tools.execute(name, arguments)
                 )
                 invoked_tools.append(name)
+                tool_succeeded = True
                 emit_event("agent.tool.completed", tool_name=name, call_number=total_calls)
-            except (json.JSONDecodeError, ToolExecutionError, GovernedToolInputError, OSError, ValueError) as exc:
+            except GovernedToolAuditError as exc:
+                raise AgentAuditError(
+                    "NEXUS governed-tool audit delivery failed; execution stopped"
+                ) from exc
+            except (json.JSONDecodeError, ToolExecutionError, GovernedToolError, OSError, ValueError) as exc:
                 emit_event("agent.tool.failed", tool_name=name, call_number=total_calls, error_type=type(exc).__name__)
                 result = json.dumps({"error": redact_secrets(str(exc)[:500])})
+            if evidence_sink is not None:
+                arguments_digest = hashlib.sha256(
+                    json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                ).hexdigest() if isinstance(arguments, dict) else None
+                evidence = {
+                    "call_id": call_id,
+                    "tool_name": name,
+                    "arguments_sha256": arguments_digest,
+                    "result_sha256": hashlib.sha256(result.encode("utf-8")).hexdigest(),
+                    "result_chars": len(result),
+                    "outcome": "success" if tool_succeeded else "failed",
+                }
+                try:
+                    evidence_sink(evidence)
+                except Exception as exc:
+                    raise AgentAuditError("NEXUS tool-result evidence persistence failed; execution stopped") from exc
             outputs.append({
                 "type": "function_call_output",
                 "call_id": call_id,
@@ -256,6 +342,8 @@ def run_nexus_agent(
         history.extend(output_items)
         history.extend(outputs)
         rounds += 1
+        checkpoint("tool_round_completed", replay_history=history, rounds_done=rounds,
+                   calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
         emit_event("agent.provider.requested", request_number=rounds + 2)
         response = client.responses.create(
             timeout=remaining_seconds(),

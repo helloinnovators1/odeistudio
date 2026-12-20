@@ -22,6 +22,7 @@ from odei_api.services.governed_tool_registry import (
     ToolDefinition,
 )
 from odei_api.services.mcp_gateway import McpGatewayError
+from odei_api.services.nexus_agent_lifecycle import NexusAgentLifecycleError
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
@@ -85,6 +86,17 @@ async def inspect_attached_project_excerpts(
         project = await _authorize_project(request, organization_id, project_id, principal)
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "PROJECT_STORE_UNAVAILABLE", "message": "Project authorization storage is temporarily unavailable."}) from exc
+
+    # Agent mode must never silently downgrade to an in-memory, non-resumable
+    # execution when durable lifecycle storage or its encryption key is absent.
+    # Fail before appending the user turn or contacting the model provider.
+    if payload.mode == "agent" and getattr(
+        request.app.state, "nexus_agent_lifecycle_store", None
+    ) is None:
+        raise HTTPException(status_code=503, detail={
+            "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
+            "message": "Durable Agent lifecycle storage is not configured; Agent execution is disabled.",
+        })
 
     agent_task = payload.messages[-1]["content"]
     repair_fields = (
@@ -317,6 +329,87 @@ async def inspect_attached_project_excerpts(
                 return
             persist_audit_event(event)
 
+        lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+        continuation_version = 0
+        evidence_sequence = 0
+
+        def persist_continuation(checkpoint: dict) -> None:
+            nonlocal continuation_version
+            if lifecycle_store is None:
+                return
+            scope = {
+                "organization_id": organization_id,
+                "project_id": project_id,
+                "conversation_id": conversation_id,
+                "actor_issuer": principal.issuer,
+                "actor_subject": principal.subject,
+                "run_id": agent_run_id,
+            }
+            if checkpoint.get("stage") == "run_completed":
+                operation = lifecycle_store.complete_continuation(
+                    **scope,
+                    expected_version=continuation_version,
+                    result=checkpoint.get("terminal_result", {}),
+                )
+            else:
+                operation = lifecycle_store.save_continuation(
+                    **scope,
+                    expected_version=continuation_version,
+                    payload={**checkpoint, "model": model, "mode": payload.mode},
+                )
+            future = asyncio.run_coroutine_threadsafe(operation, event_loop)
+            try:
+                continuation_version = future.result(timeout=15)
+            except Exception as exc:
+                future.cancel()
+                raise RuntimeError("NEXUS durable continuation checkpoint failed") from exc
+
+        def persist_tool_evidence(evidence: dict) -> None:
+            nonlocal evidence_sequence
+            if lifecycle_store is None:
+                raise RuntimeError("NEXUS durable evidence store is unavailable")
+            evidence_sequence += 1
+            future = asyncio.run_coroutine_threadsafe(
+                lifecycle_store.append_evidence(
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    conversation_id=conversation_id,
+                    actor_issuer=principal.issuer,
+                    actor_subject=principal.subject,
+                    run_id=agent_run_id,
+                    sequence=evidence_sequence,
+                    event_type="tool_result",
+                    evidence=evidence,
+                ),
+                event_loop,
+            )
+            try:
+                future.result(timeout=15)
+            except Exception as exc:
+                future.cancel()
+                raise RuntimeError("NEXUS tool-result evidence persistence failed") from exc
+
+        async def fail_active_continuation(failure_code: str) -> None:
+            if lifecycle_store is None or continuation_version < 1:
+                return
+            try:
+                await lifecycle_store.fail_continuation(
+                    organization_id=organization_id,
+                    project_id=project_id,
+                    conversation_id=conversation_id,
+                    actor_issuer=principal.issuer,
+                    actor_subject=principal.subject,
+                    run_id=agent_run_id,
+                    expected_version=continuation_version,
+                    failure_code=failure_code,
+                )
+            except (NexusAgentLifecycleError, PyMongoError, RuntimeError) as exc:
+                logger.exception("NEXUS continuation failure state could not be persisted")
+                raise HTTPException(status_code=503, detail={
+                    "code": "NEXUS_CONTINUATION_STATE_UNAVAILABLE",
+                    "message": "NEXUS could not durably close the interrupted Agent run; recovery is blocked until state is reconciled.",
+                }) from exc
+
         governed_tools = GovernedToolRegistry(
             mode=payload.mode,
             organization_id=organization_id,
@@ -398,8 +491,12 @@ async def inspect_attached_project_excerpts(
             cloud_model_consent=True, prior_messages=prior_messages,
             mode=payload.mode, event_sink=persist_runtime_event,
             governed_registry=governed_tools,
+            continuation_sink=persist_continuation if lifecycle_store is not None else None,
+            evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
         )
     except ModelConfigurationError as exc:
+        if "fail_active_continuation" in locals():
+            await fail_active_continuation("model_configuration_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -407,6 +504,8 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_CONFIGURED", "message": "The NEXUS model provider is not configured."}) from exc
     except McpGatewayError as exc:
+        if "fail_active_continuation" in locals():
+            await fail_active_continuation("mcp_gateway_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -417,6 +516,8 @@ async def inspect_attached_project_excerpts(
             "message": "A configured MCP integration could not be safely initialized.",
         }) from exc
     except (AgentAuditError, GovernedToolAuditError) as exc:
+        if "fail_active_continuation" in locals():
+            await fail_active_continuation("audit_delivery_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -427,6 +528,9 @@ async def inspect_attached_project_excerpts(
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
         }) from exc
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
+        logger.warning("NEXUS inspection rejected safely: %s", type(exc).__name__)
+        if "fail_active_continuation" in locals():
+            await fail_active_continuation("agent_runtime_error")
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
             outcome="failure", message_count=message_count,
@@ -436,6 +540,8 @@ async def inspect_attached_project_excerpts(
     except HTTPException:
         raise
     except Exception as exc:
+        if "fail_active_continuation" in locals():
+            await fail_active_continuation("inspection_unavailable")
         logger.warning("NEXUS read-only inspection failed: %s", type(exc).__name__)
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
