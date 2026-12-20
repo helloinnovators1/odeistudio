@@ -469,3 +469,28 @@ A further source audit of the Companion transaction journal found that `DurableW
 - At the immediate refresh, GitHub had not returned workflow runs for the resulting PR head. This is **not validated** until CI/security/container/desktop workflows appear and pass.
 
 This closes a validation inconsistency between the journal and lease identity boundaries; it does not complete the remaining Companion fault-injection, recovery, or cross-platform acceptance matrix.
+
+
+## Exact-head CI refresh — 2026-12-20
+
+Refreshed GitHub Actions against the current PR head SHAs. This is a point-in-time snapshot; queued, pending, in-progress, and empty job lists are not passes.
+
+| PR | Head SHA | Latest observed workflow state |
+|---|---|---|
+| #296 | `fdc425faecd3da9c27bcae277cb06274b45e326d` | API CI, Security Scanning, API Container Build completed successfully |
+| #297 | `6e7a7c06fad2b8d04c9a4444716588b76970ec61` | API CI and Security Scanning pending; Desktop Release queued |
+| #298 | `e9b8d912bb600d1c620cca53f339f9f5d6f857a9` | Security Scanning and Desktop Release succeeded; API CI queued |
+| #299 | `50deeaee3199f7941ccd903a4aede06ede7975f5` | Desktop Release succeeded; API CI and Security Scanning queued |
+| #300 | `eac93cabc2dba68defd804010ce501ce7eec6a52` | Security Scanning, API CI and API Container Build pending; Desktop Release queued |
+| #301 | `5ccebc3a0206bb2af9ceee1366051ce77c002c13` | API CI, Security Scanning, Desktop Release and API Container Build completed successfully |
+| #302 | `7d79c66d097003f4ecb6c2fc16f6377c22d2ddd4` | API Container Build succeeded; Desktop Release in progress; API CI and Security Scanning queued |
+| #303 | `d591e4a0d9efc9908a1f3daae6c6bfe9d2a0107c` | API Container Build succeeded; Desktop Release in progress; API CI queued; Security Scanning pending |
+| #264 | `186e4c1a582548409a096e0030873393589978eb` | Workflow refresh required; previous runs were queued/pending |
+
+For #300, the workflow-run job endpoint returned no jobs for several pending runs; the Desktop Release run exposed all three platform jobs as queued. For #297, API CI and Security Scanning had no job rows yet, while Desktop Release had Linux in progress and macOS/Windows queued. Do not infer success from these incomplete run states.
+
+## Active parallel work and release gates
+
+The parallel tracks remain: (1) NEXUS durable approval-to-execution and recovery, (2) Companion journal/lease fault injection and platform parity, (3) repository intelligence multi-language/incremental indexing, (4) MCP/browser least-privilege grants and isolation, (5) Studio authenticated responsive E2E, (6) ODID/MAC/MAD provider and deployment readiness, (7) isolated model training and evaluation, and (8) release/CI/protected-main hygiene.
+
+No PR in this snapshot is authorized for automatic merge solely because one or more checks passed. NEXUS write-capable tools remain disabled until the full authenticated approval, atomic consumption, execution evidence, restart recovery and independent verification lifecycle is accepted. Production remains NO-GO until MongoDB readiness and authenticated production smoke tests pass.
