@@ -606,3 +606,16 @@ PR #296's current branch documents successful exact-head API CI, security scanni
 ### Current integration boundary
 
 PR #302, #303, #301, #296 and this ledger PR remain open draft work, not merged to main. Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06 at this observation. PR #302 exact-head CI is pending/queued; PR #303 exact-head CI is not yet visible. No merge, production deployment, Vercel Sandbox use or production configuration change was performed. Continue exact-head validation, review and dependency reconciliation before integration.
+
+
+## CI scheduling refresh — PRs #302 and #303 (2026-12-20)
+
+A fresh Jobs API poll changes the earlier zero-job observation for PR #302. On exact head `835b24c57293b83795f7017a5859bd4ad8f956a1`:
+- API Container Build run `50620466703`: `build-and-smoke` passed.
+- API CI run `50620466757`: all 8 matrix/integration/web/security-support jobs have been created and are queued.
+- Security Scanning run `50620466699`: all 5 jobs have been created and are queued.
+- Desktop Release run `50620466684`: all 3 platform package jobs have been created; Linux is in progress and Windows/macOS are queued.
+
+Therefore PR #302 is no longer in the pending-with-zero-jobs state for these latest runs. The API container build is green, but API CI, security and desktop are not yet complete. Do not call the PR fully validated until those exact-head jobs finish.
+
+PR #303 exact head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41` remains mixed: API Container Build run `50620532332` has a build-and-smoke job in progress; Desktop Release run `50620532323` has all three platform jobs queued; API CI run `50620532438` and Security Scanning run `50620532329` currently return zero jobs. This is still a scheduling anomaly for those two workflows and not a code-test failure or pass. Preserve required checks and investigate the workflow/Actions control plane rather than weakening CI.
