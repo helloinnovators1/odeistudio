@@ -208,7 +208,7 @@ class MongoNexusAgentLifecycleStore:
             "organization_id": organization_id, "project_id": project_id,
             "conversation_id": conversation_id, "run_id": run_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-            "version": expected_version, "status": {"$in": ["running", "waiting"]},
+            "version": expected_version, "status": "running",
             "expires_at": {"$gt": now},
         }
         update = {
