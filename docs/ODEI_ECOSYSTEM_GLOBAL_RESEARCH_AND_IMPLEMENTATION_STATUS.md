@@ -1130,3 +1130,10 @@ Final exact-head poll: CodeQL Python/TypeScript analysis completed successfully.
 PR #264 received a focused correctness fix. `MongoMacProviderConnectionStore.request_connection` now catches the concrete PyMongo `DuplicateKeyError` type instead of inspecting `type(exc).__name__`. This prevents an unrelated exception with the same class-name string from being misreported as a duplicate provider/label conflict. Tests now use the real PyMongo exception for duplicate-key behavior and assert that a lookalike exception propagates unchanged.
 
 Implementation commit: `81bbfed27c3d3d751f097ebe51507021fd36f078`. Regression-test commit / current PR head: `8746ef07681ad2f4a03798fdb97b2cc60a21837b`. API CI run `50651899401` was triggered and was pending at first poll; no CI pass is claimed. This change does not enable provider operations or credentials; account authorization, vault integration and adapter conformance remain outstanding.
+
+
+### MAD rollback telemetry — exact-limit completeness correction (2026-12-20)
+
+PR #191 had a sample-boundary defect: querying exactly `limit` journal rows and setting `complete = len(rows) < limit` misreported a workspace with exactly the sample limit as truncated. The query now fetches one sentinel row beyond the requested limit, returns at most the requested sample, and computes completeness from whether the sentinel exists. Added regression coverage for exactly-at-limit and over-limit histories.
+
+Implementation commit: `bdc99c45e13ed2b4b6f25c952bc1278b191df185`. Test commit/current PR head: `025111955599859332b03839b3cbdb71fbdc16d3`. Exact-head CI was not yet visible at ledger update. The combined commit status includes a Vercel API deployment failure tied to the existing build-rate-limit page; no quota workaround or retry was attempted. This change improves the accuracy of the MAD dashboard sample-completeness signal; live telemetry, alerting, SLOs and end-to-end operational acceptance remain outstanding.
