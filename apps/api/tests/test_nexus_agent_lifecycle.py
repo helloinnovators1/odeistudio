@@ -388,3 +388,28 @@ def test_claim_marks_tampered_checkpoint_interrupted():
         assert continuations.document["status"] == "interrupted"
 
     asyncio.run(exercise())
+class _RevokedProjects:
+    async def find_one(self, _query):
+        return None
+
+
+def test_recovery_rechecks_current_project_membership_before_claim():
+    import asyncio
+
+    store = MongoNexusAgentLifecycleStore(
+        continuations=_ContinuationCollection(), approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_RevokedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-revoked",
+    }
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
+            await store.claim_continuation(**scope, expected_version=1)
+
+    asyncio.run(exercise())
+
