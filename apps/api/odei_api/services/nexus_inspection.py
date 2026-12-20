@@ -76,19 +76,25 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=400, detail={"code": "CLOUD_MODEL_CONSENT_REQUIRED", "message": "Explicit consent is required before sending chat or workspace data to the cloud model."})
     if payload.conversation_id is None:
         raise HTTPException(status_code=400, detail={"code": "CONVERSATION_REQUIRED", "message": "Read-only inspection requires a saved conversation."})
-    if payload.attachment_ids:
-        raise HTTPException(status_code=422, detail={
-            "code": "AGENT_IMAGE_INPUT_UNSUPPORTED",
-            "message": "Agent inspection currently accepts selected text excerpts only.",
+    is_resume = payload.resume_run_id is not None or payload.resume_expected_version is not None
+    if is_resume and (
+        payload.resume_run_id is None or payload.resume_expected_version is None
+        or payload.mode != "agent" or payload.workspace_files
+    ):
+        raise HTTPException(status_code=400, detail={
+            "code": "INVALID_AGENT_RESUME_REQUEST",
+            "message": "Agent resume requires a run ID and expected version; workspace context is restored from the encrypted checkpoint.",
         })
-    if not payload.workspace_files:
+    if not is_resume and not payload.workspace_files:
         raise HTTPException(status_code=400, detail={"code": "ATTACHED_EXCERPT_REQUIRED", "message": "Attach at least one file excerpt before enabling inspection."})
     if not payload.messages or payload.messages[-1].get("role") != "user":
         raise HTTPException(status_code=422, detail={"code": "INVALID_CHAT_HISTORY", "message": "The final conversation message must be from the user."})
-    try:
-        tools = SelectedExcerptTools(payload.workspace_files)
-    except SelectedExcerptToolError as exc:
-        raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
+    tools = None
+    if not is_resume:
+        try:
+            tools = SelectedExcerptTools(payload.workspace_files)
+        except SelectedExcerptToolError as exc:
+            raise HTTPException(status_code=422, detail={"code": "INVALID_ATTACHED_EXCERPT", "message": str(exc)}) from exc
 
     try:
         project = await _authorize_project(request, organization_id, project_id, principal)
@@ -106,7 +112,7 @@ async def inspect_attached_project_excerpts(
             "message": "Durable Agent lifecycle storage is not configured; Agent execution is disabled.",
         })
 
-    agent_task = payload.messages[-1]["content"]
+    agent_task = "" if is_resume else payload.messages[-1]["content"]
     repair_fields = (
         payload.execution_repair_task_id,
         payload.execution_repair_run_id,
