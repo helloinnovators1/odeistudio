@@ -153,8 +153,13 @@ class MongoNexusAgentLifecycleStore:
         )
 
     def _encrypt(self, payload: dict[str, Any], aad: bytes) -> dict[str, str]:
+        plaintext = _canonical(payload)
+        if len(plaintext) > _MAX_CONTINUATION_BYTES:
+            raise NexusAgentLifecycleError(
+                "Encrypted lifecycle payload exceeds the state size limit"
+            )
         nonce = secrets.token_bytes(12)
-        ciphertext = self._cipher.encrypt(nonce, _canonical(payload), aad)
+        ciphertext = self._cipher.encrypt(nonce, plaintext, aad)
         return {
             "nonce": base64.b64encode(nonce).decode("ascii"),
             "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
