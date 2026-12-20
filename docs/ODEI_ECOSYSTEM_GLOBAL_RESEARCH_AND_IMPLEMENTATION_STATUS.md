@@ -1036,3 +1036,8 @@ These are additions to research and acceptance requirements, not implementation 
 - PR #192 bounded Python AST workspace symbol inspection, head `42504567d5ac95e82c039bb82d5e6ae501318763`: API CI, API Container Build, Desktop Release and Security Scanning passed. Scope is Python-only, one selected file, 128 KiB source cap and 1,000-symbol output cap; this is not general multi-language repository intelligence.
 - PR #264 MAC deployment-readiness foundation, head `186e4c1a582548409a096e0030873393589978eb`: API CI, API Container Build, Desktop Release and Security Scanning passed. Provider adapters, vault and production deployment operations remain outstanding.
 - PRs remain Draft/unmerged unless separately recorded as merged. Exact-head CI does not mean mainline integration or production acceptance.
+
+
+### Companion packaging completion — PR #301
+
+A final poll of Desktop Release run `50649662578` for PR #301 head `8fd956f85891fec9b4a7d86c3608ef354b210a3f` shows Windows, macOS and Linux package jobs all completed successfully. GitHub release-asset publication was skipped by workflow conditions. Together with API CI, API Container Build and Security Scanning, all four workflow runs for this exact head completed successfully; release publication remains unverified/not performed. PR #301 remains Draft/unmerged pending review and integration.
