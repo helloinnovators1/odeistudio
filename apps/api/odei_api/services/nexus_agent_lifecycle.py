@@ -29,6 +29,7 @@ def _canonical(value: Any) -> bytes:
     try:
         return json.dumps(
             value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
         ).encode("utf-8")
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise NexusAgentLifecycleError("Lifecycle payload is not canonical JSON") from exc
