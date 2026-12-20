@@ -70,6 +70,22 @@ class _ContinuationCollection:
     def __init__(self):
         self.document = None
 
+    async def find_one(self, query):
+        if self.document is None:
+            return None
+        for key, expected in query.items():
+            actual = self.document.get(key)
+            if isinstance(expected, dict) and "$in" in expected:
+                if actual not in expected["$in"]:
+                    return None
+            elif isinstance(expected, dict) and "$gt" in expected:
+                if actual is None or actual <= expected["$gt"]:
+                    return None
+            else:
+                if actual != expected:
+                    return None
+        return dict(self.document)
+
     async def insert_one(self, document):
         if self.document is not None:
             raise RuntimeError("duplicate")
