@@ -446,3 +446,12 @@ These are workflow states at the time of this audit, not claims that queued/in-p
 Continue independent safe workstreams in parallel: NEXUS lifecycle integration and failure injection; Companion transaction recovery; repository-index correctness and retrieval quality; MCP/browser authorization; Studio responsive/accessibility journeys; MAC provider/deployment readiness; MAD telemetry; training worker isolation; ODID identity and tenant grants; dependency and desktop security maintenance. Reconcile stacked branches carefully and do not merge stale branches wholesale.
 
 No production deployment, Vercel Sandbox use, protected-main bypass, destructive branch cleanup or enabling of write-capable NEXUS tools is authorized by this audit. Production remains NO-GO until MongoDB readiness, ODID issuer/client/resource/scopes, persistent worker hosting, API/frontend compatibility, authenticated staging journeys and independent release review are evidenced.
+
+
+## Desktop helper output correction — 2026-12-20 (cross-branch remediation)
+
+A source review of the shared `apps/desktop/scripts/patch-node-gyp.cjs` helper found that one status-message string used a double-escaped newline. When the compatibility patch was applied, the helper would print the literal characters `\\n` instead of ending the message with a newline. This did not change the patch transformation itself, but it was a real CLI output defect.
+
+The correction now uses a normal JavaScript newline escape in both success and already-compatible output paths. It was propagated to the active branches for PRs #298, #299, #300, #302, #303 and #264 to avoid branch-specific behavior. New exact-head workflow runs have been triggered for #298, #299, #300 and #302 and were queued at the audit snapshot. PRs #303 and #264 had not yet exposed new exact-head workflow runs when checked. No validation is claimed for these new commits until their runs complete.
+
+The previous all-green results for #299, #300 and #302 apply to their prior SHAs only; the newline correction creates new heads and requires fresh CI. This is a small CLI correctness fix, not evidence that desktop packaging, NEXUS lifecycle or production readiness is complete.
