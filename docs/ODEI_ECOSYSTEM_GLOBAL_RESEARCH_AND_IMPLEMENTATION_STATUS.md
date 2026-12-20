@@ -1172,3 +1172,20 @@ This section supersedes earlier pending-state notes for the exact refs below.
 - No production deployment, production MongoDB readiness, ODID readiness, provider credentials, or authenticated production E2E acceptance is inferred from these CI results.
 
 **Release posture remains NO-GO** until the production prerequisites and security acceptance in Sections 5–6 are independently demonstrated. Open Draft PRs require review and protected-main gates; do not merge solely because checks are green.
+
+## 13. Superseding exact-head validation refresh — 2026-12-20 14:24 UTC
+
+This section supersedes the pending-check note in Section 12.
+
+PR #267 current head is `4fa0c9dedb331a67bb13695a787b47a9072856c6`. Fresh workflows for this exact head all completed successfully:
+
+- API CI: run `50636187104` — success.
+- Desktop Release: run `50636187113` — success.
+- API Container Build: run `50636187187` — success.
+- Security Scanning: run `50636187193` — success.
+
+The branch now contains both the production MongoDB data-source confirmation gate and the desktop node-gyp compatibility reconciliation. This validates the PR branch's automated checks only. It does not establish that the production MongoDB source has been independently reconciled, authorize setting `PRODUCTION_DATA_SOURCE_CONFIRMED=true`, or prove production readiness. Keep the flag false/unset until the documented operator evidence exists.
+
+PR #267 remains Draft/open and requires independent review and normal protected-main checks. No merge, deployment, secret change, database mutation or production traffic switch is implied by these passing checks.
+
+Current parallel PR inventory checked at this refresh: #252 training worker, #264 MAC readiness, #267 production data-source gate, #296 NEXUS lifecycle, #297 research ledger, #300/#301 Companion, #302 MCP schema, #303 repository index, #304 release fixes, and stale documentation branches #305/#306. All were open Draft PRs at the time of inspection. Green checks are branch validation, not acceptance or merge authorization. Reconcile stale documentation branches with the current ledger instead of merging duplicate/outdated status documents.
