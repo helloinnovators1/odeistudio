@@ -966,3 +966,28 @@ This update records the current repository inventory and does not promote any Dr
 - Training execution remains disabled until isolated worker, resource limits, signed job envelope, lease fencing, checkpoint/recovery, evaluation and artifact promotion/rollback acceptance pass.
 - Production remains NO-GO until MongoDB target/topology/data/migration/backup evidence, ODID production identity, provider vault/adapters, hardened workers and authenticated end-to-end workflows are independently verified.
 - No deployment quota workaround, production traffic switch, secret mutation, data mutation or branch-protection weakening is authorized by this status update.
+
+
+### Global research refresh — agent engineering discipline, full-stack evaluation and security (2026-12-20)
+
+This update adds research that changes ODEI's acceptance strategy. The literature shows that passing a bounded code-generation test is not equivalent to reliable software-engineering execution. ODEI should evaluate process discipline, security and operational integration as separate dimensions.
+
+#### Research additions
+
+- **Agentic coding systems and evaluation survey (2026, coverage through 2026-02-28):** classifies coding agents by interaction paradigm, computational architecture, deployment form, orchestration and human oversight; distinguishes bounded repository tasks from lifecycle-wide objectives and notes that public evidence does not establish reliable production lifecycle ownership. https://link.springer.com/article/10.1007/s41019-026-00371-9
+- **Code-agent security survey (Information and Software Technology, 2026):** synthesizes attack surfaces spanning tool use, memory, skills and supply chain; recommends prevention, detection, containment and recovery coverage, MCP capability attestation, information-flow controls and end-to-end supply-chain security. Treat its reported attack rates as study-specific, not as universal product prevalence. https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- **ABC-Bench (Findings of ACL 2026):** evaluates 224 backend tasks across 8 languages and 19 frameworks with environment setup, containerized service startup and external API tests. This supports adding deployment and API integration tests beyond patch-level checks. https://aclanthology.org/2026.findings-acl.1142/
+- **OmniCode (Findings of ACL 2026):** spans 1,794 tasks across Python, Java and C++ and includes bug fixing, test generation, code-review fixes and style fixes. This supports multi-language and multi-task repository-intelligence evaluation rather than treating Python AST coverage as general code intelligence. https://aclanthology.org/2026.findings-acl.2020/
+- **SecureVibeBench (ACL 2026):** evaluates multi-file secure coding scenarios with functional tests and static/dynamic security oracles. The reported best system result is specific to that benchmark and demonstrates why ODEI should require both functional and security verification. https://aclanthology.org/2026.acl-long.1107/
+- **RigorBench (2026):** evaluates planning fidelity, verification coverage, recovery efficiency, abstention quality and atomic transition integrity. These process dimensions map directly to NEXUS lifecycle acceptance and should be recorded alongside task outcomes. https://arxiv.org/abs/2606.22678
+
+#### Engineering implications for ODEI
+
+1. Extend the NEXUS acceptance matrix beyond final answer/test success: measure plan-to-action fidelity, approval correctness, tool-call binding, recovery, abstention and atomic state transitions.
+2. Require independent functional and security oracles for write-capable tool paths; do not equate passing unit tests with safe patches.
+3. Add backend integration acceptance: reproducible environment setup, container startup, health/readiness checks, authenticated API tests and deployment artifact identity.
+4. Expand repository intelligence evaluation across multiple languages and task families (bug repair, test generation, review remediation and style fixes). Keep unsupported languages explicitly labelled rather than inferred as supported.
+5. Evaluate long-horizon and crash-recovery behavior with repeated runs and recorded variance; pin model/scaffold/tool versions and budgets for reproducibility.
+6. Include memory, skill/MCP, browser, terminal, dependency and supply-chain attack paths in the threat model. Validate prevention, detection, containment and recovery, not just static allowlists.
+
+These are research-informed acceptance requirements and backlog additions, not claims that the corresponding product capabilities have already been implemented.
