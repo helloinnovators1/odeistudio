@@ -975,7 +975,7 @@ def test_expired_worker_is_reclaimed_only_from_safe_checkpoint_and_lease_rotates
             **scope, expected_version=0, worker_lease_id=old_lease,
             payload={"stage": "tool_round_completed", "history": []},
         )
-        continuations.document["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+        continuations.document["expires_at"] = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
         claimed = await store.claim_continuation(
             **scope, expected_version=version,
         )
