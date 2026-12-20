@@ -21,6 +21,16 @@ class MongoNexusAttachmentStore:
     def __init__(self, collection: Any):
         self._collection = collection
 
+    @staticmethod
+    def _validate_worker_lease(worker_id: str, lease_id: str) -> None:
+        if (
+            not isinstance(worker_id, str) or not worker_id.strip()
+            or len(worker_id) > 128
+            or not isinstance(lease_id, str)
+            or not re.fullmatch(r"[a-f0-9]{32}", lease_id)
+        ):
+            raise NexusAttachmentStoreError("Image verification lease identity is invalid")
+
     async def initialize(self) -> None:
         await self._collection.create_index(
             [("attachment_id", 1)], unique=True,
@@ -108,9 +118,9 @@ class MongoNexusAttachmentStore:
         """Atomically lease the next eligible quarantined attachment."""
         from pymongo import ReturnDocument
 
+        self._validate_worker_lease(worker_id, lease_id)
         if (
-            not worker_id or len(worker_id) > 128 or not re.fullmatch(r"[a-f0-9]{32}", lease_id)
-            or type(lease_seconds) is not int or not 30 <= lease_seconds <= 900
+            type(lease_seconds) is not int or not 30 <= lease_seconds <= 900
             or type(max_attempts) is not int or not 1 <= max_attempts <= 10
         ):
             raise NexusAttachmentStoreError("Image verification lease configuration is invalid")
@@ -171,8 +181,10 @@ class MongoNexusAttachmentStore:
         worker_id: str, lease_id: str, expected_sha256: str, reason_code: str,
     ) -> bool:
         """Permanently reject a definitively unsafe payload and clear its lease."""
+        self._validate_worker_lease(worker_id, lease_id)
         if (
-            not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
+            not isinstance(expected_sha256, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
             or reason_code not in {"malware_detected", "decode_failed", "integrity_failed"}
         ):
             raise NexusAttachmentStoreError("Image rejection evidence is invalid")
@@ -202,6 +214,7 @@ class MongoNexusAttachmentStore:
         max_attempts: int = 5,
     ) -> bool:
         """Release a failed lease with bounded exponential retry or manual-review state."""
+        self._validate_worker_lease(worker_id, lease_id)
         if type(scan_attempts) is not int or scan_attempts < 1:
             raise NexusAttachmentStoreError("Image verification attempt count is invalid")
         now = datetime.now(timezone.utc)
@@ -243,8 +256,7 @@ class MongoNexusAttachmentStore:
         worker_id: str, lease_id: str,
     ) -> dict[str, Any] | None:
         """Fetch exact bytes only for the owner and currently valid worker lease."""
-        if not worker_id or len(worker_id) > 128 or not re.fullmatch(r"[a-f0-9]{32}", lease_id):
-            raise NexusAttachmentStoreError("Image verification lease identity is invalid")
+        self._validate_worker_lease(worker_id, lease_id)
         return await self._collection.find_one(
             {
                 "attachment_id": attachment_id, "organization_id": organization_id,
@@ -267,8 +279,10 @@ class MongoNexusAttachmentStore:
         worker_id: str, lease_id: str,
     ) -> bool:
         """Atomically promote one unchanged quarantined record after both gates pass."""
+        self._validate_worker_lease(worker_id, lease_id)
         if (
-            not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
+            not isinstance(expected_sha256, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", expected_sha256)
             or type(width) is not int or not 1 <= width <= 8192
             or type(height) is not int or not 1 <= height <= 8192
             or decoded_format not in {"JPEG", "PNG", "WEBP", "GIF"}
