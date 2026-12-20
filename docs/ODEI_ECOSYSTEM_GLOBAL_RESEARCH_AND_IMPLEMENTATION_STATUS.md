@@ -1864,3 +1864,20 @@ A fresh poll was performed against each current PR head, not earlier superseded 
 - PR #326 head `589fc431e3eb92fd85f5adca132a1eeeb5ccd1f8`: API CI `50681027053`, API Container Build `50681027174`, Security Scanning `50681027051` pending; Desktop Release `50681027061` queued.
 
 This snapshot supersedes older workflow-state descriptions for these exact heads. It does not supersede older commits or claim any checks passed. Continue polling and inspect completed failures; fix root causes before retrying. All affected PRs remain Draft/open/unmerged pending exact-head validation and independent review. No deployment, production traffic change, training activation or NEXUS write-tool enablement was performed.
+
+
+## 2026-12-20 checkpoint path validation follow-up
+
+- PR #252 (feat/isolated-training-worker-reconciled) received additional checkpoint artifact validation in apps/training-worker/odei_training_worker/checkpoints.py.
+- Commit b378f989c42f227c94fc9f24aba7d7a9c6df9e04 rejects malformed, non-string, duplicate, traversal, empty-component, NUL-containing, Windows-drive and backslash artifact paths before sorting or filesystem access. Recovery also rejects malformed artifact records, boolean sizes and invalid schema-version types.
+- Commit 7070d771384ad380d52eb77a8b52392ca825c8c1 adds regression cases for malformed and non-portable artifact path inputs.
+- Exact latest PR #252 head: 7070d771384ad380d52eb77a8b52392ca825c8c1.
+- Training Worker CI run 50681939268 was queued at the exact-head poll. No test pass is claimed until that run completes.
+- Training remains disabled. This work improves manifest path validation; it does not establish OS-level process isolation, enforced resource quotas, GPU scheduling, multi-host leases or production model promotion.
+
+## Current exact-head validation reminder
+
+- PRs #317–#326 remain Draft/open/unmerged. Their latest exact heads were polled; the corresponding API CI, container, security and desktop workflows were queued or pending at poll time. Do not infer success from older heads.
+- PR #252 latest exact-head Training Worker CI is pending/queued as above.
+- Vercel bot comments continue to report the daily API deployment limit (>100 deployments, retry window 24 hours / 1 day). Do not bypass this limit or initiate repeated deployments; keep source and CI work separate from deployment.
+- No production deployment, traffic switch, production database mutation, training activation or NEXUS write-tool enablement is claimed.
