@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -108,7 +109,7 @@ def _validate_schema_node(schema: Mapping[str, Any]) -> None:
         for key in ("minimum", "maximum"):
             if key in schema and (
                 isinstance(schema[key], bool) or not isinstance(schema[key], (int, float))
-                or not __import__("math").isfinite(schema[key])
+                or not math.isfinite(schema[key])
             ):
                 raise ValueError("tool numeric bounds are invalid")
         if schema.get("minimum", float("-inf")) > schema.get("maximum", float("inf")):
@@ -143,7 +144,7 @@ def _validate_value(specification: Mapping[str, Any], value: Any) -> None:
         if len(value) > specification.get("maxLength", _MAX_ARGUMENT_BYTES):
             raise GovernedToolInputError("tool argument is longer than allowed")
     elif expected in {"integer", "number"}:
-        if isinstance(value, float) and not __import__("math").isfinite(value):
+        if isinstance(value, float) and not math.isfinite(value):
             raise GovernedToolInputError("tool argument must be finite")
         if "minimum" in specification and value < specification["minimum"]:
             raise GovernedToolInputError("tool argument is below the allowed minimum")
