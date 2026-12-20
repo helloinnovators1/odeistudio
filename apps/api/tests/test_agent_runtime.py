@@ -544,7 +544,10 @@ def test_agent_rejects_unsafe_or_terminal_resume_checkpoint_before_provider(stag
         "tool_names": [],
         "model": "test-model",
         "mode": "agent",
+        "workspace_files": [{"path": "src/main.py", "content": "x"}],
     }
+    if stage == "run_completed":
+        checkpoint["terminal_result"] = {"output": "already completed"}
     with pytest.raises(AgentRuntimeError, match="safe replay boundary"):
         run_nexus_agent(
             client, model="test-model", task="",
