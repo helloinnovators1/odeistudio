@@ -1245,3 +1245,26 @@ Continue in parallel with exact-head evidence and no weakening of security gates
 7. Studio/Desktop: authenticated responsive journeys, accessibility and cross-platform packaging.
 
 No production data-source attestation, deployment, secret change, protected-branch bypass or NEXUS write enablement is authorized by this follow-up.
+
+
+### Follow-up audit: MCP dispatch and training artifact boundaries
+
+Two additional concrete boundary defects were identified and fixed on existing module branches.
+
+**PR #302 — MCP dispatch validation**
+- Runtime dispatch now validates the actual argument object against the exact narrowed tool schema after rechecking the schema digest.
+- Unknown keys, missing required keys, incorrect primitive types, non-finite numbers, range/length violations and enum violations are rejected.
+- Valid omitted optional arguments remain supported.
+- Commit: `3d9685060446ef1aa8ab0be2cf57c4f5521a0e0f`.
+- At the last check, API CI, Security Scanning, API Container Build and Desktop Release were pending/queued for the new head. No passing result is claimed.
+
+**PR #252 — training artifact staging**
+- Artifact staging now requires a normalized relative path and rejects symlinked path components, not just a symlink at the final filename.
+- Added tests for invalid relative paths and a symlinked parent directory that resolves back inside the allowed root.
+- Implementation commit: `2492ab359508db9de145e3e683840635a71d41fb`.
+- Test commit / current head at audit: `5f53ea05fd31f28410a1f1bab16bce1cf1ad6dd0`.
+- Two isolated-worker-tests checks were queued for that exact head. No passing result is claimed.
+
+Both PRs remain Draft and unmerged. These changes strengthen local validation but do not establish production readiness. Training still lacks an OS-enforced isolated execution runtime, and MCP write-capable tools remain gated by NEXUS approval and recovery acceptance.
+
+The Vercel API deployment status at this audit reported the daily deployment-rate limit. Repository-level work and CI continue without repeated deployment attempts.
