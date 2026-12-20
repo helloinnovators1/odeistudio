@@ -144,3 +144,36 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_numeric_tool_arguments_must_be_finite_before_approval_or_dispatch(value):
+    calls = []
+    registry, events = _registry(lambda args: calls.append(args) or "ok")
+    with pytest.raises(GovernedToolError, match="finite number"):
+        registry.execute("run_diagnostics", {"profile": value})
+    assert calls == []
+    assert events == []
+
+
+def test_nested_non_finite_values_are_rejected_as_noncanonical_json():
+    calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_payload", {"payload": {"measurement": float("nan")}})
+    assert calls == []
