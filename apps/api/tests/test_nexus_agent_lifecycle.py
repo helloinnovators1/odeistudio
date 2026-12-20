@@ -228,3 +228,23 @@ def test_failed_continuation_is_terminal_and_cannot_be_claimed():
             await store.claim_continuation(**scope, expected_version=version)
 
     asyncio.run(exercise())
+
+def test_approval_issue_rejects_malformed_tool_digest_and_scope():
+    import asyncio
+
+    store = _store()
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-approval",
+        "tool_name": "workspace_write", "arguments_sha256": "z" * 64,
+    }
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="digest"):
+            await store.issue_approval(**scope)
+        valid = {**scope, "arguments_sha256": "a" * 64, "actor_issuer": "http://invalid"}
+        with pytest.raises(NexusAgentLifecycleError, match="identity"):
+            await store.issue_approval(**valid)
+
+    asyncio.run(exercise())
