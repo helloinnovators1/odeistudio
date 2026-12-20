@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent, _tool_schema_fingerprint
+from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
@@ -599,7 +600,7 @@ def test_agent_rejects_resume_checkpoint_with_inconsistent_call_history(tmp_path
         "tool_names": ["read_attached_excerpt"],
         "model": "test-model",
         "mode": "agent",
-        "tool_schema_sha256": _tool_schema_fingerprint([{"type": "function", "name": "read_attached_file"}]),
+        "tool_schema_sha256": _tool_schema_fingerprint(SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]).schemas()),
         "workspace_files": [{"path": "src/main.py", "content": "x"}],
     }
     with pytest.raises(AgentRuntimeError, match="replay counters"):
