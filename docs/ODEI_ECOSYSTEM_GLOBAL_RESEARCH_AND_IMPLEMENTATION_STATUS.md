@@ -883,3 +883,42 @@ All five PRs remain open Draft PRs at this poll. Passing exact-head CI does not 
 ### Release posture
 
 Production remains **NO-GO**. Keep write-capable NEXUS tools disabled until the actual model-tool loop passes exact principal/project/tool/argument binding, atomic one-use approval consumption, encrypted continuation, worker fencing, process-restart recovery, independently verified results and audit tests. The mainline smoke failure, ODID production configuration, MongoDB identity/data/topology/backup acceptance, worker fleet, production secrets, authenticated E2E, desktop target-device acceptance and independent review remain separate gates.
+
+
+## Exact-head validation and acceptance backlog refresh — 2026-12-20 (latest continuation)
+
+### PR #304 integrated release remediation — exact-head result
+
+- Current head: `3d7f228993c96f19521d8269b75fb07b544048d3`.
+- API CI completed successfully: Ubuntu/Windows Python 3.10 and 3.12, web, MongoDB integration, production-smoke-script and desktop-security checks passed.
+- Security Scanning completed successfully: CodeQL, secret scanning, Python dependency audit, web dependency audit and desktop dependency audit passed.
+- Desktop Release completed successfully: Linux, Windows and macOS packaging passed. Draft release-asset publication was skipped.
+- The exact-head result validates the corrected node-gyp diagnostic escaping and the standalone ODEI smoke/DOMPurify changes on this PR branch. It does not merge the PR or establish production readiness.
+- PR #304 remains a Draft pull request. Independent review, merge protection and deployment acceptance remain required.
+
+### Current open acceptance backlog — latest issue search
+
+The repository's open issue search still includes these distinct acceptance areas:
+- CI scheduling / Actions runs pending with zero jobs (#269).
+- Durable multi-file Companion transactions and crash recovery.
+- NEXUS governed agent tool loop, verification and bounded repair.
+- Browser end-to-end, accessibility and responsive visual regression coverage.
+- Isolated browser automation, MCP integrations and event-driven agents.
+- Parallel agents, worktrees, durable jobs and resumable sessions.
+- Project-scoped repository indexing and code intelligence.
+- Production MongoDB readiness before traffic cutover.
+- Production deployment path under the integrated `/odeistudio` mount.
+- Project deletion, Companion lease and GridFS recovery acceptance.
+- DOMPurify/Monaco dependency remediation.
+- Protected-main required reviews and CI/security status checks.
+- Dependency-aware NEXUS dispatch gating.
+
+These are not all interchangeable tasks: several require distinct infrastructure or acceptance environments. Keep each issue open until its own implementation and evidence are complete.
+
+### Parallel execution / governance update
+
+- PRs #297 and #304 remain open Draft PRs; no merge or production deployment is implied by passing checks.
+- PR #301 (Companion journal validation), #302 (MCP schema validation), and #303 (repository-index bounds) remain separate implementation streams. Their earlier passing exact-head checks do not prove the complete product lifecycle or production operation.
+- The NEXUS actual model-tool loop remains a separate P0 integration/acceptance gate. Do not enable write-capable tools until encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approval, worker lease fencing, process-restart recovery, independently verified results and audit persistence all pass.
+- Continue independent work in Studio responsiveness, MAC provider/deployment execution, MAD telemetry/rollback, ODID production identity, model training isolation/evaluation, MCP OAuth, repository intelligence, desktop acceptance and durable automation. Do not mark a module complete based on research documents or isolated foundations.
+- Production remains **NO-GO** until MongoDB topology/data/backup readiness, ODID configuration, API/worker readiness, authenticated frontend/API E2E, production smoke and independent review are accepted.
