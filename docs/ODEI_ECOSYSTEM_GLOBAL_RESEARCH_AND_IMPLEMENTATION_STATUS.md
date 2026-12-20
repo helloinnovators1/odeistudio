@@ -1605,3 +1605,19 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - Regression tests cover invalid numeric bounds, booleans, non-mapping registries, invalid provider names and incomplete adapters.
 - PR #318 latest head: 60bc325aa2fd88518bbbc422a3c483edd796de7d. Workflow discovery had not returned runs at ledger update time; no CI pass is claimed. PR remains Draft pending exact-head checks and independent review.
 - PR #317 exact-head API CI and API container build passed. Security Scanning remains in progress; its web dependency audit failed because the main branch dependency tree resolves a vulnerable DOMPurify version through Monaco. The DOMPurify override is tracked in PR #307 and must be validated on the integrated head. PR #317 remains Draft.
+
+
+## 2026-12-20 ODID trusted endpoint validation hardening
+
+- PR #319 (fix/odid-trusted-endpoint-validation-20261220) adds strict validation for identity issuer and JWKS endpoint URLs: exact HTTPS URLs only, rejecting URL userinfo, query strings, fragments, malformed ports and surrounding whitespace.
+- Access-token verification now rejects empty or whitespace-padded audience configuration rather than silently using it.
+- Added regression tests for unsafe issuer/JWKS URLs and malformed audience values. This is configuration hardening only; production ODID issuer/client/audience/JWKS configuration remains unprovisioned and ODID is not enabled in production.
+- Latest PR #319 head: 15f462800573ca826f81af979cda2305bbb60295. Workflow discovery had not returned exact-head runs at ledger update time; no CI pass is claimed. PR remains Draft.
+
+## Current validation snapshot
+
+- PR #316 exact-head API CI, API container build and Security Scanning passed at the recorded head.
+- PR #317 exact-head API CI and API container build passed; Security Scanning failed due the inherited web dependency audit finding. Do not use the breaking Monaco downgrade suggested by `npm audit fix --force`; validate the DOMPurify override integration from PR #307 instead.
+- PR #318 exact-head API CI, API container build and Security Scanning were queued at the last poll; no pass is claimed.
+- PR #319 exact-head workflow runs had not yet appeared at the last poll; no pass is claimed.
+- PR #305 ledger workflow runs are pending/queued on the latest recorded ledger commit; no pass is claimed.
