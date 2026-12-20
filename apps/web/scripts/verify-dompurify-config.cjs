@@ -10,7 +10,15 @@
 // dependency or Monaco's emitted bundle is patched; those require inspection.
 const fs = require("node:fs");
 const path = require("node:path");
-const ts = require("typescript");
+const typescriptModule = require("typescript");
+// TypeScript 7 exposes its compiler namespace through the default export in
+// CommonJS consumers. Keep compatibility with releases that expose it directly.
+const ts = typescriptModule.ScriptTarget
+  ? typescriptModule
+  : typescriptModule.default;
+if (!ts?.ScriptTarget || !ts?.createSourceFile || !ts?.forEachChild) {
+  throw new Error("The installed TypeScript package does not expose the compiler API required by the DOMPurify guard.");
+}
 
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 
