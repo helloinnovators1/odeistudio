@@ -1437,3 +1437,28 @@ PR #311 and #313 were already retargeted to PR #312's desktop-remediation branch
 The version-aware node-gyp 13.2+ / tar v8 compatibility script from PR #312 was explicitly propagated to the heads of PRs #309, #310, #311, #313 and #314 after their retargeted packaging jobs still resolved the older branch-side script. This is a deliberate fix to the actual merge-tree conflict: retargeting alone did not ensure the updated compatibility script won the merge. Exact-head workflows have been re-triggered for #311 and #313 and are queued/in progress; #309 and #310 currently show only their container build workflow queued after the script commits, so complete API/security/desktop exact-head validation must still be confirmed. PR #314's latest head includes the typography test, global font tokens, DOMPurify override/lockfile and the version-aware node-gyp script; its latest check-run set has not yet populated. Do not claim these latest heads pass until the checks complete.
 
 The original PR #314 web dependency audit failure was confirmed by job logs as DOMPurify <=3.4.18 inherited through Monaco. The original PR #314 Linux/macOS packaging failure was confirmed as the pre-remediation node-gyp install.js layout guard. The branch now includes the audited DOMPurify override and node-gyp compatibility script, but these latest changes need fresh checks.
+
+
+## 2026-12-20 continued parallel work — typography and lifecycle follow-up
+
+### Global Google Fonts requirement
+
+The user's ecosystem-wide typography requirement is now explicit: every ODEI Studio product surface should use Google Fonts. PR #314 `Establish global Google Fonts typography system` is Draft/open/unmerged. Its latest head is `7f2f58982d7573b4b7066c4375ac5abaa028234f`. The shared web document loads Inter and JetBrains Mono, exposes `--odei-font-sans` and `--odei-font-mono`, and documents fallback/offline behavior and adoption requirements. This covers shared web-rendered modules and the Electron-hosted web renderer. Independent frontends and native-only surfaces still require audit/adoption. Universal coverage must not be claimed until those surfaces are verified.
+
+PR #314 also contains the DOMPurify 3.5.1 override and version-aware node-gyp compatibility patch. Latest exact-head workflows observed: API CI run `50671938224` pending/no jobs returned; Security Scanning run `50671938219` queued. No exact-head green result is recorded yet. Vercel bot again reported `api-deployments-free-per-day`; deployment quota was not bypassed.
+
+### Fresh validation of parallel remediation branches
+
+- PR #309 latest head `b50d2e8d11c9d3ca6d4dc13cd3e105b83be077d3`: API Container Build run `50671905570` passed; API CI `50671905551` pending; Security Scanning `50671905755` queued.
+- PR #310 latest head `f71cecbde4ad03c3fc3f07a0cfd149ac4b622c83`: API CI `50671912170` pending; API Container Build `50671912248` queued/in progress; Security Scanning `50671912295` pending.
+- PR #311 latest head `857bc51552dae84d203c09c2e6bc294393529363`: API Container Build `50671914655` passed; API CI `50671914651` in progress (web and production-smoke jobs passed; Python matrices, MongoDB and desktop-security jobs queued); Security Scanning `50671914649` in progress (secret scan and desktop dependency audit passed; CodeQL passed; Python and web dependency audits in progress).
+- PR #313 latest head `0c315aa8a5936abbf7388dec9fd3facd0722a77e`: API Container Build `50671918908` passed; API CI `50671918855` in progress (desktop-security passed; remaining jobs queued); Security Scanning `50671918987` in progress (web dependency audit passed, CodeQL in progress, other audits queued).
+- PR #308 exact head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313`: API CI, API Container Build and Security Scanning passed. This is a request-abort cleanup fix, not full lifecycle acceptance.
+- PR #301 exact head `8fd956f85891fec9b4a7d86c3608ef354b210a3f`: API CI, API Container Build, Security Scanning and Windows/macOS/Linux packaging passed; release asset publication skipped. Native-device and full Companion crash/restart acceptance remain outstanding.
+- PR #296 exact head `09c121241db3e25346882294032bdff601989900`: API CI, API Container Build and Security Scanning passed. The PR remains Draft and does not by itself establish complete approval-to-write acceptance.
+
+All PRs above remain Draft/open/unmerged at this update. Do not infer merge or deployment from green checks. NEXUS write tools remain disabled until the full authenticated approval-to-execution and recovery suite passes. Training execution remains disabled pending isolation/resource/evaluation acceptance.
+
+### Typography follow-through still required
+
+Audit independent frontend bundles and native-only UI for font-family declarations and add the shared Inter/JetBrains Mono mapping where applicable. Add browser checks for successful font loading, fallback rendering when Google Fonts is blocked, and no competing hard-coded font stacks. Do not make startup dependent on third-party font availability.
