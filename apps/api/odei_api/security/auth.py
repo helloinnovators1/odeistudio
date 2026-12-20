@@ -204,6 +204,17 @@ async def get_current_principal(
         ) from exc
 
 
+def _is_bounded_identifier(value: Any, *, maximum: int) -> bool:
+    """Accept only canonical, bounded identifiers before using them in tenant queries."""
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and value == value.strip()
+        and len(value) <= maximum
+        and all(ord(character) >= 32 and ord(character) != 127 for character in value)
+    )
+
+
 async def require_organization_membership(
     memberships: Any,
     *,
@@ -211,8 +222,13 @@ async def require_organization_membership(
     organization_id: str,
 ) -> dict[str, Any]:
     """Resolve membership from server-side storage; never trust client role claims."""
-    if not organization_id.strip():
-        raise ValueError("organization_id is required")
+    if not _is_bounded_identifier(organization_id, maximum=128):
+        raise ValueError("organization_id must be a canonical identifier of at most 128 characters")
+    if (
+        not _is_bounded_identifier(principal.issuer, maximum=512)
+        or not _is_bounded_identifier(principal.subject, maximum=256)
+    ):
+        raise ValueError("verified identity issuer and subject must be canonical bounded identifiers")
     membership = await memberships.find_one(
         {
             "organization_id": organization_id,

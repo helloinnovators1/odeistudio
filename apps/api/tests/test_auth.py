@@ -200,6 +200,40 @@ async def test_membership_lookup_uses_verified_subject_and_tenant():
     }
 
 
+@pytest.mark.parametrize("organization_id", ["", " org-1", "org-1 ", "org-1\n", "x" * 129, None, 7])
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_noncanonical_organization_identifiers(organization_id):
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(ValueError, match="organization_id"):
+        await require_organization_membership(
+            collection,
+            principal=Principal(subject="user-123", issuer="https://identity.example.test/"),
+            organization_id=organization_id,
+        )
+    assert collection.query is None
+
+
+@pytest.mark.parametrize(
+    ("issuer", "subject"),
+    [
+        (" https://identity.example.test/", "user-123"),
+        ("https://identity.example.test/", "user-123\n"),
+        ("https://identity.example.test/" + "x" * 512, "user-123"),
+        ("https://identity.example.test/", "u" * 257),
+    ],
+)
+@pytest.mark.asyncio
+async def test_membership_lookup_rejects_malformed_verified_identity(issuer, subject):
+    collection = FakeMembershipCollection(None)
+    with pytest.raises(ValueError, match="issuer and subject"):
+        await require_organization_membership(
+            collection,
+            principal=Principal(subject=subject, issuer=issuer),
+            organization_id="org-1",
+        )
+    assert collection.query is None
+
+
 @pytest.mark.asyncio
 async def test_membership_lookup_denies_inactive_or_missing_membership():
     collection = FakeMembershipCollection(None)
