@@ -11,10 +11,24 @@ from odei_api.services.nexus_agent_lifecycle import (
 )
 
 
+class _AuthorizedProjects:
+    async def find_one(self, _query):
+        return {
+            "organization_id": "org", "project_id": "project",
+            "status": "active", "owner_issuer": "https://identity.example",
+            "owner_subject": "user",
+        }
+
+
+class _AuthorizedMemberships:
+    async def find_one(self, _query):
+        return None
+
+
 def _store():
     return MongoNexusAgentLifecycleStore(
         continuations=object(), approvals=object(), evidence=object(),
-        key=os.urandom(32), client=object(), projects=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(), project_memberships=_AuthorizedMemberships(),
     )
 
 
