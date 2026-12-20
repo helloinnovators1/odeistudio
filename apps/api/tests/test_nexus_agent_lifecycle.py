@@ -438,3 +438,34 @@ def test_revoked_project_access_blocks_continuation_load_and_approval_issue():
             )
 
     asyncio.run(exercise())
+
+def test_revoked_project_access_blocks_every_continuation_mutation():
+    import asyncio
+
+    revoked = MongoNexusAgentLifecycleStore(
+        continuations=_ContinuationCollection(), approvals=_ApprovalCollection(),
+        evidence=object(), key=os.urandom(32), client=object(),
+        projects=_RevokedProjects(), project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-revoked-mutations",
+    }
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
+            await revoked.save_continuation(
+                **scope, expected_version=0,
+                payload={"stage": "before_provider", "history": []},
+            )
+        with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
+            await revoked.complete_continuation(
+                **scope, expected_version=1, result={"answer": "must not persist"},
+            )
+        with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
+            await revoked.fail_continuation(
+                **scope, expected_version=1, failure_code="must_not_mutate",
+            )
+
+    asyncio.run(exercise())
