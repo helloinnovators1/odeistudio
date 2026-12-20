@@ -141,6 +141,52 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
         unsafe_record = await database["nexus_agent_continuations"].find_one(unsafe_scope)
         assert unsafe_record["status"] == "interrupted"
         assert unsafe_record["active_worker_lease_id"] is None
+
+        stop_run_id = f"run-{uuid4().hex}"
+        stop_scope = scope | {"run_id": stop_run_id}
+        stop_lease = uuid4().hex
+        stop_version = await store.save_continuation(
+            **stop_scope,
+            expected_version=0,
+            worker_lease_id=stop_lease,
+            payload={
+                "stage": "before_provider",
+                "history": [{"role": "user", "content": "finish the current operation"}],
+                "model": "integration-model",
+                "mode": "agent",
+            },
+        )
+        stop_request = await store.request_continuation_stop(
+            **stop_scope,
+            expected_version=stop_version,
+            worker_id="integration-worker",
+            worker_lease_id=stop_lease,
+        )
+        with pytest.raises(NexusAgentLifecycleError):
+            await store.request_continuation_stop(
+                **stop_scope,
+                expected_version=stop_request["version"],
+                worker_id="integration-worker",
+                worker_lease_id=stop_lease,
+            )
+        await store.append_evidence(
+            **stop_scope,
+            sequence=1,
+            event_type="tool_result",
+            worker_lease_id=stop_lease,
+            evidence={"result_sha256": "c" * 64},
+        )
+        assert await database["nexus_agent_evidence"].count_documents(stop_scope) == 1
+        terminal_version = await store.complete_continuation(
+            **stop_scope,
+            expected_version=stop_request["version"],
+            worker_lease_id=stop_lease,
+            result={"answer": "finished safely during stop"},
+        )
+        assert terminal_version == stop_request["version"] + 1
+        terminal_record = await database["nexus_agent_continuations"].find_one(stop_scope)
+        assert terminal_record["status"] == "completed"
+        assert terminal_record["active_worker_lease_id"] is None
     finally:
         await client.drop_database(database_name)
         await client.close()
