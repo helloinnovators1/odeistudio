@@ -11,7 +11,6 @@ from typing import Any, Protocol
 from odei_api.services.governed_tool_registry import (
     GovernedToolAuditError,
     GovernedToolError,
-    GovernedToolInputError,
     GovernedToolRegistry,
 )
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
