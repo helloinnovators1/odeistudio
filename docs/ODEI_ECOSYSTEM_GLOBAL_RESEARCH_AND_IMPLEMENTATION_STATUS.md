@@ -559,3 +559,27 @@ PR #297 remains open and Draft. Its current head at this refresh is `1f975b83686
 PR #301 was extended again at exact head `aba4a26b059918899c0cc1fb4b145e8828cbe7cf`. The pending-journal read path now re-runs the complete write-ahead manifest validator before returning records to recovery. This rechecks patch field shape, path safety, duplicate paths, operation semantics, UTF-8 content, before-image and result hashes, and aggregate size limits instead of trusting JSON merely because it was previously persisted. A regression test tampers with a persisted result hash and asserts that pending recovery rejects the record as corrupt. The branch, source, test and PR head were re-fetched and verified. Exact-head CI has started; Windows tests and macOS packaging were in progress while other jobs were queued. No test result is claimed until the jobs finish.
 
 This hardening protects the recovery consumer against malformed or tampered local journal payloads. It does not satisfy all of Issue #87's crash, concurrent-edit, native-handle and platform acceptance matrix.
+
+
+## Live follow-up — parallel MCP schema hardening (2026-12-20)
+
+### PR #302 — optional MCP argument schema validation
+
+PR #302 has been extended on its existing fix/mcp-optional-tool-schema-20261220 branch. In addition to preserving bounded optional tool arguments, the schema normalizer now rejects non-finite numeric bounds and inconsistent minimum/maximum pairs; string length constraints applied to non-string types, fractional/negative/oversized lengths, and minLength greater than maxLength; and enums with empty/oversized lists, duplicate values, values incompatible with the declared primitive type, oversized strings/integers, or non-finite numbers.
+
+Negative numeric bounds are accepted when valid, rather than incorrectly rejecting all negative values. Tests cover malformed and valid negative-bound cases, including very large integer enum values.
+
+Exact new head: 003ba98b19de33f6f2908a2f636b021eba0860dd. The changed service and test files were re-fetched after the sequential commits. GitHub reported push-triggered API CI and Security Scanning runs, but both currently have zero jobs and no completed results. Treat PR #302 validation as pending / workflow dispatch anomaly, not green. No merge or production enablement is authorized by this work.
+
+### Exact-head status refresh
+
+- PR #301 head aba4a26b059918899c0cc1fb4b145e8828cbe7cf: API CI and API container build completed successfully; Security Scanning and Desktop Release were still in progress at the last poll.
+- PR #303 head d591e4a0d9efc9908a1f3daae6c6bfe9d2a0107c: API CI, API Container Build, Security Scanning and Desktop Release workflows completed successfully at workflow level.
+- PR #296 head fdc425faecd3da9c27bcae277cb06274b45e326d: PR body documents prior exact-head API CI, security and container success; these are not proof of the outstanding live approval-to-write or process-kill/restart gates.
+- PR #297 remains a draft research ledger, not merged to main.
+
+### Architecture/security research cross-check
+
+The current MCP security guidance reinforces audience-bound tokens, short-lived scoped credentials, explicit per-client consent, exact redirect URI matching, single-use OAuth state, and principal-bound state handles. ODEI's MCP roadmap must therefore add OAuth audience validation, least-privilege per-tool grants, explicit consent and revocation, while keeping server allowlists deployment-owned and tools read-only until governed approvals are proven. References: MCP Authorization Security Considerations and Security Best Practices; OWASP MCP Security Cheat Sheet.
+
+Production remains NO-GO. Main is unchanged at aceae134b7eb5acfeaa826aab2ecffd886bc4d06; the PRs above are unmerged. Continue parallel lanes, but require exact-head checks, review, dependency reconciliation, MongoDB/ODID/API-worker readiness and authenticated end-to-end evidence before release.
