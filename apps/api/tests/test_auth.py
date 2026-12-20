@@ -217,7 +217,7 @@ async def test_membership_lookup_rejects_noncanonical_organization_identifiers(o
     ("issuer", "subject"),
     [
         (" https://identity.example.test/", "user-123"),
-        ("https://identity.example.test/", "user-123\\n"),
+        ("https://identity.example.test/", "user-123\n"),
         ("https://identity.example.test/" + "x" * 512, "user-123"),
         ("https://identity.example.test/", "u" * 257),
     ],
