@@ -1415,3 +1415,16 @@ Correction committed:
 - PR comment posted with the root cause and fix.
 
 At the first poll after this commit, macOS/Linux/Windows packaging and build-and-smoke were queued. Fresh API test, MongoDB, web, desktop-security, smoke and security/dependency checks had not yet appeared. Therefore no validation pass is claimed for the corrected head.
+
+
+## 2026-12-20 15:48 UTC — Companion journal lint correction (supersedes prior #301 poll)
+
+The exact-head poll for PR #301 at `7996fea8e48a61cb7ca1c6f7b60414a7c70118f0` completed and exposed one API CI failure across four Python matrix jobs. All four failures had the same cause: Ruff I001 import-order violations in two new tests in `apps/api/tests/test_workspace_transaction_journal.py`. The logs show the failure occurred at `python -m ruff check odei_api tests`, before pytest execution. Container build, Desktop Release packaging (Windows/Linux/macOS) and Security Scanning passed on that prior head.
+
+Corrective change committed to PR #301:
+- Removed redundant local imports from both affected tests; the module-level imports already provide `sqlite3` and the journal module alias.
+- Commit: `a2b8dd04f3ff584a78c9172593f744c0f8f076a5`.
+- Current PR head at this update: `a2b8dd04f3ff584a78c9172593f744c0f8f076a5`.
+- GitHub check-runs for the new exact head had started and were queued at first inspection; no passing result is claimed yet.
+
+The prior #301 status block is historical and must not be read as current green CI. Re-poll all exact-head checks after this correction. Keep PR #301 Draft/unmerged until the new head's complete matrix passes and independent review is completed.
