@@ -1360,3 +1360,8 @@ PR #313 latest code head remains `b26ed57cb04e66291adef462afe423d043d67f25`. Exa
 The failure is inherited from mainline's desktop compatibility script, not from the governed-tool argument change. PR #312 independently contains the verified node-gyp 13.2/tar v8 native-support detection and has green exact-head API CI (8/8), Security Scanning (5/5), and Windows/macOS/Linux packaging. PR #313 has therefore been retargeted onto PR #312's branch `fix/node-gyp-13-2-native-tar8-detection-20261220` so its merge tree includes that desktop fix. The PR remains Draft/open/unmerged. The exact merge-ref workflow set after retargeting must still be observed before acceptance; prior exact-head desktop failure is retained as history. Vercel's bot continues to report `api-deployments-free-per-day`; no quota bypass or retry was attempted.
 
 NEXUS write-capable tools remain disabled. This PR hardens canonical argument validation; it does not complete the approval-to-execution lifecycle.
+
+
+### PR #252 training-worker exact-head security completion — 2026-12-20
+
+PR #252 `feat/isolated-training-worker-reconciled`, exact head `6bcbd9a62c8c288227acc96f2745adac082f4174`, now has both pull-request workflow runs completed successfully: Training Worker CI run `50653635633` and Security Scanning run `50653635703`. This closes the previously pending CI/security observation for that head. It does not establish production training isolation or execution readiness. The worker capability probe is advisory; training execution remains disabled pending actual container/VM isolation, non-root execution, OS-enforced resource quotas, shared lease fencing, immutable remote artifacts, audit/outbox integration and crash/restart/evaluation acceptance. PR remains Draft/open/unmerged.
