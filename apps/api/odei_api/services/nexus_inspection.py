@@ -730,6 +730,12 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=422, detail={"code": "NEXUS_INSPECTION_FAILED", "message": "NEXUS could not safely inspect the attached excerpts."}) from exc
     except HTTPException:
+        # A resumed run already owns a durable worker lease. Do not leave it
+        # running when a request-level failure (for example provider setup or
+        # an unavailable prerequisite) aborts before the runtime can checkpoint.
+        # New runs have no persisted continuation yet, so the helper is a no-op.
+        if "fail_active_continuation" in locals():
+            await fail_active_continuation("request_aborted")
         raise
     except Exception as exc:
         if "fail_active_continuation" in locals():
