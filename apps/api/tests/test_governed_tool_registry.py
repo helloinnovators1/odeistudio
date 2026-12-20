@@ -192,3 +192,79 @@ def test_non_finite_json_numbers_are_rejected_before_tool_execution():
     with pytest.raises(GovernedToolError, match="canonical JSON"):
         registry.execute("inspect_payload", {"payload": {"measurement": float("inf")}})
     assert calls == []
+
+
+def _nested_registry(handler):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_nested", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {
+                "payload": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "minLength": 1, "maxLength": 80},
+                        "flags": {
+                            "type": "array", "minItems": 1, "maxItems": 3,
+                            "items": {"type": "string", "enum": ["safe", "dry_run"]},
+                        },
+                    },
+                    "required": ["path", "flags"],
+                    "additionalProperties": False,
+                }
+            },
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=handler,
+        approval_required=False,
+    ))
+    return registry
+
+
+@pytest.mark.parametrize("arguments", [
+    {"payload": {"path": "src/main.py", "flags": ["safe"], "admin": True}},
+    {"payload": {"path": "", "flags": ["safe"]}},
+    {"payload": {"path": "src/main.py", "flags": ["unsafe"]}},
+    {"payload": {"path": "src/main.py", "flags": [42]}},
+    {"payload": {"path": "src/main.py", "flags": []}},
+    {"payload": {"path": "src/main.py", "flags": ["safe"]}, "tenant": "other"},
+])
+def test_nested_tool_arguments_are_recursively_constrained(arguments):
+    calls = []
+    registry = _nested_registry(lambda value: calls.append(value) or "ok")
+    with pytest.raises(GovernedToolError):
+        registry.execute("inspect_nested", arguments)
+    assert calls == []
+
+
+def test_nested_tool_arguments_accept_only_schema_conforming_values():
+    calls = []
+    registry = _nested_registry(lambda value: calls.append(value) or "ok")
+    arguments = {"payload": {"path": "src/main.py", "flags": ["safe", "dry_run"]}}
+    assert registry.execute("inspect_nested", arguments) == "ok"
+    assert calls == [arguments]
+
+
+def test_nested_array_schema_must_define_item_schema():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="item constraints"):
+        registry.register(ToolDefinition(
+            name="unsafe_schema", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"values": {"type": "array"}},
+                "required": ["values"], "additionalProperties": False,
+            },
+            handler=lambda _: "no",
+            approval_required=False,
+        ))
