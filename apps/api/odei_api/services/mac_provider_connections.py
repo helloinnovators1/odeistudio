@@ -12,6 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 from pymongo import ASCENDING, DESCENDING
+from pymongo.errors import DuplicateKeyError
 
 _PROVIDER = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 _LABEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:/()-]{0,79}$")
@@ -91,12 +92,10 @@ class MongoMacProviderConnectionStore:
         }
         try:
             await self.collection.insert_one(record, session=session)
-        except Exception as exc:
-            if type(exc).__name__ == "DuplicateKeyError":
-                raise MacProviderConnectionConflict(
-                    "A connection with this provider and label already exists"
-                ) from exc
-            raise
+        except DuplicateKeyError as exc:
+            raise MacProviderConnectionConflict(
+                "A connection with this provider and label already exists"
+            ) from exc
         record.pop("_id", None)
         record.pop("label_normalized", None)
         return record
