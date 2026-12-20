@@ -1121,3 +1121,24 @@ PR #305 (`92c134a1f3f99582e9bc9ba643c6c6dd7fa7d929`) and PR #306 (`f23360953e2cf
 All four PRs above remain open Draft PRs. Green CI is not merge or production acceptance. PR #264 does not establish that any provider is connected, that credentials are safely vaulted, or that a real deployment can be executed and rolled back. PR #300/#301 are bounded companion safeguards and do not alone establish complete local workspace recovery.
 
 The research-ledger PR #297 received this follow-up documentation commit after its prior green exact-head checks. Fresh checks for the new documentation head are still required; prior PR #297 results do not validate a later commit.
+
+
+## 10. Follow-up remediation — production MongoDB readiness dependency audit
+
+PR #267 (`fix/production-readiness-data-source-gate`) originally had a Security Scanning failure isolated to the Web dependency audit. The failure was caused by its dependency branch not carrying forward the DOMPurify override already validated on PR #304.
+
+To remediate without weakening the audit, the existing PR #267 branch was updated to carry forward the exact audited web dependency manifest and lockfile from PR #304:
+
+- `apps/web/package.json`: commit `d8ed943864a5dee96db38d4dbd44392cfd46ac8d`
+- `apps/web/package-lock.json`: commit `3f4bf72276af72f4d368dc6810f2d5245eedb791`
+
+The PR #267 head is now `3f4bf72276af72f4d368dc6810f2d5245eedb791`. A workflow-run lookup immediately after the update returned no runs; this is pending evidence, not a pass or a failure. Recheck exact-head API CI, Security Scanning, Container and required checks after GitHub schedules them. Do not merge until the Web dependency audit succeeds and the full PR is reviewed.
+
+This remediation changes only the PR branch dependency manifest/lockfile. It does not alter production MongoDB settings, credentials, data, deployments or branch protection. It does not prove production MongoDB readiness.
+
+## 11. Current overall posture
+
+- Research and implementation ledger remains a draft PR and is being updated with exact-head evidence.
+- PR #267's dependency audit remediation is committed but awaits fresh CI evidence.
+- NEXUS write-capable execution remains disabled pending actual runtime security/recovery acceptance.
+- No production deployment, traffic switch, secret change or merge was performed by these updates.
