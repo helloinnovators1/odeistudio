@@ -644,6 +644,9 @@ def test_continuation_accepts_runtime_checkpoint_contract():
         "tool_calls": 1,
         "seen_call_ids": ["call-1"],
         "tool_names": ["read_attached_excerpt"],
+        # nexus_inspection.persist_continuation adds these before durable save.
+        "model": "test-model",
+        "mode": "agent",
     }) == "tool_round_completed"
     assert _validate_continuation_payload({
         "stage": "run_completed", "history": [],
@@ -651,3 +654,23 @@ def test_continuation_accepts_runtime_checkpoint_contract():
         "seen_call_ids": [], "tool_names": [],
         "terminal_result": {"answer": "done"},
     }) == "run_completed"
+
+
+
+@pytest.mark.parametrize("metadata", [
+    {"model": ""},
+    {"model": "x" * 257},
+    {"model": 7},
+    {"mode": "root"},
+    {"mode": ""},
+    {"mode": 1},
+])
+def test_continuation_rejects_invalid_runtime_metadata(metadata):
+    from odei_api.services.nexus_agent_lifecycle import _validate_continuation_payload
+
+    with pytest.raises(NexusAgentLifecycleError):
+        _validate_continuation_payload({
+            "stage": "before_provider",
+            "history": [{"role": "user", "content": "inspect"}],
+            **metadata,
+        })
