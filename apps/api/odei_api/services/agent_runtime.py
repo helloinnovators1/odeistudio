@@ -74,6 +74,19 @@ def _field(item: Any, name: str, default: Any = None) -> Any:
     return getattr(item, name, default)
 
 
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Non-finite JSON number is not permitted: {value}")
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON object key is not permitted: {key}")
+        result[key] = value
+    return result
+
+
 def run_nexus_agent(
     client: ResponsesClient,
     *,
@@ -271,7 +284,11 @@ def run_nexus_agent(
             arguments: dict[str, Any] | None = None
             tool_succeeded = False
             try:
-                parsed_arguments = json.loads(raw_arguments)
+                parsed_arguments = json.loads(
+                    raw_arguments,
+                    parse_constant=_reject_json_constant,
+                    object_pairs_hook=_unique_json_object,
+                )
                 arguments = parsed_arguments
                 if not isinstance(arguments, dict):
                     raise ToolExecutionError("Tool arguments must be a JSON object")
