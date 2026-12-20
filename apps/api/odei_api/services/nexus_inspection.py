@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from threading import Event
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
@@ -13,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from odei_api.config import get_settings
 from odei_api.model_client import ModelConfigurationError, get_openai_client
 from odei_api.security.auth import Principal, get_current_principal
-from odei_api.services.agent_runtime import AgentAuditError, AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import AgentAuditError, AgentRunCancelled, AgentRuntimeError, run_nexus_agent
 from odei_api.services.conversation_store import ConversationStoreError
 from odei_api.services.execution_diagnostics import build_execution_diagnostics
 from odei_api.services.governed_tool_registry import (
@@ -333,19 +334,22 @@ async def inspect_attached_project_excerpts(
         worker_lease_id = uuid4().hex
         continuation_version = 0
         evidence_sequence = 0
+        continuation_scope = {
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "conversation_id": conversation_id,
+            "actor_issuer": principal.issuer,
+            "actor_subject": principal.subject,
+            "run_id": agent_run_id,
+        }
+        stop_requested = Event()
+        stop_request_info: dict[str, Any] = {}
 
         def persist_continuation(checkpoint: dict) -> None:
             nonlocal continuation_version
             if lifecycle_store is None:
                 return
-            scope = {
-                "organization_id": organization_id,
-                "project_id": project_id,
-                "conversation_id": conversation_id,
-                "actor_issuer": principal.issuer,
-                "actor_subject": principal.subject,
-                "run_id": agent_run_id,
-            }
+            scope = continuation_scope
             if checkpoint.get("stage") == "run_completed":
                 operation = lifecycle_store.complete_continuation(
                     **scope,
@@ -497,15 +501,58 @@ async def inspect_attached_project_excerpts(
                 })
             agent_task += diagnostic_context
 
-        result = await run_in_threadpool(
-            run_nexus_agent, client, model=model,
-            task=agent_task, workspace_tools=tools,
-            cloud_model_consent=True, prior_messages=prior_messages,
-            mode=payload.mode, event_sink=persist_runtime_event,
-            governed_registry=governed_tools,
-            continuation_sink=persist_continuation if lifecycle_store is not None else None,
-            evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
-        )
+        stop_watch_task = None
+        stop_watch_done = asyncio.Event()
+
+        async def watch_for_durable_stop_request() -> None:
+            if lifecycle_store is None or payload.mode != "agent":
+                return
+            while not stop_watch_done.is_set():
+                try:
+                    pending = await lifecycle_store.get_pending_stop_request(
+                        **continuation_scope, worker_lease_id=worker_lease_id,
+                    )
+                    if pending is not None:
+                        stop_request_info.update(pending)
+                        stop_requested.set()
+                        return
+                except NexusAgentLifecycleError:
+                    # A revoked project grant is also a reason to stop at the
+                    # next safe boundary; it cannot be acknowledged as a user stop.
+                    stop_request_info["authorization_revoked"] = True
+                    stop_requested.set()
+                    return
+                except PyMongoError:
+                    # Retry transient store failures; an unobserved stop request
+                    # remains durable and cannot make an unsafe checkpoint claimable.
+                    await asyncio.sleep(0.5)
+                    continue
+                await asyncio.sleep(0.25)
+
+        if lifecycle_store is not None and payload.mode == "agent":
+            stop_watch_task = asyncio.create_task(watch_for_durable_stop_request())
+        try:
+            result = await run_in_threadpool(
+                run_nexus_agent, client, model=model,
+                task=agent_task, workspace_tools=tools,
+                cloud_model_consent=True, prior_messages=prior_messages,
+                mode=payload.mode, event_sink=persist_runtime_event,
+                governed_registry=governed_tools,
+                continuation_sink=persist_continuation if lifecycle_store is not None else None,
+                evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
+                cooperative_stop_check=(
+                    stop_requested.is_set if lifecycle_store is not None and payload.mode == "agent"
+                    else None
+                ),
+            )
+        finally:
+            stop_watch_done.set()
+            if stop_watch_task is not None:
+                stop_watch_task.cancel()
+                try:
+                    await stop_watch_task
+                except asyncio.CancelledError:
+                    pass
     except ModelConfigurationError as exc:
         if "fail_active_continuation" in locals():
             await fail_active_continuation("model_configuration_error")
@@ -539,6 +586,61 @@ async def inspect_attached_project_excerpts(
             "code": "AUDIT_STORE_UNAVAILABLE",
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
         }) from exc
+    except AgentRunCancelled as exc:
+        if lifecycle_store is None or payload.mode != "agent":
+            raise HTTPException(status_code=409, detail={
+                "code": "NEXUS_AGENT_STOP_UNAVAILABLE",
+                "message": "This Agent run cannot be safely suspended.",
+            }) from exc
+        pending = stop_request_info
+        if not pending.get("stop_request_id") and not pending.get("authorization_revoked"):
+            try:
+                latest = await lifecycle_store.get_pending_stop_request(
+                    **continuation_scope, worker_lease_id=worker_lease_id,
+                )
+                if latest is not None:
+                    pending.update(latest)
+            except (NexusAgentLifecycleError, PyMongoError):
+                pass
+        if pending.get("authorization_revoked"):
+            await fail_active_continuation("project_access_revoked")
+            raise HTTPException(status_code=403, detail={
+                "code": "PROJECT_ACCESS_REVOKED",
+                "message": "Project access was revoked; the Agent run was stopped at a safe boundary.",
+            }) from exc
+        if not pending.get("stop_request_id"):
+            await fail_active_continuation("cooperative_stop_request_missing")
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_STOP_REQUEST_UNAVAILABLE",
+                "message": "NEXUS reached a stop boundary without a verifiable durable stop request.",
+            }) from exc
+        try:
+            suspended = await lifecycle_store.acknowledge_continuation_stop(
+                **continuation_scope,
+                expected_version=continuation_version,
+                worker_id=worker_lease_id,
+                stop_request_id=pending["stop_request_id"],
+                worker_lease_id=worker_lease_id,
+            )
+        except (NexusAgentLifecycleError, PyMongoError) as stop_error:
+            await fail_active_continuation("stop_acknowledgement_failed")
+            raise HTTPException(status_code=503, detail={
+                "code": "NEXUS_STOP_ACKNOWLEDGEMENT_FAILED",
+                "message": "NEXUS could not safely persist the cooperative stop acknowledgement.",
+            }) from stop_error
+        await _append_nexus_chat_audit(
+            request, principal, organization_id, project_id,
+            outcome="suspended", message_count=message_count,
+            file_count=len(payload.workspace_files), mode=payload.mode, model=model,
+        )
+        return {
+            "status": "waiting",
+            "run_id": agent_run_id,
+            "continuation_version": suspended["version"],
+            "conversation_id": conversation_id,
+            "read_only": True,
+            "resumable": True,
+        }
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
         logger.warning("NEXUS inspection rejected safely: %s", type(exc).__name__)
         if "fail_active_continuation" in locals():
