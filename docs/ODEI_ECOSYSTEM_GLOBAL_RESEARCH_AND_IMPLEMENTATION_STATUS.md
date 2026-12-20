@@ -824,3 +824,24 @@ No PR was merged and no deployment was performed. NEXUS write-capable tools rema
 - PR #297 latest observed API CI run `50622960268` passed all eight jobs; Desktop Release run `50622960455` passed Linux/macOS/Windows packaging; draft release-asset publication was skipped.
 
 No merge or deployment was performed. NEXUS write-capable tools remain disabled pending the full governed model-tool lifecycle and recovery/security acceptance. Production remains NO-GO pending infrastructure and authenticated end-to-end gates.
+
+
+## Exact-head CI completion — 2026-12-20 (latest refresh)
+
+### PR #301 Companion journal hardening
+Current head: `32d79334cf8a129e7b2e8d345acb224881b3ce82`.
+- API CI run `50623867415`: all 8 jobs passed, including web, Ubuntu/Windows Python 3.10/3.12, MongoDB integration, production smoke and desktop security.
+- Security Scanning run `50623867509`: all 5 jobs passed (secret scanning, CodeQL, Python/web dependency audits and desktop dependency audit).
+- API Container Build run `50623867426`: build-and-smoke passed.
+- Desktop Release run `50623867356`: Linux, macOS and Windows packaging passed; release-asset publication was skipped.
+- A duplicate PR-triggered API CI run `50623864120` and Security Scanning run `50623864087` also completed successfully.
+- The correction commit changes the receipt regression expectation from ValueError to TypeError; this resolves the previous exact-head matrix failure. These checks validate this PR head, not complete Companion crash-recovery acceptance.
+
+### PR #297 global research ledger
+Current head: `8d482a401fac8d025a24fab27cd5eab21eed05c9`.
+- API CI run `50623897895`: all 8 jobs passed.
+- Security Scanning run `50623897915`: all 5 jobs passed.
+- Desktop Release run `50623897892`: Linux, macOS and Windows packaging passed; release-asset publication was skipped.
+- A duplicate security run `50623892985` also completed successfully.
+
+Both PRs remain open and unmerged at this observation. Passing CI does not replace independent review or branch-protection requirements. No production deployment was performed. NEXUS write-capable tools remain gated, and production readiness remains NO-GO pending full security/recovery and infrastructure acceptance.
