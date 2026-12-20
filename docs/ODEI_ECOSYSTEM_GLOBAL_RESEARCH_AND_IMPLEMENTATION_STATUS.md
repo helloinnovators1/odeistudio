@@ -923,3 +923,8 @@ Production remains **NO-GO**. Keep write-capable NEXUS tools disabled until the 
 - PR #304 head `3d7f228993c96f19521d8269b75fb07b544048d3`: API CI, Security Scanning and Desktop Release completed successfully. No API Container Build workflow was returned for this exact head. The combined remediation branch is therefore materially validated but remains Draft/unmerged.
 - PR #305 head `60d557f93a29f7dc76fc7c942ce7706496f6fecf`: Desktop Release still fails on Linux, Windows and macOS at the patch:node-gyp step, because its branch is still based on the old compatibility script. PR #304 has a separate exact-head Desktop Release pass with the updated script; #305 does not inherit it because #304 is not merged into main. PR #306 has the same inherited node-gyp failure and DOMPurify web audit failure. Keep these as separate branch states; do not transfer green CI between branches.
 - Production remains NO-GO. No PR merged, no production deployment, no write-capable NEXUS enablement and no training execution enablement occurred in this pass.
+
+
+### Completion update — PR #192 exact-head security check
+
+- Follow-up poll confirms PR #192 head `42504567d5ac95e82c039bb82d5e6ae501318763` now has all four workflows completed successfully: API CI, API Container Build, Desktop Release and Security Scanning. This is exact-head branch validation only; the PR remains Draft/unmerged and Python AST indexing remains a bounded read-only foundation, not full multi-language semantic retrieval.
