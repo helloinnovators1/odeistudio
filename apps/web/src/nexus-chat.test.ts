@@ -372,6 +372,15 @@ describe("NEXUS chat transport", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
   });
 
+  it("refuses to resume an Agent checkpoint without fresh cloud-model consent", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(resumeNexusAgent(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "run-1", "conversation-1", 4, false, base.accessToken, fetcher,
+    )).rejects.toThrow("Explicit cloud-model consent is required");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("resumes a claimed Agent checkpoint with explicit consent and exact version", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answer: "The recovered Agent completed the task.", model: "test-model",
@@ -381,7 +390,7 @@ describe("NEXUS chat transport", () => {
     }), { status: 200 }));
     const result = await resumeNexusAgent(
       base.apiBaseUrl, base.organizationId, base.projectId,
-      "run-1", "conversation-1", 4, base.accessToken, fetcher,
+      "run-1", "conversation-1", 4, true, base.accessToken, fetcher,
     );
     expect(result).toMatchObject({
       answer: "The recovered Agent completed the task.",
@@ -594,7 +603,7 @@ describe("NEXUS Agent lifecycle transport credentials", () => {
       )).rejects.toThrow("valid in-memory access token");
       await expect(resumeNexusAgent(
         base.apiBaseUrl, base.organizationId, base.projectId,
-        "run-1", "conversation-1", 2, token, fetcher,
+        "run-1", "conversation-1", 2, true, token, fetcher,
       )).rejects.toThrow("valid in-memory access token");
     }
     expect(fetcher).not.toHaveBeenCalled();
