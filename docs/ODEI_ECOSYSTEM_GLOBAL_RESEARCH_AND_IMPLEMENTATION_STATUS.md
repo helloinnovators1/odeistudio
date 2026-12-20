@@ -1881,3 +1881,30 @@ This snapshot supersedes older workflow-state descriptions for these exact heads
 - PR #252 latest exact-head Training Worker CI is pending/queued as above.
 - Vercel bot comments continue to report the daily API deployment limit (>100 deployments, retry window 24 hours / 1 day). Do not bypass this limit or initiate repeated deployments; keep source and CI work separate from deployment.
 - No production deployment, traffic switch, production database mutation, training activation or NEXUS write-tool enablement is claimed.
+
+
+## Global research update — 2026-12-20 evidence refresh
+
+The following 2026 research results add concrete acceptance criteria to the existing 18-domain ecosystem map:
+
+- E2E-SWE (2026-09-29): 186 whole-repository tasks across 11 languages, with model pass@1 ranging from 11.7% to 67.7%. ODEI implication: benchmark end-to-end project creation and installability, not only localized patches. https://arxiv.org/abs/2609.38335
+- Spec2Repo (2026-12-08): 150 tasks and 16,597 tests; reports that agents can miss a small number of handoff behaviors even when implementations and tests share the same interpretation of the spec. ODEI implication: test requirement clauses across component boundaries and add independent specification audits. https://arxiv.org/abs/2612.13254
+- AgentSWE: 25 tasks spanning agent creation, editing and optimization with held-out tests. ODEI implication: evaluate ODEI's own ability to build, extend and improve agents, using unseen acceptance cases. https://github.com/VectorSpaceLab/AgentSWE
+- RACE-bench: 528 repository feature-addition tasks with intermediate reasoning and patch verification. ODEI implication: record requirement understanding, file localization and plan decomposition as separate evidence, not only final pass/fail. https://arxiv.org/abs/2603.26337
+- Agent Retrieval Bench: measures whether a coding agent retrieves the files it needs next in a workflow, including cases where relevant context is not textually similar. ODEI implication: score retrieval by next-action usefulness and root-cause localization, with deterministic fixtures. https://github.com/eyuansu62/agent-retrieval-bench
+- CodeScaleBench: 370 SDLC tasks; its published report shows retrieval/MCP can materially change retrieval precision/recall and task cost. ODEI implication: use paired, frozen-commit comparisons before and after repository-intelligence/MCP changes. https://github.com/sourcegraph/CodeScaleBench/blob/public/docs/technical_reports/TECHNICAL_REPORT.md
+- A 2026 code-agent security survey synthesizes 82 studies and describes cross-tool, memory and supply-chain attack paths. ODEI implication: threat-model tool outputs, retrieved repository content, persistent memory, MCP integrations and dependency installation as untrusted inputs. https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- SecRepoBench evaluates secure completion in real repositories across 318 tasks and 15 CWE classes. ODEI implication: security evaluation must cover generated code and repository context, not only static dependency audits. https://doi.org/10.1145/3786181.3788703
+- A 2026 code-review study reports systematic LLM requirement-conformance misjudgments. ODEI implication: model-generated review comments are advisory; acceptance needs executable counterfactual tests, deterministic policy checks and independent review. https://link.springer.com/article/10.1007/s10515-026-00638-5
+- Engineering Reliable Coding Agents synthesizes system-level reliability evidence across harness, retrieval, state, permissions, review and resource allocation. ODEI implication: treat reliability as a chain of dependent gates, not a model leaderboard score. https://arxiv.org/abs/2608.13867
+
+### New required ODEI evaluation tracks
+1. Whole-repository creation and installability.
+2. Requirement-clause coverage and cross-component handoff tests.
+3. Held-out agent creation/editing/optimization tasks.
+4. Intermediate reasoning evidence: intent, localization, plan and dependency map.
+5. Workflow-aware retrieval relevance and root-cause localization.
+6. Paired frozen-commit MCP/retrieval cost and quality evaluation.
+7. Prompt-injection, memory poisoning, malicious tool output and dependency supply-chain red-team suites.
+8. Security-sensitive code generation tests mapped to CWE classes.
+9. Independent verification and reviewer calibration with false-acceptance sampling.
