@@ -688,3 +688,11 @@ async def test_parallel_worker_rejects_invalid_idle_interval(idle_seconds):
     )
     with pytest.raises(ValueError, match="idle_seconds"):
         await worker.serve(idle_seconds=idle_seconds)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_parallel_job_checkpoint_rejects_non_finite_numbers(value):
+    from odei_api.services.parallel_jobs import _checkpoint
+
+    with pytest.raises(ValueError, match="non-finite"):
+        _checkpoint({"progress": value})
