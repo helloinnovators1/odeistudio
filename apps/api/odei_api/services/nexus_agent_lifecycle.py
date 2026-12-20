@@ -921,6 +921,22 @@ class MongoNexusAgentLifecycleStore:
             raise NexusAgentLifecycleError("Approval is invalid, expired, mismatched, or already consumed")
         return approval
 
+    async def next_evidence_sequence(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+    ) -> int:
+        """Return the next monotonic evidence sequence for a resumed run."""
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
+        latest = await self._evidence.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+            "actor_subject": actor_subject, "run_id": run_id,
+        }, sort=[("sequence", -1)])
+        return int(latest["sequence"]) + 1 if latest is not None else 1
+
     async def append_evidence(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str, sequence: int,
