@@ -287,15 +287,23 @@ class MongoNexusAgentLifecycleStore:
             "organization_id": organization_id, "project_id": project_id,
             "conversation_id": conversation_id, "run_id": run_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-            "version": expected_version, "status": "running",
+            "version": expected_version, "status": {"$in": ["running", "stopping"]},
             "active_worker_lease_id": worker_lease_id,
             "expires_at": {"$gt": now},
         }
+        fields_to_set = {
+            "encrypted_state": envelope,
+            "updated_at": now,
+            "expires_at": now + timedelta(seconds=expires_in_seconds),
+        }
+        # A worker that has acknowledged a stop request must first finish the
+        # current provider/tool round and persist a safe checkpoint. Preserve
+        # "stopping" until that same lease holder acknowledges the safe boundary.
+        if stage == "run_completed":
+            fields_to_set["status"] = "completed"
+            fields_to_set["active_worker_lease_id"] = None
         update = {
-            "$set": {"encrypted_state": envelope, "updated_at": now,
-                     "expires_at": now + timedelta(seconds=expires_in_seconds),
-                     "status": next_status,
-                      "active_worker_lease_id": worker_lease_id if next_status == "running" else None},
+            "$set": fields_to_set,
             "$inc": {"version": 1},
             "$setOnInsert": {"created_at": now},
         }
@@ -422,6 +430,7 @@ class MongoNexusAgentLifecycleStore:
             "version": expected_version, "status": "stopping",
             "stop_request_id": stop_request_id, "stop_worker_id": worker_id,
             "stop_worker_lease_id": worker_lease_id,
+            "active_worker_lease_id": worker_lease_id,
             "expires_at": {"$gt": now},
         }
         record = await self._continuations.find_one(query)
