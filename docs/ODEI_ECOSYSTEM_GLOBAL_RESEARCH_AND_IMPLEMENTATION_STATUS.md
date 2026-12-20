@@ -1698,3 +1698,17 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #318 head 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096: API CI, API Container Build and Security Scanning remained pending/queued.
 - PR #323 had no workflow records returned at the latest poll.
 - Do not interpret queued/pending as passed. PRs remain Draft/open/unmerged.
+
+
+## 2026-12-20 MAD alert validation
+
+- PR #324 (fix/mad-alert-metric-schema-validation-20261220) adds strict runtime validation to MAD alert evaluation. It rejects malformed aggregate metric objects, non-string worker states, boolean/negative/non-integer counters, and invalid timestamp field types before alert derivation.
+- Regression tests cover malformed shapes and values. Latest head: 195067766be8c8c852939930f982399afc692c1a. No exact-head workflow records were returned at the latest poll; validation remains pending.
+
+## Latest workflow observations
+
+- PR #323 head c5169d426bf783ac5b0874b2e4c37bbf18643eed: API Container Build passed; API CI and Security Scanning queued.
+- PR #322 head 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228: API Container Build passed; API CI and Security Scanning queued.
+- PR #321 head 92ba89e2f417262deda99a4036b7fb63004c9112: API Container Build passed; API CI queued; Security Scanning failed only in Web dependency audit because of the known Monaco → vulnerable DOMPurify dependency. Desktop dependency audit, Python dependency audit, CodeQL Python/TypeScript and Secret scanning passed.
+- PR #318 head 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096: API Container Build passed; API CI queued; Security Scanning pending.
+- PRs remain Draft/open/unmerged. Do not describe queued or pending checks as passed.
