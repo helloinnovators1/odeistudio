@@ -393,3 +393,8 @@ The latest PR #300 API CI run on head `01b9416499ec9c2603011261bd04a10dd1e966f6`
 - Vercel Deployment Protection supports project-level access restrictions for preview and production URLs; evaluate this alongside ODID rather than assuming a hidden preview URL is private: https://vercel.com/docs/deployment-protection.
 
 These references inform architecture and release policy; they do not prove ODEI has implemented the referenced capability.
+
+
+### Additional Companion lease identity regression — 2026-12-20
+
+PR #300 received an additional parameterized test in commit `f9c874ca80ead4f104ec4dc78f182561d97b2437`. It asserts empty, uppercase, non-hex, short and oversized root keys are rejected before any lease lock database is created. This supplements the cross-process exclusion test. The connector did not yet return exact-head workflow runs for this newest commit at the time of this note; validation is pending, not passed. The immediately preceding Ruff correction was commit `52b9768f173cd199a33d9adf2cfdfbc5ae1377c2`.
