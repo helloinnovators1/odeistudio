@@ -712,3 +712,17 @@ At the latest poll, exact-head API CI 50620532438 passed all 8 jobs; Security Sc
 Latest runs API CI 50621351300 had all 8 jobs queued; Security Scanning 50621351271 had Python dependency audit passed and four jobs queued; Desktop Release 50621351320 had Linux packaging passed and Windows/macOS in progress. No final pass claimed.
 
 Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06. All referenced PRs remain unmerged at this snapshot. No required checks were bypassed. NEXUS write-capable tools remain disabled pending the governed lifecycle gate; production remains NO-GO pending MongoDB, ODID, API/worker and authenticated E2E readiness.
+
+
+## Additional NEXUS and Companion regression work — 2026-12-20
+
+### PR #296 — NEXUS worker lease validation
+Added parameterized regression coverage proving malformed continuation worker lease IDs (empty, too short/long, uppercase, non-hex, null, numeric and boolean) are rejected before project authorization or storage access. Current exact head: f530385af4229549c455d540387b272379ae7bc5. Push API CI 50621602706 has all 8 jobs created/queued; Security Scanning 50621602725 has all 5 jobs created/queued. These tests are not yet passed on the new head. Earlier head fdc425faecd3da9c27bcae277cb06274b45e326d had API CI, Security Scanning and Container Build all pass, but those results do not validate this new commit.
+
+### PR #301 — Companion / desktop
+Current head remains 05bec89df38009b38a4e43776dd99c1bc7d087db, with fail-closed node-gyp compatibility tests added. Pull-request runs now exist: API Container Build 50621546244 and Desktop Release 50621546332 queued; API CI 50621546316 pending; Security Scanning 50621546359 pending. API CI and Security job creation remained incomplete/empty at last job poll. Push API CI 50621541718 also returned zero jobs; Security Scanning 50621541629 created five queued jobs. Do not mark the new regression tests as passed until exact-head CI completes.
+
+### Latest PR #302/#303 status
+PR #302 exact head 0a79fd4b3d9cd444b246499d23d693ce3b6ee612 now has complete green API CI (8/8), Security Scanning (5/5), and Windows/macOS/Linux Desktop Release (3/3); Container Build passed. PR #303 exact head 9c2a4059d6a59b91dcb2578ad6d95439b48f3b41 now has complete green API CI (8/8), Security Scanning (5/5), and Desktop Release (3/3); Container Build passed. Both remain open Draft PRs, not merged.
+
+PR #297 research ledger PR workflows remain queued/in progress; latest observation had Windows and macOS packaging in progress, Linux passed, and API/security jobs queued or partially passed. Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06. No merge/deploy; NEXUS write capability and production remain gated as above.
