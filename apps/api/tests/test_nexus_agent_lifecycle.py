@@ -344,3 +344,33 @@ def test_approval_consume_rejects_changed_arguments_without_burning_valid_approv
         assert consumed["status"] == "consumed"
 
     asyncio.run(exercise())
+
+
+def test_claim_marks_tampered_checkpoint_interrupted():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-tampered",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0,
+            payload={"stage": "before_provider", "history": []},
+        )
+        envelope = continuations.document["encrypted_state"]
+        ciphertext = bytearray(base64.b64decode(envelope["ciphertext"]))
+        ciphertext[-1] ^= 1
+        envelope["ciphertext"] = base64.b64encode(ciphertext).decode()
+        with pytest.raises(NexusAgentLifecycleError, match="decryption failed"):
+            await store.claim_continuation(**scope, expected_version=version)
+        assert continuations.document["status"] == "interrupted"
+
+    asyncio.run(exercise())
