@@ -248,3 +248,83 @@ def test_approval_issue_rejects_malformed_tool_digest_and_scope():
             await store.issue_approval(**valid)
 
     asyncio.run(exercise())
+
+
+class _ApprovalCollection:
+    def __init__(self):
+        self.documents = []
+
+    async def insert_one(self, document):
+        self.documents.append(dict(document))
+
+    async def find_one_and_update(self, query, update, return_document=None):
+        for document in self.documents:
+            matched = True
+            for key, expected in query.items():
+                actual = document.get(key)
+                if isinstance(expected, dict) and "$gt" in expected:
+                    matched = actual is not None and actual > expected["$gt"]
+                else:
+                    matched = actual == expected
+                if not matched:
+                    break
+            if matched:
+                document.update(update.get("$set", {}))
+                return dict(document)
+        return None
+
+
+def test_approval_is_bound_and_atomically_consumed_once():
+    import asyncio
+
+    approvals = _ApprovalCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=object(), approvals=approvals, evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-approval-once",
+        "tool_name": "workspace_write", "arguments_sha256": "a" * 64,
+    }
+
+    async def exercise():
+        approval_id = await store.issue_approval(**scope)
+        with pytest.raises(NexusAgentLifecycleError, match="invalid"):
+            await store.consume_approval(
+                approval_id=approval_id, **{**scope, "project_id": "other-project"},
+            )
+        consumed = await store.consume_approval(approval_id=approval_id, **scope)
+        assert consumed["status"] == "consumed"
+        with pytest.raises(NexusAgentLifecycleError, match="already consumed"):
+            await store.consume_approval(approval_id=approval_id, **scope)
+
+    asyncio.run(exercise())
+
+
+def test_approval_consume_rejects_changed_arguments_without_burning_valid_approval():
+    import asyncio
+
+    approvals = _ApprovalCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=object(), approvals=approvals, evidence=object(),
+        key=os.urandom(32), client=object(), projects=object(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-approval-digest",
+        "tool_name": "workspace_write", "arguments_sha256": "b" * 64,
+    }
+
+    async def exercise():
+        approval_id = await store.issue_approval(**scope)
+        with pytest.raises(NexusAgentLifecycleError, match="mismatched"):
+            await store.consume_approval(
+                approval_id=approval_id, **{**scope, "arguments_sha256": "c" * 64},
+            )
+        consumed = await store.consume_approval(approval_id=approval_id, **scope)
+        assert consumed["status"] == "consumed"
+
+    asyncio.run(exercise())
