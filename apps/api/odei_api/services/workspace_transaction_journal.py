@@ -327,6 +327,13 @@ class DurableWorkspaceJournal:
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
+                # The journal is durable but still local state: revalidate its full
+                # manifest before recovery consumes paths, before-images or hashes.
+                validated = self._validate_payload(
+                    [entry["patch"] for entry in payload],
+                    [entry["before"] for entry in payload],
+                )
+                payload = json.loads(validated)
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
