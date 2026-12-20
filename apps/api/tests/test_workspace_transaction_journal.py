@@ -577,3 +577,23 @@ def test_terminal_receipt_finalization_rejects_conflicting_retry(tmp_path):
         )
 
     assert journal.receipt(root_key, transaction_id)["state"] == "committed"
+
+
+def test_rollback_metrics_complete_flag_distinguishes_exact_limit_from_truncation(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "9" * 64
+
+    first = journal.prepare(root_key, [_patch("first.py", "before", "after")], ["before"])
+    journal.finish(first, state="committed", receipt={"applied": ["first.py"]})
+
+    exact = journal.rollback_metrics(root_key, limit=1)
+    assert exact["transactions"] == 1
+    assert exact["complete"] is True
+
+    second = journal.prepare(root_key, [_patch("second.py", "before", "after")], ["before"])
+    journal.finish(second, state="committed", receipt={"applied": ["second.py"]})
+
+    truncated = journal.rollback_metrics(root_key, limit=1)
+    assert truncated["transactions"] == 2
+    assert truncated["complete"] is False
+    assert len(truncated["events"]) == 0
