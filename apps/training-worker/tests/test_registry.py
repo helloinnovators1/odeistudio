@@ -56,3 +56,31 @@ def test_registry_rejects_symlinked_parent_even_when_target_stays_inside_root(tm
             base_model_revision="base-r1", dataset_fingerprint="dataset-r1",
             artifact_paths=["alias/adapter.bin"], evaluation_report=passing_report(),
         )
+
+
+@pytest.mark.parametrize("artifact_paths", [
+    ["adapter.bin", "adapter.bin"],
+    ["../outside.bin"],
+    ["folder\\\\adapter.bin"],
+    [None],
+    [["nested"]],
+])
+def test_registry_rejects_malformed_or_duplicate_artifact_paths(tmp_path, artifact_paths):
+    (tmp_path / "adapter.bin").write_bytes(b"adapter")
+    with pytest.raises(RegistryError):
+        create_model_package(
+            output_root=tmp_path, model_id="odei-small", model_version="0.1.0",
+            base_model_revision="base-r1", dataset_fingerprint="dataset-r1",
+            artifact_paths=artifact_paths, evaluation_report=passing_report(),
+        )
+
+
+@pytest.mark.parametrize("evaluation_report", [None, [], {"gate": "passed"}])
+def test_registry_rejects_malformed_evaluation_report(tmp_path, evaluation_report):
+    (tmp_path / "adapter.bin").write_bytes(b"adapter")
+    with pytest.raises(RegistryError):
+        create_model_package(
+            output_root=tmp_path, model_id="odei-small", model_version="0.1.0",
+            base_model_revision="base-r1", dataset_fingerprint="dataset-r1",
+            artifact_paths=["adapter.bin"], evaluation_report=evaluation_report,
+        )
