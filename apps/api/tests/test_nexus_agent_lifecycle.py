@@ -530,3 +530,9 @@ def test_continuation_payload_rejects_invalid_counters_call_ids_and_oversize_sta
 
     import asyncio
     asyncio.run(exercise())
+
+
+def test_all_encrypted_lifecycle_payloads_share_the_size_limit():
+    store = _store()
+    with pytest.raises(NexusAgentLifecycleError, match="size limit"):
+        store._encrypt({"payload": "x" * 1_000_001}, b"test-scope")
