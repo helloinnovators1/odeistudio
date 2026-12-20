@@ -76,6 +76,11 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
         journal.prepare("not-a-root-key", [_patch("main.py", "old", "new")], ["old"])
     with pytest.raises(ValueError, match="root key"):
         journal.prepare("g" * 64, [_patch("main.py", "old", "new")], ["old"])
+    for invalid_root_key in ("", "g" * 64, "A" * 64, "a" * 63, "a" * 65, None):
+        with pytest.raises(ValueError, match="root key"):
+            journal.pending(invalid_root_key)
+        with pytest.raises(ValueError, match="root key"):
+            journal.receipt(invalid_root_key, "transaction-1")
     with pytest.raises(ValueError, match="between 1 and 20"):
         journal.prepare("d" * 64, [], [])
 
