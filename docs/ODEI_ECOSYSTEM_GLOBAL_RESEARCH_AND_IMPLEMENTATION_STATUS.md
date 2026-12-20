@@ -1120,3 +1120,6 @@ Latest PR #308 head: `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313`. Source commit `
 ### PR #308 exact-head CI update (2026-12-20)
 
 Latest head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313` now has successful API CI run `50651589904`: Ubuntu and Windows Python 3.10/3.12 matrices, MongoDB integration, production smoke script, web and desktop-security jobs all passed. API Container Build `50651589918` passed. Security Scanning `50651589920` passed desktop, web and Python dependency audits plus secret scanning; CodeQL Python/TypeScript remained in progress at the latest poll. Do not label the entire security workflow passed until CodeQL completes. PR #308 remains Draft and stacked on #296. No write-capable tools are enabled.
+
+
+Final exact-head poll: CodeQL Python/TypeScript analysis completed successfully. All five jobs in Security Scanning `50651589920` are now successful. Together with successful API CI `50651589904` and API Container Build `50651589918`, all three observed PR-triggered workflows for PR #308 head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313` are green. This confirms CI for the scoped remediation only; it does not establish end-to-end approval-to-write, full NEXUS lifecycle, production readiness or merge approval. PR #308 remains Draft and stacked on #296.
