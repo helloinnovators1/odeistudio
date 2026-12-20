@@ -222,3 +222,32 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"lease_seconds": True}, "Lease duration"),
+        ({"lease_seconds": 0}, "Lease duration"),
+        ({"lease_seconds": 14}, "Lease duration"),
+        ({"lease_seconds": 3601}, "Lease duration"),
+        ({"max_attempts": False}, "Maximum attempts"),
+        ({"max_attempts": 0}, "Maximum attempts"),
+        ({"max_attempts": 21}, "Maximum attempts"),
+        ({"operation_timeout_seconds": True}, "Operation timeout"),
+        ({"providers": []}, "Provider adapters"),
+        ({"providers": {"AWS": FakeProvider()}}, "Provider adapter name"),
+        ({"providers": {"aws": object()}}, "must implement deploy and verify"),
+    ],
+)
+def test_worker_rejects_invalid_runtime_configuration(override, message):
+    options = {
+        "store": FakeStore(None),
+        "environment_store": FakeEnvironmentStore(),
+        "secret_resolver": FakeSecrets(),
+        "providers": {"aws": FakeProvider()},
+        "worker_id": "worker-config-validation",
+    }
+    options.update(override)
+    with pytest.raises(ValueError, match=message):
+        MacDeploymentWorker(**options)
