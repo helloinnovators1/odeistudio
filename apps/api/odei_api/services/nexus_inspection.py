@@ -34,6 +34,7 @@ from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCap
 from odei_api.services.nexus_execution import _authorize_execution_resource
 from odei_api.services.nexus_patch_proposals import _audit_proposal
 from odei_api.services.nexus_tasks import (
+    NexusAgentResumeRequest,
     NexusChatRequest,
     _append_nexus_chat_audit,
     _authorize_project,
