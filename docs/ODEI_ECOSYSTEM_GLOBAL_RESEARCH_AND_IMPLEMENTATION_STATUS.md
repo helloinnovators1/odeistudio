@@ -1462,3 +1462,32 @@ All PRs above remain Draft/open/unmerged at this update. Do not infer merge or d
 ### Typography follow-through still required
 
 Audit independent frontend bundles and native-only UI for font-family declarations and add the shared Inter/JetBrains Mono mapping where applicable. Add browser checks for successful font loading, fallback rendering when Google Fonts is blocked, and no competing hard-coded font stacks. Do not make startup dependent on third-party font availability.
+
+
+## 2026-12-20 typography follow-through and latest exact-head checks
+
+### PR #315 — close remaining technical-font token gaps
+PR #315: https://github.com/helloinnovators1/odeistudio/pull/315
+- Base: PR #314 Google Fonts branch; latest head `f48f8f16d3f472ec5aad371abb4bf7be2ac46b03`.
+- Replaced the remaining hard-coded monospace stacks in NEXUS plan output, patch previews, execution artifacts, MAC text areas and IDE terminal surfaces with the shared `var(--odei-font-mono)` token.
+- Added a Playwright regression test that blocks Google Fonts endpoints and verifies the Studio shell remains visible and the shared typography/fallback tokens remain defined.
+- CSS/HTML audit of the PR #314 tree found five web stylesheet/HTML files. The non-token hard-coded font stacks identified were technical monospace declarations in `nexus-chat-panel.css` and `styles.css`; these are addressed in PR #315. No other independent web HTML/CSS frontend entry point was present in that tree. Native-only surfaces still need separate platform review.
+- PR #315 is Draft/open/unmerged. API CI run `50672402892` and Security Scanning `50672402874` are queued; no pass is claimed yet.
+
+### Current exact-head workflow refresh
+- PR #309 head `b50d2e8d11c9d3ca6d4dc13cd3e105b83be077d3`: container build `50671905570` passed; API CI `50671905551` and Security `50671905755` queued.
+- PR #310 head `f71cecbde4ad03c3fc3f07a0cfd149ac4b622c83`: container build `50671912248` passed; API CI `50671912170` pending; Security `50671912295` queued.
+- PR #311 head `857bc51552dae84d203c09c2e6bc294393529363`: container build `50671914655` passed; Security `50671914649` passed 5/5; API CI `50671914651` in progress.
+- PR #313 head `0c315aa8a5936abbf7388dec9fd3facd0722a77e`: container build `50671918908` passed; API CI `50671918855` and Security `50671918987` queued.
+- PR #314 head `7f2f58982d7573b4b7066c4375ac5abaa028234f`: API CI `50671938224` and Security `50671938219` queued.
+- PR #315 head `f48f8f16d3f472ec5aad371abb4bf7be2ac46b03`: API CI `50672402892` and Security `50672402874` queued.
+
+These are exact-head workflow observations. Queued/pending is not a pass. All PRs remain Draft/open/unmerged. Vercel deployment attempts continue to report the daily deployment limit; no quota workaround, deployment, traffic switch or production DB mutation was performed.
+
+### Cross-ecosystem Google Fonts policy reaffirmed
+- UI typography: Inter.
+- Code, terminal, diff, hashes and technical output: JetBrains Mono.
+- Both families load once from Google Fonts in the shared web document with preconnect and `display=swap`, backed by local system fallbacks.
+- Every web-rendered ODEI module must consume the shared CSS tokens; do not add local font-family stacks or duplicate downloads.
+- Electron web renderer inherits the shared system. Native-only interfaces and future independent frontends must explicitly adopt the same role mapping before being declared compliant.
+- Offline fallback and font-token usage are now covered by PR #315 regression changes, pending exact-head CI.
