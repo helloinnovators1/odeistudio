@@ -1795,6 +1795,78 @@ export default function NexusChatPanel({
     }
   }
 
+
+  async function stopAgent() {
+    if (!access?.accessToken || !organizationId || !projectId || !conversationId || stopRequested) return;
+    setStopRequested(true);
+    setChatError("");
+    try {
+      await requestNexusAgentStop(
+        config.apiBaseUrl, organizationId, projectId,
+        conversationId, access.accessToken,
+      );
+      setNotice("Stop requested. NEXUS will finish its current provider/tool round and pause at a safe checkpoint.");
+    } catch (cause) {
+      setStopRequested(false);
+      setChatError(errorMessage(cause));
+    }
+  }
+
+  async function resumeAgent() {
+    if (!pendingResume || !access?.accessToken || !organizationId || !projectId || !conversationId || sending) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setSending(true);
+    setInspectionRunning(true);
+    setStopRequested(false);
+    setChatError("");
+    try {
+      const resumed = await resumeNexusAgent(
+        config.apiBaseUrl, organizationId, projectId,
+        pendingResume.run_id, conversationId, pendingResume.continuation_version,
+        access.accessToken, fetch, controller.signal,
+      );
+      if ("status" in resumed && resumed.status === "waiting") {
+        setPendingResume(resumed);
+        setNotice("Agent paused again at a safe checkpoint. Resume when ready.");
+        return;
+      }
+      setPendingResume(null);
+      setRepairContext(null);
+      setMessages((current) => [...current, {
+        id: "resume-" + newMessageId(),
+        role: "assistant" as const,
+        content: resumed.answer,
+        mode: "agent" as const,
+      }].slice(-20));
+      if (resumed.patch_proposal) {
+        setPatchProposals((items) => [
+          {
+            proposal_id: resumed.patch_proposal!.proposal_id,
+            title: resumed.patch_proposal!.title,
+            status: resumed.patch_proposal!.status,
+            version: resumed.patch_proposal!.version,
+            file_count: resumed.patch_proposal!.file_count,
+            created_at: resumed.patch_proposal!.created_at,
+            updated_at: resumed.patch_proposal!.updated_at,
+          },
+          ...items.filter((item) => item.proposal_id !== resumed.patch_proposal!.proposal_id),
+        ].slice(0, 30));
+        await loadPatchProposal(resumed.patch_proposal.proposal_id);
+        setNotice("Resumed Agent completed and saved a review-only patch proposal. Review it before applying.");
+      } else {
+        setNotice("Agent resumed from its encrypted checkpoint and completed the run.");
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) setNotice("Resume request cancelled in the browser; server-side recovery may finish.");
+      else setChatError(errorMessage(cause));
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setSending(false);
+      setInspectionRunning(false);
+    }
+  }
+
   const selectedProject = projects.find((item) => item.project_id === projectId);
   const selectedContextCount = new Set([
     ...(attachActiveFile && activeFile ? [activeFile.path] : []),
