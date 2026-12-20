@@ -1000,3 +1000,39 @@ These are research-informed acceptance requirements and backlog additions, not c
 - PR #296 head `09c121241db3e25346882294032bdff601989900`: API CI, API Container Build and Security Scanning completed successfully. These validate the worker stop-acknowledgement/fencing change on that head only; the overall NEXUS approval-to-write lifecycle remains incomplete and write-capable tools stay disabled.
 - PR #295 head `350169cea491696d504744dc24e35e385b6a1c6f`: API CI, API Container Build and Security Scanning completed successfully. Tool-schema-bound checkpoint resume remains a branch-level foundation; do not infer end-to-end write execution acceptance.
 - Research ledger refreshed on PR #305 with 2026 agentic engineering-process, backend integration, multi-language task and code-agent security benchmark findings. Documentation-only update returned no workflow runs; no runtime validation is claimed for this documentation commit.
+
+
+### Research update — assurance evidence, reasoning security and long-horizon agent risks (2026-12-20)
+
+New sources reviewed in this pass:
+
+- Lin et al., *Large Language Models at the Intersection of Software Engineering and Software Security: An Evidence-Centered Structured Survey and Research Agenda* (2026-08-21): separates functional correctness, security, operational reliability, evidence provenance and agent authority; warns that execution feedback does not establish security and static security scores do not establish deployable correctness. https://arxiv.org/abs/2608.21107
+- *Securing agentic reasoning: a survey of threats, defenses, and evaluation for AI agents* (2026): analyzes reasoning-layer manipulation and finds current evaluation often observes input/output and execution trajectories without measuring reasoning integrity or adaptive adversaries. https://link.springer.com/article/10.1007/s10207-026-01359-2
+- *A focused survey of code agent security: Attacks, defenses, and evaluation* (Information and Software Technology, Volume 199, November 2026): maps attack chains across tools, memory and supply chain, and organizes defenses around prevention, detection, containment and recovery. Its benchmark-specific rates must not be generalized to all products. https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- ABC-Bench (Findings of ACL 2026): 224 backend tasks across 8 languages and 19 frameworks; requires environment setup, containerized services and external end-to-end API tests. https://aclanthology.org/2026.findings-acl.1142/
+- SecureVibeBench (ACL 2026): 105 multi-file C/C++ secure-coding tasks; combines functional tests with static and dynamic security oracles. https://aclanthology.org/2026.acl-long.1107/
+- AgentLAB (ICML/PMLR 2026): 644 security cases across 28 agentic environments, including intent hijacking, tool chaining, task injection, objective drift and memory poisoning over long-horizon interactions. https://proceedings.mlr.press/v306/jiang26as.html
+- V$^3$AST-Bench (2026 preprint): paired risk and capability tasks with executable checks; reinforces that risk recognition is not a substitute for enforced runtime controls. https://www.harness-hub.org/papers/vetting-what-ai-coding-agents-install-threats-requirements-and-a-reference-imple
+- *Engineering Reliable Coding Agents: Evaluating and Operating the System Around the Model* (2026-08-14): treats harness, execution state, retrieval, memory, permissions, review UX and resource allocation as a dependent reliability chain. https://www.alphaxiv.org/abs/2608.13867
+
+#### Resulting ODEI acceptance requirements
+
+1. Maintain an assurance case with separate evidence for functional correctness, security, operational reliability, provenance and authority; no single benchmark score substitutes for the full case.
+2. Add adaptive, multi-turn agent tests for prompt/task injection, memory poisoning, objective drift, chained tools and untrusted tool outputs.
+3. Observe execution trajectories, approval decisions, permission checks, state transitions and evidence provenance. Do not claim direct reasoning-integrity measurement unless a defensible observable is actually implemented.
+4. Pair security checks with benign-task utility tests so defenses cannot pass merely by disabling all useful tools.
+5. Expand backend acceptance to reproducible setup, container startup, authenticated external API tests and deployment artifact identity.
+6. Expand repository intelligence beyond bounded Python AST inspection using multi-language tasks and task-family coverage; publish unsupported-language boundaries.
+7. Measure trajectory length, retries, token/cost budgets, latency, verification coverage, recovery and variance as part of agent efficiency and reliability.
+8. Map tool and extension controls to prevention, detection, containment and recovery across MCP, skills, browser, terminal, memory, dependency and supply-chain surfaces.
+
+These are additions to research and acceptance requirements, not implementation claims.
+
+### Exact-head CI snapshot — 2026-12-20 (latest poll)
+
+- PR #301 Companion journal, head `8fd956f85891fec9b4a7d86c3608ef354b210a3f`: API CI, API Container Build and Security Scanning passed. Desktop Release remained in progress at the poll. Prior job inspection showed Linux and macOS package jobs passed while Windows packaging was still running.
+- PR #252 isolated training worker, head `db924957133fd39f0a69ed118e662290338ffd87`: Training Worker CI and Security Scanning passed. This does not establish production training execution readiness; execution remains disabled pending isolation, resource, signed-envelope, checkpoint, evaluation and promotion gates.
+- PR #191 MAD rollback telemetry/workspace watcher, head `5d604fd1e324435b12846cb8f93a5c9de376ef48`: API CI, API Container Build, Desktop Release and Security Scanning passed.
+- PR #192 bounded Python AST workspace symbol inspection, head `42504567d5ac95e82c039bb82d5e6ae501318763`: API CI, API Container Build, Desktop Release and Security Scanning passed. Scope is Python-only, one selected file, 128 KiB source cap and 1,000-symbol output cap; this is not general multi-language repository intelligence.
+- PR #264 MAC deployment-readiness foundation, head `186e4c1a582548409a096e0030873393589978eb`: API CI, API Container Build, Desktop Release and Security Scanning passed. Provider adapters, vault and production deployment operations remain outstanding.
+- PRs remain Draft/unmerged unless separately recorded as merged. Exact-head CI does not mean mainline integration or production acceptance.
