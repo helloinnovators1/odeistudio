@@ -567,6 +567,7 @@ def test_agent_rejects_resume_checkpoint_with_mismatched_model_or_mode(tmp_path)
         "tool_names": [],
         "model": "different-model",
         "mode": "agent",
+        "workspace_files": [{"path": "src/main.py", "content": "x"}],
     }
     with pytest.raises(AgentRuntimeError, match="model or mode"):
         run_nexus_agent(
@@ -593,11 +594,39 @@ def test_agent_rejects_resume_checkpoint_with_inconsistent_call_history(tmp_path
         "tool_names": ["read_attached_excerpt"],
         "model": "test-model",
         "mode": "agent",
+        "workspace_files": [{"path": "src/main.py", "content": "x"}],
     }
     with pytest.raises(AgentRuntimeError, match="replay counters"):
         run_nexus_agent(
             client, model="test-model", task="",
             workspace_tools=SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]),
+            cloud_model_consent=True, resume_checkpoint=checkpoint,
+        )
+    assert client.responses.calls == []
+
+
+
+def test_agent_rejects_resume_when_attached_workspace_context_changes():
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    client = FakeClient([])
+    checkpoint = {
+        "stage": "before_provider",
+        "history": [{"role": "user", "content": "Inspect this"}],
+        "tool_rounds": 0,
+        "tool_calls": 0,
+        "seen_call_ids": [],
+        "tool_names": [],
+        "model": "test-model",
+        "mode": "agent",
+        "workspace_files": [{"path": "src/original.py", "content": "trusted snapshot"}],
+    }
+    with pytest.raises(AgentRuntimeError, match="workspace context"):
+        run_nexus_agent(
+            client, model="test-model", task="",
+            workspace_tools=SelectedExcerptTools([
+                {"path": "src/replaced.py", "content": "different snapshot"},
+            ]),
             cloud_model_consent=True, resume_checkpoint=checkpoint,
         )
     assert client.responses.calls == []
