@@ -883,3 +883,24 @@ All five PRs remain open Draft PRs at this poll. Passing exact-head CI does not 
 ### Release posture
 
 Production remains **NO-GO**. Keep write-capable NEXUS tools disabled until the actual model-tool loop passes exact principal/project/tool/argument binding, atomic one-use approval consumption, encrypted continuation, worker fencing, process-restart recovery, independently verified results and audit tests. The mainline smoke failure, ODID production configuration, MongoDB identity/data/topology/backup acceptance, worker fleet, production secrets, authenticated E2E, desktop target-device acceptance and independent review remain separate gates.
+
+
+## 2026-12-20 continued repository audit — exact-head refresh
+
+### New source-level hardening
+
+- PR #192, Python AST workspace symbols, current head `42504567d5ac95e82c039bb82d5e6ae501318763`: AST visitor recursion exhaustion is now contained as structured `visitor_recursion_limit` metadata, with a regression test. At the latest poll, API CI and Security Scanning were pending, API Container Build queued, Desktop Release in progress. Do not claim this new head green until all exact-head runs complete.
+- PR #300, Companion journal and cross-process lease hardening, head `eac93cabc2dba68defd804010ce501ce7eec6a52`: root identities are constrained to lowercase hexadecimal SHA-256 form; malformed identities are rejected before lock creation; a spawned-process test verifies a second process cannot acquire an active workspace lease. The same branch also contains the node-gyp 13.2 iterator-based tar v8 compatibility guard and DOMPurify 3.5.1 override/lock update. Exact-head API CI, API Container Build, Security Scanning and Desktop Release all passed. This remains Draft/unmerged and requires independent review.
+- PR #255 responsive Studio/NEXUS layout head `048897d34cbb90a48e30e8b6023354972feae3c3`: API CI, Security Scanning and Desktop Release passed. This is code/CI evidence, not complete device/accessibility acceptance.
+- PRs #290, #291, #293, #294 and #295: latest inspected exact-head API CI, API Container Build and Security Scanning all passed. They represent separate NEXUS lifecycle, image-worker lease, checkpoint schema, safe restore and tool-schema binding foundations; combined end-to-end authenticated write lifecycle remains unaccepted.
+
+### Documentation PR check failures are inherited mainline blockers
+
+- PR #305 head `92c134a1f3f99582e9bc9ba643c6c6dd7fa7d929` and PR #306 head `f23360953e2cffc706505fdad93fb9063502b505` each show Desktop Release failure at the existing mainline `patch-node-gyp.cjs` step and Security Scanning failure at `npm audit` for DOMPurify <=3.4.18 through Monaco. The logs identify these failures in the merge-base checkout, not in the documentation content.
+- The focused remediation is present on active Draft branches: PR #298 / PR #300 handle node-gyp 13.2 iterator-based tar v8 extraction; PR #299 / PR #300 pin DOMPurify 3.5.1. PR #300 exact-head CI is green. Do not mark #305/#306 green or assume mainline fixed until the relevant remediation is integrated and their checks rerun against the resulting merge base.
+
+### Current merge and production posture
+
+- Open PRs are not merged implementation. The active backlog includes NEXUS lifecycle, responsive UI, Companion lease/recovery, MCP, repository indexing, model routing, multimodal attachments, metering/cancellation, desktop packaging, dependency updates and production smoke correction.
+- Keep NEXUS write-capable tools disabled until actual model-tool-loop approval consumption, exact identity/scope binding, encrypted continuation, worker lease fencing, restart recovery, independently verified tool results and audit evidence pass.
+- Training execution remains disabled pending isolation/resource/artifact/promotion acceptance. Production remains NO-GO pending MongoDB target/data/topology/migration/backup evidence, ODID production identity configuration, provider secrets/vault, hardened workers, authenticated E2E and physical desktop acceptance.
