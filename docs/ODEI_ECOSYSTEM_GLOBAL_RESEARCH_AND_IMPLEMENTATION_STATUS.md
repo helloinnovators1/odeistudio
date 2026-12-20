@@ -695,3 +695,20 @@ This is not a pass. The new node-gyp patch regression tests and desktop command 
 - PR #301 exact head b63ae31a0b4fe1ca117838b2df31cf5871b65323: Desktop Release created all three platform jobs, queued at last poll. API CI, Security Scanning and API Container Build runs exist but each latest Jobs API response is empty; no validation is claimed for the newly added desktop regression tests.
 
 No merges or deployments. Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06. The exact-head CI state above is a point-in-time snapshot and must be refreshed before any merge decision.
+
+
+## Parallel regression expansion and latest exact-head checks — 2026-12-20
+
+### PR #301 — Companion journal and desktop node-gyp guard
+After the prior desktop regression tests were added, two more fail-closed cases were added: unsupported node-gyp install layouts must throw without modifying the file, and missing install files must return a precise error. The current PR #301 head is 05bec89df38009b38a4e43776dd99c1bc7d087db. Fresh push workflows Security Scanning 50621541629 and API CI 50621541718 exist but have empty job lists at last poll; no new-head tests are considered passed. The Desktop Release workflow for the previous head had Linux/macOS passed and Windows queued. This latest commit still needs exact-head desktop and API/security validation.
+
+### PR #302 — MCP optional argument validation
+At the latest poll, exact-head API CI 50621004723 passed all 8 jobs; Security Scanning 50621004724 passed all 5 jobs; Desktop Release 50621004738 passed Windows, Linux and macOS packaging (release publishing skipped for PR event); API Container Build 50621004788 passed. This is complete CI evidence for this PR head, but PR remains open/draft and still needs review/merge requirements. CI does not establish production integration.
+
+### PR #303 — repository query bounds
+At the latest poll, exact-head API CI 50620532438 passed all 8 jobs; Security Scanning 50620532329 passed all 5 jobs; Desktop Release 50620532323 passed all three platform packaging jobs (release publishing skipped for PR event); API Container Build 50620532332 passed. This is complete CI evidence for this PR head, but PR remains open/draft and still needs review/merge requirements.
+
+### PR #297 — research ledger workflow
+Latest runs API CI 50621351300 had all 8 jobs queued; Security Scanning 50621351271 had Python dependency audit passed and four jobs queued; Desktop Release 50621351320 had Linux packaging passed and Windows/macOS in progress. No final pass claimed.
+
+Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06. All referenced PRs remain unmerged at this snapshot. No required checks were bypassed. NEXUS write-capable tools remain disabled pending the governed lifecycle gate; production remains NO-GO pending MongoDB, ODID, API/worker and authenticated E2E readiness.
