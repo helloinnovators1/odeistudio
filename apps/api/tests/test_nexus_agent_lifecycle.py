@@ -19,6 +19,14 @@ _RECOVERY_METADATA = {
     "workspace_files": [{"path": "src/main.py", "content": "print('ready')"}],
     "tool_schema_sha256": "a" * 64,
     "execution_context_sha256": "b" * 64,
+    "history": [
+        {"type": "function_call", "call_id": "call-1", "name": "read_file", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "call-1", "output": "ready"},
+    ],
+    "tool_rounds": 1,
+    "tool_calls": 1,
+    "seen_call_ids": ["call-1"],
+    "tool_names": ["read_file"],
 }
 
 
