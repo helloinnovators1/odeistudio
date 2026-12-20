@@ -222,3 +222,55 @@ async def test_worker_reuses_provider_idempotency_key_after_crash_before_receipt
     assert result["state"] == "succeeded"
     assert provider.idempotency_keys == ["stable-request-123", "stable-request-123"]
     assert store.record_attempts == ["provider-deployment-123", "provider-deployment-123"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("_id", 123),
+        ("_id", " " * 3),
+        ("environment", {"name": "staging"}),
+        ("environment", "bad environment"),
+        ("provider", ["aws"]),
+        ("provider", "aws/provider"),
+        ("revision", True),
+        ("revision", 0),
+        ("idempotency_key", None),
+        ("idempotency_key", "x" * 257),
+    ],
+)
+async def test_worker_rejects_malformed_claimed_attempt_bindings_before_provider_calls(field, value):
+    from odei_api.services.mac_deployments import MacDeploymentConflict
+
+    claimed = attempt()
+    claimed["state"] = "running"
+    claimed["worker_id"] = "worker-validate"
+    claimed[field] = value
+    store = FakeStore(claimed)
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=FakeEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider},
+        worker_id="worker-validate",
+    )
+    with pytest.raises(MacDeploymentConflict):
+        await worker.execute_claimed(claimed)
+    assert provider.deployed is None
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_malformed_environment_revision_config_before_deploy():
+    class MalformedEnvironmentStore:
+        async def get(self, environment):
+            return {"versions": [{"version": 3, "status": "approved", "config": []}]}
+
+    store = FakeStore(attempt())
+    provider = FakeProvider()
+    worker = MacDeploymentWorker(
+        store=store, environment_store=MalformedEnvironmentStore(),
+        secret_resolver=FakeSecrets(), providers={"aws": provider}, worker_id="worker-config",
+    )
+    result = await worker.run_once()
+    assert result["state"] == "failed"
+    assert provider.deployed is None
