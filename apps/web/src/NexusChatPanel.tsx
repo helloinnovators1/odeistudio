@@ -9,7 +9,7 @@ import {
   type ODidOAuthConfig,
 } from "./odid-auth";
 import { listNexusOrganizations, listNexusProjects, type NexusOrganization, type NexusProject } from "./projects";
-import { createNexusConversation, deleteNexusConversation, getNexusConversation, getNexusUsageTotals, listNexusConversations, listNexusModels, sendNexusChatInspection, sendNexusChatStream, type NexusChatMessage, type NexusChatUsage, type NexusChatUsageTotals, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
+import { createNexusConversation, deleteNexusConversation, getNexusConversation, getNexusPendingContinuation, getNexusUsageTotals, listNexusConversations, listNexusModels, requestNexusAgentStop, resumeNexusAgent, sendNexusChatInspection, sendNexusChatStream, type NexusAgentSuspensionResponse, type NexusChatMessage, type NexusChatUsage, type NexusChatUsageTotals, type NexusConversationSummary, type NexusModel } from "./nexus-chat";
 import { approveNexusTask, cancelNexusTask, createNexusTask, type NexusTask } from "./nexus-tasks";
 import { applyApprovedWorkspacePatch, createWorkspaceApplyChallenge, readWorkspaceFile, searchWorkspaceFiles, type CompanionFile, type WorkspaceSearchResponse } from "./companion";
 import { buildWorkspaceArchive } from "./workspace-archive";
@@ -206,6 +206,8 @@ export default function NexusChatPanel({
   const [mode, setMode] = useState<"ask" | "plan" | "agent" | "debug">(initialMode);
   const [inspectionRunning, setInspectionRunning] = useState(false);
   const [sending, setSending] = useState(false);
+  const [stopRequested, setStopRequested] = useState(false);
+  const [pendingResume, setPendingResume] = useState<NexusAgentSuspensionResponse | null>(null);
   const [chatError, setChatError] = useState("");
   const [madOpen, setMadOpen] = useState(false);
   const [madMetrics, setMadMetrics] = useState<MadMetrics | null>(null);
