@@ -521,7 +521,7 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
 def test_finish_rejects_non_object_and_non_json_receipts(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     transaction_id = journal.prepare("a" * 64, [_patch("main.py", "old", "new")], ["old"])
-    with pytest.raises(ValueError, match="must be an object"):
+    with pytest.raises(TypeError, match="must be an object"):
         journal.finish(transaction_id, state="committed", receipt=["not", "an object"])
     with pytest.raises(ValueError, match="valid JSON"):
         journal.finish(transaction_id, state="committed", receipt={"invalid": float("nan")})
