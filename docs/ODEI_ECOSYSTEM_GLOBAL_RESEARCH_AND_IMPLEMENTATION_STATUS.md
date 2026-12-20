@@ -1814,3 +1814,27 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #317's updated head did not yet return workflow-run records at the last poll. Its validation is therefore unverified.
 - Earlier desktop failures remain failures for their earlier commits. Only fresh checks on the corrected heads can establish a pass.
 - All PRs remain Draft/open/unmerged. Do not merge solely on the basis of the source correction; wait for exact-head checks and independent review.
+
+
+## 2026-12-20 training-worker hardening follow-up
+
+### Scope
+- Continued parallel work on PR #252, branch `feat/isolated-training-worker-reconciled`.
+- Added strict validation for training evaluation policy containers, metric identifiers, result/threshold mappings and evidence serialization.
+- Evaluation report hashing now rejects non-canonical, non-finite or non-UTF-8 evidence rather than leaking serialization exceptions.
+- Model package creation now validates the evaluation report type before reading fields; rejects duplicate, malformed, parent-traversal, absolute and Windows-separator artifact paths; and normalizes errors for malformed evidence.
+- Added regression coverage for invalid required-metric collections, malformed result/threshold maps, duplicate paths, traversal paths, Windows separators, non-string path entries and malformed evaluation reports.
+- Preserved the worker's safety posture: capability discovery is read-only, worker coordination uses signed admission, persistent replay protection and lease fencing, checkpoint manifests verify artifact hashes, and model packages are marked not deployed. These are foundations, not proof of isolated production training.
+
+### Exact source commits
+- Evaluation policy and evidence hardening: `3249cc2cb7643c744da7f03e5e9244c183279f3d`
+- Model package/evaluation validation: `926fec88161fa63952bc7fd4a7db157bf87dc2fc`
+- Evaluation regression tests: `34ab62b438ac79bf5c88601d0ef4bd31d5de2abe`, `d7bcfca3729fcc9bedd03b4f0e20574238dfcba5`
+- Registry regression tests and path correction: `81721e9d2d0dff52ef533c59a04356893d57045e`, `d86f71a9b1b8dcb5a5b3b558cee03169053c0680`, `b31fa4bc39fcdcd5a98c9d2779140e338bd1ce3b`
+- Latest PR #252 head at this update: `d7bcfca3729fcc9bedd03b4f0e20574238dfcba5`.
+
+### Validation and release boundary
+- GitHub workflow-run lookup did not yet return records for the latest PR #252 head. Training-worker CI is therefore unverified; no tests are claimed as passed.
+- No actual training process was enabled or started. Capability detection remains inventory-only; cgroup values are advisory rather than enforced quotas.
+- Multi-host lease coordination, asymmetric managed-key signatures, real scheduler isolation, framework-level GPU allocation, independent benchmark execution and central registry promotion remain required before training can be enabled.
+- PR #252 remains subject to exact-head CI and review; no merge or production promotion is claimed.
