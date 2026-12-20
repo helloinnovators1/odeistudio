@@ -813,3 +813,14 @@ Sources: [MCP Authorization (2026-07-28)](https://modelcontextprotocol.io/specif
 - The correction is not fully validated until all exact-head jobs complete. Previous failed-head results remain historical and are not counted as validation of this head.
 
 No PR was merged and no deployment was performed. NEXUS write-capable tools remain disabled pending the complete approval-to-execution, one-use consumption, restart-recovery, lease-fencing and independent-verification gates. Production remains NO-GO pending MongoDB/ODID/API-worker readiness and authenticated E2E acceptance.
+
+
+## Companion receipt-test expectation correction — 2026-12-20
+
+- PR #301 exact head `324b2fd6f5be2a2a45161b189e7eb14d000ec6f3` completed API CI run `50622818804` with four matrix failures (Ubuntu and Windows, Python 3.10 and 3.12). All four failures were the same regression-test mismatch: implementation correctly raises TypeError for a non-object receipt, while the test still expected ValueError. Ruff passed in all four jobs; the remaining test suite passed (653–658 passed depending on platform, with expected skips).
+- Security Scanning run `50622818803` passed all five jobs. Desktop Release run `50622818785` passed Linux, macOS and Windows packaging; release-asset publication was skipped. API Container Build run `50622818816` passed.
+- Updated the regression expectation to TypeError, preserving the implementation's type-correct fail-closed behavior. New commit / current PR #301 head: `32d79334cf8a129e7b2e8d345acb224881b3ce82`.
+- No workflow runs for the new head were returned at the time of this ledger update. Its exact-head validation is pending; the previous failed matrix is not counted as a pass.
+- PR #297 latest observed API CI run `50622960268` passed all eight jobs; Desktop Release run `50622960455` passed Linux/macOS/Windows packaging; draft release-asset publication was skipped.
+
+No merge or deployment was performed. NEXUS write-capable tools remain disabled pending the full governed model-tool lifecycle and recovery/security acceptance. Production remains NO-GO pending infrastructure and authenticated end-to-end gates.
