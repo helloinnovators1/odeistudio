@@ -790,3 +790,26 @@ For PR #301 exact head `ff66da9b08f0d08809c77fdecf20bb09cd105ded`, GitHub create
 - Corrected the exception type in `apps/api/odei_api/services/workspace_transaction_journal.py`, preserving the error message and existing regression expectation.
 - Correction commit / PR #301 head: `324b2fd6f5be2a2a45161b189e7eb14d000ec6f3`.
 - Fresh exact-head workflow results had not appeared at the time of the follow-up poll. Validation remains pending; the failed prior run is not represented as green.
+
+
+## Research refresh and exact-head CI follow-up — 2026-12-20
+
+### MCP authorization research refresh
+The current MCP authorization specification and security guidance reinforce the following requirements for ODEI's HTTP MCP integrations:
+- Discover the protected resource and authorization server metadata; do not assume a fixed issuer or endpoint.
+- Use OAuth 2.1 authorization code with PKCE S256 for public clients, exact registered HTTPS/localhost redirect URIs, single-use state and bounded callback handling.
+- Request only the scopes challenged/needed for the current operation; treat the challenge as authoritative and support incremental step-up without silently granting omnibus scopes.
+- Bind tokens to the MCP resource audience; validate issuer, audience, expiry and scopes before processing. Never put access tokens in URLs or pass an inbound MCP token through to an upstream provider.
+- Store credentials securely, use short-lived access tokens and rotate refresh tokens for public clients; keep per-client and per-user consent records auditable.
+
+Sources: [MCP Authorization (2026-07-28)](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization), [MCP Authorization Security Considerations](https://modelcontextprotocol.org/specification/2026-07-28/basic/authorization/security-considerations), [MCP Security Best Practices](https://modelcontextprotocol.org/docs/2026-07-28/tutorials/security/security_best_practices). This is a research/design update, not evidence that OAuth is implemented in ODEI.
+
+### PR #301 — receipt validation lint correction
+- Current head: `324b2fd6f5be2a2a45161b189e7eb14d000ec6f3` on `fix/companion-root-key-validation-20261220`.
+- Corrected the wrong-type receipt exception from ValueError to TypeError to satisfy Ruff TRY004 while retaining the fail-closed behavior.
+- Fresh exact-head API CI run `50622818804`: production smoke and desktop-security passed; Ubuntu Python 3.10/3.12, Windows Python 3.10/3.12, web and MongoDB integration were queued at the latest poll.
+- Security Scanning `50622818803`: desktop dependency audit passed; secret scanning, CodeQL, web and Python dependency audits were queued.
+- API Container Build `50622818816` was queued. Desktop Release `50622818785`: Linux/macOS in progress and Windows queued.
+- The correction is not fully validated until all exact-head jobs complete. Previous failed-head results remain historical and are not counted as validation of this head.
+
+No PR was merged and no deployment was performed. NEXUS write-capable tools remain disabled pending the complete approval-to-execution, one-use consumption, restart-recovery, lease-fencing and independent-verification gates. Production remains NO-GO pending MongoDB/ODID/API-worker readiness and authenticated E2E acceptance.
