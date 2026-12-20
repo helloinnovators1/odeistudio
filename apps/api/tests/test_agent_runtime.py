@@ -445,3 +445,38 @@ def test_agent_persists_failed_governed_tool_result_evidence(tmp_path):
     assert evidence[0]["outcome"] == "failed"
     assert evidence[0]["arguments_sha256"] is not None
     assert len(evidence[0]["result_sha256"]) == 64
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        '{"path":"src/main.py","path":"other.py"}',
+        '{"path":NaN}',
+        '{"path":Infinity}',
+    ],
+)
+def test_agent_rejects_ambiguous_or_non_finite_tool_arguments(tmp_path, arguments):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+    client = FakeClient([
+        _response([{
+            "type": "function_call", "name": "read_attached_excerpt",
+            "arguments": arguments, "call_id": "invalid_json_call",
+        }]),
+        _response([{"type": "message"}], "Malformed arguments were rejected."),
+    ])
+
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect the attached file",
+        workspace_tools=tools, cloud_model_consent=True,
+    )
+
+    assert result.answer == "Malformed arguments were rejected."
+    outputs = [
+        item for item in client.responses.calls[1]["input"]
+        if isinstance(item, dict) and item.get("type") == "function_call_output"
+    ]
+    assert len(outputs) == 1
+    assert "error" in outputs[0]["output"]
+    assert "print('ODEI')" not in outputs[0]["output"]
