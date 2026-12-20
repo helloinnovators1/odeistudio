@@ -82,6 +82,19 @@ def _reject_json_constant(value: str) -> None:
     raise ValueError(f"Non-finite JSON number is not permitted: {value}")
 
 
+
+
+def _tool_schema_fingerprint(schemas: list[dict[str, Any]]) -> str:
+    """Bind a resumed run to the exact tool contract presented to its model."""
+    try:
+        encoded = json.dumps(
+            schemas, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise AgentRuntimeError("NEXUS tool schemas are not canonical JSON") from exc
+    return hashlib.sha256(encoded).hexdigest()
+
 def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
@@ -144,6 +157,9 @@ def run_nexus_agent(
         except Exception as exc:
             raise AgentAuditError("NEXUS audit event delivery failed; execution stopped") from exc
 
+    tool_schema_sha256: str | None = None
+    execution_context_sha256: str | None = None
+
     def checkpoint(stage: str, *, replay_history: list[Any], rounds_done: int,
                    calls_done: int, call_ids: set[str], tool_names: list[str],
                    terminal_result: dict[str, Any] | None = None) -> None:
@@ -161,6 +177,8 @@ def run_nexus_agent(
             "stage": stage, "history": serialized, "tool_rounds": rounds_done,
             "tool_calls": calls_done, "seen_call_ids": sorted(call_ids),
             "tool_names": list(tool_names),
+            **({"tool_schema_sha256": tool_schema_sha256} if tool_schema_sha256 is not None else {}),
+            **({"execution_context_sha256": execution_context_sha256} if execution_context_sha256 is not None else {}),
             **({"terminal_result": terminal_result} if terminal_result is not None else {}),
         })
 
@@ -192,6 +210,11 @@ def run_nexus_agent(
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
 
     tools = governed_registry.schemas() if governed_registry is not None else workspace_tools.schemas()
+    tool_schema_sha256 = _tool_schema_fingerprint(tools)
+    execution_context_sha256 = (
+        getattr(governed_registry, "continuation_context_sha256", None)
+        if governed_registry is not None else None
+    )
     history: list[Any] = []
     history_chars = 0
     total_calls = 0
@@ -207,6 +230,12 @@ def run_nexus_agent(
             raise AgentRuntimeError("NEXUS continuation checkpoint is not at a safe replay boundary")
         if resume_checkpoint.get("model") != model or resume_checkpoint.get("mode") != mode:
             raise AgentRuntimeError("NEXUS continuation model or mode does not match the authorized run")
+        if resume_checkpoint.get("tool_schema_sha256") != tool_schema_sha256:
+            raise AgentRuntimeError("NEXUS continuation tool schema does not match the authorized tool registry")
+        if resume_checkpoint.get("execution_context_sha256") != execution_context_sha256:
+            raise AgentRuntimeError(
+                "NEXUS continuation identity or governed permission context does not match the authorized run"
+            )
         checkpoint_context = resume_checkpoint.get("workspace_files")
         current_context = getattr(workspace_tools, "checkpoint_context", None)
         if (

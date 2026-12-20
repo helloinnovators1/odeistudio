@@ -290,6 +290,41 @@ class GovernedToolRegistry:
             for item in self._tools.values()
         ]
 
+    @property
+    def continuation_context_sha256(self) -> str:
+        """Fingerprint identity scope and the effective registered tool permissions.
+
+        Handler implementations are intentionally reloaded from trusted server code;
+        this fingerprint binds the checkpoint to the principal, project, mode, and
+        exact registered capability/approval contract at the resume boundary.
+        """
+        context = {
+            "mode": self._mode,
+            "organization_id": self._organization_id,
+            "project_id": self._project_id,
+            "actor_issuer": self._actor_issuer,
+            "actor_subject": self._actor_subject,
+            "approval_consumer_configured": self._approval_consumer is not None,
+            "tools": [
+                {
+                    "name": item.name,
+                    "capability": item.capability,
+                    "schema": dict(item.schema),
+                    "description": item.description,
+                    "approval_required": item.approval_required,
+                }
+                for item in sorted(self._tools.values(), key=lambda definition: definition.name)
+            ],
+        }
+        try:
+            encoded = json.dumps(
+                context, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise GovernedToolError("tool execution context is not canonical JSON") from exc
+        return hashlib.sha256(encoded).hexdigest()
+
     @staticmethod
     def _digest(arguments: dict[str, Any]) -> str:
         try:

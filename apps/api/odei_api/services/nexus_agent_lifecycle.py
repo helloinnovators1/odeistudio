@@ -73,6 +73,7 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
     allowed_fields = {
         "stage", "history", "tool_rounds", "tool_calls", "seen_call_ids",
         "tool_names", "terminal_result", "model", "mode", "workspace_files",
+        "tool_schema_sha256", "execution_context_sha256",
     }
     if set(payload) - allowed_fields:
         raise NexusAgentLifecycleError("Continuation payload contains unsupported fields")
@@ -86,6 +87,20 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
         not isinstance(mode, str) or mode not in {"ask", "plan", "agent", "debug"}
     ):
         raise NexusAgentLifecycleError("Continuation mode metadata is invalid")
+    tool_schema_sha256 = payload.get("tool_schema_sha256")
+    if tool_schema_sha256 is not None and (
+        not isinstance(tool_schema_sha256, str)
+        or len(tool_schema_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in tool_schema_sha256)
+    ):
+        raise NexusAgentLifecycleError("Continuation tool schema fingerprint is invalid")
+    execution_context_sha256 = payload.get("execution_context_sha256")
+    if execution_context_sha256 is not None and (
+        not isinstance(execution_context_sha256, str)
+        or len(execution_context_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in execution_context_sha256)
+    ):
+        raise NexusAgentLifecycleError("Continuation execution context fingerprint is invalid")
     workspace_files = payload.get("workspace_files")
     if workspace_files is not None:
         if not isinstance(workspace_files, list) or not 1 <= len(workspace_files) <= 5:

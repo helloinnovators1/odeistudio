@@ -2,7 +2,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import (
+    AgentRuntimeError,
+    _tool_schema_fingerprint,
+    run_nexus_agent,
+)
+from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
@@ -597,6 +602,7 @@ def test_agent_rejects_resume_checkpoint_with_inconsistent_call_history(tmp_path
         "tool_names": ["read_attached_excerpt"],
         "model": "test-model",
         "mode": "agent",
+        "tool_schema_sha256": _tool_schema_fingerprint(SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]).schemas()),
         "workspace_files": [{"path": "src/main.py", "content": "x"}],
     }
     with pytest.raises(AgentRuntimeError, match="replay counters"):
@@ -622,6 +628,7 @@ def test_agent_rejects_resume_when_attached_workspace_context_changes():
         "tool_names": [],
         "model": "test-model",
         "mode": "agent",
+        "tool_schema_sha256": _tool_schema_fingerprint(SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]).schemas()),
         "workspace_files": [{"path": "src/original.py", "content": "trusted snapshot"}],
     }
     with pytest.raises(AgentRuntimeError, match="workspace context"):
@@ -633,3 +640,86 @@ def test_agent_rejects_resume_when_attached_workspace_context_changes():
             cloud_model_consent=True, resume_checkpoint=checkpoint,
         )
     assert client.responses.calls == []
+
+
+def test_agent_rejects_resume_when_tool_schema_changes():
+    workspace_files = [{"path": "src/main.py", "content": "print('ODEI')"}]
+    original_tools = SelectedExcerptTools(workspace_files)
+    client = FakeClient([_response([{"type": "message"}], "checkpoint")])
+    checkpoints = []
+    run_nexus_agent(
+        client, model="test-model", task="Inspect",
+        workspace_tools=original_tools, cloud_model_consent=True,
+        continuation_sink=checkpoints.append,
+    )
+    checkpoint = {
+        **checkpoints[0], "model": "test-model", "mode": "agent",
+        "workspace_files": workspace_files,
+    }
+    altered_tools = SelectedExcerptTools(workspace_files)
+    original_schemas = altered_tools.schemas
+    altered_tools.schemas = lambda: [*original_schemas(), {
+        "type": "function", "name": "unexpected_tool",
+        "description": "A changed tool contract.", "strict": True,
+        "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    }]
+    resumed_client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="tool schema"):
+        run_nexus_agent(
+            resumed_client, model="test-model", task="",
+            workspace_tools=altered_tools, cloud_model_consent=True,
+            resume_checkpoint=checkpoint,
+        )
+    assert resumed_client.responses.calls == []
+
+
+def test_agent_rejects_resume_when_governed_identity_or_permissions_change():
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    workspace_files = [{"path": "src/main.py", "content": "print('ODEI')"}]
+    tools = SelectedExcerptTools(workspace_files)
+
+    def registry_for(project_id):
+        registry = GovernedToolRegistry(
+            mode="agent", organization_id="org-1", project_id=project_id,
+            actor_issuer="https://identity.example", actor_subject="user-1",
+            audit_sink=lambda _: None,
+        )
+        for definition in tools.schemas():
+            name = definition["name"]
+            registry.register(ToolDefinition(
+                name=name,
+                capability="patch.propose" if name == "propose_attached_file_change" else "workspace.read",
+                schema=definition["parameters"],
+                handler=lambda arguments, tool_name=name: tools.execute(tool_name, arguments),
+                description=definition["description"],
+                approval_required=False,
+            ))
+        return registry
+
+    checkpoints = []
+    run_nexus_agent(
+        FakeClient([_response([{"type": "message"}], "checkpoint")]),
+        model="test-model", task="Inspect", workspace_tools=tools,
+        cloud_model_consent=True, governed_registry=registry_for("project-1"),
+        continuation_sink=checkpoints.append,
+    )
+    checkpoint = {
+        **checkpoints[0], "model": "test-model", "mode": "agent",
+        "workspace_files": workspace_files,
+    }
+    assert len(checkpoint["execution_context_sha256"]) == 64
+
+    resumed_client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="identity or governed permission context"):
+        run_nexus_agent(
+            resumed_client, model="test-model", task="",
+            workspace_tools=SelectedExcerptTools(workspace_files),
+            cloud_model_consent=True, governed_registry=registry_for("project-2"),
+            resume_checkpoint=checkpoint,
+        )
+    assert resumed_client.responses.calls == []
