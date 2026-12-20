@@ -251,3 +251,34 @@ def test_mad_incident_routes_enforce_scopes_and_audit_transitions():
         app.state.mad_incident_store = previous_incidents
         app.state.audit_event_store = previous_audit
         app.state.mongo_client = previous_client
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("severity", [[], {}, 1, None])
+async def test_incident_alert_rejects_malformed_severity_without_type_error(severity):
+    from odei_api.services.mad_incidents import MadIncidentValidationError
+
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError, match="Alert severity is invalid"):
+        await store.record_alerts([{
+            "id": "mad.execution.queue_backlog",
+            "deduplication_key": "execution-queue-backlog",
+            "severity": severity,
+            "summary": "Queue is delayed.",
+            "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
+        }])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", [[], {}, 1, None])
+async def test_incident_transition_rejects_malformed_action_without_type_error(action):
+    from odei_api.services.mad_incidents import MadIncidentValidationError
+
+    store = MongoMadIncidentStore(IncidentCollection())
+    with pytest.raises(MadIncidentValidationError, match="Incident action is invalid"):
+        await store.transition(
+            incident_id="execution-queue-backlog",
+            action=action,
+            actor="operator-1",
+            expected_version=1,
+        )

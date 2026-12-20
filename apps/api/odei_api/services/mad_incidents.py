@@ -50,7 +50,7 @@ class MongoMadIncidentStore:
             if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
                 raise MadIncidentValidationError("Alert deduplication key is invalid")
             severity = alert.get("severity")
-            if severity not in {"info", "warning", "critical"}:
+            if not isinstance(severity, str) or severity not in {"info", "warning", "critical"}:
                 raise MadIncidentValidationError("Alert severity is invalid")
             summary = alert.get("summary")
             runbook = alert.get("runbook")
@@ -126,7 +126,7 @@ class MongoMadIncidentStore:
     ) -> dict[str, Any]:
         if not isinstance(incident_id, str) or not _INCIDENT_ID.fullmatch(incident_id):
             raise MadIncidentValidationError("Incident ID is invalid")
-        if action not in _ACTIONS:
+        if not isinstance(action, str) or action not in _ACTIONS:
             raise MadIncidentValidationError("Incident action is invalid")
         if not isinstance(actor, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}", actor):
             raise MadIncidentValidationError("Incident actor is invalid")

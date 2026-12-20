@@ -392,3 +392,11 @@ def test_mad_operator_route_fails_closed_when_access_audit_write_fails():
         app.state.mongo_client = previous_client
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "MAD_INCIDENTS_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [[], {}, 1, None])
+async def test_worker_heartbeat_rejects_unhashable_and_non_string_status_values(status):
+    store = MongoWorkerHeartbeatStore(HeartbeatCollection())
+    with pytest.raises(ValueError, match="worker status is invalid"):
+        await store.heartbeat(worker_id="worker-01", status=status)
