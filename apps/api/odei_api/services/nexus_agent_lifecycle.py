@@ -314,9 +314,20 @@ class MongoNexusAgentLifecycleStore:
         actor_issuer: str, actor_subject: str, run_id: str, tool_name: str,
         arguments_sha256: str, expires_in_seconds: int = 300,
     ) -> str:
-        if not isinstance(arguments_sha256, str) or len(arguments_sha256) != 64:
-            raise NexusAgentLifecycleError("Approval argument digest is invalid")
-        if not 1 <= expires_in_seconds <= 600:
+        if (
+            not isinstance(tool_name, str) or not tool_name.strip()
+            or len(tool_name) > 128
+            or not isinstance(arguments_sha256, str)
+            or len(arguments_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in arguments_sha256)
+        ):
+            raise NexusAgentLifecycleError("Approval tool binding or argument digest is invalid")
+        _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        if isinstance(expires_in_seconds, bool) or not isinstance(expires_in_seconds, int) or not 1 <= expires_in_seconds <= 600:
             raise NexusAgentLifecycleError("Approval expiry is outside the allowed range")
         approval_id = uuid4().hex
         now = datetime.now(timezone.utc)
@@ -335,6 +346,20 @@ class MongoNexusAgentLifecycleStore:
         conversation_id: str, actor_issuer: str, actor_subject: str,
         run_id: str, tool_name: str, arguments_sha256: str,
     ) -> dict[str, Any]:
+        if (
+            not isinstance(approval_id, str) or not approval_id
+            or not isinstance(tool_name, str) or not tool_name.strip()
+            or len(tool_name) > 128
+            or not isinstance(arguments_sha256, str)
+            or len(arguments_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in arguments_sha256)
+        ):
+            raise NexusAgentLifecycleError("Approval binding is invalid")
+        _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
         now = datetime.now(timezone.utc)
         approval = await self._approvals.find_one_and_update(
             {
