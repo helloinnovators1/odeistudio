@@ -71,6 +71,24 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     "              })",
     "            )",
   ].join("\n");
+  const upstreamFixture = path.join(directory, "upstream-install.js");
+  const upstreamSource = [
+    "const { Transform, promises: { finished, pipeline } } = require('stream')",
+    "            await pipeline(",
+    "              res.body,",
+    "              new ShaSum((_, checksum) => checksum),",
+    "              async (source) => {",
+    "                await tar.extract({",
+    "                  input: source.iterator({ destroyOnReturn: false }),",
+    "                  strip: 1,",
+    "                  cwd: tarExtractDir,",
+    "                  filter: isValid,",
+    "                  onwarn",
+    "                })",
+    "                await finished(source.resume())",
+    "              }",
+    "            )",
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), true);
@@ -79,6 +97,10 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     assert.match(patched, /input: tarballStream/);
     assert.match(patched, /Promise\.all/);
     assert.equal(patchNodeGypInstallFile(fixture), false);
+
+    fs.writeFileSync(upstreamFixture, upstreamSource);
+    assert.equal(patchNodeGypInstallFile(upstreamFixture), false);
+    assert.equal(fs.readFileSync(upstreamFixture, "utf8"), upstreamSource);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
