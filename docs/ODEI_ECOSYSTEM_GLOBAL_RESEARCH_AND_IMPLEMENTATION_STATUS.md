@@ -619,3 +619,28 @@ A fresh Jobs API poll changes the earlier zero-job observation for PR #302. On e
 Therefore PR #302 is no longer in the pending-with-zero-jobs state for these latest runs. The API container build is green, but API CI, security and desktop are not yet complete. Do not call the PR fully validated until those exact-head jobs finish.
 
 PR #303 exact head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41` remains mixed: API Container Build run `50620532332` has a build-and-smoke job in progress; Desktop Release run `50620532323` has all three platform jobs queued; API CI run `50620532438` and Security Scanning run `50620532329` currently return zero jobs. This is still a scheduling anomaly for those two workflows and not a code-test failure or pass. Preserve required checks and investigate the workflow/Actions control plane rather than weakening CI.
+
+
+## Exact-head CI findings and correction — 2026-12-20
+
+### PR #296 — NEXUS authenticated stop/resume lifecycle
+Current checked head `fdc425faecd3da9c27bcae277cb06274b45e326d` has completed exact-head checks:
+- API CI `50606118097`: 8/8 passed, including MongoDB integration, Windows/Ubuntu Python matrix, web, desktop security and production smoke.
+- Security Scanning `50606118083`: 5/5 passed, including CodeQL, secret scanning and dependency audits.
+- API Container Build `50606118149`: passed.
+
+This validates the current stop/resume, lease-fencing and continuation-recovery changes at CI level. It does not complete the live model-tool approval-to-write path, independent result verification or production-host acceptance. Write-capable tools remain disabled.
+
+### PR #302 — MCP optional schema validation
+At head `835b24c57293b83795f7017a5859bd4ad8f956a1`, API Container Build passed, but API CI failed in the Ruff lint step on all three Python matrix jobs. The exact failure was import ordering in `apps/api/odei_api/services/mcp_gateway.py` (`json` needed to precede `math`); the test step was skipped because lint failed. The source import order has now been corrected in commit `0a79fd4b3d9cd444b246499d23d693ce3b6ee612`.
+
+Fresh push runs for that corrected commit:
+- Security Scanning `50620999341`: all 5 jobs created and queued.
+- API CI `50620999337`: pending and still returns zero jobs at this observation.
+
+The corrected source is not yet validated; wait for new exact-head API CI and security results. Do not count the previous container/API/security results as validation of this new commit.
+
+### PR #303 — repository-index bounds
+At head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`, API Container Build passed and Desktop Release has three jobs created (macOS/Linux passed, Windows in progress). API CI `50620532438` and Security Scanning `50620532329` remain pending with zero jobs. This remains an Actions scheduling issue, not a passing test result.
+
+No branch protection or security checks were bypassed, no Draft PR was merged, and no production deployment was performed.
