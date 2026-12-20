@@ -399,6 +399,10 @@ class MongoRepositoryIndexStore:
     async def search_symbols(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 50,
     ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("symbol search limit must be between 1 and 100")
+        if not isinstance(name, str) or not name or len(name) > 256:
+            raise ValueError("symbol search name is invalid")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -412,6 +416,10 @@ class MongoRepositoryIndexStore:
     async def search_references(
         self, *, organization_id: str, project_id: str, name: str, limit: int = 100,
     ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("reference search limit must be between 1 and 200")
+        if not isinstance(name, str) or not name or len(name) > 256:
+            raise ValueError("reference search name is invalid")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return []
@@ -425,6 +433,8 @@ class MongoRepositoryIndexStore:
     async def dependency_graph(
         self, *, organization_id: str, project_id: str, limit: int = 2_000,
     ) -> dict[str, Any]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 2_000:
+            raise ValueError("dependency graph limit must be between 1 and 2000")
         state = await self.get_state(organization_id=organization_id, project_id=project_id)
         if state is None:
             return {"revision": None, "nodes": [], "edges": []}
