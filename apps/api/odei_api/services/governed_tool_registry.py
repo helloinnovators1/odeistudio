@@ -54,67 +54,123 @@ class ToolDefinition:
     approval_required: bool = True
 
 
+def _validate_schema_node(schema: Mapping[str, Any]) -> None:
+    """Validate the deliberately small, recursively strict JSON-schema subset."""
+    if not isinstance(schema, Mapping):
+        raise ValueError("tool schema node must be an object")
+    expected = schema.get("type")
+    allowed_types = {"string", "integer", "number", "boolean", "object", "array", "null"}
+    if expected not in allowed_types:
+        raise ValueError("tool schema type is unsupported")
+    if "enum" in schema:
+        enum = schema["enum"]
+        if not isinstance(enum, list) or not enum or len(enum) > 256:
+            raise ValueError("tool schema enum is invalid")
+    if expected == "object":
+        properties = schema.get("properties")
+        required = schema.get("required")
+        if (
+            not isinstance(properties, Mapping)
+            or not isinstance(required, list)
+            or any(not isinstance(key, str) for key in properties)
+            or len(set(required)) != len(required)
+            or set(required) != set(properties)
+            or schema.get("additionalProperties") is not False
+        ):
+            raise ValueError("tool object schema must be strict")
+        if len(properties) > 128:
+            raise ValueError("tool object schema has too many properties")
+        for specification in properties.values():
+            _validate_schema_node(specification)
+    elif expected == "array":
+        items = schema.get("items")
+        if not isinstance(items, Mapping):
+            raise ValueError("tool array schema must define item constraints")
+        _validate_schema_node(items)
+        for key in ("minItems", "maxItems"):
+            if key in schema and (
+                isinstance(schema[key], bool) or not isinstance(schema[key], int)
+                or schema[key] < 0 or schema[key] > _MAX_ARGUMENT_BYTES
+            ):
+                raise ValueError("tool array bounds are invalid")
+        if schema.get("minItems", 0) > schema.get("maxItems", _MAX_ARGUMENT_BYTES):
+            raise ValueError("tool array bounds are inconsistent")
+    elif expected == "string":
+        for key in ("minLength", "maxLength"):
+            if key in schema and (
+                isinstance(schema[key], bool) or not isinstance(schema[key], int)
+                or schema[key] < 0 or schema[key] > _MAX_ARGUMENT_BYTES
+            ):
+                raise ValueError("tool string bounds are invalid")
+        if schema.get("minLength", 0) > schema.get("maxLength", _MAX_ARGUMENT_BYTES):
+            raise ValueError("tool string bounds are inconsistent")
+    elif expected in {"integer", "number"}:
+        for key in ("minimum", "maximum"):
+            if key in schema and (
+                isinstance(schema[key], bool) or not isinstance(schema[key], (int, float))
+                or not __import__("math").isfinite(schema[key])
+            ):
+                raise ValueError("tool numeric bounds are invalid")
+        if schema.get("minimum", float("-inf")) > schema.get("maximum", float("inf")):
+            raise ValueError("tool numeric bounds are inconsistent")
+
+
 def _validate_schema(schema: Mapping[str, Any]) -> None:
     """Accept only strict object schemas supported by the governed dispatcher."""
-    properties = schema.get("properties")
-    required = schema.get("required")
-    if (
-        schema.get("type") != "object"
-        or not isinstance(properties, Mapping)
-        or not isinstance(required, list)
-        or set(required) != set(properties)
-        or schema.get("additionalProperties") is not False
-    ):
+    if not isinstance(schema, Mapping) or schema.get("type") != "object":
         raise ValueError("tool schema must be a strict object schema")
-    allowed_types = {"string", "integer", "number", "boolean", "object", "array", "null"}
-    for specification in properties.values():
-        if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
-            raise ValueError("tool property schema is unsupported")
+    _validate_schema_node(schema)
+
+
+def _validate_value(specification: Mapping[str, Any], value: Any) -> None:
+    expected = specification["type"]
+    valid = (
+        (expected == "string" and isinstance(value, str))
+        or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
+        or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+        or (expected == "boolean" and isinstance(value, bool))
+        or (expected == "object" and isinstance(value, dict))
+        or (expected == "array" and isinstance(value, list))
+        or (expected == "null" and value is None)
+    )
+    if not valid:
+        raise GovernedToolInputError("tool argument has an invalid type")
+    if "enum" in specification and value not in specification["enum"]:
+        raise GovernedToolInputError("tool argument is not an allowed value")
+    if expected == "string":
+        if len(value) < specification.get("minLength", 0):
+            raise GovernedToolInputError("tool argument is shorter than allowed")
+        if len(value) > specification.get("maxLength", _MAX_ARGUMENT_BYTES):
+            raise GovernedToolInputError("tool argument is longer than allowed")
+    elif expected in {"integer", "number"}:
+        if isinstance(value, float) and not __import__("math").isfinite(value):
+            raise GovernedToolInputError("tool argument must be finite")
+        if "minimum" in specification and value < specification["minimum"]:
+            raise GovernedToolInputError("tool argument is below the allowed minimum")
+        if "maximum" in specification and value > specification["maximum"]:
+            raise GovernedToolInputError("tool argument exceeds the allowed maximum")
+    elif expected == "object":
+        properties = specification["properties"]
+        required = specification["required"]
+        if set(value) - set(properties):
+            raise GovernedToolInputError("tool arguments contain unsupported fields")
+        if set(required) - set(value):
+            raise GovernedToolInputError("tool arguments are missing required fields")
+        for key, nested_value in value.items():
+            _validate_value(properties[key], nested_value)
+    elif expected == "array":
+        if len(value) < specification.get("minItems", 0):
+            raise GovernedToolInputError("tool argument contains too few items")
+        if len(value) > specification.get("maxItems", _MAX_ARGUMENT_BYTES):
+            raise GovernedToolInputError("tool argument contains too many items")
+        for nested_value in value:
+            _validate_value(specification["items"], nested_value)
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
-    """Validate the strict JSON-schema subset used by Responses function tools."""
+    """Validate every nested value against the registered strict schema."""
     _validate_schema(schema)
-    properties = schema.get("properties")
-    required = schema.get("required")
-    if set(arguments) - set(properties):
-        raise GovernedToolInputError("tool arguments contain unsupported fields")
-    if set(required) - set(arguments):
-        raise GovernedToolInputError("tool arguments are missing required fields")
-
-    for key, value in arguments.items():
-        specification = properties.get(key)
-        if not isinstance(specification, Mapping):
-            raise GovernedToolError("tool argument schema is invalid")
-        expected = specification.get("type")
-        valid = (
-            (expected == "string" and isinstance(value, str))
-            or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
-            or (expected == "boolean" and isinstance(value, bool))
-            or (expected == "object" and isinstance(value, dict))
-            or (expected == "array" and isinstance(value, list))
-            or (expected == "null" and value is None)
-        )
-        if not valid:
-            raise GovernedToolInputError("tool argument has an invalid type")
-        if expected == "string":
-            if len(value) < specification.get("minLength", 0):
-                raise GovernedToolInputError("tool argument is shorter than allowed")
-            if len(value) > specification.get("maxLength", _MAX_ARGUMENT_BYTES):
-                raise GovernedToolInputError("tool argument is longer than allowed")
-        if "enum" in specification and value not in specification["enum"]:
-            raise GovernedToolInputError("tool argument is not an allowed value")
-        if expected in {"integer", "number"}:
-            if "minimum" in specification and value < specification["minimum"]:
-                raise GovernedToolInputError("tool argument is below the allowed minimum")
-            if "maximum" in specification and value > specification["maximum"]:
-                raise GovernedToolInputError("tool argument exceeds the allowed maximum")
-        if expected == "array":
-            if len(value) < specification.get("minItems", 0):
-                raise GovernedToolInputError("tool argument contains too few items")
-            if len(value) > specification.get("maxItems", _MAX_ARGUMENT_BYTES):
-                raise GovernedToolInputError("tool argument contains too many items")
+    _validate_value(schema, arguments)
 
 
 class GovernedToolRegistry:
