@@ -339,3 +339,20 @@ test("all Studio surfaces use the shared Google Fonts typography tokens", async 
   expect(typography.googleFontsPreconnect).toBe(true);
   expect(typography.googleFontsStaticPreconnect).toBe(true);
 });
+
+
+test("Studio remains readable when Google Fonts are unavailable", async ({ page }) => {
+  await page.route("https://fonts.googleapis.com/**", (route) => route.abort());
+  await page.route("https://fonts.gstatic.com/**", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "ODEI Studio Window" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
+  const typography = await page.evaluate(() => ({
+    sans: getComputedStyle(document.documentElement).getPropertyValue("--odei-font-sans").trim(),
+    mono: getComputedStyle(document.documentElement).getPropertyValue("--odei-font-mono").trim(),
+    family: getComputedStyle(document.body).fontFamily,
+  }));
+  expect(typography.sans).toContain('"Inter"');
+  expect(typography.mono).toContain('"JetBrains Mono"');
+  expect(typography.family).toContain("Inter");
+});
