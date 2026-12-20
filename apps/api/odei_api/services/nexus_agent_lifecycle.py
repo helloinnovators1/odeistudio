@@ -518,11 +518,16 @@ class MongoNexusAgentLifecycleStore:
         )
         safe_to_resume = False
         try:
+            # A checkpoint without a valid fencing token may belong to a legacy
+            # worker that this protocol cannot fence. Fail closed rather than
+            # assuming that an old process has stopped.
+            _validate_worker_lease_id(record.get("active_worker_lease_id"))
             state = self._decrypt(record["encrypted_state"], aad)
             stage = _validate_continuation_payload(state)
             safe_to_resume = stage in {"before_provider", "tool_round_completed"}
         except (KeyError, NexusAgentLifecycleError):
-            # Authentication or payload failure is terminal for this checkpoint.
+            # Missing lease identity, authentication failure, or malformed
+            # payload is terminal for this checkpoint.
             safe_to_resume = False
 
         next_status = "waiting" if safe_to_resume else "interrupted"
