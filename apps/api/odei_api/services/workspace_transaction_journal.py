@@ -21,6 +21,8 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+MAX_SERIALIZED_PAYLOAD_BYTES = 32 * 1024 * 1024
+MAX_RECEIPT_BYTES = 64 * 1024
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -44,6 +46,13 @@ class WorkspaceJournalConflict(WorkspaceJournalError):
     """A pending transaction cannot be safely recovered without overwriting edits."""
 
 
+def _validate_root_key(root_key: str) -> str:
+    """Validate the canonical SHA-256 identity before any journal lookup or write."""
+    if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+        raise ValueError("Workspace root key is invalid")
+    return root_key
+
+
 def default_journal_path() -> Path:
     """Return the per-user companion state path without creating it."""
     if os.name == "nt":
@@ -57,11 +66,15 @@ def default_journal_path() -> Path:
 
 
 def workspace_root_key(selected_path: str | os.PathLike[str], identity: str) -> str:
-    """Hash a canonical selected-root locator and native identity; never persist its path."""
+    """Hash the native directory identity so every path alias shares one lease key."""
     if not isinstance(identity, str) or not identity or len(identity) > 512:
         raise ValueError("A bounded native workspace identity is required")
-    canonical = os.path.normcase(os.path.abspath(os.path.expanduser(os.fspath(selected_path))))
-    material = (os.name + "\\0" + canonical + "\\0" + identity).encode("utf-8", "strict")
+    # The native identity is obtained from the retained directory handle
+    # (device/inode on POSIX; volume/file ID on Windows). Including the display
+    # path would let symlink, junction or bind-mount aliases acquire distinct
+    # locks for the same underlying workspace.
+    del selected_path
+    material = (os.name + "\\0" + identity).encode("utf-8", "strict")
     return hashlib.sha256(material).hexdigest()
 
 
@@ -263,8 +276,7 @@ class DurableWorkspaceJournal:
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
     ) -> str:
         """Commit the complete write-ahead record before any target file is changed."""
-        if not isinstance(root_key, str) or len(root_key) != 64:
-            raise ValueError("Workspace root key is invalid")
+        _validate_root_key(root_key)
         payload = self._validate_payload(files, before_images)
         transaction_id = secrets.token_urlsafe(24)
         now = time.time()
@@ -284,8 +296,16 @@ class DurableWorkspaceJournal:
         """Persist a terminal transaction state and compact away source before-images."""
         if state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
-        if len(receipt_json.encode("utf-8")) > 64 * 1024:
+        if not isinstance(receipt, dict):
+            raise TypeError("Transaction receipt must be an object")
+        try:
+            receipt_json = json.dumps(
+                receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            )
+            receipt_size = len(receipt_json.encode("utf-8", errors="strict"))
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("Transaction receipt must contain valid JSON values") from exc
+        if receipt_size > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
             with closing(self._connect()) as connection:
@@ -302,6 +322,7 @@ class DurableWorkspaceJournal:
 
     def pending(self, root_key: str) -> list[dict[str, Any]]:
         """Return verified pending records for one exact selected workspace identity."""
+        _validate_root_key(root_key)
         try:
             with closing(self._connect()) as connection:
                 rows = connection.execute(
@@ -314,12 +335,26 @@ class DurableWorkspaceJournal:
         results = []
         for row in rows:
             try:
-                payload = json.loads(row["payload_json"])
+                payload_json = row["payload_json"]
+                if (
+                    not isinstance(payload_json, str)
+                    or len(payload_json.encode("utf-8", errors="strict"))
+                    > MAX_SERIALIZED_PAYLOAD_BYTES
+                ):
+                    raise ValueError("serialized payload exceeds its storage limit")
+                payload = json.loads(payload_json)
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
+                # The journal is durable but still local state: revalidate its full
+                # manifest before recovery consumes paths, before-images or hashes.
+                validated = self._validate_payload(
+                    [entry["patch"] for entry in payload],
+                    [entry["before"] for entry in payload],
+                )
+                payload = json.loads(validated)
                 results.append({"transaction_id": row["transaction_id"], "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
@@ -327,6 +362,7 @@ class DurableWorkspaceJournal:
 
     def receipt(self, root_key: str, transaction_id: str) -> dict[str, Any] | None:
         """Read one transaction receipt only within the matching selected root."""
+        _validate_root_key(root_key)
         if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
             raise ValueError("Transaction ID is invalid")
         try:
@@ -340,7 +376,18 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        try:
+            receipt_json = row["receipt_json"]
+            if receipt_json is not None and (
+                not isinstance(receipt_json, str)
+                or len(receipt_json.encode("utf-8", errors="strict")) > MAX_RECEIPT_BYTES
+            ):
+                raise ValueError("receipt exceeds its storage limit")
+            receipt = json.loads(receipt_json) if receipt_json else None
+            if receipt is not None and not isinstance(receipt, dict):
+                raise ValueError("receipt is not an object")
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
 
     def close(self) -> None:

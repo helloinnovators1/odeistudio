@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sqlite3
 
 import pytest
 
+from odei_api.services import workspace_transaction_journal as journal_module
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     WorkspaceJournalError,
@@ -49,7 +51,6 @@ def test_terminal_commit_compacts_before_images_and_keeps_receipt(tmp_path):
     )
 
     assert journal.pending("b" * 64) == []
-    import sqlite3
     with sqlite3.connect(database) as connection:
         state, payload, receipt = connection.execute(
             "SELECT state, payload_json, receipt_json FROM patch_transactions WHERE transaction_id=?",
@@ -74,8 +75,37 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     with pytest.raises(ValueError, match="root key"):
         journal.prepare("not-a-root-key", [_patch("main.py", "old", "new")], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare("g" * 64, [_patch("main.py", "old", "new")], ["old"])
+    for invalid_root_key in ("", "g" * 64, "A" * 64, "a" * 63, "a" * 65, None):
+        with pytest.raises(ValueError, match="root key"):
+            journal.pending(invalid_root_key)
+        with pytest.raises(ValueError, match="root key"):
+            journal.receipt(invalid_root_key, "transaction-1")
     with pytest.raises(ValueError, match="between 1 and 20"):
         journal.prepare("d" * 64, [], [])
+
+
+def test_pending_rejects_corrupt_manifest_before_recovery_consumes_it(tmp_path):
+    import json
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "9" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    with sqlite3.connect(database) as connection:
+        payload = json.loads(connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()[0])
+        payload[0]["patch"]["result_sha256"] = "0" * 64
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps(payload), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
 
 
 def test_root_key_is_stable_for_same_selection_and_does_not_expose_path(tmp_path):
@@ -486,3 +516,102 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+def test_finish_rejects_non_object_and_non_json_receipts(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare("a" * 64, [_patch("main.py", "old", "new")], ["old"])
+    with pytest.raises(TypeError, match="must be an object"):
+        journal.finish(transaction_id, state="committed", receipt=["not", "an object"])
+    with pytest.raises(ValueError, match="valid JSON"):
+        journal.finish(transaction_id, state="committed", receipt={"invalid": float("nan")})
+    assert journal.pending("a" * 64)
+
+
+def test_receipt_rejects_corrupt_or_non_object_persisted_json(tmp_path):
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "b" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    journal.finish(
+        transaction_id, state="committed",
+        receipt={"applied": ["main.py"], "rollback_required": False},
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('["unexpected", "array"]', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX symlink alias identity")
+def test_workspace_root_key_unifies_symlink_aliases_for_same_native_directory(tmp_path):
+    selected = tmp_path / "selected"
+    selected.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(selected, target_is_directory=True)
+    native_identity = f"posix:{os.stat(selected).st_dev}:{os.stat(selected).st_ino}"
+
+    assert workspace_root_key(selected, native_identity) == workspace_root_key(
+        alias, native_identity
+    )
+
+
+def test_pending_rejects_oversized_serialized_payload_before_json_decode(tmp_path, monkeypatch):
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "c" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    monkeypatch.setattr(journal_module, "MAX_SERIALIZED_PAYLOAD_BYTES", 8)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            ('{"oversized":true}', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_receipt_rejects_oversized_persisted_json_before_decode(tmp_path, monkeypatch):
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "d" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    journal.finish(
+        transaction_id, state="committed",
+        receipt={"applied": ["main.py"]},
+    )
+    monkeypatch.setattr(journal_module, "MAX_RECEIPT_BYTES", 8)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('{"oversized":true}', transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+def test_pending_accepts_valid_payload_with_json_control_character_escaping(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    content = "\x01" * 900_000
+    patches = [
+        {
+            "path": f"module_{index}.txt",
+            "operation": "create",
+            "base_sha256": None,
+            "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+            "content": content,
+        }
+        for index in range(3)
+    ]
+    transaction_id = journal.prepare(root_key, patches, [None, None, None])
+
+    pending = journal.pending(root_key)
+    assert pending[0]["transaction_id"] == transaction_id
+    assert len(pending[0]["files"]) == 3
