@@ -1683,3 +1683,18 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #321 API Container Build passed; API CI and Security Scanning queued on head 92ba89e2f417262deda99a4036b7fb63004c9112.
 - PR #318 API CI, API Container Build and Security Scanning remain pending/queued on head 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096.
 - PR #320 API CI, API Container Build and Security Scanning remain pending/queued on head bddf533bc57fa79525735922992279fc93d75973.
+
+
+## 2026-12-20 Retrieval benchmark validation
+
+- PR #323 (fix/retrieval-benchmark-document-id-validation-20261220) validates benchmark retrieval result document identifiers: explicit IDs must be non-empty bounded strings, fallback paths are trimmed and bounded, and non-callable search callbacks are rejected with RetrievalBenchmarkError.
+- Regression tests cover non-string, whitespace-only and oversized document IDs, blank/oversized paths and non-callable callbacks.
+- Latest PR #323 head: c5169d426bf783ac5b0874b2e4c37bbf18643eed. GitHub had not returned exact-head workflow runs at the last poll; validation remains pending.
+
+## Workflow refresh
+
+- PR #322 head 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228: API CI, API Container Build and Security Scanning remained queued at the latest poll.
+- PR #321 head 92ba89e2f417262deda99a4036b7fb63004c9112: API Container Build passed; API CI and Security Scanning remained queued.
+- PR #318 head 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096: API CI, API Container Build and Security Scanning remained pending/queued.
+- PR #323 had no workflow records returned at the latest poll.
+- Do not interpret queued/pending as passed. PRs remain Draft/open/unmerged.
