@@ -290,8 +290,16 @@ class DurableWorkspaceJournal:
         """Persist a terminal transaction state and compact away source before-images."""
         if state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
-        if len(receipt_json.encode("utf-8")) > 64 * 1024:
+        if not isinstance(receipt, dict):
+            raise ValueError("Transaction receipt must be an object")
+        try:
+            receipt_json = json.dumps(
+                receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            )
+            receipt_size = len(receipt_json.encode("utf-8", errors="strict"))
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("Transaction receipt must contain valid JSON values") from exc
+        if receipt_size > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
             with closing(self._connect()) as connection:
@@ -355,7 +363,12 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+        try:
+            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+            if receipt is not None and not isinstance(receipt, dict):
+                raise ValueError("receipt is not an object")
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
 
     def close(self) -> None:
