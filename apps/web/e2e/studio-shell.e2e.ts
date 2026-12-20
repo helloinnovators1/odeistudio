@@ -312,3 +312,30 @@ test("touch controls and compact home composer remain usable on narrow phones", 
     }
   }
 });
+
+test("all Studio surfaces use the shared Google Fonts typography tokens", async ({ page }) => {
+  await page.goto("/");
+  const typography = await page.evaluate(() => {
+    const stylesheet = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com/css2"]');
+    const root = getComputedStyle(document.documentElement);
+    const home = document.querySelector<HTMLElement>(".studio-home");
+    return {
+      googleFontsStylesheet: stylesheet?.href ?? "",
+      displaySwap: stylesheet?.href.includes("display=swap") ?? false,
+      sansToken: root.getPropertyValue("--odei-font-sans").trim(),
+      monoToken: root.getPropertyValue("--odei-font-mono").trim(),
+      rootFamily: root.fontFamily,
+      homeFamily: home ? getComputedStyle(home).fontFamily : "",
+      googleFontsPreconnect: Boolean(document.querySelector('link[rel="preconnect"][href="https://fonts.googleapis.com"]')),
+      googleFontsStaticPreconnect: Boolean(document.querySelector('link[rel="preconnect"][href="https://fonts.gstatic.com"]')),
+    };
+  });
+  expect(typography.googleFontsStylesheet).toContain("fonts.googleapis.com/css2");
+  expect(typography.displaySwap).toBe(true);
+  expect(typography.sansToken).toContain('"Inter"');
+  expect(typography.monoToken).toContain('"JetBrains Mono"');
+  expect(typography.rootFamily).toContain("Inter");
+  expect(typography.homeFamily).toContain("Inter");
+  expect(typography.googleFontsPreconnect).toBe(true);
+  expect(typography.googleFontsStaticPreconnect).toBe(true);
+});
