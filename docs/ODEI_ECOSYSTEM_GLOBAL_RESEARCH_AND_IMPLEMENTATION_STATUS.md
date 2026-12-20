@@ -948,3 +948,21 @@ This section supersedes earlier status statements only where it names the same P
 - NEXUS write-capable tools remain disabled pending end-to-end approval binding, atomic one-use consumption, encrypted continuation, worker lease fencing, crash/restart recovery, independent result verification and audit evidence.
 - Training execution remains disabled pending isolated-worker, resource-limit, signed-envelope and artifact-promotion acceptance.
 - Production remains NO-GO pending independent MongoDB target/data/topology/migration/backup verification, ODID production identity, provider credential/vault readiness, hardened workers and authenticated end-to-end acceptance.
+
+
+### Autonomous remediation refresh — 2026-12-20 08:21 PT
+
+This update records the current repository inventory and does not promote any Draft PR to merged or production-accepted status.
+
+- PR #301 Companion durable journal: exact head `7996fea8e48a61cb7ca1c6f7b60414a7c70118f0` failed API CI because two tests redundantly imported `sqlite3` locally while the module already imports it at file scope. Removed those redundant local imports; new head `8fd956f85891fec9b4a7d86c3608ef354b210a3f`. Exact-head checks were queued/not yet returned at ledger update time. Desktop Release, API Container Build and Security Scanning passed on the prior head only; do not transfer those results to the new head.
+- PR #307 is a Draft integration candidate combining the focused standalone ODEI smoke, DOMPurify 3.5.1 and node-gyp 13.2/tar v8 remediations with the canonical ecosystem ledger pointers. Its head is `47428593c33232ddd3fea0059ecea2792eb9559d`; it requires fresh exact-head API, container, security, desktop and smoke validation. Prior PR #304 checks do not validate #307.
+- PRs #302 and #303 previously had exact-head API, MongoDB integration, web, desktop-security, smoke and security/dependency audit passes, with packaging evidence recorded in their respective entries. They remain Draft/unmerged; their scope is bounded MCP argument validation and bounded Python AST/repository query inspection, not full production MCP OAuth or complete multi-language semantic retrieval.
+- The live open-PR inventory includes parallel work for NEXUS lifecycle (#290–#296), MAC readiness (#264), MAD rollback telemetry/workspace watcher, training (#252), Companion journal/lease safety (#300–#301), MCP (#302), repository intelligence (#303), release remediation (#304/#307), global research ledger (#297/#305) and dependency/desktop remediation (#298–#299). Duplicate/stale documentation branches (#305/#306) must be reconciled through the canonical ledger/integration branch rather than treated as independent completion.
+- Continue classifying each capability as source implemented, exact-head CI passed, integrated, and production accepted. An open PR or green branch check is not an integration or production acceptance claim.
+
+### Safety gates remain unchanged
+
+- NEXUS write-capable tools remain disabled until the actual authenticated model-tool loop proves encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approval consumption, worker fencing, restart recovery, independent tool-result verification and durable audit evidence.
+- Training execution remains disabled until isolated worker, resource limits, signed job envelope, lease fencing, checkpoint/recovery, evaluation and artifact promotion/rollback acceptance pass.
+- Production remains NO-GO until MongoDB target/topology/data/migration/backup evidence, ODID production identity, provider vault/adapters, hardened workers and authenticated end-to-end workflows are independently verified.
+- No deployment quota workaround, production traffic switch, secret mutation, data mutation or branch-protection weakening is authorized by this status update.
