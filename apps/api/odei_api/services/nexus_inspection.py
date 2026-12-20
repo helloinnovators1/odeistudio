@@ -49,6 +49,25 @@ from odei_api.services.tasks import TaskStatus
 
 logger = logging.getLogger(__name__)
 _MAX_REPAIR_ITERATIONS = 3
+
+# Explicit capability map: unknown future tools must never inherit read authority.
+_READ_ONLY_AGENT_TOOL_NAMES = frozenset({
+    "list_attached_excerpts",
+    "read_attached_excerpt",
+    "search_attached_excerpts",
+})
+_REVIEW_ONLY_AGENT_TOOL_NAMES = frozenset({"propose_attached_file_change"})
+
+
+def _registered_agent_tool_capability(tool_name: Any) -> str | None:
+    """Return the narrow capability for a known tool; fail closed for all others."""
+    if tool_name in _READ_ONLY_AGENT_TOOL_NAMES:
+        return "workspace.read"
+    if tool_name in _REVIEW_ONLY_AGENT_TOOL_NAMES:
+        return "patch.propose"
+    return None
+
+
 settings = get_settings()
 router = APIRouter()
 principal_dependency = Depends(get_current_principal)
@@ -513,11 +532,13 @@ async def inspect_attached_project_excerpts(
         )
         for definition in tools.schemas():
             tool_name = definition["name"]
-            capability = (
-                "patch.propose" if tool_name == "propose_attached_file_change"
-                else "workspace.read"
-            )
-            if tool_name == "propose_attached_file_change" and not NexusCapabilityPolicy.allows(
+            capability = _registered_agent_tool_capability(tool_name)
+            if capability is None:
+                # A newly added tool must receive an explicit capability review
+                # before it can enter the model-facing tool catalogue.
+                logger.warning("Skipping unclassified NEXUS Agent tool: %r", tool_name)
+                continue
+            if capability == "patch.propose" and not NexusCapabilityPolicy.allows(
                 payload.mode, "patch.propose",
             ):
                 # Keep inspection available while withholding proposal authority.
