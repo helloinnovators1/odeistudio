@@ -1394,3 +1394,24 @@ PR #252 training worker exact-head pull-request workflows also completed success
 - Regression tests cover booleans, floats, strings, null values and invalid search flags.
 - Latest PR #303 head after these changes: `a3e7f4022adf417a65c24a01637d55a55948177b`. No workflow runs were returned at the time of ledger update; exact-head CI and security results remain pending/unverified.
 - PR #303 remains Draft/unmerged. Repository indexing is not yet accepted as complete multi-language semantic/symbol retrieval.
+
+
+## 2026-12-20 follow-up — repository-index exact-head validation completed
+
+PR #303 branch `fix/repository-index-query-bounds-20261220`, exact head `a3e7f4022adf417a65c24a01637d55a55948177b`, has completed all exact-head workflow runs successfully:
+
+- API CI run `50670102173`: all 8 jobs passed — MongoDB transaction integration, Ubuntu and Windows Python 3.10/3.12 lint/test matrices, web tests/build/browser E2E, desktop IPC security and production-smoke compatibility.
+- API Container Build run `50670102194`: passed — image build, non-root execution, read-only filesystem/capability restrictions, liveness and fail-closed readiness smoke.
+- Security Scanning run `50670102261`: all 5 jobs passed — Python dependency audit, CodeQL Python/TypeScript, desktop dependency audit, secret scanning and web dependency audit.
+- Desktop Release run `50670102245`: Linux, macOS and Windows packaging passed; release asset publication was skipped.
+
+PR #303 remains Draft/open/unmerged. GitHub reports it mergeable. This exact-head CI evidence validates the bounded repository-index query-input changes; it does not prove complete semantic/symbol indexing, production deployment or full repository-intelligence acceptance.
+
+## Current release and security posture
+
+- PR #312 exact-head validation remains green at `a42e1c0000e148c17839abac0eb2d637ac121f2e`: API CI 8/8, Security Scanning 5/5 and Windows/macOS/Linux packaging passed. Release asset publication was skipped.
+- PR #311 exact head `fac6ac7c783e5c7eb291ac5ef7d58bca0a44ff78`: API CI 8/8, API Container Build and Security Scanning 5/5 passed; Desktop Release failed on all three platforms before PR #312's verified node-gyp compatibility fix was included. PR #311 was retargeted to PR #312's branch; its post-retarget merge-ref acceptance must be checked separately.
+- PR #313 exact head `b26ed57cb04e66291adef462afe423d043d67f25`: API CI 8/8, API Container Build and Security Scanning 5/5 passed; Desktop Release failed on all three platforms before PR #312's verified node-gyp compatibility fix was included. PR #313 was retargeted to PR #312's branch; its post-retarget merge-ref acceptance must be checked separately.
+- PRs #303, #309, #310, #311, #312 and #313 are still Draft/open/unmerged at the latest metadata check. No source change is treated as merged or deployed based on CI alone.
+- Vercel reports `api-deployments-free-per-day`; no quota bypass, paid provisioning or repeated retry was attempted.
+- NEXUS write-capable tools and model-training execution remain disabled pending their independent lifecycle/security/recovery acceptance gates.
