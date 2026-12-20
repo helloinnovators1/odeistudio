@@ -395,3 +395,53 @@ def test_agent_checkpoints_each_provider_response_and_completed_tool_round(tmp_p
     assert evidence[0]["outcome"] == "success"
     assert len(evidence[0]["arguments_sha256"]) == 64
     assert len(evidence[0]["result_sha256"]) == 64
+
+def test_agent_persists_failed_governed_tool_result_evidence(tmp_path):
+    from odei_api.services.governed_tool_registry import (
+        GovernedToolError,
+        GovernedToolRegistry,
+        ToolDefinition,
+    )
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "src/main.py", "content": "print('ODEI')"}])
+
+    def fail_tool(_arguments):
+        raise GovernedToolError("tool execution failed safely")
+
+    governed = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _event: None,
+    )
+    governed.register(ToolDefinition(
+        name="failing_read",
+        capability="workspace.read",
+        schema={
+            "type": "object", "properties": {}, "required": [],
+            "additionalProperties": False,
+        },
+        handler=fail_tool,
+        approval_required=False,
+    ))
+    client = FakeClient([
+        _response([{
+            "type": "function_call", "name": "failing_read",
+            "arguments": "{}", "call_id": "failed_evidence_call",
+        }]),
+        _response([{"type": "message"}], "The tool failed safely."),
+    ])
+    evidence = []
+
+    result = run_nexus_agent(
+        client, model="test-model", task="Inspect safely",
+        workspace_tools=tools, cloud_model_consent=True,
+        governed_registry=governed, evidence_sink=evidence.append,
+    )
+
+    assert result.answer == "The tool failed safely."
+    assert len(evidence) == 1
+    assert evidence[0]["call_id"] == "failed_evidence_call"
+    assert evidence[0]["outcome"] == "failed"
+    assert evidence[0]["arguments_sha256"] is not None
+    assert len(evidence[0]["result_sha256"]) == 64
