@@ -91,6 +91,29 @@ def _validate_schema_node(
         enum = schema["enum"]
         if not isinstance(enum, list) or not enum or len(enum) > 256:
             raise ValueError("tool schema enum is invalid")
+        seen_enum_values: set[str] = set()
+        for member in enum:
+            matches_type = (
+                (expected == "string" and isinstance(member, str))
+                or (expected == "integer" and isinstance(member, int) and not isinstance(member, bool))
+                or (expected == "number" and isinstance(member, (int, float)) and not isinstance(member, bool))
+                or (expected == "boolean" and isinstance(member, bool))
+                or (expected == "object" and isinstance(member, dict))
+                or (expected == "array" and isinstance(member, list))
+                or (expected == "null" and member is None)
+            )
+            if not matches_type or (isinstance(member, float) and not math.isfinite(member)):
+                raise ValueError("tool schema enum contains a value of the wrong type")
+            try:
+                encoded_member = json.dumps(
+                    member, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                    allow_nan=False,
+                )
+            except (TypeError, ValueError) as exc:
+                raise ValueError("tool schema enum contains a non-JSON value") from exc
+            if encoded_member in seen_enum_values:
+                raise ValueError("tool schema enum contains duplicate values")
+            seen_enum_values.add(encoded_member)
     next_ancestors = ancestors | {id(schema)}
     if expected == "object":
         properties = schema.get("properties")
