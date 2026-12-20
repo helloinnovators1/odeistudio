@@ -678,3 +678,11 @@ Latest PR #301 head: b63ae31a0b4fe1ca117838b2df31cf5871b65323. The updated files
 - PR #303 head 9c2a4059d6a59b91dcb2578ad6d95439b48f3b41: API CI 50620532438 has all 8 jobs; web, production smoke, Ubuntu Python 3.10/3.12 and Windows Python 3.12 passed, Windows Python 3.10 remained in progress, and MongoDB integration/desktop security were queued. Security Scanning 50620532329: secret scanning, desktop and web dependency audits passed; CodeQL was in progress and Python dependency audit queued. API Container Build and Desktop Release completed successfully. Do not report the full PR as green until the remaining jobs finish.
 
 Main remains aceae134b7eb5acfeaa826aab2ecffd886bc4d06; PRs remain unmerged. NEXUS write tools remain disabled and production remains NO-GO pending the previously documented lifecycle, MongoDB, ODID, worker and authenticated E2E gates.
+
+
+## CI refresh — PR #301 new desktop regression head
+
+Latest PR #301 head b63ae31a0b4fe1ca117838b2df31cf5871b65323 now has fresh pull-request workflow runs:
+- Desktop Release 50621268067: three platform jobs created and queued.
+- API CI 50621268077, Security Scanning 50621268107, and API Container Build 50621268105: runs created but their latest Jobs API responses are empty at this observation. Push-event API CI 50621263789 and Security Scanning 50621263792 also remain pending with zero jobs.
+This is not a pass. The new node-gyp patch regression tests and desktop command integration must be validated on this exact head. Preserve all checks and continue tracking the zero-job scheduling anomaly under issue #269.
