@@ -183,3 +183,52 @@ def test_watcher_revalidates_root_if_it_changes_after_selection(tmp_path):
         assert daemon._started is False
     finally:
         loop.close()
+
+
+def test_watcher_remains_started_when_shutdown_join_times_out(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    daemon = WorkspaceObserverDaemon(str(root))
+
+    class StuckObserver:
+        def __init__(self):
+            self.alive = True
+            self.stop_calls = 0
+            self.start_calls = 0
+
+        def stop(self):
+            self.stop_calls += 1
+
+        def join(self, timeout):
+            assert timeout == 5
+
+        def is_alive(self):
+            return self.alive
+
+        def start(self):
+            self.start_calls += 1
+
+    observer = StuckObserver()
+    daemon.observer = observer
+    daemon._started = True
+    loop = asyncio.new_event_loop()
+    try:
+        daemon.stop_watching()
+        assert daemon._started is True
+        assert observer.stop_calls == 1
+
+        # A still-live observer must not be started a second time.
+        daemon.start_watching(
+            workspace_id="workspace-id",
+            loop=loop,
+            hub=WorkspaceEventHub(),
+        )
+        assert observer.start_calls == 0
+
+        # A later shutdown retry may complete and clear the state.
+        observer.alive = False
+        daemon.stop_watching()
+        assert daemon._started is False
+        assert observer.stop_calls == 2
+    finally:
+        loop.close()
