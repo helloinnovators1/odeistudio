@@ -145,7 +145,7 @@ def test_completed_checkpoint_is_terminal_and_cannot_be_loaded_for_resume():
         assert version == 1
         version = await store.save_continuation(
             **scope, expected_version=version,
-            payload={"stage": "run_completed", "terminal_result": {"answer": "done"}},
+            payload={"stage": "run_completed", "history": [], "terminal_result": {"answer": "done"}},
         )
         assert version == 2
         assert continuations.document["status"] == "completed"
@@ -617,3 +617,37 @@ def test_waiting_continuation_cannot_be_completed_or_failed_without_recovery_cla
         assert continuations.document["version"] == suspended["version"]
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("payload", [
+    {"stage": "before_provider", "history": [], "unexpected": "field"},
+    {"stage": "before_provider", "history": [], "terminal_result": {"answer": "no"}},
+    {"stage": "run_completed", "history": []},
+    {"stage": "run_completed", "history": [], "terminal_result": "not-an-object"},
+    {"stage": "tool_round_completed", "history": [], "tool_calls": 0, "seen_call_ids": ["call-1"]},
+    {"stage": "tool_round_completed", "history": [], "tool_calls": 0, "tool_names": ["read_file"]},
+])
+def test_continuation_rejects_inconsistent_or_unrecognized_checkpoint_shapes(payload):
+    from odei_api.services.nexus_agent_lifecycle import _validate_continuation_payload
+
+    with pytest.raises(NexusAgentLifecycleError):
+        _validate_continuation_payload(payload)
+
+
+def test_continuation_accepts_runtime_checkpoint_contract():
+    from odei_api.services.nexus_agent_lifecycle import _validate_continuation_payload
+
+    assert _validate_continuation_payload({
+        "stage": "tool_round_completed",
+        "history": [{"type": "function_call_output", "call_id": "call-1", "output": "ok"}],
+        "tool_rounds": 1,
+        "tool_calls": 1,
+        "seen_call_ids": ["call-1"],
+        "tool_names": ["read_attached_excerpt"],
+    }) == "tool_round_completed"
+    assert _validate_continuation_payload({
+        "stage": "run_completed", "history": [],
+        "tool_rounds": 0, "tool_calls": 0,
+        "seen_call_ids": [], "tool_names": [],
+        "terminal_result": {"answer": "done"},
+    }) == "run_completed"
