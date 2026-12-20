@@ -16,8 +16,21 @@ async def require_project_access(
     identity_subject: str,
 ) -> dict[str, Any]:
     """Return an active project only for its owner or an active project member."""
-    if not organization_id.strip() or not project_id.strip():
-        raise ValueError("organization_id and project_id are required")
+    identifiers = (
+        (organization_id, 128, "organization_id"),
+        (project_id, 128, "project_id"),
+        (identity_issuer, 512, "identity_issuer"),
+        (identity_subject, 256, "identity_subject"),
+    )
+    for value, maximum, name in identifiers:
+        if (
+            not isinstance(value, str)
+            or not value
+            or value != value.strip()
+            or len(value) > maximum
+            or any(ord(character) < 32 or ord(character) == 127 for character in value)
+        ):
+            raise ValueError(f"{name} must be a canonical identifier of at most {maximum} characters")
     project = await projects.find_one({
         "organization_id": organization_id,
         "project_id": project_id,
