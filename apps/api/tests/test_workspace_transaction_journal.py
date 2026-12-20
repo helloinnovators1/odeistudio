@@ -608,7 +608,7 @@ def test_pending_accepts_valid_payload_with_json_control_character_escaping(tmp_
 
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     root_key = "e" * 64
-    content = "\\x01" * 900_000
+    content = "\x01" * 900_000
     patches = [
         {
             "path": f"module_{index}.txt",
