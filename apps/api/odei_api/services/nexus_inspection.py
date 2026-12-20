@@ -923,3 +923,45 @@ async def stop_active_nexus_agent(
         "continuation_version": requested["version"],
         "stop_requested": True,
     }
+
+
+@router.post(
+    f"{settings.api_prefix}/organizations/{{organization_id}}/projects/{{project_id}}/nexus/agent-runs/{{run_id}}/resume",
+    tags=["nexus"],
+)
+async def resume_nexus_agent(
+    payload: NexusAgentResumeRequest,
+    request: Request,
+    organization_id: str = Path(min_length=1, max_length=128),
+    project_id: str = Path(min_length=1, max_length=128),
+    run_id: str = Path(min_length=1, max_length=128),
+    principal: Principal = principal_dependency,
+) -> dict:
+    """Claim and resume an authenticated Agent continuation from encrypted state."""
+    if (
+        organization_id != organization_id.strip()
+        or project_id != project_id.strip()
+        or run_id != run_id.strip()
+    ):
+        raise HTTPException(status_code=422, detail={
+            "code": "INVALID_RESOURCE_ID",
+            "message": "Resource identifier is invalid.",
+        })
+    synthetic_request = NexusChatRequest(
+        messages=[{"role": "user", "content": "Resume the existing Agent run"}],
+        workspace_files=[],
+        attachment_ids=[],
+        cloud_model_consent=payload.cloud_model_consent,
+        model_id=None,
+        conversation_id=payload.conversation_id,
+        mode="agent",
+        resume_run_id=run_id,
+        resume_expected_version=payload.expected_version,
+    )
+    return await inspect_attached_project_excerpts(
+        payload=synthetic_request,
+        request=request,
+        organization_id=organization_id,
+        project_id=project_id,
+        principal=principal,
+    )
