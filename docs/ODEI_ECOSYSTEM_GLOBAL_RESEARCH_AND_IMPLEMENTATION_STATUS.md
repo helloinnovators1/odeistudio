@@ -1588,3 +1588,11 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - Regression tests cover arrays, objects, integers and null values at all three boundaries.
 - PR #317 latest head: fc927e9afb21f1b8c259aa66f10fd74b688ec6bb; exact-head workflow discovery returned no runs at the time of this ledger update. No CI pass is claimed. Keep the PR Draft pending exact-head API, container and security checks and independent review.
 - This is MAD input-validation hardening, not live telemetry or production monitoring acceptance. It does not alter production configuration, incidents, credentials or deployment state.
+
+
+### PR #317 exact-head validation follow-up
+
+- API CI run `50678103096` has desktop-security passed; Python/Linux/Windows, MongoDB integration and web jobs were in progress, with production smoke queued at the latest poll.
+- API Container Build run `50678103024` was in progress.
+- Security Scanning run `50678103013`: secret scanning and desktop dependency audit passed; Python dependency audit and CodeQL were in progress. Web dependency audit failed because main resolves Monaco's DOMPurify dependency to `<=3.4.18` (high severity advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j). The audit recommends a breaking Monaco downgrade if using `npm audit fix --force`; do not apply that. The DOMPurify 3.5.1 override is separately implemented in PR #307 and should be integrated through the coordinated release-remediation path, then this PR's checks rerun on a merge base containing that fix.
+- PR #317 remains Draft and unmerged. No full CI or security pass is claimed.
