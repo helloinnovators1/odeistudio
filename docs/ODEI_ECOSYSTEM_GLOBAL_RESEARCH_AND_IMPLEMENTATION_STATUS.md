@@ -1024,3 +1024,13 @@ PR #306 contains four intended documentation changes: README.md, MODULE_CATALOG.
 - The current PR #297 documentation refresh head `b4b5ed633d72d91294f68ff249fc4c7af66782f6` created jobs for Security Scanning and Desktop Release; API CI appeared pending with no jobs because this ledger-only change does not match its path filter. Security and desktop jobs were running at inspection.
 
 PR #306 remains Draft. Re-run desktop packaging after PR #304's fix is merged/rebased into the validation base; do not weaken the desktop workflow to conceal a pre-existing mainline defect. Production remains NO-GO.
+
+
+### Latest exact-head CI poll — 2026-12-20
+
+- PR #296's current head is now `d225eead3a0e06b054964a854aba57eb87019f1a` (stacked on the checkpoint/schema branch, not directly on main). API CI run `50621833415`, Security Scanning `50621833434`, and API Container Build `50621833430` all completed successfully on this head. Full lifecycle security/recovery acceptance and dependency-chain reconciliation remain open.
+- PR #297's current head is `e63e610612c4056d58eea7fd01e4d9bc0a815824`. Security Scanning run `50630214615` is pending with zero jobs; API CI run `50630214558` is pending with zero jobs. API CI has a code-only path filter and this is a docs-only change, so that zero-job state is consistent with the workflow's scope. Security Scanning has no path filters, so its empty job list remains anomalous. Desktop Release run `50630214585` created all three platform jobs and was in progress at inspection.
+- PR #304's head `3d7f228993c96f19521d8269b75fb07b544048d3` remains green on API CI, Security Scanning and Desktop Release.
+- PR #306 remains Draft; its Desktop Release failed on the pre-existing node-gyp mainline incompatibility (PR #304 is the remediation), and its Security Scanning run remains pending with zero jobs.
+
+Issue #269 has been updated with this distinction. The Security Scanning zero-job recurrence remains unresolved; API CI's docs-only path-filter behavior should not be conflated with it.
