@@ -601,3 +601,26 @@ def test_receipt_rejects_oversized_persisted_json_before_decode(tmp_path, monkey
 
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+def test_pending_accepts_valid_payload_with_json_control_character_escaping(tmp_path):
+    import hashlib
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    content = "\\x01" * 900_000
+    patches = [
+        {
+            "path": f"module_{index}.txt",
+            "operation": "create",
+            "base_sha256": None,
+            "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+            "content": content,
+        }
+        for index in range(3)
+    ]
+    transaction_id = journal.prepare(root_key, patches, [None, None, None])
+
+    pending = journal.pending(root_key)
+    assert pending[0]["transaction_id"] == transaction_id
+    assert len(pending[0]["files"]) == 3
