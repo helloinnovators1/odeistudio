@@ -403,8 +403,12 @@ async def inspect_attached_project_excerpts(
                     expected_version=continuation_version,
                     failure_code=failure_code,
                 )
-            except (NexusAgentLifecycleError, PyMongoError, RuntimeError):
-                logger.warning("NEXUS continuation failure state could not be persisted")
+            except (NexusAgentLifecycleError, PyMongoError, RuntimeError) as exc:
+                logger.exception("NEXUS continuation failure state could not be persisted")
+                raise HTTPException(status_code=503, detail={
+                    "code": "NEXUS_CONTINUATION_STATE_UNAVAILABLE",
+                    "message": "NEXUS could not durably close the interrupted Agent run; recovery is blocked until state is reconciled.",
+                }) from exc
 
         governed_tools = GovernedToolRegistry(
             mode=payload.mode,
