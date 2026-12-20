@@ -390,7 +390,7 @@ def run_nexus_agent(
         rounds += 1
         checkpoint("tool_round_completed", replay_history=history, rounds_done=rounds,
                    calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
-        emit_event("agent.provider.requested", request_number=rounds + 2)
+        emit_event("agent.provider.requested", request_number=rounds + 1)
         response = client.responses.create(
             timeout=remaining_seconds(),
             model=model,
