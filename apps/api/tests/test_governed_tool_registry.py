@@ -299,7 +299,7 @@ def test_tool_schema_rejects_cyclic_or_excessively_deep_definitions():
         actor_issuer="https://identity.example", actor_subject="user",
         audit_sink=lambda _: None,
     )
-    cyclic = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    cyclic = {"type": "object", "properties": {}, "required": ["self"], "additionalProperties": False}
     cyclic["properties"]["self"] = cyclic
     with pytest.raises(ValueError, match="cyclic or too deep"):
         registry.register(ToolDefinition(
