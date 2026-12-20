@@ -95,7 +95,7 @@ test("node-gyp 13.2 iterator-based tar v8 support is left unchanged", () => {
     "              res.body,",
     "              async (source) => {",
     "                await tar.extract({",
-    "                  input: source.iterator({ destroyOnReturn: false }),",
+    "                  input: source.iterator(),",
     "                  strip: 1,",
     "                  cwd: tarExtractDir,",
     "                  filter: isValid,",
