@@ -1599,6 +1599,10 @@ export default function NexusChatPanel({
       setNotice("Local demo only · messages are not sent to an AI model or saved.");
       return;
     }
+    if (pendingResume) {
+      setChatError("This conversation has a paused Agent run. Resume it or start a new conversation before sending another message.");
+      return;
+    }
     if (mode === "plan") {
       if (imageAttachments.some((item) => item.conversation_id === conversationId)) {
         setChatError("Image input is available in Ask and Debug mode; Plan mode currently accepts text only.");
@@ -1608,10 +1612,6 @@ export default function NexusChatPanel({
       return;
     }
     if (!access || !projectId || !consent || !content || sending || conversationBusy || !config.apiBaseUrl) return;
-    if (pendingResume) {
-      setChatError("This conversation has a paused Agent run. Resume it or start a new conversation before sending another message.");
-      return;
-    }
     if (content.length > 8_000) {
       setChatError("Messages are limited to 8,000 characters.");
       return;
@@ -1838,10 +1838,12 @@ export default function NexusChatPanel({
       );
       if ("status" in resumed && resumed.status === "waiting") {
         setPendingResume(resumed);
+        setStopRequested(false);
         setNotice("Agent paused again at a safe checkpoint. Resume when ready.");
         return;
       }
       setPendingResume(null);
+      setStopRequested(false);
       setRepairContext(null);
       setMessages((current) => [...current, {
         id: "resume-" + newMessageId(),
@@ -1868,6 +1870,7 @@ export default function NexusChatPanel({
         setNotice("Agent resumed from its encrypted checkpoint and completed the run.");
       }
     } catch (cause) {
+      setStopRequested(false);
       if (controller.signal.aborted) setNotice("Resume request cancelled in the browser; server-side recovery may finish.");
       else setChatError(errorMessage(cause));
     } finally {
