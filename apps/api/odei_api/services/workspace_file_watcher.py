@@ -72,7 +72,13 @@ class WorkspaceEventHub:
     ) -> None:
         if loop.is_closed():
             return
-        loop.call_soon_threadsafe(self.publish, workspace_id, event)
+        try:
+            loop.call_soon_threadsafe(self.publish, workspace_id, event)
+        except RuntimeError:
+            # The event loop may close between is_closed() and scheduling.
+            # A late native filesystem notification must not crash the
+            # watchdog observer thread during application shutdown.
+            return
 
 
 class SecureWorkspaceWatcherHandler(FileSystemEventHandler):
