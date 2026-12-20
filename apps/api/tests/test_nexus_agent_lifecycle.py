@@ -1,5 +1,6 @@
 import base64
 import os
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -948,6 +949,70 @@ def test_worker_can_persist_safe_boundary_while_stop_is_pending_then_acknowledge
         )
         assert acknowledged["status"] == "waiting"
         assert acknowledged["state"]["stage"] == "tool_round_completed"
+        assert continuations.document["active_worker_lease_id"] is None
+
+    asyncio.run(exercise())
+
+
+def test_expired_worker_is_reclaimed_only_from_safe_checkpoint_and_lease_rotates():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-expired-safe",
+    }
+    old_lease = "e" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=old_lease,
+            payload={"stage": "tool_round_completed", "history": []},
+        )
+        continuations.document["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+        claimed = await store.claim_continuation(
+            **scope, expected_version=version,
+        )
+        assert claimed["status"] == "running"
+        assert claimed["version"] == version + 2
+        assert claimed["worker_lease_id"] != old_lease
+        assert continuations.document["active_worker_lease_id"] == claimed["worker_lease_id"]
+        assert continuations.document["expires_at"] > datetime.now(timezone.utc)
+
+    asyncio.run(exercise())
+
+
+def test_expired_worker_with_unsafe_checkpoint_is_interrupted_not_replayed():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-expired-unsafe",
+    }
+    lease = "f" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=lease,
+            payload={"stage": "provider_response", "history": []},
+        )
+        continuations.document["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+        with pytest.raises(NexusAgentLifecycleError, match="unsafe or unauthenticatable"):
+            await store.claim_continuation(**scope, expected_version=version)
+        assert continuations.document["status"] == "interrupted"
         assert continuations.document["active_worker_lease_id"] is None
 
     asyncio.run(exercise())
