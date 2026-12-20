@@ -530,3 +530,25 @@ The open issue search returned these outstanding work items: #87 Companion multi
 ### Current operational decision
 
 Production remains **NO-GO**. Main remains at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; the above work is in pull requests and is not part of main until merged. Continue the parallel engineering lanes, but do not merge solely on green CI. Preserve MongoDB/ODID/worker readiness gates, exact-principal approval binding, independent review, protected-main enforcement and the user's instruction not to use Vercel Sandbox.
+
+
+## Live follow-up — 2026-12-20 (post-refresh verification)
+
+### New Companion journal hardening
+
+The active Companion root-identity PR #301 was extended on its existing branch. The shared `_validate_root_key` helper now validates the canonical lowercase 64-character SHA-256 identity before `prepare`, `pending`, and `receipt` operations. Regression coverage rejects empty, non-hex, uppercase, too-short, too-long and non-string root identities on the journal read paths as well as the prepare path. New exact head: `8031cbc105dc1257723f26012be269f1886a7354`. The branch and changed files were re-fetched after the two sequential commits. No exact-head workflow run was visible at the time of this update; validation is pending and must not be inferred from prior PR #301 checks.
+
+This is a narrow input-contract hardening only. It does not close Issue #87: full transaction crash-boundary, concurrent external-edit, Windows/POSIX parity, recovery and device acceptance remain open.
+
+### Research ledger CI refresh
+
+PR #297 remains open and Draft. Its current head at this refresh is `1f975b836869a8281806eeefdddbf3e74d8ceb5a`. Exact-head checks observed on that commit: API CI, MongoDB integration, web, Linux/macOS packaging, Python and web dependency audits, desktop dependency audit, secret scanning, CodeQL and production smoke all succeeded; Windows desktop packaging was still in progress at the last check-run poll. Do not report the entire desktop matrix green until the Windows package job completes successfully.
+
+### Current governance boundary
+
+- PR #301's new commits need fresh exact-head CI and review.
+- PR #297 remains Draft and unmerged; its research ledger is not part of `main`.
+- The broader open PR stack remains unmerged and must be reviewed for dependency/stack relationships before integration.
+- NEXUS write-capable tools remain disabled until the actual model-tool loop has exact principal/project/tool/argument binding, atomic one-use approval consumption, restart recovery, execution evidence and independent verification.
+- Production remains NO-GO pending verified MongoDB, ODID, API/worker and authenticated end-to-end readiness. No Vercel Sandbox or production configuration was changed.
+
