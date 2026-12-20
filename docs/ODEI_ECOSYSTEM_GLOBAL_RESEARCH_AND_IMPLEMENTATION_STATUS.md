@@ -1228,3 +1228,18 @@ The first exact-head PR-triggered run for PR #309 created jobs and exposed two s
 - Web dependency audit failed because the PR targets current main, whose Monaco dependency tree still resolves vulnerable DOMPurify <=3.4.18. The remediation is present in separate Draft PR #307, not yet in main; do not mark the #309 security check green until the dependency fix is integrated and the exact current head is revalidated.
 
 Earlier #309 run: web tests/build/browser E2E, MongoDB integration, desktop IPC security, CodeQL, Python dependency audit, desktop dependency audit and secret scanning passed. API lint failed in all four Python matrix jobs, so their test steps were skipped. Web dependency audit failed. API Container Build passed. The correction commit has been pushed, but no new exact-head workflow run is yet visible for that commit. PR #309 remains Draft/open/unmerged. Do not infer test success from the lint correction alone.
+
+### Exact-head validation refresh — Workspace Companion PR #301 (2026-12-20)
+
+Current head: 8fd956f85891fec9b4a7d86c3608ef354b210a3f.
+- API CI run 50649662649: success (8/8 jobs).
+- API Container Build run 50649662684: success (1/1).
+- Security Scanning run 50649662585: success (5/5 jobs).
+- Desktop Release run 50649662578: success; Windows, macOS and Linux packaging passed. Release asset publication was skipped by workflow conditions.
+This is exact-head CI/package evidence for the journal hardening PR, not a merge, release, native-device acceptance or full companion crash/restart acceptance. PR #301 remains Draft/unmerged. Windows 10 build 18362 acceptance and multi-file fault-injection/recovery remain open.
+
+### PR #309 latest exact-head CI findings and follow-up
+
+After correcting the test expectation to TypeError for invalid ExecutionRunStatus values, test commit 491b89ee277e42f17c9d50613975f3d47836aaf7 was pushed. The latest observed PR CI was for the preceding merge commit e65e8b1780c922c6dd05769e4e87f9aeaacee0b0 and therefore does not validate the test correction.
+On that preceding run: API Container Build passed; web build, MongoDB integration, desktop security and production smoke passed; Python tests failed because the test still expected ValueError while implementation raised TypeError; Web dependency audit failed on DOMPurify <=3.4.18. The test expectation is now corrected in the newer commit. Fresh exact-head CI/security is required; no pass is claimed. PR #309 remains Draft/unmerged.
+The DOMPurify fix is tracked separately in Draft PR #307 (Monaco 0.58.0 and DOMPurify override 3.5.1). Do not report the base branch security gate as resolved until that remediation is integrated into main and exact-head dependency audit passes.
