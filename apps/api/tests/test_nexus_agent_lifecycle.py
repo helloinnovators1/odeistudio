@@ -243,7 +243,7 @@ def test_approval_issue_rejects_malformed_tool_digest_and_scope():
     async def exercise():
         with pytest.raises(NexusAgentLifecycleError, match="digest"):
             await store.issue_approval(**scope)
-        valid = {**scope, "arguments_sha256": "a" * 64, "actor_issuer": "http://invalid"}
+        valid = {**scope, "arguments_sha256": "a" * 64, "actor_subject": ""}
         with pytest.raises(NexusAgentLifecycleError, match="identity"):
             await store.issue_approval(**valid)
 
