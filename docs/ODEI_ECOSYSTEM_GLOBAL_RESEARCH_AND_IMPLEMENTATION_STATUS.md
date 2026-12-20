@@ -326,3 +326,8 @@ Official references:
 PR #300 adds a spawn-based multiprocessing regression test for the existing SQLite-backed `DurableWorkspaceLease`: one process holds a selected-workspace lease while a second process must receive the bounded busy error, then the holder is released and joined. This tests actual process-level exclusion rather than only same-process locking. PR #300 is Draft; exact-head API CI/security and Windows/POSIX runner results are pending. It is one acceptance increment for Issue #87, not proof of the entire transaction protocol.
 - PR: https://github.com/helloinnovators1/odeistudio/pull/300
 - Head: `0bf759b150bcf76f3db47bd85b200530c1b2ea55`
+
+
+### PR #298 latest regression-test follow-up
+
+The latest Desktop Release run on head `8aeb8a6754f27f1c9d577f0cfc1d540661fc32d7` confirmed that the compatibility script now accepts the actual node-gyp 13.1 layout and that the iterator-native test passes. The new regression test itself failed on an over-escaped `Promise.all` assertion (7/8 desktop security tests passed). Corrected the assertion in head `9888749c7816a86e8685953a34396e4f778bec8a`. Fresh exact-head API CI, Security Scanning and Desktop Release were triggered; Linux/macOS/Windows jobs were queued at the latest refresh. Do not mark this fix validated until those new runs complete.
