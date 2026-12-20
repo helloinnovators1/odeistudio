@@ -928,3 +928,23 @@ Production remains **NO-GO**. Keep write-capable NEXUS tools disabled until the 
 ### Completion update — PR #192 exact-head security check
 
 - Follow-up poll confirms PR #192 head `42504567d5ac95e82c039bb82d5e6ae501318763` now has all four workflows completed successfully: API CI, API Container Build, Desktop Release and Security Scanning. This is exact-head branch validation only; the PR remains Draft/unmerged and Python AST indexing remains a bounded read-only foundation, not full multi-language semantic retrieval.
+
+
+### Live repository audit refresh — 2026-12-20 16:00 UTC
+
+This section supersedes earlier status statements only where it names the same PR head. All results below are exact-head branch evidence, not merge or production acceptance.
+
+- PR #192 remains at `42504567d5ac95e82c039bb82d5e6ae501318763`; API CI, API Container Build, Desktop Release and Security Scanning are all completed successfully (4/4). The PR remains Draft/unmerged. Python AST inspection is bounded and read-only; it is not multi-language semantic indexing.
+- PR #252 isolated training-worker reconciliation remains at `db924957133fd39f0a69ed118e662290338ffd87`; Training Worker CI and Security Scanning completed successfully. This does not establish production isolation, worker provisioning, resource quotas, signed job envelopes, artifact promotion or rollback acceptance. Training execution remains disabled.
+- PR #296 remains at `09c121241db3e25346882294032bdff601989900`; API CI, API Container Build and Security Scanning completed successfully. Its cooperative stop/lease lifecycle advances durable recovery, but live approval creation/decision and atomic one-use consumption are not yet integrated into write-capable model-tool execution; restart/fault-injection acceptance and independent tool-result verification remain open. Keep write-capable tools disabled.
+- PR #304 remains at `3d7f228993c96f19521d8269b75fb07b544048d3`; API CI, Security Scanning and Desktop Release completed successfully. The API Container Build workflow was not returned for this exact head. This focused integration branch is still Draft/unmerged.
+- PR #305 current head `42654cb15e0065e9c38c401aa848a9171e408d51`: Desktop Release and Security Scanning failed. PR #306 head `f23360953e2cffc706505fdad93fb9063502b505`: Desktop Release and Security Scanning failed. Their branch results remain distinct from PR #304's passing workflows; the remediation is not in main and has not been inherited by these documentation branches.
+- Open issue #269 continues to track Actions runs that remain pending with zero jobs. The connector exposes workflow/job state but not organization/repository runner availability, billing/policy telemetry or GitHub Support controls. Preserve the issue as an infrastructure escalation; do not bypass checks or treat zero-job runs as passing.
+- Open acceptance issues remain active for NEXUS governed tool loop (#88), multi-file companion transactions/crash recovery (#87), browser/MCP/event-driven agents (#90), responsive/accessibility E2E (#64), repository intelligence, ODID and production MongoDB readiness. The issue register remains the authoritative list of unclosed acceptance work.
+
+### Current release and safety disposition
+
+- No PR was merged in this audit pass. No production deployment, production traffic change, secret mutation, MongoDB data mutation or branch-protection weakening occurred.
+- NEXUS write-capable tools remain disabled pending end-to-end approval binding, atomic one-use consumption, encrypted continuation, worker lease fencing, crash/restart recovery, independent result verification and audit evidence.
+- Training execution remains disabled pending isolated-worker, resource-limit, signed-envelope and artifact-promotion acceptance.
+- Production remains NO-GO pending independent MongoDB target/data/topology/migration/backup verification, ODID production identity, provider credential/vault readiness, hardened workers and authenticated end-to-end acceptance.
