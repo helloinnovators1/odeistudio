@@ -461,23 +461,6 @@ async def inspect_attached_project_excerpts(
             continuation_sink=persist_continuation if lifecycle_store is not None else None,
             evidence_sink=persist_tool_evidence if lifecycle_store is not None else None,
         )
-        if lifecycle_store is not None:
-            await lifecycle_store.complete_continuation(
-                organization_id=organization_id,
-                project_id=project_id,
-                conversation_id=conversation_id,
-                actor_issuer=principal.issuer,
-                actor_subject=principal.subject,
-                run_id=agent_run_id,
-                expected_version=continuation_version,
-                result={
-                    "answer": result.answer,
-                    "model": result.model,
-                    "tool_calls": result.tool_calls,
-                    "tool_rounds": result.tool_rounds,
-                    "tool_names": list(result.tool_names),
-                },
-            )
     except ModelConfigurationError as exc:
         await _append_nexus_chat_audit(
             request, principal, organization_id, project_id,
