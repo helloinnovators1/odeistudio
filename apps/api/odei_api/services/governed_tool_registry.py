@@ -60,7 +60,7 @@ def _validate_schema_node(
 ) -> None:
     """Validate the deliberately small, recursively strict JSON-schema subset."""
     if not isinstance(schema, Mapping):
-        raise ValueError("tool schema node must be an object")
+        raise TypeError("tool schema node must be an object")
     if depth > 16 or id(schema) in ancestors:
         raise ValueError("tool schema nesting is cyclic or too deep")
     expected = schema.get("type")
