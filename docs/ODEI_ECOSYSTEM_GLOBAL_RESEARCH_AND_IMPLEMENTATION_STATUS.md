@@ -1200,3 +1200,23 @@ These exact-head workflow results validate only the code and tests in the named 
 **PR #307 — release remediation integrated with the ecosystem ledger.** Head `47428593c33232ddd3fea0059ecea2792eb9559d`: API CI `50648788536` passed all 8 jobs; Security Scanning `50648788657` passed all 5 jobs; Desktop Release `50648788538` passed macOS, Windows and Linux packaging, while release asset publication was skipped. This PR contains the standalone ODEI production smoke correction, DOMPurify dependency remediation and node-gyp packaging compatibility fix. PR remains Draft/open/unmerged; no deployment or release publication is implied.
 
 **PR #305 — documentation-only ledger validation caveat.** Its earlier merge-ref Security Scanning run `50653492879` failed the web dependency audit because the merge ref still contained the vulnerable DOMPurify version (<=3.4.18), and Desktop Release run `50653492888` failed all three platform package jobs because the base merge ref's node-gyp compatibility patch did not recognize the installed upstream layout. These are the known mainline release blockers addressed by PR #307, not a failure in the ledger Markdown itself. PR #305 remains Draft/open/unmerged. Do not claim #305 CI is green; prefer reviewing the integrated #307 change set for the runtime/release fixes and retain the ledger PR as documentation until the dependent fixes are integrated.
+
+
+## 2026-12-20 autonomous remediation update
+
+### Exact-head validation completed
+- PR #264 (MAC provider duplicate-key exception classification), head `8746ef07681ad2f4a03798fdb97b2cc60a21837b`: API CI passed across Ubuntu/Windows and Python 3.10/3.12, web, MongoDB integration, desktop security, production smoke; Security Scanning passed secret scanning, CodeQL, and web/Python/desktop dependency audits. Deployment remains blocked by the existing Vercel build-rate limit.
+- PR #191 (MAD rollback telemetry exact-limit completeness), head `025111955599859332b03839b3cbdb71fbdc16d3`: API CI, MongoDB integration, production smoke, web, desktop security, container build, CodeQL, secret and dependency audits passed; macOS, Windows and Linux packaging passed. GitHub release-asset publication was skipped.
+
+### New NEXUS boundary hardening
+- PR #309: https://github.com/helloinnovators1/odeistudio/pull/309
+- Branch: `fix/execution-run-immutable-validated-state-20261220`
+- Head: `1387c20f6f4b8bb49fab105f915215f1ef6f9661`
+- `ExecutionRun` now rejects boolean/non-integer/out-of-range counters and invalid status types, and normalizes mutable argument lists into immutable tuples. Regression tests cover these cases.
+- Exact-head API CI run `50655175974` and Security Scanning run `50655175983` were created but initially showed pending with zero jobs. Treat them as **not validated** until jobs materialize and complete. This is tracked alongside issue #269 (Actions runs pending with zero jobs).
+
+### Unchanged safety / release gates
+- NEXUS write-capable tools remain disabled until encrypted continuation state, exact principal/project/tool/argument binding, atomic one-use approval, lease fencing, restart recovery, independently verified tool results and authenticated end-to-end tests all pass.
+- Model-training execution remains disabled pending isolated-worker and signed-job acceptance.
+- No production traffic switch or deployment was attempted; Vercel build-rate limiting remains an external blocker.
+- Draft PRs require review and merge policy; green CI alone does not constitute production acceptance.
