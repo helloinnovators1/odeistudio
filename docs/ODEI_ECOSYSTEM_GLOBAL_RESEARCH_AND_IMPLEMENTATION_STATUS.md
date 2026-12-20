@@ -1137,3 +1137,12 @@ Implementation commit: `81bbfed27c3d3d751f097ebe51507021fd36f078`. Regression-te
 PR #191 had a sample-boundary defect: querying exactly `limit` journal rows and setting `complete = len(rows) < limit` misreported a workspace with exactly the sample limit as truncated. The query now fetches one sentinel row beyond the requested limit, returns at most the requested sample, and computes completeness from whether the sentinel exists. Added regression coverage for exactly-at-limit and over-limit histories.
 
 Implementation commit: `bdc99c45e13ed2b4b6f25c952bc1278b191df185`. Test commit/current PR head: `025111955599859332b03839b3cbdb71fbdc16d3`. Exact-head CI was not yet visible at ledger update. The combined commit status includes a Vercel API deployment failure tied to the existing build-rate-limit page; no quota workaround or retry was attempted. This change improves the accuracy of the MAD dashboard sample-completeness signal; live telemetry, alerting, SLOs and end-to-end operational acceptance remain outstanding.
+
+
+### Exact-head validation refresh — MAC and MAD (2026-12-20)
+
+**PR #264 — MAC provider exception classification.** Current head `8746ef07681ad2f4a03798fdb97b2cc60a21837b`. API CI run `50651899401` completed successfully across Ubuntu and Windows Python 3.10/3.12, MongoDB integration, web tests/build/browser E2E, desktop-security and production-smoke script checks (8/8 jobs). Security Scanning run `50651899531` completed successfully (5/5): secret scanning, CodeQL Python/TypeScript, web dependency audit, Python dependency audit and desktop dependency audit. No API Container Build run is recorded in this refresh. PR remains Draft/open and unmerged; production provider readiness is not implied.
+
+**PR #191 — MAD rollback telemetry exact-limit correction.** Current head `025111955599859332b03839b3cbdb71fbdc16d3`. API CI run `50652121906` passed (8/8), API Container Build run `50652121780` passed (1/1), and Security Scanning run `50652121835` passed (5/5). Desktop Release run `50652121915` completed all three native package jobs successfully (macOS, Windows and Linux); GitHub release asset publication was skipped, so this is packaging validation, not a published release. PR remains Draft/open and unmerged; live MAD telemetry, alerting, SLOs and operational acceptance remain outstanding.
+
+The combined status also showed a Vercel API deployment failure associated with the known build-rate-limit page. No deployment retry, quota workaround, production traffic change or secret mutation was performed.
