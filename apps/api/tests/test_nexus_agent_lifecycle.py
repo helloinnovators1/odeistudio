@@ -135,7 +135,7 @@ class _ContinuationCollection:
             raise RuntimeError("duplicate")
         self.document = dict(document)
 
-    async def find_one_and_update(self, query, update, return_document=None):
+    async def find_one_and_update(self, query, update, return_document=None, session=None):
         if self.document is None:
             return None
         for key, expected in query.items():
@@ -340,11 +340,35 @@ def test_approval_issue_rejects_malformed_tool_digest_and_scope():
     asyncio.run(exercise())
 
 
+class _FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+
+class _FakeSession:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+    def start_transaction(self):
+        return _FakeTransaction()
+
+
+class _FakeMongoClient:
+    async def start_session(self):
+        return _FakeSession()
+
+
 class _ApprovalCollection:
     def __init__(self):
         self.documents = []
 
-    async def insert_one(self, document):
+    async def insert_one(self, document, session=None):
         self.documents.append(dict(document))
 
     async def find_one_and_update(self, query, update, return_document=None):
@@ -838,7 +862,7 @@ def test_worker_lease_fences_checkpoint_terminal_and_evidence_writes():
     evidence = _ApprovalCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=evidence,
-        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        key=os.urandom(32), client=_FakeMongoClient(), projects=_AuthorizedProjects(),
         project_memberships=_AuthorizedMemberships(),
     )
     scope = {
@@ -1076,7 +1100,7 @@ def test_worker_can_persist_evidence_and_terminal_state_while_stop_is_pending(te
     evidence = _ApprovalCollection()
     store = MongoNexusAgentLifecycleStore(
         continuations=continuations, approvals=object(), evidence=evidence,
-        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        key=os.urandom(32), client=_FakeMongoClient(), projects=_AuthorizedProjects(),
         project_memberships=_AuthorizedMemberships(),
     )
     scope = {
