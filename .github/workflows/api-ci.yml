@@ -21,8 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: api-ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: api-ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   test:
