@@ -73,11 +73,11 @@ function patchNodeGypInstallFile(filePath) {
     } catch {
       // Preserve the original safe failure if package metadata cannot be read.
     }
-    const relevantLines = source.split(/\\r?\\n/).filter((line) =>
-      /tar\\.extract|input:|iterator\\(|await pipeline|promises:/.test(line)
+    const relevantLines = source.split(/\r?\n/).filter((line) =>
+      /tar\.extract|input:|iterator\(|await pipeline|promises:/.test(line)
     ).slice(0, 24);
     throw new Error(
-      `Unsupported node-gyp ${nodeGypVersion} install.js layout; refusing an unsafe partial patch.\\n` +
+      `Unsupported node-gyp ${nodeGypVersion} install.js layout; refusing an unsafe partial patch.\n` +
       `Relevant upstream lines:\\n${relevantLines.join("\\n")}`
     );
   }
