@@ -14,6 +14,7 @@ class FakeAgentLifecycleStore:
         self.saved_continuations = []
         self.auto_stop = False
         self.stop_acknowledgements = []
+        self.waiting_continuation = None
 
     async def save_continuation(self, *, expected_version, **kwargs):
         self.saved_continuations.append(kwargs)
@@ -55,6 +56,9 @@ class FakeAgentLifecycleStore:
 
     async def next_evidence_sequence(self, **_kwargs):
         return 1
+
+    async def get_latest_waiting_continuation(self, **_kwargs):
+        return self.waiting_continuation
 
     async def complete_continuation(self, *, expected_version, **_kwargs):
         return expected_version + 1
@@ -665,3 +669,19 @@ def test_stopped_agent_resumes_from_authenticated_encrypted_checkpoint(
     assert resumed.json()["run_id"] == stopped.json()["run_id"]
     assert resumed.json()["answer"] == "The Agent resumed from its saved checkpoint."
     assert resumed_client.responses.calls == 1
+
+
+def test_conversation_continuation_status_is_owner_scoped_and_resumable(inspection_state):
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.waiting_continuation = {"run_id": "run-waiting", "version": 7, "status": "waiting"}
+    response = TestClient(app).get(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/continuation",
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "status": "waiting",
+        "run_id": "run-waiting",
+        "continuation_version": 7,
+        "conversation_id": "conversation-1",
+        "resumable": True,
+    }
