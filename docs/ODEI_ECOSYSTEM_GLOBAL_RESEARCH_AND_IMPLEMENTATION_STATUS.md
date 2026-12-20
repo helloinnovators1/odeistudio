@@ -1304,3 +1304,12 @@ PR #311 `fix/mcp-tool-argument-validation-20261220`, exact head `fac6ac7c783e5c7
 Completed inspection of the Linux packaging log for Desktop Release run `50659469252`. It fails with the same `Unsupported node-gyp install.js layout; refusing an unsafe partial patch` exception seen in Windows and macOS. All three platform failures are therefore confirmed at the same patch-script step, not independent native compiler or packaging errors. The web TypeScript/Vite build succeeds before the patch step on macOS and Windows. The PR discussion has been updated with exact-head workflow IDs and the failure evidence (comment `7891752229`).
 
 Do not blindly merge overlapping PRs #270/#298 or copy a speculative compatibility patch. First obtain and inspect the exact installed `node-gyp/lib/install.js` source used by the lockfile on CI, then add fixtures for that exact upstream layout and retain fail-closed behavior for unknown layouts. PR #311 remains Draft until the three platform package jobs pass.
+
+
+### Desktop packaging remediation — PR #312 (2026-12-20)
+
+PR #311 exact head `fac6ac7c783e5c7eb291ac5ef7d58bca0a44ff78` completed API CI (8/8), API Container Build and Security Scanning (5/5), including the DOMPurify 3.5.1 web dependency audit remediation. Desktop Release failed on Windows, macOS and Linux at `apps/desktop/scripts/patch-node-gyp.cjs` with the fail-closed unsupported-layout error. Web typecheck/Vite build passed before the patch step. PR #311 remains Draft/open/unmerged; do not call desktop release accepted.
+
+Inspection of upstream node-gyp v13.2.0 `lib/install.js` confirmed it already supports tar v8 using `source.iterator({ destroyOnReturn: false })` and `finished(source.resume())`. The configured `node-gyp: ^13.1.0` range can resolve this newer layout. The existing compatibility script incorrectly treated this already-compatible upstream implementation as unknown.
+
+A separate Draft PR #312 was opened: `https://github.com/helloinnovators1/odeistudio/pull/312`, branch `fix/node-gyp-13-2-native-tar8-detection-20261220`, head `bee9562a285492fc40e5a29944c98eae38f3d083`. It recognizes the verified native tar v8 implementation as a safe no-op, preserves the fail-closed rewrite for the older layout, and adds a regression fixture proving the upstream implementation remains unchanged. Exact-head API, security and Windows/macOS/Linux packaging checks are pending. No release or deployment is claimed.
