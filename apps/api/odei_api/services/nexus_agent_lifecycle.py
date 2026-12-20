@@ -425,6 +425,11 @@ class MongoNexusAgentLifecycleStore:
             raise NexusAgentLifecycleError("Continuation worker identity is invalid")
         now = datetime.now(timezone.utc)
         stop_request_id = uuid4().hex
+        # Preserve the current checkpoint version while requesting a stop.
+        # The active worker may still be finishing an in-flight provider/tool
+        # round; it must be able to persist the next safe checkpoint under its
+        # existing version while status=stopping. That save advances the version,
+        # which the worker then polls before acknowledging suspension.
         record = await self._continuations.find_one_and_update(
             {
                 "organization_id": organization_id, "project_id": project_id,
@@ -439,7 +444,7 @@ class MongoNexusAgentLifecycleStore:
                 "stop_worker_id": worker_id, "stop_worker_lease_id": worker_lease_id,
                 "stop_requested_at": now,
                 "updated_at": now,
-            }, "$inc": {"version": 1}},
+            }},
             return_document=ReturnDocument.AFTER,
         )
         if record is None:
