@@ -359,3 +359,20 @@ PR #298 head `9888749c7816a86e8685953a34396e4f778bec8a` remains under active val
 - PR #252 training worker CI and security scan passed on recorded head `2d9d45ed767f2d5d93b62fba4d9423f526ce50cd`; PR #255 API CI, security scan and desktop release passed on `048897d34cbb90a48e30e8b6023354972feae3c3`. Both remain Draft and require review/remaining acceptance.
 - PR #264 API CI and container build passed, while Desktop Release and Security Scanning failed on its recorded head. Reconcile after shared dependency and desktop fixes; no deployment readiness is implied.
 - All listed PRs remain open and unmerged. NEXUS write-capable tools remain disabled until live approval binding, one-use consumption, independent verification and restart/fault acceptance pass. Production remains gated on MongoDB readiness and authenticated end-to-end validation.
+
+
+## Follow-up exact-head refresh and dependency convergence — 2026-12-20 02:28 PT
+
+This refresh supersedes the earlier pending/queued snapshot above where the same PR/head is mentioned.
+
+- PR #298: API CI and Desktop Release passed on prior head `9888749c7816a86e8685953a34396e4f778bec8a`; Security Scanning failed because the merged dependency tree still contained DOMPurify <=3.4.18. The audited DOMPurify 3.5.1 override and lockfile from PR #299 were then copied into this branch. New head: `e752f1b12002c075bf91c11a71530743e44c9eab`; fresh API CI and Security Scanning are pending.
+- PR #300: exact-head API CI had failed on Ruff I001 in `apps/api/tests/test_workspace_transaction_journal.py`. Import ordering was corrected in commit `9f6d962a28e2870ed7473c19f0b117aeff6f0e78`. The audited DOMPurify 3.5.1 override and lockfile were also copied from PR #299. New head: `01b9416499ec9c2603011261bd04a10dd1e966f6`; fresh API CI and Security Scanning are pending. The API CI failure was lint, not a demonstrated lease runtime failure.
+- PR #301: API CI and container build passed on prior head `3c0bb68df457cafc44aa6d5aa7a05888303cf598`; Security Scanning failed on inherited DOMPurify <=3.4.18. The audited DOMPurify 3.5.1 override and lockfile were copied from PR #299. New head: `96aca915938898ea065a8063d5355279fefffcf1`; fresh API CI and Security Scanning are pending.
+- PR #296 exact-head API CI, container build and Security Scanning all passed; it remains Draft/unmerged and does not yet prove the complete NEXUS model-tool approval lifecycle.
+- PR #191 and #192 have recorded passing API, container, desktop and security checks on their current recorded heads; both remain Draft/unmerged and need reconciliation against current mainline dependencies and review.
+- PR #252 and #255 have recorded passing relevant CI/security checks on their recorded heads; both remain Draft/unmerged and still require their remaining end-to-end acceptance.
+- PR #264 API CI/container build passed but Desktop Release and Security Scanning failed on its recorded head; revalidate after dependency and desktop fixes.
+
+All three updated branches (#298, #300, #301) now share the DOMPurify 3.5.1 override/lockfile change from PR #299, rather than independently guessing a fix. Their new exact-head workflows have not completed at this refresh. Do not mark them green or merge until they do.
+
+The implementation gates remain unchanged: NEXUS write-capable tools stay disabled until approval principal/project binding, atomic one-use consumption, worker stop acknowledgement, independent tool-result verification, restart recovery and multi-worker fault acceptance pass. Production traffic remains gated on MongoDB readiness, deployed API/frontend compatibility and authenticated NEXUS workflow acceptance. No Vercel Sandbox use or production deployment was initiated.
