@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from odei_api.main import app
+from odei_api.main import app, settings
 from odei_api.security.auth import Principal, get_current_principal
 
 client = TestClient(app)
@@ -55,8 +55,10 @@ class FakeMongoAdmin:
     def __init__(self, topology=None, *, fail_ping=False):
         self.topology = topology or {}
         self.fail_ping = fail_ping
+        self.commands = []
 
     async def command(self, name):
+        self.commands.append(name)
         if name == "ping":
             if self.fail_ping:
                 raise RuntimeError("MongoDB unavailable")
@@ -86,6 +88,107 @@ def test_readiness_accepts_replica_set_topology():
     assert response.json() == {
         "status": "ready",
         "checks": {"mongodb": "ok", "transactions": "supported"},
+    }
+
+
+def test_production_readiness_checks_database_before_requiring_data_source_confirmation(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+    fake_client = FakeMongoClient({"setName": "rs0"})
+
+    response = _readiness_with_client(fake_client)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {
+        "mongodb": "ok",
+        "transactions": "supported",
+        "data_source": "operator_confirmation_required",
+    }
+    assert fake_client.admin.commands == ["ping", "hello"]
+
+
+@pytest.mark.parametrize("environment", ["Production", " production ", "PRODUCTION"])
+def test_production_readiness_gate_normalizes_environment_name(monkeypatch, environment):
+    monkeypatch.setattr(settings, "environment", environment)
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    response = _readiness_with_client(FakeMongoClient({"setName": "rs0"}))
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"]["data_source"] == "operator_confirmation_required"
+
+
+def test_production_readiness_reports_database_failure_before_attestation_gate(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    response = _readiness_with_client(FakeMongoClient(fail_ping=True))
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {"mongodb": "unavailable"}
+
+
+def test_production_readiness_reports_missing_database_before_attestation_gate(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+    previous = getattr(app.state, "mongo_client", None)
+    app.state.mongo_client = None
+    try:
+        response = client.get("/api/v1/health/ready")
+    finally:
+        app.state.mongo_client = previous
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {"mongodb": "not_configured"}
+
+
+def test_production_readiness_reports_topology_command_failure(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    class TopologyFailureAdmin(FakeMongoAdmin):
+        async def command(self, name):
+            self.commands.append(name)
+            if name == "ping":
+                return {"ok": 1}
+            if name == "hello":
+                raise RuntimeError("topology unavailable")
+            raise AssertionError(f"Unexpected admin command: {name}")
+
+    fake_client = FakeMongoClient({"setName": "unused"})
+    fake_client.admin = TopologyFailureAdmin()
+
+    response = _readiness_with_client(fake_client)
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {"mongodb": "unavailable"}
+    assert fake_client.admin.commands == ["ping", "hello"]
+
+
+def test_production_readiness_reports_unsupported_topology_before_attestation_gate(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", False)
+
+    response = _readiness_with_client(FakeMongoClient({"isWritablePrimary": True}))
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"] == {
+        "mongodb": "ok",
+        "transactions": "unsupported",
+    }
+
+
+def test_production_readiness_reports_operator_confirmation(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "production_data_source_confirmed", True)
+
+    response = _readiness_with_client(FakeMongoClient({"setName": "rs0"}))
+
+    assert response.status_code == 200
+    assert response.json()["checks"] == {
+        "mongodb": "ok",
+        "transactions": "supported",
+        "data_source": "operator_confirmed",
     }
 
 

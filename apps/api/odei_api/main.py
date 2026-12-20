@@ -300,7 +300,21 @@ async def readiness(request: Request) -> dict[str, object]:
                 "checks": {"mongodb": "ok", "transactions": "unsupported"},
             },
         )
-    return {"status": "ready", "checks": {"mongodb": "ok", "transactions": "supported"}}
+    checks = {"mongodb": "ok", "transactions": "supported"}
+    if settings.environment.strip().casefold() == "production":
+        if not settings.production_data_source_confirmed:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "status": "not_ready",
+                    "checks": {
+                        **checks,
+                        "data_source": "operator_confirmation_required",
+                    },
+                },
+            )
+        checks["data_source"] = "operator_confirmed"
+    return {"status": "ready", "checks": checks}
 
 
 @app.get(
