@@ -845,3 +845,15 @@ Current head: `8d482a401fac8d025a24fab27cd5eab21eed05c9`.
 - A duplicate security run `50623892985` also completed successfully.
 
 Both PRs remain open and unmerged at this observation. Passing CI does not replace independent review or branch-protection requirements. No production deployment was performed. NEXUS write-capable tools remain gated, and production readiness remains NO-GO pending full security/recovery and infrastructure acceptance.
+
+## Exact-head CI refresh — 2026-12-20 (current repository poll)
+
+The following workflow runs were retrieved against the current PR head SHAs, not inferred from earlier commits:
+
+- PR #296, head `d225eead3a0e06b054964a854aba57eb87019f1a`: API CI `50621833415` passed; Security Scanning `50621833434` passed; API Container Build `50621833430` passed.
+- PR #297, current research-ledger head `cd8b317b2b8cba98ac090459b4bb77452b32eab3`: API CI `50624342635` passed; Security Scanning `50624342674` passed; Desktop Release `50624342640` passed. The desktop release workflow's platform packaging passed; PR release publication is not a production release.
+- PR #301, head `32d79334cf8a129e7b2e8d345acb224881b3ce82`: API CI `50623867415` passed; Security Scanning `50623867509` passed; API Container Build `50623867426` passed; Desktop Release `50623867356` passed.
+- PR #302, head `0a79fd4b3d9cd444b246499d23d693ce3b6ee612`: API CI `50621004723`, Security Scanning `50621004724`, Desktop Release `50621004738`, and API Container Build `50621004788` all passed.
+- PR #303, head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`: API CI `50620532438`, Security Scanning `50620532329`, Desktop Release `50620532323`, and API Container Build `50620532332` all passed.
+
+All five PRs remain open Draft PRs at this poll. Passing exact-head CI does not satisfy independent review, protected-main merge requirements, full feature acceptance or production deployment. PR #296 still provides lifecycle storage/approval primitives rather than proof that the actual live model-tool loop completes the governed write lifecycle. NEXUS write-capable tools remain disabled. No PR was merged and no production deployment was performed.
