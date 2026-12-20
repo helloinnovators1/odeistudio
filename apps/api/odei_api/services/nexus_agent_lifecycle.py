@@ -98,7 +98,7 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
             path, content = item["path"], item["content"]
             if (
                 not isinstance(path, str) or not path or len(path) > 1024
-                or "\\\\" in path or "\\x00" in path
+                or "\\" in path or "\x00" in path
                 or not isinstance(content, str) or len(content) > 8000
             ):
                 raise NexusAgentLifecycleError("Continuation workspace excerpt is invalid")
