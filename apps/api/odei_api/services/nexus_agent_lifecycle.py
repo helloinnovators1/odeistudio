@@ -504,7 +504,12 @@ class MongoNexusAgentLifecycleStore:
             conversation_id=conversation_id, actor_issuer=actor_issuer,
             actor_subject=actor_subject, run_id=record["run_id"],
         )
-        state = self._decrypt(record["encrypted_state"], aad)
+        try:
+            state = self._decrypt(record["encrypted_state"], aad)
+        except NexusAgentLifecycleError:
+            # Status discovery is read-only; a corrupt checkpoint is not advertised
+            # as resumable. The atomic claim path records it as interrupted.
+            return None
         if state.get("mode") != "agent" or not _is_recoverable_checkpoint(state):
             return None
         return {
