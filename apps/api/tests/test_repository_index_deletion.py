@@ -201,3 +201,44 @@ async def test_unpublished_index_cleanup_does_not_write_after_project_is_closed(
         "repository_index_chunks",
     ):
         assert database.collections[name].queries == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, -1, 101, True, 1.5, "10"])
+async def test_symbol_search_rejects_unbounded_or_non_integer_limits_before_database_access(limit):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="symbol search limit"):
+        await store.search_symbols(
+            organization_id="org", project_id="project", name="Widget", limit=limit,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, -1, 201, True, 1.5, "10"])
+async def test_reference_search_rejects_unbounded_or_non_integer_limits_before_database_access(limit):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="reference search limit"):
+        await store.search_references(
+            organization_id="org", project_id="project", name="Widget", limit=limit,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [0, -1, 2001, True, 1.5, "10"])
+async def test_dependency_graph_rejects_unbounded_or_non_integer_limits_before_database_access(limit):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="dependency graph limit"):
+        await store.dependency_graph(
+            organization_id="org", project_id="project", limit=limit,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["search_symbols", "search_references"])
+@pytest.mark.parametrize("name", ["", "x" * 257, None])
+async def test_repository_name_search_rejects_empty_or_oversized_names(method, name):
+    store = object.__new__(MongoRepositoryIndexStore)
+    with pytest.raises(ValueError, match="name is invalid"):
+        await getattr(store, method)(
+            organization_id="org", project_id="project", name=name,
+        )
