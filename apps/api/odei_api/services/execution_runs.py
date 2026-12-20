@@ -124,7 +124,7 @@ class ExecutionRun:
         if not 0 <= self.version <= 2**63 - 1 or not 0 <= self.attempts <= 10 or not 1 <= self.max_attempts <= 10:
             raise ValueError("execution run counters are invalid")
         if not isinstance(self.status, ExecutionRunStatus):
-            raise ValueError("execution run status is invalid")
+            raise TypeError("execution run status must be an ExecutionRunStatus")
         # Normalize accepted list inputs to an immutable tuple. A frozen
         # dataclass does not freeze mutable objects stored inside its fields.
         normalized_arguments = validate_execution_request(
