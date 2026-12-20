@@ -368,9 +368,13 @@ class MongoNexusAgentLifecycleStore:
         actor_issuer: str, actor_subject: str, run_id: str, tool_name: str,
         arguments_sha256: str, expires_in_seconds: int = 300,
     ) -> str:
-        await self._authorize_project_scope(
+        # Validate the caller-supplied scope and immutable tool binding before
+        # performing tenant lookups. Invalid identities must fail as input errors,
+        # not be masked by an unrelated project-membership denial.
+        _scope_aad(
             organization_id=organization_id, project_id=project_id,
-            actor_issuer=actor_issuer, actor_subject=actor_subject,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
         )
         if (
             not isinstance(tool_name, str) or not tool_name.strip()
@@ -380,10 +384,9 @@ class MongoNexusAgentLifecycleStore:
             or any(character not in "0123456789abcdef" for character in arguments_sha256)
         ):
             raise NexusAgentLifecycleError("Approval tool binding or argument digest is invalid")
-        _scope_aad(
+        await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
-            conversation_id=conversation_id, actor_issuer=actor_issuer,
-            actor_subject=actor_subject, run_id=run_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
         )
         if isinstance(expires_in_seconds, bool) or not isinstance(expires_in_seconds, int) or not 1 <= expires_in_seconds <= 600:
             raise NexusAgentLifecycleError("Approval expiry is outside the allowed range")
