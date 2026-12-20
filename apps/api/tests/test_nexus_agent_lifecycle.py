@@ -8,6 +8,7 @@ from odei_api.services.nexus_agent_lifecycle import (
     MongoNexusAgentLifecycleStore,
     NexusAgentLifecycleError,
     _canonical,
+    _is_recoverable_checkpoint,
     _scope_aad,
     decode_lifecycle_key,
 )
@@ -1377,3 +1378,19 @@ def test_continuation_rejects_malformed_worker_lease_before_storage_access(inval
             )
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("call_id", [[], {}, True, "", "x" * 257])
+def test_recovery_rejects_malformed_provider_call_ids_without_raising(call_id):
+    payload = {
+        **_RECOVERY_METADATA,
+        "stage": "before_provider",
+        "history": [{"type": "function_call", "call_id": call_id}],
+        "tool_calls": 0,
+        "seen_call_ids": [],
+        "tool_names": [],
+    }
+
+    # Provider-controlled malformed IDs must invalidate recovery rather than
+    # escaping validation as an unhandled TypeError (e.g. unhashable values).
+    assert _is_recoverable_checkpoint(payload) is False
