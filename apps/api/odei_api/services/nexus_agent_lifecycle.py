@@ -933,7 +933,7 @@ class MongoNexusAgentLifecycleStore:
                 "approval_id": approval_id, "organization_id": organization_id,
                 "project_id": project_id, "conversation_id": conversation_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
-                "status": "approved", "expires_at": {"$gt": now},
+                "status": "pending", "expires_at": {"$gt": now},
             },
             {"$set": {
                 "status": "approved", "approved_at": now,
@@ -1035,7 +1035,7 @@ class MongoNexusAgentLifecycleStore:
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "run_id": run_id, "tool_name": tool_name,
                 "arguments_sha256": arguments_sha256,
-                "status": "pending", "expires_at": {"$gt": now},
+                "status": "approved", "expires_at": {"$gt": now},
             },
             {"$set": {"status": "consumed", "consumed_at": now}},
             return_document=ReturnDocument.AFTER,
