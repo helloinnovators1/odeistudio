@@ -449,6 +449,11 @@ async def test_expired_image_verification_lease_cannot_read_or_promote():
         **scope, worker_id="worker-1", lease_id="d" * 32,
         expected_sha256=digest, width=4, height=3, decoded_format="PNG",
         scanner_engine="clamav", scanner_signature_version="db-version",
+        scanner_signature_updated_at=datetime.now(timezone.utc),
+    )
+    assert not await store.release_verification_claim(
+        **scope, worker_id="worker-1", lease_id="d" * 32,
+        scan_attempts=1,
     )
     assert not await store.reject_quarantined_image(
         **scope, worker_id="worker-1", lease_id="d" * 32,
