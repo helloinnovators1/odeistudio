@@ -195,6 +195,14 @@ def _is_recoverable_checkpoint(payload: dict[str, Any]) -> bool:
         item.get("call_id") for item in history
         if isinstance(item, dict) and item.get("type") == "function_call"
     ]
+    # Treat malformed provider-controlled call IDs as an invalid checkpoint.
+    # Checking types before constructing a set also avoids TypeError for
+    # attacker-controlled list/dict values and keeps recovery fail-closed.
+    if any(
+        not isinstance(call_id, str) or not call_id or len(call_id) > 256
+        for call_id in history_call_ids
+    ):
+        return False
     if (
         history_size > 80_000
         or len(history_call_ids) != len(set(history_call_ids))
