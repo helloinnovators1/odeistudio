@@ -1428,3 +1428,18 @@ Corrective change committed to PR #301:
 - GitHub check-runs for the new exact head had started and were queued at first inspection; no passing result is claimed yet.
 
 The prior #301 status block is historical and must not be read as current green CI. Re-poll all exact-head checks after this correction. Keep PR #301 Draft/unmerged until the new head's complete matrix passes and independent review is completed.
+
+
+## 2026-12-20 16:05 UTC — NEXUS cooperative-stop checkpoint race correction
+
+A source-level audit of the actual NEXUS inspection route, runtime and lifecycle store found a race in PR #296. A user stop request changed the continuation status to `stopping` and incremented its optimistic-concurrency `version`. If the model provider or tool round was already in flight, the live worker still held the previous version and its next safe checkpoint write would fail the version predicate. This contradicted the intended behavior (finish the in-flight round, persist a reconstructable checkpoint, then acknowledge the stop) and could turn a normal cooperative stop into an interrupted run.
+
+Correction committed to PR #296:
+- `apps/api/odei_api/services/nexus_agent_lifecycle.py`: the stop-request CAS still binds organization, project, conversation, actor, run, current version, active worker lease and expiry, and changes status to `stopping`; it no longer increments the checkpoint version.
+- The live worker can therefore save the next safe checkpoint with its current version while the record is `stopping`. That checkpoint advances the version. The worker polls the durable stop request and acknowledges against the latest version and exact worker lease.
+- `apps/api/tests/test_nexus_agent_lifecycle.py`: expanded the owner-stop/worker-poll regression test to persist a checkpoint after the stop request, verify status remains `stopping`, verify the checkpoint advances the version, and verify the worker polls and acknowledges the updated version.
+- Source commit: `60c9b4693d8d1a87092d786b9d4b9fb0f91ba4e4`.
+- Test commit/current PR #296 head: `1896af8f7d8ba54533d278f61f6e6e8cf7761b58`.
+- Fresh check-runs for this exact head had not appeared at the first poll; no CI pass is claimed.
+
+This is a concrete concurrency correctness improvement, not completion of the full NEXUS approval-to-write lifecycle. Keep write-capable tools disabled. PR #296 remains Draft/unmerged pending exact-head CI, MongoDB replica-set concurrency/restart acceptance, authenticated model-tool-loop testing and independent review.
