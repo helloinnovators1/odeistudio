@@ -104,9 +104,8 @@ async def inspect_attached_project_excerpts(
     # Agent mode must never silently downgrade to an in-memory, non-resumable
     # execution when durable lifecycle storage or its encryption key is absent.
     # Fail before appending the user turn or contacting the model provider.
-    if payload.mode == "agent" and getattr(
-        request.app.state, "nexus_agent_lifecycle_store", None
-    ) is None:
+    lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+    if payload.mode == "agent" and lifecycle_store is None:
         raise HTTPException(status_code=503, detail={
             "code": "NEXUS_AGENT_LIFECYCLE_UNAVAILABLE",
             "message": "Durable Agent lifecycle storage is not configured; Agent execution is disabled.",
@@ -245,6 +244,9 @@ async def inspect_attached_project_excerpts(
     if store is None:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is not configured."})
     conversation_id = payload.conversation_id
+    resume_checkpoint = None
+    claimed_continuation = None
+    workspace_files = payload.workspace_files
     try:
         conversation = await store.get_for_owner(
             organization_id=organization_id, project_id=project_id,
@@ -253,37 +255,93 @@ async def inspect_attached_project_excerpts(
         )
         if conversation is None:
             raise HTTPException(status_code=404, detail={"code": "CONVERSATION_NOT_FOUND", "message": "Conversation was not found."})
-        prior_messages = []
-        prior_characters = 0
-        for item in reversed(conversation["messages"][-19:]):
-            content = item["content"]
-            if prior_characters + len(content) > 72_000:
-                break
-            prior_messages.append({"role": item["role"], "content": content})
-            prior_characters += len(content)
-        prior_messages.reverse()
-        user_turn = await store.append(
-            organization_id=organization_id, project_id=project_id,
-            owner_issuer=principal.issuer, owner_subject=principal.subject,
-            conversation_id=conversation_id, role="user",
-            content=payload.messages[-1]["content"], mode=payload.mode,
-            expected_version=conversation["version"],
-        )
-        if user_turn is None:
-            raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before inspecting attached files."})
+        if is_resume:
+            if repair_requested:
+                raise HTTPException(status_code=400, detail={
+                    "code": "RESUME_REPAIR_NOT_SUPPORTED",
+                    "message": "Execution repair context cannot be combined with continuation recovery.",
+                })
+            try:
+                claimed_continuation = await lifecycle_store.claim_continuation(
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=conversation_id, actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, run_id=payload.resume_run_id,
+                    expected_version=payload.resume_expected_version,
+                )
+            except NexusAgentLifecycleError as exc:
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_CONTINUATION_NOT_RECOVERABLE",
+                    "message": "The Agent continuation is no longer available for safe recovery.",
+                }) from exc
+            resume_checkpoint = claimed_continuation["state"]
+            if (
+                resume_checkpoint.get("mode") != "agent"
+                or (payload.model_id is not None and payload.model_id != resume_checkpoint.get("model"))
+            ):
+                await lifecycle_store.fail_continuation(
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=conversation_id, actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, run_id=payload.resume_run_id,
+                    expected_version=claimed_continuation["version"],
+                    worker_lease_id=claimed_continuation["worker_lease_id"],
+                    failure_code="resume_context_mismatch",
+                )
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_CONTINUATION_CONTEXT_MISMATCH",
+                    "message": "The saved Agent run cannot be resumed with a different execution context.",
+                })
+            workspace_files = resume_checkpoint["workspace_files"]
+            try:
+                tools = SelectedExcerptTools(workspace_files)
+            except SelectedExcerptToolError as exc:
+                await lifecycle_store.fail_continuation(
+                    organization_id=organization_id, project_id=project_id,
+                    conversation_id=conversation_id, actor_issuer=principal.issuer,
+                    actor_subject=principal.subject, run_id=payload.resume_run_id,
+                    expected_version=claimed_continuation["version"],
+                    worker_lease_id=claimed_continuation["worker_lease_id"],
+                    failure_code="resume_workspace_context_invalid",
+                )
+                raise HTTPException(status_code=409, detail={
+                    "code": "NEXUS_CONTINUATION_CONTEXT_INVALID",
+                    "message": "The saved workspace context cannot be reconstructed safely.",
+                }) from exc
+            prior_messages = None
+            user_turn = conversation
+            message_count = len(conversation["messages"])
+        else:
+            prior_messages = []
+            prior_characters = 0
+            for item in reversed(conversation["messages"][-19:]):
+                content = item["content"]
+                if prior_characters + len(content) > 72_000:
+                    break
+                prior_messages.append({"role": item["role"], "content": content})
+                prior_characters += len(content)
+            prior_messages.reverse()
+            user_turn = await store.append(
+                organization_id=organization_id, project_id=project_id,
+                owner_issuer=principal.issuer, owner_subject=principal.subject,
+                conversation_id=conversation_id, role="user",
+                content=payload.messages[-1]["content"], mode=payload.mode,
+                expected_version=conversation["version"],
+            )
+            if user_turn is None:
+                raise HTTPException(status_code=409, detail={"code": "CONVERSATION_VERSION_CONFLICT", "message": "Conversation changed. Reload its history before inspecting attached files."})
+            message_count = len(prior_messages) + 1
     except ConversationStoreError as exc:
         raise HTTPException(status_code=422, detail={"code": "CONVERSATION_LIMIT_REACHED", "message": "The saved conversation has reached its storage limit. Start a new conversation."}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
 
-    message_count = len(prior_messages) + 1
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
         outcome="started", message_count=message_count,
-        file_count=len(payload.workspace_files), mode=payload.mode,
+        file_count=len(workspace_files), mode=payload.mode,
     )
     try:
-        client, model = get_openai_client(payload.model_id)
+        selected_model_id = resume_checkpoint["model"] if is_resume else payload.model_id
+        client, model = get_openai_client(selected_model_id)
         audit_store = getattr(request.app.state, "audit_event_store", None)
         if audit_store is None:
             raise HTTPException(status_code=503, detail={
@@ -291,7 +349,7 @@ async def inspect_attached_project_excerpts(
                 "message": "NEXUS tool audit storage is not configured.",
             })
         event_loop = asyncio.get_running_loop()
-        agent_run_id = uuid4().hex
+        agent_run_id = payload.resume_run_id if is_resume else uuid4().hex
 
         def persist_audit_event(event: dict) -> None:
             event_name = event.get("event")
