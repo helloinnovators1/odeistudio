@@ -381,3 +381,32 @@ def test_tool_schema_accepts_type_consistent_enum_values():
         handler=lambda _: "ok", approval_required=False,
     ))
     assert registry.execute("valid_enum", {"value": 2}) == "ok"
+
+
+def test_continuation_context_fingerprint_binds_scope_and_permission_contract():
+    first, _ = _registry(lambda _: "ok")
+    other_scope = GovernedToolRegistry(
+        mode="agent", organization_id="org-2", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=lambda _: None,
+    )
+    other_scope.register(ToolDefinition(
+        name="run_diagnostics", capability="execution.run",
+        schema={"type": "object", "properties": {"profile": {"type": "string"}},
+                "required": ["profile"], "additionalProperties": False},
+        handler=lambda _: "ok",
+    ))
+    other_permission = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        approval_consumer=lambda _: True, audit_sink=lambda _: None,
+    )
+    other_permission.register(ToolDefinition(
+        name="run_diagnostics", capability="workspace.read",
+        schema={"type": "object", "properties": {"profile": {"type": "string"}},
+                "required": ["profile"], "additionalProperties": False},
+        handler=lambda _: "ok",
+    ))
+    assert len(first.continuation_context_sha256) == 64
+    assert first.continuation_context_sha256 != other_scope.continuation_context_sha256
+    assert first.continuation_context_sha256 != other_permission.continuation_context_sha256
