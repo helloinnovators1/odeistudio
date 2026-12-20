@@ -455,3 +455,17 @@ A source review of the shared `apps/desktop/scripts/patch-node-gyp.cjs` helper f
 The correction now uses a normal JavaScript newline escape in both success and already-compatible output paths. It was propagated to the active branches for PRs #298, #299, #300, #302, #303 and #264 to avoid branch-specific behavior. New exact-head workflow runs have been triggered for #298, #299, #300 and #302 and were queued at the audit snapshot. PRs #303 and #264 had not yet exposed new exact-head workflow runs when checked. No validation is claimed for these new commits until their runs complete.
 
 The previous all-green results for #299, #300 and #302 apply to their prior SHAs only; the newline correction creates new heads and requires fresh CI. This is a small CLI correctness fix, not evidence that desktop packaging, NEXUS lifecycle or production readiness is complete.
+
+
+## Follow-up Companion journal identity validation — 2026-12-20
+
+A further source audit of the Companion transaction journal found that `DurableWorkspaceJournal.prepare()` accepted any 64-character string as a workspace root key, whereas the cross-process lease already required exactly 64 lowercase hexadecimal characters. This allowed malformed identities to be written into the journal namespace even though the lease layer rejected them.
+
+- Updated `prepare()` to require `re.fullmatch(r"[a-f0-9]{64}", root_key)`.
+- Added regressions for 64-character non-hex and uppercase root keys, in addition to the existing short-key test.
+- Changes committed on PR #300 branch `test/companion-cross-process-lease-acceptance-20261220`:
+  - service commit `f86d0f8e44473c0e3cb7f0f1c8d1a81128239d87`
+  - regression-test commit `eac93cabc2dba68defd804010ce501ce7eec6a52`
+- At the immediate refresh, GitHub had not returned workflow runs for the resulting PR head. This is **not validated** until CI/security/container/desktop workflows appear and pass.
+
+This closes a validation inconsistency between the journal and lease identity boundaries; it does not complete the remaining Companion fault-injection, recovery, or cross-platform acceptance matrix.
