@@ -1351,3 +1351,12 @@ API CI, container build and security scanning were queued when this ledger entry
 
 
 PR #313 follow-up: its first exact-head security run exposed the same inherited DOMPurify 3.4.17 dependency in the web audit. The branch now also includes the DOMPurify 3.5.1 package override and matching lockfile resolution, as already accepted on PR #312. Updated PR #313 head is `b26ed57cb04e66291adef462afe423d043d67f25`. New exact-head API CI, container build, security scanning and desktop packaging workflows have started; final outcomes are pending. The earlier failed audit is retained as historical evidence and must not be confused with the updated head's result.
+
+
+### PR #313 exact-head validation and stacked desktop remediation — 2026-12-20
+
+PR #313 latest code head remains `b26ed57cb04e66291adef462afe423d043d67f25`. Exact-head API CI run `50664115261` passed all 8 jobs. Security Scanning run `50664115275` passed all 5 jobs, including the web dependency audit after the DOMPurify 3.5.1 override. API Container Build run `50664115308` passed. Desktop Release run `50664115340` failed on Windows, macOS and Linux at the shared `apps/desktop/scripts/patch-node-gyp.cjs` fail-closed unsupported-layout check; logs confirm the same error on all three platforms.
+
+The failure is inherited from mainline's desktop compatibility script, not from the governed-tool argument change. PR #312 independently contains the verified node-gyp 13.2/tar v8 native-support detection and has green exact-head API CI (8/8), Security Scanning (5/5), and Windows/macOS/Linux packaging. PR #313 has therefore been retargeted onto PR #312's branch `fix/node-gyp-13-2-native-tar8-detection-20261220` so its merge tree includes that desktop fix. The PR remains Draft/open/unmerged. The exact merge-ref workflow set after retargeting must still be observed before acceptance; prior exact-head desktop failure is retained as history. Vercel's bot continues to report `api-deployments-free-per-day`; no quota bypass or retry was attempted.
+
+NEXUS write-capable tools remain disabled. This PR hardens canonical argument validation; it does not complete the approval-to-execution lifecycle.
