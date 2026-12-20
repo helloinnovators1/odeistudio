@@ -83,3 +83,58 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("node-gyp 13.2 native tar v8 support is recognized without rewriting upstream code", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
+  const fixture = path.join(directory, "install.js");
+  const source = [
+    "const { Transform, promises: { finished, pipeline } } = require('stream')",
+    "            await pipeline(",
+    "              res.body,",
+    "              new ShaSum((_, checksum) => checksum),",
+    "              async (source) => {",
+    "                await tar.extract({",
+    "                  input: source.iterator({ destroyOnReturn: false }),",
+    "                  strip: 1,",
+    "                })",
+    "                await finished(source.resume())",
+    "              }",
+    "            )",
+  ].join("\n");
+  try {
+    fs.writeFileSync(fixture, source);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), source);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("node-gyp 13.2.0+ is recognized by package version without depending on install.js formatting", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile, hasNativeTarV8Support } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-version-"));
+  const packageDirectory = path.join(directory, "node_modules", "node-gyp");
+  const libDirectory = path.join(packageDirectory, "lib");
+  const fixture = path.join(libDirectory, "install.js");
+  try {
+    fs.mkdirSync(libDirectory, { recursive: true });
+    fs.writeFileSync(path.join(packageDirectory, "package.json"), JSON.stringify({ version: "13.2.0" }));
+    const upstreamSource = "/* upstream formatting intentionally differs */\\nmodule.exports = async function install () {}\\n";
+    fs.writeFileSync(fixture, upstreamSource);
+    assert.equal(hasNativeTarV8Support("13.2.0"), true);
+    assert.equal(hasNativeTarV8Support("13.2.9"), true);
+    assert.equal(hasNativeTarV8Support("13.1.9"), false);
+    assert.equal(hasNativeTarV8Support("invalid"), false);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), upstreamSource);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
