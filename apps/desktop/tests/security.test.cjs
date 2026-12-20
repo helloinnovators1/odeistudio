@@ -43,7 +43,7 @@ test("Git paths are forced to literal pathspecs", () => {
   assert.equal(literalGitPath(":(glob)**/secret"), ":(literal):(glob)**/secret");
   assert.equal(literalGitPath("a\\b.txt"), ":(literal)a/b.txt");
   assert.throws(() => literalGitPath(""), TypeError);
-  assert.throws(() => literalGitPath("bad\\0path"), TypeError);
+  assert.throws(() => literalGitPath("bad\0path"), TypeError);
 });
 
 test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
@@ -76,7 +76,7 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     const patched = fs.readFileSync(fixture, "utf8");
     assert.match(patched, /PassThrough/);
     assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /Promise\\.all/);
+    assert.match(patched, /Promise\.all/);
     assert.equal(patchNodeGypInstallFile(fixture), false);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
