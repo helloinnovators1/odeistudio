@@ -917,6 +917,72 @@ class MongoNexusAgentLifecycleStore:
         })
         return approval_id
 
+    async def approve_approval(
+        self, *, approval_id: str, organization_id: str, project_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+        approver_issuer: str, approver_subject: str,
+    ) -> dict[str, Any]:
+        """Record an explicit, project-authorized approval before a tool consumes it."""
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=approver_issuer, actor_subject=approver_subject,
+        )
+        now = datetime.now(timezone.utc)
+        approved = await self._approvals.find_one_and_update(
+            {
+                "approval_id": approval_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "approved", "expires_at": {"$gt": now},
+            },
+            {"$set": {
+                "status": "approved", "approved_at": now,
+                "approved_by_issuer": approver_issuer,
+                "approved_by_subject": approver_subject,
+            }},
+            return_document=ReturnDocument.AFTER,
+        )
+        if approved is None:
+            raise NexusAgentLifecycleError("Approval is no longer pending, has expired, or is invalid.")
+        return {
+            "approval_id": approval_id, "status": "approved",
+            "approved_at": now, "approved_by_issuer": approver_issuer,
+            "approved_by_subject": approver_subject,
+        }
+
+    async def reject_approval(
+        self, *, approval_id: str, organization_id: str, project_id: str,
+        conversation_id: str, actor_issuer: str, actor_subject: str,
+        approver_issuer: str, approver_subject: str,
+    ) -> dict[str, Any]:
+        """Record an explicit rejection; rejected approvals cannot be consumed."""
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=approver_issuer, actor_subject=approver_subject,
+        )
+        now = datetime.now(timezone.utc)
+        rejected = await self._approvals.find_one_and_update(
+            {
+                "approval_id": approval_id, "organization_id": organization_id,
+                "project_id": project_id, "conversation_id": conversation_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "status": "pending", "expires_at": {"$gt": now},
+            },
+            {"$set": {
+                "status": "rejected", "rejected_at": now,
+                "rejected_by_issuer": approver_issuer,
+                "rejected_by_subject": approver_subject,
+            }},
+            return_document=ReturnDocument.AFTER,
+        )
+        if rejected is None:
+            raise NexusAgentLifecycleError("Approval is no longer pending, has expired, or is invalid.")
+        return {
+            "approval_id": approval_id, "status": "rejected",
+            "rejected_at": now, "rejected_by_issuer": approver_issuer,
+            "rejected_by_subject": approver_subject,
+        }
+
     async def consume_approval(
         self, *, approval_id: str, organization_id: str, project_id: str,
         conversation_id: str, actor_issuer: str, actor_subject: str,
@@ -940,6 +1006,27 @@ class MongoNexusAgentLifecycleStore:
             conversation_id=conversation_id, actor_issuer=actor_issuer,
             actor_subject=actor_subject, run_id=run_id,
         )
+        record = await self._approvals.find_one({"approval_id": approval_id})
+        if (
+            record is None
+            or record.get("organization_id") != organization_id
+            or record.get("project_id") != project_id
+            or record.get("conversation_id") != conversation_id
+            or record.get("actor_issuer") != actor_issuer
+            or record.get("actor_subject") != actor_subject
+            or record.get("run_id") != run_id
+            or record.get("tool_name") != tool_name
+            or record.get("arguments_sha256") != arguments_sha256
+        ):
+            raise NexusAgentLifecycleError("Approval binding is invalid or mismatched.")
+        if record.get("status") == "pending":
+            raise NexusAgentLifecycleError("Approval has not been explicitly approved.")
+        if record.get("status") == "rejected":
+            raise NexusAgentLifecycleError("Approval was rejected.")
+        if record.get("status") == "consumed":
+            raise NexusAgentLifecycleError("Approval has already been consumed.")
+        if record.get("status") != "approved":
+            raise NexusAgentLifecycleError("Approval status is invalid.")
         now = datetime.now(timezone.utc)
         approval = await self._approvals.find_one_and_update(
             {
