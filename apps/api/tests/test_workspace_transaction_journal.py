@@ -529,8 +529,7 @@ def test_workspace_lease_rejects_malformed_root_identity_before_lock_creation(
     lease_directory = tmp_path / "leases"
     lease = DurableWorkspaceLease(lease_directory)
 
-    with pytest.raises(ValueError, match="root identity is invalid"):
-        with lease.acquire(root_key):
-            pytest.fail("Malformed root identity must never acquire a lease")
+    with pytest.raises(ValueError, match="root identity is invalid"), lease.acquire(root_key):
+        pytest.fail("Malformed root identity must never acquire a lease")
 
     assert list(lease_directory.iterdir()) == []
