@@ -1297,3 +1297,10 @@ PR #311 `fix/mcp-tool-argument-validation-20261220`, exact head `fac6ac7c783e5c7
 - Vercel bot again reported `api-deployments-free-per-day`; no retry or quota workaround was attempted.
 
 **Interpretation:** MCP dispatch-boundary argument validation and all API/security checks are green at the exact PR #311 head. Desktop packaging is not green. The current mainline patch script assumes a specific node-gyp install.js layout and fails closed on the installed layout. Related Draft PRs #270 and #298 contain overlapping compatibility approaches, and the large NEXUS integration PR #259 also records a related tar-v8 fix. These are not to be merged independently without reconciling the actual installed node-gyp source and test coverage. Keep #311 Draft until desktop packaging is repaired and exact-head desktop CI passes; keep NEXUS write tools read-only.
+
+
+### PR #311 desktop failure log review completion — 2026-12-20
+
+Completed inspection of the Linux packaging log for Desktop Release run `50659469252`. It fails with the same `Unsupported node-gyp install.js layout; refusing an unsafe partial patch` exception seen in Windows and macOS. All three platform failures are therefore confirmed at the same patch-script step, not independent native compiler or packaging errors. The web TypeScript/Vite build succeeds before the patch step on macOS and Windows. The PR discussion has been updated with exact-head workflow IDs and the failure evidence (comment `7891752229`).
+
+Do not blindly merge overlapping PRs #270/#298 or copy a speculative compatibility patch. First obtain and inspect the exact installed `node-gyp/lib/install.js` source used by the lockfile on CI, then add fixtures for that exact upstream layout and retain fail-closed behavior for unknown layouts. PR #311 remains Draft until the three platform package jobs pass.
