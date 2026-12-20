@@ -1,174 +1,219 @@
-"""Fail-closed orchestration for quarantined NEXUS image verification.
-
-This is a worker entrypoint, not a public API handler. Deploy it only inside a
-resource-limited worker process/container with a loopback ClamAV daemon. The
-API must not call it inline. Every exception leaves the record quarantined.
-"""
-from __future__ import annotations
-
-import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Protocol
+from io import BytesIO
 
-from odei_api.services.nexus_attachments import NexusImageAttachmentError
-from odei_api.services.nexus_image_decoder import decode_image_metadata
-from odei_api.services.nexus_malware_scanner import (
-    MAX_SCANNER_SIGNATURE_AGE_SECONDS,
-    MalwareVerdict,
+import pytest
+
+pytest.importorskip("PIL")
+
+from PIL import Image
+
+from odei_api.nexus_image_worker import NexusImageVerificationWorker
+from odei_api.services.nexus_image_verification import (
+    NexusImageVerificationError,
+    retrieve_clean_image_for_owner,
+    verify_and_promote_quarantined_image,
 )
+from odei_api.services.nexus_malware_scanner import MalwareVerdict
 
 
-class ImageScanner(Protocol):
-    async def scan(self, payload: bytes) -> Any: ...
+def png_bytes():
+    stream = BytesIO()
+    Image.new("RGB", (4, 3), (10, 20, 30)).save(stream, format="PNG")
+    return stream.getvalue()
 
 
-@dataclass(frozen=True, slots=True)
-class VerifiedImage:
-    attachment_id: str
-    sha256: str
-    mime_type: str
-    byte_size: int
-    width: int
-    height: int
-    decoded_format: str
-    scanner_engine: str
-    scanner_signature_version: str
-    scanner_signature_updated_at: datetime
+@dataclass
+class Verdict:
+    verdict: MalwareVerdict = MalwareVerdict.CLEAN
+    engine: str = "clamav"
+    signature_version: str = "27801"
+    signature_updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
-class NexusImageVerificationError(RuntimeError):
-    """An image failed verification or could not be safely promoted."""
+class Scanner:
+    def __init__(self, verdict=None, error=None):
+        self.verdict = verdict or Verdict()
+        self.error = error
+        self.scanned = None
+
+    async def scan(self, payload):
+        self.scanned = payload
+        if self.error:
+            raise self.error
+        return self.verdict
 
 
-class NexusImageRejectedError(NexusImageVerificationError):
-    """A definitive integrity, malware, or decode failure; do not retry."""
+class Store:
+    def __init__(self, payload=None):
+        import hashlib
+        self.payload = payload if payload is not None else png_bytes()
+        self.digest = hashlib.sha256(self.payload).hexdigest()
+        self.status = "quarantined"
+        self.worker_id = "worker-test"
+        self.lease_id = "d" * 32
+        self.scope = {
+            "attachment_id": "a" * 32, "organization_id": "org", "project_id": "project",
+            "conversation_id": "conversation", "owner_issuer": "issuer", "owner_subject": "subject",
+        }
 
-    def __init__(self, reason_code: str):
-        self.reason_code = reason_code
-        super().__init__(reason_code)
+    async def get_quarantined_payload_for_owner(self, **scope):
+        worker_id = scope.pop("worker_id")
+        lease_id = scope.pop("lease_id")
+        if (scope != self.scope or self.status != "quarantined"
+                or worker_id != self.worker_id or lease_id != self.lease_id):
+            return None
+        return {"payload": self.payload, "mime_type": "image/png",
+                "sha256": self.digest, "byte_size": len(self.payload)}
+
+    async def promote_clean_if_quarantined(self, **values):
+        worker_id = values.pop("worker_id")
+        lease_id = values.pop("lease_id")
+        if (self.status != "quarantined" or values["expected_sha256"] != self.digest
+                or worker_id != self.worker_id or lease_id != self.lease_id
+                or any(values[k] != v for k, v in self.scope.items())):
+            return False
+        self.status = "clean"
+        self.width, self.height = values["width"], values["height"]
+        return True
+
+    async def get_clean_payload_for_owner(self, **scope):
+        if (self.status != "clean" or scope["expected_sha256"] != self.digest
+                or any(scope[k] != v for k, v in self.scope.items())):
+            return None
+        return {"payload": self.payload}
 
 
-async def verify_and_promote_quarantined_image(
-    store: Any,
-    scanner: ImageScanner,
-    *,
-    attachment_id: str,
-    organization_id: str,
-    project_id: str,
-    conversation_id: str,
-    owner_issuer: str,
-    owner_subject: str,
-    worker_id: str,
-    lease_id: str,
-) -> VerifiedImage:
-    """Scan and decode the exact owner-scoped stored bytes before atomic promotion.
-
-    The caller must execute this function in an isolated worker with enforced
-    memory/CPU/time limits. Scanner and decoder failures deliberately do not
-    mutate the record to a usable state.
-    """
-    scope = {
-        "attachment_id": attachment_id,
-        "organization_id": organization_id,
-        "project_id": project_id,
-        "conversation_id": conversation_id,
-        "owner_issuer": owner_issuer,
-        "owner_subject": owner_subject,
-    }
-    record = await store.get_quarantined_payload_for_owner(
-        **scope, worker_id=worker_id, lease_id=lease_id,
+@pytest.mark.asyncio
+async def test_exact_stored_bytes_scanned_decoded_and_atomically_promoted():
+    store, scanner = Store(), Scanner()
+    result = await verify_and_promote_quarantined_image(
+        store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
     )
-    if record is None:
-        raise NexusImageVerificationError("Quarantined image was not found for this owner")
-    payload = record.get("payload")
-    mime_type = record.get("mime_type")
-    expected_digest = record.get("sha256")
-    if not isinstance(payload, bytes) or not isinstance(mime_type, str):
-        raise NexusImageVerificationError("Stored image payload is invalid")
-    actual_digest = hashlib.sha256(payload).hexdigest()
-    if (
-        actual_digest != expected_digest
-        or len(payload) != record.get("byte_size")
-    ):
-        raise NexusImageRejectedError("integrity_failed")
+    assert scanner.scanned == store.payload
+    assert (result.width, result.height) == (4, 3)
+    assert store.status == "clean"
 
-    verdict = await scanner.scan(payload)
-    if getattr(verdict, "verdict", None) is not MalwareVerdict.CLEAN:
-        if getattr(verdict, "verdict", None) is MalwareVerdict.INFECTED:
-            raise NexusImageRejectedError("malware_detected")
-        raise NexusImageVerificationError(
-            "Image did not receive a definitive clean malware verdict"
+
+@pytest.mark.asyncio
+async def test_stale_worker_lease_cannot_read_or_promote_image():
+    store, scanner = Store(), Scanner()
+    active_lease = store.lease_id
+    store.lease_id = "e" * 32
+    with pytest.raises(NexusImageVerificationError, match="not found"):
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope,
+            worker_id=store.worker_id, lease_id=active_lease,
+        )
+    assert scanner.scanned is None
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
+async def test_infected_image_stays_quarantined():
+    store = Store()
+    scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
+    with pytest.raises(NexusImageVerificationError, match="malware_detected"):
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
+async def test_scanner_failure_leaves_quarantine_unchanged():
+    store = Store()
+    scanner = Scanner(error=RuntimeError("daemon unavailable"))
+    with pytest.raises(RuntimeError):
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
+async def test_tampered_stored_bytes_are_rejected_before_scan():
+    store = Store()
+    store.payload += b"tamper"
+    scanner = Scanner()
+    with pytest.raises(NexusImageVerificationError, match="integrity"):
+        await verify_and_promote_quarantined_image(
+            store, scanner, **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+        )
+    assert scanner.scanned is None
+    assert store.status == "quarantined"
+
+
+@pytest.mark.asyncio
+async def test_clean_retrieval_requires_owner_scope_and_digest():
+    store = Store()
+    await verify_and_promote_quarantined_image(
+        store, Scanner(), **store.scope, worker_id=store.worker_id, lease_id=store.lease_id,
+    )
+    payload = await retrieve_clean_image_for_owner(
+        store, **store.scope, expected_sha256=store.digest,
+    )
+    assert payload == store.payload
+    with pytest.raises(NexusImageVerificationError):
+        await retrieve_clean_image_for_owner(
+            store, **{**store.scope, "owner_subject": "other"},
+            expected_sha256=store.digest,
         )
 
-    signature_version = getattr(verdict, "signature_version", "")
-    signature_updated_at = getattr(verdict, "signature_updated_at", None)
-    if (
-        not isinstance(signature_version, str) or not signature_version
-        or not isinstance(signature_updated_at, datetime)
-        or signature_updated_at.tzinfo is None
-    ):
-        raise NexusImageVerificationError("Fresh scanner signature evidence is missing")
-    signature_age = (datetime.now(timezone.utc) - signature_updated_at).total_seconds()
-    if signature_age < -300 or signature_age > MAX_SCANNER_SIGNATURE_AGE_SECONDS:
-        raise NexusImageVerificationError("Scanner signature evidence is stale")
 
-    try:
-        decoded = decode_image_metadata(payload, mime_type)
-    except NexusImageAttachmentError as exc:
-        raise NexusImageRejectedError("decode_failed") from exc
-    promoted = await store.promote_clean_if_quarantined(
-        **scope,
-        expected_sha256=actual_digest,
-        width=decoded.width,
-        height=decoded.height,
-        decoded_format=decoded.format,
-        scanner_engine=getattr(verdict, "engine", ""),
-        scanner_signature_version=signature_version,
-        scanner_signature_updated_at=signature_updated_at,
-        worker_id=worker_id,
-        lease_id=lease_id,
-    )
-    if not promoted:
-        raise NexusImageVerificationError("Image changed state before atomic clean promotion")
-    return VerifiedImage(
-        attachment_id=attachment_id,
-        sha256=actual_digest,
-        mime_type=mime_type,
-        byte_size=len(payload),
-        width=decoded.width,
-        height=decoded.height,
-        decoded_format=decoded.format,
-        scanner_engine=verdict.engine,
-        scanner_signature_version=signature_version,
-        scanner_signature_updated_at=signature_updated_at,
-    )
+class LeasedWorkerStore(Store):
+    def __init__(self):
+        super().__init__()
+        self.released = []
+
+    async def claim_next_for_verification(self, **kwargs):
+        self.worker_id = kwargs["worker_id"]
+        self.lease_id = kwargs["lease_id"]
+        return {**self.scope, "scan_attempts": 1, "sha256": self.digest}
+
+    async def release_verification_claim(self, **kwargs):
+        self.released.append(kwargs)
+        return True
+
+    async def reject_quarantined_image(self, **kwargs):
+        self.rejected = kwargs["reason_code"]
+        self.status = "rejected"
+        return True
 
 
-async def retrieve_clean_image_for_owner(
-    store: Any,
-    *,
-    attachment_id: str,
-    organization_id: str,
-    project_id: str,
-    conversation_id: str,
-    owner_issuer: str,
-    owner_subject: str,
-    expected_sha256: str,
-) -> bytes:
-    """Retrieve verified bytes only for the exact owner scope and clean digest."""
-    record = await store.get_clean_payload_for_owner(
-        attachment_id=attachment_id,
-        organization_id=organization_id,
-        project_id=project_id,
-        conversation_id=conversation_id,
-        owner_issuer=owner_issuer,
-        owner_subject=owner_subject,
-        expected_sha256=expected_sha256,
+@pytest.mark.asyncio
+async def test_worker_claims_and_processes_quarantined_image():
+    store, scanner = LeasedWorkerStore(), Scanner()
+    worker = NexusImageVerificationWorker(
+        store=store, scanner=scanner, worker_id="worker-test", poll_seconds=1,
     )
-    if record is None or not isinstance(record.get("payload"), bytes):
-        raise NexusImageVerificationError("Clean image is unavailable")
-    payload = record["payload"]
-    if hashlib.sha256(payload).hexdigest() != expected_sha256:
-        raise NexusImageVerificationError("Clean image digest no longer matches")
-    return payload
+    assert await worker.run_once()
+    assert store.status == "clean"
+    assert scanner.scanned == store.payload
+    assert store.released == []
+
+
+@pytest.mark.asyncio
+async def test_worker_releases_failed_image_for_bounded_retry():
+    store = LeasedWorkerStore()
+    scanner = Scanner(error=RuntimeError("clamd unavailable"))
+    worker = NexusImageVerificationWorker(
+        store=store, scanner=scanner, worker_id="worker-test", poll_seconds=1,
+    )
+    assert await worker.run_once()
+    assert store.status == "quarantined"
+    assert len(store.released) == 1
+    assert store.released[0]["scan_attempts"] == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_infected_image_without_retrying():
+    store = LeasedWorkerStore()
+    scanner = Scanner(Verdict(verdict=MalwareVerdict.INFECTED))
+    worker = NexusImageVerificationWorker(
+        store=store, scanner=scanner, worker_id="worker-test", poll_seconds=1,
+    )
+    assert await worker.run_once()
+    assert store.status == "rejected"
+    assert store.rejected == "malware_detected"
+    assert store.released == []
