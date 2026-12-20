@@ -1838,3 +1838,10 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - No actual training process was enabled or started. Capability detection remains inventory-only; cgroup values are advisory rather than enforced quotas.
 - Multi-host lease coordination, asymmetric managed-key signatures, real scheduler isolation, framework-level GPU allocation, independent benchmark execution and central registry promotion remain required before training can be enabled.
 - PR #252 remains subject to exact-head CI and review; no merge or production promotion is claimed.
+
+
+### Training-worker follow-up — final exact head
+- Additional evaluation hardening rejects non-string/unhashable threshold directions and integers that overflow finite floating-point metric validation.
+- Added regression tests for malformed direction values and numeric overflow.
+- Latest PR #252 head: `1358231d9930ad8976bffef5938702147fb4e3a2`.
+- Earlier Training Worker CI and Security Scanning runs were queued/pending on a superseded head. The latest exact head did not yet return workflow records at the last poll; current validation remains pending/unverified, not passed.
