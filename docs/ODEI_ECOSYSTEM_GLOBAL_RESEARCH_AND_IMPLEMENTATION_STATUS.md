@@ -1460,3 +1460,27 @@ Current head: `1896af8f7d8ba54533d278f61f6e6e8cf7761b58`.
 - No pass is claimed for the new cooperative-stop race fix until this exact head completes.
 
 The earlier PR #296 baseline `c665bd876ea460f0845b5b93c12bc0eca4663622` had API CI, security scanning and container build pass. Those results do not transfer to the new head.
+
+
+## 2026-12-20 16:28 UTC — Exact-head CI closure and NEXUS regression correction
+
+### PR #301 — Companion journal
+Exact head `a2b8dd04f3ff584a78c9172593f744c0f8f076a5` now has 29 successful check-runs and one intentionally skipped release-publication check; all 30 are completed, with zero failures. Python 3.10/3.12 on Ubuntu and Windows, MongoDB integration, web, desktop-security, production-smoke-script, Linux/Windows/macOS packaging, build-and-smoke, CodeQL, secret scanning and all dependency audits passed. The skipped release publication is not a test failure; it was not requested for this draft PR. PR remains Draft pending review and merge policy.
+
+### PR #296 — NEXUS cooperative stop
+The first exact-head run for `1896af8f7d8ba54533d278f61f6e6e8cf7761b58` exposed one stale assertion in `test_claim_allows_only_completed_tool_round_checkpoint`. Three Python matrix jobs failed at the same assertion: the test expected suspension acknowledgement to advance the version by two, but after the fix the stop request intentionally leaves the checkpoint version unchanged and the acknowledgement advances it once. The actual observed value was `version + 1`.
+
+Correction committed:
+- `apps/api/tests/test_nexus_agent_lifecycle.py` now asserts `version + 1` and explains the version semantics.
+- Commit/current PR head: `09c121241db3e25346882294032bdff601989900`.
+- The latest exact-head poll showed five security/dependency checks queued; no test result is claimed yet for this head.
+
+This was a test expectation mismatch, not a reason to revert the concurrency fix. Keep the PR Draft until the new exact-head matrix passes. Continue to keep NEXUS write-capable tools disabled pending authenticated model-tool-loop, approval consumption, lease fencing, recovery and independent verification acceptance.
+
+### MAC and production readiness PRs
+- PR #264 MAC readiness exact head `186e4c1a582548409a096e0030873393589978eb`: 29 successful check-runs, one skipped release-publication check, zero failures.
+- PR #267 production data-source gate exact head `4fa0c9dedb331a67bb13695a787b47a9072856c6`: 29 successful check-runs, one skipped release-publication check, zero failures.
+- These results validate their CI at those exact commits only. They do not prove connected provider accounts, production MongoDB identity, backups/restores, or production deployment acceptance.
+
+### Open pull request inventory note
+The latest repository search returned many open Draft PRs across NEXUS lifecycle, multimodal, MCP, MAC/MAD, desktop, indexing, responsive Studio UX, training, security, docs and dependency updates. The inventory is intentionally not collapsed into a claim of completion. Stacked/duplicate branches must be reconciled by dependency and changed-file overlap before merging; stale documentation branches should be consolidated into this canonical ledger.
