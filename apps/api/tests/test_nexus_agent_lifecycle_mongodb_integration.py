@@ -1,0 +1,146 @@
+"""Real MongoDB acceptance tests for NEXUS continuation worker recovery."""
+from __future__ import annotations
+
+import asyncio
+import os
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+from pymongo import AsyncMongoClient
+
+from odei_api.services.nexus_agent_lifecycle import (
+    MongoNexusAgentLifecycleStore,
+    NexusAgentLifecycleError,
+)
+
+
+@pytest.mark.asyncio
+async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_nexus_lifecycle_test_{uuid4().hex}"
+    database = client[database_name]
+    actor_issuer = "https://identity.example.test/"
+    actor_subject = "nexus-lifecycle-integration-user"
+    organization_id = f"org-{uuid4().hex}"
+    project_id = f"project-{uuid4().hex}"
+    conversation_id = f"conversation-{uuid4().hex}"
+    run_id = f"run-{uuid4().hex}"
+    store = MongoNexusAgentLifecycleStore(
+        continuations=database["nexus_agent_continuations"],
+        approvals=database["nexus_agent_approvals"],
+        evidence=database["nexus_agent_evidence"],
+        key=os.urandom(32),
+        client=client,
+        projects=database["projects"],
+        project_memberships=database["project_memberships"],
+    )
+    scope = {
+        "organization_id": organization_id,
+        "project_id": project_id,
+        "conversation_id": conversation_id,
+        "actor_issuer": actor_issuer,
+        "actor_subject": actor_subject,
+        "run_id": run_id,
+    }
+    old_lease = uuid4().hex
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+            "owner_issuer": actor_issuer,
+            "owner_subject": actor_subject,
+        })
+        await store.initialize()
+        version = await store.save_continuation(
+            **scope,
+            expected_version=0,
+            worker_lease_id=old_lease,
+            payload={
+                "stage": "tool_round_completed",
+                "history": [{"role": "user", "content": "continue safely"}],
+                "tool_rounds": 1,
+                "tool_calls": 0,
+                "seen_call_ids": [],
+                "tool_names": [],
+                "model": "integration-model",
+                "mode": "agent",
+            },
+        )
+        await database["nexus_agent_continuations"].update_one(
+            {**scope, "version": version},
+            {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+        )
+
+        attempts = await asyncio.gather(
+            store.claim_continuation(**scope, expected_version=version),
+            store.claim_continuation(**scope, expected_version=version),
+            return_exceptions=True,
+        )
+        winners = [item for item in attempts if isinstance(item, dict)]
+        losers = [item for item in attempts if isinstance(item, Exception)]
+        assert len(winners) == 1
+        assert len(losers) == 1
+        assert isinstance(losers[0], NexusAgentLifecycleError)
+        winner = winners[0]
+        assert winner["status"] == "running"
+        assert winner["version"] == version + 2
+        assert winner["worker_lease_id"] != old_lease
+
+        with pytest.raises(NexusAgentLifecycleError):
+            await store.save_continuation(
+                **scope,
+                expected_version=winner["version"],
+                worker_lease_id=old_lease,
+                payload={
+                    "stage": "before_provider",
+                    "history": [{"role": "user", "content": "stale worker"}],
+                    "model": "integration-model",
+                    "mode": "agent",
+                },
+            )
+        next_version = await store.save_continuation(
+            **scope,
+            expected_version=winner["version"],
+            worker_lease_id=winner["worker_lease_id"],
+            payload={
+                "stage": "before_provider",
+                "history": [{"role": "user", "content": "current worker"}],
+                "model": "integration-model",
+                "mode": "agent",
+            },
+        )
+        assert next_version == winner["version"] + 1
+
+        unsafe_run_id = f"run-{uuid4().hex}"
+        unsafe_scope = scope | {"run_id": unsafe_run_id}
+        unsafe_version = await store.save_continuation(
+            **unsafe_scope,
+            expected_version=0,
+            worker_lease_id=uuid4().hex,
+            payload={
+                "stage": "provider_response",
+                "history": [{"role": "user", "content": "provider response in flight"}],
+                "model": "integration-model",
+                "mode": "agent",
+            },
+        )
+        await database["nexus_agent_continuations"].update_one(
+            {**unsafe_scope, "version": unsafe_version},
+            {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+        )
+        with pytest.raises(NexusAgentLifecycleError, match="unsafe or unauthenticatable"):
+            await store.claim_continuation(**unsafe_scope, expected_version=unsafe_version)
+        unsafe_record = await database["nexus_agent_continuations"].find_one(unsafe_scope)
+        assert unsafe_record["status"] == "interrupted"
+        assert unsafe_record["active_worker_lease_id"] is None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
