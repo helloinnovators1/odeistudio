@@ -1289,7 +1289,7 @@ def test_waiting_continuation_lookup_returns_only_safe_agent_recovery_metadata()
     lease = "7" * 32
 
     async def exercise():
-        version = await store.save_continuation(
+        await store.save_continuation(
             **scope, expected_version=0, worker_lease_id=lease,
             payload={"stage": "before_provider", "history": [], **_RECOVERY_METADATA},
         )
