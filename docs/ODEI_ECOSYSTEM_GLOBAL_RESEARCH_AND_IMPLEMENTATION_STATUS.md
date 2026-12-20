@@ -1596,3 +1596,12 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - API Container Build run `50678103024` was in progress.
 - Security Scanning run `50678103013`: secret scanning and desktop dependency audit passed; Python dependency audit and CodeQL were in progress. Web dependency audit failed because main resolves Monaco's DOMPurify dependency to `<=3.4.18` (high severity advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j). The audit recommends a breaking Monaco downgrade if using `npm audit fix --force`; do not apply that. The DOMPurify 3.5.1 override is separately implemented in PR #307 and should be integrated through the coordinated release-remediation path, then this PR's checks rerun on a merge base containing that fix.
 - PR #317 remains Draft and unmerged. No full CI or security pass is claimed.
+
+
+## 2026-12-20 MAC deployment worker configuration hardening
+
+- PR #318 (fix/mac-worker-configuration-bounds-20261220) validates worker lease duration (15-3600 seconds), retry limit (1-20), and operation timeout types/ranges, explicitly rejecting booleans as integers.
+- Provider adapter registries must be mappings with normalized provider identifiers and adapters exposing callable deploy and verify methods. Invalid registrations now fail at worker startup rather than during a deployment attempt.
+- Regression tests cover invalid numeric bounds, booleans, non-mapping registries, invalid provider names and incomplete adapters.
+- PR #318 latest head: 60bc325aa2fd88518bbbc422a3c483edd796de7d. Workflow discovery had not returned runs at ledger update time; no CI pass is claimed. PR remains Draft pending exact-head checks and independent review.
+- PR #317 exact-head API CI and API container build passed. Security Scanning remains in progress; its web dependency audit failed because the main branch dependency tree resolves a vulnerable DOMPurify version through Monaco. The DOMPurify override is tracked in PR #307 and must be validated on the integrated head. PR #317 remains Draft.
