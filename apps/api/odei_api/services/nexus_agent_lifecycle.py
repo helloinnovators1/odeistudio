@@ -312,7 +312,7 @@ class MongoNexusAgentLifecycleStore:
             organization_id=organization_id, project_id=project_id,
             actor_issuer=actor_issuer, actor_subject=actor_subject,
         )
-       if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
         aad = _scope_aad(
             organization_id=organization_id, project_id=project_id,
@@ -349,7 +349,7 @@ class MongoNexusAgentLifecycleStore:
             organization_id=organization_id, project_id=project_id,
             actor_issuer=actor_issuer, actor_subject=actor_subject,
         )
-       if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
         if not isinstance(failure_code, str) or not failure_code or len(failure_code) > 128:
             raise NexusAgentLifecycleError("Continuation failure code is invalid")
