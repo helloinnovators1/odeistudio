@@ -1712,7 +1712,7 @@ export default function NexusChatPanel({
           } : {}),
           signal: controller.signal,
         });
-        if ("status" in inspected && inspected.status === "waiting") {
+        if (inspected.status === "waiting") {
           setPendingResume(inspected);
           setStopRequested(false);
           setNotice("Agent paused safely. Resume this run to continue from its encrypted checkpoint.");
@@ -1836,7 +1836,7 @@ export default function NexusChatPanel({
         pendingResume.run_id, conversationId, pendingResume.continuation_version,
         access.accessToken, fetch, controller.signal,
       );
-      if ("status" in resumed && resumed.status === "waiting") {
+      if (resumed.status === "waiting") {
         setPendingResume(resumed);
         setStopRequested(false);
         setNotice("Agent paused again at a safe checkpoint. Resume when ready.");
