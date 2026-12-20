@@ -1016,3 +1016,36 @@ def test_expired_worker_with_unsafe_checkpoint_is_interrupted_not_replayed():
         assert continuations.document["active_worker_lease_id"] is None
 
     asyncio.run(exercise())
+
+
+def test_expired_legacy_continuation_without_worker_lease_is_interrupted():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-legacy-expired",
+    }
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id="1" * 32,
+            payload={"stage": "tool_round_completed", "history": []},
+        )
+        # Simulate a pre-fencing continuation record whose worker identity
+        # cannot be authenticated or fenced by the current protocol.
+        continuations.document.pop("active_worker_lease_id")
+        continuations.document["expires_at"] = (
+            datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
+        )
+        with pytest.raises(NexusAgentLifecycleError, match="unsafe or unauthenticatable"):
+            await store.claim_continuation(**scope, expected_version=version)
+        assert continuations.document["status"] == "interrupted"
+
+    asyncio.run(exercise())
