@@ -168,3 +168,27 @@ def test_completion_audit_failure_is_fatal_after_handler_may_have_run():
     # it must never treat this as an ordinary recoverable tool error.
     assert calls == [args]
     assert audit_events == ["nexus.tool.started", "nexus.tool.completed"]
+
+def test_non_finite_json_numbers_are_rejected_before_tool_execution():
+    calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+            "required": ["payload"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or {"ok": True},
+        approval_required=False,
+    ))
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_payload", {"payload": {"measurement": float("nan")}})
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_payload", {"payload": {"measurement": float("inf")}})
+    assert calls == []
