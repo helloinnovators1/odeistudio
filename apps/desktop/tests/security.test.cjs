@@ -106,7 +106,7 @@ test("node-gyp 13.1 import layout receives the tar v8 compatibility patch", () =
     "                onwarn",
     "              })",
     "            )",
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(patchNodeGypInstallFile(fixture), true);
