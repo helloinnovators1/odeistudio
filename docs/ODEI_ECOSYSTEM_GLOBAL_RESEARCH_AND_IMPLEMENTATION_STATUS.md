@@ -1275,3 +1275,9 @@ The Vercel API deployment status at this audit reported the daily deployment-rat
 - Corrected the raw path-component validation to reject empty, dot, dot-dot and backslash components.
 - Fix commit: `d32d2a78b9b1c8b085b056582556bd92f9c227c5`.
 - New exact-head isolated-worker-tests run `50637915850` was queued at the last poll. No green result is claimed.
+
+
+**Exact-head validation refresh after the follow-up fix**
+- PR #252 training worker: one isolated-worker-tests run for `d32d2a78b9b1c8b085b056582556bd92f9c227c5` completed successfully (`50637915850`); a duplicate run `50637922486` was still in progress at the latest poll. The earlier failed run remains in the audit trail.
+- PR #302 MCP dispatch: API CI, MongoDB integration, web, desktop-security, production-smoke-script, CodeQL, dependency audits and secret scanning completed successfully for `3d9685060446ef1aa8ab0be2cf57c4f5521a0e0f`; Windows desktop packaging remained in progress while macOS packaging passed.
+- These are workflow checks, not merge or production acceptance.
