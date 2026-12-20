@@ -1161,3 +1161,14 @@ Exact-head checks observed after this change:
 - Fresh exact-head Security Scanning and API CI results were not yet present in the check-run list at the time of this refresh. Previous-head success is not inherited as current-head evidence.
 
 Continue polling all required checks. Do not merge until every required exact-head check succeeds and review is complete.
+
+## 8. Live validation refresh — 2026-12-20 14:16 UTC
+
+This section supersedes earlier pending-state notes for the exact refs below.
+
+- Research ledger PR #297, branch `docs/global-ecosystem-research-status-20261220`, commit `9182022f5e36e1b0198b56308e88b7ef08f6b4b6`: API CI run `50635938651` completed **success**; Security Scanning run `50635938663` completed **success**. This validates the documentation branch only.
+- PR #304, branch `fix/standalone-smoke-and-dompurify-20261220`, commit `3d7f228993c96f19521d8269b75fb07b544048d3`: API CI, Security Scanning and Desktop Release completed successfully on the exact head. It combines the standalone ODEI smoke-target correction and DOMPurify 3.5.1 remediation. The PR remains Draft/unmerged; the successful runs do not prove live production smoke or production deployment.
+- PR #296 NEXUS lifecycle remains a separate security-critical workstream. Its recorded passing API CI, Security Scanning and API Container Build are necessary but do not establish full crash/restart, replica-set concurrency, independent result-verification and approval-to-write acceptance. Keep write-capable tools disabled.
+- No production deployment, production MongoDB readiness, ODID readiness, provider credentials, or authenticated production E2E acceptance is inferred from these CI results.
+
+**Release posture remains NO-GO** until the production prerequisites and security acceptance in Sections 5–6 are independently demonstrated. Open Draft PRs require review and protected-main gates; do not merge solely because checks are green.
