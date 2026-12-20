@@ -580,9 +580,6 @@ def test_pending_rejects_oversized_serialized_payload_before_json_decode(tmp_pat
 
 
 def test_receipt_rejects_oversized_persisted_json_before_decode(tmp_path, monkeypatch):
-    import sqlite3
-    from odei_api.services import workspace_transaction_journal as journal_module
-
     database = tmp_path / "journal.sqlite3"
     journal = DurableWorkspaceJournal(database)
     root_key = "d" * 64
