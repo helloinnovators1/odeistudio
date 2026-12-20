@@ -1669,3 +1669,17 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #320 head bddf533bc57fa79525735922992279fc93d75973: API CI, API Container Build and Security Scanning pending.
 - PR #322 head 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228: workflow runs not yet returned by GitHub at last poll.
 - All PRs remain Draft/open/unmerged. These results are source/CI evidence only and do not establish production acceptance.
+
+
+## Security audit diagnosis — ODID PR #319
+
+- Inspected the failed Web dependency audit job on PR #319. CodeQL Python/TypeScript, Desktop dependency audit, Python dependency audit and Secret scanning all passed; only the Web dependency audit failed.
+- The audit reports DOMPurify <=3.4.18 transitively through Monaco Editor, with GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. The proposed npm force fix would downgrade Monaco to 0.53.0 and is not an acceptable remediation.
+- Keep the compatible DOMPurify 3.5.1 override remediation in the integrated release-fix PR #307; validate that dependency tree on the integrated branch rather than weakening or bypassing the audit.
+
+## Latest workflow refresh
+
+- PR #322 now has API CI, API Container Build and Security Scanning queued on head 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228.
+- PR #321 API Container Build passed; API CI and Security Scanning queued on head 92ba89e2f417262deda99a4036b7fb63004c9112.
+- PR #318 API CI, API Container Build and Security Scanning remain pending/queued on head 57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096.
+- PR #320 API CI, API Container Build and Security Scanning remain pending/queued on head bddf533bc57fa79525735922992279fc93d75973.
