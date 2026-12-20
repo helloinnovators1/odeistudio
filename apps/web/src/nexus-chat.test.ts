@@ -542,7 +542,7 @@ describe("NEXUS Agent lifecycle transport credentials", () => {
 
   it("rejects newline bearer tokens across conversation, chat and inspection transports", async () => {
     const fetcher = vi.fn<typeof fetch>();
-    const malformed = "token\\nInjected: value";
+    const malformed = "token\nInjected: value";
     await expect(listNexusConversations(
       base.apiBaseUrl, base.organizationId, base.projectId, malformed, fetcher,
     )).rejects.toThrow("valid in-memory access token");
