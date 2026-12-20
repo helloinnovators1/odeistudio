@@ -275,6 +275,40 @@ class MongoNexusAgentLifecycleStore:
             raise NexusAgentLifecycleError("Continuation cannot be completed from its current version or scope")
         return int(record["version"])
 
+    async def fail_continuation(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+        expected_version: int, failure_code: str,
+    ) -> int:
+        """Make an active run terminal after a known failure; never leave it resumable."""
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise NexusAgentLifecycleError("Continuation version is invalid")
+        if not isinstance(failure_code, str) or not failure_code or len(failure_code) > 128:
+            raise NexusAgentLifecycleError("Continuation failure code is invalid")
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        now = datetime.now(timezone.utc)
+        envelope = self._encrypt({"failure_code": failure_code}, aad)
+        record = await self._continuations.find_one_and_update(
+            {
+                "organization_id": organization_id, "project_id": project_id,
+                "conversation_id": conversation_id, "run_id": run_id,
+                "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+                "version": expected_version, "status": {"$in": ["running", "waiting"]},
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"status": "failed", "encrypted_state": envelope,
+                      "failed_at": now, "updated_at": now},
+             "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if record is None:
+            raise NexusAgentLifecycleError("Continuation cannot be failed from its current version or scope")
+        return int(record["version"])
+
     async def issue_approval(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str, tool_name: str,
