@@ -782,3 +782,11 @@ The ledger PR #297 head `50d43a7c70a9cdacf64d828b486c3b31f862a4a4` also complete
 ## Newest Companion receipt-hardening CI queued — 2026-12-20
 
 For PR #301 exact head `ff66da9b08f0d08809c77fdecf20bb09cd105ded`, GitHub created fresh workflows: API CI run `50622661373`, Security Scanning `50622661309`, Desktop Release `50622661407`, API Container Build `50622661357`. At the latest poll, API CI production smoke was in progress and other API jobs queued; security jobs were in progress/queued; Windows desktop packaging was in progress and Linux/macOS queued; container build queued. No pass is claimed for this newest head yet.
+
+
+## Companion receipt lint failure and correction — 2026-12-20
+
+- Exact-head API CI run `50622661373` exposed Ruff TRY004 on PR #301: invalid receipt object type raised ValueError rather than TypeError. The Windows Python 3.12 lint job failed for this specific reason; the remaining jobs were still running/queued at the poll.
+- Corrected the exception type in `apps/api/odei_api/services/workspace_transaction_journal.py`, preserving the error message and existing regression expectation.
+- Correction commit / PR #301 head: `324b2fd6f5be2a2a45161b189e7eb14d000ec6f3`.
+- Fresh exact-head workflow results had not appeared at the time of the follow-up poll. Validation remains pending; the failed prior run is not represented as green.
