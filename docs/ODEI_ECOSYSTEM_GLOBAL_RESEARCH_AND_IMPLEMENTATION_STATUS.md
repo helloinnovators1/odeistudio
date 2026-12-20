@@ -1123,3 +1123,10 @@ Latest head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313` now has successful API CI
 
 
 Final exact-head poll: CodeQL Python/TypeScript analysis completed successfully. All five jobs in Security Scanning `50651589920` are now successful. Together with successful API CI `50651589904` and API Container Build `50651589918`, all three observed PR-triggered workflows for PR #308 head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313` are green. This confirms CI for the scoped remediation only; it does not establish end-to-end approval-to-write, full NEXUS lifecycle, production readiness or merge approval. PR #308 remains Draft and stacked on #296.
+
+
+### MAC provider inventory — duplicate exception classification hardening (2026-12-20)
+
+PR #264 received a focused correctness fix. `MongoMacProviderConnectionStore.request_connection` now catches the concrete PyMongo `DuplicateKeyError` type instead of inspecting `type(exc).__name__`. This prevents an unrelated exception with the same class-name string from being misreported as a duplicate provider/label conflict. Tests now use the real PyMongo exception for duplicate-key behavior and assert that a lookalike exception propagates unchanged.
+
+Implementation commit: `81bbfed27c3d3d751f097ebe51507021fd36f078`. Regression-test commit / current PR head: `8746ef07681ad2f4a03798fdb97b2cc60a21837b`. API CI run `50651899401` was triggered and was pending at first poll; no CI pass is claimed. This change does not enable provider operations or credentials; account authorization, vault integration and adapter conformance remain outstanding.
