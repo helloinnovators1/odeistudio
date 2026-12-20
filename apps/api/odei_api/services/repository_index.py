@@ -207,11 +207,20 @@ class RepositoryIndex:
         self.root = supplied.resolve(strict=True)
         root_info = self.root.stat()
         self._root_identity = (root_info.st_dev, root_info.st_ino)
-        if not (1 <= max_files <= _MAX_FILES):
+        if (
+            isinstance(max_files, bool) or not isinstance(max_files, int)
+            or not 1 <= max_files <= _MAX_FILES
+        ):
             raise ValueError("max_files is outside the supported range")
-        if not (1 <= max_file_bytes <= _MAX_FILE_BYTES):
+        if (
+            isinstance(max_file_bytes, bool) or not isinstance(max_file_bytes, int)
+            or not 1 <= max_file_bytes <= _MAX_FILE_BYTES
+        ):
             raise ValueError("max_file_bytes is outside the supported range")
-        if not (1 <= max_total_bytes <= _MAX_TOTAL_BYTES):
+        if (
+            isinstance(max_total_bytes, bool) or not isinstance(max_total_bytes, int)
+            or not 1 <= max_total_bytes <= _MAX_TOTAL_BYTES
+        ):
             raise ValueError("max_total_bytes is outside the supported range")
         self.max_files = max_files
         self.max_file_bytes = max_file_bytes
@@ -330,6 +339,8 @@ class RepositoryIndex:
     ) -> list[SearchHit]:
         if not isinstance(query, str) or not query or len(query) > _MAX_QUERY_LENGTH:
             raise RepositoryIndexError("search query must contain 1 to 512 characters")
+        if not isinstance(regex, bool) or not isinstance(case_sensitive, bool):
+            raise RepositoryIndexError("search flags must be booleans")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= _MAX_RESULTS:
             raise RepositoryIndexError("search limit must be between 1 and 100")
         try:
