@@ -113,7 +113,7 @@ class _ContinuationCollection:
     def __init__(self):
         self.document = None
 
-    async def find_one(self, query):
+    async def find_one(self, query, sort=None):
         if self.document is None:
             return None
         for key, expected in query.items():
@@ -1182,5 +1182,80 @@ def test_waiting_checkpoint_without_runtime_reconstruction_metadata_is_interrupt
             )
         assert continuations.document["status"] == "interrupted"
         assert continuations.document["active_worker_lease_id"] is None
+
+    asyncio.run(exercise())
+
+
+def test_owner_requests_stop_and_active_worker_polls_exact_durable_request():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-owner-stop",
+    }
+    lease = "4" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=lease,
+            payload={"stage": "before_provider", "history": [], **_RECOVERY_METADATA},
+        )
+        requested = await store.request_latest_continuation_stop(
+            organization_id=scope["organization_id"],
+            project_id=scope["project_id"],
+            conversation_id=scope["conversation_id"],
+            actor_issuer=scope["actor_issuer"],
+            actor_subject=scope["actor_subject"],
+        )
+        assert requested["run_id"] == scope["run_id"]
+        assert requested["status"] == "stopping"
+        assert requested["version"] == version + 1
+        pending = await store.get_pending_stop_request(
+            **scope, worker_lease_id=lease,
+        )
+        assert pending == {
+            "stop_request_id": requested["stop_request_id"],
+            "version": requested["version"],
+            "worker_id": lease,
+        }
+        assert await store.get_pending_stop_request(
+            **scope, worker_lease_id="5" * 32,
+        ) is None
+        acknowledged = await store.acknowledge_continuation_stop(
+            **scope, expected_version=pending["version"],
+            worker_id=pending["worker_id"],
+            stop_request_id=pending["stop_request_id"],
+            worker_lease_id=lease,
+        )
+        assert acknowledged["status"] == "waiting"
+        assert continuations.document["active_worker_lease_id"] is None
+
+    asyncio.run(exercise())
+
+
+def test_owner_cannot_request_stop_without_an_active_running_continuation():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="No active continuation"):
+            await store.request_latest_continuation_stop(
+                organization_id="org", project_id="project",
+                conversation_id="conversation", actor_issuer="https://identity.example",
+                actor_subject="user",
+            )
 
     asyncio.run(exercise())
