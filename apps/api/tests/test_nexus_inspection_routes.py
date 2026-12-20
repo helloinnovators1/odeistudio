@@ -8,6 +8,21 @@ from odei_api.main import app
 from odei_api.security.auth import Principal, get_current_principal
 
 
+class FakeAgentLifecycleStore:
+    """Explicit test double for routes whose Agent tests exercise model/tool behavior."""
+    async def save_continuation(self, *, expected_version, **_kwargs):
+        return expected_version + 1
+
+    async def complete_continuation(self, *, expected_version, **_kwargs):
+        return expected_version + 1
+
+    async def append_evidence(self, **_kwargs):
+        return {"sequence": _kwargs.get("sequence")}
+
+    async def fail_continuation(self, **_kwargs):
+        return _kwargs.get("expected_version", 0) + 1
+
+
 class FakeAuditStore:
     def __init__(self, fail_action=None):
         self.events = []
@@ -68,10 +83,12 @@ def inspection_state(monkeypatch):
         "execution_run_store": getattr(app.state, "execution_run_store", None),
         "execution_artifact_store": getattr(app.state, "execution_artifact_store", None),
         "task_store": getattr(app.state, "task_store", None),
+        "nexus_agent_lifecycle_store": getattr(app.state, "nexus_agent_lifecycle_store", None),
     }
     audit = FakeAuditStore()
     app.state.audit_event_store = audit
     app.state.conversation_store = FakeConversationStore()
+    app.state.nexus_agent_lifecycle_store = FakeAgentLifecycleStore()
     app.dependency_overrides[get_current_principal] = lambda: Principal(
         subject="user-1", issuer="https://identity.example.test/",
     )
