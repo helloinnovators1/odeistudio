@@ -85,6 +85,29 @@ def test_journal_rejects_invalid_root_identity_and_payload(tmp_path):
         journal.prepare("d" * 64, [], [])
 
 
+def test_pending_rejects_corrupt_manifest_before_recovery_consumes_it(tmp_path):
+    import json
+    import sqlite3
+
+    database = tmp_path / "journal.sqlite3"
+    journal = DurableWorkspaceJournal(database)
+    root_key = "9" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "old", "new")], ["old"])
+    with sqlite3.connect(database) as connection:
+        payload = json.loads(connection.execute(
+            "SELECT payload_json FROM patch_transactions WHERE transaction_id=?",
+            (transaction_id,),
+        ).fetchone()[0])
+        payload[0]["patch"]["result_sha256"] = "0" * 64
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (json.dumps(payload), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
 def test_root_key_is_stable_for_same_selection_and_does_not_expose_path(tmp_path):
     selected = tmp_path / "my-project"
     selected.mkdir()
