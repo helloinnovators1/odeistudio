@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from pymongo.errors import DuplicateKeyError
 
 from odei_api.services.mac_provider_connections import (
     MacProviderConnectionConflict,
@@ -43,8 +44,6 @@ class Collection:
             and item["label_normalized"] == document["label_normalized"]
             for item in self.documents
         ):
-            class DuplicateKeyError(Exception):
-                pass
             raise DuplicateKeyError("duplicate")
         self.documents.append(dict(document))
 
@@ -117,3 +116,19 @@ async def test_list_uses_allowlist_projection_to_prevent_future_secret_leaks():
     assert "vault_reference" not in records[0]
     assert "provider" in collection.projection
     assert collection.projection["provider"] == 1
+
+
+@pytest.mark.asyncio
+async def test_store_does_not_misclassify_unrelated_exception_by_class_name():
+    class DuplicateKeyError(Exception):
+        """An unrelated exception deliberately sharing PyMongo's class name."""
+
+    class BrokenCollection:
+        async def insert_one(self, _document, session=None):
+            raise DuplicateKeyError("not a database duplicate")
+
+    store = MongoMacProviderConnectionStore(BrokenCollection())
+    with pytest.raises(DuplicateKeyError, match="not a database duplicate"):
+        await store.request_connection(
+            provider="vercel", label="Production", actor="operator-1"
+        )
