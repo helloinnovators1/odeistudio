@@ -1763,3 +1763,27 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - Training execution remains disabled pending isolation, resource, lease, evaluation and artifact-promotion gates.
 - Production remains NO-GO pending MongoDB readiness, ODID production identity, provider credential/vault readiness, hardened worker acceptance and authenticated end-to-end verification.
 - Vercel quota remains a separate deployment constraint; no quota workaround or production traffic change was attempted.
+
+
+## 2026-12-20 dependency audit propagation and exact-head refresh
+
+### Root cause confirmed
+- Security Scanning failures on PRs #318, #319, #320, #322, #323 and #324 were isolated to the Web dependency audit.
+- The audit reports DOMPurify <=3.4.18 pulled through Monaco, with GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j.
+- The audit's suggested forced fix downgrades Monaco to 0.53.0 and is a breaking change. This was not used.
+
+### Remediation propagated
+- Applied the compatible `dompurify: 3.5.1` override and matching lockfile from the integrated release remediation branch to PR branches #318, #319, #320, #321, #322, #323, #324, #325 and #326.
+- Each branch now has updated web package manifest and lockfile. This intentionally makes the same dependency remediation available to each independently validated PR instead of leaving API-only PRs blocked by the shared vulnerable web dependency.
+- Exact updated heads:
+  - #318 `d573a927cc18adc35b2ec9eb5d7f4affdd741b00`
+  - #319 `cc02e72db84b3922aa4528db0e31e88ab5c834bc`
+  - #320 `0f2545de73c7cf895e3990fa70f3a76a505e420d`
+  - #321 `70a15e3dbfbe907fb3fae47ef439c451cbaefd7c`
+  - #322 `5f08be237da19d8bdc267fd9bad2392002bb6e47`
+  - #323 `c31ece9973f3e0d13b503e7e46b4c395a867c9be`
+  - #324 `b3544c423330b522dea3e3ce7512de58e3c7d46b`
+  - #325 `bfba693945fa4145e6c4cf239f9afb93a1276501`
+  - #326 `29d198dac4fc5dc51c4ee641ef21dd871f96a492`
+- Fresh exact-head workflows have been triggered for these commits. At this ledger update, all are queued, pending or in progress; none of the newly triggered security scans are yet recorded as passed.
+- PRs remain Draft/open/unmerged pending exact-head CI, security, desktop validation where applicable, and independent review.
