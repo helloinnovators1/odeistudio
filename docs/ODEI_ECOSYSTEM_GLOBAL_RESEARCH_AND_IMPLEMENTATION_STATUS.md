@@ -1075,3 +1075,8 @@ These requirements are research-derived backlog and acceptance criteria, not cla
 - PR #294 safe stateless Agent checkpoint resume, head `8354c331ae53b78fbf623ce3200d694c351e096b`: API CI, API Container Build and Security Scanning passed. This is bounded checkpoint-resume foundation; it is not approval-to-write acceptance.
 - PR #290 durable Agent lifecycle storage foundation, head `83f3be7068785f30398828821d89dd9b54aac6ea`: API CI, API Container Build and Security Scanning passed. Storage primitives do not prove actual model-tool-loop integration or secure write execution.
 - PR #277 clean image verification/retrieval, head `6b5fb1d10a76bb1fd1494d0339d39b27d7ef814`: no workflow runs were returned for this exact commit in this poll; no CI pass is claimed.
+
+
+### CI evidence correction — PR #277 clean image verification (2026-12-20)
+
+A subsequent exact-head poll for PR #277 head `6b5fb1d10a76bb1fd1494d0339d39b27d7ef814` returned three completed successful workflow runs: API CI (`50584780601`), API Container Build (`50584780581`) and Security Scanning (`50584780563`). This supersedes the earlier poll that returned no workflow records. No Desktop Release workflow was returned. The change remains Draft/unmerged; passing these checks does not establish full image pipeline production acceptance.
