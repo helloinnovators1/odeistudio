@@ -1519,3 +1519,26 @@ The ecosystem inventory remains the 18-domain research programme in this documen
 
 ### Follow-up CI poll — PR #191
 After the initial no-runs observation, GitHub Actions created four workflows for current head `5eb3edf3d2deb7dc64aafc08bd98998ade973d62`: API Container Build and API CI pending, Security Scanning pending, Desktop Release queued. No outcomes are available yet. The MAD watcher correction remains unverified until these complete.
+
+
+## 2026-12-20 17:05 UTC — Training artifact symlink-path audit and fresh CI status
+
+### Training worker — PR #252
+Source audit found that checkpoint and model-package validation rejected a symlinked final artifact but did not reject a symlinked parent directory when its resolved target remained inside the allowed root. This was inconsistent with the stricter component-by-component policy in `stage_artifact`.
+
+Corrections on branch `feat/isolated-training-worker-reconciled`:
+- `CheckpointStore._safe_artifact` now rejects symlinks in every path component before resolving and hashing the artifact.
+- Model-package registry validation applies the same component-by-component rejection.
+- Regression tests create an in-root directory symlink and verify that checkpoint commit and package creation reject the alias.
+- Commits: `ac1b4860794563ae1ea4db87227b1134a82cec20`, `af8eb5f9e9b0284a4248125a8e1ec1c9590f0bbe`, `42900a036f0d89ab39f6724f833a84721122fb80`, `db924957133fd39f0a69ed118e662290338ffd87`.
+- Current PR #252 head: `db924957133fd39f0a69ed118e662290338ffd87`; two isolated-worker CI jobs were queued at the last poll. No passing result claimed yet.
+- This remains a local artifact-path integrity layer, not proof of a fully isolated training runtime. Training execution stays disabled until process/container isolation, resource enforcement, artifact policy and end-to-end recovery are accepted.
+
+### Fresh exact-head CI status
+- PR #296 NEXUS head `09c121241db3e25346882294032bdff601989900`: 20/28 checks passed, zero failures observed; four OS/version matrix jobs were running and four integration/security/smoke checks were queued at the latest poll.
+- PR #191 MAD watcher head `5eb3edf3d2deb7dc64aafc08bd98998ade973d62`: API container build passed; API CI and security scanning pending; desktop release in progress.
+- PR #301 Companion head `a2b8dd04f3ff584a78c9172593f744c0f8f076a5`: previously completed 29 successful checks and one skipped release-publication check, with zero failures.
+- The exact-head states above are time-of-poll observations and must be refreshed before merge decisions.
+
+### Parallel work streams
+Continued independent source audits rather than serializing all effort behind NEXUS. Current parallel streams include Companion journaling, MAC deployment readiness, MAD telemetry/watcher, ODID identity readiness, model-training worker, MCP dispatch, repository indexing, desktop packaging, responsive Studio, multimodal attachments and provider usage/cancellation.
