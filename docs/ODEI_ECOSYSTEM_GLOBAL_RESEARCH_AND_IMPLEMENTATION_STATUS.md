@@ -1070,3 +1070,15 @@ This matrix records the workflow conclusions retrieved during the latest reposit
 5. The passing #264/#255/#191/#192/#252 and #300–303 branch checks are useful evidence for parallel module work, but the PRs are open Drafts and their end-to-end runtime acceptance remains separate.
 
 No workflow path filters, concurrency controls, security checks, approval policies or branch protections were relaxed to obtain these results.
+
+
+### Training-worker hardening — latest parallel stream update (2026-12-20)
+
+Updated existing training worker PR #252 on branch `feat/isolated-training-worker-reconciled`:
+
+- Commit `ca83d8e37d8e108df344ad1f4f0a07725ac99f8b`: lease identity, fencing-token and injected clock validation now reject malformed types, blank values, out-of-range identifiers and boolean-as-integer values before SQLite operations.
+- Commit `354faee19db3d6da3248afc6f305ef0abfa47faf`: added parameterized tests for malformed job/owner identities, invalid clock values and invalid fencing tokens across assert, renew and release operations.
+- Exact-head Training Worker CI run `50633799757` created the `isolated-worker-tests` job and was in progress at the latest poll.
+- Exact-head Security Scanning run `50633799800` was pending with zero jobs at the latest poll. Treat this as unresolved workflow scheduling evidence, not a pass or a training code failure.
+
+This hardening does not convert the training worker into a production training platform. It remains single-host SQLite lease coordination; multi-host fencing, OS-enforced isolation/resource limits, signed worker identity, durable remote artifact storage, framework training/resume, central registry integration and deployment approval remain outstanding.
