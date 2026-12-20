@@ -8,8 +8,8 @@ from odei_api.services.nexus_agent_lifecycle import (
     MongoNexusAgentLifecycleStore,
     NexusAgentLifecycleError,
     _canonical,
-    decode_lifecycle_key,
     _scope_aad,
+    decode_lifecycle_key,
 )
 
 
@@ -360,7 +360,7 @@ class _FakeSession:
 
 
 class _FakeMongoClient:
-    async def start_session(self):
+    def start_session(self):
         return _FakeSession()
 
 
