@@ -246,3 +246,36 @@ Run independent code and validation streams concurrently, but preserve these gat
 3. Continue issues #86, #87, #89 and #90 in separate branches with no cross-tenant or cross-worker authority shortcuts.
 4. Keep NEXUS write-capable tools disabled until the full approval, recovery, independent verification and security acceptance passes.
 5. Keep production deployment NO-GO until Atlas/ODID/API/worker provisioning, backup-restore, authenticated E2E and rollback evidence is verified.
+
+
+## Exact-head CI refresh — 2026-12-20 (follow-up)
+
+This section supersedes older queued/pending statements where the exact commit below matches.
+
+| Workstream | Exact source head | Latest recorded checks | Current interpretation |
+|---|---|---|---|
+| MAD rollback telemetry / workspace watcher (PR #191) | `751be7c13a16cc9f6a76af4df2d6982e4986c89e` | API CI, API Container Build, Security Scanning and Desktop Release passed | CI-green foundation; collaboration protocol and target-device acceptance remain open. |
+| Python AST workspace symbols (PR #192) | `727712a1328e316fe40dd87ce10d71b97c25e534` | API CI, API Container Build, Security Scanning and Desktop Release passed | CI-green Python-only read-only symbols; not a multi-language repository index. |
+| Isolated training worker (PR #252) | `2d9d45ed767f2d5d93b62fba4d9423f526ce50cd` | Training Worker CI and Security Scanning passed | Worker foundation only; production compute, artifact and MAC/MAD integration remain. |
+| Responsive Studio shell (PR #255) | `048897d34cbb90a48e30e8b6023354972feae3c3` | API CI, Security Scanning and Desktop Release passed | CI-green responsive foundation; authenticated user journeys and device/viewport acceptance remain. |
+| MAC deployment readiness (PR #264) | `7fdd0e3cd2f97c68a98a3b6c77f7c36c3734e505` | API CI and API Container Build passed; Desktop Release and Security Scanning failed | Do not treat as ready; shared dependency fixes in #298/#299 must be validated, then rebase/retest. |
+| Desktop node-gyp compatibility (PR #298) | `3038431a3668519dee40816524ecb26c121e00de` | Fresh API CI, Security Scanning and Desktop Release runs queued at refresh | Earlier exact-head run exposed over-escaped regex syntax in the test process. Guard corrected to explicit source checks; validation pending. |
+| DOMPurify dependency remediation (PR #299) | `b68da03bc203c05c273a15182995e120d720ce0c` | API CI and Security Scanning passed; Desktop Release failed in the shared node-gyp compatibility step | Dependency audit remediation passes; full desktop matrix still requires the corrected #298 source and a fresh run. |
+
+### Latest desktop compatibility correction
+
+PR #298's prior exact-head test run failed because its regex literal was over-escaped, producing an unterminated-group syntax error before the compatibility test could run. The detector now checks for both `input:` and `source.iterator(` directly. This is a committed correction, not a validated fix yet: exact-head API CI run 10623, Security Scanning run 11238 and Desktop Release run 2046 were queued at the latest refresh.
+
+### Parallel implementation sequencing
+
+Keep the following streams moving concurrently, with shared dependency work sequenced before integration:
+
+1. NEXUS durable lifecycle (#296 and its checkpoint-schema/runtime dependencies): approval-to-tool binding, independent result verification, heartbeat/sweeper, restart and multi-worker crash acceptance. Write tools remain disabled.
+2. Desktop/web release blockers (#298/#299): require exact-head CI, security and complete platform matrix before dependent branches are rebased.
+3. MAD and repository intelligence (#191/#192): retain CI-green foundations; add collaboration protocol and multi-language/index/reference/deletion-propagation coverage without duplicating dependency changes.
+4. MAC (#264): keep provider connections metadata-only until OAuth, vault/KMS, live provider evidence, adapters and deployment worker are implemented and tested.
+5. Training (#252): continue isolated worker integration with signed job envelopes, lease fencing, checkpoint/cancel, evaluation/registry, compute-provider integration and MAD telemetry.
+6. Studio UI (#255): complete authenticated ODID/project journeys and accessibility/device acceptance in parallel with backend streams.
+7. Companion transactions (#87), parallel agents (#89), repository intelligence (#86), and browser/MCP/events (#90): advance independently behind the shared tenant, approval, audit and least-privilege boundaries; do not represent planned work as implemented until source and acceptance evidence exist.
+
+No PR listed here is considered merged merely because its checks passed. No production deployment, provider account mutation, or write-capable NEXUS enablement is implied.
