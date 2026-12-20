@@ -256,3 +256,44 @@ def test_mcp_tool_schema_accepts_negative_numeric_bounds_and_typed_enum():
     assert schema["properties"]["offset"]["minimum"] == -12.5
     assert schema["properties"]["offset"]["maximum"] == 4
     assert schema["properties"]["mode"]["enum"] == ["fast", "safe"]
+
+
+@pytest.mark.parametrize("arguments", [
+    {"query": "release", "limit": 21},
+    {"query": "release", "limit": True},
+    {"query": "release", "unexpected": "value"},
+    {"limit": 5},
+    {"query": 123},
+    {"query": "x" * 101},
+    {"query": "release", "limit": float("nan")},
+])
+def test_mcp_dispatch_rejects_arguments_outside_approved_schema(arguments):
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        "required": ["query"],
+    })
+    with pytest.raises(McpGatewayError):
+        _validate_tool_arguments(arguments, schema)
+
+
+def test_mcp_dispatch_accepts_omitted_optional_arguments_and_validates_present_values():
+    from odei_api.services.mcp_gateway import _strict_tool_schema, _validate_tool_arguments
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "maxLength": 100},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        "required": ["query"],
+    })
+    assert _validate_tool_arguments({"query": "release"}, schema) == {"query": "release"}
+    assert _validate_tool_arguments({"query": "release", "limit": 5}, schema) == {
+        "query": "release", "limit": 5,
+    }
