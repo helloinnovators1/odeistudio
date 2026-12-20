@@ -33,6 +33,16 @@ def _store():
     )
 
 
+async def _request_and_acknowledge_worker_stop(store, scope, version, worker_id="worker-1"):
+    requested = await store.request_continuation_stop(
+        **scope, expected_version=version, worker_id=worker_id,
+    )
+    return await store.acknowledge_continuation_stop(
+        **scope, expected_version=requested["version"], worker_id=worker_id,
+        stop_request_id=requested["stop_request_id"],
+    )
+
+
 def test_lifecycle_key_requires_exact_256_bit_base64():
     key = os.urandom(32)
     assert decode_lifecycle_key(base64.b64encode(key).decode()) == key
@@ -199,11 +209,17 @@ def test_claim_rejects_provider_response_checkpoint_with_ambiguous_tool_replay()
             },
         )
         assert continuations.document["status"] == "running"
+        requested = await store.request_continuation_stop(
+            **scope, expected_version=version, worker_id="worker-1",
+        )
         with pytest.raises(NexusAgentLifecycleError, match="unsafe replay boundary"):
-            await store.suspend_continuation(**scope, expected_version=version)
+            await store.acknowledge_continuation_stop(
+                **scope, expected_version=requested["version"], worker_id="worker-1",
+                stop_request_id=requested["stop_request_id"],
+            )
         with pytest.raises(NexusAgentLifecycleError, match="already claimed|unavailable"):
-            await store.claim_continuation(**scope, expected_version=version)
-        assert continuations.document["status"] == "running"
+            await store.claim_continuation(**scope, expected_version=requested["version"])
+        assert continuations.document["status"] == "stopping"
 
     asyncio.run(exercise())
 
@@ -228,9 +244,9 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
             payload={"stage": "tool_round_completed", "history": []},
         )
         assert continuations.document["status"] == "running"
-        suspended = await store.suspend_continuation(**scope, expected_version=version)
+        suspended = await _request_and_acknowledge_worker_stop(store, scope, version)
         assert suspended["status"] == "waiting"
-        assert suspended["version"] == version + 1
+        assert suspended["version"] == version + 2
         with pytest.raises(NexusAgentLifecycleError, match="version, owner, or status changed"):
             await store.save_continuation(
                 **scope, expected_version=suspended["version"],
@@ -394,13 +410,18 @@ def test_claim_marks_tampered_checkpoint_interrupted():
             **scope, expected_version=0,
             payload={"stage": "before_provider", "history": []},
         )
-        suspended = await store.suspend_continuation(**scope, expected_version=version)
+        requested = await store.request_continuation_stop(
+            **scope, expected_version=version, worker_id="worker-1",
+        )
         envelope = continuations.document["encrypted_state"]
         ciphertext = bytearray(base64.b64decode(envelope["ciphertext"]))
         ciphertext[-1] ^= 1
         envelope["ciphertext"] = base64.b64encode(ciphertext).decode()
         with pytest.raises(NexusAgentLifecycleError, match="decryption failed"):
-            await store.claim_continuation(**scope, expected_version=suspended["version"])
+            await store.acknowledge_continuation_stop(
+                **scope, expected_version=requested["version"], worker_id="worker-1",
+                stop_request_id=requested["stop_request_id"],
+            )
         assert continuations.document["status"] == "interrupted"
 
     asyncio.run(exercise())
@@ -601,7 +622,7 @@ def test_waiting_continuation_cannot_be_completed_or_failed_without_recovery_cla
             **scope, expected_version=0,
             payload={"stage": "before_provider", "history": []},
         )
-        suspended = await store.suspend_continuation(**scope, expected_version=version)
+        suspended = await _request_and_acknowledge_worker_stop(store, scope, version)
         assert continuations.document["status"] == "waiting"
         with pytest.raises(NexusAgentLifecycleError, match="cannot be completed"):
             await store.complete_continuation(
