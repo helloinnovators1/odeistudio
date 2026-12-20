@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -38,6 +39,19 @@ principal_dependency = Depends(get_current_principal)
 _EMBEDDING_MODEL = "text-embedding-3-small"
 _MAX_SEMANTIC_CHUNKS = 500
 _EMBEDDING_BATCH_SIZE = 64
+
+
+def _valid_embedding_vector(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == 1536
+        and all(
+            not isinstance(component, bool)
+            and isinstance(component, (int, float))
+            and math.isfinite(component)
+            for component in value
+        )
+    )
 
 
 class RepositoryIndexRequest(BaseModel):
@@ -136,7 +150,7 @@ async def _embed_new_chunks(
     for chunk in chunks:
         key = (chunk["path"], chunk["chunk_index"], chunk["sha256"])
         vector = existing.get(key)
-        if not (isinstance(vector, list) and len(vector) == 1536):
+        if not _valid_embedding_vector(vector):
             missing.append(chunk)
     if missing and client is None:
         raise ModelConfigurationError("Embedding API key is not configured")
@@ -146,15 +160,19 @@ async def _embed_new_chunks(
         vectors = await run_in_threadpool(
             _embedding_batch, client, [item["text"] for item in batch]
         )
-        if len(vectors) != len(batch) or any(len(vector) != 1536 for vector in vectors):
-            raise RuntimeError("Embedding provider returned an unexpected vector shape")
+        if len(vectors) != len(batch) or any(
+            not _valid_embedding_vector(vector) for vector in vectors
+        ):
+            raise RuntimeError(
+                "Embedding provider returned invalid vector dimensions or values"
+            )
         for item, vector in zip(batch, vectors, strict=True):
             embedded[(item["path"], item["chunk_index"], item["sha256"])] = vector
     result: list[dict] = []
     for chunk in chunks:
         key = (chunk["path"], chunk["chunk_index"], chunk["sha256"])
         vector = existing.get(key)
-        if not isinstance(vector, list) or len(vector) != 1536:
+        if not _valid_embedding_vector(vector):
             vector = embedded[key]
         result.append({**chunk, "embedding": vector})
     return result
