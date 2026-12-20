@@ -444,20 +444,27 @@ export default function NexusChatPanel({
 
   useEffect(() => {
     if (!access || !config.apiBaseUrl || !organizationId || !projectId) {
-      setConversations([]); setConversationId(""); return;
+      setConversations([]); setConversationId(""); setPendingResume(null); setStopRequested(false); return;
     }
     let active = true;
-    setConversationBusy(true); setMessages([]); setConversationId("");
+    setConversationBusy(true); setMessages([]); setConversationId(""); setPendingResume(null); setStopRequested(false);
     void listNexusConversations(config.apiBaseUrl, organizationId, projectId, access.accessToken)
       .then(async (items) => {
         if (!active) return;
         setConversations(items);
         if (items.length > 0) {
           const latest = await getNexusConversation(config.apiBaseUrl, organizationId, projectId, access.accessToken, items[0].conversation_id);
+          const waiting = await getNexusPendingContinuation(
+            config.apiBaseUrl, organizationId, projectId,
+            latest.conversation_id, access.accessToken,
+          );
           if (!active) return;
           setConversationId(latest.conversation_id);
           setMessages(latest.messages.map((message) => ({ id: message.message_id, role: message.role, content: message.content, mode: message.mode })));
-          setNotice("Loaded your most recent saved conversation.");
+          setPendingResume(waiting);
+          setNotice(waiting
+            ? "Loaded your most recent conversation with a paused Agent run ready to resume."
+            : "Loaded your most recent saved conversation.");
         } else { setNotice("No saved conversations in this project. Start a new conversation."); }
       })
       .catch((cause: unknown) => { if (active) setChatError(errorMessage(cause)); })
@@ -492,7 +499,7 @@ export default function NexusChatPanel({
       setAccess(null); setAuthBusy(false); setAuthError(error);
       setOrganizations([]); setOrganizationId(""); setOrganizationError("");
       setProjects([]); setProjectId(""); setProjectError("");
-      setMessages([]); setConversations([]); setConversationId("");
+      setMessages([]); setConversations([]); setConversationId(""); setPendingResume(null); setStopRequested(false);
       setDraft(""); setConsent(false); setAttachActiveFile(false); setUseAttachedTools(false); setChatError("");
       setTaskPlan(null); setTaskError(""); setPatchProposals([]); setSelectedPatch(null); setPatchError("");
       setExecutionProfiles([]); setExecutionProfileId(""); setExecutionRun(null); setExecutionEvents([]); executionEventVersionRef.current = -1; setExecutionArtifacts(null); setExecutionDiagnostics(null);
@@ -1892,7 +1899,7 @@ export default function NexusChatPanel({
       <div className="pane-heading">
         <div><span className="pane-kicker">Tab · ODEI NEXUS</span><strong>{selectedProject?.name ?? "AI Chat"}</strong></div>
         <div className="nexus-header-actions">
-          {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
+          {access && projectId && <button className="nexus-link-button" type="button" aria-label="New NEXUS conversation" title="New conversation" disabled={sending || conversationBusy} onClick={() => { setConversationId(""); setMessages([]); setDraft(""); setConsent(false); setPendingResume(null); setStopRequested(false); setNotice("New conversation ready. Send a message to create it."); }}>＋</button>}
           {demoMode && <button className="nexus-link-button" type="button" onClick={() => { setDemoMode(false); setMessages([]); setDraft(""); setConsent(false); setNotice("Local demo closed. Configure ODID to sign in."); }}>Exit demo</button>}
           {access && <><button className="nexus-link-button" onClick={() => { setMacOpen((open) => !open); if (!macOpen) void refreshMacEnvironment(); }}>MAC</button><button className="nexus-link-button" onClick={() => { setMadOpen((open) => !open); if (!madOpen) void refreshMadOperations(); }}>MAD</button><button className="nexus-link-button" onClick={signOut}>Sign out</button></>}
           <button className="icon-button" aria-label="Close NEXUS chat" onClick={onClose}>×</button>
