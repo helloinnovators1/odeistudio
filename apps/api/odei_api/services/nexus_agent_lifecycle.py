@@ -186,6 +186,28 @@ def _is_recoverable_checkpoint(payload: dict[str, Any]) -> bool:
         stage = _validate_continuation_payload(payload)
     except NexusAgentLifecycleError:
         return False
+    history = payload.get("history")
+    try:
+        history_size = len(_canonical(history))
+    except NexusAgentLifecycleError:
+        return False
+    history_call_ids = [
+        item.get("call_id") for item in history
+        if isinstance(item, dict) and item.get("type") == "function_call"
+    ]
+    if (
+        history_size > 80_000
+        or len(history_call_ids) != len(set(history_call_ids))
+        or set(history_call_ids) != set(payload.get("seen_call_ids", []))
+        or (
+            stage == "tool_round_completed"
+            and (
+                not history or not isinstance(history[-1], dict)
+                or history[-1].get("type") != "function_call_output"
+            )
+        )
+    ):
+        return False
     return (
         stage in {"before_provider", "tool_round_completed"}
         and isinstance(payload.get("model"), str) and bool(payload["model"].strip())
