@@ -1415,3 +1415,18 @@ PR #303 remains Draft/open/unmerged. GitHub reports it mergeable. This exact-hea
 - PRs #303, #309, #310, #311, #312 and #313 are still Draft/open/unmerged at the latest metadata check. No source change is treated as merged or deployed based on CI alone.
 - Vercel reports `api-deployments-free-per-day`; no quota bypass, paid provisioning or repeated retry was attempted.
 - NEXUS write-capable tools and model-training execution remain disabled pending their independent lifecycle/security/recovery acceptance gates.
+
+
+## 2026-12-20 — Google Fonts global typography requirement
+
+User requirement: the whole ODEI ecosystem should use Google Fonts. PR #314, `feat/global-google-fonts-typography-20261220`, introduces Inter for interface typography and JetBrains Mono for code/data typography. It loads both families once from the shared Vite document head with preconnect and `display=swap`, defines global `--odei-font-sans` / `--odei-font-mono` tokens with system fallbacks, routes the Studio home and existing patch/diff surfaces through the tokens, and adds a Playwright contract test. Design policy is documented in `docs/DESIGN_SYSTEM_TYPOGRAPHY.md` on the PR branch.
+
+Coverage is currently the shared web application and Electron-hosted web renderer. Independently hosted frontends and native-only surfaces have not yet been fully audited or updated; do not claim ecosystem-wide universal coverage until that checklist is complete. Visual offline/font-blocked acceptance remains required.
+
+PR #314 is Draft/open/unmerged. Its initial merge-ref security audit failed because main still resolved DOMPurify <=3.4.18, and macOS/Linux packaging failed at the known node-gyp 13.2 / tar v8 compatibility patch. PR #314 has been retargeted to PR #312's verified desktop-remediation branch, but post-retarget merge-ref checks must be confirmed before treating the failures as resolved. The deployment bot also reported the existing Vercel `api-deployments-free-per-day` quota; no deployment bypass was attempted.
+
+## 2026-12-20 — dependency-audit remediation on NEXUS/auth PRs
+
+PR #309 and PR #310 previously had all API/MongoDB/web/desktop-security checks pass but failed Web dependency audit because the main branch inherited DOMPurify <=3.4.18 through Monaco. Both branches now carry the verified DOMPurify 3.5.1 override and corresponding lockfile resolution copied from the already validated PR #312 branch. Their new exact-head workflows are queued; no passing result is claimed yet. Both PRs were retargeted to PR #312's verified desktop-remediation base to avoid repeating the known node-gyp packaging failure. Post-retarget merge-ref validation remains required.
+
+PR #311 and #313 were already retargeted to PR #312's desktop-remediation branch. Their original exact-head API and security checks passed, but their original desktop packaging failures predated the PR #312 fix. Post-retarget merge-ref acceptance is still required.
