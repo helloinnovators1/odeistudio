@@ -69,14 +69,26 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
     """Validate the bounded, JSON-safe checkpoint contract before encryption."""
     if not isinstance(payload, dict):
         raise NexusAgentLifecycleError("Continuation payload must be an object")
+    allowed_fields = {
+        "stage", "history", "tool_rounds", "tool_calls", "seen_call_ids",
+        "tool_names", "terminal_result",
+    }
+    if set(payload) - allowed_fields:
+        raise NexusAgentLifecycleError("Continuation payload contains unsupported fields")
     stage = payload.get("stage")
     if not isinstance(stage, str) or stage not in {
         "before_provider", "provider_response", "tool_round_completed", "run_completed",
     }:
         raise NexusAgentLifecycleError("Continuation stage is invalid")
     history = payload.get("history")
-    if stage != "run_completed" and not isinstance(history, list):
+    if not isinstance(history, list):
         raise NexusAgentLifecycleError("Continuation history must be an array")
+    if stage == "run_completed":
+        terminal_result = payload.get("terminal_result")
+        if not isinstance(terminal_result, dict):
+            raise NexusAgentLifecycleError("Completed continuation result is invalid")
+    elif "terminal_result" in payload:
+        raise NexusAgentLifecycleError("Non-terminal continuation cannot contain a terminal result")
     for field, maximum in (
         ("tool_rounds", _MAX_CONTINUATION_TOOL_ROUNDS),
         ("tool_calls", _MAX_CONTINUATION_TOOL_CALLS),
@@ -95,8 +107,10 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
     if (
         not isinstance(tool_names, list) or len(tool_names) > _MAX_CONTINUATION_TOOL_CALLS
         or any(not isinstance(item, str) or not item or len(item) > 128 for item in tool_names)
+        or len(tool_names) > payload.get("tool_calls", 0)
+        or len(call_ids) > payload.get("tool_calls", 0)
     ):
-        raise NexusAgentLifecycleError("Continuation tool names are invalid")
+        raise NexusAgentLifecycleError("Continuation tool names or call counters are invalid")
     if len(_canonical(payload)) > _MAX_CONTINUATION_BYTES:
         raise NexusAgentLifecycleError("Continuation payload exceeds the encrypted state size limit")
     return stage
