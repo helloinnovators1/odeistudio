@@ -922,3 +922,38 @@ These are not all interchangeable tasks: several require distinct infrastructure
 - The NEXUS actual model-tool loop remains a separate P0 integration/acceptance gate. Do not enable write-capable tools until encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approval, worker lease fencing, process-restart recovery, independently verified results and audit persistence all pass.
 - Continue independent work in Studio responsiveness, MAC provider/deployment execution, MAD telemetry/rollback, ODID production identity, model training isolation/evaluation, MCP OAuth, repository intelligence, desktop acceptance and durable automation. Do not mark a module complete based on research documents or isolated foundations.
 - Production remains **NO-GO** until MongoDB topology/data/backup readiness, ODID configuration, API/worker readiness, authenticated frontend/API E2E, production smoke and independent review are accepted.
+
+
+## Live production dependency audit refresh — 2026-12-20 (latest GitHub issue evidence)
+
+### P0 MongoDB readiness — Issue #265 remains a hard NO-GO
+
+The latest open issue record contains a production Atlas inspection dated 2026-12-19:
+- The identified production cluster is on the FREE tier and reports IDLE.
+- Database `odei_studio` reports 41 collections and 139 indexes, but database statistics report zero objects / zero data size; direct counts for the named application collections are also zero.
+- The Atlas network access list includes unrestricted `0.0.0.0/0`.
+- Five database users have `readWrite` on `odei_studio`.
+- The issue explicitly says these observations do not prove application readiness and that the empty database could be a new/unseeded target or a different production data target.
+
+Required action is verification, not speculative mutation: identify the canonical production data target and expected data state; reconcile backups/source without copying or deleting records; verify indexes/migrations, transactions/change streams, least-privilege identities, narrow network access, backup/PITR and restore; then run authenticated staging-safe smoke tests. Do not change access rules, users, tier, records or traffic until an owner-coordinated rollback-safe plan is approved. Issue #265 remains open.
+
+### P0 production frontend/API/ODID configuration — Issue #84 remains open
+
+The latest issue record reports that the standalone Vercel ODEI project has only `VITE_BASE_PATH=/odeistudio/` and no verified production API or ODID frontend configuration (`VITE_ODEI_API_BASE_URL`, issuer, client, redirect URI, resource and scopes). The separate API deployment and production worker fleet are not verified as live; no production secrets/KMS configuration or authenticated E2E acceptance is recorded. A READY standalone frontend deployment is not proof that the integrated Zuri OS `/odeistudio` route is serving a connected authenticated application.
+
+Do not invent issuer/client values, environment variables, secrets, API origins or worker status. Provision and verify them through the real owners/providers, then test the standalone and integrated mount paths separately. Preserve the Zuri OS root product and routing.
+
+### Current open PR and issue governance snapshot
+
+- PR #296: NEXUS durable stop/resume and worker fencing; live approval-to-write integration, full restart acceptance and independent result verification remain open.
+- PR #297: canonical global research/status ledger; still Draft and unmerged.
+- PR #301: Companion journal root-key and receipt validation hardening; still Draft.
+- PR #302: MCP optional argument schema preservation; still Draft.
+- PR #303: repository-index query bounds; still Draft.
+- PR #304: standalone smoke origin, DOMPurify and desktop node-gyp remediation; exact-head CI/security/desktop packaging passed on `3d7f228993c96f19521d8269b75fb07b544048d3`, but it remains Draft and unmerged.
+- PR #305: a second documentation-only global research ledger targeting the same subject as #297; avoid maintaining two competing canonical status documents. Reconcile its useful README/index changes into one reviewed documentation PR before either is merged.
+- Issues #265 and #84 remain production blockers; #269 (zero-job Actions scheduling), #87 (multi-file Companion transactions/recovery), and #88 (governed NEXUS tool loop) remain open acceptance tracks.
+
+### Updated release decision
+
+Production remains **NO-GO**. The zero-document production database observation and unrestricted Atlas network rule materially increase the importance of resolving #265 before any traffic cutover. Do not enable NEXUS write-capable tools, production provider connections, destructive Companion/project operations, or production deployment actions until their distinct authorization, recovery, data-integrity and acceptance gates pass. Green branch CI is necessary but is not a substitute for independent review, protected-main merge, environment readiness or authenticated production acceptance.
