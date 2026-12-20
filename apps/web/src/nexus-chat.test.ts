@@ -512,3 +512,21 @@ describe("NEXUS durable usage totals", () => {
     )).rejects.toThrow("invalid durable usage totals");
   });
 });
+
+
+describe("NEXUS Agent lifecycle transport credentials", () => {
+  it("rejects carriage returns and line feeds before issuing stop or resume requests", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    for (const token of ["token\\nInjected: value", "token\\rInjected: value"]) {
+      await expect(requestNexusAgentStop(
+        base.apiBaseUrl, base.organizationId, base.projectId,
+        "conversation-1", token, fetcher,
+      )).rejects.toThrow("valid in-memory access token");
+      await expect(resumeNexusAgent(
+        base.apiBaseUrl, base.organizationId, base.projectId,
+        "run-1", "conversation-1", 2, token, fetcher,
+      )).rejects.toThrow("valid in-memory access token");
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
