@@ -56,3 +56,23 @@ test("modern iterator-based node-gyp extraction is left unchanged", () => {
     assert.equal(fs.readFileSync(file, "utf8"), modern);
   });
 });
+
+
+test("unsupported node-gyp layouts fail closed without modifying the file", () => {
+  const unsupported = "const stream = require('stream');\nasync function install() { await pipeline(res.body, tar.extract({ strip: 1 })); }\n";
+  withInstallFile(unsupported, (file) => {
+    assert.throws(
+      () => patchNodeGypInstallFile(file),
+      /Unsupported node-gyp install\.js layout/,
+    );
+    assert.equal(fs.readFileSync(file, "utf8"), unsupported);
+  });
+});
+
+test("missing node-gyp install file reports a precise failure", () => {
+  const missing = path.join(os.tmpdir(), "odei-node-gyp-missing", "install.js");
+  assert.throws(
+    () => patchNodeGypInstallFile(missing),
+    /node-gyp install\.js was not found/,
+  );
+});
