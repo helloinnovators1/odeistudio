@@ -4,6 +4,15 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+_RECOVERY_METADATA = {
+    "model": "test-model",
+    "mode": "agent",
+    "workspace_files": [{"path": "src/main.py", "content": "print('ready')"}],
+    "tool_schema_sha256": "a" * 64,
+    "execution_context_sha256": "b" * 64,
+}
+
+
 from odei_api.services.nexus_agent_lifecycle import (
     MongoNexusAgentLifecycleStore,
     NexusAgentLifecycleError,
@@ -250,7 +259,7 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
         version = await store.save_continuation(
             **scope, expected_version=0,
             worker_lease_id="a" * 32,
-            payload={"stage": "tool_round_completed", "history": []},
+            payload={"stage": "tool_round_completed", "history": [], **_RECOVERY_METADATA},
         )
         assert continuations.document["status"] == "running"
         suspended = await _request_and_acknowledge_worker_stop(store, scope, version)
@@ -886,7 +895,7 @@ def test_claim_rotates_worker_lease_and_rejects_previous_worker():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0, worker_lease_id=old_lease,
-            payload={"stage": "tool_round_completed", "history": []},
+            payload={"stage": "tool_round_completed", "history": [], **_RECOVERY_METADATA},
         )
         suspended = await _request_and_acknowledge_worker_stop(
             store, scope, version, lease_id=old_lease,
@@ -940,7 +949,7 @@ def test_worker_can_persist_safe_boundary_while_stop_is_pending_then_acknowledge
         # persist the resulting safe boundary without reopening the run.
         safe_version = await store.save_continuation(
             **scope, expected_version=requested["version"], worker_lease_id=lease,
-            payload={"stage": "tool_round_completed", "history": []},
+            payload={"stage": "tool_round_completed", "history": [], **_RECOVERY_METADATA},
         )
         assert continuations.document["status"] == "stopping"
         acknowledged = await store.acknowledge_continuation_stop(
@@ -973,7 +982,7 @@ def test_expired_worker_is_reclaimed_only_from_safe_checkpoint_and_lease_rotates
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0, worker_lease_id=old_lease,
-            payload={"stage": "tool_round_completed", "history": []},
+            payload={"stage": "tool_round_completed", "history": [], **_RECOVERY_METADATA},
         )
         continuations.document["expires_at"] = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
         claimed = await store.claim_continuation(
@@ -1036,7 +1045,7 @@ def test_expired_legacy_continuation_without_worker_lease_is_interrupted():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0, worker_lease_id="1" * 32,
-            payload={"stage": "tool_round_completed", "history": []},
+            payload={"stage": "tool_round_completed", "history": [], **_RECOVERY_METADATA},
         )
         # Simulate a pre-fencing continuation record whose worker identity
         # cannot be authenticated or fenced by the current protocol.
