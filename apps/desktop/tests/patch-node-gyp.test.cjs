@@ -26,7 +26,7 @@ const legacyInstallSource = [
   "              })",
   "            )",
   "}",
-].join("\\n");
+].join("\n");
 
 function withInstallFile(source, callback) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-"));
