@@ -414,6 +414,12 @@ def test_approval_is_bound_and_atomically_consumed_once():
 
     async def exercise():
         approval_id = await store.issue_approval(**scope)
+        await store.approve_approval(
+            approval_id=approval_id, organization_id=scope["organization_id"],
+            project_id=scope["project_id"], conversation_id=scope["conversation_id"],
+            actor_issuer=scope["actor_issuer"], actor_subject=scope["actor_subject"],
+            approver_issuer=scope["actor_issuer"], approver_subject=scope["actor_subject"],
+        )
         with pytest.raises(NexusAgentLifecycleError, match="invalid"):
             await store.consume_approval(
                 approval_id=approval_id, **{**scope, "project_id": "other-project"},
@@ -443,6 +449,12 @@ def test_approval_consume_rejects_changed_arguments_without_burning_valid_approv
 
     async def exercise():
         approval_id = await store.issue_approval(**scope)
+        await store.approve_approval(
+            approval_id=approval_id, organization_id=scope["organization_id"],
+            project_id=scope["project_id"], conversation_id=scope["conversation_id"],
+            actor_issuer=scope["actor_issuer"], actor_subject=scope["actor_subject"],
+            approver_issuer=scope["actor_issuer"], approver_subject=scope["actor_subject"],
+        )
         with pytest.raises(NexusAgentLifecycleError, match="mismatched"):
             await store.consume_approval(
                 approval_id=approval_id, **{**scope, "arguments_sha256": "c" * 64},
