@@ -41,19 +41,45 @@ def create_model_package(
         raise RegistryError("model identity, version, base revision and dataset fingerprint are required")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model_id) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model_version):
         raise RegistryError("model ID or version contains unsupported characters")
-    if evaluation_report.get("gate") != "passed" or evaluation_report.get("base_model_revision") != base_model_revision or evaluation_report.get("dataset_fingerprint") != dataset_fingerprint:
+    if not isinstance(evaluation_report, Mapping):
+        raise RegistryError("evaluation report must be a mapping")
+    if (
+        evaluation_report.get("gate") != "passed"
+        or evaluation_report.get("base_model_revision") != base_model_revision
+        or evaluation_report.get("dataset_fingerprint") != dataset_fingerprint
+    ):
         raise RegistryError("candidate has no passing evaluation for the pinned model and dataset")
     report_body = {key: value for key, value in evaluation_report.items() if key != "evidence_sha256"}
-    expected_report_hash = hashlib.sha256(json.dumps(report_body, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+    try:
+        expected_report_hash = hashlib.sha256(
+            json.dumps(report_body, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            .encode("utf-8", errors="strict")
+        ).hexdigest()
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise RegistryError("evaluation evidence is not canonical finite JSON") from exc
     if evaluation_report.get("evidence_sha256") != expected_report_hash:
         raise RegistryError("evaluation evidence digest is invalid")
+
+    if (
+        not isinstance(artifact_paths, list)
+        or not artifact_paths
+        or any(
+            not isinstance(relative, str)
+            or not relative
+            or len(relative) > 1024
+            or Path(relative).is_absolute()
+            or "\\\\" in relative
+            or any(part in {"", ".", ".."} for part in relative.split("/"))
+            for relative in artifact_paths
+        )
+        or len(set(artifact_paths)) != len(artifact_paths)
+    ):
+        raise RegistryError("artifact paths must be unique normalized relative paths")
 
     root = Path(output_root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     artifacts = []
-    for relative in sorted(set(artifact_paths)):
-        if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
-            raise RegistryError("artifact paths must be unique relative paths")
+    for relative in sorted(artifact_paths):
         candidate = root / relative
         try:
             # Enforce the same no-symlink-components policy as worker staging;
