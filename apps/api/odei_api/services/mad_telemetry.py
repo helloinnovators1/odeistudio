@@ -157,7 +157,7 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     if not all(isinstance(section, Mapping) for section in (workers, queue, executions)):
         raise MadTelemetryValidationError("worker, queue and execution metrics must be objects")
     worker_state = workers.get("state", "unknown")
-    if worker_state not in {"unknown", "healthy", "degraded"}:
+    if not isinstance(worker_state, str) or worker_state not in {"unknown", "healthy", "degraded"}:
         raise MadTelemetryValidationError("worker state is invalid")
     queued = _metric_count(queue, "queued")
     active = _metric_count(queue, "active")
