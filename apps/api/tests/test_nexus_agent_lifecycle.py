@@ -4,15 +4,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-_RECOVERY_METADATA = {
-    "model": "test-model",
-    "mode": "agent",
-    "workspace_files": [{"path": "src/main.py", "content": "print('ready')"}],
-    "tool_schema_sha256": "a" * 64,
-    "execution_context_sha256": "b" * 64,
-}
-
-
 from odei_api.services.nexus_agent_lifecycle import (
     MongoNexusAgentLifecycleStore,
     NexusAgentLifecycleError,
@@ -20,6 +11,15 @@ from odei_api.services.nexus_agent_lifecycle import (
     _scope_aad,
     decode_lifecycle_key,
 )
+
+
+_RECOVERY_METADATA = {
+    "model": "test-model",
+    "mode": "agent",
+    "workspace_files": [{"path": "src/main.py", "content": "print('ready')"}],
+    "tool_schema_sha256": "a" * 64,
+    "execution_context_sha256": "b" * 64,
+}
 
 
 class _AuthorizedProjects:
