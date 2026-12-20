@@ -47,9 +47,8 @@ def test_workspace_lease_excludes_a_second_process_until_release(tmp_path):
     try:
         assert ready.wait(10), "First process did not acquire the workspace lease"
         contender = DurableWorkspaceLease(directory, timeout_seconds=0.2)
-        with pytest.raises(WorkspaceJournalError, match="busy"):
-            with contender.acquire(root_key):
-                pytest.fail("A second process entered an already leased workspace")
+        with pytest.raises(WorkspaceJournalError, match="busy"), contender.acquire(root_key):
+            pytest.fail("A second process entered an already leased workspace")
     finally:
         release.set()
         holder.join(10)
