@@ -86,3 +86,35 @@ def test_checkpoint_rejects_symlinked_parent_even_when_target_stays_inside_root(
             job_id=JOB, sequence=1, base_model_revision="model-r1",
             dataset_fingerprint="dataset-r1", artifact_paths=["alias/adapter.bin"],
         )
+
+
+@pytest.mark.parametrize(
+    "artifact_paths",
+    [
+        [None],
+        [[]],
+        [{}],
+        [1],
+        ["adapter.bin", 1],
+        ["adapter.bin", "adapter.bin"],
+        ["../outside.bin"],
+        ["folder/../adapter.bin"],
+        ["folder/./adapter.bin"],
+        ["folder//adapter.bin"],
+        ["folder\\\\adapter.bin"],
+        ["C:/outside.bin"],
+        ["\\\\server\\\\share\\\\adapter.bin"],
+        ["bad\\x00name.bin"],
+    ],
+)
+def test_checkpoint_rejects_malformed_or_nonportable_artifact_paths(tmp_path, artifact_paths):
+    (tmp_path / "adapter.bin").write_bytes(b"payload")
+    store = CheckpointStore(tmp_path)
+    with pytest.raises(CheckpointError):
+        store.commit(
+            job_id=JOB,
+            sequence=1,
+            base_model_revision="model-r1",
+            dataset_fingerprint="dataset-r1",
+            artifact_paths=artifact_paths,
+        )
