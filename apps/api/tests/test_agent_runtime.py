@@ -737,6 +737,18 @@ def test_cooperative_stop_waits_for_inflight_tool_round_safe_checkpoint(tmp_path
     stop_requested = Event()
     checkpoints = []
 
+    class SerializableFunctionCall:
+        type = "function_call"
+        name = "read_project_file"
+        arguments = '{"path":"main.py"}'
+        call_id = "call_stop_1"
+
+        def model_dump(self, mode="json"):
+            return {
+                "type": self.type, "name": self.name,
+                "arguments": self.arguments, "call_id": self.call_id,
+            }
+
     class StopAfterProviderResponse(FakeResponses):
         def create(self, **kwargs):
             response = super().create(**kwargs)
@@ -746,12 +758,7 @@ def test_cooperative_stop_waits_for_inflight_tool_round_safe_checkpoint(tmp_path
             return response
 
     client = FakeClient([
-        _response([
-            SimpleNamespace(
-                type="function_call", name="read_project_file",
-                arguments='{"path":"main.py"}', call_id="call_stop_1",
-            )
-        ]),
+        _response([SerializableFunctionCall()]),
         _response([SimpleNamespace(type="message")], "finished"),
     ])
     client.responses = StopAfterProviderResponse(client.responses._responses)
