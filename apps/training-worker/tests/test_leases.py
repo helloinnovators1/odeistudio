@@ -43,3 +43,42 @@ def test_lease_renewal_rejects_invalid_ttl(tmp_path):
     token = store.claim("job-4", "worker-a", 10, now=100)
     with pytest.raises(LeaseError):
         store.renew("job-4", "worker-a", token, 0, now=101)
+
+
+@pytest.mark.parametrize(
+    ("job_id", "owner_id"),
+    [
+        (None, "worker-a"),
+        (1, "worker-a"),
+        (" ", "worker-a"),
+        ("job-1", None),
+        ("job-1", 1),
+        ("job-1", " "),
+        ("j" * 129, "worker-a"),
+        ("job-1", "w" * 129),
+    ],
+)
+def test_claim_rejects_invalid_lease_identity(tmp_path, job_id, owner_id):
+    store = LeaseStore(tmp_path / "leases.sqlite")
+    with pytest.raises(LeaseError, match="identity"):
+        store.claim(job_id, owner_id, 10, now=100)
+
+
+@pytest.mark.parametrize("invalid_now", [True, -1, 1.5, "100"])
+def test_claim_rejects_invalid_clock_value(tmp_path, invalid_now):
+    store = LeaseStore(tmp_path / "leases.sqlite")
+    with pytest.raises(LeaseError, match="clock"):
+        store.claim("job-5", "worker-a", 10, now=invalid_now)
+
+
+@pytest.mark.parametrize("invalid_token", [True, 0, -1, 1.5, "1"])
+def test_lease_operations_reject_invalid_fencing_tokens(tmp_path, invalid_token):
+    store = LeaseStore(tmp_path / "leases.sqlite")
+    token = store.claim("job-6", "worker-a", 10, now=100)
+    with pytest.raises(LeaseError, match="fencing token"):
+        store.assert_current("job-6", "worker-a", invalid_token, now=101)
+    with pytest.raises(LeaseError, match="fencing token"):
+        store.renew("job-6", "worker-a", invalid_token, 10, now=101)
+    with pytest.raises(LeaseError, match="fencing token"):
+        store.release("job-6", "worker-a", invalid_token)
+    store.assert_current("job-6", "worker-a", token, now=101)
