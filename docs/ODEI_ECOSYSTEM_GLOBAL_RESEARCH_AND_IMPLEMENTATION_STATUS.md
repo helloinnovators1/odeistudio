@@ -857,3 +857,29 @@ The following workflow runs were retrieved against the current PR head SHAs, not
 - PR #303, head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`: API CI `50620532438`, Security Scanning `50620532329`, Desktop Release `50620532323`, and API Container Build `50620532332` all passed.
 
 All five PRs remain open Draft PRs at this poll. Passing exact-head CI does not satisfy independent review, protected-main merge requirements, full feature acceptance or production deployment. PR #296 still provides lifecycle storage/approval primitives rather than proof that the actual live model-tool loop completes the governed write lifecycle. NEXUS write-capable tools remain disabled. No PR was merged and no production deployment was performed.
+
+
+## 2026-12-20 live repository audit addendum
+
+### Mainline evidence refresh
+
+- Audited default branch `main` at `aceae134b7eb5acfeaa826aab2ecffd886bc4d06`; the recursive tree contains 387 entries. The existing `docs/MODULE_CATALOG.md` and `docs/IMPLEMENTATION_STATUS.md` still carry 2026-11-29/2026-12-03 snapshots and must not be presented as current without reconciliation to this ledger.
+- The repository reports an active ruleset named **ODEI Studio - Protected Main**. The connected GitHub integration cannot read the full branch-protection endpoint, so required checks/reviewer settings remain unverified.
+- The latest inspected mainline Production Smoke run, `50594555362`, failed in its sole acceptance job. The exact cause in the job log is `BASE_URL=https://zurios.vercel.app`; the smoke script requested the Zuri OS root and received HTTP 404. This is an origin/product-boundary configuration defect, not proof that the standalone ODEI deployment is unavailable.
+- The same mainline smoke workflow has repeated failures against the same commit. Do not suppress the check or weaken acceptance. PR #272 contains the standalone ODEI-origin correction, but its inspected Security Scanning run fails because the web dependency audit still finds DOMPurify <=3.4.18 through Monaco.
+
+### Parallel remediation created during this audit
+
+- **PR #304** (`fix/standalone-smoke-and-dompurify-20261220`) integrates the standalone ODEI smoke correction from PR #272 with the DOMPurify 3.5.1 package/lockfile remediation from PR #299. It is Draft and its exact-head API CI and Security Scanning were pending at the time of this snapshot. It is not merged and must pass all checks and independent review.
+- PRs #296 and #298–303 were inspected as open Draft work. Their latest observed exact-head API/security/container/desktop runs were successful where applicable; this is branch-level CI evidence only, not merge or production acceptance.
+- The latest observed PR #297 documentation head `f6e7ce24a551b84de784b99be84c2f3dd3c737b1` passed API CI, Security Scanning and Desktop Release. The branch remains Draft/unmerged; review the five-file scope carefully because it also includes the separate node-gyp and DOMPurify remediations now tracked by focused PRs.
+
+### Updated external platform research
+
+- Vercel's current platform documentation now describes Services for multi-service frontend/backend deployment, Queues for durable message delivery, Workflows for replayable durable steps, and Daemons for long-running consumers. These are potential adapter/hosting options, not an instruction to migrate ODEI's durable MongoDB task authority or use paid Sandbox compute.
+- OpenAI's current Responses API guidance recommends Responses for new agentic integrations, while Realtime supports low-latency speech-to-speech sessions and tool calls. These should be provider adapters behind NEXUS policy/approval, not alternate authority paths.
+- MCP authorization guidance describes OAuth-based authorization for HTTP transports. ODEI must still bind every grant to its own tenant/project/actor policy and audit trail; MCP protocol authorization is not a substitute for ODEI authorization.
+
+### Release posture
+
+Production remains **NO-GO**. Keep write-capable NEXUS tools disabled until the actual model-tool loop passes exact principal/project/tool/argument binding, atomic one-use approval consumption, encrypted continuation, worker fencing, process-restart recovery, independently verified results and audit tests. The mainline smoke failure, ODID production configuration, MongoDB identity/data/topology/backup acceptance, worker fleet, production secrets, authenticated E2E, desktop target-device acceptance and independent review remain separate gates.
