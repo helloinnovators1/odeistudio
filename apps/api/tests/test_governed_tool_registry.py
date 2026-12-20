@@ -268,3 +268,54 @@ def test_nested_array_schema_must_define_item_schema():
             handler=lambda _: "no",
             approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("schema", [
+    {
+        "type": "object", "properties": {"path": {"type": "string", "pattern": "^src/"}},
+        "required": ["path"], "additionalProperties": False,
+    },
+    {
+        "type": "object", "properties": {"path": {"type": "string", "format": "uri"}},
+        "required": ["path"], "additionalProperties": False,
+    },
+])
+def test_tool_schema_rejects_unenforced_constraints(schema):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="unsupported or unenforced"):
+        registry.register(ToolDefinition(
+            name="unsupported_schema", capability="workspace.read",
+            schema=schema, handler=lambda _: "no", approval_required=False,
+        ))
+
+
+def test_tool_schema_rejects_cyclic_or_excessively_deep_definitions():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    cyclic = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    cyclic["properties"]["self"] = cyclic
+    with pytest.raises(ValueError, match="cyclic or too deep"):
+        registry.register(ToolDefinition(
+            name="cyclic_schema", capability="workspace.read",
+            schema=cyclic, handler=lambda _: "no", approval_required=False,
+        ))
+
+    nested = {"type": "string"}
+    for _ in range(18):
+        nested = {"type": "array", "items": nested}
+    deep = {
+        "type": "object", "properties": {"value": nested},
+        "required": ["value"], "additionalProperties": False,
+    }
+    with pytest.raises(ValueError, match="cyclic or too deep"):
+        registry.register(ToolDefinition(
+            name="deep_schema", capability="workspace.read",
+            schema=deep, handler=lambda _: "no", approval_required=False,
+        ))
