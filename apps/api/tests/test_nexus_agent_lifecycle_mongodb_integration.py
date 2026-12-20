@@ -171,17 +171,27 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
                 "mode": "agent",
             },
         )
-        stop_request = await store.request_continuation_stop(
-            **stop_scope,
-            expected_version=stop_version,
-            worker_id="integration-worker",
-            worker_lease_id=stop_lease,
+        stop_request = await store.request_latest_continuation_stop(
+            organization_id=stop_scope["organization_id"],
+            project_id=stop_scope["project_id"],
+            conversation_id=stop_scope["conversation_id"],
+            actor_issuer=stop_scope["actor_issuer"],
+            actor_subject=stop_scope["actor_subject"],
         )
+        assert stop_request["run_id"] == stop_run_id
+        pending_stop = await store.get_pending_stop_request(
+            **stop_scope, worker_lease_id=stop_lease,
+        )
+        assert pending_stop == {
+            "stop_request_id": stop_request["stop_request_id"],
+            "version": stop_request["version"],
+            "worker_id": stop_lease,
+        }
         with pytest.raises(NexusAgentLifecycleError):
             await store.request_continuation_stop(
                 **stop_scope,
                 expected_version=stop_request["version"],
-                worker_id="integration-worker",
+                worker_id=stop_lease,
                 worker_lease_id=stop_lease,
             )
         await store.append_evidence(
