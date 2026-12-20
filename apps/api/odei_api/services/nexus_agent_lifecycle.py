@@ -222,7 +222,25 @@ class MongoNexusAgentLifecycleStore:
             conversation_id=conversation_id, actor_issuer=actor_issuer,
             actor_subject=actor_subject, run_id=run_id,
         )
-        state = self._decrypt(record["encrypted_state"], aad)
+        try:
+            state = self._decrypt(record["encrypted_state"], aad)
+        except NexusAgentLifecycleError:
+            # An unauthenticatable claimed checkpoint must never be replayed.
+            await self._continuations.find_one_and_update(
+                {
+                    "organization_id": organization_id,
+                    "project_id": project_id,
+                    "conversation_id": conversation_id,
+                    "run_id": run_id,
+                    "actor_issuer": actor_issuer,
+                    "actor_subject": actor_subject,
+                    "version": int(record["version"]),
+                    "status": "running",
+                },
+                {"$set": {"status": "interrupted", "updated_at": datetime.now(timezone.utc)}},
+                return_document=ReturnDocument.AFTER,
+            )
+            raise
         if state.get("stage") not in {"before_provider", "tool_round_completed"}:
             await self._continuations.find_one_and_update(
                 {
