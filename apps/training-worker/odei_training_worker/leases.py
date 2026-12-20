@@ -20,6 +20,27 @@ def _validate_ttl(ttl_seconds: int) -> None:
         raise LeaseError("lease TTL must be between 1 and 3600 seconds")
 
 
+def _validate_identity(job_id: str, owner_id: str) -> None:
+    if (
+        not isinstance(job_id, str) or not job_id.strip() or len(job_id) > 128
+        or not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 128
+    ):
+        raise LeaseError("invalid lease identity")
+
+
+def _validate_fencing_token(fencing_token: int) -> None:
+    if isinstance(fencing_token, bool) or not isinstance(fencing_token, int) or fencing_token < 1:
+        raise LeaseError("invalid lease fencing token")
+
+
+def _current_time(now: int | None) -> int:
+    if now is None:
+        return int(time.time())
+    if isinstance(now, bool) or not isinstance(now, int) or now < 0:
+        raise LeaseError("invalid lease clock value")
+    return now
+
+
 class LeaseStore:
     def __init__(self, database: str | Path):
         self.database = str(database)
@@ -40,10 +61,9 @@ class LeaseStore:
         return connection
 
     def claim(self, job_id: str, owner_id: str, ttl_seconds: int, *, now: int | None = None) -> int:
+        _validate_identity(job_id, owner_id)
         _validate_ttl(ttl_seconds)
-        if not job_id or not owner_id or len(job_id) > 128 or len(owner_id) > 128:
-            raise LeaseError("invalid lease claim")
-        current = int(time.time()) if now is None else now
+        current = _current_time(now)
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT fencing_token, expires_at FROM worker_leases WHERE job_id=?",
@@ -63,8 +83,10 @@ class LeaseStore:
             return token
 
     def renew(self, job_id: str, owner_id: str, fencing_token: int, ttl_seconds: int, *, now: int | None = None) -> None:
+        _validate_identity(job_id, owner_id)
+        _validate_fencing_token(fencing_token)
         _validate_ttl(ttl_seconds)
-        current = int(time.time()) if now is None else now
+        current = _current_time(now)
         with self._connect() as connection:
             result = connection.execute("""
                 UPDATE worker_leases SET expires_at=?
@@ -74,7 +96,9 @@ class LeaseStore:
                 raise LeaseError("lease lost; stale worker is fenced")
 
     def assert_current(self, job_id: str, owner_id: str, fencing_token: int, *, now: int | None = None) -> None:
-        current = int(time.time()) if now is None else now
+        _validate_identity(job_id, owner_id)
+        _validate_fencing_token(fencing_token)
+        current = _current_time(now)
         with self._connect() as connection:
             row = connection.execute("""
                 SELECT 1 FROM worker_leases
@@ -84,6 +108,8 @@ class LeaseStore:
             raise LeaseError("lease lost; stale worker is fenced")
 
     def release(self, job_id: str, owner_id: str, fencing_token: int) -> None:
+        _validate_identity(job_id, owner_id)
+        _validate_fencing_token(fencing_token)
         # Retain the row and fencing token. Deleting it would allow a future
         # claimant to reuse token 1 and could make stale work indistinguishable.
         with self._connect() as connection:
