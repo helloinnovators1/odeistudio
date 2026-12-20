@@ -349,3 +349,13 @@ The initial exact-head API CI for the cross-process lease acceptance test failed
 ### PR #298 and #299 release status
 
 PR #298 head `9888749c7816a86e8685953a34396e4f778bec8a` remains under active validation (API CI queued, Security pending, Desktop Release in progress at refresh). PR #299 API CI and Security Scanning passed at its recorded head, but Desktop Release failed due the shared desktop compatibility issue. Both remain Draft and unmerged.
+
+
+## Exact-head validation refresh — 2026-12-20 (latest pass)
+
+- PR #298 head `9888749c7816a86e8685953a34396e4f778bec8a`: API CI passed and Desktop Release passed; Security Scanning's web dependency audit failed because this branch's merge tree still resolves DOMPurify <=3.4.18. PR #299 is the separate dependency remediation; its exact-head API CI and Security Scanning both passed. Recheck #298 after #299 is merged into main; do not duplicate dependency overrides.
+- PR #300 head `7e1b7045f8deed6d80419dcd0493b43a16601e8d` failed Windows Python 3.12 lint on Ruff I001 in `test_workspace_transaction_journal.py`. The imports were simplified and reordered in follow-up commit `b8787698c855a56eb0b541807422f9e2fb8a4cf4`; fresh API CI and Security Scanning are pending/running. The earlier Windows failure was lint, not evidence of a lease runtime failure.
+- PR #301 head `3c0bb68df457cafc44aa6d5aa7a05888303cf598`: API CI and container build passed; Security Scanning's web dependency audit failed on the same inherited DOMPurify finding. Revalidate after #299 reaches main.
+- PR #252 training worker CI and security scan passed on recorded head `2d9d45ed767f2d5d93b62fba4d9423f526ce50cd`; PR #255 API CI, security scan and desktop release passed on `048897d34cbb90a48e30e8b6023354972feae3c3`. Both remain Draft and require review/remaining acceptance.
+- PR #264 API CI and container build passed, while Desktop Release and Security Scanning failed on its recorded head. Reconcile after shared dependency and desktop fixes; no deployment readiness is implied.
+- All listed PRs remain open and unmerged. NEXUS write-capable tools remain disabled until live approval binding, one-use consumption, independent verification and restart/fault acceptance pass. Production remains gated on MongoDB readiness and authenticated end-to-end validation.
