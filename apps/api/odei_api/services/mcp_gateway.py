@@ -145,7 +145,7 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                     item["type"] not in {"integer", "number"}
                     or isinstance(candidate, bool)
                     or not isinstance(candidate, (int, float))
-                    or not math.isfinite(candidate)
+                    or (isinstance(candidate, float) and not math.isfinite(candidate))
                 ):
                     raise McpGatewayError("MCP tool numeric bound is invalid")
             else:
@@ -156,10 +156,11 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                         (item["type"] == "string" and isinstance(enum_value, str)
                          and len(enum_value) <= 2048)
                         or (item["type"] == "integer" and isinstance(enum_value, int)
-                            and not isinstance(enum_value, bool))
+                            and not isinstance(enum_value, bool) and abs(enum_value) <= 1_000_000)
                         or (item["type"] == "number" and not isinstance(enum_value, bool)
                             and isinstance(enum_value, (int, float))
-                            and math.isfinite(enum_value))
+                            and (not isinstance(enum_value, float) or math.isfinite(enum_value))
+                            and abs(enum_value) <= 1_000_000)
                         or (item["type"] == "boolean" and isinstance(enum_value, bool))
                     )
                     if not valid_enum_value:
