@@ -44,13 +44,13 @@ test("legacy node-gyp extraction is patched once and then remains idempotent", (
     assert.equal(patchNodeGypInstallFile(file), true);
     const patched = fs.readFileSync(file, "utf8");
     assert.match(patched, /input: tarballStream/);
-    assert.match(patched, /source\.iterator\(/);
+    assert.match(patched, /tar v8 consumes input streams via its options object/);
     assert.equal(patchNodeGypInstallFile(file), false);
   });
 });
 
 test("modern iterator-based node-gyp extraction is left unchanged", () => {
-  const modern = "const options = { input: stream };\\nsource.iterator();\\n";
+  const modern = "const options = { input: stream };\nsource.iterator();\n";
   withInstallFile(modern, (file) => {
     assert.equal(patchNodeGypInstallFile(file), false);
     assert.equal(fs.readFileSync(file, "utf8"), modern);
