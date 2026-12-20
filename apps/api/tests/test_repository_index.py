@@ -157,3 +157,31 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+@pytest.mark.parametrize(
+    "option,value",
+    [
+        ("max_files", True),
+        ("max_file_bytes", True),
+        ("max_total_bytes", True),
+        ("max_files", 1.5),
+        ("max_file_bytes", "1024"),
+        ("max_total_bytes", None),
+    ],
+)
+def test_constructor_rejects_boolean_and_non_integer_resource_limits(tmp_path, option, value):
+    with pytest.raises(ValueError, match=option):
+        RepositoryIndex(tmp_path, **{option: value})
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [{"regex": 1}, {"regex": "yes"}, {"case_sensitive": 0}, {"case_sensitive": None}],
+)
+def test_search_rejects_non_boolean_flags(tmp_path, flags):
+    (tmp_path / "a.txt").write_text("hello", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+    with pytest.raises(RepositoryIndexError, match="flags must be booleans"):
+        index.search("hello", **flags)
