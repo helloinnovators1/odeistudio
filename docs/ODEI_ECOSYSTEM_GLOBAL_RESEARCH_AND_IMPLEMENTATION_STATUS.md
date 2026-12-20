@@ -1220,3 +1220,11 @@ These exact-head workflow results validate only the code and tests in the named 
 - Model-training execution remains disabled pending isolated-worker and signed-job acceptance.
 - No production traffic switch or deployment was attempted; Vercel build-rate limiting remains an external blocker.
 - Draft PRs require review and merge policy; green CI alone does not constitute production acceptance.
+
+### PR #309 follow-up — lint correction and dependency-base blocker (2026-12-20)
+
+The first exact-head PR-triggered run for PR #309 created jobs and exposed two separate failures:
+- API CI lint rejected ValueError for an invalid execution-run status type (Ruff TRY004 requires TypeError). The implementation now raises TypeError; correction commit 7de33d452f123293d5f5b10a56bcbd396c1b83c1.
+- Web dependency audit failed because the PR targets current main, whose Monaco dependency tree still resolves vulnerable DOMPurify <=3.4.18. The remediation is present in separate Draft PR #307, not yet in main; do not mark the #309 security check green until the dependency fix is integrated and the exact current head is revalidated.
+
+Earlier #309 run: web tests/build/browser E2E, MongoDB integration, desktop IPC security, CodeQL, Python dependency audit, desktop dependency audit and secret scanning passed. API lint failed in all four Python matrix jobs, so their test steps were skipped. Web dependency audit failed. API Container Build passed. The correction commit has been pushed, but no new exact-head workflow run is yet visible for that commit. PR #309 remains Draft/open/unmerged. Do not infer test success from the lint correction alone.
