@@ -1270,3 +1270,57 @@ def test_owner_cannot_request_stop_without_an_active_running_continuation():
             )
 
     asyncio.run(exercise())
+
+
+def test_waiting_continuation_lookup_returns_only_safe_agent_recovery_metadata():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-visible-waiting",
+    }
+    lease = "7" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=lease,
+            payload={"stage": "before_provider", "history": [], **_RECOVERY_METADATA},
+        )
+        requested = await store.request_latest_continuation_stop(
+            organization_id=scope["organization_id"],
+            project_id=scope["project_id"], conversation_id=scope["conversation_id"],
+            actor_issuer=scope["actor_issuer"], actor_subject=scope["actor_subject"],
+        )
+        acknowledged = await store.acknowledge_continuation_stop(
+            **scope, expected_version=requested["version"],
+            worker_id=lease, stop_request_id=requested["stop_request_id"],
+            worker_lease_id=lease,
+        )
+        assert acknowledged["status"] == "waiting"
+        waiting = await store.get_latest_waiting_continuation(
+            organization_id=scope["organization_id"],
+            project_id=scope["project_id"], conversation_id=scope["conversation_id"],
+            actor_issuer=scope["actor_issuer"], actor_subject=scope["actor_subject"],
+        )
+        assert waiting == {
+            "run_id": scope["run_id"], "version": acknowledged["version"],
+            "status": "waiting",
+        }
+        claimed = await store.claim_continuation(
+            **scope, expected_version=waiting["version"],
+        )
+        assert claimed["status"] == "running"
+        assert await store.get_latest_waiting_continuation(
+            organization_id=scope["organization_id"],
+            project_id=scope["project_id"], conversation_id=scope["conversation_id"],
+            actor_issuer=scope["actor_issuer"], actor_subject=scope["actor_subject"],
+        ) is None
+
+    asyncio.run(exercise())
