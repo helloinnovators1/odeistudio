@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sqlite3
 
 import pytest
 
+from odei_api.services import workspace_transaction_journal as journal_module
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     WorkspaceJournalError,
@@ -562,9 +564,6 @@ def test_workspace_root_key_unifies_symlink_aliases_for_same_native_directory(tm
 
 
 def test_pending_rejects_oversized_serialized_payload_before_json_decode(tmp_path, monkeypatch):
-    import sqlite3
-    from odei_api.services import workspace_transaction_journal as journal_module
-
     database = tmp_path / "journal.sqlite3"
     journal = DurableWorkspaceJournal(database)
     root_key = "c" * 64
@@ -604,8 +603,6 @@ def test_receipt_rejects_oversized_persisted_json_before_decode(tmp_path, monkey
 
 
 def test_pending_accepts_valid_payload_with_json_control_character_escaping(tmp_path):
-    import hashlib
-
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     root_key = "e" * 64
     content = "\x01" * 900_000
