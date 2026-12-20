@@ -60,6 +60,48 @@ def decode_lifecycle_key(encoded: str | None) -> bytes:
     return key
 
 
+_MAX_CONTINUATION_BYTES = 1_000_000
+_MAX_CONTINUATION_TOOL_ROUNDS = 6
+_MAX_CONTINUATION_TOOL_CALLS = 12
+
+
+def _validate_continuation_payload(payload: dict[str, Any]) -> str:
+    """Validate the bounded, JSON-safe checkpoint contract before encryption."""
+    if not isinstance(payload, dict):
+        raise NexusAgentLifecycleError("Continuation payload must be an object")
+    stage = payload.get("stage")
+    if not isinstance(stage, str) or stage not in {
+        "before_provider", "provider_response", "tool_round_completed", "run_completed",
+    }:
+        raise NexusAgentLifecycleError("Continuation stage is invalid")
+    history = payload.get("history")
+    if stage != "run_completed" and not isinstance(history, list):
+        raise NexusAgentLifecycleError("Continuation history must be an array")
+    for field, maximum in (
+        ("tool_rounds", _MAX_CONTINUATION_TOOL_ROUNDS),
+        ("tool_calls", _MAX_CONTINUATION_TOOL_CALLS),
+    ):
+        value = payload.get(field, 0)
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
+            raise NexusAgentLifecycleError(f"Continuation {field} is invalid")
+    call_ids = payload.get("seen_call_ids", [])
+    if (
+        not isinstance(call_ids, list) or len(call_ids) > _MAX_CONTINUATION_TOOL_CALLS
+        or any(not isinstance(item, str) or not item or len(item) > 256 for item in call_ids)
+        or len(set(call_ids)) != len(call_ids)
+    ):
+        raise NexusAgentLifecycleError("Continuation tool-call identities are invalid")
+    tool_names = payload.get("tool_names", [])
+    if (
+        not isinstance(tool_names, list) or len(tool_names) > _MAX_CONTINUATION_TOOL_CALLS
+        or any(not isinstance(item, str) or not item or len(item) > 128 for item in tool_names)
+    ):
+        raise NexusAgentLifecycleError("Continuation tool names are invalid")
+    if len(_canonical(payload)) > _MAX_CONTINUATION_BYTES:
+        raise NexusAgentLifecycleError("Continuation payload exceeds the encrypted state size limit")
+    return stage
+
+
 class MongoNexusAgentLifecycleStore:
     """Mongo-backed encrypted continuation, atomic approval and evidence records."""
 
@@ -152,14 +194,7 @@ class MongoNexusAgentLifecycleStore:
             actor_subject=actor_subject, run_id=run_id,
         )
         now = datetime.now(timezone.utc)
-        if not isinstance(payload, dict):
-            raise NexusAgentLifecycleError("Continuation payload must be an object")
-        stage = payload.get("stage")
-        if not isinstance(stage, str) or stage not in {
-            "before_provider", "provider_response", "tool_round_completed",
-            "run_completed",
-        }:
-            raise NexusAgentLifecycleError("Continuation stage is invalid")
+        stage = _validate_continuation_payload(payload)
         next_status = "completed" if stage == "run_completed" else "waiting"
         envelope = self._encrypt(payload, aad)
         query = {
