@@ -633,3 +633,38 @@ def test_agent_rejects_resume_when_attached_workspace_context_changes():
             cloud_model_consent=True, resume_checkpoint=checkpoint,
         )
     assert client.responses.calls == []
+
+
+def test_agent_rejects_resume_when_tool_schema_changes():
+    import hashlib
+    import json
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    workspace_files = [{"path": "src/main.py", "content": "print('ODEI')"}]
+    original_tools = SelectedExcerptTools(workspace_files)
+    client = FakeClient([_response([{"type": "message"}], "checkpoint")])
+    checkpoints = []
+    run_nexus_agent(
+        client, model="test-model", task="Inspect",
+        workspace_tools=original_tools, cloud_model_consent=True,
+        continuation_sink=checkpoints.append,
+    )
+    checkpoint = {
+        **checkpoints[0], "model": "test-model", "mode": "agent",
+        "workspace_files": workspace_files,
+    }
+    altered_tools = SelectedExcerptTools(workspace_files)
+    original_schemas = altered_tools.schemas
+    altered_tools.schemas = lambda: [*original_schemas(), {
+        "type": "function", "name": "unexpected_tool",
+        "description": "A changed tool contract.", "strict": True,
+        "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    }]
+    resumed_client = FakeClient([])
+    with pytest.raises(AgentRuntimeError, match="tool schema"):
+        run_nexus_agent(
+            resumed_client, model="test-model", task="",
+            workspace_tools=altered_tools, cloud_model_consent=True,
+            resume_checkpoint=checkpoint,
+        )
+    assert resumed_client.responses.calls == []
