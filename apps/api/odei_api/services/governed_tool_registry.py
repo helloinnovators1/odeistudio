@@ -55,18 +55,43 @@ class ToolDefinition:
     approval_required: bool = True
 
 
-def _validate_schema_node(schema: Mapping[str, Any]) -> None:
+def _validate_schema_node(
+    schema: Mapping[str, Any], *, depth: int = 0, ancestors: frozenset[int] = frozenset(),
+) -> None:
     """Validate the deliberately small, recursively strict JSON-schema subset."""
     if not isinstance(schema, Mapping):
         raise ValueError("tool schema node must be an object")
+    if depth > 16 or id(schema) in ancestors:
+        raise ValueError("tool schema nesting is cyclic or too deep")
     expected = schema.get("type")
     allowed_types = {"string", "integer", "number", "boolean", "object", "array", "null"}
     if expected not in allowed_types:
         raise ValueError("tool schema type is unsupported")
+    common = {"type", "enum", "description", "title"}
+    type_keys = {
+        "object": {"properties", "required", "additionalProperties"},
+        "array": {"items", "minItems", "maxItems"},
+        "string": {"minLength", "maxLength"},
+        "integer": {"minimum", "maximum"},
+        "number": {"minimum", "maximum"},
+        "boolean": set(),
+        "null": set(),
+    }
+    if set(schema) - common - type_keys[expected]:
+        raise ValueError("tool schema contains unsupported or unenforced keywords")
+    if "description" in schema and (
+        not isinstance(schema["description"], str) or len(schema["description"]) > 1_000
+    ):
+        raise ValueError("tool schema description is invalid")
+    if "title" in schema and (
+        not isinstance(schema["title"], str) or len(schema["title"]) > 128
+    ):
+        raise ValueError("tool schema title is invalid")
     if "enum" in schema:
         enum = schema["enum"]
         if not isinstance(enum, list) or not enum or len(enum) > 256:
             raise ValueError("tool schema enum is invalid")
+    next_ancestors = ancestors | {id(schema)}
     if expected == "object":
         properties = schema.get("properties")
         required = schema.get("required")
@@ -74,6 +99,7 @@ def _validate_schema_node(schema: Mapping[str, Any]) -> None:
             not isinstance(properties, Mapping)
             or not isinstance(required, list)
             or any(not isinstance(key, str) for key in properties)
+            or any(not isinstance(key, str) for key in required)
             or len(set(required)) != len(required)
             or set(required) != set(properties)
             or schema.get("additionalProperties") is not False
@@ -82,12 +108,12 @@ def _validate_schema_node(schema: Mapping[str, Any]) -> None:
         if len(properties) > 128:
             raise ValueError("tool object schema has too many properties")
         for specification in properties.values():
-            _validate_schema_node(specification)
+            _validate_schema_node(specification, depth=depth + 1, ancestors=next_ancestors)
     elif expected == "array":
         items = schema.get("items")
         if not isinstance(items, Mapping):
             raise ValueError("tool array schema must define item constraints")
-        _validate_schema_node(items)
+        _validate_schema_node(items, depth=depth + 1, ancestors=next_ancestors)
         for key in ("minItems", "maxItems"):
             if key in schema and (
                 isinstance(schema[key], bool) or not isinstance(schema[key], int)
