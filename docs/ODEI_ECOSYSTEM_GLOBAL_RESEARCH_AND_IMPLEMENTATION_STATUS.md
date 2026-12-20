@@ -1334,3 +1334,17 @@ Exact latest-head workflow runs:
 - Desktop Release `50662765374`: Windows, macOS and Linux packaging all passed. GitHub release asset publication was skipped.
 
 PR #312 remains Draft/open/unmerged; this is CI and packaging acceptance evidence, not a published release or production deployment. The earlier failing run is retained in history; use the latest exact-head checks for current branch status.
+
+
+### Governed NEXUS argument canonicalization hardening — PR #313 (2026-12-20)
+
+Draft PR: `https://github.com/helloinnovators1/odeistudio/pull/313`, branch `fix/governed-tool-reject-nonfinite-json-20261220`, head `21ebd2cf5198cd183c53174cb8503413ba988057`.
+
+Inspection found that Python's JSON encoder permits NaN and Infinity by default. The governed dispatcher accepted non-finite values for number schemas; NaN bypasses ordinary minimum/maximum comparisons. The argument digest also used the permissive JSON encoder, including for nested object/array values.
+
+The change:
+- Rejects NaN and positive/negative Infinity at numeric schema validation before approval, audit or handler execution.
+- Sets `allow_nan=False` when computing canonical argument digests, rejecting nested non-finite values too.
+- Adds regression tests asserting invalid values do not reach the handler or audit sink.
+
+API CI, container build and security scanning were queued when this ledger entry was written. Vercel API deployment status reported the existing free daily build-rate limit; no retry or quota workaround was attempted. PR remains Draft and unmerged; no write tools were enabled.
