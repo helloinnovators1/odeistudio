@@ -446,17 +446,21 @@ export async function requestNexusAgentStop(
 export async function resumeNexusAgent(
   apiBaseUrl: string, organizationId: string, projectId: string,
   runId: string, conversationId: string, expectedVersion: number,
-  accessToken: string, fetcher: typeof fetch = fetch, signal?: AbortSignal,
+  cloudModelConsent: boolean, accessToken: string,
+  fetcher: typeof fetch = fetch, signal?: AbortSignal,
 ): Promise<NexusChatInspectionResponse> {
   const run = requireIdentifier(runId, "Agent run ID");
   const conversation = requireIdentifier(conversationId, "Conversation ID");
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
     throw new TypeError("A valid continuation version is required.");
   }
+  if (cloudModelConsent !== true) {
+    throw new TypeError("Explicit cloud-model consent is required before resuming an Agent run.");
+  }
   const payload = await lifecyclePost(
     apiBaseUrl, organizationId, projectId, accessToken,
     `/nexus/agent-runs/${encodeURIComponent(run)}/resume`,
-    { conversation_id: conversation, expected_version: expectedVersion, cloud_model_consent: true },
+    { conversation_id: conversation, expected_version: expectedVersion, cloud_model_consent: cloudModelConsent },
     fetcher, signal,
   );
   return parseNexusChatInspectionPayload(payload, 200, conversation);
