@@ -1336,3 +1336,44 @@ def test_waiting_continuation_lookup_returns_only_safe_agent_recovery_metadata()
         ) is None
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    "invalid_lease",
+    [
+        "",
+        "a" * 31,
+        "a" * 33,
+        "A" * 32,
+        "g" * 32,
+        None,
+        123,
+        True,
+    ],
+)
+def test_continuation_rejects_malformed_worker_lease_before_storage_access(invalid_lease):
+    import asyncio
+
+    class _NoAccess:
+        async def find_one(self, _query):
+            raise AssertionError("authorization/storage must not run for malformed lease")
+
+    store = MongoNexusAgentLifecycleStore(
+        continuations=_NoAccess(), approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_NoAccess(),
+        project_memberships=_NoAccess(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-invalid-lease",
+    }
+
+    async def exercise():
+        with pytest.raises(NexusAgentLifecycleError, match="worker lease is invalid"):
+            await store.save_continuation(
+                **scope, expected_version=0, worker_lease_id=invalid_lease,
+                payload={"stage": "before_provider", "history": []},
+            )
+
+    asyncio.run(exercise())
