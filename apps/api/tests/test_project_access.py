@@ -74,7 +74,7 @@ async def test_unauthorized_project_is_hidden():
         ("project_id", " project-1"),
         ("project_id", "p" * 129),
         ("identity_issuer", " https://identity.example/"),
-        ("identity_subject", "user-1\\n"),
+        ("identity_subject", "user-1\n"),
         ("identity_subject", "u" * 257),
         ("organization_id", None),
     ],
