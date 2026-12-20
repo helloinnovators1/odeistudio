@@ -948,3 +948,10 @@ This section supersedes earlier status statements only where it names the same P
 - NEXUS write-capable tools remain disabled pending end-to-end approval binding, atomic one-use consumption, encrypted continuation, worker lease fencing, crash/restart recovery, independent result verification and audit evidence.
 - Training execution remains disabled pending isolated-worker, resource-limit, signed-envelope and artifact-promotion acceptance.
 - Production remains NO-GO pending independent MongoDB target/data/topology/migration/backup verification, ODID production identity, provider credential/vault readiness, hardened workers and authenticated end-to-end acceptance.
+
+
+### Release and documentation integration candidate — PR #307
+
+- PR #307 (`integrate-release-fixes-global-ledger-20261220`) combines the focused standalone ODEI smoke, DOMPurify 3.5.1 and node-gyp 13.2/tar v8 remediations previously validated on PR #304 with the current canonical README, implementation-status, module-catalog, index and global research ledger updates from PR #305.
+- PR #307 was created from the exact PR #304 source head and then received the five documentation files. The new combined head requires its own fresh exact-head API CI, container, Security Scanning, Desktop Release and smoke checks; prior PR #304 checks are not transferable.
+- PR #307 is Draft and unmerged. This consolidation is intended to avoid asking reviewers to merge a documentation branch whose merge-base still fails the known desktop/dependency checks. It does not make the old PR #305/#306 branches pass, and it does not alter production state.
