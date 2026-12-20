@@ -319,3 +319,45 @@ def test_tool_schema_rejects_cyclic_or_excessively_deep_definitions():
             name="deep_schema", capability="workspace.read",
             schema=deep, handler=lambda _: "no", approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("enum", [
+    [True, 1],
+    ["valid", 42],
+    [float("nan")],
+    ["duplicate", "duplicate"],
+])
+def test_tool_schema_rejects_wrong_typed_nonfinite_or_duplicate_enum_values(enum):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="enum"):
+        registry.register(ToolDefinition(
+            name="invalid_enum", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"value": {"type": "string", "enum": enum}},
+                "required": ["value"], "additionalProperties": False,
+            },
+            handler=lambda _: "no", approval_required=False,
+        ))
+
+
+def test_tool_schema_accepts_type_consistent_enum_values():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="valid_enum", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {"value": {"type": "integer", "enum": [1, 2]}},
+            "required": ["value"], "additionalProperties": False,
+        },
+        handler=lambda _: "ok", approval_required=False,
+    ))
+    assert registry.execute("valid_enum", {"value": 2}) == "ok"
