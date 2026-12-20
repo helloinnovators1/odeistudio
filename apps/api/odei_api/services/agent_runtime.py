@@ -14,6 +14,7 @@ from odei_api.services.governed_tool_registry import (
     GovernedToolRegistry,
 )
 from odei_api.services.nexus_capabilities import NexusCapabilityDenied, NexusCapabilityPolicy
+from odei_api.services.nexus_agent_lifecycle import NexusAgentLifecycleError, _validate_continuation_payload
 from odei_api.services.secret_redaction import redact_secrets
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools, ToolExecutionError
 
@@ -95,6 +96,7 @@ def run_nexus_agent(
     workspace_tools: ReadOnlyWorkspaceTools,
     cloud_model_consent: bool = False,
     prior_messages: list[dict[str, str]] | None = None,
+    resume_checkpoint: dict[str, Any] | None = None,
     mode: str = "agent",
     timeout_seconds: int = 90,
     cancel_check: Callable[[], bool] | None = None,
@@ -174,11 +176,14 @@ def run_nexus_agent(
         raise AgentRuntimeError("The selected mode cannot run the workspace agent") from exc
 
     clean_task = task.strip()
-    if not clean_task:
-        raise ValueError("task must not be empty")
-    if len(clean_task) > MAX_AGENT_TASK_CHARS:
-        raise ValueError(f"task exceeds {MAX_AGENT_TASK_CHARS} characters")
-    if not model.strip():
+    if resume_checkpoint is None:
+        if not clean_task:
+            raise ValueError("task must not be empty")
+        if len(clean_task) > MAX_AGENT_TASK_CHARS:
+            raise ValueError(f"task exceeds {MAX_AGENT_TASK_CHARS} characters")
+    elif clean_task or prior_messages is not None:
+        raise ValueError("resume_checkpoint cannot be combined with a new task or prior_messages")
+    if not isinstance(model, str) or not model.strip():
         raise ValueError("model must be configured")
     if not cloud_model_consent:
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
@@ -186,6 +191,46 @@ def run_nexus_agent(
     tools = governed_registry.schemas() if governed_registry is not None else workspace_tools.schemas()
     history: list[Any] = []
     history_chars = 0
+    total_calls = 0
+    rounds = 0
+    seen_call_ids: set[str] = set()
+    invoked_tools: list[str] = []
+    if resume_checkpoint is not None:
+        try:
+            stage = _validate_continuation_payload(resume_checkpoint)
+        except NexusAgentLifecycleError as exc:
+            raise AgentRuntimeError("NEXUS continuation checkpoint is invalid") from exc
+        if stage not in {"before_provider", "tool_round_completed"}:
+            raise AgentRuntimeError("NEXUS continuation checkpoint is not at a safe replay boundary")
+        if resume_checkpoint.get("model") != model or resume_checkpoint.get("mode") != mode:
+            raise AgentRuntimeError("NEXUS continuation model or mode does not match the authorized run")
+        serialized_history = resume_checkpoint.get("history")
+        try:
+            history_chars = len(json.dumps(
+                serialized_history, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+            ))
+        except (TypeError, ValueError) as exc:
+            raise AgentRuntimeError("NEXUS continuation history is not valid JSON") from exc
+        if history_chars > MAX_AGENT_HISTORY_CHARS:
+            raise AgentRuntimeError("NEXUS continuation history exceeds the maximum context budget")
+        history = list(serialized_history)
+        total_calls = resume_checkpoint.get("tool_calls", 0)
+        rounds = resume_checkpoint.get("tool_rounds", 0)
+        seen_call_ids = set(resume_checkpoint.get("seen_call_ids", []))
+        invoked_tools = list(resume_checkpoint.get("tool_names", []))
+        history_call_ids = [
+            item.get("call_id") for item in history
+            if isinstance(item, dict) and item.get("type") == "function_call"
+        ]
+        if (
+            len(history_call_ids) != len(set(history_call_ids))
+            or set(history_call_ids) != seen_call_ids
+            or (stage == "tool_round_completed" and (
+                not history or not isinstance(history[-1], dict)
+                or history[-1].get("type") != "function_call_output"
+            ))
+        ):
+            raise AgentRuntimeError("NEXUS continuation history does not match its replay counters")
     if prior_messages is not None:
         if not isinstance(prior_messages, list) or len(prior_messages) > 19:
             raise ValueError("prior_messages must contain at most 19 entries")
@@ -204,18 +249,16 @@ def run_nexus_agent(
                 "role": message["role"],
                 "content": redact_secrets(message["content"]),
             })
-    history_chars += len(clean_task)
-    if history_chars > MAX_AGENT_HISTORY_CHARS:
-        raise ValueError("prior_messages exceeds the maximum context budget")
-    history.append({"role": "user", "content": redact_secrets(clean_task)})
-    total_calls = 0
-    rounds = 0
-    seen_call_ids: set[str] = set()
-    invoked_tools: list[str] = []
-    emit_event("agent.run.started", timeout_seconds=timeout_seconds)
+    if resume_checkpoint is None:
+        history_chars += len(clean_task)
+        if history_chars > MAX_AGENT_HISTORY_CHARS:
+            raise ValueError("prior_messages exceeds the maximum context budget")
+        history.append({"role": "user", "content": redact_secrets(clean_task)})
+    emit_event("agent.run.resumed" if resume_checkpoint is not None else "agent.run.started",
+               timeout_seconds=timeout_seconds, resumed=resume_checkpoint is not None)
     checkpoint("before_provider", replay_history=history, rounds_done=rounds,
                calls_done=total_calls, call_ids=seen_call_ids, tool_names=invoked_tools)
-    emit_event("agent.provider.requested", request_number=1)
+    emit_event("agent.provider.requested", request_number=rounds + 1)
     response = client.responses.create(
         timeout=remaining_seconds(),
         model=model,
