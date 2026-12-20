@@ -200,7 +200,7 @@ class MongoNexusAgentLifecycleStore:
         )
         now = datetime.now(timezone.utc)
         stage = _validate_continuation_payload(payload)
-        next_status = "completed" if stage == "run_completed" else "waiting"
+        # A checkpoint is still owned by the live worker. Only the explicit\n        # suspend operation may make it claimable by a recovery worker.\n        next_status = "completed" if stage == "run_completed" else "running"
         envelope = self._encrypt(payload, aad)
         query = {
             "organization_id": organization_id, "project_id": project_id,
