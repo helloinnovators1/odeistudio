@@ -1484,3 +1484,34 @@ This was a test expectation mismatch, not a reason to revert the concurrency fix
 
 ### Open pull request inventory note
 The latest repository search returned many open Draft PRs across NEXUS lifecycle, multimodal, MCP, MAC/MAD, desktop, indexing, responsive Studio UX, training, security, docs and dependency updates. The inventory is intentionally not collapsed into a claim of completion. Stacked/duplicate branches must be reconciled by dependency and changed-file overlap before merging; stale documentation branches should be consolidated into this canonical ledger.
+
+
+## 2026-12-20 16:42 UTC — MAD watcher shutdown correction and current validation
+
+### PR #191 — MAD rollback telemetry / secure workspace watcher
+Source audit found a daemon lifecycle defect in `WorkspaceObserverDaemon.stop_watching`: after `join(timeout=5)`, the code marked `_started=False` even when the native observer thread was still alive. A subsequent start could attempt to call `Observer.start()` a second time on the same observer instance.
+
+Correction committed:
+- `apps/api/odei_api/services/workspace_file_watcher.py`: keep `_started=True` when the observer remains alive after the shutdown grace period; log and return. A later shutdown retry can clear the state once the thread exits.
+- `apps/api/tests/test_workspace_file_watcher.py`: regression test simulates a stuck observer, verifies start is not attempted again while alive, and verifies a later successful stop retry clears state.
+- Commits: `bc13e189e2c2b54e195e3f1377147cd078503f73` (source), `5eb3edf3d2deb7dc64aafc08bd98998ade973d62` (test/current PR #191 head).
+- At the time of this poll, no workflow runs/check-runs had appeared for the new commit. CI is therefore unverified; do not claim this correction passed tests.
+
+### PR #296 — NEXUS cooperative stop
+Current head: `09c121241db3e25346882294032bdff601989900`.
+- Exact-head check-runs: 11/19 completed successfully, zero failures observed; eight jobs remained in progress.
+- The stale version assertion was corrected from `version + 2` to `version + 1`, matching the new semantics: stop request preserves checkpoint version; suspension acknowledgement advances it once.
+- Keep Draft and write-capable tools disabled until the full matrix and end-to-end security/recovery acceptance pass.
+
+### PR #301 — Companion journal
+Current head: `a2b8dd04f3ff584a78c9172593f744c0f8f076a5`.
+- 30/30 check-runs completed: 29 success, one skipped release-publication job, zero failures.
+- All Python OS/version matrices, MongoDB integration, web, desktop security, smoke, Linux/Windows/macOS packaging, CodeQL, secret scanning and dependency audits passed.
+- PR remains Draft pending independent review and merge policy.
+
+### PR #264 and #267 — MAC readiness / production data-source gate
+- PR #264 exact head `186e4c1a582548409a096e0030873393589978eb`: 29 success, one skipped release-publication job, zero failures.
+- PR #267 exact head `4fa0c9dedb331a67bb13695a787b47a9072856c6`: 29 success, one skipped release-publication job, zero failures.
+- CI success does not verify provider account connection or production MongoDB identity, intended data state, topology, migration or backup/restore.
+
+The ecosystem inventory remains the 18-domain research programme in this document. Current open PRs also cover multimodal attachments, provider usage metering, model routing, cancellation propagation, settings/Companion integration, responsive Studio, AST indexing, desktop packaging, MAC/MAD and dependency updates. These remain separately reviewable and may be stacked; reconcile dependencies and overlapping files before integration.
