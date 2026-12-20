@@ -1,8 +1,10 @@
+import hashlib
+import json
 from types import SimpleNamespace
 
 import pytest
 
-from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent
+from odei_api.services.agent_runtime import AgentRuntimeError, run_nexus_agent, _tool_schema_fingerprint
 from odei_api.services.tool_registry import ReadOnlyWorkspaceTools
 from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
@@ -597,7 +599,7 @@ def test_agent_rejects_resume_checkpoint_with_inconsistent_call_history(tmp_path
         "tool_names": ["read_attached_excerpt"],
         "model": "test-model",
         "mode": "agent",
-        "tool_schema_sha256": _tool_schema_fingerprint(SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]).schemas()),
+        "tool_schema_sha256": _tool_schema_fingerprint([{"type": "function", "name": "read_attached_file"}]),
         "workspace_files": [{"path": "src/main.py", "content": "x"}],
     }
     with pytest.raises(AgentRuntimeError, match="replay counters"):
@@ -638,10 +640,6 @@ def test_agent_rejects_resume_when_attached_workspace_context_changes():
 
 
 def test_agent_rejects_resume_when_tool_schema_changes():
-    import hashlib
-    import json
-    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
-
     workspace_files = [{"path": "src/main.py", "content": "print('ODEI')"}]
     original_tools = SelectedExcerptTools(workspace_files)
     client = FakeClient([_response([{"type": "message"}], "checkpoint")])
