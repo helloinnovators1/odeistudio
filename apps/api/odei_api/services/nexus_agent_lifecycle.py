@@ -894,23 +894,22 @@ class MongoNexusAgentLifecycleStore:
         # conditional write to the continuation document forces a write conflict
         # with a concurrent stop acknowledgement/recovery claim, so a stale
         # worker cannot pass a read check and insert evidence after lease rotation.
-        async with await self._client.start_session() as session:
-            async with session.start_transaction():
-                active = await self._continuations.find_one_and_update(
-                    active_lease_query,
-                    {"$set": {"last_evidence_at": now}},
-                    return_document=ReturnDocument.AFTER,
-                    session=session,
+        async with await self._client.start_session() as session, session.start_transaction():
+            active = await self._continuations.find_one_and_update(
+                active_lease_query,
+                {"$set": {"last_evidence_at": now}},
+                return_document=ReturnDocument.AFTER,
+                session=session,
+            )
+            if active is None:
+                raise NexusAgentLifecycleError(
+                    "Evidence writer no longer holds the active worker lease"
                 )
-                if active is None:
-                    raise NexusAgentLifecycleError(
-                        "Evidence writer no longer holds the active worker lease"
-                    )
-                await self._evidence.insert_one({
-                    "organization_id": organization_id, "project_id": project_id,
-                    "conversation_id": conversation_id, "actor_issuer": actor_issuer,
-                    "actor_subject": actor_subject, "run_id": run_id, "sequence": sequence,
-                    "event_type": event_type, "encrypted_evidence": safe_evidence,
-                    "evidence_sha256": digest, "created_at": now,
-                }, session=session)
+            await self._evidence.insert_one({
+                "organization_id": organization_id, "project_id": project_id,
+                "conversation_id": conversation_id, "actor_issuer": actor_issuer,
+                "actor_subject": actor_subject, "run_id": run_id, "sequence": sequence,
+                "event_type": event_type, "encrypted_evidence": safe_evidence,
+                "evidence_sha256": digest, "created_at": now,
+            }, session=session)
         return digest
