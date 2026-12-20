@@ -1,3 +1,5 @@
+> **Status freshness warning (2026-12-20):** Historical phase checklists and dated module counts below are not a current merged-mainline or production status report. Use the [global ecosystem research and implementation ledger (PR #297)](https://github.com/helloinnovators1/odeistudio/pull/297) for the live workstream inventory, evidence and acceptance gates. PR #297 is Draft/unmerged.
+
 # ODEI Studio Implementation Roadmap
 
 > **Current repository state (2026-12-03):** See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the latest mainline baseline, outstanding PR dependencies and next implementation order.
