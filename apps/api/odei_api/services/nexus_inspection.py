@@ -330,6 +330,7 @@ async def inspect_attached_project_excerpts(
             persist_audit_event(event)
 
         lifecycle_store = getattr(request.app.state, "nexus_agent_lifecycle_store", None)
+        worker_lease_id = uuid4().hex if lifecycle_store is not None else None
         continuation_version = 0
         evidence_sequence = 0
 
@@ -349,12 +350,14 @@ async def inspect_attached_project_excerpts(
                 operation = lifecycle_store.complete_continuation(
                     **scope,
                     expected_version=continuation_version,
+                    worker_lease_id=worker_lease_id,
                     result=checkpoint.get("terminal_result", {}),
                 )
             else:
                 operation = lifecycle_store.save_continuation(
                     **scope,
                     expected_version=continuation_version,
+                    worker_lease_id=worker_lease_id,
                     payload={
                         **checkpoint,
                         "model": model,
@@ -385,6 +388,7 @@ async def inspect_attached_project_excerpts(
                     actor_subject=principal.subject,
                     run_id=agent_run_id,
                     sequence=evidence_sequence,
+                    worker_lease_id=worker_lease_id,
                     event_type="tool_result",
                     evidence=evidence,
                 ),
@@ -408,6 +412,7 @@ async def inspect_attached_project_excerpts(
                     actor_subject=principal.subject,
                     run_id=agent_run_id,
                     expected_version=continuation_version,
+                    worker_lease_id=worker_lease_id,
                     failure_code=failure_code,
                 )
             except (NexusAgentLifecycleError, PyMongoError, RuntimeError) as exc:
