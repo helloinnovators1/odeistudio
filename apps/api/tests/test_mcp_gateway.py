@@ -218,3 +218,36 @@ def test_mcp_tool_schema_preserves_bounded_optional_arguments():
     }
     assert definition["handler"]({"query": "release", "limit": 5}) == "Found five results"
     client.close()
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": "object", "properties": {"count": {"type": "integer", "minimum": float("nan")}}},
+    {"type": "object", "properties": {"count": {"type": "number", "maximum": float("inf")}}},
+    {"type": "object", "properties": {"name": {"type": "string", "minLength": 3.5}}},
+    {"type": "object", "properties": {"name": {"type": "string", "minLength": 9, "maxLength": 4}}},
+    {"type": "object", "properties": {"flag": {"type": "boolean", "enum": ["yes"]}}},
+    {"type": "object", "properties": {"count": {"type": "integer", "enum": [1, 1]}}},
+    {"type": "object", "properties": {"count": {"type": "integer", "minimum": 8, "maximum": 2}}},
+])
+def test_mcp_tool_schema_rejects_non_finite_or_inconsistent_bounds(schema):
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError):
+        _strict_tool_schema(schema)
+
+
+def test_mcp_tool_schema_accepts_negative_numeric_bounds_and_typed_enum():
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    schema = _strict_tool_schema({
+        "type": "object",
+        "properties": {
+            "offset": {"type": "number", "minimum": -12.5, "maximum": 4},
+            "mode": {"type": "string", "enum": ["fast", "safe"]},
+        },
+        "required": ["offset"],
+    })
+
+    assert schema["properties"]["offset"]["minimum"] == -12.5
+    assert schema["properties"]["offset"]["maximum"] == 4
+    assert schema["properties"]["mode"]["enum"] == ["fast", "safe"]
