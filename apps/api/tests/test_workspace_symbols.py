@@ -84,3 +84,18 @@ def test_parser_recursion_exhaustion_returns_a_bounded_parse_error(monkeypatch):
     assert result["parse_error"] == {
         "line": None, "offset": None, "kind": "parser_recursion_limit",
     }
+
+
+def test_ast_visitor_recursion_exhaustion_returns_a_bounded_error(monkeypatch):
+    def exhausted(_self, _node):
+        raise RecursionError("visitor recursion limit")
+
+    monkeypatch.setattr(workspace_symbols._SymbolVisitor, "visit", exhausted)
+    result = extract_python_symbols("x = 1")
+
+    assert result["symbols"] == []
+    assert result["symbol_count"] == 0
+    assert result["truncated"] is False
+    assert result["parse_error"] == {
+        "line": None, "offset": None, "kind": "visitor_recursion_limit",
+    }
