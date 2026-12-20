@@ -1176,3 +1176,20 @@ Implementation commit: `5aa0c28dba0d0092d354e49e459305700c82e6fc`; test commit/c
 
 
 PR #252 follow-up CI update: Training Worker CI run `50653610280` (push) completed successfully (1/1) and run `50653612228` (pull request) completed successfully (1/1) on current head `9534c5586838b37dd96d484508ef405fc65d482e`. Security Scanning PR run `50653612202` had secret scanning and web dependency audit successful; Python dependency audit, desktop dependency audit and CodeQL were still running at the latest poll. Security is therefore not yet fully green. The independent PR-triggered Training Worker CI pass is confirmed; no training execution or deployment is enabled.
+
+
+### Exact-head validation and parallel module work update (2026-12-20)
+
+**PR #252 — isolated model-training worker capability inventory.** Current head `6bcbd9a62c8c288227acc96f2745adac082f4174`. The read-only capability probe now reports finite cgroup v2/v1 memory and CPU quota ceilings and available disk space, preserving null for unlimited/unknown limits. These are advisory inventory fields only; they do not enforce resource isolation or enable training. Regression tests cover cgroup v2 finite/unlimited memory, v1 unlimited sentinels, and v1/v2 CPU quota parsing. Training Worker CI push run `50653633102` and pull-request run `50653635633` both completed successfully, including package install, CLI execution and the full worker test suite. Security Scanning push run `50653633181` and pull-request run `50653635703` were still pending/no jobs visible at the latest poll; no security pass is claimed. PR remains Draft/open/unmerged. Training execution remains disabled pending actual container/VM isolation, non-root execution, OS-enforced quotas, shared lease fencing, immutable remote artifacts, audit/outbox integration and framework-level crash/restart/evaluation acceptance.
+
+**PR #264 — MAC provider exception classification.** Exact-head API CI `50651899401` and Security Scanning `50651899531` both completed successfully (8/8 and 5/5 jobs respectively). PR remains Draft/open/unmerged; production vault and provider readiness remain unproven.
+
+**PR #191 — MAD rollback sample completeness.** Exact-head API CI `50652121906` (8/8), API Container Build `50652121780` (1/1), Security Scanning `50652121835` (5/5) and Desktop Release `50652121915` (macOS, Windows and Linux packaging) completed successfully. Release asset publication was skipped. PR remains Draft/open/unmerged; live MAD telemetry and operational acceptance remain outstanding.
+
+**PR #303 — repository intelligence query bounds.** Exact-head API CI `50620532438`, API Container Build `50620532332`, Security Scanning `50620532329` and Desktop Release `50620532323` completed successfully. All three desktop package jobs passed; release asset publication was skipped. PR remains Draft/open/unmerged.
+
+**PR #302 — MCP optional schema arguments.** Exact-head API CI `50637484250`, API Container Build `50637484220`, Security Scanning `50637484269` and Desktop Release `50637484213` completed successfully. All three desktop package jobs passed; release asset publication was skipped. PR remains Draft/open/unmerged.
+
+**PR #301 — Companion journal validation.** Exact-head API CI `50649662649`, API Container Build `50649662684`, Security Scanning `50649662585` and Desktop Release `50649662578` completed successfully. All three desktop package jobs passed; release asset publication was skipped. PR remains Draft/open/unmerged.
+
+These exact-head workflow results validate only the code and tests in the named PR heads. They do not imply merge approval, production integration or deployment. Vercel deployment remains blocked by the documented daily build limit; no retries, quota workarounds, production traffic changes, production database mutations or secret changes were performed.
