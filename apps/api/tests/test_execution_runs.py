@@ -92,19 +92,19 @@ def test_execution_run_store_requires_project_lifecycle_collection():
         MongoExecutionRunStore(None, None, None, projects=None)
 
 
-@pytest.mark.parametrize("overrides", [
-    {"version": True},
-    {"attempts": True},
-    {"max_attempts": True},
-    {"version": 1.5},
-    {"attempts": -1},
-    {"attempts": 11},
-    {"max_attempts": 0},
-    {"max_attempts": 11},
-    {"status": "queued"},
+@pytest.mark.parametrize(("overrides", "error_type"), [
+    ({"version": True}, ValueError),
+    ({"attempts": True}, ValueError),
+    ({"max_attempts": True}, ValueError),
+    ({"version": 1.5}, ValueError),
+    ({"attempts": -1}, ValueError),
+    ({"attempts": 11}, ValueError),
+    ({"max_attempts": 0}, ValueError),
+    ({"max_attempts": 11}, ValueError),
+    ({"status": "queued"}, TypeError),
 ])
-def test_run_rejects_invalid_counter_and_status_types(overrides):
-    with pytest.raises(ValueError):
+def test_run_rejects_invalid_counter_and_status_types(overrides, error_type):
+    with pytest.raises(error_type):
         make_run(**overrides)
 
 
