@@ -268,6 +268,36 @@ def test_failed_execution_context_is_authorized_audited_and_proposal_only(
         app.state.task_store = previous_task_store
 
 
+def test_failure_to_persist_terminal_agent_state_is_reported_as_unavailable(
+    inspection_state, monkeypatch,
+):
+    class ProviderFailure:
+        class responses:
+            @staticmethod
+            def create(**_kwargs):
+                raise RuntimeError("provider transport failed")
+
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    original_fail = lifecycle.fail_continuation
+
+    async def unavailable_failure_state(**_kwargs):
+        raise RuntimeError("lifecycle storage unavailable")
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (ProviderFailure(), "test-model"),
+    )
+    monkeypatch.setattr(lifecycle, "fail_continuation", unavailable_failure_state)
+
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "NEXUS_CONTINUATION_STATE_UNAVAILABLE"
+    monkeypatch.setattr(lifecycle, "fail_continuation", original_fail)
+
+
 def test_execution_repair_context_requires_explicit_consent(inspection_state):
     payload = _payload()
     payload.update({
