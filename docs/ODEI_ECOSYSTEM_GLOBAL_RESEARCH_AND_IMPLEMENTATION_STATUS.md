@@ -1354,3 +1354,17 @@ This is a bounded local-state hardening improvement, not a substitute for full c
 ### Follow-up status correction
 
 The previous #301 table in this ledger described an earlier head. Its earlier API CI subsequently completed most jobs successfully, but the Windows Python 3.10 test was still in progress when inspected. The new oversized-record hardening then advanced the PR to `35ae32c0827e5916598eda45b20fa90693052bc8`, invalidating inherited CI evidence. Only fresh exact-head results count for the current branch.
+
+
+### Correction — serialized journal bound must preserve valid escaped content
+
+The first 16 MiB pending-payload ceiling was too low for every valid payload permitted by the existing 5 MiB source-content budget: JSON can expand certain legal control characters to six encoded bytes each. A valid in-budget transaction could otherwise be persisted and then incorrectly rejected during recovery.
+
+Corrected in PR #301:
+- Raise the maximum serialized pending-payload size to 32 MiB, covering the worst-case JSON escaping expansion plus bounded record metadata.
+- Add a regression case with valid control-character content whose serialized JSON exceeds 16 MiB but remains within the original aggregate content budget.
+- Source commit: `4aa0aad36f515b1e869e9932c4b04a1d6a0ea707`.
+- Test commit/current PR #301 head: `7996fea8e48a61cb7ca1c6f7b60414a7c70118f0`.
+- At inspection, the three desktop package checks had been queued; the API/security workflows had not yet appeared on this newest head. No CI pass is claimed.
+
+The 64 KiB receipt ceiling remains aligned with the receipt write-side limit. This correction avoids rejecting valid journal records while retaining a finite decode budget. Exact-head tests must verify both oversized-record rejection and valid escaped-content recovery.
