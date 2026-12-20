@@ -12,7 +12,6 @@ from odei_api.services.nexus_agent_lifecycle import (
     decode_lifecycle_key,
 )
 
-
 _RECOVERY_METADATA = {
     "model": "test-model",
     "mode": "agent",
