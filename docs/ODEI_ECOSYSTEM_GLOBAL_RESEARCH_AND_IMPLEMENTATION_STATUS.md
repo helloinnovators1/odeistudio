@@ -1368,3 +1368,34 @@ Corrected in PR #301:
 - At inspection, the three desktop package checks had been queued; the API/security workflows had not yet appeared on this newest head. No CI pass is claimed.
 
 The 64 KiB receipt ceiling remains aligned with the receipt write-side limit. This correction avoids rejecting valid journal records while retaining a finite decode budget. Exact-head tests must verify both oversized-record rejection and valid escaped-content recovery.
+
+
+## 2026-12-20 15:10 UTC — latest exact-head validation poll
+
+### PR #301 Companion journal hardening
+
+Current head: `7996fea8e48a61cb7ca1c6f7b60414a7c70118f0`.
+
+Observed exact-head check state:
+- Linux package completed successfully.
+- Windows Python 3.12, web, build-and-smoke, macOS package and Windows package were in progress.
+- Windows Python 3.10, Ubuntu Python 3.10/3.12, MongoDB integration, desktop-security, production-smoke-script, CodeQL, secret scanning and dependency audits were queued.
+- Therefore this head is not yet green; no aggregate pass or merge readiness is claimed.
+
+The 32 MiB serialized-payload limit accounts for the worst-case sixfold JSON escaping expansion of the existing 5 MiB aggregate UTF-8 source-content budget plus record metadata. The receipt limit remains 64 KiB and is enforced before JSON decoding.
+
+### PR #303 repository-index hardening
+
+Current head: `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`.
+
+The inspected exact-head checks completed successfully for both Python versions on Ubuntu and Windows, MongoDB integration, web, desktop-security, production-smoke-script, build-and-smoke, CodeQL, secret scanning and all three dependency audits. The Windows package job also completed successfully. The GitHub release-asset publication job was skipped (not a failure). This validates the bounded semantic-vector, symbol/reference search and dependency-graph input checks at that head; it does not prove full production indexing or retrieval quality.
+
+### PR #302 MCP dispatch hardening
+
+Current head: `3d9685060446ef1aa8ab0be2cf57c4f5521a0e0f`.
+
+The inspected exact-head Python matrix, MongoDB integration, web, desktop-security, production-smoke-script, build-and-smoke, CodeQL, secret scanning and dependency audits completed successfully; macOS packaging completed successfully. Do not infer that MCP OAuth lifecycle, credential refresh or production server onboarding are complete.
+
+### Release interpretation
+
+Passing checks on #302 and #303 are branch-level validation only. Both PRs remain Draft/unmerged in this audit. The current #301 changes are still in progress/queued and must be re-polled. None of these results is a production deployment, an authenticated production smoke test, or authorization to enable NEXUS write tools.
