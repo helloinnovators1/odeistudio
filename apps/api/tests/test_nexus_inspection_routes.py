@@ -20,7 +20,7 @@ class FakeAgentLifecycleStore:
         return expected_version + 1
 
     async def get_pending_stop_request(self, **kwargs):
-        if not self.auto_stop or not self.saved_continuations:
+        if not self.auto_stop:
             return None
         return {
             "stop_request_id": "b" * 32,
@@ -566,3 +566,40 @@ def test_nonrepairing_task_cannot_consume_execution_repair_iteration(
         app.state.execution_artifact_store = previous_artifact_store
         app.state.task_store = previous_task_store
 
+
+
+def test_authenticated_stop_endpoint_requests_latest_agent_run(inspection_state):
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/conversations/conversation-1/stop",
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "status": "stopping",
+        "run_id": "run-stop-route",
+        "continuation_version": 2,
+        "stop_requested": True,
+    }
+
+
+def test_inspection_acknowledges_durable_stop_at_safe_checkpoint(
+    inspection_state, monkeypatch,
+):
+    fake_client = FakeClient()
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.auto_stop = True
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        lambda model_id=None: (fake_client, "test-model"),
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json=_payload(),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "waiting"
+    assert response.json()["resumable"] is True
+    assert fake_client.responses.calls == 0
+    assert len(lifecycle.stop_acknowledgements) == 1
+    acknowledgement = lifecycle.stop_acknowledgements[0]
+    assert acknowledgement["expected_version"] == 2
+    assert acknowledgement["worker_id"] == acknowledgement["worker_lease_id"]
