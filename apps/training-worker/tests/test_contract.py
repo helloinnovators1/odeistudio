@@ -111,3 +111,58 @@ def test_artifact_staging_rejects_symlinked_parent_even_when_target_is_inside_ro
 
     with pytest.raises(ContractError, match="non-symlink"):
         stage_artifact(source, "alias/weights.bin", tmp_path / "staged")
+
+
+@pytest.mark.parametrize("schema_version", [True, 1.0, "1", 2])
+def test_signed_envelope_rejects_non_integer_or_unsupported_schema_versions(schema_version):
+    body = {**payload(), "schema_version": schema_version}
+    envelope = {**body, "signature": sign_envelope(body, SECRET)}
+    with pytest.raises(ContractError, match="schema"):
+        verify_envelope(envelope, SECRET)
+
+
+@pytest.mark.parametrize("now", [True, -1, 1.5, "100"])
+def test_signed_envelope_rejects_invalid_clock_values(now):
+    body = payload()
+    envelope = {**body, "signature": sign_envelope(body, SECRET)}
+    with pytest.raises(ContractError, match="clock"):
+        verify_envelope(envelope, SECRET, now=now)
+
+
+@pytest.mark.parametrize("max_lifetime", [True, 0, -1, 86_401, 1.5, "900"])
+def test_signed_envelope_rejects_invalid_lifetime_policy(max_lifetime):
+    body = payload()
+    envelope = {**body, "signature": sign_envelope(body, SECRET)}
+    with pytest.raises(ContractError, match="lifetime"):
+        verify_envelope(envelope, SECRET, max_lifetime_seconds=max_lifetime)
+
+
+@pytest.mark.parametrize("expires_at", [True, 500.0, "500", 0])
+def test_replay_guard_rejects_malformed_expiry_before_database_write(tmp_path, expires_at):
+    guard = EnvelopeReplayGuard(tmp_path / "replay-invalid.sqlite")
+    with pytest.raises(ContractError, match="expiry"):
+        guard.consume({
+            "organization_id": "org", "idempotency_key": "request",
+            "job_id": "a" * 32, "expires_at": expires_at,
+        }, now=100)
+
+
+def test_replay_guard_rejects_invalid_clock_and_job_identity(tmp_path):
+    guard = EnvelopeReplayGuard(tmp_path / "replay-invalid.sqlite")
+    valid = {
+        "organization_id": "org", "idempotency_key": "request",
+        "job_id": "a" * 32, "expires_at": 500,
+    }
+    for now in (True, -1, 1.5, "100"):
+        with pytest.raises(ContractError, match="clock"):
+            guard.consume(valid, now=now)
+    for job_id in (True, "not-a-job-id", "A" * 32):
+        with pytest.raises(ContractError, match="identity"):
+            guard.consume({**valid, "job_id": job_id}, now=100)
+
+
+def test_canonical_json_rejects_non_finite_values():
+    from odei_training_worker.contract import canonical_json
+
+    with pytest.raises(ContractError, match="canonical JSON"):
+        canonical_json({"metric": float("nan")})
