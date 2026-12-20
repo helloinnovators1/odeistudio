@@ -10,7 +10,7 @@ import json
 import os
 import re
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 _JOB_ID = re.compile(r"^[a-f0-9]{16,64}$")
@@ -18,6 +18,24 @@ _JOB_ID = re.compile(r"^[a-f0-9]{16,64}$")
 
 class CheckpointError(ValueError):
     """Raised when a checkpoint cannot be safely committed or recovered."""
+
+
+def _validate_relative_path(relative_path: Any) -> str:
+    if (
+        not isinstance(relative_path, str)
+        or not relative_path
+        or "\x00" in relative_path
+        or "\\" in relative_path
+        or PureWindowsPath(relative_path).drive
+        or PureWindowsPath(relative_path).is_absolute()
+    ):
+        raise CheckpointError("artifact path must be a normalized relative path")
+    parts = relative_path.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        raise CheckpointError("artifact path contains an unsafe path component")
+    if Path(relative_path).is_absolute():
+        raise CheckpointError("artifact path must be relative")
+    return relative_path
 
 
 def _sha256(path: Path) -> str:
@@ -29,15 +47,14 @@ def _sha256(path: Path) -> str:
 
 
 def _safe_artifact(root: Path, relative_path: str) -> Path:
-    if not isinstance(relative_path, str) or not relative_path or Path(relative_path).is_absolute():
-        raise CheckpointError("artifact path must be a non-empty relative path")
-    candidate = root / relative_path
+    relative_path = _validate_relative_path(relative_path)
+    candidate = root.joinpath(*relative_path.split("/"))
     try:
         root_resolved = root.resolve(strict=True)
         # Reject symlinks in every component, including parents. Checking
         # only the final path misses aliases through symlinked directories.
         current = root
-        for part in Path(relative_path).parts:
+        for part in relative_path.split("/"):
             current = current / part
             if current.is_symlink():
                 raise CheckpointError("checkpoint artifacts must not use symlinked path components")
@@ -76,11 +93,18 @@ class CheckpointStore:
             raise CheckpointError("base model revision is required")
         if not isinstance(dataset_fingerprint, str) or not dataset_fingerprint:
             raise CheckpointError("dataset fingerprint is required")
-        if not isinstance(artifact_paths, list) or not artifact_paths or len(set(artifact_paths)) != len(artifact_paths):
-            raise CheckpointError("at least one unique artifact is required")
+        if (
+            not isinstance(artifact_paths, list)
+            or not artifact_paths
+            or any(not isinstance(item, str) for item in artifact_paths)
+        ):
+            raise CheckpointError("at least one string artifact path is required")
+        normalized_paths = [_validate_relative_path(item) for item in artifact_paths]
+        if len(set(normalized_paths)) != len(normalized_paths):
+            raise CheckpointError("checkpoint artifact paths must be unique")
 
         artifacts = []
-        for relative in sorted(artifact_paths):
+        for relative in sorted(normalized_paths):
             path = _safe_artifact(self.root, relative)
             artifacts.append({
                 "path": path.relative_to(self.root).as_posix(),
@@ -144,7 +168,12 @@ class CheckpointStore:
         for _, manifest_path in manifests:
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if manifest.get("schema_version") != 1 or manifest.get("job_id") != job_id:
+                if (
+                    not isinstance(manifest, dict)
+                    or type(manifest.get("schema_version")) is not int
+                    or manifest.get("schema_version") != 1
+                    or manifest.get("job_id") != job_id
+                ):
                     continue
                 if manifest.get("base_model_revision") != expected_base_model_revision:
                     continue
@@ -155,12 +184,20 @@ class CheckpointStore:
                     continue
                 verified = True
                 for artifact in artifacts:
-                    path = _safe_artifact(self.root, artifact["path"])
+                    if not isinstance(artifact, dict):
+                        verified = False
+                        break
+                    path = _safe_artifact(self.root, artifact.get("path"))
+                    size_bytes = artifact.get("size_bytes")
+                    digest = artifact.get("sha256")
                     if (
-                        not isinstance(artifact.get("size_bytes"), int)
-                        or path.stat().st_size != artifact["size_bytes"]
-                        or not re.fullmatch(r"[a-f0-9]{64}", artifact.get("sha256", ""))
-                        or _sha256(path) != artifact["sha256"]
+                        isinstance(size_bytes, bool)
+                        or not isinstance(size_bytes, int)
+                        or size_bytes < 0
+                        or path.stat().st_size != size_bytes
+                        or not isinstance(digest, str)
+                        or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                        or _sha256(path) != digest
                     ):
                         verified = False
                         break
