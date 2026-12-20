@@ -1,0 +1,197 @@
+# ODEI Studio Ecosystem — Global Research and Implementation Ledger
+
+**Snapshot:** 2026-12-20  
+**Repository:** helloinnovators1/odeistudio  
+**Product identity:** ODEI Studio. NEXUS is the autonomous agent surface. Zuri OS is integration/deployment-host context, not the product identity.
+
+This ledger combines architecture research, global product patterns and a repository status assessment. It distinguishes code on main from open Draft PR work. A UI control, interface, test fixture, research document, provider catalogue or green CI run does not prove production operation.
+
+## 1. Whole ecosystem map
+
+| System | Purpose | Responsibilities |
+|---|---|---|
+| ODEI Studio Shell | Main product workspace | Responsive shell, navigation, projects, repositories, settings, IDE and NEXUS entry |
+| IDE Workspace | Human coding surface | Explorer, editor, tabs, diagnostics, output, workspace context and patch review |
+| NEXUS | Autonomous coding/development agent | Ask, Plan, Agent, Debug; model routing; skills/MCP; planning, tools, execution, verification, repair and recovery |
+| ODID | Identity and authorization | OIDC issuer/client/resource/scopes, principal identity, tenant/project authorization and token validation |
+| MAC | Deployment/configuration control plane | Provider connections, environment revisions, deployment plans, approvals, secret references, deployment workers, DNS/TLS and rollback |
+| MAD | Monitoring, analytics and diagnostics | Execution/deployment metrics, incidents, health, audit evidence, rollback/MTTR and telemetry |
+| Model Training & Intelligence | Model/data lifecycle | Dataset governance, isolated training, checkpoints, evaluation, model registry and serving |
+| Workspace Companion | Local execution boundary | User-selected workspace access, file operations, patch transactions, journaling and desktop integration |
+| Skills + MCP | Extensibility | Untrusted skill import, governed tool discovery, scoped credentials and allowlisted MCP servers |
+| Multimodal | Image, voice, video and visual context | Secure attachments, screenshots, transcription, realtime audio, video processing and live capture |
+| Platform / Release | Delivery and operations | CI, security, packaging, hosting, MongoDB, observability, backups, recovery and release gates |
+
+**Authority boundaries:** ODID authenticates; NEXUS plans and requests governed actions; MAC authorizes deployment policy and provider writes; dedicated workers execute; MAD observes measured state. MongoDB-backed task, approval, journal and continuation records are the durable NEXUS system of record. Imported skills, repository content, model output, MCP results and browser content never grant authority.
+
+## 2. Global product and technology research
+
+### Coding agents and IDEs
+
+| Product/project | Reusable pattern | ODEI application |
+|---|---|---|
+| Cursor | Agent planning/execution, repository context, background work, approvals, visual Design Mode, separate dictation and voice chat | One composer, inspectable plans, explicit context, diffs, approvals and visual context |
+| Claude Code | Repository/terminal agent, permission boundaries, hooks, resumable sessions and voice interaction | Governed tool loop, lifecycle recovery and visible permissions |
+| GitHub Copilot / VS Code | Ask/Plan/Agent, workspace context, screenshot markup, voice, extensions | Mode separation, workspace context, accessible controls |
+| Qoder | Autonomous coding workflow, repository understanding and verification | Plan → bounded execution → evidence → review |
+| OpenHands | Agent runtime/workspace separation, SDK, browser/desktop canvas and tools | Isolated execution worker and provider/workspace adapters |
+| Aider | Repository-aware edits, diff review, lint/test feedback and model flexibility | Patch proposal, review and verification |
+| SWE-agent | Issue-to-repository execution, structured tools and evaluation | Reproducible task envelopes and acceptance criteria |
+| Continue | IDE context providers, model configuration and extensibility | Context-provider and model-registry patterns |
+| Cline / Roo Code | Human-visible approvals, browser/terminal/file tools and MCP | Action previews, approval inbox and scoped tools |
+
+### Orchestration and model infrastructure
+
+- **LangGraph:** stateful graphs, checkpoints, interrupts and resumable execution.
+- **AutoGen / CrewAI:** role separation and multi-agent coordination patterns.
+- **MCP:** standardized tool/resource/prompt discovery and invocation.
+- **OpenAI Responses/Agents APIs:** tool calls, structured outputs, streaming and traces.
+- **LiteLLM:** provider normalization, routing, fallback and usage accounting.
+- **Qdrant:** vector retrieval patterns; retrieval never replaces authorization.
+- **vLLM, llama.cpp, Ollama, LM Studio:** local/hosted inference and serving.
+- **Aider / SWE-agent / OpenHands:** code-edit, workspace isolation, verification and benchmark patterns.
+
+**Architecture decision:** reuse patterns and adapters; do not install competing orchestration frameworks as another authority. Preserve ODEI's MongoDB-backed task system, tenant isolation, approvals, execution worker and audit architecture.
+
+### Multimodal research
+
+| Product | Public pattern observed | ODEI implication |
+|---|---|---|
+| Cursor | Dictation separate from duplex voice; Design Mode combines selected elements, DOM/component context, screenshot and annotations | Separate dictation and live voice; screenshot plus safe element metadata |
+| Claude / Claude Code | Voice conversation in same thread; image uploads and vision API; Claude Code voice calls announced in beta in Dec 2026 | Preserve thread/task identity and visible approvals |
+| Copilot / VS Code | Dictation, spoken Voice Mode, image/PDF context, region/window screenshots and markup | Accessible capture, transcript and annotation surfaces |
+| OpenHands Agent Canvas | Optional dictation, configurable transcription endpoint, image thumbnails/content | Provider-neutral STT adapter and image content contract |
+| OpenAI GPT-Live | Full-duplex audio, interruption, image input and live video; sampled frames can be delegated downstream | Realtime adapter delegates to durable NEXUS tasks |
+| Google Gemini Live | Stateful audio/video streaming, VAD, transcription and JPEG frame input | Frame sampling and explicit resolution/cost controls |
+
+Recommended modality paths:
+1. Dictation: microphone → STT adapter → editable draft → explicit send.
+2. Live voice: WebRTC/WebSocket → ephemeral realtime session → transcript/events → existing NEXUS task coordinator.
+3. Images/screenshots: validate/scan → private object storage → tenant-bound attachment ID → model capability routing.
+4. Video: isolated processing worker → audio transcript and timestamped keyframes/segments → bounded model context.
+5. Live camera/screen: explicit opt-in, visible active indicator, bounded frame sampling and one-action stop.
+6. Voice-triggered tools use the same identity, project, argument digest, approval, one-use consumption and audit rules as typed commands.
+
+### Hosting, deployment and infrastructure
+
+Target provider families include Vercel, Namecheap, Bluehost/cPanel/WHM, Cloudflare, DigitalOcean, AWS, Google Cloud, Azure, container registries, VPS, Docker and Kubernetes.
+
+MAC should provide normalized provider adapters (connect, validate, discover, inspect, plan, apply, verify, rollback, DNS/TLS, logs/metrics/cost where supported), offline preflight, connected target validation, KMS-backed secret references, a dedicated deployment worker, default-deny egress, lease fencing, idempotency, exact-plan approval and post-deployment verification. No automatic paid provisioning or guessed provider capability. A successful login is not deployment readiness; a queued attempt is not a deployment.
+
+### Model training and intelligence
+
+Target lifecycle: governed data ingestion → provenance/consent/retention → dataset validation and PII/secret screening → isolated training/evaluation jobs → hardware/compute selection → signed job envelope and lease fencing → checkpoint/cancel/retry → artifacts and evaluation → model registry → controlled serving/promotion/rollback. Heavy training and media processing stay out of the public API process. User chats/media are not silently collected for training.
+
+### Security and operations
+
+- MongoDB transactions require replica-set or sharded topology; prove production data identity, intended data state, backups and restore.
+- Enforce tenant/project/conversation/actor/run binding at every boundary.
+- Encrypt at rest/in transit; rotate keys; redact secrets; preserve audit integrity and retention/deletion.
+- Exact-head CI, dependency audits, secret scanning, CodeQL, container smoke tests and independent review are separate evidence.
+- Desktop releases require platform packaging and acceptance; responsive/accessibility tests are release criteria.
+- Correlated run IDs, logs, traces, SLOs, alerts, incident response and rollback evidence are required.
+
+## 3. Implementation status (repository evidence, 2026-12-20)
+
+### Product shell and IDE
+**Implemented foundations:** web shell/navigation, project and repository surfaces, IDE/NEXUS entry points, Monaco editor foundation, guarded in-memory editing, browser selected-root read-only workspace access, bounded file listing/preview and desktop companion bridge.
+
+**Partial / open PR:** responsive layout and accessibility/E2E corrections are in PR #255 (Draft, unmerged). Full mobile/tablet/narrow/short viewport acceptance is not complete. General interactive terminal/shell authority is not established. Semantic repository symbol indexing is not complete.
+
+### NEXUS
+**Implemented in integration work:** Ask/Plan/Agent/Debug surfaces; streaming chat; model catalogue/selection; project-scoped conversations; server-side provider routing; bounded and redacted workspace excerpts; task APIs; execution profiles; snapshot workflow; queue/status/cancellation; events, diagnostics and artifacts; governed tool registry; skills import/enable/disable/delete (imports untrusted and disabled); MCP allowlisting and encrypted per-user/project bearer credentials; encrypted continuation/checkpoint foundations; owner/project scope binding; version fencing and worker leases; stop/resume and run discovery; tool approval records and exact-argument binding; encrypted tool journal and ambiguous-side-effect reconciliation.
+
+**Partial / deployment-dependent:** provider credentials; worker fleet and concurrency; crash/restart acceptance; heartbeat/expiry sweeper; full independent result verification; autonomous repair/reverification; parallel/background scheduling; semantic indexing; MCP OAuth/refresh; cloud skill sync receiver configuration; historical usage/cost/budget aggregation; browser automation and event-driven agent integration.
+
+**Not enabled:** write-capable Agent tools. Keep deny-by-default until full approval, one-use, verification, recovery and security gates pass. General-purpose arbitrary terminal execution is not established.
+
+### Workspace and patch execution
+**Implemented foundations:** explicit workspace selection; bounded reads; secret-redacted context; review-only patch proposals; separate approval/apply workflow; local write-ahead journal, hashes, conflict handling and durability receipts.
+
+**Partial:** cross-platform crash/restart acceptance, companion lease/GridFS recovery and full rollback/recovery acceptance.
+
+### MAC and MAD
+**Implemented foundations:** MAC RBAC/audit, versioned environment revisions, approval/promotion/rollback draft flows, compare-and-set controls, secret-reference validation, durable idempotent deployment-attempt ledger, worker lease/fencing and provider-neutral orchestration contract. MAD metrics and incident list/transition surfaces have server-side authorization.
+
+**Partial / open PR #264:** universal deployment readiness engine and provider connection manager foundations.
+
+**Not proven:** production KMS resolver, complete provider catalogue/UI, real Vercel/Namecheap/Bluehost/cloud adapters, running hardened deployment worker, provider-specific rollback/compensation, drift reconciliation, complete DNS/TLS acceptance and continuous live telemetry.
+
+### Model training
+**Open PR #250:** model-training job and lease service foundations, API integration, tests, MongoDB lease integration coverage and research/plan documentation.
+
+**Not proven:** complete dataset governance, real isolated GPU/CPU workers and provider adapters, production checkpoint/cancel/retry, full artifact/evaluation/registry/serving lifecycle and cost/quality/drift monitoring. PR #250 remains Draft/unmerged.
+
+### Multimodal
+**Open PRs:** strict image attachment metadata/payload contracts and owner-scoped quarantine storage in PR #275; browser file picker, clipboard, drag/drop, separate private-storage consent, removal and cancellation in integration work.
+
+**Not implemented/proven:** image scanning/safe decode and model dispatch; message-to-attachment binding; desktop screenshot capture/annotation; voice dictation; realtime voice; video upload; live camera/screen. PR #273 contains global research and audit, not shipped modality support.
+
+### Identity, production and release
+**Implemented foundations:** OIDC validation and project-scoped authorization patterns; strict production MongoDB source confirmation gate in PR #267; production readiness/smoke scripts; API/web/MongoDB/security/container/desktop CI workflows.
+
+**Blocking:** actual production ODID issuer/client/audience/JWKS/scopes/callback; confirmed API origin and server-side secrets; verified production MongoDB target/data/topology/least privilege/backup/restore; worker fleet; authenticated lifecycle acceptance; production Vercel deployment; protected-main/independent review proof; full desktop platform acceptance.
+
+## 4. Active workstreams
+
+| Work | State observed |
+|---|---|
+| PR #296 / issue #88 — durable NEXUS lifecycle and worker fencing | Draft; current exact-head CI correction in progress; full security/recovery acceptance remains |
+| PR #259 — NEXUS companion/settings/skills/MCP integration | Draft |
+| PR #290–295 — lifecycle storage, checkpoint, resume and schema binding | Draft |
+| PR #273 — multimodal research/audit | Draft documentation |
+| PR #275 — image attachment contracts | Draft; model dispatch/scanning still gated |
+| PR #264 — MAC deployment readiness | Draft |
+| PR #250 — model training platform | Draft |
+| PR #255 — responsive shell/accessibility | Draft |
+| PR #254 / #267 — production API and MongoDB readiness | Draft |
+| Issues #265 / #84 — MongoDB and deployment readiness | Open blockers |
+| Issues #63 / #64 — main protection and browser E2E/accessibility | Open |
+| Issues #86/#87/#89/#90/#195 — indexing, companion recovery, parallel agents, browser/MCP automation and dependency dispatch | Open |
+
+PRs listed above were observed open and Draft in this snapshot. Refresh live metadata before making release decisions.
+
+## 5. Priority execution sequence
+
+**P0 — NEXUS correctness/security**
+1. Fix current PR #296 exact-head API CI regression; rerun full matrix.
+2. Verify approval creation → explicit decision → exact principal/project/tool/argument binding → atomic one-use consumption in the actual model-tool loop.
+3. Add replica-set concurrency and process-kill/restart/multi-worker fault injection.
+4. Verify encrypted continuation, lease heartbeat/expiry, stop acknowledgement, stale-worker fencing and ambiguous-side-effect reconciliation.
+5. Independently verify tool results; keep write tools disabled until all gates pass.
+
+**P1 — integrate core platform**
+1. Reconcile PRs #259–296 in dependency order; do not blindly merge duplicate/conflicting branches.
+2. Finish cross-platform companion transaction recovery.
+3. Complete project-scoped code indexing and semantic retrieval.
+4. Complete durable queue scheduling, parallel/background lifecycle and workflow dependency gating.
+5. Complete skills/MCP OAuth and cloud receiver with least privilege.
+
+**P2 — multimodal and training**
+1. Finish image scanning, safe decode, message binding and provider routing.
+2. Implement dictation, then live voice with transcript continuity and approval parity.
+3. Add isolated video processing and opt-in live screen/camera.
+4. Complete dataset governance, isolated training workers, checkpoint/evaluation/registry and serving.
+
+**P3 — MAC/MAD and production**
+1. Complete vault and MAC provider adapter/worker.
+2. Implement real providers only after authorized account access and conformance tests.
+3. Complete measured MAD telemetry, incident, rollback and drift coverage.
+4. Confirm ODID, MongoDB, backups/restore, CORS, API origin and worker fleet.
+5. Deploy to intended environment and run authenticated E2E acceptance.
+6. Enforce protected main, independent review and exact-head required CI.
+7. Complete desktop packaging and responsive/accessibility regression.
+
+## 6. Release decision
+
+**Production: NO-GO.** NEXUS lifecycle acceptance remains incomplete; the latest PR #296 API CI run exposed a test assertion mismatch after the approval transition fix; production MongoDB identity/data readiness, ODID configuration, worker fleet, authenticated lifecycle and production API deployment are not proven. Vercel deployment was previously blocked by daily deployment quota.
+
+This is not a claim that nothing is implemented: substantial foundations exist. It means open PR implementation, CI success, provider connection, liveness and a deployed frontend must not be confused with production-ready end-to-end operation.
+
+## 7. Research sources
+
+**Repository research:** [NEXUS multimodal PR #273](https://github.com/helloinnovators1/odeistudio/pull/273) · [NEXUS capability matrix PR #259](https://github.com/helloinnovators1/odeistudio/pull/259) · [MAC readiness PR #264](https://github.com/helloinnovators1/odeistudio/pull/264) · [Training platform PR #250](https://github.com/helloinnovators1/odeistudio/pull/250) · [Project architecture PR #205](https://github.com/helloinnovators1/odeistudio/pull/205) · [Operational gap register PR #209](https://github.com/helloinnovators1/odeistudio/pull/209)
+
+**Primary external docs:** [Cursor voice](https://cursor.com/changelog/voice-chat) · [Cursor Design Mode](https://cursor.com/blog/design-mode) · [Claude voice](https://support.claude.com/en/articles/11101966-use-voice-mode) · [Claude vision](https://platform.claude.com/docs/en/build-with-claude/vision) · [Claude Code voice](https://claude.com/changelog/voice-conversations-in-claude-code) · [VS Code voice](https://code.visualstudio.com/docs/configure/accessibility/voice) · [VS Code chat context](https://code.visualstudio.com/docs/chat/copilot-chat-context) · [OpenHands Agent Canvas](https://docs.openhands.dev/openhands/usage/agent-canvas/overview) · [OpenAI live guide](https://developers.openai.com/api/docs/guides/live) · [OpenAI delegation](https://developers.openai.com/api/docs/guides/live-delegation) · [Gemini Live](https://docs.cloud.google.com/gemini/platform/models/live-api) · [MCP specification](https://modelcontextprotocol.io/specification) · [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) · [Aider](https://aider.chat/docs/) · [SWE-agent](https://swe-agent.com/latest/) · [vLLM](https://docs.vllm.ai/) · [Ollama](https://docs.ollama.com/).
+
+**Research limitation:** model IDs, feature availability, pricing, quotas, regions and APIs change. Revalidate official provider documentation and account-specific entitlements before implementation/deployment. This is a repository-grounded snapshot, not a claim that all external features are available to this account.
