@@ -21,6 +21,8 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+MAX_SERIALIZED_PAYLOAD_BYTES = 16 * 1024 * 1024
+MAX_RECEIPT_BYTES = 64 * 1024
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -333,7 +335,14 @@ class DurableWorkspaceJournal:
         results = []
         for row in rows:
             try:
-                payload = json.loads(row["payload_json"])
+                payload_json = row["payload_json"]
+                if (
+                    not isinstance(payload_json, str)
+                    or len(payload_json.encode("utf-8", errors="strict"))
+                    > MAX_SERIALIZED_PAYLOAD_BYTES
+                ):
+                    raise ValueError("serialized payload exceeds its storage limit")
+                payload = json.loads(payload_json)
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
                 for entry in payload:
@@ -368,7 +377,13 @@ class DurableWorkspaceJournal:
         if row is None:
             return None
         try:
-            receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
+            receipt_json = row["receipt_json"]
+            if receipt_json is not None and (
+                not isinstance(receipt_json, str)
+                or len(receipt_json.encode("utf-8", errors="strict")) > MAX_RECEIPT_BYTES
+            ):
+                raise ValueError("receipt exceeds its storage limit")
+            receipt = json.loads(receipt_json) if receipt_json else None
             if receipt is not None and not isinstance(receipt, dict):
                 raise ValueError("receipt is not an object")
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
