@@ -10,7 +10,11 @@ from odei_api.security.auth import Principal, get_current_principal
 
 class FakeAgentLifecycleStore:
     """Explicit test double for routes whose Agent tests exercise model/tool behavior."""
-    async def save_continuation(self, *, expected_version, **_kwargs):
+    def __init__(self):
+        self.saved_continuations = []
+
+    async def save_continuation(self, *, expected_version, **kwargs):
+        self.saved_continuations.append(kwargs)
         return expected_version + 1
 
     async def complete_continuation(self, *, expected_version, **_kwargs):
@@ -141,6 +145,16 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     )
     assert response.status_code == 200, response.text
     assert response.json()["tool_names"] == ["read_attached_excerpt"]
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    assert lifecycle.saved_continuations
+    for checkpoint in lifecycle.saved_continuations:
+        persisted = checkpoint["payload"]
+        assert persisted["model"] == "test-model"
+        assert persisted["mode"] == "agent"
+        assert persisted["workspace_files"] == _payload()["workspace_files"]
+    assert {item["payload"]["stage"] for item in lifecycle.saved_continuations} >= {
+        "before_provider", "provider_response", "tool_round_completed",
+    }
     actions = [event["action"] for event in audit.events]
     assert "nexus.tool.started" in actions
     assert "nexus.tool.completed" in actions
