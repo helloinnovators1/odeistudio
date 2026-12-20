@@ -4,6 +4,8 @@ import {
   sendNexusChat,
   sendNexusChatStream,
   sendNexusChatInspection,
+  requestNexusAgentStop,
+  resumeNexusAgent,
   createNexusConversation,
   deleteNexusConversation,
   listNexusConversations,
@@ -322,6 +324,66 @@ describe("NEXUS chat transport", () => {
       ...base, conversationId: "conversation-1",
       workspaceFiles: [{ path: "src/main.py", content: "x" }],
     }, unsafe)).rejects.toThrow("invalid inspection response contract");
+  });
+
+
+  it("accepts a durable safe-boundary suspension response from Agent inspection", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "waiting", run_id: "run-1", continuation_version: 4,
+      conversation_id: "conversation-1", read_only: true, resumable: true,
+    }), { status: 200 }));
+    const result = await sendNexusChatInspection({
+      ...base, conversationId: "conversation-1",
+      workspaceFiles: [{ path: "src/main.py", content: "print('ready')" }],
+    }, fetcher);
+    expect(result).toMatchObject({
+      status: "waiting", run_id: "run-1",
+      continuation_version: 4, resumable: true,
+    });
+  });
+
+  it("requests a project-scoped durable Agent stop without exposing credentials", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      status: "stopping", run_id: "run-1",
+      continuation_version: 3, stop_requested: true,
+    }), { status: 200 }));
+    const result = await requestNexusAgentStop(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "conversation-1", base.accessToken, fetcher,
+    );
+    expect(result).toMatchObject({ status: "stopping", run_id: "run-1", continuation_version: 3 });
+    const [url, init] = fetcher.mock.calls[0];
+    expect(String(url)).toContain("/nexus/conversations/conversation-1/stop");
+    expect(init?.method).toBe("POST");
+    expect(init?.credentials).toBe("omit");
+    expect(init?.cache).toBe("no-store");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer ephemeral-token");
+  });
+
+  it("resumes a claimed Agent checkpoint with explicit consent and exact version", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      answer: "The recovered Agent completed the task.", model: "test-model",
+      read_only: true, tools_executed: 0, tool_names: [],
+      conversation_persisted: true, conversation_id: "conversation-1",
+      run_id: "run-1", resumed: true,
+    }), { status: 200 }));
+    const result = await resumeNexusAgent(
+      base.apiBaseUrl, base.organizationId, base.projectId,
+      "run-1", "conversation-1", 4, base.accessToken, fetcher,
+    );
+    expect(result).toMatchObject({
+      answer: "The recovered Agent completed the task.",
+      run_id: "run-1", resumed: true,
+    });
+    const [url, init] = fetcher.mock.calls[0];
+    expect(String(url)).toContain("/nexus/agent-runs/run-1/resume");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      conversation_id: "conversation-1",
+      expected_version: 4,
+      cloud_model_consent: true,
+    });
+    expect(init?.credentials).toBe("omit");
+    expect(init?.cache).toBe("no-store");
   });
 
   it("requires explicit attached excerpts before repository inspection", async () => {
