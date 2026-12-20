@@ -9,6 +9,7 @@ import pytest
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
     DurableWorkspaceLease,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -521,3 +522,17 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("root_key", ["", "g" * 64, "A" * 64, "a" * 63, "a" * 65])
+def test_workspace_lease_rejects_malformed_root_identity_before_lock_creation(
+    tmp_path, root_key,
+):
+    lease_directory = tmp_path / "leases"
+    lease = DurableWorkspaceLease(lease_directory)
+
+    with pytest.raises(ValueError, match="root identity is invalid"):
+        with lease.acquire(root_key):
+            pytest.fail("Malformed root identity must never acquire a lease")
+
+    assert list(lease_directory.iterdir()) == []
