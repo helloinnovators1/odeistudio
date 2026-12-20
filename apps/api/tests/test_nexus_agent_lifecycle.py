@@ -231,6 +231,13 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
         suspended = await store.suspend_continuation(**scope, expected_version=version)
         assert suspended["status"] == "waiting"
         assert suspended["version"] == version + 1
+        with pytest.raises(NexusAgentLifecycleError, match="version, owner, or status changed"):
+            await store.save_continuation(
+                **scope, expected_version=suspended["version"],
+                payload={"stage": "before_provider", "history": []},
+            )
+        assert continuations.document["status"] == "waiting"
+        assert continuations.document["version"] == suspended["version"]
         claimed = await store.claim_continuation(**scope, expected_version=suspended["version"])
         assert claimed["status"] == "running"
         assert claimed["state"]["stage"] == "tool_round_completed"
