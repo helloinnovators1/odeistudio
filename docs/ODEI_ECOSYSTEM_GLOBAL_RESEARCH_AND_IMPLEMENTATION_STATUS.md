@@ -761,3 +761,19 @@ These are exact-head workflow observations, not proof of module completeness. Ma
 - PR #296 head `d225eead3a0e06b054964a854aba57eb87019f1a`: API container build completed successfully. API CI Ubuntu Python 3.10/3.12, desktop-security and production-smoke-script passed; Windows Python 3.10/3.12 were in progress and MongoDB integration/web were queued. Security CodeQL and desktop dependency audit passed; web dependency audit was in progress; secret and Python dependency scans queued. Overall workflows remain incomplete.
 - PR #301 head `05bec89df38009b38a4e43776dd99c1bc7d087db`: all five security jobs passed; API container build passed; Windows Python 3.10/3.12, MongoDB integration, production smoke and desktop-security passed; Ubuntu Python 3.10/3.12 and web jobs were in progress. Desktop packaging for Linux/Windows/macOS had passed. API CI and Security workflow completion still pending at the poll.
 - No merge, deployment, or production-readiness claim follows from these partial workflow results.
+
+
+## Additional Companion journal hardening — 2026-12-20
+
+PR #301 was extended with durable receipt validation:
+- Finalization now requires a receipt object, rejects non-JSON values (including NaN/Infinity), enforces strict UTF-8 encoding and retains the 64 KiB bound.
+- Receipt reads now fail closed with `WorkspaceJournalError` when persisted JSON is malformed or is not an object.
+- Regression tests cover non-object receipts, non-standard numeric JSON, and corrupted persisted receipt shape.
+- Commits: service `6053821878b98c24cb9969a76c6c0dcf93217fc3`; tests/head `ff66da9b08f0d08809c77fdecf20bb09cd105ded`.
+- Exact-head workflows for this newest commit had not yet appeared at the time of the poll; validation is pending. Earlier PR #301 head `05bec89df38009b38a4e43776dd99c1bc7d087db` had API CI, security scanning, container build and Linux/Windows/macOS packaging pass in full.
+
+## Newly confirmed NEXUS CI — 2026-12-20
+
+PR #296 head `d225eead3a0e06b054964a854aba57eb87019f1a` now has successful API CI (8 jobs), Security Scanning (5 jobs) and API Container Build. This validates that commit's tests/build/scans only; it does not establish full governed model-tool write execution or production readiness.
+
+The ledger PR #297 head `50d43a7c70a9cdacf64d828b486c3b31f862a4a4` also completed API CI (8 jobs), Security Scanning (5 jobs) and Linux/Windows/macOS packaging successfully; draft release-asset publication was skipped.
