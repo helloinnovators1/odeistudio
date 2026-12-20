@@ -8,8 +8,8 @@ from odei_api.services.nexus_agent_lifecycle import (
     MongoNexusAgentLifecycleStore,
     NexusAgentLifecycleError,
     _canonical,
-    _scope_aad,
     decode_lifecycle_key,
+    _scope_aad,
 )
 
 
