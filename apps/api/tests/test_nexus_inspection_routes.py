@@ -147,6 +147,11 @@ def test_inspection_dispatches_tools_through_registry_and_persists_scoped_audit(
     assert response.json()["tool_names"] == ["read_attached_excerpt"]
     lifecycle = app.state.nexus_agent_lifecycle_store
     assert lifecycle.saved_continuations
+    worker_leases = {checkpoint["worker_lease_id"] for checkpoint in lifecycle.saved_continuations}
+    assert len(worker_leases) == 1
+    worker_lease_id = next(iter(worker_leases))
+    assert len(worker_lease_id) == 32
+    assert all(char in "0123456789abcdef" for char in worker_lease_id)
     for checkpoint in lifecycle.saved_continuations:
         persisted = checkpoint["payload"]
         assert persisted["model"] == "test-model"
