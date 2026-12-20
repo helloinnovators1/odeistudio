@@ -991,3 +991,12 @@ This update adds research that changes ODEI's acceptance strategy. The literatur
 6. Include memory, skill/MCP, browser, terminal, dependency and supply-chain attack paths in the threat model. Validate prevention, detection, containment and recovery, not just static allowlists.
 
 These are research-informed acceptance requirements and backlog additions, not claims that the corresponding product capabilities have already been implemented.
+
+
+### Follow-up CI poll — 2026-12-20
+
+- PR #301 head `8fd956f85891fec9b4a7d86c3608ef354b210a3f`: API CI, API Container Build and Security Scanning completed successfully. Desktop Release: Linux and macOS packaging jobs completed successfully; Windows packaging remains in progress. This is a 3/4 completed workflow result with the Desktop workflow still active, not an all-platform pass.
+- PR #307 head `47428593c33232ddd3fea0059ecea2792eb9559d`: API CI, Security Scanning and Desktop Release completed successfully. No API Container Build run was returned for this head; do not mark the container workflow green.
+- PR #296 head `09c121241db3e25346882294032bdff601989900`: API CI, API Container Build and Security Scanning completed successfully. These validate the worker stop-acknowledgement/fencing change on that head only; the overall NEXUS approval-to-write lifecycle remains incomplete and write-capable tools stay disabled.
+- PR #295 head `350169cea491696d504744dc24e35e385b6a1c6f`: API CI, API Container Build and Security Scanning completed successfully. Tool-schema-bound checkpoint resume remains a branch-level foundation; do not infer end-to-end write execution acceptance.
+- Research ledger refreshed on PR #305 with 2026 agentic engineering-process, backend integration, multi-language task and code-agent security benchmark findings. Documentation-only update returned no workflow runs; no runtime validation is claimed for this documentation commit.
