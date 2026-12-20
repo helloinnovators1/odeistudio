@@ -63,6 +63,39 @@ async def test_unauthorized_project_is_hidden():
     assert error.value.detail["code"] == "PROJECT_NOT_FOUND"
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("organization_id", ""),
+        ("organization_id", " org-1"),
+        ("organization_id", "org-1 "),
+        ("organization_id", "o" * 129),
+        ("project_id", ""),
+        ("project_id", " project-1"),
+        ("project_id", "p" * 129),
+        ("identity_issuer", " https://identity.example/"),
+        ("identity_subject", "user-1\\n"),
+        ("identity_subject", "u" * 257),
+        ("organization_id", None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_project_access_rejects_noncanonical_tenant_and_identity_identifiers(field, value):
+    arguments = {
+        "organization_id": "org-1",
+        "project_id": "project-1",
+        "identity_issuer": "https://identity.example/",
+        "identity_subject": "user-1",
+    }
+    arguments[field] = value
+    projects = Collection(None)
+    memberships = Collection(None)
+    with pytest.raises(ValueError, match=field):
+        await require_project_access(projects, memberships, **arguments)
+    assert projects.query is None
+    assert memberships.query is None
+
+
 @pytest.mark.asyncio
 async def test_project_query_is_tenant_and_active_status_scoped():
     projects = Collection(None)
