@@ -597,6 +597,7 @@ def test_agent_rejects_resume_checkpoint_with_inconsistent_call_history(tmp_path
         "tool_names": ["read_attached_excerpt"],
         "model": "test-model",
         "mode": "agent",
+        "tool_schema_sha256": _tool_schema_fingerprint(SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]).schemas()),
         "workspace_files": [{"path": "src/main.py", "content": "x"}],
     }
     with pytest.raises(AgentRuntimeError, match="replay counters"):
@@ -622,6 +623,7 @@ def test_agent_rejects_resume_when_attached_workspace_context_changes():
         "tool_names": [],
         "model": "test-model",
         "mode": "agent",
+        "tool_schema_sha256": _tool_schema_fingerprint(SelectedExcerptTools([{"path": "src/main.py", "content": "x"}]).schemas()),
         "workspace_files": [{"path": "src/original.py", "content": "trusted snapshot"}],
     }
     with pytest.raises(AgentRuntimeError, match="workspace context"):
