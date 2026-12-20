@@ -1146,3 +1146,14 @@ Implementation commit: `bdc99c45e13ed2b4b6f25c952bc1278b191df185`. Test commit/c
 **PR #191 — MAD rollback telemetry exact-limit correction.** Current head `025111955599859332b03839b3cbdb71fbdc16d3`. API CI run `50652121906` passed (8/8), API Container Build run `50652121780` passed (1/1), and Security Scanning run `50652121835` passed (5/5). Desktop Release run `50652121915` completed all three native package jobs successfully (macOS, Windows and Linux); GitHub release asset publication was skipped, so this is packaging validation, not a published release. PR remains Draft/open and unmerged; live MAD telemetry, alerting, SLOs and operational acceptance remain outstanding.
 
 The combined status also showed a Vercel API deployment failure associated with the known build-rate-limit page. No deployment retry, quota workaround, production traffic change or secret mutation was performed.
+
+
+### Exact-head validation refresh — repository intelligence, MCP and Companion (2026-12-20)
+
+**PR #303 — repository-index query bounds.** Head `9c2a4059d6a59b91dcb2578ad6d95439b48f3b41`: API CI run `50620532438` passed 8/8, API Container Build `50620532332` passed 1/1, Security Scanning `50620532329` passed 5/5, and Desktop Release `50620532323` packaged all three platforms successfully; release asset publication was skipped. Changes bound semantic vector dimensions/magnitude and reject invalid search limits/names before database access. PR remains Draft/unmerged; broader language-aware indexing and retrieval quality acceptance remain open.
+
+**PR #302 — MCP optional tool schema validation.** Head `3d9685060446ef1aa8ab0be2cf57c4f5521a0e0f`: API CI run `50637484250` passed 8/8, API Container Build `50637484220` passed 1/1, Security Scanning `50637484269` passed 5/5, and Desktop Release `50637484213` packaged all three platforms successfully; release asset publication was skipped. The schema narrowing preserves optional arguments while validating types, bounds, enums and dispatch arguments. PR remains Draft/unmerged; MCP OAuth lifecycle, credential rotation, production connections and end-to-end authenticated dispatch remain open.
+
+**PR #301 — Companion journal root-key and persisted-record validation.** Head `8fd956f85891fec9b4a7d86c3608ef354b210a3f`: API CI run `50649662649` passed 8/8, API Container Build `50649662684` passed 1/1, Security Scanning `50649662585` passed 5/5, and Desktop Release `50649662578` packaged all three platforms successfully; release asset publication was skipped. Changes validate root identity on reads, bound and revalidate persisted journal payloads/receipts, reject malformed JSON values and add corruption/size/identity regressions. PR remains Draft/unmerged; full multi-file crash/restart and Windows 10 build 18362 acceptance remain open.
+
+All these results are exact-head CI evidence for the listed PR commits only. No PR is merged by this update, and packaging success is not a published desktop release.
