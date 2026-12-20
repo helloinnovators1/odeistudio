@@ -907,3 +907,47 @@ def test_claim_rotates_worker_lease_and_rejects_previous_worker():
         assert next_version == claimed["version"] + 1
 
     asyncio.run(exercise())
+
+
+def test_worker_can_persist_safe_boundary_while_stop_is_pending_then_acknowledge():
+    import asyncio
+
+    continuations = _ContinuationCollection()
+    store = MongoNexusAgentLifecycleStore(
+        continuations=continuations, approvals=object(), evidence=object(),
+        key=os.urandom(32), client=object(), projects=_AuthorizedProjects(),
+        project_memberships=_AuthorizedMemberships(),
+    )
+    scope = {
+        "organization_id": "org", "project_id": "project",
+        "conversation_id": "conversation", "actor_issuer": "https://identity.example",
+        "actor_subject": "user", "run_id": "run-stop-boundary",
+    }
+    lease = "d" * 32
+
+    async def exercise():
+        version = await store.save_continuation(
+            **scope, expected_version=0, worker_lease_id=lease,
+            payload={"stage": "provider_response", "history": []},
+        )
+        requested = await store.request_continuation_stop(
+            **scope, expected_version=version, worker_id="worker-1",
+            worker_lease_id=lease,
+        )
+        assert requested["status"] == "stopping"
+        # The worker must be allowed to finish the in-flight operation and
+        # persist the resulting safe boundary without reopening the run.
+        safe_version = await store.save_continuation(
+            **scope, expected_version=requested["version"], worker_lease_id=lease,
+            payload={"stage": "tool_round_completed", "history": []},
+        )
+        assert continuations.document["status"] == "stopping"
+        acknowledged = await store.acknowledge_continuation_stop(
+            **scope, expected_version=safe_version, worker_id="worker-1",
+            stop_request_id=requested["stop_request_id"], worker_lease_id=lease,
+        )
+        assert acknowledged["status"] == "waiting"
+        assert acknowledged["state"]["stage"] == "tool_round_completed"
+        assert continuations.document["active_worker_lease_id"] is None
+
+    asyncio.run(exercise())
