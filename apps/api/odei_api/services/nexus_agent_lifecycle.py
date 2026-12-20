@@ -339,27 +339,22 @@ class MongoNexusAgentLifecycleStore:
             "state": self._decrypt(record["encrypted_state"], aad),
         }
 
-    async def suspend_continuation(
+    async def request_continuation_stop(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
-        expected_version: int,
+        expected_version: int, worker_id: str,
     ) -> dict[str, Any]:
-        """Atomically yield a live run only at a checkpoint safe to replay."""
-        loaded = await self.load_continuation(
+        """Request cooperative stop; a checkpoint is not claimable until worker acknowledgement."""
+        await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
-            conversation_id=conversation_id, actor_issuer=actor_issuer,
-            actor_subject=actor_subject, run_id=run_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
         )
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
-        if loaded["version"] != expected_version or loaded["status"] != "running":
-            raise NexusAgentLifecycleError("Only the current running continuation can be suspended")
-        state = loaded["state"]
-        if state.get("stage") not in {"before_provider", "tool_round_completed"}:
-            raise NexusAgentLifecycleError(
-                "Continuation cannot be suspended at an unsafe replay boundary"
-            )
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
+            raise NexusAgentLifecycleError("Continuation worker identity is invalid")
         now = datetime.now(timezone.utc)
+        stop_request_id = uuid4().hex
         record = await self._continuations.find_one_and_update(
             {
                 "organization_id": organization_id, "project_id": project_id,
@@ -368,15 +363,90 @@ class MongoNexusAgentLifecycleStore:
                 "version": expected_version, "status": "running",
                 "expires_at": {"$gt": now},
             },
-            {"$set": {"status": "waiting", "suspended_at": now, "updated_at": now},
-             "$inc": {"version": 1}},
+            {"$set": {
+                "status": "stopping", "stop_request_id": stop_request_id,
+                "stop_worker_id": worker_id, "stop_requested_at": now,
+                "updated_at": now,
+            }, "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
         )
         if record is None:
             raise NexusAgentLifecycleError(
-                "Continuation changed before suspension could be committed"
+                "Continuation changed before a cooperative stop could be requested"
             )
-        return {"version": int(record["version"]), "status": "waiting", "state": state}
+        return {
+            "version": int(record["version"]),
+            "status": "stopping",
+            "stop_request_id": stop_request_id,
+            "worker_id": worker_id,
+        }
+
+    async def acknowledge_continuation_stop(
+        self, *, organization_id: str, project_id: str, conversation_id: str,
+        actor_issuer: str, actor_subject: str, run_id: str,
+        expected_version: int, worker_id: str, stop_request_id: str,
+    ) -> dict[str, Any]:
+        """Accept a matching worker acknowledgement only at a safe replay boundary."""
+        await self._authorize_project_scope(
+            organization_id=organization_id, project_id=project_id,
+            actor_issuer=actor_issuer, actor_subject=actor_subject,
+        )
+        if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+            raise NexusAgentLifecycleError("Continuation version is invalid")
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
+            raise NexusAgentLifecycleError("Continuation worker identity is invalid")
+        if not isinstance(stop_request_id, str) or len(stop_request_id) != 32:
+            raise NexusAgentLifecycleError("Continuation stop request identity is invalid")
+        now = datetime.now(timezone.utc)
+        query = {
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "run_id": run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "version": expected_version, "status": "stopping",
+            "stop_request_id": stop_request_id, "stop_worker_id": worker_id,
+            "expires_at": {"$gt": now},
+        }
+        record = await self._continuations.find_one(query)
+        if record is None:
+            raise NexusAgentLifecycleError(
+                "Worker stop acknowledgement is stale, mismatched, or no longer owned"
+            )
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=run_id,
+        )
+        try:
+            state = self._decrypt(record["encrypted_state"], aad)
+        except NexusAgentLifecycleError:
+            await self._continuations.find_one_and_update(
+                query,
+                {"$set": {"status": "interrupted", "updated_at": now}},
+                return_document=ReturnDocument.AFTER,
+            )
+            raise
+        if state.get("stage") not in {"before_provider", "tool_round_completed"}:
+            raise NexusAgentLifecycleError(
+                "Worker cannot acknowledge suspension at an unsafe replay boundary"
+            )
+        acknowledged = await self._continuations.find_one_and_update(
+            query,
+            {"$set": {
+                "status": "waiting", "stop_acknowledged_at": now,
+                "updated_at": now,
+            }, "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if acknowledged is None:
+            raise NexusAgentLifecycleError(
+                "Continuation changed before the worker stop acknowledgement was committed"
+            )
+        return {
+            "version": int(acknowledged["version"]),
+            "status": "waiting",
+            "state": state,
+            "worker_id": worker_id,
+        }
 
     async def claim_continuation(
         self, *, organization_id: str, project_id: str, conversation_id: str,
