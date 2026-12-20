@@ -199,7 +199,7 @@ def test_non_finite_json_numbers_are_rejected_before_tool_execution():
         name="inspect_payload", capability="workspace.read",
         schema={
             "type": "object",
-            "properties": {"payload": {"type": "object"}},
+            "properties": {"payload": {"type": "object", "properties": {"measurement": {"type": "number"}}, "required": ["measurement"], "additionalProperties": False}},
             "required": ["payload"],
             "additionalProperties": False,
         },
