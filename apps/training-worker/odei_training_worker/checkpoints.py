@@ -33,11 +33,21 @@ def _safe_artifact(root: Path, relative_path: str) -> Path:
         raise CheckpointError("artifact path must be a non-empty relative path")
     candidate = root / relative_path
     try:
+        root_resolved = root.resolve(strict=True)
+        # Reject symlinks in every component, including parents. Checking
+        # only the final path misses aliases through symlinked directories.
+        current = root
+        for part in Path(relative_path).parts:
+            current = current / part
+            if current.is_symlink():
+                raise CheckpointError("checkpoint artifacts must not use symlinked path components")
         resolved = candidate.resolve(strict=True)
-        resolved.relative_to(root.resolve(strict=True))
+        resolved.relative_to(root_resolved)
+    except CheckpointError:
+        raise
     except (OSError, ValueError) as exc:
         raise CheckpointError("artifact path is missing or escapes the checkpoint root") from exc
-    if candidate.is_symlink() or not resolved.is_file():
+    if not resolved.is_file():
         raise CheckpointError("checkpoint artifacts must be regular, non-symlink files")
     return resolved
 
