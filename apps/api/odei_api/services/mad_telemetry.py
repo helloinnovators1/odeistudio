@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -135,16 +136,40 @@ _QUEUE_BACKLOG_ALERT_SECONDS = 15 * 60
 _FAILED_EXECUTIONS_ALERT_COUNT = 5
 
 
+class MadTelemetryValidationError(ValueError):
+    """MAD alert input does not match the aggregate telemetry contract."""
+
+
+def _metric_count(section: Mapping[str, Any], key: str) -> int:
+    value = section.get(key, 0)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise MadTelemetryValidationError(f"{key} must be a non-negative integer")
+    return value
+
+
 def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
-    """Derive deterministic operational alerts from aggregate telemetry only."""
+    """Derive deterministic alerts from validated aggregate telemetry only."""
+    if not isinstance(metrics, Mapping):
+        raise MadTelemetryValidationError("metrics must be an object")
     workers = metrics.get("workers", {})
     queue = metrics.get("queue", {})
     executions = metrics.get("executions_24h", {})
+    if not all(isinstance(section, Mapping) for section in (workers, queue, executions)):
+        raise MadTelemetryValidationError("worker, queue and execution metrics must be objects")
+    worker_state = workers.get("state", "unknown")
+    if worker_state not in {"unknown", "healthy", "degraded"}:
+        raise MadTelemetryValidationError("worker state is invalid")
+    queued = _metric_count(queue, "queued")
+    active = _metric_count(queue, "active")
+    fresh_workers = _metric_count(workers, "fresh")
+    failed = _metric_count(executions, "failed")
     observed_at = metrics.get("observed_at")
+    if observed_at is not None and not isinstance(observed_at, str):
+        raise MadTelemetryValidationError("observed_at must be a string")
+    oldest = queue.get("oldest_queued_at")
+    if oldest is not None and not isinstance(oldest, str):
+        raise MadTelemetryValidationError("oldest_queued_at must be a string or null")
     alerts: list[dict[str, Any]] = []
-    queued = int(queue.get("queued", 0) or 0)
-    active = int(queue.get("active", 0) or 0)
-    fresh_workers = int(workers.get("fresh", 0) or 0)
     if (queued or active) and fresh_workers == 0:
         alerts.append({
             "id": "mad.execution.worker_pool_unavailable",
@@ -154,7 +179,7 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             "observed_at": observed_at,
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
         })
-    elif workers.get("state") == "degraded":
+    elif worker_state == "degraded":
         alerts.append({
             "id": "mad.execution.worker_pool_degraded",
             "deduplication_key": "execution-worker-pool-degraded",
@@ -163,8 +188,7 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
             "observed_at": observed_at,
             "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
         })
-    oldest = queue.get("oldest_queued_at")
-    if queued and isinstance(oldest, str) and isinstance(observed_at, str):
+    if queued and oldest and observed_at:
         try:
             oldest_at = datetime.fromisoformat(oldest.replace("Z", "+00:00"))
             observed = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
@@ -184,7 +208,6 @@ def evaluate_mad_alerts(metrics: dict[str, Any]) -> list[dict[str, Any]]:
                 "observed_at": observed_at, "age_seconds": age_seconds,
                 "runbook": "docs/runbooks/MAD_EXECUTION_WORKERS.md",
             })
-    failed = int(executions.get("failed", 0) or 0)
     if failed >= _FAILED_EXECUTIONS_ALERT_COUNT:
         alerts.append({
             "id": "mad.execution.failure_burst",
