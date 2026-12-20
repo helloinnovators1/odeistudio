@@ -66,6 +66,14 @@ _MAX_CONTINUATION_TOOL_ROUNDS = 6
 _MAX_CONTINUATION_TOOL_CALLS = 12
 
 
+def _validate_worker_lease_id(value: str) -> str:
+    """Validate a server-issued, unguessable fencing token for one worker."""
+    if (not isinstance(value, str) or len(value) != 32
+            or any(char not in "0123456789abcdef" for char in value)):
+        raise NexusAgentLifecycleError("Continuation worker lease is invalid")
+    return value
+
+
 def _validate_continuation_payload(payload: dict[str, Any]) -> str:
     """Validate the bounded, JSON-safe checkpoint contract before encryption."""
     if not isinstance(payload, dict):
@@ -249,8 +257,9 @@ class MongoNexusAgentLifecycleStore:
     async def save_continuation(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str, expected_version: int,
-        payload: dict[str, Any], expires_in_seconds: int = 1800,
+        worker_lease_id: str, payload: dict[str, Any], expires_in_seconds: int = 1800,
     ) -> int:
+        worker_lease_id = _validate_worker_lease_id(worker_lease_id)
         await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
             actor_issuer=actor_issuer, actor_subject=actor_subject,
@@ -279,12 +288,14 @@ class MongoNexusAgentLifecycleStore:
             "conversation_id": conversation_id, "run_id": run_id,
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
             "version": expected_version, "status": "running",
+            "active_worker_lease_id": worker_lease_id,
             "expires_at": {"$gt": now},
         }
         update = {
             "$set": {"encrypted_state": envelope, "updated_at": now,
                      "expires_at": now + timedelta(seconds=expires_in_seconds),
-                     "status": next_status},
+                     "status": next_status,
+                      "active_worker_lease_id": worker_lease_id if next_status == "running" else None},
             "$inc": {"version": 1},
             "$setOnInsert": {"created_at": now},
         }
@@ -296,6 +307,7 @@ class MongoNexusAgentLifecycleStore:
                 "conversation_id": conversation_id, "run_id": run_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "version": 1, "status": next_status, "encrypted_state": envelope,
+                "active_worker_lease_id": worker_lease_id if next_status == "running" else None,
                 "created_at": now, "updated_at": now,
                 "expires_at": now + timedelta(seconds=expires_in_seconds),
             }
@@ -342,9 +354,10 @@ class MongoNexusAgentLifecycleStore:
     async def request_continuation_stop(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
-        expected_version: int, worker_id: str,
+        expected_version: int, worker_id: str, worker_lease_id: str,
     ) -> dict[str, Any]:
-        """Request cooperative stop; a checkpoint is not claimable until worker acknowledgement."""
+        """Request stop only from the worker holding the current fencing token."""
+        worker_lease_id = _validate_worker_lease_id(worker_lease_id)
         await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
             actor_issuer=actor_issuer, actor_subject=actor_subject,
@@ -361,11 +374,13 @@ class MongoNexusAgentLifecycleStore:
                 "conversation_id": conversation_id, "run_id": run_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "version": expected_version, "status": "running",
+                "active_worker_lease_id": worker_lease_id,
                 "expires_at": {"$gt": now},
             },
             {"$set": {
                 "status": "stopping", "stop_request_id": stop_request_id,
-                "stop_worker_id": worker_id, "stop_requested_at": now,
+                "stop_worker_id": worker_id, "stop_worker_lease_id": worker_lease_id,
+                "stop_requested_at": now,
                 "updated_at": now,
             }, "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
@@ -385,8 +400,10 @@ class MongoNexusAgentLifecycleStore:
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
         expected_version: int, worker_id: str, stop_request_id: str,
+        worker_lease_id: str,
     ) -> dict[str, Any]:
-        """Accept a matching worker acknowledgement only at a safe replay boundary."""
+        """Accept stop acknowledgement only from the active worker lease holder."""
+        worker_lease_id = _validate_worker_lease_id(worker_lease_id)
         await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
             actor_issuer=actor_issuer, actor_subject=actor_subject,
@@ -404,6 +421,7 @@ class MongoNexusAgentLifecycleStore:
             "actor_issuer": actor_issuer, "actor_subject": actor_subject,
             "version": expected_version, "status": "stopping",
             "stop_request_id": stop_request_id, "stop_worker_id": worker_id,
+            "stop_worker_lease_id": worker_lease_id,
             "expires_at": {"$gt": now},
         }
         record = await self._continuations.find_one(query)
@@ -433,7 +451,7 @@ class MongoNexusAgentLifecycleStore:
             query,
             {"$set": {
                 "status": "waiting", "stop_acknowledged_at": now,
-                "updated_at": now,
+                "active_worker_lease_id": None, "updated_at": now,
             }, "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
         )
@@ -453,7 +471,7 @@ class MongoNexusAgentLifecycleStore:
         actor_issuer: str, actor_subject: str, run_id: str,
         expected_version: int,
     ) -> dict[str, Any]:
-        """Atomically claim one waiting continuation for a single recovery worker."""
+        """Atomically claim a waiting continuation and issue a new fencing token."""
         await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
             actor_issuer=actor_issuer, actor_subject=actor_subject,
@@ -461,6 +479,7 @@ class MongoNexusAgentLifecycleStore:
         if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
             raise NexusAgentLifecycleError("Continuation version is invalid")
         now = datetime.now(timezone.utc)
+        new_worker_lease_id = uuid4().hex
         record = await self._continuations.find_one_and_update(
             {
                 "organization_id": organization_id, "project_id": project_id,
@@ -469,7 +488,8 @@ class MongoNexusAgentLifecycleStore:
                 "version": expected_version, "status": "waiting",
                 "expires_at": {"$gt": now},
             },
-            {"$set": {"status": "running", "claimed_at": now, "updated_at": now},
+            {"$set": {"status": "running", "claimed_at": now, "updated_at": now,
+                       "active_worker_lease_id": new_worker_lease_id},
              "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
         )
@@ -521,14 +541,16 @@ class MongoNexusAgentLifecycleStore:
             "version": int(record["version"]),
             "status": record["status"],
             "state": state,
+            "worker_lease_id": new_worker_lease_id,
         }
 
     async def complete_continuation(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
-        expected_version: int, result: dict[str, Any],
+        expected_version: int, worker_lease_id: str, result: dict[str, Any],
     ) -> int:
-        """Atomically make a continuation terminal; completed runs cannot resume."""
+        """Complete only while the caller still holds the active worker lease."""
+        worker_lease_id = _validate_worker_lease_id(worker_lease_id)
 
         await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
@@ -549,10 +571,12 @@ class MongoNexusAgentLifecycleStore:
                 "conversation_id": conversation_id, "run_id": run_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "version": expected_version, "status": "running",
+                "active_worker_lease_id": worker_lease_id,
                 "expires_at": {"$gt": now},
             },
             {"$set": {"status": "completed", "encrypted_state": envelope,
-                      "completed_at": now, "updated_at": now},
+                      "completed_at": now, "updated_at": now,
+                      "active_worker_lease_id": None},
              "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
         )
@@ -563,9 +587,10 @@ class MongoNexusAgentLifecycleStore:
     async def fail_continuation(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str,
-        expected_version: int, failure_code: str,
+        expected_version: int, worker_lease_id: str, failure_code: str,
     ) -> int:
-        """Make an active run terminal after a known failure; never leave it resumable."""
+        """Fail an active run only while the caller holds its current lease."""
+        worker_lease_id = _validate_worker_lease_id(worker_lease_id)
 
         await self._authorize_project_scope(
             organization_id=organization_id, project_id=project_id,
@@ -588,10 +613,12 @@ class MongoNexusAgentLifecycleStore:
                 "conversation_id": conversation_id, "run_id": run_id,
                 "actor_issuer": actor_issuer, "actor_subject": actor_subject,
                 "version": expected_version, "status": "running",
+                "active_worker_lease_id": worker_lease_id,
                 "expires_at": {"$gt": now},
             },
             {"$set": {"status": "failed", "encrypted_state": envelope,
-                      "failed_at": now, "updated_at": now},
+                      "failed_at": now, "updated_at": now,
+                      "active_worker_lease_id": None},
              "$inc": {"version": 1}},
             return_document=ReturnDocument.AFTER,
         )
@@ -681,8 +708,9 @@ class MongoNexusAgentLifecycleStore:
     async def append_evidence(
         self, *, organization_id: str, project_id: str, conversation_id: str,
         actor_issuer: str, actor_subject: str, run_id: str, sequence: int,
-        event_type: str, evidence: dict[str, Any],
+        event_type: str, worker_lease_id: str, evidence: dict[str, Any],
     ) -> str:
+        worker_lease_id = _validate_worker_lease_id(worker_lease_id)
         if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
             raise NexusAgentLifecycleError("Evidence sequence is invalid")
         if (
@@ -701,6 +729,15 @@ class MongoNexusAgentLifecycleStore:
             conversation_id=conversation_id, actor_issuer=actor_issuer,
             actor_subject=actor_subject, run_id=run_id,
         )
+        active = await self._continuations.find_one({
+            "organization_id": organization_id, "project_id": project_id,
+            "conversation_id": conversation_id, "run_id": run_id,
+            "actor_issuer": actor_issuer, "actor_subject": actor_subject,
+            "status": "running", "active_worker_lease_id": worker_lease_id,
+            "expires_at": {"$gt": datetime.now(timezone.utc)},
+        })
+        if active is None:
+            raise NexusAgentLifecycleError("Evidence writer no longer holds the active worker lease")
         safe_evidence = self._encrypt(evidence, aad)
         digest = hashlib.sha256(_canonical(safe_evidence)).hexdigest()
         await self._evidence.insert_one({
