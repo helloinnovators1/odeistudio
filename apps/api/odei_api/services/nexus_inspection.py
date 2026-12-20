@@ -524,6 +524,7 @@ async def inspect_attached_project_excerpts(
             "message": "NEXUS stopped because durable tool audit storage is unavailable.",
         }) from exc
     except (AgentRuntimeError, SelectedExcerptToolError, ValueError) as exc:
+        logger.warning("NEXUS inspection rejected safely: %s", type(exc).__name__)
         if "fail_active_continuation" in locals():
             await fail_active_continuation("agent_runtime_error")
         await _append_nexus_chat_audit(
