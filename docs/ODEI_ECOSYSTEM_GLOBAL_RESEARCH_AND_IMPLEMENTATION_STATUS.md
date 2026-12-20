@@ -1157,3 +1157,12 @@ The combined status also showed a Vercel API deployment failure associated with 
 **PR #301 — Companion journal root-key and persisted-record validation.** Head `8fd956f85891fec9b4a7d86c3608ef354b210a3f`: API CI run `50649662649` passed 8/8, API Container Build `50649662684` passed 1/1, Security Scanning `50649662585` passed 5/5, and Desktop Release `50649662578` packaged all three platforms successfully; release asset publication was skipped. Changes validate root identity on reads, bound and revalidate persisted journal payloads/receipts, reject malformed JSON values and add corruption/size/identity regressions. PR remains Draft/unmerged; full multi-file crash/restart and Windows 10 build 18362 acceptance remain open.
 
 All these results are exact-head CI evidence for the listed PR commits only. No PR is merged by this update, and packaging success is not a published desktop release.
+
+
+### Exact-head validation refresh — MAC provider and MAD rollback telemetry (2026-12-20, final poll)
+
+**PR #264 — MAC provider duplicate exception classification.** Head `8746ef07681ad2f4a03798fdb97b2cc60a21837b`. API CI run `50651899401` completed successfully (8/8): Ubuntu and Windows Python 3.10/3.12, MongoDB integration, web, desktop-security and production-smoke. Security Scanning run `50651899531` completed successfully (5/5): secret scanning, CodeQL Python/TypeScript, web/Python/desktop dependency audits. PR remains Draft/open/unmerged. The scoped fix does not establish production vault, provider authorization or adapter readiness.
+
+**PR #191 — MAD rollback telemetry sample completeness.** Head `025111955599859332b03839b3cbdb71fbdc16d3`. API CI run `50652121906` passed 8/8; API Container Build run `50652121780` passed 1/1; Security Scanning run `50652121835` passed 5/5. Desktop Release run `50652121915` completed macOS, Windows and Linux packaging successfully; release asset publication was skipped. PR remains Draft/open/unmerged. This does not establish live MAD telemetry, alerting, SLOs or production operations.
+
+The Vercel deployment check remains blocked by the known build-rate-limit condition. No deployment retry, quota workaround, production traffic change, database mutation or secret change was made.
