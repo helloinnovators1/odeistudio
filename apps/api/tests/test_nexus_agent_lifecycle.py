@@ -33,13 +33,16 @@ def _store():
     )
 
 
-async def _request_and_acknowledge_worker_stop(store, scope, version, worker_id="worker-1"):
+async def _request_and_acknowledge_worker_stop(store, scope, version, worker_id="worker-1", lease_id=None):
+    lease_id = lease_id or "a" * 32
     requested = await store.request_continuation_stop(
-        **scope, expected_version=version, worker_id=worker_id,
+        **scope, expected_version=version, worker_lease_id="a" * 32,
+            worker_id=worker_id, worker_lease_id=lease_id,
     )
     return await store.acknowledge_continuation_stop(
         **scope, expected_version=requested["version"], worker_id=worker_id,
-        stop_request_id=requested["stop_request_id"],
+        worker_lease_id="a" * 32,
+                stop_request_id=requested["stop_request_id"], worker_lease_id=lease_id,
     )
 
 
@@ -150,11 +153,13 @@ def test_completed_checkpoint_is_terminal_and_cannot_be_loaded_for_resume():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={"stage": "before_provider", "history": []},
         )
         assert version == 1
         version = await store.save_continuation(
             **scope, expected_version=version,
+            worker_lease_id="a" * 32,
             payload={"stage": "run_completed", "history": [], "terminal_result": {"answer": "done"}},
         )
         assert version == 2
@@ -181,7 +186,8 @@ def test_continuation_rejects_unknown_checkpoint_stage():
     async def exercise():
         with pytest.raises(NexusAgentLifecycleError, match="stage"):
             await store.save_continuation(
-                **scope, expected_version=0, payload={"stage": "unknown"},
+                **scope, expected_version=0, worker_lease_id="a" * 32,
+            payload={"stage": "unknown"},
             )
 
     asyncio.run(exercise())
@@ -203,6 +209,7 @@ def test_claim_rejects_provider_response_checkpoint_with_ambiguous_tool_replay()
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={
                 "stage": "provider_response",
                 "history": [{"type": "function_call", "call_id": "call-1"}],
@@ -210,11 +217,13 @@ def test_claim_rejects_provider_response_checkpoint_with_ambiguous_tool_replay()
         )
         assert continuations.document["status"] == "running"
         requested = await store.request_continuation_stop(
-            **scope, expected_version=version, worker_id="worker-1",
+            **scope, expected_version=version, worker_lease_id="a" * 32,
+            worker_id="worker-1",
         )
         with pytest.raises(NexusAgentLifecycleError, match="unsafe replay boundary"):
             await store.acknowledge_continuation_stop(
                 **scope, expected_version=requested["version"], worker_id="worker-1",
+                worker_lease_id="a" * 32,
                 stop_request_id=requested["stop_request_id"],
             )
         with pytest.raises(NexusAgentLifecycleError, match="already claimed|unavailable"):
@@ -241,6 +250,7 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={"stage": "tool_round_completed", "history": []},
         )
         assert continuations.document["status"] == "running"
@@ -250,7 +260,8 @@ def test_claim_allows_only_completed_tool_round_checkpoint():
         with pytest.raises(NexusAgentLifecycleError, match="version, owner, or status changed"):
             await store.save_continuation(
                 **scope, expected_version=suspended["version"],
-                payload={"stage": "before_provider", "history": []},
+                worker_lease_id="a" * 32,
+            payload={"stage": "before_provider", "history": []},
             )
         assert continuations.document["status"] == "waiting"
         assert continuations.document["version"] == suspended["version"]
@@ -278,10 +289,12 @@ def test_failed_continuation_is_terminal_and_cannot_be_claimed():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={"stage": "before_provider", "history": []},
         )
         version = await store.fail_continuation(
-            **scope, expected_version=version, failure_code="provider_error",
+            **scope, expected_version=version, worker_lease_id="a" * 32,
+            failure_code="provider_error",
         )
         assert version == 2
         assert continuations.document["status"] == "failed"
@@ -408,10 +421,12 @@ def test_claim_marks_tampered_checkpoint_interrupted():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={"stage": "before_provider", "history": []},
         )
         requested = await store.request_continuation_stop(
-            **scope, expected_version=version, worker_id="worker-1",
+            **scope, expected_version=version, worker_lease_id="a" * 32,
+            worker_id="worker-1",
         )
         envelope = continuations.document["encrypted_state"]
         ciphertext = bytearray(base64.b64decode(envelope["ciphertext"]))
@@ -420,6 +435,7 @@ def test_claim_marks_tampered_checkpoint_interrupted():
         with pytest.raises(NexusAgentLifecycleError, match="decryption failed"):
             await store.acknowledge_continuation_stop(
                 **scope, expected_version=requested["version"], worker_id="worker-1",
+                worker_lease_id="a" * 32,
                 stop_request_id=requested["stop_request_id"],
             )
         assert continuations.document["status"] == "interrupted"
@@ -494,15 +510,18 @@ def test_revoked_project_access_blocks_every_continuation_mutation():
         with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
             await revoked.save_continuation(
                 **scope, expected_version=0,
-                payload={"stage": "before_provider", "history": []},
+                worker_lease_id="a" * 32,
+            payload={"stage": "before_provider", "history": []},
             )
         with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
             await revoked.complete_continuation(
-                **scope, expected_version=1, result={"answer": "must not persist"},
+                **scope, expected_version=1, worker_lease_id="a" * 32,
+            result={"answer": "must not persist"},
             )
         with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
             await revoked.fail_continuation(
-                **scope, expected_version=1, failure_code="must_not_mutate",
+                **scope, expected_version=1, worker_lease_id="a" * 32,
+            failure_code="must_not_mutate",
             )
 
     asyncio.run(exercise())
@@ -532,7 +551,8 @@ def test_revoked_project_access_blocks_evidence_persistence():
     async def exercise():
         with pytest.raises(NexusAgentLifecycleError, match="no longer authorized"):
             await revoked.append_evidence(
-                **scope, sequence=1, event_type="tool_result",
+                **scope, worker_lease_id="a" * 32,
+                sequence=1, event_type="tool_result",
                 evidence={"result_sha256": "a" * 64},
             )
         assert evidence.documents == []
@@ -561,7 +581,8 @@ def test_continuation_payload_rejects_invalid_counters_call_ids_and_oversize_sta
             with pytest.raises(NexusAgentLifecycleError):
                 await store.save_continuation(
                     **{**scope, "run_id": f"{scope['run_id']}-{index}"},
-                    expected_version=0, payload=payload,
+                    expected_version=0, worker_lease_id="a" * 32,
+            payload=payload,
                 )
 
     import asyncio
@@ -592,6 +613,7 @@ def test_live_continuation_cannot_be_claimed_before_atomic_suspension():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={"stage": "before_provider", "history": []},
         )
         assert continuations.document["status"] == "running"
@@ -620,6 +642,7 @@ def test_waiting_continuation_cannot_be_completed_or_failed_without_recovery_cla
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={"stage": "before_provider", "history": []},
         )
         suspended = await _request_and_acknowledge_worker_stop(store, scope, version)
@@ -627,12 +650,14 @@ def test_waiting_continuation_cannot_be_completed_or_failed_without_recovery_cla
         with pytest.raises(NexusAgentLifecycleError, match="cannot be completed"):
             await store.complete_continuation(
                 **scope, expected_version=suspended["version"],
-                result={"answer": "must not be accepted"},
+                worker_lease_id="a" * 32,
+            result={"answer": "must not be accepted"},
             )
         with pytest.raises(NexusAgentLifecycleError, match="cannot be failed"):
             await store.fail_continuation(
                 **scope, expected_version=suspended["version"],
-                failure_code="must_not_be_accepted",
+                worker_lease_id="a" * 32,
+            failure_code="must_not_be_accepted",
             )
         assert continuations.document["status"] == "waiting"
         assert continuations.document["version"] == suspended["version"]
@@ -760,25 +785,30 @@ def test_worker_stop_acknowledgement_is_bound_to_worker_and_consumed_once():
     async def exercise():
         version = await store.save_continuation(
             **scope, expected_version=0,
+            worker_lease_id="a" * 32,
             payload={"stage": "before_provider", "history": []},
         )
         requested = await store.request_continuation_stop(
-            **scope, expected_version=version, worker_id="worker-1",
+            **scope, expected_version=version, worker_lease_id="a" * 32,
+            worker_id="worker-1",
         )
         with pytest.raises(NexusAgentLifecycleError, match="stale, mismatched"):
             await store.acknowledge_continuation_stop(
                 **scope, expected_version=requested["version"], worker_id="worker-2",
+                worker_lease_id="a" * 32,
                 stop_request_id=requested["stop_request_id"],
             )
         assert continuations.document["status"] == "stopping"
         acknowledged = await store.acknowledge_continuation_stop(
             **scope, expected_version=requested["version"], worker_id="worker-1",
-            stop_request_id=requested["stop_request_id"],
+            worker_lease_id="a" * 32,
+                stop_request_id=requested["stop_request_id"],
         )
         assert acknowledged["status"] == "waiting"
         with pytest.raises(NexusAgentLifecycleError, match="stale, mismatched"):
             await store.acknowledge_continuation_stop(
                 **scope, expected_version=requested["version"], worker_id="worker-1",
+                worker_lease_id="a" * 32,
                 stop_request_id=requested["stop_request_id"],
             )
 
