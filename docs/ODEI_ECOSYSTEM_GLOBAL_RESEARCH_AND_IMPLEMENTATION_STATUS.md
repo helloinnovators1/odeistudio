@@ -1734,3 +1734,32 @@ The current Agent inspection loop registers workspace inspection/read and patch-
 - PR #322 head 4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228: API CI passed, container passed, Security Scanning failed in Web dependency audit only (Monaco → vulnerable DOMPurify).
 - PR #321 prior head 92ba89e2f417262deda99a4036b7fb63004c9112: API CI failed Ruff import sorting in execution_worker.py; follow-up commit above fixes that specific issue. Security Scanning also failed Web dependency audit due the shared Monaco → DOMPurify issue.
 - All PRs remain Draft/open/unmerged. Queued, pending and in-progress checks are not passes.
+
+
+## 2026-12-20 latest exact-head validation and parallel module work
+
+### PR #326 — workspace snapshot retention worker configuration
+- New Draft PR: https://github.com/helloinnovators1/odeistudio/pull/326
+- Branch: `fix/workspace-snapshot-retention-strict-config-20261220`
+- Head: `f88cfa16150747bea15e39d804eb49799c92312e`
+- Strictly validates finite interval values, rejecting booleans, strings, null, NaN, infinities, zero, negative and overlong schedules; batch size must be a real integer in [1, 1000], rejecting booleans and floats.
+- Validates that the snapshot store exposes callable `delete_expired` before starting. Added regression tests for malformed values and store objects.
+- Exact-head workflow discovery returned no runs yet; CI is unverified, not passed. PR remains Draft/unmerged.
+
+### Exact-head workflow refresh
+- PR #321 head `95ff9d736b38bfe08b6be52fd241bc196df98e39`: API CI, API Container Build and Security Scanning are queued. The prior Ruff import-order defect has a source fix; exact-head validation has not completed.
+- PR #318 head `57287ecbdafd4a6a1ec221a8c52a4adb8d6c2096`: API Container Build passed; API CI and Security Scanning remain queued.
+- PR #325 head `aee97f12cab76b2446b89908b1cc098b89f2c089`: API CI, API Container Build and Security Scanning remain queued.
+- PR #322 head `4b51fbe5bbf6cde7b8eeae66bfcf8bd06f4c8228`: API CI and API Container Build passed; Security Scanning failed in the Web dependency audit due to the inherited Monaco → vulnerable DOMPurify dependency.
+- PR #323 head `c5169d426bf783ac5b0874b2e4c37bbf18643eed`: API CI and API Container Build passed; Security Scanning queued.
+- PR #324 head `195067766be8c8c852939930f982399afc692c1a`: API Container Build passed; API CI and Security Scanning queued.
+- PR #319 head `15f462800573ca826f81af979cda2305bbb60295`: API CI and API Container Build passed; Security Scanning failed on the same Web dependency audit.
+- PR #320 head `bddf533bc57fa79525735922992279fc93d75973`: API CI and API Container Build passed; Security Scanning failed on the same Web dependency audit.
+- PR #307 integrated remediation head `298312d888486d8e2c842626356a6b33250d6c6f`: API CI, Security Scanning and Desktop Release passed. This does not imply merge or production deployment.
+- All listed PRs remain Draft/open/unmerged. Do not treat queued runs as passes. Do not downgrade Monaco or bypass dependency audit; validate the compatible DOMPurify override on a coherent integrated branch.
+
+### Production and safety boundary
+- NEXUS write tools remain disabled pending end-to-end approval, binding, recovery and verification gates.
+- Training execution remains disabled pending isolation, resource, lease, evaluation and artifact-promotion gates.
+- Production remains NO-GO pending MongoDB readiness, ODID production identity, provider credential/vault readiness, hardened worker acceptance and authenticated end-to-end verification.
+- Vercel quota remains a separate deployment constraint; no quota workaround or production traffic change was attempted.
