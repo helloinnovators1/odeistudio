@@ -464,6 +464,14 @@ class MongoNexusAgentLifecycleStore:
         record = await self._continuations.find_one(scope, sort=[("updated_at", -1)])
         if record is None:
             raise NexusAgentLifecycleError("No active continuation is available to stop")
+        aad = _scope_aad(
+            organization_id=organization_id, project_id=project_id,
+            conversation_id=conversation_id, actor_issuer=actor_issuer,
+            actor_subject=actor_subject, run_id=record["run_id"],
+        )
+        state = self._decrypt(record["encrypted_state"], aad)
+        if state.get("mode") != "agent":
+            raise NexusAgentLifecycleError("Only an active Agent-mode continuation can be stopped")
         worker_lease_id = _validate_worker_lease_id(record.get("active_worker_lease_id"))
         requested = await self.request_continuation_stop(
             organization_id=organization_id, project_id=project_id,
