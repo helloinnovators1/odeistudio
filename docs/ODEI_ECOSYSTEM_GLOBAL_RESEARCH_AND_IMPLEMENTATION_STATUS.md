@@ -1293,3 +1293,46 @@ A follow-up review found that hashing both the selected path string and native d
 - Exact-head CI had not appeared at the time of this audit. PR #301 remains Draft; Windows junction and filesystem race coverage remain required.
 
 - Exact-head workflows subsequently appeared for commit `535f2455df1df1a951bb9f6a2c7cfa13f2f7183c`: API CI `50638142548`, Security Scanning `50638142555`, API Container Build `50638142566`, Desktop Release `50638142544`; all were queued/pending at the latest poll.
+
+
+## 2026-12-20 14:45 UTC — autonomous ecosystem refresh
+
+This refresh supersedes only the exact-head and open-PR observations it names. It does not promote Draft work to mainline implementation or production acceptance.
+
+### Additional global harness research
+
+Recent 2026 research reinforces the ODEI harness-first architecture:
+
+- A 2026 survey of coding-agent ecosystems distinguishes editor-integrated agents, task agents, CLI agents and platform/API providers. It recommends evaluating routing errors, permission scope, intervention frequency, recovery, latency and cost rather than using product counts or vendor claims as capability evidence: https://link.springer.com/article/10.1007/s41019-026-00371-9
+- A July 2026 source-code study of eleven coding harnesses describes the agent runtime as the combination of model, tools, context, safety controls, orchestration and extension surfaces. It reports recurring patterns in deterministic retrieval, skills and MCP adoption: https://arxiv.org/abs/2609.00006
+- The 2026 security survey of code agents emphasizes that untrusted input can flow into shell, file and MCP actions, and that defenses must cover memory, tools and supply-chain paths: https://www.sciencedirect.com/science/article/abs/pii/S0950584926002776
+- The practical consequence for ODEI is to prioritize a deterministic, testable harness with narrow tool contracts, explicit capability grants, isolated workers, traceable evidence and recovery. Do not add a general orchestration framework solely to imitate competitors.
+
+### Exact-head CI refresh
+
+| PR | Exact head | Latest observed status | Interpretation |
+|---|---|---|---|
+| #301 Companion journal/root identity | `535f2455df1df1a951bb9f6a2c7cfa13f2f7183c` | API CI run `50638142548` still had Ubuntu/Windows test jobs and web job in progress at inspection; MongoDB integration, desktop-security, smoke, CodeQL, secret/dependency audits and Windows packaging were successful. | Partial exact-head evidence only; do not call the PR green until every required job completes. |
+| #302 MCP schema/dispatch | `3d9685060446ef1aa8ab0be2cf57c4f5521a0e0f` | The retrieved exact-head check list showed API test matrix, web, MongoDB integration, desktop-security, smoke, CodeQL, secret scanning and dependency audits completed successfully; macOS packaging completed successfully. | Strong branch validation for MCP schema hardening; confirm all required desktop platforms and aggregate checks before merge. Does not prove production MCP OAuth or grant write authority. |
+| #252 isolated training worker | `d32d2a78b9b1c8b085b056582556bd92f9c227c5` | One isolated-worker-tests run `50637915850` succeeded; duplicate run `50637922486` was previously observed in progress. | Recheck duplicate run; neither result proves an OS-enforced production isolation boundary. |
+| #297 ecosystem ledger | `6bc48f63083645349b388ac27035b144c23e0462` | Documentation branch updated after earlier exact-head checks. | Prior green checks do not validate this newer commit; fresh exact-head checks are required. |
+
+### Current open-PR inventory — dependency and duplicate-branch warning
+
+The live open-PR listing contained substantially more work than the small set of recently refreshed PRs. Notable additional branches include:
+
+- NEXUS lifecycle/checkpoint/usage/image work: #279–#296, with multiple stacked bases; reconcile dependency order and do not merge a child branch before its required parent.
+- Multimodal attachment work: #273–#277; image scanning, safe decode, message binding and model routing remain separate acceptance gates.
+- Studio and companion: #188, #191, #192, #255, #258, #259 and #300–#301; responsive UX, AST inspection, MAD telemetry and transactional recovery remain partial.
+- Training/model intelligence: #250 and #252; the training worker is not production-isolated merely because its package/tests exist.
+- Release/security and docs: #298–#306; #304 consolidates the node-gyp, DOMPurify and standalone smoke fixes; #305/#306 are stale documentation branches requiring reconciliation with the canonical ledger rather than duplicate merges.
+- Older architecture/research and lifecycle branches (#189, #193–#206, #209, #213, #244, #248 and others) include stacked dependencies and historical evidence. Revalidate their base, exact head and relevance before acting.
+
+The open-PR list is a point-in-time inventory, not a statement that every branch is mergeable or needed. Preserve useful history, close only after dependency/duplicate analysis, and never merge stale branches simply to reduce counts.
+
+### Safety and release gates remain unchanged
+
+- NEXUS write-capable tools remain disabled until the actual authenticated model-tool loop passes principal/project/tool/argument binding, explicit approval, atomic one-use consumption, encrypted continuation, lease fencing, process-kill/restart recovery, independent result verification and audit acceptance.
+- Training execution remains disabled until OS-enforced isolation, resource limits, signed job envelopes, artifact-path confinement and checkpoint/recovery acceptance pass.
+- Production remains NO-GO pending independently verified MongoDB source/data/topology/backup/restore, ODID/API/worker configuration, authenticated end-to-end acceptance and deployment availability.
+- No secret, database, production environment, protected-branch rule or production traffic change is made by this documentation refresh.
