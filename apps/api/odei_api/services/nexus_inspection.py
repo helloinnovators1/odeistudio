@@ -273,6 +273,31 @@ async def inspect_attached_project_excerpts(
                     "code": "NEXUS_CONTINUATION_NOT_RECOVERABLE",
                     "message": "The Agent continuation is no longer available for safe recovery.",
                 }) from exc
+            # Establish a failure handler immediately after the durable lease is
+            # claimed. Provider setup and audit prerequisites can fail before the
+            # runtime callbacks are constructed, but the lease must still be closed.
+            async def fail_active_continuation(failure_code: str) -> None:
+                if lifecycle_store is None or claimed_continuation is None:
+                    return
+                try:
+                    await lifecycle_store.fail_continuation(
+                        organization_id=organization_id,
+                        project_id=project_id,
+                        conversation_id=conversation_id,
+                        actor_issuer=principal.issuer,
+                        actor_subject=principal.subject,
+                        run_id=payload.resume_run_id,
+                        expected_version=claimed_continuation["version"],
+                        worker_lease_id=claimed_continuation["worker_lease_id"],
+                        failure_code=failure_code,
+                    )
+                except (NexusAgentLifecycleError, PyMongoError, RuntimeError) as exc:
+                    logger.exception("NEXUS continuation failure state could not be persisted")
+                    raise HTTPException(status_code=503, detail={
+                        "code": "NEXUS_CONTINUATION_STATE_UNAVAILABLE",
+                        "message": "NEXUS could not durably close the interrupted Agent run; recovery is blocked until state is reconciled.",
+                    }) from exc
+
             resume_checkpoint = claimed_continuation["state"]
             if (
                 resume_checkpoint.get("mode") != "agent"
@@ -333,6 +358,13 @@ async def inspect_attached_project_excerpts(
         raise HTTPException(status_code=422, detail={"code": "CONVERSATION_LIMIT_REACHED", "message": "The saved conversation has reached its storage limit. Start a new conversation."}) from exc
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail={"code": "CONVERSATION_STORE_UNAVAILABLE", "message": "NEXUS conversation storage is temporarily unavailable."}) from exc
+    except Exception:
+        # Corrupt or unexpectedly shaped persisted continuation state must not
+        # strand a claimed lease. Explicit HTTP errors above already close their
+        # lease at the point where the failure is identified.
+        if claimed_continuation is not None and "fail_active_continuation" in locals():
+            await fail_active_continuation("resume_initialization_failed")
+        raise
 
     await _append_nexus_chat_audit(
         request, principal, organization_id, project_id,
@@ -730,6 +762,12 @@ async def inspect_attached_project_excerpts(
         )
         raise HTTPException(status_code=422, detail={"code": "NEXUS_INSPECTION_FAILED", "message": "NEXUS could not safely inspect the attached excerpts."}) from exc
     except HTTPException:
+        # A resumed run already owns a durable worker lease. Do not leave it
+        # running when a request-level failure (for example provider setup or
+        # an unavailable prerequisite) aborts before the runtime can checkpoint.
+        # New runs have no persisted continuation yet, so the helper is a no-op.
+        if "fail_active_continuation" in locals():
+            await fail_active_continuation("request_aborted")
         raise
     except Exception as exc:
         if "fail_active_continuation" in locals():

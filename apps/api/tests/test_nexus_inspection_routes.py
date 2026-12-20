@@ -14,6 +14,7 @@ class FakeAgentLifecycleStore:
         self.saved_continuations = []
         self.auto_stop = False
         self.stop_acknowledgements = []
+        self.failed_continuations = []
         self.waiting_continuation = None
 
     async def save_continuation(self, *, expected_version, **kwargs):
@@ -66,8 +67,9 @@ class FakeAgentLifecycleStore:
     async def append_evidence(self, **_kwargs):
         return {"sequence": _kwargs.get("sequence")}
 
-    async def fail_continuation(self, **_kwargs):
-        return _kwargs.get("expected_version", 0) + 1
+    async def fail_continuation(self, **kwargs):
+        self.failed_continuations.append(kwargs)
+        return kwargs.get("expected_version", 0) + 1
 
 
 class FakeAuditStore:
@@ -685,3 +687,97 @@ def test_conversation_continuation_status_is_owner_scoped_and_resumable(inspecti
         "conversation_id": "conversation-1",
         "resumable": True,
     }
+
+
+
+def test_resumed_agent_lease_is_closed_when_request_aborts_before_runtime(
+    inspection_state, monkeypatch,
+):
+    from fastapi import HTTPException
+
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.saved_continuations.append({
+        "payload": {
+            "stage": "before_provider",
+            "history": [{"role": "user", "content": "resume this task"}],
+            "tool_rounds": 0,
+            "tool_calls": 0,
+            "seen_call_ids": [],
+            "tool_names": [],
+            "model": "test-model",
+            "mode": "agent",
+            "workspace_files": [{"path": "src/main.py", "content": "print('ODEI')"}],
+            "tool_schema_sha256": "a" * 64,
+            "execution_context_sha256": "b" * 64,
+        },
+    })
+
+    def provider_setup_aborts(_model_id=None):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "MODEL_PROVIDER_UNAVAILABLE", "message": "Provider setup failed."},
+        )
+
+    monkeypatch.setattr(
+        "odei_api.services.nexus_inspection.get_openai_client",
+        provider_setup_aborts,
+    )
+    response = TestClient(app).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json={
+            "messages": [{"role": "user", "content": "Continue the saved task"}],
+            "cloud_model_consent": True,
+            "conversation_id": "conversation-1",
+            "mode": "agent",
+            "resume_run_id": "run-resume-http-abort",
+            "resume_expected_version": 7,
+        },
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "MODEL_PROVIDER_UNAVAILABLE"
+    assert len(lifecycle.failed_continuations) == 1
+    failure = lifecycle.failed_continuations[0]
+    assert failure["run_id"] == "run-resume-http-abort"
+    assert failure["failure_code"] == "request_aborted"
+    assert failure["worker_lease_id"] == "6" * 32
+
+
+def test_resumed_agent_lease_is_closed_when_saved_checkpoint_is_malformed(
+    inspection_state,
+):
+    lifecycle = app.state.nexus_agent_lifecycle_store
+    lifecycle.saved_continuations.append({
+        "payload": {
+            "stage": "before_provider",
+            "history": [{"role": "user", "content": "resume this task"}],
+            "tool_rounds": 0,
+            "tool_calls": 0,
+            "seen_call_ids": [],
+            "tool_names": [],
+            "model": "test-model",
+            "mode": "agent",
+            "tool_schema_sha256": "a" * 64,
+            "execution_context_sha256": "b" * 64,
+        },
+    })
+
+    response = TestClient(app, raise_server_exceptions=False).post(
+        "/api/v1/organizations/org-1/projects/project-1/nexus/chat/inspect",
+        json={
+            "messages": [{"role": "user", "content": "Continue the saved task"}],
+            "cloud_model_consent": True,
+            "conversation_id": "conversation-1",
+            "mode": "agent",
+            "resume_run_id": "run-resume-malformed-checkpoint",
+            "resume_expected_version": 7,
+        },
+    )
+
+    assert response.status_code == 500
+    assert len(lifecycle.failed_continuations) == 1
+    failure = lifecycle.failed_continuations[0]
+    assert failure["run_id"] == "run-resume-malformed-checkpoint"
+    assert failure["failure_code"] == "resume_initialization_failed"
+    assert failure["worker_lease_id"] == "6" * 32
+
