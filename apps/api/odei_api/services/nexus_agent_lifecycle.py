@@ -71,10 +71,20 @@ def _validate_continuation_payload(payload: dict[str, Any]) -> str:
         raise NexusAgentLifecycleError("Continuation payload must be an object")
     allowed_fields = {
         "stage", "history", "tool_rounds", "tool_calls", "seen_call_ids",
-        "tool_names", "terminal_result",
+        "tool_names", "terminal_result", "model", "mode",
     }
     if set(payload) - allowed_fields:
         raise NexusAgentLifecycleError("Continuation payload contains unsupported fields")
+    model = payload.get("model")
+    if model is not None and (
+        not isinstance(model, str) or not model.strip() or len(model) > 256
+    ):
+        raise NexusAgentLifecycleError("Continuation model metadata is invalid")
+    mode = payload.get("mode")
+    if mode is not None and (
+        not isinstance(mode, str) or mode not in {"ask", "plan", "agent", "debug"}
+    ):
+        raise NexusAgentLifecycleError("Continuation mode metadata is invalid")
     stage = payload.get("stage")
     if not isinstance(stage, str) or stage not in {
         "before_provider", "provider_response", "tool_round_completed", "run_completed",
