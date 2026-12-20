@@ -1080,3 +1080,22 @@ These requirements are research-derived backlog and acceptance criteria, not cla
 ### CI evidence correction — PR #277 clean image verification (2026-12-20)
 
 A subsequent exact-head poll for PR #277 head `6b5fb1d10a76bb1fd1494d0339d39b27d7ef814` returned three completed successful workflow runs: API CI (`50584780601`), API Container Build (`50584780581`) and Security Scanning (`50584780563`). This supersedes the earlier poll that returned no workflow records. No Desktop Release workflow was returned. The change remains Draft/unmerged; passing these checks does not establish full image pipeline production acceptance.
+
+
+### Research update — long-horizon loops, end-to-end repository work and build-graph intelligence (2026-12-20)
+
+Newly reviewed research:
+
+- LoopsBench, “From Harness Engineering to Loop Engineering in Coding Agent Evaluation” (2026): 112 dependency-DAG tasks across eight languages and nine domains; tests are released at the ready frontier and completed units remain regression obligations. https://arxiv.org/abs/2608.00267
+- E2E-SWE, “Benchmarking LLMs on Building Working Codebases from Scratch” (2026): 186 whole-repository tasks spanning 11 languages, evaluated with hidden tests in a separate environment. https://arxiv.org/abs/2609.38335
+- RepoMod-Bench (2026): repository modernization across 21 repositories, eight languages and implementation-agnostic testing; highlights scale-related quality collapse and hidden-test overfitting risk. https://arxiv.org/abs/2602.22518
+- Repository Intelligence Graph / SPADE (2026 preprint): deterministic, evidence-backed build/test graph connecting components, test runners, package managers and dependency/coverage edges. https://github.com/johnkord/agents/blob/main/papers/docling/repo-intelligence-graph-2026.md
+- Contract Before Code (REALM 2026): compiles historical failures into executable preflight probes for API, authentication, environment and persistent-state assumptions. https://aclanthology.org/volumes/2026.realm-1/
+- Harness-Native Software Engineering (March 2026): describes the agent harness control plane across context ingress, action mediation, execution substrate, state persistence, verification/review, recovery, delegation and governance/audit. https://research.chaitanya.science/papers/harness-native-software-engineering.pdf
+- SecRepoBench (LLM4Code 2026): evaluates repository-level secure code completion with full repository compilation, developer tests and security oracles. https://doi.org/10.1145/3786181.3788703
+
+ODEI implications: (1) preserve dependency-ready frontiers and regression obligations across long sessions; (2) verify complete repository behavior in a separate clean environment, not only touched-file tests; (3) construct a deterministic build/test graph from actual manifests and CI definitions; (4) convert recurring failed assumptions into preflight probes; (5) run security oracles alongside functional tests; (6) evaluate repository modernization and multi-language support with hidden or implementation-independent tests. These are roadmap and acceptance requirements, not claims of completed implementation.
+
+### New source change — NEXUS resumed-worker request-abort cleanup (2026-12-20)
+
+PR #308, branch `fix/nexus-resume-http-failure-fencing-20261220`, adds a fail-closed cleanup path when a request-level HTTP exception aborts a resumed Agent after its durable continuation lease is claimed but before the runtime resumes. It persists failure code `request_aborted` against the exact claimed run and worker lease, and adds a route regression test for provider setup failure. The change is intentionally stacked on PR #296's worker-stop/fencing branch; PR #308 therefore targets that branch, not `main`. Exact head: `e0f1b8ef22068cb5fcf747fd3410b3f9594582d9`. API CI and Security Scanning were queued at the time of this ledger update. No write-capable tool is enabled by this change; approval-to-write lifecycle acceptance remains incomplete.
