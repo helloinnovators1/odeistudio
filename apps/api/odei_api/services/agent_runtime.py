@@ -207,6 +207,16 @@ def run_nexus_agent(
             raise AgentRuntimeError("NEXUS continuation checkpoint is not at a safe replay boundary")
         if resume_checkpoint.get("model") != model or resume_checkpoint.get("mode") != mode:
             raise AgentRuntimeError("NEXUS continuation model or mode does not match the authorized run")
+        checkpoint_context = resume_checkpoint.get("workspace_files")
+        current_context = getattr(workspace_tools, "checkpoint_context", None)
+        if (
+            not isinstance(checkpoint_context, list)
+            or not callable(getattr(workspace_tools, "schemas", None))
+            or current_context != checkpoint_context
+        ):
+            raise AgentRuntimeError(
+                "NEXUS continuation workspace context does not match the authorized attached excerpts"
+            )
         serialized_history = resume_checkpoint.get("history")
         try:
             history_chars = len(json.dumps(
