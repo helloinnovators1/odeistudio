@@ -1399,3 +1399,19 @@ The inspected exact-head Python matrix, MongoDB integration, web, desktop-securi
 ### Release interpretation
 
 Passing checks on #302 and #303 are branch-level validation only. Both PRs remain Draft/unmerged in this audit. The current #301 changes are still in progress/queued and must be re-polled. None of these results is a production deployment, an authenticated production smoke test, or authorization to enable NEXUS write tools.
+
+
+## 2026-12-20 15:25 UTC — Companion Windows lint failure diagnosed and corrected
+
+Latest PR #301 head before correction: `7996fea8e48a61cb7ca1c6f7b60414a7c70118f0`.
+
+The Windows Python 3.12 job failed in the Ruff lint step, before tests ran. The log identified two I001 import-order violations in the newly added journal regression tests. This was a lint failure, not evidence of a Windows runtime defect.
+
+Correction committed:
+- Move `sqlite3` and the journal module alias into the file's module-level import block in sorted order.
+- Remove the redundant function-local `hashlib` import (the module was already imported).
+- Commit: `948098c730d22903970b67c08e2aa26eaa60a1de`.
+- PR #301 current head: `948098c730d22903970b67c08e2aa26eaa60a1de`.
+- PR comment posted with the root cause and fix.
+
+At the first poll after this commit, macOS/Linux/Windows packaging and build-and-smoke were queued. Fresh API test, MongoDB, web, desktop-security, smoke and security/dependency checks had not yet appeared. Therefore no validation pass is claimed for the corrected head.
