@@ -192,6 +192,7 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
             evidence={"result_sha256": "c" * 64},
         )
         assert await database["nexus_agent_evidence"].count_documents(stop_scope) == 1
+        assert await store.next_evidence_sequence(**stop_scope) == 2
         terminal_version = await store.complete_continuation(
             **stop_scope,
             expected_version=stop_request["version"],
