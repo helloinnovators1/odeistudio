@@ -227,7 +227,7 @@ def test_repository_index_resource_limit_integer_boundaries(
 
 @pytest.mark.parametrize(
     "query",
-    [r"(a+)+$", r"(a|aa)+$", r"\1", r"a{1001}", r"a*a*"],
+    [r"(a+)+$", r"(a|aa)+$", r"\1", r"a{1001}", r"a*a*", r"a{2}b{2}"],
 )
 def test_regex_search_rejects_backtracking_and_unbounded_patterns(tmp_path, query):
     (tmp_path / "a.txt").write_text("a" * 2000, encoding="utf-8")
