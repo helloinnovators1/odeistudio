@@ -2276,3 +2276,15 @@ Draft PR https://github.com/helloinnovators1/odeistudio/pull/331, head `a856ae85
 
 ### PR #329 desktop release failure investigation and correction
 Inspection of exact-head Desktop Release run `50730253284` found Linux, macOS and Windows packaging all failed in `apps/desktop/scripts/patch-node-gyp.cjs`: installed node-gyp 13.2.0 already uses native tar v8 async-iterable extraction, but the script only recognized the legacy layout and failed closed as unsupported. PR #329 now incorporates the native-layout detector and regression test already established in PR #328. New head: `86044ab109ce145779d8e3387b47e5e17d9220e4`. API CI and Security Scanning push runs `50730540832` and `50730540851` were pending at last poll. Desktop packaging must be rerun on this corrected head; the earlier three-platform failure remains recorded and is not treated as passing.
+
+
+### PR #332 — Companion journal terminal receipt validation
+Draft PR: https://github.com/helloinnovators1/odeistudio/pull/332
+Head: `f0b733241c6811867f7f4e148c7ec099d96c6e6a`.
+Added strict transaction-ID and terminal-state validation, object-only receipts, and finite-JSON serialization (`allow_nan=False`), with regression tests for malformed IDs/states and NaN/Infinity. API CI `50730682106` and Security Scanning `50730682132` were pending at the last poll. This is a narrow journal-boundary hardening change, not completion of issue #87.
+
+### Current exact-head CI poll — 2026-12-21
+- PR #329 corrected head `86044ab109ce145779d8e3387b47e5e17d9220e4`: API CI, Container Build, Desktop Release and Security Scanning were pending/queued. Earlier Desktop Release run `50730253284` failed on all three OS packaging jobs because the node-gyp patcher did not recognize native tar v8 layout; correction has been committed, but not yet verified green.
+- PR #330 head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`: API CI and Container Build passed; Security Scanning failed on its recorded run. A fresh security rerun `50730661841` was queued; do not mark security green until that rerun completes.
+- PR #331 head `a856ae85962b03ef8b535d0334f930a3a991615d`: API CI, Container Build and Security Scanning remained queued/pending.
+- All four PRs remain Draft and unmerged. No production deployment or production database changes were made.
