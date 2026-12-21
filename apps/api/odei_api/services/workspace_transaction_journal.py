@@ -37,6 +37,21 @@ CREATE INDEX IF NOT EXISTS patch_transactions_root_state
 """
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects when reading durable journal state."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    """Reject non-standard NaN/Infinity tokens in persisted JSON."""
+    raise ValueError(f"Invalid JSON numeric constant: {value}")
+
+
 class WorkspaceJournalError(RuntimeError):
     """The durable workspace journal is unavailable or inconsistent."""
 
@@ -354,14 +369,30 @@ class DurableWorkspaceJournal:
         results = []
         for row in rows:
             try:
-                payload = json.loads(row["payload_json"])
+                transaction_id = row["transaction_id"]
+                if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
+                    raise ValueError("invalid transaction identifier")
+                payload = json.loads(
+                    row["payload_json"],
+                    object_pairs_hook=_reject_duplicate_json_keys,
+                    parse_constant=_reject_json_constant,
+                )
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
+                patches: list[dict[str, Any]] = []
+                before_images: list[str | None] = []
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
-                results.append({"transaction_id": row["transaction_id"], "files": payload})
-            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                    patches.append(entry["patch"])
+                    before_images.append(entry["before"])
+                # Re-run the same manifest/path/hash/UTF-8/size validation used
+                # before writes. The local SQLite file is durable state, not a
+                # trusted source: corruption or manual modification must fail closed.
+                verified_payload = self._validate_payload(patches, before_images)
+                verified_entries = json.loads(verified_payload)
+                results.append({"transaction_id": transaction_id, "files": verified_entries})
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
         return results
 
