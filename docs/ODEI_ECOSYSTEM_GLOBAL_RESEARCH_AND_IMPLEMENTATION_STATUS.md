@@ -2561,3 +2561,14 @@ A fresh GitHub open-PR inventory confirms active work across these streams:
 This is an open-PR snapshot, not a declaration that these PRs are complete, independent, or merge-ready. Focused CI success does not close the module-level acceptance issues. Keep Draft PRs unmerged pending review and protected-branch checks. Keep NEXUS write-capable tools disabled until the authenticated approval, execution, recovery and independent-verification lifecycle passes.
 
 The inventory does not establish that every repository defect has been discovered. Remaining implementation and integration gaps must continue to be found through code inspection, tests, security review and cross-module acceptance.
+
+
+## Exact-head CI evidence refresh — 2026-12-21
+
+Re-polled GitHub Actions by exact commit SHA for three active hardening PR heads:
+
+- PR #333, head `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19`: API CI run 50734217303 passed; API Container Build 50734217350 passed; Security Scanning 50734217256 passed; Desktop Release 50734217214 passed (Windows, macOS and Linux packaging; release asset publication remains skipped).
+- PR #332, head `cf04d82ea31355dde4c62a65c90b26420532d6b3`: API CI 50733499661 passed; API Container Build 50733499742 passed; Security Scanning 50733499687 passed; Desktop Release 50733499680 passed (release asset publication remains skipped).
+- PR #331, head `59f64d972825b08cb7950d96dce11946a80649be`: API Container Build 50733034609 passed; Desktop Release 50733034611 passed; API CI 50733034626 passed; Security Scanning 50733034637 passed.
+
+These results apply only to the listed exact heads and workflows. All three PRs remain open Draft work; CI success is not independent review, merge approval, whole-issue acceptance, or production deployment. Vercel bot comments on #333 report the free-tier daily deployment limit, so no deployment retry or quota workaround was attempted.
