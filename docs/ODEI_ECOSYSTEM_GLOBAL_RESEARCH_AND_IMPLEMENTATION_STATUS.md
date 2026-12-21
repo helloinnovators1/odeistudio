@@ -2288,3 +2288,9 @@ Added strict transaction-ID and terminal-state validation, object-only receipts,
 - PR #330 head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`: API CI and Container Build passed; Security Scanning failed on its recorded run. A fresh security rerun `50730661841` was queued; do not mark security green until that rerun completes.
 - PR #331 head `a856ae85962b03ef8b535d0334f930a3a991615d`: API CI, Container Build and Security Scanning remained queued/pending.
 - All four PRs remain Draft and unmerged. No production deployment or production database changes were made.
+
+
+### PR #333 — revalidation of persisted Companion recovery records
+Draft PR: https://github.com/helloinnovators1/odeistudio/pull/333
+Head: `223560cdacaa109a13b69a2618c74a7e5255d085`.
+The pending-journal reader previously checked only the outer record shape. It now re-runs the original manifest validator over persisted patches and before-images, rechecking path safety, operation shape, base/result hashes, content encoding, duplicate paths and transaction byte/file bounds. It also validates persisted transaction identifiers. Added tampered-path and tampered-before-image tests. Pull-request workflow runs were not yet returned at the last poll. This is a targeted recovery-boundary hardening change, not completion of issue #87.
