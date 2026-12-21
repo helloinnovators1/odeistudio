@@ -208,7 +208,7 @@ def run_nexus_agent(
             emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
             return AgentRunResult(
                 answer=redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS]),
-                model=model,
+                model=clean_model,
                 tool_calls=total_calls,
                 tool_rounds=rounds,
                 tool_names=tuple(dict.fromkeys(invoked_tools)),
@@ -270,7 +270,7 @@ def run_nexus_agent(
         emit_event("agent.provider.requested", request_number=rounds + 2)
         response = client.responses.create(
             timeout=remaining_seconds(),
-            model=model,
+            model=clean_model,
             instructions=AGENT_INSTRUCTIONS,
             input=history,
             tools=tools,
