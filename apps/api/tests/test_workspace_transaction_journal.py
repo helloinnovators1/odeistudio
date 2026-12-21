@@ -602,3 +602,39 @@ def test_receipt_rejects_unknown_persisted_terminal_state(tmp_path):
         )
     with pytest.raises(WorkspaceJournalError, match="state is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize(
+    ("state", "receipt_json", "message"),
+    [
+        ("pending", '{"files":[]}', "Pending workspace transaction has a terminal receipt"),
+        ("committed", None, "Terminal workspace transaction is missing its receipt"),
+        ("recovered", None, "Terminal workspace transaction is missing its receipt"),
+        ("conflict", None, "Terminal workspace transaction is missing its receipt"),
+    ],
+)
+def test_receipt_rejects_state_and_terminal_receipt_mismatches(
+    tmp_path, state, receipt_json, message,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "1" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"],
+    )
+    with closing(journal._connect()) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET state=?, receipt_json=? WHERE transaction_id=?",
+            (state, receipt_json, transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match=message):
+        journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize("state", [None, [], {}, 1])
+def test_finish_rejects_non_string_terminal_state(tmp_path, state):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "2" * 64, [_patch("main.py", "before", "after")], ["before"],
+    )
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish(transaction_id, state=state, receipt={"files": []})
