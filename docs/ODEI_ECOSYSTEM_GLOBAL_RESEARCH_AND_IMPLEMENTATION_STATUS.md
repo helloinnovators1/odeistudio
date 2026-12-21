@@ -2312,3 +2312,10 @@ The pending-journal reader previously checked only the outer record shape. It no
 - #331 head `a856ae85962b03ef8b535d0334f930a3a991615d`: Container passed; API CI and Security queued.
 - #332 head `f0b733241c6811867f7f4e148c7ec099d96c6e6a`: Container passed; API CI and Security queued.
 - All listed PRs remain Draft/unmerged. Workflow states are snapshots, not final release acceptance.
+
+
+## Additional validation follow-up — 2026-12-21
+
+- PR #332 Companion terminal-receipt validation: latest commit `f7b0f34715f9f3a4dc52808023f1c375f705ada1` changes the non-object receipt failure to `TypeError` to satisfy Ruff TRY004. Exact-head API CI, container and security workflows were queued at the time this ledger note was prepared; no pass is claimed.
+- PR #330 and #331 received targeted `dompurify@3.5.1` overrides in `apps/web/package.json` and matching lockfile updates to address the reported dependency-audit finding without forcing a Monaco downgrade. Their new exact-head workflows are pending/in progress.
+- PR #333 persisted Companion recovery-record revalidation has a passing container build; API CI and security checks remain pending in the latest observed run snapshot.
