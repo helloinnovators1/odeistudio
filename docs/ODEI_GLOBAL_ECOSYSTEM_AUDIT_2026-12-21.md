@@ -135,3 +135,36 @@ The current open issue #89 explicitly records a NEXUS runtime feature stack cont
 ## 7. Completion reporting contract
 
 For every workstream, report: changed files/commit/PR; exact head SHA; tests and exact-head CI outcomes; unresolved failures; security and operational acceptance; and whether work is merged. Keep the module catalog and implementation status synchronized with code changes. Never claim "all fixed" until every defined acceptance gate has independently verified evidence.
+
+
+## 8. Follow-up evidence refresh — 2026-12-21 (UTC)
+
+This section records the subsequent live connector inspection; it supersedes any earlier implication that PR #345 has no workflow evidence.
+
+### PR #345 exact-head security result
+
+- PR: [#345](https://github.com/helloinnovators1/odeistudio/pull/345), draft and unmerged.
+- Head recorded for the research document: `e2db4e025e75403113f2a5746f66816efa0cc90a`.
+- Security Scanning run [50782389886](https://github.com/helloinnovators1/odeistudio/actions/runs/50782389886): **failed**.
+- Jobs passing: Python dependency audit, Secret scanning, Desktop dependency audit, CodeQL.
+- Job failing: Web dependency audit. The audit step is the release blocker; this run is not a green security result.
+
+### Dependency remediation branch evidence
+
+- PR [#328](https://github.com/helloinnovators1/odeistudio/pull/328), head `598b6cab60b1ffcee15bf37557679bff9eb6337a`, remains draft/unmerged.
+- Exact-head API CI run `50723576304`, Security Scanning run `50723576335`, and Desktop Release run `50723576254` completed successfully on that head.
+- Its patch pins the web transitive DOMPurify dependency to 3.5.1 and handles node-gyp 13.2.0 native tar v8 behavior. This is branch evidence only: it does not remediate protected main until reviewed and merged.
+- The green PR #328 branch and failing PR #345 branch are different heads with different dependency trees. Do not conflate their scan outcomes.
+
+### NEXUS parallel dependency-gate evidence
+
+- Issue [#195](https://github.com/helloinnovators1/odeistudio/issues/195) remains open by design.
+- PR [#200](https://github.com/helloinnovators1/odeistudio/pull/200), head `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13`, contains the worker-claim correction applying the dispatch-gate predicate to queued claims and expired-lease recovery, plus an atomic recheck at claim time.
+- Exact-head API CI run `50481402552`, API Container Build run `50481402569`, Security Scanning run `50481402551`, and Desktop Release run `50481402554` completed successfully.
+- The MongoDB integration coverage described in the PR includes blocked-dependent lease recovery, post-release competing worker claims and dispatch-gate ordering. This is still a draft PR, and the issue's separate tenant/requester binding, unknown-commit retry, project-deletion drain and broader fault-injection acceptance gates remain open.
+
+### Production and release boundary
+
+- PR #345 remains draft/unmerged; its security scan is not green.
+- PR #328 and PR #200 remain draft/unmerged, despite their cited exact-head checks.
+- No production deployment, MongoDB cutover, credential change, NEXUS write-tool enablement or training execution is authorized by these results.
