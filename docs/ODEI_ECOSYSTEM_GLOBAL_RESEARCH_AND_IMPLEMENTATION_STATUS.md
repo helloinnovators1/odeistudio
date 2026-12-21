@@ -2393,3 +2393,9 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #333 remained incomplete: API CI run `50732465739` had desktop-security and Windows Python 3.12 passed; other jobs queued/running. Security run `50732465757` had secret scanning passed and other jobs queued; container run `50732465969` queued.
 - PR #331 was extended to reject Windows reparse-point files and directories during repository traversal. Added `_is_reparse_point` checks to both directory and file candidates and a focused helper regression test. Commits: `9a97acadedcafd924702629f46fd0af9ce825b69` (service) and `59f64d972825b08cb7950d96dce11946a80649be` (tests). New exact-head workflows: API CI `50733034626`, Desktop Release `50733034611`, Container `50733034609`, Security `50733034637`; all pending/queued at latest poll. This is not yet test-verified.
 - Vercel bot reported the API deployment quota limit (>100 deployments/day) on PR #331; no deployment workaround or manual retry was attempted. Production remains unchanged.
+
+
+### Security audit regression and remediation — 2026-12-21
+- PR #332 API CI run `50732413848` completed all eight jobs successfully. Its Security Scanning run `50732413835` exposed a high-severity DOMPurify dependency finding (`<=3.4.18`) in the web dependency audit; `npm audit fix --force` proposed a breaking Monaco downgrade and was not used.
+- Remediation was applied directly to PR #332: explicit npm override to `dompurify@3.5.1` plus matching lockfile package version, registry URL and integrity. Commits `139194ed4784ef539a2eb66c3bf385b32aa7f308` and `202f4e17bf0b8a162c7801fb7a32d30158d7a19c`. Exact-head CI had not yet appeared at the latest poll; remediation remains pending verification.
+- PR #331 also now includes Windows reparse-point rejection and helper tests; exact-head workflow runs remain pending/queued. No overall-green claim for #331 or #332.
