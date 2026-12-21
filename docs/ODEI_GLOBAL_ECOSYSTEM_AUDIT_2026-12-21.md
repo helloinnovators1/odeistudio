@@ -792,3 +792,12 @@ The previously pending/queued PR #349 workflow runs did eventually materialize t
 - Security Scanning `50792472904`: all 5 jobs appeared and passed (web, Python and desktop dependency audits, CodeQL, secret scanning).
 
 This narrows issue #269: the observed zero-job/pending state was temporary/delayed rather than a permanently empty workflow run. Issue #269 was updated with this follow-up and remains open until repeated-run evidence explains or bounds the delay. Do not weaken required checks.
+
+## 50. Parallel MAC/MAD hardening evidence — 2026-12-21
+
+Fresh repository workflow inspection confirms three independent feature branches have completed their recorded checks successfully:
+- PR #318, MAC deployment worker runtime bounds, head `36869dea4ea4a5956350d671b738accad6ca6548`: API CI `50680978624`, API Container Build `50680978603`, Security Scanning `50680978602`, Desktop Release `50680978613` all succeeded.
+- PR #324, MAD alert/metric schema validation, head `d1a5d785cfb14b2ac9fdebc63926a83854c79ba9`: API CI `50681011340`, API Container Build `50681011342`, Security Scanning `50760410852`, Desktop Release `50681011292` all succeeded.
+- PR #325, MAC deployment attempt binding validation, head `e3a8d35e03f09419a286bc20b4caf59c8ba691a4`: API CI `50721172904`, API Container Build `50721172999`, Security Scanning `50721172822`, Desktop Release `50721173014` all succeeded.
+
+These are branch-level verification results, not mainline delivery. All three PRs remain open/draft per current PR inventory. Their implementation and CI evidence should be preserved; do not duplicate their changes in new branches. Review and merge remain separate from CI success.
