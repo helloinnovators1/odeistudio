@@ -216,3 +216,92 @@ async def test_expired_worker_recovery_is_safe_and_claim_is_atomic_on_mongodb():
     finally:
         await client.drop_database(database_name)
         await client.close()
+
+
+@pytest.mark.asyncio
+async def test_approval_consumption_allows_exactly_one_concurrent_mongodb_winner():
+    """A single approved tool intent cannot be replayed by racing workers."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_nexus_approval_race_test_{uuid4().hex}"
+    database = client[database_name]
+    actor_issuer = "https://identity.example.test/"
+    actor_subject = "nexus-approval-race-user"
+    organization_id = f"org-{uuid4().hex}"
+    project_id = f"project-{uuid4().hex}"
+    conversation_id = f"conversation-{uuid4().hex}"
+    run_id = f"run-{uuid4().hex}"
+    store = MongoNexusAgentLifecycleStore(
+        continuations=database["nexus_agent_continuations"],
+        approvals=database["nexus_agent_approvals"],
+        evidence=database["nexus_agent_evidence"],
+        key=os.urandom(32),
+        client=client,
+        projects=database["projects"],
+        project_memberships=database["project_memberships"],
+    )
+    scope = {
+        "organization_id": organization_id,
+        "project_id": project_id,
+        "conversation_id": conversation_id,
+        "actor_issuer": actor_issuer,
+        "actor_subject": actor_subject,
+        "run_id": run_id,
+        "tool_name": "workspace.apply_approved_patch",
+        "arguments_sha256": "e" * 64,
+    }
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id,
+            "project_id": project_id,
+            "status": "active",
+            "owner_issuer": actor_issuer,
+            "owner_subject": actor_subject,
+        })
+        await store.initialize()
+        approval_id = await store.issue_approval(**scope)
+        await store.approve_approval(
+            approval_id=approval_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            conversation_id=conversation_id,
+            actor_issuer=actor_issuer,
+            actor_subject=actor_subject,
+            approver_issuer=actor_issuer,
+            approver_subject=actor_subject,
+        )
+
+        attempts = await asyncio.gather(
+            store.consume_approval(approval_id=approval_id, **scope),
+            store.consume_approval(approval_id=approval_id, **scope),
+            return_exceptions=True,
+        )
+        winners = [item for item in attempts if isinstance(item, dict)]
+        losers = [item for item in attempts if isinstance(item, Exception)]
+        assert len(winners) == 1
+        assert winners[0]["status"] == "consumed"
+        assert len(losers) == 1
+        assert isinstance(losers[0], NexusAgentLifecycleError)
+
+        stored = await database["nexus_agent_approvals"].find_one({
+            "approval_id": approval_id,
+        })
+        assert stored is not None
+        assert stored["status"] == "consumed"
+        assert stored["organization_id"] == organization_id
+        assert stored["project_id"] == project_id
+        assert stored["conversation_id"] == conversation_id
+        assert stored["actor_issuer"] == actor_issuer
+        assert stored["actor_subject"] == actor_subject
+        assert stored["run_id"] == run_id
+        assert stored["tool_name"] == scope["tool_name"]
+        assert stored["arguments_sha256"] == scope["arguments_sha256"]
+        assert stored.get("consumed_at") is not None
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
