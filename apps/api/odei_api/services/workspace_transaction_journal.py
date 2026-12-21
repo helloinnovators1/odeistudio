@@ -324,10 +324,20 @@ class DurableWorkspaceJournal:
                 payload = json.loads(row["payload_json"])
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
+                patches = []
+                before_images = []
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
-                results.append({"transaction_id": row["transaction_id"], "files": payload})
+                    patches.append(entry["patch"])
+                    before_images.append(entry["before"])
+                # Treat the on-disk journal as untrusted: re-check every path,
+                # operation, before-image, content hash and aggregate bound.
+                self._validate_payload(patches, before_images)
+                transaction_id = row["transaction_id"]
+                if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
+                    raise ValueError("invalid transaction id")
+                results.append({"transaction_id": transaction_id, "files": payload})
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
         return results
