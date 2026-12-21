@@ -168,3 +168,36 @@ This section records the subsequent live connector inspection; it supersedes any
 - PR #345 remains draft/unmerged; its security scan is not green.
 - PR #328 and PR #200 remain draft/unmerged, despite their cited exact-head checks.
 - No production deployment, MongoDB cutover, credential change, NEXUS write-tool enablement or training execution is authorized by these results.
+
+
+## 9. Follow-up engineering and Actions scheduler evidence — 2026-12-21
+
+### Companion terminal-receipt hardening (PR #343)
+
+- Extended `DurableWorkspaceJournal.finish` to validate transaction ID type/length before database mutation.
+- Terminal receipts must be JSON objects; NaN and infinity are rejected; UTF-8 encoding must be strict; serialized receipt size remains bounded at 64 KiB.
+- Invalid receipt input is rejected before the pending journal record is finalized, preserving recovery data.
+- Added parameterized tests for non-object receipts, non-finite values, invalid Unicode and invalid transaction IDs.
+- Latest PR head: `4b760e42e4c67a79db072f4a89f0b67ceb5ffaa5`.
+- Exact-head API CI, container build and security workflows have **not yet produced job results**. The earlier green checks belong to the older head and must not be reused as evidence for this change.
+- PR remains draft and stacked on PR #328. No merge or production readiness is claimed.
+
+### Actions scheduler issue #269 reproduced on the latest Companion head
+
+The latest PR #343 head produced the following workflow runs:
+
+| Workflow | Run ID | State | Jobs returned |
+|---|---:|---|---:|
+| Security Scanning (PR) | 50784136924 | pending | 0 |
+| API Container Build (PR) | 50784136321 | pending | 0 |
+| API CI (PR) | 50784136319 | pending | 0 |
+| API CI (push) | 50784130972 | pending | 0 |
+| Security Scanning (push) | 50784130981 | pending | 0 |
+
+All five workflow runs are pending and the GitHub jobs API returned empty job arrays. This reproduces issue #269 on a fresh head. It is a scheduler/control-plane validation blocker, not evidence of passing tests or a code-level failure. Do not weaken branch protection or call these runs green.
+
+### Required next actions
+
+- Restore reliable Actions job creation and then obtain exact-head checks for PR #343.
+- Independently review the receipt boundary changes and run the focused Companion journal suite on Linux and Windows.
+- Continue issue #87 fault-injection/recovery acceptance; this small hardening patch does not close the issue.
