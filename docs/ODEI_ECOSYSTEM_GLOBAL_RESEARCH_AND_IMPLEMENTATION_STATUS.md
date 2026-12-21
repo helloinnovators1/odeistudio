@@ -2466,3 +2466,13 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #332 head `cf04d82ea31355dde4c62a65c90b26420532d6b3`: API Container Build and Desktop Release completed successfully; API CI has two completed successful jobs and remaining jobs queued; Security has web audit, secret scan and desktop audit passed while CodeQL and Python audit remain in progress.
 - PR #333 exact head `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19`: Desktop packaging all three platforms in progress; API CI has Windows Python 3.10 in progress and remaining jobs queued; Container Build queued; Security returned no job results. Do not claim green until exact-head workflows complete.
 - PRs #330–#333 remain Draft/unmerged. No production deploy or production data mutation.
+
+
+## Core lifecycle acceptance reconciliation — 2026-12-21
+
+- Issue #88 remains the authoritative NEXUS governed-loop acceptance gate: authenticated plan/approval/worker/continuation/proposal/review/apply/test/diagnostic/repair/owner-acceptance journey; fault injection for restart, lease expiry, duplicates, concurrency, cancellation and provider timeout; hardened worker-only command execution; recorded command/environment/exit/artifact evidence. Existing feature-stack evidence (#200, #202, #216–#241) advances the implementation but does not close the end-to-end acceptance.
+- Issue #87 remains the authoritative Companion multi-file transaction gate: exact manifest and approval binding, durable journal/before-images, atomic replacement, ordered commit/reverse rollback, idempotent receipts, crash recovery, external-edit conflict detection, Windows reparse/POSIX descriptor-relative protections, bounded transactions and fault injection at journal/write/rename/flush boundaries.
+- PR #330 and #331 exact-head API CI, container, security and desktop packaging workflows all passed. These are narrow validation fixes, not closure of issues #87/#86.
+- PR #332: container and desktop release workflows passed; API CI and security still have queued/in-progress jobs at last poll.
+- PR #333: latest exact head has Desktop, API CI, Container and Security workflows queued/in-progress; no full green claim.
+- Work in this session updated this ledger and corrected PR #333's native tar v8 fixture to use actual newlines. No further code change to #87 or #88 is claimed in this session; their next implementation increments remain separately tracked rather than implied complete.
