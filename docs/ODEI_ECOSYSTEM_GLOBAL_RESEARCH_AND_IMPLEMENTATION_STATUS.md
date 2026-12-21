@@ -2272,3 +2272,7 @@ Draft PR https://github.com/helloinnovators1/odeistudio/pull/331, head `a856ae85
 - #330 head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`: container build passed; API CI and Security Scanning pending/queued.
 - #331 head `a856ae85962b03ef8b535d0334f930a3a991615d`: API CI, Security Scanning and container build pending/queued.
 - All three remain Draft and unmerged. No tests are claimed as locally executed.
+
+
+### PR #329 desktop release failure investigation and correction
+Inspection of exact-head Desktop Release run `50730253284` found Linux, macOS and Windows packaging all failed in `apps/desktop/scripts/patch-node-gyp.cjs`: installed node-gyp 13.2.0 already uses native tar v8 async-iterable extraction, but the script only recognized the legacy layout and failed closed as unsupported. PR #329 now incorporates the native-layout detector and regression test already established in PR #328. New head: `86044ab109ce145779d8e3387b47e5e17d9220e4`. API CI and Security Scanning push runs `50730540832` and `50730540851` were pending at last poll. Desktop packaging must be rerun on this corrected head; the earlier three-platform failure remains recorded and is not treated as passing.
