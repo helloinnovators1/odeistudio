@@ -7,6 +7,7 @@ import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -486,3 +487,42 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+
+@pytest.mark.parametrize(
+    "timeout_seconds",
+    [
+        True,
+        False,
+        "1",
+        None,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        0.099,
+        300.001,
+    ],
+)
+def test_durable_workspace_lease_rejects_invalid_timeout_types_and_values(
+    tmp_path, timeout_seconds,
+):
+    directory = tmp_path / "lease-state"
+
+    with pytest.raises(ValueError, match="lease timeout"):
+        DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+
+    # Invalid configuration must fail before creating any persistent state.
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize("timeout_seconds", [0.1, 1, 30.0, 300])
+def test_durable_workspace_lease_accepts_finite_numeric_timeout_boundaries(
+    tmp_path, timeout_seconds,
+):
+    directory = tmp_path / "lease-state"
+
+    lease = DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+
+    assert lease.timeout_seconds == timeout_seconds
+    assert directory.is_dir()
