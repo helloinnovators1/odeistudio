@@ -1281,3 +1281,12 @@ This section supersedes earlier pending/in-progress observations in sections 60.
 - PR [#296](https://github.com/helloinnovators1/odeistudio/pull/296), current head `09c121241db3e25346882294032bdff601989900`, is draft/open/unmerged. Exact-head API CI [50639934823](https://github.com/helloinnovators1/odeistudio/actions/runs/50639934823), Security Scanning [50639934825](https://github.com/helloinnovators1/odeistudio/actions/runs/50639934825) and API Container Build [50639934834](https://github.com/helloinnovators1/odeistudio/actions/runs/50639934834) all completed successfully.
 - This branch implements durable encrypted continuation, worker fencing, owner-scoped Stop/Resume and recovery safeguards. The live model-tool loop still lacks owner approval creation/decision plus atomic one-use consumption for write-capable tools, independent execution-result verification, periodic lease heartbeat/sweeper and full process-kill/restart/multi-worker fault acceptance.
 - Keep all write-capable NEXUS tools disabled. CI success does not close issue #88 or establish staging/production acceptance.
+
+
+### 60.29 Planned M28/M29 implementation decomposition — 2026-12-21
+
+- Draft PR [#355](https://github.com/helloinnovators1/odeistudio/pull/355), head `023159d12a8d547b7ffe4992b298504a47ab8e7c`, adds `docs/M28_M29_AUTONOMOUS_AGENT_AND_EXPERIENCES.md`.
+- The specification decomposes M28 into typed governed tools, live owner approval and atomic consumption, signed worker dispatch, isolated test/build evidence, bounded diagnosis/repair, interruption recovery and human acceptance.
+- It decomposes M29 into a shared durable task/event API, Agents Window, authenticated CLI, cloud/background scheduler and privacy/retention controls. It also defines parallel dependencies with existing NEXUS, Companion, repository-indexing, ODID, MAC, MAD, MCP, provider and desktop tracks.
+- Architecture reuses ODEI's MongoDB task/event, tenant authorization, approval, worker, Companion and audit boundaries; it does not introduce a competing orchestration stack or authorize write-capable tools.
+- PR #355 is documentation-only, draft/open/unmerged. No workflow runs were returned for its exact head at this observation. No M28/M29 runtime implementation or production acceptance is claimed.
