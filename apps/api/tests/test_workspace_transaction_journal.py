@@ -660,3 +660,38 @@ def test_pending_revalidates_untrusted_persisted_manifest(tmp_path, corrupt_payl
 
     with pytest.raises(WorkspaceJournalError, match="corrupt"):
         journal.pending(root_key)
+
+
+def test_pending_rejects_oversized_persisted_payload_before_json_decode(tmp_path):
+    from odei_api.services.workspace_transaction_journal import MAX_JOURNAL_PAYLOAD_BYTES
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (" " * (MAX_JOURNAL_PAYLOAD_BYTES + 1), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_pending_rejects_excessively_nested_persisted_json(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "9" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    deeply_nested = "[" * 2000 + "0" + "]" * 2000
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (deeply_nested, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
