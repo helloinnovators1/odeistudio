@@ -288,9 +288,18 @@ class DurableWorkspaceJournal:
 
     def finish(self, transaction_id: str, *, state: str, receipt: dict[str, Any]) -> None:
         """Persist a terminal transaction state and compact away source before-images."""
-        if state not in {"committed", "recovered", "conflict"}:
+        if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
+            raise ValueError("Transaction ID is invalid")
+        if not isinstance(state, str) or state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
+        if not isinstance(receipt, dict):
+            raise TypeError("Transaction receipt must be an object")
+        try:
+            receipt_json = json.dumps(
+                receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Transaction receipt must contain finite JSON values") from exc
         if len(receipt_json.encode("utf-8")) > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
@@ -358,8 +367,30 @@ class DurableWorkspaceJournal:
             raise WorkspaceJournalError("Could not read workspace transaction receipt") from exc
         if row is None:
             return None
-        receipt = json.loads(row["receipt_json"]) if row["receipt_json"] else None
-        return {"transaction_id": transaction_id, "state": row["state"], "receipt": receipt}
+        state = row["state"]
+        if state not in {"pending", "committed", "recovered", "conflict"}:
+            raise WorkspaceJournalError("Workspace transaction state is corrupt")
+        receipt = None
+        if row["receipt_json"] is not None:
+            encoded = row["receipt_json"]
+            try:
+                if not isinstance(encoded, str) or len(encoded.encode("utf-8")) > 64 * 1024:
+                    raise ValueError("invalid receipt size")
+                receipt = json.loads(
+                    encoded,
+                    parse_constant=lambda value: (_ for _ in ()).throw(
+                        ValueError(f"non-finite JSON constant: {value}")
+                    ),
+                )
+                if not isinstance(receipt, dict):
+                    raise ValueError("receipt is not an object")
+            except (TypeError, ValueError, UnicodeError) as exc:
+                raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
+        if state == "pending" and receipt is not None:
+            raise WorkspaceJournalError("Pending workspace transaction has a terminal receipt")
+        if state != "pending" and receipt is None:
+            raise WorkspaceJournalError("Terminal workspace transaction is missing its receipt")
+        return {"transaction_id": transaction_id, "state": state, "receipt": receipt}
 
     def close(self) -> None:
         """Connections are short-lived; provided for lifecycle symmetry."""
