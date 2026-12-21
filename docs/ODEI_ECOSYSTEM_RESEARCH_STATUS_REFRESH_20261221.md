@@ -143,3 +143,20 @@ A Draft PR, implementation note, or green check from an older head is not equiva
 The first PR #343 workflow set for head `6a9a11c0c2ee85252375ed62d0012abfb69c7e0a` completed with API CI failure and Security Scanning failure; API Container Build passed. API CI's four Python matrix jobs failed on the same positive-path test assertion: the test expected `receipt()` to return `None`, while the journal correctly returns a pending transaction receipt object. The test was corrected in commit `7e2afe038bd213113999e5f4df8fd81c5bbd221e` to assert the documented pending receipt shape. The rerun for this new head was not yet visible at the last query.
 
 The same first Security Scanning run failed Web dependency audit because its PR merge checkout still resolved DOMPurify <=3.4.18 through Monaco (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j). Retargeting #343 to PR #328's branch did not make that audit pass in the first run. The latest branch therefore still needs an exact-head successful web dependency audit; do not claim the DOMPurify exposure is fixed on this stacked merge base.
+
+ 
+## Latest exact-head CI reconciliation — 2026-12-21 10:30 UTC
+
+### PR #343 — Companion root-key guard
+[PR #343](https://github.com/helloinnovators1/odeistudio/pull/343) latest head: `7e2afe038bd213113999e5f4df8fd81c5bbd221e`.
+- API CI run `50765230039`: all eight jobs passed (MongoDB integration, Linux Python 3.10/3.12, Windows Python 3.10/3.12, web, desktop security, production smoke script).
+- API Container Build run `50765230126`: passed.
+- Security Scanning run `50765230027`: all five jobs passed, including Web dependency audit, Python/Desktop audits, Secret scanning and CodeQL.
+- The initial failing positive-path assertion was corrected in the latest head. The latest exact-head checks supersede the earlier failed run for this head lineage.
+- Draft/unmerged. This closes the focused root-key validation task only; issue #87's multi-file crash recovery, rollback and Windows/POSIX acceptance remain open.
+
+### PR #342 — research document's own dependency scan
+[PR #342](https://github.com/helloinnovators1/odeistudio/pull/342) current documentation branch still has a failing Web dependency audit in Security Scanning run `50765271903`. The failure identifies DOMPurify advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j through the main-branch Monaco dependency graph. Desktop dependency audit, Secret scanning, Python dependency audit and CodeQL passed. This is consistent with issue #175 remaining open on main. PR #343's green security result is on its separately stacked dependency-remediation base; it does not resolve main or make PR #342's audit pass. Do not mark #175 resolved until PR #328's remediation is merged and the current main-branch audit passes.
+
+### Correction to previous provisional entries
+Any earlier statement that PR #343's latest head still awaited checks is superseded by the successful exact-head runs above. The initial failed runs remain documented as useful regression evidence, not the current status.
