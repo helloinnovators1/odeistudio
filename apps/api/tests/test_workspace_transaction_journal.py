@@ -667,6 +667,17 @@ def test_receipt_rejects_invalid_transaction_identifiers(tmp_path, transaction_i
         journal.receipt("4" * 64, transaction_id)
 
 
+def test_finish_rejects_circular_receipt_values(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "7" * 64, [_patch("main.py", "before", "after")], ["before"],
+    )
+    receipt = {}
+    receipt["self"] = receipt
+    with pytest.raises(ValueError, match="circular reference"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+
+
 def test_finish_rejects_excessively_nested_receipt_values(tmp_path):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     transaction_id = journal.prepare(
