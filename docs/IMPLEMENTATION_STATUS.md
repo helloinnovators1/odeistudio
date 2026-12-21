@@ -1,6 +1,6 @@
 # Implementation Status
 
-> **Current repository state (2026-12-03):** Mainline and open-PR/branch status have been reconciled. See [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md) for the exact main SHA, merged PRs, remaining blockers, branch inventory and dependency order.
+> **Current repository state (2026-12-21):** This document contains a dated audit update, but the detailed mainline reconciliation below is historical. Open PRs and passing checks are not counted as merged or production accepted. See the [Canonical Module Catalog](MODULE_CATALOG.md) and the current global ecosystem audit for branch-local evidence.
 
 
 ## Current authoritative snapshot — 2026-11-29
@@ -19,6 +19,12 @@
 The authoritative module-by-module status and acceptance gates are in [Canonical Module Catalog](MODULE_CATALOG.md). These labels do not mean production readiness.
 
 ### Current implementation activity
+
+- **NEXUS lifecycle PR #296** remains open/unmerged. It adds encrypted continuation state and worker-stop/lease-fencing foundations. **PR #357** adds a MongoDB integration race test proving concurrent consumers cannot both consume one approval on the tested path; exact-head API CI passed 8/8, Security Scanning passed and API Container Build passed. This is test evidence, not proof that the real model-tool loop is fully governed or that restart recovery is complete. Keep write-capable tools disabled.
+- **PR #354** remains draft/unmerged. Its TypeScript indexer exact-head API CI passed 8/8 and Security Scanning passed 5/5. Persistent incremental storage, multilingual coverage, deletion propagation, tenant isolation and measured semantic retrieval remain open.
+- **PR #328** remains draft/unmerged and consolidates desktop packaging compatibility and DOMPurify remediation. Exact-head API CI and security checks passed; desktop packaging jobs passed. Independent review, merge and fresh mainline verification remain outstanding.
+- **PRs #346 and #350** remain unmerged Companion recovery hardening. Their recorded exact-head API CI, API Container Build and Security Scanning workflows passed; complete multi-file transaction, before-image rollback and crash-recovery acceptance remain open.
+- **Global research refresh** is committed separately at [d97d9e1](https://github.com/helloinnovators1/odeistudio/commit/d97d9e14a7a4b3e26e53ef8900fdf38cee27236c) on `research/agent-harness-security-refresh-20261221`; it is not yet merged into main or included in PR #351.
 
 - **Merged PR #136:** MAC-governed synthetic demo lifecycle, deterministic fixtures, authenticated/audited API, dedicated MAC Console modal (View menu and Workspace Settings entry), tests and module/docs synchronization are in `main`. Product-wide demo-data filtering/labeling and cross-module autonomous demo journeys remain incomplete.
 - **Merged PR #137:** audited read-only fixture preview API and MAC Console UI; exact-head API CI, container and security checks passed.
