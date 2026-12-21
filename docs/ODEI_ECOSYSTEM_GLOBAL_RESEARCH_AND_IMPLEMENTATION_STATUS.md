@@ -2399,3 +2399,20 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #332 API CI run `50732413848` completed all eight jobs successfully. Its Security Scanning run `50732413835` exposed a high-severity DOMPurify dependency finding (`<=3.4.18`) in the web dependency audit; `npm audit fix --force` proposed a breaking Monaco downgrade and was not used.
 - Remediation was applied directly to PR #332: explicit npm override to `dompurify@3.5.1` plus matching lockfile package version, registry URL and integrity. Commits `139194ed4784ef539a2eb66c3bf385b32aa7f308` and `202f4e17bf0b8a162c7801fb7a32d30158d7a19c`. Exact-head CI had not yet appeared at the latest poll; remediation remains pending verification.
 - PR #331 also now includes Windows reparse-point rejection and helper tests; exact-head workflow runs remain pending/queued. No overall-green claim for #331 or #332.
+
+
+## 2026-12-21 follow-up: desktop tar v8 regression and repository indexing hardening
+
+- PR #332's web dependency audit remediation is passing; its API container build is passing. The first desktop matrix exposed a cross-platform failure: the patch-node-gyp.cjs compatibility helper rejected the native node-gyp 13.2.0 tar async-iterable layout on macOS, Linux and Windows.
+- Root cause: PR #332 was stacked on the Companion journal branch and did not contain the native-tar-v8 recognition introduced separately in PR #328. The compatibility script therefore fell through to its fail-closed legacy-layout error.
+- Corrective change committed to PR #332:
+  - 0359243dd5783288d254fe424f3332f9233de72a: add native tar v8 async-iterable recognition and regression fixture.
+  - 38e6207cbe0f3c9ed754252c7db177b867abab4e: add native-layout regression test.
+  - cf04d82ea31355dde4c62a65c90b26420532d6b3: correct the regular-expression matcher for whitespace and literal dots.
+- Exact-head workflows for the latest PR #332 commit must pass before this correction is accepted. Earlier PR #332 run 50733153777 failed desktop packaging on all three platforms; do not report it as passed.
+- PR #331 additionally received Windows reparse-point exclusion:
+  - 9a97acadedcafd924702629f46fd0af9ce825b69
+  - 59f64d972825b08cb7950d96dce11946a80649be
+  - API CI, Desktop Release and Security workflows were pending at last inspection; its prior Container Build passed.
+- PR #333 persisted Companion recovery validation remains open; prior API and security checks were incomplete at last inspection.
+- All affected PRs remain Draft and unmerged. No production deployment, traffic switch, production database mutation or release publication was performed.
