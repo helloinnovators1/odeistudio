@@ -2572,3 +2572,14 @@ Re-polled GitHub Actions by exact commit SHA for three active hardening PR heads
 - PR #331, head `59f64d972825b08cb7950d96dce11946a80649be`: API Container Build 50733034609 passed; Desktop Release 50733034611 passed; API CI 50733034626 passed; Security Scanning 50733034637 passed.
 
 These results apply only to the listed exact heads and workflows. All three PRs remain open Draft work; CI success is not independent review, merge approval, whole-issue acceptance, or production deployment. Vercel bot comments on #333 report the free-tier daily deployment limit, so no deployment retry or quota workaround was attempted.
+
+
+## New repository-intelligence hardening PR — 2026-12-21
+
+- PR #334, `fix/repository-analysis-max-chunks-strict-type-20261221`, head `43f87154b1d48a2417994ab1d50d77269ebc2d5a`: `analyze_repository` now requires `max_chunks` to be a non-boolean integer in the supported range 1–2,000. Regression coverage rejects booleans, floats, strings, null and out-of-range values, and accepts a valid integer.
+- Scope is a focused input-validation hardening for issue #86. It does not deliver multilingual parsing, Tree-sitter, or complete repository-intelligence acceptance.
+- PR #334 is Draft and unmerged. At the time of this ledger update, no workflow runs were yet returned for the exact head; CI status is therefore pending/unverified, not passed.
+
+## Current-session implementation activity
+
+The repository work in this session includes the two documentation reconciliation commits recorded above and PR #334's focused feature-code change plus tests. No production deployment, database mutation, secret change, merge or enablement of NEXUS write-capable tools occurred.
