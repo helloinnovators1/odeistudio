@@ -6,8 +6,8 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { API, ModuleKind } = require("typescript/unstable/sync");
-const { ScriptTarget, SyntaxKind, SymbolFlags } = require("typescript/unstable/ast");
+const { API } = require("typescript/unstable/sync");
+const { ModuleKind, ScriptTarget, SyntaxKind, SymbolFlags } = require("typescript/unstable/ast");
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
 const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
@@ -66,6 +66,7 @@ export function indexTypescriptRepository(workspaceRoot) {
   if (!fs.statSync(root).isDirectory()) throw new TypeError("Workspace root must be a directory.");
   const discovered = collectSources(root);
   const api = new API();
+  let snapshot;
   let program;
   try {
     const compilerOptions = {
@@ -73,7 +74,11 @@ export function indexTypescriptRepository(workspaceRoot) {
       target: ScriptTarget.ES2022, module: ModuleKind.ESNext,
       moduleResolution: "bundler",
     };
-    program = api.createProgram(discovered.files, compilerOptions);
+    snapshot = api.createSnapshot({
+      createPrograms: [{ rootFiles: discovered.files, compilerOptions }],
+    });
+    program = snapshot.operation.createdPrograms[0];
+    if (!program) throw new Error("TypeScript compiler did not create an index program.");
     const checker = program.getProject().checker;
     // Only index files admitted by the bounded, symlink-aware discovery pass.
     // The compiler may load additional project-local dependency files; those are
@@ -153,6 +158,7 @@ export function indexTypescriptRepository(workspaceRoot) {
     };
   } finally {
     program?.dispose();
+    snapshot?.dispose();
     api.close();
   }
 }
