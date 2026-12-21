@@ -2174,3 +2174,23 @@ Exact head `1d8e08870a25edac493d49602ac48040e395fa0d`:
 - Security Scanning run `50724291472`: still pending with zero jobs.
 - Desktop Release run `50724291471`: Windows, Linux and macOS package jobs created, all queued at latest poll.
 No checks have completed; do not treat queued/pending as passes. This is recorded against CI scheduling issue #269.
+
+
+## PR #327 CI feedback and regression correction — 2026-12-21
+
+The previously queued exact-head workflows for `1d8e08870a25edac493d49602ac48040e395fa0d` started. API CI run `50724291450` exposed one stale web regression assertion: the older state-mismatch test still expected an invalid callback to consume the pending PKCE transaction. That expectation contradicted the corrected security behavior.
+
+- The newly added ODID security tests passed in that run: unsolicited provider-error callbacks preserve the transaction; a valid state-bound provider error consumes it; ambiguous callback parameters are rejected.
+- Updated the older state-mismatch test to assert that the pending transaction remains stored after an invalid state.
+- Correction commit: `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d`.
+- The failed web job was `156523657176`; its only reported failing assertion was `src/odid-auth.test.ts:168` expecting storage size 0 but receiving 1.
+- In that run, Ubuntu Python, MongoDB integration, desktop-security, production-smoke-script and Windows Python 3.10 jobs passed; Windows Python 3.12 was still in progress at last poll.
+- Security scanning had secret scanning, Python dependency audit, desktop dependency audit and web dependency audit pass; CodeQL was still in progress.
+- Desktop Linux and macOS packaging passed; Windows packaging was still in progress.
+- No exact-head workflows were visible yet for correction commit `ea9bbea`; therefore the fix is not validated and PR #327 remains Draft/unmerged.
+
+Evidence comment added to PR #327: comment ID `7901080677`.
+
+## Current MongoDB production acceptance remains blocked
+
+See the fresh read-only verification above and issue #265 comment `7901072110`: the actual production-named Atlas cluster is still FREE/IDLE, its 41 `odei_studio` collections all return zero documents, and its project access list still includes `0.0.0.0/0`. No database or access-list changes were made. Confirm the intended canonical production data source before any migration or traffic switch.
