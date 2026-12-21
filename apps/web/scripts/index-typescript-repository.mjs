@@ -4,8 +4,10 @@ import path from "node:path";
 import crypto from "node:crypto";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { API, ModuleKind, ModuleResolutionKind } from "typescript/sync";
-import { ScriptTarget, SyntaxKind, SymbolFlags } from "typescript/ast";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { API, ModuleKind, ModuleResolutionKind } = require("typescript/sync");
+const { ScriptTarget, SyntaxKind, SymbolFlags } = require("typescript/ast");
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
 const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
