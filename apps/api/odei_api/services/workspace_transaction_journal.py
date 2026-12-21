@@ -375,7 +375,7 @@ class DurableWorkspaceJournal:
                     raise ValueError("invalid transaction identifier")
                 payload_json = row["payload_json"]
                 if not isinstance(payload_json, str):
-                    raise ValueError("invalid serialized payload")
+                    raise TypeError("invalid serialized payload")
                 if len(payload_json.encode("utf-8", errors="strict")) > MAX_JOURNAL_PAYLOAD_BYTES:
                     raise ValueError("serialized payload exceeds its limit")
                 payload = json.loads(
