@@ -289,3 +289,24 @@ All workflows for Companion journal hardening head `276ea45d9ea879abcbac3c60a774
 - Security Scanning `50785189958`: all five jobs passed, including Web/Python/Desktop dependency audits, secret scanning and CodeQL.
 
 This is exact-head PR validation only. PR #343 remains draft and unmerged. The journal input hardening does not close issue #87: multi-file process/host crash recovery, rollback, fault-injection boundaries and Windows/POSIX parity still need dedicated acceptance evidence.
+
+
+## 17. Final exact-head status refresh — 2026-12-21 (UTC)
+
+This section supersedes the interim pending/in-progress statements in sections 14 and 15 for PR #343 head `276ea45d9ea879abcbac3c60a7741eed814f70a2`.
+
+- API CI run `50785190022`: **success**, all eight jobs completed. This includes web tests/build/browser E2E, Windows Python 3.10 and 3.12, Ubuntu Python 3.10 and 3.12, desktop IPC security, production smoke-script compatibility and MongoDB transaction integration.
+- API Container Build run `50785190193`: **success**. The image built and passed non-root, read-only filesystem, dropped-capabilities, liveness and fail-closed readiness checks.
+- Security Scanning run `50785189958`: **success**, all five jobs completed: Web dependency audit, Python dependency audit, Desktop dependency audit, Secret scanning and CodeQL Python/TypeScript analysis.
+- PR #343 was updated to reflect these exact-head results. It remains draft and unmerged, stacked on PR #328.
+- The PR #343 change is narrowly scoped journal-boundary validation. Issue #87 remains open for complete multi-file transaction semantics, fault injection at all durability boundaries, rollback/recovery after process and host crashes, external modification conflicts, and Windows/POSIX parity.
+- PR #345 body was refreshed with the same exact-head evidence and the outstanding blockers.
+
+### Current delivery blockers confirmed during this refresh
+
+- PR #328 remains draft/unmerged. Its green exact-head audit is not a green mainline; issue #175 remains open until reviewed merge and a fresh mainline security scan.
+- PR #343 and PR #345 remain draft/unmerged. No PR was merged as part of this refresh.
+- Vercel bot comments on PR #343 and #345 continue to report `api-deployments-free-per-day` exhaustion (more than 100 deployments). No further deployment was attempted.
+- Issue #87 remains open; this refresh did not execute full fault-injection acceptance.
+- NEXUS write-capable tools and training execution remain disabled pending their respective security and recovery gates.
+- Production remains NO-GO pending canonical database/source-of-truth identification, backup/restore proof, network and credential hardening, and authenticated staging acceptance.
