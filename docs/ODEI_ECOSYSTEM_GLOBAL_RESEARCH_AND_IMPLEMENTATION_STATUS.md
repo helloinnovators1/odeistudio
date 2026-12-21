@@ -2319,3 +2319,10 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #332 Companion terminal-receipt validation: latest commit `f7b0f34715f9f3a4dc52808023f1c375f705ada1` changes the non-object receipt failure to `TypeError` to satisfy Ruff TRY004. Exact-head API CI, container and security workflows were queued at the time this ledger note was prepared; no pass is claimed.
 - PR #330 and #331 received targeted `dompurify@3.5.1` overrides in `apps/web/package.json` and matching lockfile updates to address the reported dependency-audit finding without forcing a Monaco downgrade. Their new exact-head workflows are pending/in progress.
 - PR #333 persisted Companion recovery-record revalidation has a passing container build; API CI and security checks remain pending in the latest observed run snapshot.
+
+
+## Desktop packaging follow-up — 2026-12-21
+
+- PR #331 desktop packaging exposed a compatibility-script false negative: the installed node-gyp's native tar-v8 support did not match the script's source-pattern heuristic, causing all three OS packaging jobs to stop before packaging.
+- PR #331 now reads the installed node-gyp package version and recognizes node-gyp 13.2+ as providing native tar-v8 support, avoiding an unnecessary source patch. Commits: `68f9d21791cdb193ecc88d458e7697c7cd3973bb` and `86b18cf00d57078ee73e9c7028d39835aca884c2`.
+- This is a proposed correction only; exact-head Desktop Release and API/security workflows must pass before the issue is considered resolved.
