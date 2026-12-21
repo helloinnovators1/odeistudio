@@ -93,7 +93,11 @@ class DurableWorkspaceLease:
     """
 
     def __init__(self, directory: str | os.PathLike[str], *, timeout_seconds: float = 30):
-        if not 0.1 <= timeout_seconds <= 300:
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not 0.1 <= timeout_seconds <= 300
+        ):
             raise ValueError("Workspace lease timeout is invalid")
         self.directory = Path(directory).expanduser()
         self.timeout_seconds = timeout_seconds
