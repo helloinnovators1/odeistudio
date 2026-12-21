@@ -522,8 +522,15 @@ def test_finish_rejects_invalid_terminal_state(tmp_path, state):
         journal.finish("transaction-1", state=state, receipt={})
 
 
-@pytest.mark.parametrize("receipt", [None, [], "receipt", {"metric": float("nan")}, {"metric": float("inf")}])
-def test_finish_rejects_non_object_or_non_finite_receipt(tmp_path, receipt):
+@pytest.mark.parametrize("receipt", [None, [], "receipt"])
+def test_finish_rejects_non_object_receipt_with_type_error(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(TypeError, match="receipt"):
+        journal.finish("transaction-1", state="committed", receipt=receipt)
+
+
+@pytest.mark.parametrize("receipt", [{"metric": float("nan")}, {"metric": float("inf")}])
+def test_finish_rejects_non_finite_receipt_with_value_error(tmp_path, receipt):
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     with pytest.raises(ValueError, match="receipt"):
         journal.finish("transaction-1", state="committed", receipt=receipt)
