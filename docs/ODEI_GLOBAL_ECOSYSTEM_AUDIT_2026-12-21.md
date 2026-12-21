@@ -1032,3 +1032,10 @@ These sources update the research programme only; they do not imply the correspo
 - Regression tests cover invalid types, non-finite values, below/above-range values, and valid lower/upper numeric boundaries.
 - Head `9a72a217fd523bd9d90d6909f4aefa04b38d4818`; 2 files changed. GitHub check-runs had not yet materialized at the time of this update. No local tests or green CI are claimed.
 - This is a narrow Companion lease-input hardening fix; it does not close issue #87 or establish complete crash-recovery acceptance.
+
+
+### 60.5 Parallel module check reconciliation — 2026-12-21
+- PR #252 isolated training worker, head `be1fa32f08264034567a78bdba357af2f10cf55e`: 13/13 recorded exact-head check runs passed (dedicated worker tests and five security-scan categories). The worker remains a local single-host contract/checkpoint/evaluation foundation; no process launcher, OS sandbox, OS-enforced quotas, shared multi-host lease, remote artifact promotion or production training execution is enabled.
+- PR #327 ODID provider-error callback PKCE-state binding, head `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d`: 29 successful checks, zero failures, one release-asset job skipped. Draft/unmerged; identity provider staging and authenticated end-to-end acceptance remain separate.
+- PR #338 MAD worker heartbeat state validation, head `306828dff9565ff10c482d11e9bd48bef0456022`: 28/28 checks passed. This validates the narrow input guard only, not live MAD telemetry, SLOs or alert delivery.
+- PR #350 Companion durable lease timeout validation, head `9a72a217fd523bd9d90d6909f4aefa04b38d4818`: at the latest poll 17/20 check runs had completed successfully, zero failures, three jobs still active (Windows Python 3.10, Desktop dependency audit and CodeQL Python/TypeScript). Web tests, MongoDB integration, Linux Python 3.10/3.12, production smoke, container build, Web/Python/one Desktop audit and secret scan had passed. Do not call the PR fully green until all active checks finish.
