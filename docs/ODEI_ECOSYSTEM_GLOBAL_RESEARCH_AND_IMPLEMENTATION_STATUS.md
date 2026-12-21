@@ -2520,3 +2520,15 @@ The pending-journal reader previously checked only the outer record shape. It no
 - Security run `50734217256`: desktop dependency audit and secret scanning passed; web/Python audits and CodeQL remain queued.
 - API Container Build passed in the preceding poll. No full-green claim is made for PR #333.
 - PR #333 remains Draft/unmerged pending exact-head completion and independent review.
+
+
+## Exact-head CI reconciliation correction — PR #333 — 2026-12-21
+
+A subsequent poll of all four workflow runs for exact head `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19` supersedes the earlier in-progress/queued snapshot above:
+
+- API CI run `50734217303`: completed successfully; all jobs passed.
+- API Container Build run `50734217350`: completed successfully.
+- Security Scanning run `50734217256`: completed successfully; all jobs passed.
+- Desktop Release run `50734217214`: completed successfully; Windows, Linux and macOS packaging passed. The separate `Publish GitHub release assets` job was skipped by workflow design and is not a packaging failure.
+- PR #333 remains Draft and unmerged. Green workflows do not complete issue #87 crash-recovery, device acceptance, independent review or branch-protection requirements.
+- A Vercel bot comment on the PR reports deployment blocked by the free-tier daily deployment limit. No quota workaround or repeat deployment attempt is authorized; deployment remains deferred.
