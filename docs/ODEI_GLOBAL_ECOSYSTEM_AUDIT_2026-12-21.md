@@ -258,3 +258,15 @@ Do not reuse these run results for later commits: they apply only to the exact h
 - The preceding exact head `8275aae83b616e8bf002f1e86fe6fd9e6e00aac5` completed all three workflows successfully: API Container Build `50784487636`, Security Scanning `50784487609`, API CI `50784487658` (all eight jobs, including Windows Python 3.10/3.12, Ubuntu Python 3.10/3.12, MongoDB integration, browser E2E and desktop IPC security).
 - The current head is newer; at audit time the commit-runs API returned no exact-head runs for `276ea45d9ea879abcbac3c60a7741eed814f70a2`. Previous green checks must not be represented as validation of this newest change.
 - PR #343 remains draft and unmerged; full issue #87 acceptance remains open.
+
+
+## 14. Desktop packaging and DOMPurify remediation exact-head result
+
+- PR #328 head `598b6cab60b1ffcee15bf37557679bff9eb6337a` now has all three exact-head workflows complete and successful:
+  - API CI `50723576304`.
+  - Security Scanning `50723576335` (Web dependency audit, Python/Desktop dependency audits, secret scanning and CodeQL).
+  - Desktop Release `50723576254`.
+- The change recognizes node-gyp's native tar v8 async-iterable extraction path, preserves the legacy compatibility patch for older supported layouts and adds regression coverage. It also pins the vulnerable transitive DOMPurify dependency to 3.5.1 without downgrading Monaco.
+- PR #328 remains draft and unmerged. A green PR head is not a green mainline; keep the DOMPurify mainline blocker open until merge requirements are satisfied and a fresh mainline scan passes.
+- A Vercel preview deployment comment reported an error. It is not a successful preview or production deployment. Existing deployment quota limits are not bypassed.
+- PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2`: API Container Build `50785190193` passed; API CI `50785190022` and Security Scanning `50785189958` remain in progress at this audit update. API CI Ubuntu Python 3.10/3.12, MongoDB integration, desktop security and production smoke passed; web and Windows Python 3.10/3.12 remained in progress. Security Web/Python/Desktop dependency audits and secret scanning passed; CodeQL remained in progress.
