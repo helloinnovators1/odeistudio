@@ -2333,3 +2333,10 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #331 exact-head Desktop Release failed because the compatibility script rejected the installed node-gyp layout before packaging. The script now checks the installed node-gyp version and recognizes native tar-v8 support in 13.2+; commit `86b18cf00d57078ee73e9c7028d39835aca884c2`. Exact-head workflows are queued/pending; not yet verified.
 - The same correction has been applied to PR #330, commit `ed349a3c7ee91014cb9a66f1fcd45af35cdac8ce`. No workflow runs were visible for that exact head at the latest poll; verification is outstanding.
 - PR #330's previous desktop workflow failure remains recorded against its earlier head and must not be represented as a successful packaging result.
+
+
+## Desktop compatibility correction follow-up — 2026-12-21
+
+- The first node-gyp version-detection correction was itself faulty: the version regex was over-escaped, so it did not recognize valid semantic versions. The next exact-head macOS job exposed the failure; Windows/Linux jobs were still running at the time of inspection.
+- Corrected the version regex on PR #331 (`2fe7ac1553af756f7f6b46b4eb3dc7d0187fe705`) and PR #330 (`4d540ace9ebb337d4719e80c94d516ea5a71378b`).
+- PR #331 exact-head API CI, container, security and desktop workflows are pending/queued. PR #330 has no visible workflow runs for the latest exact head yet. Neither PR is verified as packaging successfully.
