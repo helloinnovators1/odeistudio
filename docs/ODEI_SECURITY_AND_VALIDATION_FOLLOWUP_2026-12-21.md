@@ -1,0 +1,49 @@
+# ODEI security and validation follow-up — 2026-12-21
+
+## PR #327 — ODID PKCE callback security
+
+Correction head: `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d`.
+
+- API CI run `50724766821`: all 8 jobs passed.
+- Security Scanning run `50724766804`: all 5 jobs passed, including CodeQL Python and TypeScript.
+- Desktop Release run `50724766803`: Windows, Linux and macOS packaging passed; GitHub release asset publication was skipped.
+- Invalid callback state preserves the legitimate pending PKCE transaction. Only a fully state-bound callback consumes it.
+- PR remains Draft/open/unmerged pending independent review. Production ODID issuer/client/resource/scopes and authenticated production acceptance remain outstanding.
+
+Evidence comment: https://github.com/helloinnovators1/odeistudio/pull/327#issuecomment-7901528882
+
+## PR #252 — training worker subprocess secret isolation
+
+Security review found that the hardware capability probe inherited the entire parent environment when invoking `nvidia-smi` and `rocm-smi`. This could expose unrelated cloud/API credentials to external executables.
+
+Correction:
+- Resolve the executable in the parent process.
+- Launch the child with only `LC_ALL=C`.
+- Add a regression test that sets AWS/OpenAI secret variables and verifies neither is passed to the child.
+- Preserve bounded timeout and captured output.
+
+Latest head: `be1fa32f08264034567a78bdba357af2f10cf55e`.
+
+Exact-head validation at last poll:
+- Training Worker CI run `50728044083`: isolated-worker-tests job created and queued.
+- Security Scanning run `50728044137`: pending with zero jobs.
+- No exact-head pass is claimed.
+
+Evidence comment: https://github.com/helloinnovators1/odeistudio/pull/252#issuecomment-7901546195
+
+Training remains disabled. This package still does not provide VM/container isolation, OS-enforced resource quotas, shared multi-host fencing, framework-specific GPU allocation acceptance, remote artifact promotion, or production training orchestration.
+
+## Production MongoDB gate
+
+Fresh read-only Atlas inspection confirms:
+- Production-named cluster `ODEICluster` is FREE and IDLE in AWS `AF_SOUTH_1`.
+- Database `odei_studio` has 41 collections; all 41 returned zero documents.
+- Project access list includes `0.0.0.0/0`.
+
+No data, credentials, cluster settings or access rules were changed. Confirm the canonical production source, backup/restore evidence and deployment egress before any migration or traffic cutover. Evidence is recorded in issue #265, comment `7901072110`.
+
+## Safety gates
+
+- Keep NEXUS write-capable tools disabled until encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approvals, lease fencing, restart recovery and independently verified results pass end-to-end tests.
+- Keep training execution disabled until isolated worker enforcement, resource limits, signed worker identity, checkpoint/recovery, evaluation and artifact promotion pass.
+- Do not promote production or alter the production database until source identity and backup/restore acceptance are verified.
