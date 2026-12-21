@@ -551,3 +551,13 @@ The safe dependency sequence remains: independently review and merge PR #328 und
 ## 34. Exact-head workflow identifiers for PR #347 boundary tests
 
 For head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`, GitHub created API CI `50788783289`, API Container Build `50788783273`, and Security Scanning `50788783562`. At the latest poll, API CI and Security Scanning were pending with no jobs exposed; Container Build's build-and-smoke job was in progress. These are pending, not passing. The PR body now records these exact run IDs.
+
+
+## 35. PR #347 exact-head validation completed — 2026-12-21
+
+For PR #347 head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`:
+- API CI `50788783289`: **passed all eight jobs**, including web browser E2E, production smoke, desktop security, MongoDB integration and Ubuntu/Windows Python 3.10/3.12.
+- API Container Build `50788783273`: **passed**.
+- Security Scanning `50788783562`: **passed all five jobs**, including Python and Desktop dependency audits, secret scanning, CodeQL and Web dependency audit.
+- PR #347 is still draft/open/unmerged and based on PR #328's dependency-remediation branch. These checks validate the combined feature head; they do not mean PR #328 or PR #347 is merged into protected main, nor do they complete issue #86.
+- Scope remains strict repository-index resource/search input validation. Multilingual symbol/reference indexing, durable persistence, semantic retrieval, tenant-isolation and authenticated end-to-end acceptance remain open.
