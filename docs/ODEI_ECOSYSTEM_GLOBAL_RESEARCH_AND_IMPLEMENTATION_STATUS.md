@@ -1932,3 +1932,8 @@ The following 2026 research results add concrete acceptance criteria to the exis
 - PR #325 requires fresh exact-head validation after its syntax correction.
 - PR #252 requires fresh Training Worker CI after the pytest-ID correction.
 - All remain Draft/open/unmerged pending independent review and applicable branch protection. Successful CI is not merge approval or production acceptance.
+
+
+### Follow-up validation results — latest fixes
+- PR #252 exact head d08730048635a597ad9ba61ac38db88ca61035fa: Training Worker CI run 50721169010 completed successfully. Security Scanning run 50721168989 remained queued at the latest poll. The previous pytest collection failure is fixed; no security pass is yet claimed for this head.
+- PR #325 exact head e3a8d35e03f09419a286bc20b4caf59c8ba691a4: API CI run 50721172904, API Container Build 50721172999, Security Scanning 50721172822 and Desktop Release 50721173014 were queued at the latest poll. The previous Ruff indentation defect is corrected in source; exact-head validation is pending.
