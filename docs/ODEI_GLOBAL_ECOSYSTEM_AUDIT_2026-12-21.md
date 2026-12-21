@@ -820,7 +820,7 @@ Fresh GitHub Actions history for the following exact feature heads shows success
 - PR #308 NEXUS resumed-lease abort/fencing, head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313`: API CI `50651589904`, API Container Build `50651589918`, Security Scanning `50651589920` passed.
 - PR #321 NEXUS execution worker identity/supervisor bounds, head `7b34741f81cb38af73ba48c931dc77ec0402511a`: API CI `50680995838`, API Container Build `50680995897`, Desktop Release `50680995867`, Security Scanning `50680995845` passed.
 - PR #322 repository embedding-vector finite-value validation, head `4690e64c64d83c74243ecfecca0509920eee65b1`: API CI `50680999346`, API Container Build `50680999258`, Desktop Release `50680999328`, Security Scanning `50680999338` passed.
-- PR #323 retrieval benchmark document-ID validation, head `3cd41e7267a1feed61c00d9f27d386916d02e016`: API CI `50681007461`, API Container Build (successful run recorded for this head; exact run ID not copied into this audit), Desktop Release `50681007444`, Security Scanning `50681007428` passed.
+- PR #323 retrieval benchmark document-ID validation, head `3cd41e7267a1feed61c00d9f27d386916d02e016`: API CI `50681007461`, API Container Build `50681007515`, Desktop Release `50681007444`, Security Scanning `50681007428` passed.
 - PR #326 workspace snapshot-retention bounds, head `589fc431e3eb92fd85f5adca132a1eeeb5ccd1f8`: API CI `50681027053`, API Container Build `50681027174`, Desktop Release `50681027061`, Security Scanning `50681027051` passed.
 
 All listed PRs remain draft/open. These checks verify only the tested commit and workflow scope; they do not prove integration, complete issue acceptance, or production readiness.
