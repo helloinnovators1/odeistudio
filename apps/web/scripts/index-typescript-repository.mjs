@@ -6,7 +6,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { API, ModuleKind, ModuleResolutionKind } = require("typescript/unstable/sync");
+const { API, ModuleKind } = require("typescript/unstable/sync");
 const { ScriptTarget, SyntaxKind, SymbolFlags } = require("typescript/unstable/ast");
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
@@ -71,7 +71,7 @@ export function indexTypescriptRepository(workspaceRoot) {
     const compilerOptions = {
       allowJs: false, noEmit: true, skipLibCheck: true, strict: true,
       target: ScriptTarget.ES2022, module: ModuleKind.ESNext,
-      moduleResolution: ModuleResolutionKind.Bundler,
+      moduleResolution: "bundler",
     };
     program = api.createProgram(discovered.files, compilerOptions);
     const checker = program.getProject().checker;
