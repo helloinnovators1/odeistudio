@@ -64,7 +64,6 @@ def test_cgroup_v1_cpu_quota_is_reported_in_cores(tmp_path):
 
 
 def test_vendor_probe_does_not_inherit_parent_secrets(monkeypatch):
-    import subprocess
     from types import SimpleNamespace
 
     import odei_training_worker.capabilities as capabilities
