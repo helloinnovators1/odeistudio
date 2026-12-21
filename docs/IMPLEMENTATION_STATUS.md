@@ -742,3 +742,19 @@ This subsection supersedes stale counts and pending-check observations in earlie
 - PR [#354](https://github.com/helloinnovators1/odeistudio/pull/354), head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`, exact-head API CI [50841680867](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680867) passed **8/8** and Security Scanning [50841680818](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680818) passed **5/5**. PR remains draft/open/unmerged.
 - Companion PR #346 exact-head API CI/Security/Container runs `50802993131`, `50802993159`, `50802993144` all succeeded. PR #350 exact-head API CI/Security/Container runs `50802682407`, `50802682346`, `50802682513` all succeeded. Both remain draft/unmerged and do not complete issue #87.
 - No merge, production deployment, MongoDB mutation, credential/network change or NEXUS write-tool enablement is claimed.
+
+
+## Exact-head implementation evidence refresh — 2026-12-21 (feature branches)
+
+This update reconciles the current open PR heads. These are branch-level validation results; none of the listed PRs is thereby merged or production accepted.
+
+- **Desktop + dependency remediation:** PR [#328](https://github.com/helloinnovators1/odeistudio/pull/328), head `598b6cab60b1ffcee15bf37557679bff9eb6337a`, has successful API CI, Security Scanning and Desktop Release workflows. macOS, Linux and Windows packaging passed. PR remains draft/open/unmerged; the Vercel API preview reported an error, so no successful preview or deployment is claimed.
+- **Repository indexing:** PR [#354](https://github.com/helloinnovators1/odeistudio/pull/354), head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`, has API CI 8/8 and Security Scanning 5/5 successful. It adds a hardened TypeScript compiler indexer but does not complete issue #86: persistence, incremental updates, multilingual coverage, deletion propagation, tenant authorization, semantic retrieval/evaluation and authenticated provenance remain open.
+- **Companion recovery:** PR [#346](https://github.com/helloinnovators1/odeistudio/pull/346) and PR [#350](https://github.com/helloinnovators1/odeistudio/pull/350) each have successful exact-head API CI, API Container Build and Security Scanning. They provide focused journal-finalization and cross-process lease hardening, not complete issue #87 acceptance or Windows/POSIX transaction parity.
+- **NEXUS governed loop:** PR [#296](https://github.com/helloinnovators1/odeistudio/pull/296) continues encrypted continuation, worker fencing, authenticated stop/resume and restart recovery foundations on an unmerged branch. Issue #88 remains open for the live model-tool loop, atomic one-use approval consumption, exact principal/project binding, verified tool results, restart/fault tests and bounded repair. Write-capable tools remain disabled.
+- **Module accounting:** the 30-row catalog remains 4 built foundations, 24 partial and 2 planned. No PR was merged and no production infrastructure was changed by this evidence refresh.
+
+### Current external blockers
+
+- Vercel Hobby API deployment integration continues to report the daily deployment limit. No manual deploy, quota bypass, plan change or environment mutation was attempted.
+- MongoDB Atlas production readiness remains NO-GO pending network restriction, least-privilege review, backup/restore and migration validation, canonical data-source confirmation and authenticated staging acceptance.
