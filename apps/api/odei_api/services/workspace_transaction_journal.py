@@ -21,6 +21,20 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+MAX_RECEIPT_DEPTH = 64
+
+
+def _validate_receipt_depth(value: Any) -> None:
+    """Bound nested receipt structures consistently across supported Python versions."""
+    pending = [(value, 0)]
+    while pending:
+        current, depth = pending.pop()
+        if depth > MAX_RECEIPT_DEPTH:
+            raise ValueError("Transaction receipt exceeds its nesting limit")
+        if isinstance(current, dict):
+            pending.extend((child, depth + 1) for child in current.values())
+        elif isinstance(current, (list, tuple)):
+            pending.extend((child, depth + 1) for child in current)
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -294,6 +308,7 @@ class DurableWorkspaceJournal:
             raise ValueError("Journal terminal state is invalid")
         if not isinstance(receipt, dict):
             raise TypeError("Transaction receipt must be an object")
+        _validate_receipt_depth(receipt)
         try:
             receipt_json = json.dumps(
                 receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
@@ -384,6 +399,7 @@ class DurableWorkspaceJournal:
                 )
                 if not isinstance(receipt, dict):
                     raise TypeError("receipt is not an object")
+                _validate_receipt_depth(receipt)
             except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
                 raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         if state == "pending" and receipt is not None:
