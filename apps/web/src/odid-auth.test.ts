@@ -314,19 +314,24 @@ describe("ODID OAuth PKCE client", () => {
     expect(storage.values.size).toBe(0);
   });
 
-  it("rejects unsolicited provider-error callbacks without a matching PKCE state", async () => {
+  it("preserves the pending PKCE transaction after an unsolicited provider-error callback", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(discovery));
-    await beginODIDLogin(config, {
+    const authorizationUrl = await beginODIDLogin(config, {
       storage, cryptoProvider: fakeCrypto(), fetcher, now: 1_000,
     });
+    const state = new URL(authorizationUrl).searchParams.get("state");
 
     await expect(completeODIDLogin(
       "https://studio.example.test/auth/callback?error=access_denied&state=attacker-state",
       config, { storage, fetcher, now: 2_000 },
     )).rejects.toThrow("invalid or expired");
 
-    // The one-use transaction is consumed on any callback attempt and no
-    // token exchange or second discovery request is made for an invalid state.
+    // An unsolicited callback must not consume the real browser transaction.
+    expect(storage.values.size).toBe(1);
+    await expect(completeODIDLogin(
+      `https://studio.example.test/auth/callback?error=access_denied&state=${state}`,
+      config, { storage, fetcher, now: 2_000 },
+    )).rejects.toThrow("ODID authorization was not completed");
     expect(storage.values.size).toBe(0);
     expect(fetcher).toHaveBeenCalledOnce();
   });
