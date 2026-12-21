@@ -2543,3 +2543,21 @@ A fresh poll confirms all four workflow runs for the PR #332 head `cf04d82ea3135
 - Security Scanning run `50733499687`: success.
 - Desktop Release run `50733499680`: success.
 - PR #332 remains Draft/unmerged pending independent review, protected-branch requirements and the broader issue #87 acceptance criteria.
+
+
+## Repository-wide open PR inventory refresh — 2026-12-21
+
+A fresh GitHub open-PR inventory confirms active work across these streams:
+
+- NEXUS: #308, #316, #320, #321, #329; broader governed lifecycle remains tracked by issue #88.
+- Companion/workspace: #300, #301, #326, #330, #332, #333; full transaction and crash recovery remains issue #87.
+- Repository intelligence/retrieval: #303, #322, #323; multilingual symbols, references and dependency graph remain issue #86.
+- MAC/MAD/ODID: #317, #318, #319, #324, #325, #327.
+- Training and Studio/Desktop: #252, #255, #312, #328.
+- MCP/tool validation and release integration: #302, #304, #307, #311, #313.
+- Global typography: #314 and #315.
+- Global research and status documentation: #297, #305, #306.
+
+This is an open-PR snapshot, not a declaration that these PRs are complete, independent, or merge-ready. Focused CI success does not close the module-level acceptance issues. Keep Draft PRs unmerged pending review and protected-branch checks. Keep NEXUS write-capable tools disabled until the authenticated approval, execution, recovery and independent-verification lifecycle passes.
+
+The inventory does not establish that every repository defect has been discovered. Remaining implementation and integration gaps must continue to be found through code inspection, tests, security review and cross-module acceptance.
