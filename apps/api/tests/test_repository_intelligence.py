@@ -209,5 +209,5 @@ def test_repository_analysis_rejects_duplicate_paths_instead_of_overwriting():
 
 @pytest.mark.parametrize("files", [None, {}, "not-a-list", [None], [{"path": "a.py"}]])
 def test_repository_analysis_rejects_malformed_file_records(files):
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         analyze_repository(files)
