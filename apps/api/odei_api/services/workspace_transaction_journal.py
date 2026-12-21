@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -294,12 +295,34 @@ class DurableWorkspaceJournal:
             raise ValueError("Transaction ID is invalid")
         if not isinstance(receipt, dict):
             raise TypeError("Transaction receipt must be an object")
+        # Validate iteratively so hostile nesting cannot exhaust the Python stack.
+        values = [(receipt, 0)]
+        while values:
+            value, depth = values.pop()
+            if depth > 64:
+                raise ValueError("Transaction receipt nesting exceeds its limit")
+            if isinstance(value, dict):
+                if any(not isinstance(key, str) for key in value):
+                    raise ValueError("Transaction receipt object keys must be strings")
+                values.extend((child, depth + 1) for child in value.values())
+            elif isinstance(value, list):
+                values.extend((child, depth + 1) for child in value)
+            elif isinstance(value, str):
+                try:
+                    value.encode("utf-8", errors="strict")
+                except UnicodeEncodeError as exc:
+                    raise ValueError("Transaction receipt must contain valid JSON values") from exc
+            elif type(value) is float:
+                if not math.isfinite(value):
+                    raise ValueError("Transaction receipt must contain valid JSON values")
+            elif value is not None and type(value) not in {bool, int}:
+                raise ValueError("Transaction receipt must contain valid JSON values")
         try:
             receipt_json = json.dumps(
                 receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
             )
             receipt_size = len(receipt_json.encode("utf-8", errors="strict"))
-        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise ValueError("Transaction receipt must contain valid JSON values") from exc
         if receipt_size > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
