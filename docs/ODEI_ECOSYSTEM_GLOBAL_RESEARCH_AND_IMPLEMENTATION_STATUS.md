@@ -2206,3 +2206,23 @@ Correction head `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d` has now completed all
 The updated state-mismatch regression test now asserts that invalid callback state preserves the pending PKCE transaction. New tests also cover unsolicited provider-error preservation, valid state-bound provider-error one-use consumption and ambiguous callback parameters.
 
 PR #327 remains Draft/open/unmerged pending independent review and branch protection. CI success does not establish production ODID configuration or authenticated production acceptance. Evidence comment on PR #327: `7901528882`.
+
+
+## Training-worker subprocess environment hardening — 2026-12-21
+
+Security review of PR #252 found that the read-only GPU inventory probe passed the entire parent environment to \`nvidia-smi\` / \`rocm-smi\`. This exposed unrelated worker environment secrets to external executables. The probe now launches the resolved executable with only \`LC_ALL=C\`; a regression test seeds AWS/OpenAI secret variables and asserts that the child receives neither, while retaining bounded timeout and output capture.
+
+Latest PR #252 head: \`be1fa32f08264034567a78bdba357af2f10cf55e\`.
+- Training Worker CI run \`50728044083\`: \`isolated-worker-tests\` job created and queued at last poll.
+- Security Scanning run \`50728044137\`: pending with zero jobs at last poll.
+- No exact-head pass is claimed yet. Evidence comment on PR #252: \`7901546195\`.
+
+This change does not enable training. OS-enforced quotas, VM/container isolation, shared multi-host fencing, remote artifact promotion, framework allocation smoke tests and full recovery/evaluation acceptance remain blockers.
+
+## PR #327 ODID callback validation passed
+
+Exact correction head \`ea9bbea07a46b9179792d8cf10e3ad820d43cd2d\` completed all exact-head checks:
+- API CI \`50724766821\`: 8/8 jobs passed.
+- Security Scanning \`50724766804\`: 5/5 jobs passed, including CodeQL.
+- Desktop Release \`50724766803\`: Windows/Linux/macOS packaging passed; GitHub release publication skipped.
+PR remains Draft/open/unmerged; production ODID configuration and authenticated production acceptance remain outstanding. Evidence comment \`7901528882\`.
