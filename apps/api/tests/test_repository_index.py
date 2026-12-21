@@ -197,3 +197,29 @@ def test_search_rejects_non_boolean_mode_flags(tmp_path, option, value):
 def test_rejects_non_integer_index_resource_limits(tmp_path, option, value):
     with pytest.raises(ValueError, match="outside the supported range"):
         RepositoryIndex(tmp_path, **{option: value})
+
+
+@pytest.mark.parametrize(
+    ("option", "maximum"),
+    [
+        ("max_files", 5_000),
+        ("max_file_bytes", 1_048_576),
+        ("max_total_bytes", 64 * 1024 * 1024),
+    ],
+)
+@pytest.mark.parametrize("boundary", ["minimum", "maximum", "zero", "above_maximum"])
+def test_repository_index_resource_limit_integer_boundaries(
+    tmp_path, option, maximum, boundary
+):
+    value = {
+        "minimum": 1,
+        "maximum": maximum,
+        "zero": 0,
+        "above_maximum": maximum + 1,
+    }[boundary]
+    if boundary in {"minimum", "maximum"}:
+        index = RepositoryIndex(tmp_path, **{option: value})
+        assert getattr(index, option) == value
+    else:
+        with pytest.raises(ValueError, match="outside the supported range"):
+            RepositoryIndex(tmp_path, **{option: value})
