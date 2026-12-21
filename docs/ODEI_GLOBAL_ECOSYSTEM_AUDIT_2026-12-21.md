@@ -1047,3 +1047,12 @@ These sources update the research programme only; they do not imply the correspo
 - PR #345 remains a draft based on the pre-remediation mainline and its own checks still show the DOMPurify audit plus old desktop packaging failures. Those are pre-remediation-base failures, not evidence that PR #328's remediation branch is failing.
 - Created stacked documentation PR #351 on PR #328's verified base to avoid repeating those known pre-remediation failures. PR #351 is draft and its own exact-head checks are pending. It updates README, docs index and the global audit. It does not replace or close PR #345.
 - No merge, release or production deployment is claimed.
+
+
+### 60.7 Shared dependency remediation propagated to active feature branches — 2026-12-21
+- Exact verified `apps/web/package-lock.json` from PR #328's remediation branch was copied onto PR #343, #346, #347, #348 and #349 branches. PR #339 received the same correction. This addresses the stale lockfile snapshot that caused Web dependency audit to keep resolving DOMPurify 3.4.17 even after those PRs were retargeted to PR #328.
+- These commits intentionally use the exact lockfile already accepted by PR #328's green dependency-audit checks; no integrity values were manually invented. New exact-head checks are pending.
+- PR #350 adds a distinct crash-release test for `DurableWorkspaceLease`: a spawned holder process is terminated while holding the SQLite write lock, and the parent must then reacquire the same workspace lease. PR #300 already covers competing-process exclusion, so this additional test isolates abnormal process-exit recovery.
+- PR #350 latest head: `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`. The previous test revision exposed Ruff SIM117; the nested context was corrected and the latest exact-head CI is pending.
+- PR #351's prior documentation head `a69d7a240a1fe3446c52e31d3defc9db994946fc` had 11/11 checks successful. This section update will trigger a new exact-head check set.
+- No feature PR was merged and no production deployment was performed.
