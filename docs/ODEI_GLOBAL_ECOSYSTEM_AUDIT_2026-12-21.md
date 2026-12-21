@@ -920,3 +920,30 @@ After the previous audit snapshot, PR #345 head `7a542f73bd16c3f59858278655d285d
 - In contrast, PR #328's recorded head `598b6cab60b1ffcee15bf37557679bff9eb6337a` has API CI, Security Scanning and Desktop Release runs `50723576304`, `50723576335`, and `50723576254` all passed. This is branch-level evidence that its native packaging and DOMPurify corrections work in that branch; they are not yet delivered to main.
 
 Do not infer that PR #345's documentation changes caused these failures. They expose unresolved mainline dependency and packaging defects because this documentation PR is based on main. Keep issue #175 and the release remediation PR open until merged and revalidated on main. No release assets were published by the failed PR #345 run.
+
+
+## 58. Follow-up exact-head check reconciliation — 2026-12-21  
+
+A fresh connector inspection reconfirmed the following recorded workflow outcomes:
+
+### PR #348 — regex complexity guard
+- Head inspected: `c964eb0677f0658eaee22149e014829f86ab36b6`.
+- API CI run `50790382972`: completed successfully.
+- API Container Build run `50790383059`: completed successfully.
+- Security Scanning run `50790382778`: completed with failure.
+- The earlier log inspection identified the Web dependency audit as the failing job because the branch dependency graph resolved vulnerable DOMPurify through Monaco. The PR was retargeted to the PR #328 remediation branch, but these workflow runs predate that retarget; they are not post-retarget validation. Fresh exact-head checks after retarget are still required.
+
+### PR #349 — TypeScript compiler indexer
+- Head inspected: `adc4c675ebee041f8504cd5e857006592a0ea485`.
+- API CI run `50793656114`: completed with failure.
+- Security Scanning run `50793656147`: completed successfully.
+- The recorded web test failure remains tied to the TypeScript compiler API/module-resolution mismatch: the feature requires the TypeScript 7.1 modular `typescript/sync` and `typescript/ast` entrypoints while the earlier package lock pinned TypeScript 7.0.2. Upgrade through npm and regenerate the lockfile; do not hand-edit integrity metadata. No later green API CI result is established by this inspection.
+
+### Mainline dependency remediation
+- Issue [#175](https://github.com/helloinnovators1/odeistudio/issues/175) remains open.
+- Protected main still has the vulnerable Monaco/DOMPurify dependency graph according to the issue's latest recorded evidence.
+- PR #328's green branch checks do not remediate main until review and merge, followed by a fresh mainline audit.
+
+### Reporting boundary
+- These are workflow outcomes on the exact SHAs above, not claims about newer branch heads or post-retarget runs.
+- No merge, deployment, production acceptance, or gate relaxation is recorded here.
