@@ -403,3 +403,58 @@ For PR #343 corrected head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`, GitHub Ac
 - Security Scanning `50787354622`: in progress.
 
 The Ubuntu Python 3.12 Ruff failure on the preceding head was diagnosed from job logs and corrected from `ValueError` to `TypeError` for the non-string persisted payload type guard. The corrected head's workflows must complete before the correction is accepted. No manual rerun or bypass was used.
+
+
+## 22. Fresh global research additions — 2026-12-21
+
+The following recent sources refine ODEI's evaluation and security architecture. They are research inputs, not proof that any ODEI capability is implemented.
+
+### Repository-native evaluation and cost
+- Uber SWE Benchmark (published 2026-12-16): https://www.uber.com/us/en/blog/uber-swe-benchmark/
+  - Replays real merged pull requests from internal repositories, evaluates build and hidden-test outcomes, and measures cost per task. ODEI implication: build an ODEI-specific benchmark from reviewed/merged change histories, include cost/latency and regression evidence, and compare models under identical repo, harness, and test conditions.
+- Vercel, 9 agent harnesses compared (2026-12-10): https://vercel.com/i/best-agent-harness
+  - Reinforces that interactive coding harnesses and unattended durable production agents have different requirements. ODEI implication: keep NEXUS's governed worker lifecycle separate from the interactive Studio surface; choose infrastructure according to execution duration, isolation and recovery requirements.
+- Agentic coding agent survey: https://link.springer.com/article/10.1007/s41019-026-00371-9
+  - Benchmark scores are not directly comparable unless task distribution, languages, harness, execution and test conditions match. ODEI implication: retain benchmark provenance and report per-task evidence rather than a single model leaderboard score.
+
+### Security, safety and lifecycle assurance
+- Focused code-agent security survey (Information and Software Technology, 2026-11): https://www.sciencedirect.com/science/article/pii/S0950584926002776
+  - Maps attack surfaces across shell, files, MCP, memory and supply chain; highlights gaps in adaptive attack and memory coverage. ODEI implication: test indirect prompt injection through retrieved files, skill metadata, tool outputs and durable memory, with prevention, detection, containment and recovery controls.
+- HarnessSecurity-Bench (2026-10): https://arxiv.org/abs/2610.07639
+  - Tests security controls against legitimate task utility and attack effects; warns that auto-approval can increase attack success, and that restricted commands may remain reachable through alternate paths. ODEI implication: test alternative execution paths, not just denylist matches; verify policy defaults and capability enforcement in the actual worker.
+- MLCommons Agentic Security 1.0 (2026-12-16): https://mlcommons.org/2026/12/agentic-security-1-0-launch/
+  - Describes agentic-specific adversarial evaluation and reports harmful actions even when benign task goals are also completed. ODEI implication: evaluate dual-intent prompt injection, exfiltration and sabotage as separate safety outcomes from task success.
+- Trustworthiness of Coding Agents: https://arxiv.org/abs/2612.11858
+  - Organizes lifecycle trustworthiness across requirements, design, implementation, verification and iteration; emphasizes that benchmark outcomes do not automatically establish process trustworthiness. ODEI implication: bind every lifecycle claim to evidence for authorization, provenance, tests, review and recovery.
+
+### Model routing and harness evolution
+- Google Gemini Helium announcement (2026-12-18): https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/
+  - Adds a current fast/high-volume model-provider candidate to MAC's model registry research. ODEI should benchmark actual provider cost, latency, quality and tool compatibility before enabling a production default.
+- Harness architecture evolution (InfoQ, 2026-10-26): https://www.infoq.com/articles/agentic-ai-architecture-harness-evolution/
+  - Useful context for choosing between graph and code-oriented orchestration; ODEI's existing durable task/approval architecture remains the integration boundary rather than adding a competing orchestration framework.
+
+### Research-derived work items
+1. Add ODEI repository-native replay benchmark with hidden tests, build evidence, task cost, latency and patch review outcomes.
+2. Add adversarial security suites for retrieved content, memory, MCP/skills, tool outputs and alternate execution paths.
+3. Record benchmark/harness/model versions and deterministic environment provenance for every result.
+4. Measure task utility and security impact together; do not trade away owner approvals for convenience.
+5. Add lifecycle evidence completeness metrics across plan, approval, worker, patch, verification, repair and human acceptance.
+
+## 23. Latest PR #343 corrected-head validation snapshot
+
+Latest corrected head: `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`.
+- API Container Build `50787354559`: completed successfully. Image build, non-root runtime, read-only filesystem, dropped capabilities, liveness and fail-closed readiness all passed.
+- API CI `50787354488`: still in progress at latest poll. Production smoke script, desktop IPC security, Ubuntu Python 3.12 and Ubuntu Python 3.10 jobs passed; MongoDB integration passed real transaction rollback/commit; web browser E2E was running; Windows Python 3.12 and 3.10 were still running.
+- Security Scanning `50787354622`: still in progress. Desktop dependency audit, web dependency audit, secret scanning and Python dependency audit passed; CodeQL analysis remained in progress.
+- The corrected head is not fully green until web browser E2E, both Windows matrix jobs, remaining API jobs and CodeQL finish successfully.
+
+## 24. PR #346 — ambiguous Companion finalization recovery
+
+PR #346: https://github.com/helloinnovators1/odeistudio/pull/346
+- Branch `test/companion-journal-ambiguous-finalize-recovery-20261221`, head `076b46f144518e7b0032e2426762422713b0732d`, draft/unmerged, based on PR #328's desktop/dependency remediation branch.
+- Adds restart tests for an ambiguous journal finish acknowledgement: one path where the terminal commit persisted despite a lost acknowledgement, and one where it did not persist and recovery must restore the before-image.
+- API CI `50786365877`: all eight jobs passed, including Windows/Ubuntu Python 3.10/3.12, web browser E2E, MongoDB transaction integration, desktop IPC security and production smoke compatibility.
+- API Container Build `50786366159`: passed.
+- Security Scanning `50786366137`: passed.
+- This is targeted ambiguous-finalization evidence, not full issue #87 acceptance. It does not prove every process/host crash boundary, every file-operation fault boundary, concurrent conflict behavior or full production rollback guarantees.
+- Keep PR #346 and issue #87 open pending review and broader fault-injection/platform acceptance.
