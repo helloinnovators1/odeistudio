@@ -968,3 +968,31 @@ Research sources checked in this follow-up:
 5. Report functional correctness separately from security, review burden, operational recovery, cost and latency. Passing tests alone are not a security or production-readiness certificate.
 
 These sources update the research programme only; they do not imply the corresponding ODEI implementation or acceptance gates have passed.
+
+
+## 60. Latest exact-head validation and multi-agent governance refresh — 2026-12-21
+
+### Fresh research findings
+- Australian Cyber Security Centre, [Agentic AI harnesses](https://www.cyber.gov.au/publication/agentic-ai-harnesses) (2026-09-11): the harness—not the language model alone—mediates data access, memory, tools, permissions and control loops. ODEI must validate the harness as a separately governed product surface, with least privilege, monitoring, human oversight and phased rollout.
+- [A focused survey of code agent security: Attacks, defenses, and evaluation](https://www.sciencedirect.com/science/article/pii/S0950584926002776) (Information and Software Technology, 2026-11): organizes code-agent attacks and defenses across prevention, detection, containment and recovery; highlights gaps in memory, supply-chain and adaptive-attack evaluation. ODEI implication: every sensitive capability needs controls across the complete lifecycle, not only input filtering.
+- [Scanning the Harness: An Empirical Study of Supply-Chain Defects in AI Coding-Agent Configurations](https://arxiv.org/abs/2609.07360) (2026-09-07): analyzes skills, hooks, MCP declarations and agent configuration artifacts as executable supply-chain dependencies. ODEI implication: pin and attest skills/MCP servers/hooks, review their permissions and provenance, and scan before enabling them.
+- [HarnessSecurity-Bench](https://arxiv.org/abs/2610.07639) (2026-10-06): evaluates the effect of harness security settings on both task utility and attack outcomes. ODEI implication: test alternate execution paths around controls and report utility/security trade-offs rather than treating a configuration toggle as proof of safety.
+- [When machines start making decisions (part 2)](https://www.itpro.com/artificial-intelligence/agentic-ai/when-machines-decide-together-the-risks-of-coordinated-ai) (2026-12-15): discusses multi-agent privilege handoffs, cumulative actions and audit-chain reconstruction. ODEI implication: bind delegated work to the initiating principal, task, project and capability; preserve a connected trace across agent handoffs and enforce cumulative budgets.
+
+### New implementation and acceptance requirements
+1. Extend the tool/skill/MCP inventory to include immutable version, source provenance, digest/signature, declared capabilities, approval state and revocation state.
+2. Treat inter-agent delegation as an authorization boundary. The receiving agent must not inherit broader permissions than the initiating task.
+3. Link all agent handoffs, tool calls, approvals and effects to one trace/correlation chain; retain enough evidence to reconstruct the complete decision path.
+4. Add cumulative limits for retries, spend, writes and external side effects across the whole workflow, not only per individual tool.
+5. Evaluate Prevention, Detection, Containment and Recovery separately, including memory poisoning, malicious skills, MCP substitution, replay and alternate tool paths.
+6. Benchmark task utility and security together, with fixed model/harness/tool versions, permissions, environment, budgets and repeated-run variance.
+
+### Exact-head repository status refreshed
+- PR #348 head `c964eb0677f0658eaee22149e014829f86ab36b6`, base `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`: API CI run `50790382972` passed all eight jobs; API container build `50790383059` passed. Security scan `50790382778` failed Web dependency audit while its other four jobs passed. The failure is not a green security result. PR remains draft and unmerged.
+- PR #349 head `adc4c675ebee041f8504cd5e857006592a0ea485`, same base: API CI run `50793656114` passed seven of eight jobs; the web job failed. Security scan `50793656147` passed all five jobs. The TypeScript 7.1 compiler subpath / dependency-lockfile issue still blocks the web suite. PR remains draft and unmerged.
+- These workflow results are exact-head evidence for the SHAs above. They do not prove merge, deployment, production acceptance or completion of repository-index issue #86.
+
+### Guardrails and reporting
+- Keep NEXUS write-capable tools disabled until approval binding, one-use consumption, worker fencing, restart recovery and independent verification pass the governed lifecycle tests.
+- Do not enable third-party skills or MCP servers merely because their schema parses; require provenance, pinning, capability review and explicit authorization.
+- No Vercel deployment was attempted; deployment quota constraints remain. No production database, credentials or production traffic were changed.
