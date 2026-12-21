@@ -41,13 +41,15 @@ _SECRET_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
 ))
 
 
+class RepositoryIndexError(ValueError):
+    """The requested repository index operation violates safety or resource limits."""
+
+
 def _compile_bounded_regex(query: str) -> re.Pattern[str]:
     """Compile a deliberately restricted regex subset with bounded backtracking.
 
     Groups, alternation and backreferences are excluded. At most one unbounded
     quantifier is accepted; explicit repetition bounds are capped at 1,000.
-    This keeps user-supplied repository searches from creating catastrophic
-    backtracking workloads in the API process.
     """
     in_class = False
     escaped = False
@@ -64,7 +66,7 @@ def _compile_bounded_regex(query: str) -> re.Pattern[str]:
             can_be_lazy = False
             index += 1
             continue
-        if character == "\\\\":
+        if character == "\\":
             escaped = True
             can_be_lazy = False
             index += 1
@@ -82,8 +84,6 @@ def _compile_bounded_regex(query: str) -> re.Pattern[str]:
         if character in "()|":
             raise RepositoryIndexError("regex groups and alternation are not supported")
         if character == "?" and can_be_lazy:
-            # A trailing '?' makes the preceding quantifier lazy; it is not
-            # another repetition operator.
             can_be_lazy = False
             index += 1
             continue
@@ -99,7 +99,7 @@ def _compile_bounded_regex(query: str) -> re.Pattern[str]:
             index += 1
             continue
         if character == "{":
-            match = re.match(r"\\{(\\d+)(?:,(\\d*)?)?\\}", query[index:])
+            match = re.match(r"\{(\d+)(?:,(\d*)?)?\}", query[index:])
             if match:
                 lower = int(match.group(1))
                 upper_text = match.group(2)
@@ -118,17 +118,10 @@ def _compile_bounded_regex(query: str) -> re.Pattern[str]:
         can_be_lazy = False
         index += 1
 
-    if escaped or in_class:
-        # re.compile below will provide the canonical syntax error.
-        pass
     try:
         return re.compile(query)
     except re.error as exc:
         raise RepositoryIndexError("regex expression is invalid") from exc
-
-
-class RepositoryIndexError(ValueError):
-    """The requested repository index operation violates safety or resource limits."""
 
 
 @dataclass(frozen=True)
