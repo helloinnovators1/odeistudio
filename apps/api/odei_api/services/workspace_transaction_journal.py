@@ -139,6 +139,13 @@ def default_lease_directory() -> Path:
     return default_journal_path().parent / "workspace-leases"
 
 
+def _validate_root_key(root_key: str) -> str:
+    """Require the exact lowercase SHA-256 identity format at every journal boundary."""
+    if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+        raise ValueError("Workspace root key is invalid")
+    return root_key
+
+
 class DurableWorkspaceJournal:
     """SQLite-backed write-ahead journal with FULL synchronous durability."""
 
@@ -263,8 +270,7 @@ class DurableWorkspaceJournal:
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
     ) -> str:
         """Commit the complete write-ahead record before any target file is changed."""
-        if not isinstance(root_key, str) or len(root_key) != 64:
-            raise ValueError("Workspace root key is invalid")
+        _validate_root_key(root_key)
         payload = self._validate_payload(files, before_images)
         transaction_id = secrets.token_urlsafe(24)
         now = time.time()
@@ -302,6 +308,7 @@ class DurableWorkspaceJournal:
 
     def pending(self, root_key: str) -> list[dict[str, Any]]:
         """Return verified pending records for one exact selected workspace identity."""
+        _validate_root_key(root_key)
         try:
             with closing(self._connect()) as connection:
                 rows = connection.execute(
@@ -327,6 +334,7 @@ class DurableWorkspaceJournal:
 
     def receipt(self, root_key: str, transaction_id: str) -> dict[str, Any] | None:
         """Read one transaction receipt only within the matching selected root."""
+        _validate_root_key(root_key)
         if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
             raise ValueError("Transaction ID is invalid")
         try:

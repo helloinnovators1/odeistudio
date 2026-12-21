@@ -486,3 +486,23 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("root_key", [
+    "g" * 64,
+    "A" * 64,
+    "a" * 63,
+    "a" * 65,
+    None,
+])
+def test_journal_requires_canonical_sha256_root_key_at_all_read_write_boundaries(
+    tmp_path, root_key,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = _patch("main.py", "old", "new")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [patch], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "transaction-1")
