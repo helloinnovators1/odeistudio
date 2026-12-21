@@ -663,3 +663,39 @@ def test_receipt_rejects_invalid_transaction_identifiers(tmp_path, transaction_i
     journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
     with pytest.raises(ValueError, match="Transaction ID"):
         journal.receipt("4" * 64, transaction_id)
+
+
+def test_finish_rejects_excessively_nested_receipt_values(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "5" * 64, [_patch("main.py", "before", "after")], ["before"],
+    )
+    nested = {}
+    cursor = nested
+    for _ in range(1100):
+        child = {}
+        cursor["child"] = child
+        cursor = child
+    with pytest.raises(ValueError, match="finite JSON"):
+        journal.finish(
+            transaction_id, state="committed", receipt={"nested": nested},
+        )
+
+
+def test_receipt_rejects_excessively_nested_persisted_json(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "6" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"],
+    )
+    journal.finish(
+        transaction_id, state="committed", receipt={"files": []},
+    )
+    deeply_nested = ("[" * 1100) + "0" + ("]" * 1100)
+    with closing(journal._connect()) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (deeply_nested, transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
