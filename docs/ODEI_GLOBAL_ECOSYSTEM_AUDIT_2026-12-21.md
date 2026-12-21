@@ -1212,3 +1212,14 @@ This section supersedes the older PR #349 notes above where they describe the in
 - Required acceptance: inspect the completed exact-head web logs; all four indexer tests must pass, followed by all required CI/security jobs. Keep PR #349 draft/unmerged until then. Do not claim full repository-indexing acceptance from these focused tests.
 
 No production deployment, merge, database mutation, credential change or NEXUS write-tool enablement is authorized by this code correction.
+
+### 60.22 Correct compiler-version/API alignment — 2026-12-21
+
+This section supersedes section 60.21's interim TypeScript 7.0.2 snapshot attempt. Exact-head API CI [50838944502](https://github.com/helloinnovators1/odeistudio/actions/runs/50838944502) failed the four TypeScript indexer tests with `api.createSnapshot is not a function`. The root cause is now established: TypeScript 7.0.2 exposes no program-creation API, and its unstable sync API is not the TypeScript 7.1 snapshot API. Microsoft documents the TypeScript 7.1 API and snapshot lifecycle at https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/ (published 2026-12-17).
+
+The branch was corrected to use the supported TypeScript 6 compiler API instead of mixing TypeScript 7.0.2 with TypeScript 7.1 APIs:
+- Commit `1bc213f728dfa83d0aa6791698c72cd3754ccb2c`: restore `createProgram`, `getTypeChecker`, and TypeScript 6 compiler enums in the indexer.
+- Commit `079b38daa03874abb91eea31c071f2d3d1e3917b`: change `apps/web/package.json` TypeScript devDependency to `^6.0.3`.
+- Commit `c956b9fbcae0fb450055a1553bc4c63d54075538`: align `apps/web/package-lock.json` root range and exact TypeScript 6.0.3 package metadata/integrity; remove TypeScript 7 native optional platform package entries. The 6.0.3 tarball integrity was cross-checked against the Microsoft TypeScript repository's package-lock entry.
+
+The final branch head at this inspection is `c956b9fbcae0fb450055a1553bc4c63d54075538`; package.json and package-lock TypeScript ranges match, and the indexer no longer references TypeScript 7 unstable modules or snapshot APIs. Exact-head CI had not yet appeared. This remains an unverified source correction until npm ci, focused indexer tests, complete web tests/build, and required security jobs pass. PR #349 remains draft/open/unmerged. No production deployment, merge, database mutation, credential change or NEXUS write-tool enablement was performed.
