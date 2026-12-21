@@ -2670,3 +2670,21 @@ PR #336 received additional tests in commit `42a0ba3b29ecae0d9464e1c72e1774762c4
 - Tests mutate persisted SQLite rows to exercise inconsistent state/receipt combinations.
 
 PR #336 current exact head: `42a0ba3b29ecae0d9464e1c72e1774762c4b3678`. GitHub reported the PR head as mergeable and Draft. The workflow-run query had not yet returned runs for this newest commit at the time of this update; exact-head checks are therefore unverified. Earlier head `8850eba71719a0138922129c3d2dcd363666e6ac` had a passing container build, API CI in progress and security queued. Do not carry those results forward to the newer head.
+
+
+### Latest CI and Companion journal follow-up — 2026-12-21
+
+#### PR #335 exact-head result
+For head `c1162b9afb210417fc8f16387057f81903e64c7a`:
+- API CI run 50755000333: passed.
+- API Container Build run 50755000062: passed.
+- Security Scanning run 50755000043: passed.
+- Desktop Release workflow was not present in the returned exact-head run set; desktop packaging is not claimed for this head.
+- PR remains Draft/unmerged.
+
+#### PR #336 lint correction and additional tests
+- Initial exact-head API CI run 50755260275 failed across Linux/Windows Python 3.10/3.12 lint jobs because Ruff TRY004 required TypeError for a malformed persisted receipt object. The root cause was one ValueError in receipt revalidation.
+- Corrected in commit `8fc47bd4db6e8fc6c3ff2eab83ac8ee464e10b9f` to raise TypeError; the receipt corruption boundary wraps it as WorkspaceJournalError.
+- Added tests for oversized persisted receipt JSON and invalid receipt lookup transaction IDs in commit `d242f5e887a0bd61f1694d4954a4307ee18b1681`.
+- Latest PR #336 head is `d242f5e887a0bd61f1694d4954a4307ee18b1681`. No workflow runs were returned for this head at the latest poll; exact-head CI remains unverified.
+- PR #336 remains Draft/unmerged. This work does not close issue #87 or establish complete multi-file crash-recovery acceptance.
