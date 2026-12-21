@@ -705,3 +705,17 @@ A parser review identified that Python's bounded repetition form `{,n}` was not 
 5. Report functional quality, security attack effect, resource cost and recovery reliability separately.
 
 These publications inform ODEI's design and acceptance plan; they are not evidence that the corresponding capabilities are already fully implemented.
+
+## 44. Compiler-backed TypeScript repository indexing — PR #349 — 2026-12-21
+
+A new parallel repository-intelligence workstream implements a TypeScript Compiler API indexer in the web workspace, reusing the already-declared TypeScript compiler dependency. It emits bounded source-file hashes, named function/class/interface/type/enum declarations, compiler-resolved module-import edges and cross-file symbol-reference edges. The scanner excludes generated/vendor directories, declaration files, symlinks and hard-linked files, and enforces per-file, total-byte, file-count and reference-count limits. Vitest tests cover module resolution, imported-symbol alias resolution, symbol extraction, generated-folder exclusion, content hashes and oversized files.
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/349
+- Branch: `feat/typescript-compiler-repository-index-20261221`
+- Latest head: `54e42997fdbad356bc7aeb86ee3aeb55feb6d78d`
+- Draft/open/unmerged.
+- API CI run `50791640034` is pending and currently has zero jobs at inspection, matching the Actions scheduling issue tracked in #269; this is not a test pass.
+- Security Scanning run `50791639977` is queued/in progress; no security conclusion is claimed yet.
+- Vercel status reports the free daily deployment rate limit. No retry or bypass was attempted.
+
+This indexer is an offline repository-analysis primitive only. It is not connected to production NEXUS retrieval, is not a tenant authorization boundary, and does not complete issue #86. Persistence, incremental invalidation, deletion propagation, unified Python/TypeScript indexing, project-scoped server integration and authenticated acceptance remain open.
