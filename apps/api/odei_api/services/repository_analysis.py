@@ -174,6 +174,7 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
         normalized_path = PurePosixPath(path)
         if (
             not path
+            or not normalized_path.parts
             or "\\" in path
             or "\x00" in path
             or normalized_path.is_absolute()
