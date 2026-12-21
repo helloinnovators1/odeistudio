@@ -504,8 +504,10 @@ def test_restart_resolves_ambiguous_terminal_journal_commit_after_file_apply(
     workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
     root_key = registry._grants[workspace_id].root_key
     real_finish = journal.finish
+    captured = {"transaction_id": None}
 
     def fail_with_unknown_outcome(transaction_id, *, state, receipt):
+        captured["transaction_id"] = transaction_id
         if terminal_record_persisted:
             real_finish(transaction_id, state=state, receipt=receipt)
         raise WorkspaceJournalError("simulated lost acknowledgement after terminal journal write")
@@ -531,18 +533,19 @@ def test_restart_resolves_ambiguous_terminal_journal_commit_after_file_apply(
     try:
         recovered_id = restarted.register_selected_root(project, allow_patch_apply=True)
         current = restarted.read_text(recovered_id, "main.py")
-        receipt = journal.receipt(root_key, journal.pending(root_key)[0]["transaction_id"]) if journal.pending(root_key) else None
+        receipt = journal.receipt(root_key, captured["transaction_id"])
 
         if terminal_record_persisted:
             # The terminal commit actually reached durable storage. Recovery must
             # recognize it as committed and must not undo a successful patch.
             assert current == "after"
             assert journal.pending(root_key) == []
-            assert receipt is None
+            assert receipt is not None and receipt["state"] == "committed"
         else:
             # The terminal record did not persist. The durable before-image is
             # still pending, so startup recovery must restore the pre-image.
             assert current == "before"
             assert journal.pending(root_key) == []
+            assert receipt is not None and receipt["state"] == "recovered"
     finally:
         restarted.close()
