@@ -80,3 +80,23 @@ This catalog is the canonical module count/status table. Update it in the same P
 ### NEXUS concurrency regression evidence — 2026-12-21
 
 PR [#357](https://github.com/helloinnovators1/odeistudio/pull/357) adds a real-MongoDB race test for two consumers of the same approved tool intent, asserting exactly one winner and exact persisted authorization bindings. Its exact-head API CI, Security Scanning and API Container Build all passed (runs [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752)). The PR is test-only and unmerged; it does not complete M10/issue #88 or enable write-capable tools. The real-MongoDB test must execute with its configured replica-set URI; a skipped integration test is not acceptance.
+
+## Fresh connected source and exact-head audit — 2026-12-21 (session refresh)
+
+### NEXUS live dispatch boundary
+
+Inspection of PR #296 head `09c121241db3e25346882294032bdff601989900` confirms that the bounded `run_nexus_agent` path still calls `governed_registry.execute(name, arguments)` without a trusted `ToolApproval`. The authenticated `/nexus/chat/inspect` route constructs its registry without an `approval_consumer` and registers attached-excerpt/MCP inspection tools with `approval_required=False`. The registry can validate and consume a typed approval when configured, and the Mongo lifecycle store has asynchronous approval issuance/approval/one-use consumption, but these pieces are not wired into this live model-tool dispatch path. The inspect route remains read-only; do not enable write tools by changing tool registration alone.
+
+Issue #88 also records a separate feature-stack test-engineer/worker integration (#237–#241). That progress must not be collapsed into a claim that the entire authenticated plan → approval → proposal → companion apply → fresh snapshot → test → repair → human acceptance journey is complete. Its stated acceptance and fault-injection gates remain open.
+
+### Exact-head workflow refresh
+
+- PR #296 head `09c121241db3e25346882294032bdff601989900`: API CI, Security Scanning and API Container Build completed successfully. This is continuation/stop-fencing validation, not governed write-dispatch acceptance.
+- PR #328 head `598b6cab60b1ffcee15bf37557679bff9eb6337a`: API CI, Security Scanning and Desktop Release completed successfully; macOS/Linux/Windows packaging jobs passed. PR remains draft/open/unmerged.
+- PR #346 head `ced158f26f2258ff48f31cce17a7b3e8ddcbfe5e` and PR #350 head `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`: API CI, API Container Build and Security Scanning completed successfully for both. Both remain draft/open/unmerged; focused Companion recovery/lease hardening does not complete all multi-file transaction acceptance.
+- PR #354 head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`: API CI and Security Scanning passed; the hardened TypeScript indexer remains draft/open/unmerged and still lacks persistent incremental indexing, deletion propagation, tenant isolation and evaluated semantic retrieval.
+- PR #357 head `b019815c6495b42b925c849788845765072c9fae`: API CI, Security Scanning and API Container Build completed successfully. It adds concurrent MongoDB one-use approval-consumption coverage; it does not wire approvals into the model-tool loop.
+- PR #351 head `1c80a6bdb17589c934a00b3e50752bd418e8ed46` and PR #353 head `1e92d72a6db840af25b1ddcb8d754882420eb84a`: Security Scanning completed successfully for these documentation commits. The new #351 research commit created during this session is newer and must have its own exact-head checks before any green claim.
+- PR #355 head `023159d12a8d547b7ffe4992b298504a47ab8e7c`: Security Scanning failed in Web dependency audit. `npm audit --audit-level=high` reports DOMPurify `<=3.4.18` pulled by the inherited Monaco Editor dependency, including GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. PR #328 contains a remediation branch but is not merged; do not call #355 security-green until the base/dependency state is remediated and exact-head scanning passes.
+
+All listed PRs remain draft/open/unmerged at the time of this audit. Passing feature-branch workflows do not constitute protected-main merge or production acceptance. The catalog remains 4 built foundations, 24 partial and 2 planned.
