@@ -2294,3 +2294,21 @@ Added strict transaction-ID and terminal-state validation, object-only receipts,
 Draft PR: https://github.com/helloinnovators1/odeistudio/pull/333
 Head: `223560cdacaa109a13b69a2618c74a7e5255d085`.
 The pending-journal reader previously checked only the outer record shape. It now re-runs the original manifest validator over persisted patches and before-images, rechecking path safety, operation shape, base/result hashes, content encoding, duplicate paths and transaction byte/file bounds. It also validates persisted transaction identifiers. Added tampered-path and tampered-before-image tests. Pull-request workflow runs were not yet returned at the last poll. This is a targeted recovery-boundary hardening change, not completion of issue #87.
+
+## Follow-up repository verification — 2026-12-21
+
+### Companion journal pending-record hardening (PR #333)
+- Revalidates persisted patch entries with the same payload validator used at prepare time, including paths, operations, before-image/hash consistency, duplicate-path protection, and aggregate limits.
+- Validates persisted transaction identifiers before exposing recovery records.
+- Regression tests tamper with persisted traversal paths and before-images and require corrupt records to fail closed.
+- Follow-up style correction orders standard-library imports in the journal test module.
+- Latest PR #333 head: `572fe3f564e223b43261f42b9859863033248718`.
+- CI workflow discovery for this latest head returned no workflow runs at the time of inspection; do not infer a pass.
+- PR remains Draft and unmerged. This is not full Companion transaction or cross-platform crash-recovery acceptance.
+
+### PR validation snapshot — 2026-12-21
+- #329 corrected head `86044ab109ce145779d8e3387b47e5e17d9220e4`: API CI and Security queued; Container and Desktop in progress at inspection.
+- #330 head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`: API CI and Container passed; Security failed. Requires a green exact-head rerun before readiness.
+- #331 head `a856ae85962b03ef8b535d0334f930a3a991615d`: Container passed; API CI and Security queued.
+- #332 head `f0b733241c6811867f7f4e148c7ec099d96c6e6a`: Container passed; API CI and Security queued.
+- All listed PRs remain Draft/unmerged. Workflow states are snapshots, not final release acceptance.
