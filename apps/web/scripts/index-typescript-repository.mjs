@@ -4,7 +4,8 @@ import path from "node:path";
 import crypto from "node:crypto";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import * as ts from "typescript";
+import { API, ModuleKind, ModuleResolutionKind } from "typescript/sync";
+import { ScriptTarget, SyntaxKind, SymbolFlags } from "typescript/ast";
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
 const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
@@ -15,7 +16,6 @@ function inside(root, candidate) {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 function relative(root, file) { return path.relative(root, file).split(path.sep).join("/"); }
-
 function collectSources(root) {
   const files = [];
   let totalBytes = 0;
@@ -38,113 +38,118 @@ function collectSources(root) {
   visit(root);
   return { files, totalBytes };
 }
-
 function declarationKind(node) {
-  if (ts.isFunctionDeclaration(node)) return "function";
-  if (ts.isMethodDeclaration(node)) return "method";
-  if (ts.isClassDeclaration(node)) return "class";
-  if (ts.isInterfaceDeclaration(node)) return "interface";
-  if (ts.isTypeAliasDeclaration(node)) return "type";
-  if (ts.isEnumDeclaration(node)) return "enum";
-  if (ts.isVariableDeclaration(node) && node.initializer &&
-      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) return "function";
-  return null;
+  switch (node.kind) {
+    case SyntaxKind.FunctionDeclaration: return "function";
+    case SyntaxKind.MethodDeclaration: return "method";
+    case SyntaxKind.ClassDeclaration: return "class";
+    case SyntaxKind.InterfaceDeclaration: return "interface";
+    case SyntaxKind.TypeAliasDeclaration: return "type";
+    case SyntaxKind.EnumDeclaration: return "enum";
+    case SyntaxKind.VariableDeclaration:
+      return node.initializer && [SyntaxKind.ArrowFunction, SyntaxKind.FunctionExpression].includes(node.initializer.kind) ? "function" : null;
+    default: return null;
+  }
 }
 function declarationName(node) {
-  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) return node.name.text;
-  return node.name && ts.isIdentifier(node.name) ? node.name.text : null;
-}
-function isDeclarationIdentifier(node) {
-  const parent = node.parent;
-  return !!parent && ((("name" in parent) && parent.name === node) ||
-    ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) ||
-    (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-    (ts.isPropertyAssignment(parent) && parent.name === node));
+  const name = node.name;
+  return name?.kind === SyntaxKind.Identifier ? name.text : null;
 }
 
-/** Offline TypeScript AST/semantic index; not an authorization boundary. */
-export function indexTypescriptRepository(workspaceRoot, configPath = "tsconfig.json") {
+/** Offline TypeScript 7 compiler index; not an authorization boundary. */
+export function indexTypescriptRepository(workspaceRoot) {
   const suppliedRoot = path.resolve(workspaceRoot);
   if (fs.lstatSync(suppliedRoot).isSymbolicLink()) throw new TypeError("Workspace root cannot be a symbolic link.");
   const root = fs.realpathSync(suppliedRoot);
   if (!fs.statSync(root).isDirectory()) throw new TypeError("Workspace root must be a directory.");
   const discovered = collectSources(root);
-  const configFile = path.resolve(root, configPath);
-  let options = { allowJs: false, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.Latest,
-    module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true };
-  if (fs.existsSync(configFile)) {
-    const read = ts.readConfigFile(configFile, ts.sys.readFile);
-    if (read.error) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, "\n"));
-    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(configFile));
-    if (parsed.errors.length) throw new Error(parsed.errors.map((item) => ts.flattenDiagnosticMessageText(item.messageText, "\n")).join("\n"));
-    options = { ...options, ...parsed.options, noEmit: true };
-  }
-
-  const program = ts.createProgram({ rootNames: discovered.files, options });
-  const checker = program.getTypeChecker();
-  const sourceFiles = program.getSourceFiles().filter((file) => {
-    const absolute = path.resolve(file.fileName);
-    return inside(root, absolute) && EXTENSIONS.has(path.extname(file.fileName)) && !file.fileName.endsWith(".d.ts");
-  });
-  const sourceSet = new Set(sourceFiles.map((file) => path.resolve(file.fileName)));
-  const symbols = [], imports = [], references = [], symbolByDeclaration = new Map();
-
-  for (const source of sourceFiles) {
-    const from = relative(root, path.resolve(source.fileName));
-    const visit = (node) => {
-      const kind = declarationKind(node), name = kind ? declarationName(node) : null;
-      if (kind && name) {
-        const record = { id: `${from}#${kind}:${name}@${node.getStart(source)}`, name, kind, path: from, start: node.getStart(source), end: node.getEnd() };
-        symbols.push(record);
-        const declared = checker.getSymbolAtLocation(node.name);
-        if (declared) symbolByDeclaration.set(declared, record);
-      }
-      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-        const specifier = node.moduleSpecifier.text;
-        const resolved = ts.resolveModuleName(specifier, source.fileName, options, ts.sys).resolvedModule?.resolvedFileName;
-        const target = resolved ? path.resolve(resolved) : null;
-        if (target && sourceSet.has(target) && inside(root, target)) imports.push({ from, to: relative(root, target), specifier });
-      }
-      ts.forEachChild(node, visit);
+  const api = new API();
+  let program;
+  try {
+    const compilerOptions = {
+      allowJs: false, noEmit: true, skipLibCheck: true, strict: true,
+      target: ScriptTarget.ES2022, module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
     };
-    visit(source);
-  }
+    program = api.createProgram(discovered.files, compilerOptions);
+    const checker = program.getProject().checker;
+    const sourceFiles = program.getSourceFiles().filter((file) => {
+      const absolute = path.resolve(file.fileName);
+      return inside(root, absolute) && EXTENSIONS.has(path.extname(file.fileName)) && !file.fileName.endsWith(".d.ts");
+    });
+    const sourceSet = new Set(sourceFiles.map((file) => path.resolve(file.fileName)));
+    const symbols = [], imports = [], references = [], declarationRecords = new Map(), symbolRecords = new Map();
 
-  for (const source of sourceFiles) {
-    const from = relative(root, path.resolve(source.fileName));
-    const visit = (node) => {
-      if (ts.isIdentifier(node) && !isDeclarationIdentifier(node)) {
-        let symbol = checker.getSymbolAtLocation(node);
-        if (symbol && (symbol.flags & ts.SymbolFlags.Alias)) symbol = checker.getAliasedSymbol(symbol);
-        const target = symbol && symbolByDeclaration.get(symbol);
-        if (target && target.path !== from && references.length < MAX_REFERENCES) {
-          references.push({ from, to: target.path, symbol: target.name, symbol_id: target.id });
+    for (const source of sourceFiles) {
+      const from = relative(root, path.resolve(source.fileName));
+      const visit = (node) => {
+        const kind = declarationKind(node), name = kind ? declarationName(node) : null;
+        if (kind && name) {
+          const record = { id: `${from}#${kind}:${name}@${node.getStart(source)}`, name, kind, path: from, start: node.getStart(source), end: node.getEnd() };
+          symbols.push(record);
+          const declared = checker.getSymbolAtLocation(node.name);
+          if (declared) {
+            symbolRecords.set(declared, record);
+            for (const declaration of declared.getDeclarations()) declarationRecords.set(declaration, record);
+          }
         }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
+        if (node.kind === SyntaxKind.ImportDeclaration && node.moduleSpecifier?.kind === SyntaxKind.StringLiteral) {
+          const specifier = node.moduleSpecifier.text;
+          const moduleSymbol = checker.getSymbolAtLocation(node.moduleSpecifier);
+          const targetDeclaration = moduleSymbol?.getDeclarations().find((declaration) => {
+            const targetFile = path.resolve(declaration.getSourceFile().fileName);
+            return sourceSet.has(targetFile) && targetFile !== path.resolve(source.fileName);
+          });
+          if (targetDeclaration) {
+            const targetPath = relative(root, path.resolve(targetDeclaration.getSourceFile().fileName));
+            imports.push({ from, to: targetPath, specifier });
+          }
+        }
+        node.forEachChild(visit);
+      };
+      source.forEachChild(visit);
+    }
 
-  const files = discovered.files.map((file) => {
-    const bytes = fs.readFileSync(file);
-    return { path: relative(root, file), sha256: crypto.createHash("sha256").update(bytes).digest("hex"), size_bytes: bytes.length };
-  }).sort((a, b) => a.path.localeCompare(b.path));
-  const unique = (rows, key) => [...new Map(rows.map((row) => [key(row), row])).values()];
-  return {
-    schema_version: 1, indexer: "typescript-compiler-api", compiler_version: ts.version,
-    total_bytes: discovered.totalBytes, files,
-    symbols: symbols.sort((a, b) => a.path.localeCompare(b.path) || a.start - b.start),
-    imports: unique(imports, (row) => `${row.from}\0${row.to}\0${row.specifier}`).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
-    references: unique(references, (row) => `${row.from}\0${row.symbol_id}`).sort((a, b) => a.from.localeCompare(b.from) || a.symbol.localeCompare(b.symbol)),
-    truncated: references.length >= MAX_REFERENCES,
-  };
+    for (const source of sourceFiles) {
+      const from = relative(root, path.resolve(source.fileName));
+      const visit = (node) => {
+        if (node.kind === SyntaxKind.Identifier) {
+          let symbol = checker.getSymbolAtLocation(node);
+          if (symbol && (symbol.flags & SymbolFlags.Alias)) symbol = checker.getAliasedSymbol(symbol);
+          const declarations = symbol?.getDeclarations() ?? [];
+          const target = declarations.map((declaration) => declarationRecords.get(declaration) ?? symbolRecords.get(symbol)).find(Boolean);
+          if (target && target.path !== from && references.length < MAX_REFERENCES) {
+            references.push({ from, to: target.path, symbol: target.name, symbol_id: target.id });
+          }
+        }
+        node.forEachChild(visit);
+      };
+      source.forEachChild(visit);
+    }
+
+    const files = discovered.files.map((file) => {
+      const bytes = fs.readFileSync(file);
+      return { path: relative(root, file), sha256: crypto.createHash("sha256").update(bytes).digest("hex"), size_bytes: bytes.length };
+    }).sort((a, b) => a.path.localeCompare(b.path));
+    const unique = (rows, key) => [...new Map(rows.map((row) => [key(row), row])).values()];
+    return {
+      schema_version: 1, indexer: "typescript-compiler-api-v7", compiler_version: "7.x",
+      total_bytes: discovered.totalBytes, files,
+      symbols: symbols.sort((a, b) => a.path.localeCompare(b.path) || a.start - b.start),
+      imports: unique(imports, (row) => `${row.from}\0${row.to}\0${row.specifier}`).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
+      references: unique(references, (row) => `${row.from}\0${row.symbol_id}`).sort((a, b) => a.from.localeCompare(b.from) || a.symbol.localeCompare(b.symbol)),
+      truncated: references.length >= MAX_REFERENCES,
+    };
+  } finally {
+    program?.dispose();
+    api.close();
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const root = path.resolve(process.argv[2] ?? process.cwd());
-    process.stdout.write(`${JSON.stringify(indexTypescriptRepository(root, process.argv[3] ?? "tsconfig.json"), null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(indexTypescriptRepository(root), null, 2)}\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : "TypeScript indexing failed."}\n`);
     process.exitCode = 1;
