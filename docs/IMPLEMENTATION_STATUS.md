@@ -710,7 +710,7 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 
 ## Live implementation and release evidence refresh — 2026-12-21
 
-This section is the current evidence delta. Earlier dated sections remain historical. The canonical module inventory still contains 30 logical modules; its last reconciled count (2026-11-30) remains 4 built foundations, 23 partial and 3 planned. Do not present those historical category counts as a fresh 2026-12-21 recount.
+This section is the current evidence delta. Earlier dated sections remain historical. A 2026-12-21 row-level recount of the 30-module canonical catalog yields 4 built foundations, 24 partial and 2 planned. This corrects the stale executive count (4/23/3), which did not match the inventory rows.
 
 ### Repository intelligence and indexer
 
