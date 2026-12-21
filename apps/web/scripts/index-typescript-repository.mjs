@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { API } = require("typescript/unstable/sync");
-const { ModuleKind, ScriptTarget, SyntaxKind, SymbolFlags } = require("typescript/unstable/ast");
+const { SyntaxKind, SymbolFlags } = require("typescript/unstable/ast");
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
 const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
@@ -71,7 +71,7 @@ export function indexTypescriptRepository(workspaceRoot) {
   try {
     const compilerOptions = {
       allowJs: false, noEmit: true, skipLibCheck: true, strict: true,
-      target: ScriptTarget.ES2022, module: ModuleKind.ESNext,
+      target: "es2022", module: "esnext",
       moduleResolution: "bundler",
     };
     snapshot = api.createSnapshot({
