@@ -201,3 +201,22 @@ All five workflow runs are pending and the GitHub jobs API returned empty job ar
 - Restore reliable Actions job creation and then obtain exact-head checks for PR #343.
 - Independently review the receipt boundary changes and run the focused Companion journal suite on Linux and Windows.
 - Continue issue #87 fault-injection/recovery acceptance; this small hardening patch does not close the issue.
+
+
+## 10. Global research refresh — 2026-12-21
+
+Newly reviewed research strengthens four implementation decisions:
+
+1. **Evaluate the complete agent system, not just its model.** The December 2026 empirical study of seven code-centric agent frameworks evaluates development, vulnerability detection and program repair, and reports task-dependent trade-offs rather than universal automation. See [Evaluating agent frameworks for code-centric software engineering](https://www.sciencedirect.com/science/article/pii/S016412122600436X).
+2. **Treat code-agent security as a lifecycle property.** The November 2026 focused survey organizes 82 studies and highlights chained risks across tools, memory, skills, MCP and supply chain. Its prevention/detection/containment/recovery framing supports ODEI's capability grants, audit trail and recovery gates. See [A focused survey of code agent security](https://www.sciencedirect.com/science/article/pii/S0950584926002776).
+3. **Test security controls against utility and alternate paths.** HarnessSecurity-Bench evaluates 23 tasks across five attack surfaces and reports that auto-approval can materially increase attack success; allowlists and denylists require alternative-path testing. This supports keeping NEXUS write tools gated and testing every route to a protected operation. See [HarnessSecurity-Bench](https://arxiv.org/abs/2610.07639).
+4. **Benchmark on ODEI's own repository tasks.** Uber's December 16, 2026 SWE benchmark uses merged internal PRs, build/test obligations and cost per task. ODEI should create a versioned private benchmark from accepted issue/PR histories, controlling model, harness, tools, permissions and environment. See [Uber SWE Benchmark](https://www.uber.com/lc/en/blog/uber-swe-benchmark/).
+
+Supporting long-horizon research: [LoopsBench](https://arxiv.org/abs/2608.00267) models tasks as dependency DAGs with tests released along the ready frontier and completed work retained as regression obligations. This maps directly to NEXUS dependency-gated execution and regression verification.
+
+### Research-to-engineering changes
+- Add adversarial tool-path and memory/supply-chain cases to NEXUS security acceptance.
+- Keep security and functional correctness as separate score dimensions.
+- Version the full evaluation tuple: model, harness commit, tool schemas, permissions, environment, task revision and verifier.
+- Measure completion, regression rate, repair iterations, wall time, token/cost, human intervention and security violations.
+- Preserve human approval for write/merge/deploy boundaries.
