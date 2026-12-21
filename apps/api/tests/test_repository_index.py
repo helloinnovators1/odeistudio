@@ -187,3 +187,13 @@ def test_search_rejects_non_boolean_mode_flags(tmp_path, option, value):
 
     with pytest.raises(RepositoryIndexError, match="must be booleans"):
         index.search("hello", **{option: value})
+
+
+@pytest.mark.parametrize(
+    "option",
+    ["max_files", "max_file_bytes", "max_total_bytes"],
+)
+@pytest.mark.parametrize("value", [1.0, "10", None])
+def test_rejects_non_integer_index_resource_limits(tmp_path, option, value):
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path, **{option: value})
