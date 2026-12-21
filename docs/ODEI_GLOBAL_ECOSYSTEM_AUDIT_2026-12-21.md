@@ -1308,3 +1308,11 @@ This section supersedes earlier pending/in-progress observations in sections 60.
 - Focused remediation PR [#356](https://github.com/helloinnovators1/odeistudio/pull/356), head `e0b9dc364e4bd79058d45f27bede33adce380208`, pins DOMPurify 3.5.1 through an npm override and lockfile update while retaining Monaco. At this observation its API CI [50868962517] was in progress, Security Scanning [50868962521] was in progress (desktop dependency audit passed; other jobs still running), and Desktop Release [50868962760] was queued/in progress. No exact-head overall pass is claimed.
 - The failure and remediation evidence were recorded in PR #355 and issue #175 comments. Keep issue #175 open until a safe fix is merged and a fresh mainline audit passes.
 - PR #355 remains documentation-only and draft/open/unmerged; it is not security-green while the inherited dependency audit fails. No merge, production deployment, or NEXUS write-tool enablement was performed.
+
+
+### 60.32 PR #356 exact-head validation update — 2026-12-21
+
+- Focused DOMPurify remediation PR #356 head `e0b9dc364e4bd79058d45f27bede33adce380208`: API CI [50868962517] passed all 8 jobs; Security Scanning [50868962521] passed all 5 jobs, including Web dependency audit. This validates the DOMPurify 3.5.1 override at that head.
+- Desktop Release [50868962760] failed on Windows and Linux; macOS was queued at observation. Both failures are the existing desktop node-gyp patch guard rejecting the installed `node-gyp@13.1.0` install.js layout. Exact error: `Unsupported node-gyp install.js layout; refusing an unsafe partial patch`.
+- This packaging failure is independent of the DOMPurify security fix. PR #356 is not fully green. The next remediation is to inspect the exact installed node-gyp 13.1.0 layout, add fixture-driven tests for the supported layouts, then rerun all desktop release targets. Do not weaken the fail-closed guard or apply an unverified textual replacement.
+- The result and evidence are recorded in PR #356. No production deployment or merge was performed.
