@@ -1085,3 +1085,13 @@ These sources update the research programme only; they do not imply the correspo
 - PR #350 latest head `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`: API CI `50802682407`, API Container Build `50802682513`, Security Scanning `50802682346` all completed successfully.
 - These results validate the listed PR heads and workflows only. All listed PRs remain draft/unmerged; issue #87's complete multi-file transaction acceptance, issue #86's complete multilingual/persistent repository indexing and issue #88's full governed NEXUS lifecycle remain open. No production deployment or release is claimed.
 - PR #349 remains the separate unresolved web-test blocker: installed TypeScript 7.0.2 does not expose the TypeScript 7.1 modular compiler API. Its security scan is green but its four new web tests still fail until the TypeScript dependency and npm lockfile are updated together and retested.
+
+
+### 60.11 Latest audit-head security verification — 2026-12-21
+- PR #351 latest audit commit `55e3a646cddff42f9011e8840d44114deb7a2512` was checked after the previous section 60.10 update.
+- Security Scanning run [50805874906](https://github.com/helloinnovators1/odeistudio/actions/runs/50805874906) completed successfully with all five jobs passing: CodeQL, secret scanning, Python dependency audit, Web dependency audit and Desktop dependency audit.
+- PR #351 description was updated to identify this exact head and run. The PR remains draft/open/unmerged and is still stacked on PR #328's dependency-remediation branch.
+- This result verifies the documentation branch's security workflow only. It does not merge PR #328 or #351, remediate protected `main`, certify runtime functionality, or establish production acceptance.
+- The previously recorded feature-branch checks for PRs #339, #343, #346, #347, #348 and #350 remain scoped to their exact SHAs. Their passing checks do not close issues #86, #87 or #88.
+- Current priority remains: resolve the TypeScript 7.1 API/package-lock mismatch using npm-generated metadata; finish Companion transaction fault/recovery and Windows/POSIX acceptance; complete the NEXUS authenticated approval-to-execution lifecycle. Keep NEXUS write tools disabled until that lifecycle passes.
+- No deployment, production database mutation, credential change, PR merge or production traffic change was performed.
