@@ -1024,3 +1024,11 @@ These sources update the research programme only; they do not imply the correspo
 - PR #343 exact head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`: current check-runs include successful functional, container and most security jobs, but a failed Web dependency audit is also present in the aggregate check history. Keep the PR draft and require the authoritative latest required-check set to be green before review/merge.
 - Local npm registry access was unavailable in the engineering runtime, and no cached TypeScript/DOMPurify packages were available. Consequently no npm-generated lockfile could be produced or validated in this session. Do not substitute manual lockfile edits.
 - Current remediation sequence: (1) generate the Monaco/DOMPurify override lockfile with npm and verify `npm ci` plus `npm audit --audit-level=high`; (2) resolve TypeScript 7 compiler/API dependency using a documented compatible package arrangement and generate the lockfile with npm; (3) run complete web tests/build and fresh exact-head API/security/container checks.
+
+
+### 60.4 Companion durable lease timeout validation — PR #350
+- Opened draft PR [#350](https://github.com/helloinnovators1/odeistudio/pull/350), branch `fix/companion-durable-lease-timeout-types-20261221`, based on the desktop/DOMPurify remediation branch.
+- Fix: `DurableWorkspaceLease.__init__` now accepts only actual `int`/`float` values, rejects bool/string/null, NaN and infinities, and enforces the existing 0.1–300 second range before creating persistent state.
+- Regression tests cover invalid types, non-finite values, below/above-range values, and valid lower/upper numeric boundaries.
+- Head `9a72a217fd523bd9d90d6909f4aefa04b38d4818`; 2 files changed. GitHub check-runs had not yet materialized at the time of this update. No local tests or green CI are claimed.
+- This is a narrow Companion lease-input hardening fix; it does not close issue #87 or establish complete crash-recovery acceptance.
