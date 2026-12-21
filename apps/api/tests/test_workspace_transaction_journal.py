@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 from contextlib import closing
+import hashlib
 import os
 
 import pytest
