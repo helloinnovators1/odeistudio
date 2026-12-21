@@ -2340,3 +2340,9 @@ The pending-journal reader previously checked only the outer record shape. It no
 - The first node-gyp version-detection correction was itself faulty: the version regex was over-escaped, so it did not recognize valid semantic versions. The next exact-head macOS job exposed the failure; Windows/Linux jobs were still running at the time of inspection.
 - Corrected the version regex on PR #331 (`2fe7ac1553af756f7f6b46b4eb3dc7d0187fe705`) and PR #330 (`4d540ace9ebb337d4719e80c94d516ea5a71378b`).
 - PR #331 exact-head API CI, container, security and desktop workflows are pending/queued. PR #330 has no visible workflow runs for the latest exact head yet. Neither PR is verified as packaging successfully.
+
+
+## Desktop compatibility regression coverage — 2026-12-21
+
+- Added unit coverage on PR #331 (`7a7b3dbb12b6bc4e1ff8c70d6ad1337f258b3aad`) and PR #330 (`a8ac35e049a327e98cd524ab37290f79bf1b91ec`) for node-gyp version detection (13.1 vs 13.2 boundary), native tar-v8 skip behavior, and fail-closed handling for unknown older layouts.
+- PR #331 exact-head workflows have restarted (Desktop Release queued; API CI, Security and Container pending). PR #330's new exact-head runs were not yet visible at last poll. No packaging success is claimed until all three platform jobs pass.
