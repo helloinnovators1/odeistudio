@@ -26,7 +26,7 @@ Latest head: `be1fa32f08264034567a78bdba357af2f10cf55e`.
 
 Exact-head validation:
 - Training Worker CI run `50728044083`: `isolated-worker-tests` completed successfully.
-- Security Scanning run `50728044137`: remains pending with zero jobs.
+- Security Scanning run `50728044137`: this was an intermediate poll only; it was subsequently completed successfully (see the final exact-head result below).
 - The dedicated worker tests passed; security scanning has not completed and is not counted as a pass.
 
 Evidence comment: https://github.com/helloinnovators1/odeistudio/pull/252#issuecomment-7901546195
@@ -60,7 +60,7 @@ The web E2E viewport matrix includes mobile, tablet, short desktop and wide desk
 
 ## PR #252 security workflow latest poll
 
-Security Scanning run `50728044137` has now created all five jobs. Secret scanning, Python dependency audit, desktop dependency audit and web dependency audit passed. CodeQL Python/TypeScript remains in progress. The run is therefore incomplete, not a pass. Dedicated Training Worker CI `50728044083` passed.
+Security Scanning run `50728044137` has now created all five jobs. Secret scanning, Python dependency audit, desktop dependency audit and web dependency audit passed. CodeQL Python/TypeScript was still in progress at this intermediate poll; the later completed exact-head result below supersedes this snapshot. Dedicated Training Worker CI `50728044083` passed.
 
 
 ## PR #252 — completed exact-head security scan
@@ -83,3 +83,34 @@ This is exact-head CI evidence for the subprocess environment-isolation change, 
 - PR #255 head `048897d34cbb90a48e30e8b6023354972feae3c3`: API CI (8 jobs), Security Scanning (5 jobs), and Windows/macOS/Linux packaging passed; release asset publication skipped.
 
 All remain Draft/open/unmerged in the reviewed state. Passing PR workflows does not equal protected-main merge, production deployment or end-to-end acceptance.
+
+
+## Repository-wide continuation audit — 2026-12-21
+
+This entry reconciles the current workstream priorities against the open acceptance issues. It does not change production state.
+
+### NEXUS governed tool lifecycle — issue #88
+- Scope remains: typed/versioned tool registry; per-tool capability and schema validation; explicit durable lifecycle states; cancellation/idempotency/audit; deployment-owned build/test profiles; structured diagnostics; bounded repair iterations; and human review before merge/deployment.
+- PR #308 closes a resumed Agent lease when request initialization aborts or persisted continuation state is malformed. Its recorded exact-head API CI (8 jobs), container build, and security scan passed in the prior evidence ledger. This is a targeted lease-cleanup correction, not completion of the approval-to-write lifecycle.
+- Remaining acceptance: authenticated plan → owner approval → worker dispatch → durable continuation → proposal → second approval → Companion apply → fresh snapshot → isolated build/test → diagnostics → revised proposal → human acceptance; fault injection for restart, lease expiry, duplicates, concurrency, cancellation, timeouts and audit failures.
+- Write-capable tools remain disabled until those gates pass.
+
+### Companion multi-file transactions — issue #87
+- Still requires exact per-file manifests and approval binding, durable journal/before-images, staged writes, ordered commit, reverse rollback, idempotent receipts, restart recovery, external-edit conflict detection, and Windows/POSIX path-handle protections.
+- Required tests include injected failures at journal/write/rename/flush boundaries, traversal, symlink/reparse and hard-link cases, case-fold collisions, concurrent edits, and crashes before/during/after commit.
+- No multi-file transactional completion is claimed by the current single-file apply foundations.
+
+### Repository intelligence — issue #86
+- Existing foundations include project-scoped indexed chunks, snapshot provenance/stale checks and exact/semantic search pathways; PR #192 adds bounded Python AST inspection only.
+- Still required: language-aware parsing and references/dependency graphs, incremental indexing, generated/vendor/secret/binary exclusions, deletion propagation, multi-tenant isolation tests, measured retrieval quality and authenticated UI provenance acceptance.
+- Semantic retrieval remains partial until a configured embedding provider/index is exercised end-to-end.
+
+### Training worker — PR #252 final status correction
+- Dedicated Training Worker CI run 50728044083 passed.
+- Security Scanning run 50728044137 subsequently completed with all five jobs passed: secret scanning, CodeQL Python, CodeQL TypeScript, Desktop dependency audit, Web dependency audit and Python dependency audit.
+- This verifies the PR's current subprocess-environment isolation change, not a production sandbox. Training stays disabled pending OS-enforced isolation, quotas, signed envelopes, multi-host lease fencing, checkpoint/recovery, evaluation and artifact promotion.
+
+### Production and release gates
+- MongoDB issue #265 remains a production NO-GO until canonical data-source identity, expected data state, migrations/indexes, transaction/change-stream support, backup/restore, egress restriction, least-privilege runtime users and authenticated non-production smoke tests are evidenced.
+- No production database, network allowlist, credentials, traffic routing or Vercel deployment quota was modified or bypassed in this audit.
+- Draft PRs remain open for independent review; green CI is not a merge or production-acceptance signal.
