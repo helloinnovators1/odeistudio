@@ -106,3 +106,8 @@ Google Fonts remains a cross-ecosystem design requirement with shared typography
 - Do not infer readiness from a UI, Draft PR, isolated test or partial CI.
 
 **Production: NO-GO** until independent acceptance gates pass. This report is an evidence snapshot, not proof that every defect has been discovered or all modules are complete.
+
+ 
+## Parallel MAD validation stream — 2026-12-21
+
+[PR #338](https://github.com/helloinnovators1/odeistudio/pull/338), branch `fix/mad-heartbeat-state-type-validation-20261221`, head `306828dff9565ff10c482d11e9bd48bef0456022`, validates heartbeat state is a string before set membership and adds regression coverage for null, list, dict, numeric and boolean values. Exact-head API CI run 50760446183 passed; API Container Build run 50760446667 passed; Security Scanning run 50760446301 passed. PR #338 remains Draft/unmerged. This is input-boundary hardening only; it does not establish live MAD telemetry, alert delivery, SLOs or production monitoring acceptance.
