@@ -1957,3 +1957,11 @@ Completed successful checks were confirmed for the following recorded exact head
 This is workflow evidence only, not independent review, merge, release asset publication, deployment or production acceptance. PRs remain Draft/open/unmerged.
 
 PR #252's latest training-worker CI passed after pytest parameter IDs were corrected; its latest security workflow was queued at the last poll. PR #325's latest source correction is awaiting exact-head API CI, container, security and desktop results.
+
+
+## Exact-head CI refresh — 2026-12-20 follow-up poll
+
+- PR #252 head `d08730048635a597ad9ba61ac38db88ca61035fa`: Training Worker CI run `50721169010` passed. Security Scanning run `50721168989` is still in progress; its desktop dependency, Python dependency, web dependency and secret-scanning jobs passed, while CodeQL analysis remains in progress. Do not report the complete security workflow as passed yet.
+- PR #325 head `e3a8d35e03f09419a286bc20b4caf59c8ba691a4`: API CI run `50721172904`, API Container Build `50721172999`, and Security Scanning `50721172822` passed. Desktop Release run `50721173014` remains in progress: macOS and Linux packaging passed; Windows packaging is still rebuilding the native PTY dependency. No complete desktop pass is claimed yet.
+- These results validate the listed source heads only. Both PRs remain Draft/open/unmerged. Release publication, deployment and production acceptance are separate gates.
+- NEXUS lifecycle review reconfirmed that the lifecycle module explicitly describes itself as storage primitives and instructs callers to keep write-capable tools disabled until the full lifecycle acceptance suite passes. PR #296/#308 work on worker stop acknowledgement and lease cleanup; this does not establish a completed authenticated model-tool-to-approval-to-write lifecycle. Preserve the write-tool gate.
