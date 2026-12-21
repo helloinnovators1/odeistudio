@@ -2379,3 +2379,10 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #331 Desktop Release run `50731983410`: Linux and macOS passed; Windows was still in progress at latest poll. Container build passed; API CI and Security queued.
 - PR #332 API CI run `50732413848`: desktop-security job passed; Windows Python 3.10 test running; remaining matrix, MongoDB integration, web and smoke jobs queued. Security and container workflows queued.
 - PR #333 exact-head API CI, Security and Container remained pending/queued after the import-order correction.
+
+
+### Latest CI poll — 2026-12-21 (active workflows)
+- PR #331 Desktop Release run `50731983410` now completed successfully for Linux, macOS and Windows; release asset publication skipped for draft. This closes the packaging matrix on this branch.
+- PR #332 API CI run `50732413848`: desktop-security, Windows Python 3.10/3.12, Ubuntu Python 3.10, MongoDB integration and production-smoke-script passed; web and Ubuntu Python 3.12 were still running. Security run `50732413835`: Python and desktop dependency audits passed; CodeQL running; secret scanning and web audit queued. No overall-green claim.
+- PR #333 API CI run `50732465739`: desktop-security and Windows Python 3.12 passed; Windows Python 3.10 running; other API jobs queued. Security run `50732465757`: secret scanning passed; remaining audits/CodeQL queued. Container run `50732465969` queued. No overall-green claim.
+- Both #330 and #331 have successful cross-platform package jobs. Packaging success does not equal release publication or application acceptance.
