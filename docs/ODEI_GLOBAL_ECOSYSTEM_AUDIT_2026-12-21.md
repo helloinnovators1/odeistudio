@@ -501,3 +501,18 @@ No checks are claimed as passed yet. PR #347 remains draft/unmerged.
 ## 29. PR #347 dependency-stack correction
 
 The initial main-based PR #347 security workflow correctly detected the already-known vulnerable DOMPurify dependency inherited from protected main (versions <=3.4.18, advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j). This was not introduced by the repository-index change. PR #347 was retargeted onto PR #328's DOMPurify remediation branch so the combined change can be validated against the intended dependency correction. Fresh post-retarget exact-head workflows have not yet been returned. The initial Web audit failure remains recorded; do not claim remediation or checks passed until the new combined merge ref finishes.
+
+
+## 30. PR #347 exact-head and branch-push status refresh — 2026-12-21
+
+A fresh Actions inspection after the earlier status entry found the following runs for repository-index strict-input head `5826ce3d33cbce568117457ec6477306969f0da8`:
+
+- Pull-request API CI `50787788315`: completed successfully.
+- Pull-request API Container Build `50787788284`: completed successfully.
+- Pull-request Security Scanning `50787788306`: failed only the Web dependency audit. Secret scanning, Python dependency audit, CodeQL and Desktop dependency audit passed.
+- Branch-push API CI `50787766794`: seven of eight jobs had completed successfully at inspection; Windows Python 3.10 was still running. Do not call the push workflow fully green until it completes.
+- Branch-push Security Scanning `50787766901`: Web dependency audit failed; Secret scanning, Python dependency audit, CodeQL and Desktop dependency audit passed.
+
+The Web audit failure is the previously identified DOMPurify dependency issue on the repository's dependency graph, not a failure in the repository-index type-validation tests. The PR's API CI and container workflows pass, but PR #347 is not fully green because Security Scanning is required and its Web audit failed. Confirm the PR's current base branch and rerun the PR merge-ref workflows after the dependency-remediation base is actually reflected in GitHub; do not infer that a retarget alone fixed the check. PR #347 remains draft/open/unmerged and issue #86 remains open.
+
+This refresh supersedes the earlier statement that no PR #347 runs had been returned. It does not supersede the recorded failed Web audit or claim a successful dependency remediation.
