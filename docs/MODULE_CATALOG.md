@@ -1,9 +1,9 @@
 # Canonical ODEI Studio Module Catalog
 
-> **Current repository state (2026-12-21):** The 30-module inventory is retained, but the 4 built / 23 partial / 3 planned counts below are the last reconciled count from the 2026-11-30 snapshot, not a fresh recount. The live 2026-12-21 audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
+> **Current repository state (2026-12-21):** The 30 module rows were recounted on 2026-12-21: 4 built foundations, 24 partial and 2 planned. This corrects the stale executive count (4/23/3) that did not match the row-level inventory. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
 
 
-**Last reconciled count snapshot:** 2026-11-30 (historical counts retained; live evidence refreshed 2026-12-21)  
+**Row-level recount:** 2026-12-21 (30 module rows; 4 built foundations, 24 partial, 2 planned)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -12,8 +12,8 @@
 | Status | Modules | Share |
 |---|---:|---:|
 | Built foundation | 4 | 13.3% |
-| Partial / in progress | 23 | 76.7% |
-| Planned / not built | 3 | 10.0% |
+| Partial / in progress | 24 | 80.0% |
+| Planned / not built | 2 | 6.7% |
 | **Total** | **30** | **100%** |
 
 No “built foundation” label implies production-ready.
