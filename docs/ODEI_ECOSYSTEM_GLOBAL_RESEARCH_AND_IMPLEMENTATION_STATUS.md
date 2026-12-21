@@ -2601,3 +2601,14 @@ PR #334 initial exact-head validation exposed two inherited issues, both correct
 - Web dependency audit failure from Monaco's transitive DOMPurify <=3.4.18 corrected by inheriting the repository's targeted `dompurify@3.5.1` override and matching lockfile from PR #328. No forced Monaco downgrade was used.
 
 Latest PR #334 head: `8964ba6742bd5b8dd9b5c3895ade4408156ff638`. New exact-head workflows had not yet appeared at the time of this update; validation remains pending. Previous exact-head API Container Build passed, while Security Scanning failed on the dependency finding and API CI failed on Ruff import order. These failures are recorded as corrected in code, not yet as re-verified.
+
+
+### PR #334 desktop packaging follow-up — 2026-12-21
+
+The exact-head Desktop Release workflow for `8964ba6742bd5b8dd9b5c3895ade4408156ff638` failed on Linux, Windows and macOS at `patch:node-gyp`: the branch still contained the legacy-only detector and rejected node-gyp 13.2.0's native tar v8 async-iterable extraction layout. Corrected by carrying forward the native-layout detector and regression fixture from PR #328.
+
+Commits on PR #334 branch:
+- `ed4f478281da14ab8a0961b76d3a7914144b8ecb` — recognize native node-gyp tar v8 extraction layout.
+- `3adfdc7c656fa1107b7efd0a6c82bd27445884c0` — regression test verifies native layout is detected and left unchanged.
+
+Latest PR #334 head: `3adfdc7c656fa1107b7efd0a6c82bd27445884c0`. New exact-head workflows had not yet appeared at the time of this update; Desktop packaging, API CI and Security Scanning remain unverified on this latest head.
