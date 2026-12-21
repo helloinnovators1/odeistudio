@@ -105,7 +105,7 @@ test("recognizes the upstream node-gyp tar v8 async-iterator downloader", () => 
     "                await finished(source.resume())",
     "              }",
     "            )",
-  ].join("\\n");
+  ].join("\n");
   try {
     fs.writeFileSync(fixture, source);
     assert.equal(hasNativeTarV8StreamSupport(source), true);
