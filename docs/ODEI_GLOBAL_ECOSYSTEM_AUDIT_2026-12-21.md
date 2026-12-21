@@ -1104,3 +1104,43 @@ These sources update the research programme only; they do not imply the correspo
 - Job results were fetched after workflow completion; this supersedes the earlier interim report that CodeQL and Python dependency audit were still running.
 - This verifies the documentation branch security workflow only. PR #351 remains draft/unmerged and stacked on PR #328. It does not prove runtime test acceptance, mainline remediation, deployment or production readiness.
 - No merge, deployment, database mutation, credential change or production traffic change was performed.
+
+
+## 11. Global research refresh — agent harness governance and lifecycle assurance (2026-12-21)
+
+This refresh incorporates current 2026 research and public guidance discovered during the follow-up audit. These sources sharpen the architecture and acceptance criteria; they do not imply ODEI has implemented the controls.
+
+### New research and standards signals
+
+- Australian Cyber Security Centre, [Agentic AI harnesses](https://www.cyber.gov.au/publication/agentic-ai-harnesses), published 2026-09-11: treats the harness as the controllable layer joining models to data, tools, memory and workflows. Its practical security themes include least privilege, identity/access management, monitoring, human oversight and incident response. **ODEI consequence:** treat NEXUS's dispatcher, continuation store, tool policy, worker boundary and audit trail as one security-critical runtime, separately governable from the model provider.
+- United Nations University, [Engineering and Governing the Agent Harness](https://unu.edu/publication/engineering-and-governing-agent-harness-technology-and-policy-framework-runtime-layer), 2026-07-21: identifies bounded iteration, read-only parallelism, controlled writes, resumable sessions, scoped permissions, lifecycle hooks and trajectory retention as converging harness patterns. It also calls out prompt injection, memory poisoning, sub-agent privilege escalation, tool supply-chain risk and opaque context compaction. **ODEI consequence:** persist structured run state and provenance; isolate untrusted observations; bind delegated work to the initiating principal and project; require re-authorization when tool contracts change.
+- [Beyond Guardrails: Runtime Enforcement for Secure AI Agents](https://www.icck.org/article/abs/jrsc.2026.526903), 2026 systematic review: reports that runtime enforcement commonly sits at the tool/action boundary or within the harness, and identifies durable authorization, delegation, partially committed effects and standardized evaluation as open problems. **ODEI consequence:** model-generated tool calls remain proposals; the API dispatcher must independently authorize and validate every consequential action before it reaches a worker.
+- [Design Problems, Decisions, and Evidence in Agentic Software Engineering](https://www.mdpi.com/2079-9292/15/21/5121), 2026 mapping study: highlights recurring challenges in output correctness, context/memory, verification, tool environments, security, orchestration and traceability. **ODEI consequence:** acceptance must measure task outcomes and traceability, not only successful tool execution or CI.
+- [From Code Completion to Agentic Development](https://link.springer.com/article/10.1007/s41019-026-00371-9), 2026 survey: distinguishes bounded multi-step coding tasks from lifecycle-wide software engineering objectives and cautions against treating an advertised autonomy level as evidence of reliable end-to-end delivery. **ODEI consequence:** M28's full lifecycle target remains planned until specification, implementation, tests, review and deployment are proven as a single governed workflow.
+- [Specifications for Agentic Software Engineering](https://www.computer.org/publications/tech-news/research/specification-driven-agentic-software), 2026 engineering guidance: emphasizes approved specifications, explicit acceptance criteria and independent verification. **ODEI consequence:** require a plan/acceptance contract before edits and ensure the implementer does not grade its own changes.
+- [Directional Contract Transition Revalidation for MCP Tools](https://www.mdpi.com/1999-5903/18/11/615), 2026 research: addresses the risk that a tool's authenticated contract changes after a human approved it. **ODEI consequence:** bind approvals to canonical schema/version and argument digests; invalidate or re-review grants when tool schemas or capabilities change.
+- [OpenHands Enterprise agent control plane](https://www.openhands.dev/enterprise), current product documentation: illustrates centralized agent execution, isolation, access control, workflow triggers, audit visibility and usage/cost attribution. **ODEI consequence:** compare control-plane capabilities while preserving ODEI's own MongoDB task/approval architecture rather than importing a competing execution core.
+
+### Updated architecture decisions
+
+1. **Separate reasoning from authority.** The model proposes; a server-side policy/dispatcher validates identity, tenant, project, run, tool, schema version, argument digest, resource scope and approval evidence.
+2. **Approval is contract-bound.** One-use approval must cover the exact normalized tool contract and arguments. Schema drift, permission expansion or changed resources require a new approval.
+3. **Recovery is part of correctness.** Persist intent, lease/fencing token, tool invocation idempotency key, result evidence and terminal receipt. Explicitly test crashes before invocation, during invocation, after side effect but before result persistence, and after result persistence but before acknowledgement.
+4. **Parallelism is asymmetric.** Read-only discovery/indexing can be parallelized within tenant and resource budgets. Writes remain serialized or transactionally coordinated with explicit approval and rollback evidence.
+5. **Independent verification is mandatory.** The agent that proposes/applies a patch cannot be the sole verifier. Use deterministic tests, policy checks, diff review and independent verification; cap repair loops and escalate unresolved failures.
+6. **Tool/MCP supply chain is governed.** Pin server identity and tool schema, verify provenance, scope credentials, record versions, review contract changes and maintain revocation.
+7. **Evaluation is lifecycle-based.** Track task completion, regression rate, recovery success, authorization denials, duplicate side effects, tenant isolation, latency, cost, provenance completeness and human intervention rate.
+
+### Immediate ODEI mapping
+
+- **M06/M10/M14/M22/M28:** complete the live authorization/approval/dispatch/result/recovery lifecycle; keep write tools disabled until end-to-end acceptance.
+- **M13:** persist versioned repository indexes with tenant scope, source hashes, deletion propagation and retrieval provenance.
+- **M11/M12/M04:** test patch proposals and Companion apply/rollback across process crashes and ambiguous commit acknowledgements.
+- **M16/M17/M29:** share lease-fenced durable job primitives for worker pools, parallel agents, CLI and background sessions.
+- **M18–M21/M30:** make provider and deployment operations policy-bound, auditable and reversible; instrument with real operational telemetry.
+- **M26/M27:** add security, recovery, accessibility and authenticated browser acceptance as release gates.
+- **All modules:** retain the cross-ecosystem Google Fonts/shared design-token requirement and document privacy/consent before model or training workflows.
+
+### Research limitations
+
+These publications and product pages are design inputs, not proof of benchmark superiority or production readiness. Vendor feature claims require independent testing. Research findings do not replace ODEI-specific threat modelling, adversarial tests, code review or production acceptance.
