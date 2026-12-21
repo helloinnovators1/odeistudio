@@ -506,3 +506,24 @@ def test_journal_requires_canonical_sha256_root_key_at_all_read_write_boundaries
         journal.pending(root_key)
     with pytest.raises(ValueError, match="root key"):
         journal.receipt(root_key, "transaction-1")
+
+
+@pytest.mark.parametrize("transaction_id", ["", "x" * 129, None, 7])
+def test_finish_rejects_invalid_transaction_id_before_database_access(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(transaction_id, state="committed", receipt={})
+
+
+@pytest.mark.parametrize("state", [None, 7, [], {}, "pending"])
+def test_finish_rejects_invalid_terminal_state(tmp_path, state):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish("transaction-1", state=state, receipt={})
+
+
+@pytest.mark.parametrize("receipt", [None, [], "receipt", {"metric": float("nan")}, {"metric": float("inf")}])
+def test_finish_rejects_non_object_or_non_finite_receipt(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="receipt"):
+        journal.finish("transaction-1", state="committed", receipt=receipt)
