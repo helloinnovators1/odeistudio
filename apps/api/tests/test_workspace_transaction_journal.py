@@ -8,6 +8,7 @@ import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -712,3 +713,22 @@ def test_receipt_rejects_excessively_nested_persisted_json(tmp_path):
         )
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize(
+    "timeout_seconds",
+    [True, False, "1", None, float("nan"), float("inf"), float("-inf"), 0.09, 300.1],
+)
+def test_workspace_lease_rejects_malformed_timeout_values(tmp_path, timeout_seconds):
+    with pytest.raises(ValueError, match="lease timeout"):
+        DurableWorkspaceLease(
+            tmp_path / "leases", timeout_seconds=timeout_seconds,
+        )
+
+
+@pytest.mark.parametrize("timeout_seconds", [0.1, 1, 300])
+def test_workspace_lease_accepts_bounded_numeric_timeout_values(tmp_path, timeout_seconds):
+    lease = DurableWorkspaceLease(
+        tmp_path / "leases", timeout_seconds=timeout_seconds,
+    )
+    assert lease.timeout_seconds == timeout_seconds
