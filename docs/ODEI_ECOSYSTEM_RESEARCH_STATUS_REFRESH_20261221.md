@@ -125,3 +125,15 @@ Issue [#175](https://github.com/helloinnovators1/odeistudio/issues/175) remains 
 ## Parallel Companion journal root-key hardening — 2026-12-21
 
 [PR #343](https://github.com/helloinnovators1/odeistudio/pull/343), head `6a9a11c0c2ee85252375ed62d0012abfb69c7e0a`, adds canonical lowercase SHA-256 workspace-root-key validation to journal prepare, pending and receipt boundaries. Regression tests cover null, booleans, numbers, wrong lengths, uppercase and non-hexadecimal values, plus valid canonical identity. PR #343 is Draft/unmerged; no exact-head workflow runs were visible at the latest check. This is a focused Companion journal boundary fix, not completion of issue #87.
+
+ 
+## Latest parallel-work reconciliation — 2026-12-21
+
+### Companion PR #343 and dependency audit
+PR #343 head remains `6a9a11c0c2ee85252375ed62d0012abfb69c7e0a`. It was retargeted from `main` to PR #328's branch `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221` to stack the Companion journal validation change on the DOMPurify 3.5.1 web dependency remediation. This retarget requires fresh exact-head CI. The earlier Security Scanning run `50764801014` failed its Web dependency audit; all other jobs in that run passed. API CI `50764801034` was still in progress at last inspection and API Container Build `50764801033` passed. Do not treat the old security failure as superseded until a new exact-head successful scan exists.
+
+### NEXUS dependency-dispatch issue #195
+Issue #195's core dependency-gate implementation is recorded in consolidated PR #200, including blocked-run claim prevention, predecessor outcome propagation and transactional group/gate creation. PR #200's description also records a further correction to apply gate checks to expired-lease recovery and to test two competing workers after release. That follow-up is explicitly described as not yet CI-verified in the PR description. Keep issue #195 open until its remaining competing-worker, expiry/restart, cross-scope, transaction retry and deletion-drain acceptance cases have exact-head MongoDB replica-set/fault-injection evidence.
+
+### Status interpretation
+A Draft PR, implementation note, or green check from an older head is not equivalent to a merged or production-accepted capability. The global implementation matrix remains a foundations-versus-acceptance ledger.
