@@ -19,18 +19,13 @@ Provider operations must use supported APIs and permission scopes. The MAC must 
 
 ## Current status
 
-**Audit: OPEN. Production: NO-GO. Status snapshot: 2026-12-20.** The repository contains substantial implemented foundations across the Studio shell, IDE workspace, NEXUS chat/task/execution services, ODID authorization, MAC/MAD, repository intelligence, MCP/skills and desktop companion. These are not equivalent to complete autonomous workflows or production acceptance.
+**Audit: OPEN. Production: NO-GO. Snapshot: 2026-12-20.** The older 2026-11-29 module counts and baseline below are historical and are not a current implementation inventory. The canonical, repository-grounded [global research and implementation ledger](docs/ODEI_ECOSYSTEM_GLOBAL_RESEARCH_AND_IMPLEMENTATION_STATUS.md) separates code already on `main`, open Draft PR work, partial integrations, planned work and production acceptance blockers. Also consult the [security and validation follow-up](docs/ODEI_SECURITY_AND_VALIDATION_FOLLOWUP_2026-12-21.md).
 
-The previous 2026-11-29 module-count snapshot and 2026-12-03 module catalog are historical and must not be used as current counts. The current repository-grounded ecosystem map, global research, implementation evidence, active PRs, and release blockers are maintained in [ODEI ecosystem global research and implementation status](docs/ODEI_ECOSYSTEM_GLOBAL_RESEARCH_AND_IMPLEMENTATION_STATUS.md).
+The mainline contains foundations for the Studio workspace, NEXUS chat/task and execution services, repository indexing, workspace companion, MAC deployment controls, MAD telemetry, ODID authorization and desktop packaging. These foundations must not be represented as complete autonomous workflows or production-ready modules. The active PR queue contains parallel work for NEXUS lifecycle and tool safety, ODID callback/endpoint validation, MCP argument validation, MAC deployment-worker bounds, MAD telemetry validation, repository-index/vector validation, responsive Studio/IDE behavior, Google Fonts typography, training-worker isolation and desktop release compatibility. All open Draft PRs remain unmerged pending exact-head checks and independent review.
 
-Current priorities:
-1. Complete and security-test the durable NEXUS approval-to-execution lifecycle in the actual model-tool loop; write-capable tools remain disabled until one-use approval, principal/project/tool/argument binding, worker fencing, restart recovery and independent verification pass.
-2. Reconcile open PRs against current `main` without treating branch CI as merged implementation.
-3. Resolve production ODID, MongoDB identity/topology/data/backup/restore, secret management and hardened worker acceptance.
-4. Correct production smoke checks to target the standalone ODEI deployment, and complete exact-head CI/security and independent review.
-5. Complete authenticated browser/accessibility journeys and Windows/macOS/Linux desktop acceptance.
+**Release gates remain closed:** NEXUS write-capable tools stay disabled until encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approvals, worker lease fencing, restart recovery and independently verified results pass authenticated end-to-end tests. Model-training execution stays disabled until OS-enforced isolation, resource limits, signed job identity, checkpoint/recovery, evaluation and artifact promotion are accepted. Production remains NO-GO until the canonical MongoDB source, data/backup/restore state, restricted network access, least-privilege credentials, ODID production identity, provider adapters and authenticated production-like workflows are independently verified. No green CI run alone constitutes production acceptance.
 
-A successful CI run, provider catalogue, UI surface, open PR or deployment URL is not by itself proof of production operation. See the current [production readiness gates](docs/PRODUCTION_READINESS.md) and the global research ledger for evidence and remaining acceptance requirements.
+The global typography requirement is Inter for interface text and JetBrains Mono for code/terminal surfaces, using shared tokens and centralized Google Fonts loading where applicable. Native-only surfaces still require separate platform audits. See [production readiness](docs/PRODUCTION_READINESS.md).
 
 ## Desktop distribution
 
