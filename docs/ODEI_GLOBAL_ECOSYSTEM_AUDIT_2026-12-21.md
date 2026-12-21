@@ -764,3 +764,23 @@ Fresh exact-head checks:
 - Security run `50792116570`: Web dependency audit, Desktop dependency audit, Python dependency audit and secret scanning passed; CodeQL remained in progress.
 
 PR #349 remains draft/open/unmerged. The Node-process test correction has not yet passed exact-head CI. No merge or deployment is claimed.
+
+## 48. TypeScript compiler API version prerequisite — 2026-12-21
+
+The latest exact-head PR #349 API CI run `50792472882` completed with 7 of 8 jobs passing; the web job failed in all three new TypeScript-indexer tests. The exact runtime error is `ERR_PACKAGE_PATH_NOT_EXPORTED` for `typescript/sync`.
+
+Root cause: `apps/web/package-lock.json` pins TypeScript `7.0.2`, while the new modular compiler API (`typescript/sync`, `typescript/ast`) is introduced in TypeScript 7.1. The current indexer code therefore targets an API that is absent from the installed dependency. Changing the test to spawn a separate Node process correctly avoids Vite's module transform, but cannot fix the missing package exports.
+
+Official TypeScript 7.1 release notes describe the new modular entry points and disposal requirements: https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/ .
+
+Required correction before PR #349 can pass:
+1. Upgrade the pinned TypeScript dependency to a released 7.1.x version.
+2. Regenerate and commit `apps/web/package-lock.json` using npm itself, preserving registry integrity and optional platform package metadata; do not hand-edit or remove integrity hashes.
+3. Re-run `npm ci`, the web suite, build/typecheck, exact-head API CI, and all security audits.
+4. Verify the TypeScript 7.1 API usage and disposal behavior against the actual locked package on Linux and Windows.
+
+Latest exact-head run status:
+- API CI `50792472882`: 7 jobs passed; web failed (138 existing tests passed; 3 new indexer tests failed due to missing `typescript/sync` export).
+- Security Scanning `50792472904`: all five jobs passed (Web dependency audit, Python dependency audit, Desktop dependency audit, CodeQL, Secret scanning).
+
+PR #349 remains draft/open/unmerged. The compiler-indexer implementation is blocked on a proper lockfile upgrade and fresh exact-head validation. No merge or deployment is claimed.
