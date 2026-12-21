@@ -2346,3 +2346,11 @@ The pending-journal reader previously checked only the outer record shape. It no
 
 - Added unit coverage on PR #331 (`7a7b3dbb12b6bc4e1ff8c70d6ad1337f258b3aad`) and PR #330 (`a8ac35e049a327e98cd524ab37290f79bf1b91ec`) for node-gyp version detection (13.1 vs 13.2 boundary), native tar-v8 skip behavior, and fail-closed handling for unknown older layouts.
 - PR #331 exact-head workflows have restarted (Desktop Release queued; API CI, Security and Container pending). PR #330's new exact-head runs were not yet visible at last poll. No packaging success is claimed until all three platform jobs pass.
+
+
+## CI follow-up — 2026-12-21 (latest)
+
+- PR #330 desktop packaging: macOS and Linux packaging jobs passed on head `a8ac35e049a327e98cd524ab37290f79bf1b91ec`; Windows job remained in progress at last poll. API/container/security workflows were still pending/in progress. No full desktop pass claimed.
+- PR #331 reran all exact-head workflows after node-gyp regression tests (`7a7b3dbb12b6bc4e1ff8c70d6ad1337f258b3aad`); Desktop Release in progress, API CI/container/security queued. No pass claimed yet.
+- PR #332 test suite exposed an exception-contract mismatch: non-object receipts intentionally raise `TypeError`, but tests expected `ValueError`. Corrected the tests to expect `TypeError` for non-object receipts and `ValueError` for non-finite JSON values in commit `6cacd1c0cac2ff231ce1ed0679f63b0104281ccd`. New exact-head API/container/security workflows queued/in progress.
+- PR #333 API CI exposed Ruff import ordering in the new journal test module. Corrected import ordering in commit `705511cd74b87d6e72a8810e49ef4e66fd254827`; exact-head workflows pending. No test pass claimed.
