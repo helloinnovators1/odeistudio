@@ -1274,3 +1274,10 @@ This section supersedes earlier pending/in-progress observations in sections 60.
 - Companion PR [#350](https://github.com/helloinnovators1/odeistudio/pull/350), head `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`: API CI [50802682407], Security Scanning [50802682346] and API Container Build [50802682513] all completed successfully. This validates strict lease-timeout type/range checks and spawned-process lock release; issue #87 remains open.
 - PRs #346 and #350 remain draft/open/unmerged. Their focused checks do not prove full multi-file transaction, rollback, fault-boundary, cross-platform or target-device acceptance.
 - The 30-module catalog recount remains 4 built foundations, 24 partial and 2 planned. No feature PR is merged by these checks; no production deployment, data/credential/network mutation or NEXUS write-tool enablement was performed.
+
+
+### 60.28 NEXUS continuation branch exact-head validation — 2026-12-21
+
+- PR [#296](https://github.com/helloinnovators1/odeistudio/pull/296), current head `09c121241db3e25346882294032bdff601989900`, is draft/open/unmerged. Exact-head API CI [50639934823](https://github.com/helloinnovators1/odeistudio/actions/runs/50639934823), Security Scanning [50639934825](https://github.com/helloinnovators1/odeistudio/actions/runs/50639934825) and API Container Build [50639934834](https://github.com/helloinnovators1/odeistudio/actions/runs/50639934834) all completed successfully.
+- This branch implements durable encrypted continuation, worker fencing, owner-scoped Stop/Resume and recovery safeguards. The live model-tool loop still lacks owner approval creation/decision plus atomic one-use consumption for write-capable tools, independent execution-result verification, periodic lease heartbeat/sweeper and full process-kill/restart/multi-worker fault acceptance.
+- Keep all write-capable NEXUS tools disabled. CI success does not close issue #88 or establish staging/production acceptance.
