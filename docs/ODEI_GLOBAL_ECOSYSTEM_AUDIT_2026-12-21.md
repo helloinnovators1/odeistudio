@@ -824,3 +824,27 @@ Fresh GitHub Actions history for the following exact feature heads shows success
 - PR #326 workspace snapshot-retention bounds, head `589fc431e3eb92fd85f5adca132a1eeeb5ccd1f8`: API CI `50681027053`, API Container Build `50681027174`, Desktop Release `50681027061`, Security Scanning `50681027051` passed.
 
 All listed PRs remain draft/open. These checks verify only the tested commit and workflow scope; they do not prove integration, complete issue acceptance, or production readiness.
+
+
+## 53. Latest exact-head repository-index recheck and active work queue — 2026-12-21
+
+A fresh GitHub Actions query for PR #349 head `adc4c675ebee041f8504cd5e857006592a0ea485` returned completed results:
+- API CI run `50793656114`: **7/8 jobs passed**. Production smoke, desktop security, Windows/Ubuntu Python 3.10/3.12 and MongoDB integration passed. The `web` job failed.
+- Security Scanning run `50793656147`: **all five jobs passed**.
+- The failed web job confirms the TypeScript compiler-indexer branch is not yet validated. The recorded root cause remains the locked TypeScript 7.0.2 dependency lacking the TypeScript 7.1 modular compiler exports. The next safe action is to update the package and lockfile using npm in a network-enabled environment, then rerun `npm ci`, focused indexer tests, full web tests/build, and exact-head Linux/Windows CI. Do not fabricate lockfile integrity metadata or call this branch green.
+- PR #349 remains draft/open/unmerged; issue #86 remains open.
+
+The active open-issue inventory was refreshed. Highest-priority acceptance tracks remain:
+1. #88 NEXUS governed model/tool lifecycle and independent verification.
+2. #87 Companion durable multi-file transaction, restart recovery and rollback.
+3. #86 project-scoped repository indexing, persistence, incremental invalidation, deletion and tenant isolation.
+4. #195 dependency-gated execution dispatch; implementation must be verified on the intended integration branch and mainline, not inferred from branch-only evidence.
+5. #265 MongoDB canonical-source, network allowlist, least-privilege, backup/restore and readiness acceptance.
+6. #175 DOMPurify/Monaco remediation and fresh mainline security scan.
+7. #64 responsive/accessibility/browser E2E acceptance; #90 browser/MCP automation; #89 durable parallel agents and resumable sessions.
+8. #63 protected-main required-check alignment and review enforcement; #269 delayed/zero-job Actions scheduling investigation.
+9. #84 deployment unblock, subject to the Vercel daily deployment quota and production database readiness.
+
+No new production settings, credentials, database data, branch protection, or deployment settings were changed in this refresh. NEXUS write-capable tools and model-training execution remain gated. Vercel quota is not bypassed. Draft PRs remain unmerged pending review and their specific acceptance evidence.
+
+This section records an audit/status refresh, not implementation completion. The next code changes must be made in isolated feature branches and validated against exact heads; no claim of autonomous background execution is made.
