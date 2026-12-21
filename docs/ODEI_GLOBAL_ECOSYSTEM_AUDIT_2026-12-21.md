@@ -1337,3 +1337,40 @@ This section supersedes earlier pending/in-progress observations in sections 60.
 - PR #328 handles native node-gyp 13.2.0 tar-v8 async-iterable extraction without applying the legacy patch, retains a fail-closed legacy compatibility path, and adds fixture coverage. It also pins DOMPurify 3.5.1 through Monaco's dependency graph.
 - PR #328 remains draft/open/unmerged. The passing workflows validate that feature-branch head, not mainline. Keep the DOMPurify issue open until merge and a fresh mainline security scan pass.
 - A separate exploratory branch was created from the already-closed PR #356 base while checking whether a simpler dependency bump could replace the compatibility logic. Once PR #328's existing complete fix was verified, no PR was opened from that exploratory branch; it is not part of the recommended remediation.
+
+
+### 60.34 Global research refresh — agent harnesses, durable execution and MCP governance — 2026-12-21
+
+This research delta adds current 2026 literature and official documentation to the 20-domain ecosystem map. It is architectural research, not evidence that the corresponding ODEI capabilities are implemented.
+
+#### New research evidence
+
+- **Agentic software engineering survey (2026):** the research focus has moved from model-centric coding, through agent-centric tool use/planning, toward ecosystem composition and governance. The survey highlights interoperability and reproducibility limits when model/service scaffolding is opaque. Source: https://link.springer.com/article/10.1007/s41019-026-00371-9
+- **Agent harness control plane (March 2026):** long-horizon coding-agent reliability depends on context ingress, action mediation, execution substrate, durable state, verification/review, recovery/debugging, delegation and governance/audit—not model quality alone. Source: https://research.chaitanya.science/papers/harness-native-software-engineering.pdf
+- **OpenHands current architecture:** the Software Agent SDK, Agent Server, Automation Server, Agent Canvas and optional sandboxing are separated into composable layers; its docs cover automations, skills, plugins, MCP and model configuration. Reuse the separation-of-concerns patterns, not the whole runtime stack. Source: https://docs.openhands.dev/overview/introduction
+- **MCP authorization specification:** HTTP-based MCP authorization is based on OAuth 2.1 and authorization-server metadata, with dynamic client registration as a SHOULD-level capability. ODEI must validate issuer, audience/resource, scopes, redirect/callback binding, token storage and tenant grants; protocol support alone is not authorization. Source: https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2025-03-26/basic/authorization.mdx
+- **MCP security measurement (May 2026):** a measurement study reports significant authentication and dynamic-registration weaknesses among sampled remote MCP servers. Treat third-party MCP servers as untrusted integrations; require tenant-scoped grants, strict OAuth validation, schema validation, egress policy, secret isolation, quotas and audit. Source: https://arxiv.org/abs/2605.22333
+- **Durable workflow guidance (Thoughtworks Technology Radar, April 2026):** agent workflows should persist progress/tool calls, recover after interruptions, support human-in-the-loop suspension and expose execution traces. MCP should not be the default for every integration; use it where interoperability and governance justify the abstraction cost, and prefer direct APIs/CLIs when they preserve fidelity. Source: https://www.thoughtworks.com/content/dam/thoughtworks/documents/radar/2026/04/tr_technology_radar_vol_34_en.pdf
+- **Execution-control security research (June 2026):** a runtime needs explicit principal binding, scoped capabilities, grant-backed approval, canonical resources, data-flow authorization and deny-path audit. This supports ODEI's decision to enforce authorization in the execution control plane rather than relying on prompts or client-side approval UI. Source: https://arxiv.org/abs/2606.29073
+
+#### Architecture decisions reaffirmed for ODEI
+
+1. Keep the NEXUS orchestration/task model native to ODEI and MongoDB-backed; do not add a second orchestration framework merely to imitate a competitor.
+2. Make every tool invocation a typed, versioned, server-authorized capability bound to principal, organization, project, run, resource and immutable approval evidence.
+3. Persist continuation state and tool results before acknowledging progress; use idempotency keys, lease fencing, cancellation, replay-safe recovery and explicit terminal receipts.
+4. Keep model output and retrieved repository text untrusted. Neither can grant permissions, approve a patch, select an unrestricted shell command or override policy.
+5. Use MCP selectively. A direct API/CLI adapter is preferable when it offers clearer semantics, stronger provider guarantees or lower attack surface.
+6. Keep write-capable tools disabled until atomic one-use approval, exact identity/project binding, restart recovery, independent result verification and adversarial tests pass.
+7. Separate agent runtime, worker execution, UI, scheduler, provider adapters, audit and observability so local, desktop, cloud and background experiences share the same governed lifecycle.
+8. Evaluate end-to-end task success, recovery, security invariants, retrieval provenance, cost/latency and human review—not only model benchmark scores.
+
+#### ODEI implementation mapping
+
+- **M06/M10/M14/M16/M17/M28:** durable agent harness, governed dispatcher, continuation, verification and repair.
+- **M08/M13:** context ingress, repository provenance, incremental indexing and retrieval evaluation.
+- **M15/M16:** isolated execution substrate and worker lifecycle.
+- **M18/M22/M23:** principal-bound grants, MCP/API governance and external integration security.
+- **M21/M26/M27:** traces, operational SLOs, adversarial regression and authenticated acceptance.
+- **M29/M30:** shared runtime exposed through desktop, CLI, cloud/background agents and provider infrastructure.
+
+No implementation status is upgraded by this research update. The module catalog remains 4 built foundations, 24 partial and 2 planned; all feature PRs remain subject to review, merge and production acceptance.
