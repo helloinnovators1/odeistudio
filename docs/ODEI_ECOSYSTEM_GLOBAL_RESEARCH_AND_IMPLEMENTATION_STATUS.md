@@ -2659,3 +2659,14 @@ Latest head: c1162b9afb210417fc8f16387057f81903e64c7a.
 - Security Scanning run 50755000043: in progress at latest poll.
 - The previous head 50616f645e9af0f6d17c506386ed97411ee35620 passed API CI (8 jobs), container build and security scanning (5 jobs), but the dot-only path rejection added after that head still requires its own exact-head verification.
 - PR #335 remains Draft and unmerged.
+
+
+### Companion receipt/state consistency follow-up — 2026-12-21
+
+PR #336 received additional tests in commit `42a0ba3b29ecae0d9464e1c72e1774762c4b3678`:
+- Pending records must not carry a terminal receipt.
+- Committed, recovered and conflict records must carry a valid terminal receipt.
+- Non-string terminal state inputs are rejected.
+- Tests mutate persisted SQLite rows to exercise inconsistent state/receipt combinations.
+
+PR #336 current exact head: `42a0ba3b29ecae0d9464e1c72e1774762c4b3678`. GitHub reported the PR head as mergeable and Draft. The workflow-run query had not yet returned runs for this newest commit at the time of this update; exact-head checks are therefore unverified. Earlier head `8850eba71719a0138922129c3d2dcd363666e6ac` had a passing container build, API CI in progress and security queued. Do not carry those results forward to the newer head.
