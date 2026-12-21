@@ -627,3 +627,31 @@ Freshly fetched GitHub issues #86, #87, #88, #175, #195, #265, #269 and #84 rema
 - PR #328, #343, #346 and #347 were freshly fetched and all remain open, draft, unmerged. Their branches are mergeable, but review and protection gates still apply.
 
 No production deployment, database mutation, NEXUS write-tool enablement, training execution or protected-main merge is claimed.
+
+
+## 39. Repository search regex resource safety — PR #348 — 2026-12-21
+
+A further security issue was identified in the local repository-index search path: Python's backtracking regular-expression engine can consume excessive CPU on adversarial user-supplied patterns. PR #348 adds a deliberately restricted regex grammar: reject groups, alternation and numeric backreferences; permit at most one unbounded quantifier; cap explicit repetition bounds at 1,000; preserve literal search and case sensitivity. Tests cover nested/repeated quantifiers, alternation, backreferences, oversized bounds and an accepted safe pattern.
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/348
+- Head: `4ba6eb7719b10cf993ba41c01ee09f2982432277`
+- Branch: `fix/repository-index-regex-complexity-guard-20261221`
+- Base: PR #347 branch `fix/repository-index-strict-limit-types-20261221` at `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`
+- Draft/open/unmerged; exact-head CI is not green/complete yet.
+- Push-triggered Security Scanning `50789862486` and API CI `50789862431` are pending and returned zero jobs when inspected. This matches the Actions scheduling blocker tracked in issue #269; no check was weakened.
+- Commit combined status currently reports Vercel API deployment failure at the free daily build-rate limit. Deployment was not retried.
+
+This patch is an additional repository-search hardening increment, not full issue #86 acceptance. Its restricted regex grammar should be reviewed for compatibility and verified by the full API test matrix before merge.
+
+## 40. Fresh benchmark research cross-check — 2026-12-21
+
+- **Doc2Harness** (2026-10-14): https://arxiv.org/abs/2610.20344. Tests long-horizon harness engineering using a frozen harness driven by a scripted mock model in isolated containers. It records model requests, filesystem state, process exit and command output; the paper reports substantial failure even for the strongest tested model. ODEI should build black-box harness replay tests with positive controls and observable side effects.
+- **HarnessSecurity-Bench** (2026-10-06): https://arxiv.org/abs/2610.07639. Measures security and task utility across 23 tasks and five attack surfaces; reports that enabling auto-approve sharply increases attack success in its tested configuration. ODEI should test both task utility and attack effects, including alternative paths to protected operations.
+- **Harness-Bench** (2026-05-27): https://arxiv.org/abs/2605.27922. Compares harness configurations across model backends under matched budgets and environments, recording artifacts, traces, usage and validator outputs. ODEI should benchmark model-harness pairings rather than assigning all outcomes to the base model.
+- **An Empirical Study of Harness Design for Coding Agents** (2026-09-17): https://arxiv.org/abs/2609.20804. Separates planning, action space and context management; reports context management as particularly valuable under tight context budgets. ODEI should run controlled ablations and record context-overflow and trajectory stop reasons.
+- **Harness-Native Software Engineering** (2026-03): https://research.chaitanya.science/papers/harness-native-software-engineering.pdf. Describes the harness as a control plane for context ingress, action mediation, execution, state, verification, recovery, delegation and governance. This maps directly to ODEI's NEXUS/MAC/MAD/ODID architecture.
+
+### Research-derived evaluation contract
+For every agent run record task/spec revision, repository commit, model/provider/version, harness and tool schema versions, policy and prompt revisions, workspace snapshot, tool calls/results, command exit status, artifact hashes, budgets, duration, retries, stop reason, approvals and independent validator output. Evaluate functionality, security, recovery, retrieval and cost separately. Use isolated deterministic mock-model replays for lifecycle tests and real-provider trials only after the harness contract is stable.
+
+These are recommendations from external research, not claims that the ODEI evaluation platform already implements all fields.
