@@ -706,3 +706,28 @@ The NEXUS local companion remains intentionally single-file per apply request. D
 - Exact reconciled-head Security Scanning [45047325153](https://github.com/helloinnovators1/odeistudio/actions/runs/45047325153) passed 4/4 jobs, including CodeQL, dependency audits and secret scanning.
 - An earlier Windows test run failed because the simulated same-size write did not deterministically change the observed timestamp. The regression was corrected and the exact reconciled-head matrix passed.
 - This is snapshot consistency hardening only. It does not enable multi-file writes, transaction journaling, crash recovery or rollback. PR #56 remains open and unmerged pending independent review.
+
+
+## Live implementation and release evidence refresh — 2026-12-21
+
+This section is the current evidence delta. Earlier dated sections remain historical. The canonical module inventory still contains 30 logical modules; its last reconciled count (2026-11-30) remains 4 built foundations, 23 partial and 3 planned. Do not present those historical category counts as a fresh 2026-12-21 recount.
+
+### Repository intelligence and indexer
+
+- PR [#349](https://github.com/helloinnovators1/odeistudio/pull/349), head `615171c10fbab6b515c133f87870d05c5c566744`, is draft/open/unmerged. Exact-head API CI [50839612154](https://github.com/helloinnovators1/odeistudio/actions/runs/50839612154) passed 8/8 jobs; Security Scanning [50839612413](https://github.com/helloinnovators1/odeistudio/actions/runs/50839612413) passed 5/5 jobs. It adds the TypeScript compiler indexer primitive; it is not persistent storage, tenant authorization or full issue #86 acceptance.
+- PR [#352](https://github.com/helloinnovators1/odeistudio/pull/352), head `a70c70d8861cfe32f0a97b203db96d821d545f9b`, is a draft follow-up stacked on #349. It adds bounded descriptor-based source reads, no-follow where available, identity/mutation checks and hard-link regression coverage. API CI, Security Scanning and Desktop Release were queued/in progress at the last observation; no pass is claimed.
+- Issue [#86](https://github.com/helloinnovators1/odeistudio/issues/86) remains open for persistent incremental indexing, multilingual symbols/references/dependency graph, deletion propagation, tenant isolation, configured semantic retrieval/evaluation and authenticated provenance acceptance.
+
+### NEXUS and Companion
+
+- PR [#296](https://github.com/helloinnovators1/odeistudio/pull/296) contains substantial durable continuation, worker fencing, encrypted checkpoint and authenticated Stop/Resume implementation on an unmerged branch. Live write-tool approval and atomic one-use consumption, independent result verification, heartbeat/sweeper, process-kill/restart and multi-worker fault acceptance remain open. Keep write-capable tools disabled; see [issue #88](https://github.com/helloinnovators1/odeistudio/issues/88).
+- Companion multi-file transactions and complete crash recovery remain partial; scoped lease and journal recovery PRs do not close [issue #87](https://github.com/helloinnovators1/odeistudio/issues/87).
+
+### Production infrastructure — fresh read-only inspection
+
+- MongoDB Atlas project `ODEI-Studio-Production`, cluster `ODEICluster`: FREE/IDLE, AWS `AF_SOUTH_1`, MongoDB 8.0.40-patch-1d3ae863dea. Database `odei_studio` has 41 collections, 139 indexes, zero documents and zero dataSize. The access list includes `0.0.0.0/0`; five database users each have `readWrite` on `odei_studio`; Atlas reported zero open alerts. No data, user, cluster or network settings were modified. Production remains NO-GO pending canonical data-source confirmation, network restriction, least privilege, backup/restore and migration validation; see [issue #265](https://github.com/helloinnovators1/odeistudio/issues/265).
+- Existing Vercel frontend/API projects remain linked to this repository. Project-details reads return HTTP 403 through the connected Vercel integration; Hobby daily deployment and container image capacity constraints remain unresolved. No deployment, duplicate project or environment change was attempted; see [issue #84](https://github.com/helloinnovators1/odeistudio/issues/84).
+
+### Release and governance boundary
+
+No feature PR above is merged by virtue of these results. Do not enable NEXUS write tools, change production MongoDB network/users/data, deploy around Vercel quotas, bypass required reviews/checks or claim production readiness. Exact-head CI, independent review, merge, staging and production acceptance are separate gates.
