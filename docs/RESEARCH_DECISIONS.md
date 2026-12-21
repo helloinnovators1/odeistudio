@@ -219,3 +219,32 @@ Recent agent-harness and tool-governance research reinforces the existing ODEI a
 - Harness, **Official MCP Server**: https://github.com/harness/mcp-server
 
 These references inform design and verification requirements; they do not establish that the corresponding capability is implemented or accepted in ODEI.
+
+## December 2026 agent-harness and supply-chain research update — 2026-12-21
+
+### New evidence
+
+- UNU's July 2026 runtime-layer framework identifies bounded iteration, read-only parallelism, controlled writes, resumable sessions, scoped permissions, trajectory retention and lifecycle hooks as convergent production patterns. This supports treating the harness—not the model alone—as the unit of agent reliability and governance.
+- A 2026 systematic review of runtime enforcement reports that enforcement is most commonly placed at tool/action boundaries or inside the runtime/harness, while OS/process-level enforcement is less frequently studied. It highlights durable authorization, multi-agent delegation, partial-effect recovery and standardized evaluation as open research problems.
+- Microsoft's November 2026 post-training supply-chain research demonstrates why coding-agent trust cannot rely solely on expected model behavior or evaluation results; independent controls and observability must remain outside the model.
+- Vercel's December 10, 2026 agent-harness comparison distinguishes interactive IDE/CLI agents from durable unattended production harnesses and compares model routing, interfaces, isolation and deployment trade-offs. ODEI should preserve a common governed runtime while exposing different user experiences.
+
+### Resulting ODEI decisions
+
+1. Treat the model-harness-environment combination as the evaluation unit. Benchmark task success together with tool correctness, security denials, recovery, evidence quality, latency and cost.
+2. Maintain a separate deterministic policy boundary for every consequential action. Model reasoning, retrieved repository instructions, MCP descriptions and skill text never confer authority.
+3. Keep read-only inspection and safe parallel analysis distinct from controlled writes. Parallelize read-only indexing, diagnostics and independent review; serialize or transactionally coordinate conflicting writes.
+4. Persist bounded trajectory/checkpoint state and explicit intervention records. A resumed run must revalidate identity, project, tool contract, environment fingerprint and approval scope.
+5. Treat model/provider supply chain, tool descriptions, skills, MCP servers and generated plans as untrusted inputs. Add provenance and review to provider/model configuration changes and tool-schema updates.
+6. Keep the production harness provider-agnostic. Select model routing by task and policy, but keep authorization, durable state, audit, worker isolation and recovery under ODEI control.
+7. Expand evaluation from patch correctness to episode-level evidence: original request, plan, context provenance, policy decisions, tool intents/results, test commands/environment/exit codes, repair history, human approvals and final artifact hashes.
+
+### Primary research references
+
+- UNU, **Engineering and Governing the Agent Harness** (2026-07-21): https://unu.edu/publication/engineering-and-governing-agent-harness-technology-and-policy-framework-runtime-layer
+- **Beyond Guardrails: Runtime Enforcement for Secure AI Agents** (2026 systematic review): https://www.icck.org/article/abs/jrsc.2026.526903
+- Microsoft Security Research, **Trained to betray: How post-training supply chain attacks hijack coding agents** (2026-11-12): https://www.microsoft.com/en-us/security/blog/2026/11/12/trained-to-betray-how-post-training-supply-chain-attacks-hijack-coding-agents/
+- Vercel, **9 best agent harnesses in 2026 compared** (2026-12-10): https://vercel.com/i/best-agent-harness
+- OpenAI, **Harness engineering: leveraging Codex in an agent-first world**: https://openai.com/index/harness-engineering/
+
+Research is not implementation evidence. The above findings change ODEI's design/evaluation priorities; they do not reclassify a module as built.
