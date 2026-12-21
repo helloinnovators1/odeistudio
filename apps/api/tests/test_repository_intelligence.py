@@ -179,3 +179,34 @@ def test_repository_analysis_accepts_integer_chunk_limit():
     result = analyze_repository([], max_chunks=1)
     assert result["chunks"] == []
     assert result["chunk_limit_reached"] is False
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "/absolute.py",
+        "../escape.py",
+        "src/../escape.py",
+        "./src/module.py",
+        "src\\\\module.py",
+        "C:/workspace/module.py",
+    ],
+)
+def test_repository_analysis_rejects_noncanonical_or_unsafe_paths(path):
+    with pytest.raises(ValueError, match="normalized relative POSIX path"):
+        analyze_repository([{"path": path, "content": "value = 1"}])
+
+
+def test_repository_analysis_rejects_duplicate_paths_instead_of_overwriting():
+    with pytest.raises(ValueError, match="duplicate file paths"):
+        analyze_repository([
+            {"path": "src/module.py", "content": "def first(): pass"},
+            {"path": "src/module.py", "content": "def second(): pass"},
+        ])
+
+
+@pytest.mark.parametrize("files", [None, {}, "not-a-list", [None], [{"path": "a.py"}]])
+def test_repository_analysis_rejects_malformed_file_records(files):
+    with pytest.raises(ValueError):
+        analyze_repository(files)
