@@ -111,3 +111,12 @@ Google Fonts remains a cross-ecosystem design requirement with shared typography
 ## Parallel MAD validation stream — 2026-12-21
 
 [PR #338](https://github.com/helloinnovators1/odeistudio/pull/338), branch `fix/mad-heartbeat-state-type-validation-20261221`, head `306828dff9565ff10c482d11e9bd48bef0456022`, validates heartbeat state is a string before set membership and adds regression coverage for null, list, dict, numeric and boolean values. Exact-head API CI run 50760446183 passed; API Container Build run 50760446667 passed; Security Scanning run 50760446301 passed. PR #338 remains Draft/unmerged. This is input-boundary hardening only; it does not establish live MAD telemetry, alert delivery, SLOs or production monitoring acceptance.
+
+ 
+## PR #342 documentation validation status — 2026-12-21
+
+[PR #342](https://github.com/helloinnovators1/odeistudio/pull/342) contains this research/status refresh. Its current head is `ebb981d7fde24f072675adcfda73db38583a7a83`. At the latest query, Security Scanning run `50764566995` existed but was still pending; no passing result is claimed. The PR remains Draft and unmerged.
+
+## Outstanding main-branch web dependency issue
+
+Issue [#175](https://github.com/helloinnovators1/odeistudio/issues/175) remains open. It records Monaco resolving DOMPurify 3.4.17 on main and the associated high-severity web audit failure. PR #328's branch contains the proposed 3.5.1 override/lockfile correction, but until the remediation is merged and verified against current main, the main-branch dependency exposure must be treated as unresolved. Do not use `npm audit fix --force` or assume a Draft branch closes the issue.
