@@ -2449,3 +2449,11 @@ The pending-journal reader previously checked only the outer record shape. It no
 - Follow-up commits on `fix/companion-journal-pending-payload-revalidation-20261221`: `29dc55aae01cd3b490cf4c8e1001a573c08d86ef` (recognize upstream node-gyp 13.2.0 native tar v8 async-iterator implementation) and `c21f87b006207ac7af9ecf041ee52fe97041142a` (regression test).
 - Exact commit `c21f87b006207ac7af9ecf041ee52fe97041142a` has API CI run `50733871815` and Security Scanning run `50733871617` dispatched in pending state. GitHub returned no jobs yet; therefore no test result is available and no pass is claimed.
 - PR #333 remains Draft. The complete desktop packaging matrix has not yet rerun on the corrective commit. Keep release publication skipped and do not merge until exact-head API, security, container and Windows/macOS/Linux desktop checks complete successfully.
+
+
+## PR #333 native tar fixture fidelity follow-up
+
+- Commit `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19` changes the native node-gyp tar v8 regression fixture to join source lines with actual newline characters rather than literal backslash-n characters. This makes the fixture reflect a real `install.js` source file.
+- Exact current PR #333 head is `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19`. No workflow runs were returned for this new head at the time of recording; do not infer CI success from the prior head.
+- Prior exact head `c21f87b006207ac7af9ecf041ee52fe97041142a`: Container Build passed; Desktop Linux passed while macOS was in progress and Windows queued; API CI remained in progress/queued; Security had no job results returned. Re-run all required checks on the new exact head.
+- PR remains Draft/unmerged; Vercel bot reports API deployment rate-limit failures. No quota workaround or production deployment was attempted.
