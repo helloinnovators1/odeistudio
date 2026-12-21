@@ -719,3 +719,15 @@ A new parallel repository-intelligence workstream implements a TypeScript Compil
 - Vercel status reports the free daily deployment rate limit. No retry or bypass was attempted.
 
 This indexer is an offline repository-analysis primitive only. It is not connected to production NEXUS retrieval, is not a tenant authorization boundary, and does not complete issue #86. Persistence, incremental invalidation, deletion propagation, unified Python/TypeScript indexing, project-scoped server integration and authenticated acceptance remain open.
+
+## 45. PR #349 exact-head correction and CI status — 2026-12-21
+
+The first PR #349 web test run exposed an ESM interop defect: the TypeScript package's CommonJS export did not satisfy the assumed default import. The indexer now uses namespace import syntax in commit `2efde7d72e7418a8688a2f7fc0331629335a0c2d`. The first web run reported 138 passing tests and the three new indexer tests failing at compiler initialization; this is recorded as a real failure, not hidden.
+
+The first main-based Web dependency audit also failed on the known Monaco/DOMPurify <=3.4.18 advisories. PR #349 was retargeted to PR #328's DOMPurify remediation branch. Exact-head CI was retriggered after the code correction:
+- API CI run `50791899451`: pending, currently zero jobs.
+- Security Scanning run `50791899456`: queued/in progress; no pass claimed.
+- A second API CI run `50791907478` and Security Scanning run `50791907271` were created after PR metadata refresh; both remain pending/queued at this inspection.
+- No Vercel deployment retry was attempted because the free daily deployment rate limit remains.
+
+PR #349 remains draft/open/unmerged. The indexer is not production-integrated and issue #86 remains open. The next acceptance step is to inspect the exact-head test results after the corrected ESM import, then fix any further compiler/API or test defects before review.
