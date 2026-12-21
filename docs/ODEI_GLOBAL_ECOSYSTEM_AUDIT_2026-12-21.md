@@ -910,3 +910,13 @@ The following acceptance issues were confirmed open in the repository at this sn
 - #84 production deployment unblock.
 
 The issue state list is a current open-work inventory, not evidence that all listed work is wholly absent. Some issues have partial implementation in feature branches or existing foundations; their acceptance criteria remain open. PR #345 remains draft and unmerged. The latest documentation commit has a security scan in progress/partially completed with a confirmed Web audit failure; no green overall status is claimed.
+
+
+## 57. Documentation-branch release/security regression evidence — 2026-12-21
+
+After the previous audit snapshot, PR #345 head `7a542f73bd16c3f59858278655d285d9abfe68c8` produced:
+- Desktop Release run `50796631034`: Windows, macOS and Linux package jobs all failed in `apps/desktop/scripts/patch-node-gyp.cjs`; GitHub Release asset publication was skipped. The PR #345 documentation branch is based on main and therefore does not inherit PR #328's desktop packaging correction.
+- Security Scanning run `50796631067`: Secret scanning, Desktop dependency audit, Python dependency audit and CodeQL all passed; Web dependency audit failed on DOMPurify `<=3.4.18` via Monaco (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j).
+- In contrast, PR #328's recorded head `598b6cab60b1ffcee15bf37557679bff9eb6337a` has API CI, Security Scanning and Desktop Release runs `50723576304`, `50723576335`, and `50723576254` all passed. This is branch-level evidence that its native packaging and DOMPurify corrections work in that branch; they are not yet delivered to main.
+
+Do not infer that PR #345's documentation changes caused these failures. They expose unresolved mainline dependency and packaging defects because this documentation PR is based on main. Keep issue #175 and the release remediation PR open until merged and revalidated on main. No release assets were published by the failed PR #345 run.
