@@ -842,3 +842,15 @@ No PR was merged, no main-branch protection was bypassed, and no production data
 3. Merge dependency remediation only after independent review and protected checks; then refresh dependent branches such as #355 and rerun exact-head audits.
 4. Continue M13 repository-index persistence, M12 Companion transaction/recovery, M14–M17 worker/queue isolation, M28/M29 agent experiences and MAC/MAD/provider production acceptance in separate reviewed workstreams.
 5. Keep MongoDB Atlas and Vercel production release NO-GO until their recorded network, identity, capacity, secrets, backup/restore, staging and authenticated workflow gates pass.
+
+## Exact-head workflow refresh — 2026-12-21 (post-audit recheck)
+
+A fresh GitHub Actions lookup by exact commit SHA updates the workflow evidence recorded above:
+
+- **PR #351**, head `d5a88ca613ae2f95e4c2b2819fb604102796c8e4`: Security Scanning run [50889828183](https://github.com/helloinnovators1/odeistudio/actions/runs/50889828183) completed successfully. All five jobs passed: Web dependency audit, Desktop dependency audit, Python dependency audit, Secret scanning and CodeQL. No API CI run was returned for this exact SHA in the current lookup. PR remains draft/open/unmerged.
+- **PR #353**, head `c770d83ba51dd4faccf5530b8d39629234b1b667`: Security Scanning run [50889881832](https://github.com/helloinnovators1/odeistudio/actions/runs/50889881832) completed successfully, 5/5 jobs. No API CI run was returned for this exact SHA in the current lookup. PR remains draft/open/unmerged.
+- **PR #354**, head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`: API CI [50841680867](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680867) and Security Scanning [50841680818](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680818) both completed successfully (8/8 and 5/5 respectively). PR remains draft/open/unmerged.
+- **PR #355**, head `023159d12a8d547b7ffe4992b298504a47ab8e7c`: Security Scanning [50868656734](https://github.com/helloinnovators1/odeistudio/actions/runs/50868656734) completed with failure. The Web dependency audit job failed; CodeQL, Python dependency audit, Desktop dependency audit and Secret scanning passed. This is not security-green. PR #328's DOMPurify remediation is on a separate unmerged branch and does not automatically remediate #355's main-based dependency graph.
+- **PR #357**, head `b019815c6495b42b925c849788845765072c9fae`: API CI [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), Security Scanning [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), and API Container Build [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752) all completed successfully.
+
+These results apply only to the exact SHAs above. They do not imply review approval, merge, successful Vercel preview, mainline remediation or production acceptance. The 30-module accounting remains 4 built foundations, 24 partial and 2 planned. NEXUS write-capable tools remain disabled pending live trusted approval dispatch and full recovery/verification acceptance.
