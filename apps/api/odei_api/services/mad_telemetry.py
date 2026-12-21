@@ -35,7 +35,7 @@ class MongoWorkerHeartbeatStore:
     ) -> datetime:
         if not isinstance(worker_id, str) or not _WORKER_ID.fullmatch(worker_id):
             raise ValueError("worker_id is invalid")
-        if status not in {"idle", "busy", "stopping"}:
+        if not isinstance(status, str) or status not in {"idle", "busy", "stopping"}:
             raise ValueError("worker status is invalid")
         if active_run_id is not None and (
             not isinstance(active_run_id, str) or not re.fullmatch(r"[A-Fa-f0-9-]{1,64}", active_run_id)
