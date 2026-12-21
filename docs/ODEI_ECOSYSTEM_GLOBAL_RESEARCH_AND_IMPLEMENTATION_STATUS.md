@@ -2505,3 +2505,18 @@ The pending-journal reader previously checked only the outer record shape. It no
 - Issue #88 remains open until the complete authenticated plan/approval/worker/proposal/approval/Companion apply/fresh-snapshot/test/repair/owner-acceptance journey is fault-injection tested.
 - Issue #87 remains open until multi-file journal, rollback, crash recovery, external-edit conflict, POSIX/Windows path safety and durable receipt acceptance pass.
 - Issue #86 remains open: current Python AST support is bounded, on-demand, single-file inspection; it is not multi-language repository indexing or a verified semantic retrieval service.
+
+
+## Follow-up workflow poll — 2026-12-21 (latest observed)
+
+### PR #332
+- API CI run `50733499661` has now completed all eight jobs successfully, including the web job (previously in progress).
+- Security run `50733499687` completed all five jobs successfully. This includes web/Python/desktop dependency audits, secret scanning and CodeQL.
+- This records workflow completion only; PR remains Draft/unmerged pending review and merge requirements.
+
+### PR #333
+- API CI run `50734217303`: web, MongoDB integration, Windows Python 3.10/3.12, Ubuntu Python 3.10 and desktop-security passed; Ubuntu Python 3.12 remains queued and production-smoke-script remains in progress.
+- Desktop Release run `50734217214`: Linux and macOS passed; Windows remains in progress.
+- Security run `50734217256`: desktop dependency audit and secret scanning passed; web/Python audits and CodeQL remain queued.
+- API Container Build passed in the preceding poll. No full-green claim is made for PR #333.
+- PR #333 remains Draft/unmerged pending exact-head completion and independent review.
