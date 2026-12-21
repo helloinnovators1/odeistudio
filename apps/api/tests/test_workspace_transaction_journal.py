@@ -638,3 +638,28 @@ def test_finish_rejects_non_string_terminal_state(tmp_path, state):
     )
     with pytest.raises(ValueError, match="terminal state"):
         journal.finish(transaction_id, state=state, receipt={"files": []})
+
+
+def test_receipt_rejects_oversized_persisted_receipt_json(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "3" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"],
+    )
+    journal.finish(
+        transaction_id, state="committed", receipt={"files": []},
+    )
+    with closing(journal._connect()) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            ('{"payload":"' + ("x" * (64 * 1024)) + '"}', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+@pytest.mark.parametrize("transaction_id", [None, "", "x" * 129])
+def test_receipt_rejects_invalid_transaction_identifiers(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.receipt("4" * 64, transaction_id)
