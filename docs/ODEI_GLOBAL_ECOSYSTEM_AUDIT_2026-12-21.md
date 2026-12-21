@@ -1095,3 +1095,12 @@ These sources update the research programme only; they do not imply the correspo
 - The previously recorded feature-branch checks for PRs #339, #343, #346, #347, #348 and #350 remain scoped to their exact SHAs. Their passing checks do not close issues #86, #87 or #88.
 - Current priority remains: resolve the TypeScript 7.1 API/package-lock mismatch using npm-generated metadata; finish Companion transaction fault/recovery and Windows/POSIX acceptance; complete the NEXUS authenticated approval-to-execution lifecycle. Keep NEXUS write tools disabled until that lifecycle passes.
 - No deployment, production database mutation, credential change, PR merge or production traffic change was performed.
+
+
+### 60.12 Fresh exact-head security verification — 2026-12-21
+- Audit branch commit: `df3a93200d5d57485aac5388175ab57c5bf61c74`.
+- Security Scanning workflow run [50809020065](https://github.com/helloinnovators1/odeistudio/actions/runs/50809020065) completed successfully on that exact commit.
+- All five jobs passed: CodeQL Python/TypeScript analysis, secret scanning, Python dependency audit, Web dependency audit and Desktop dependency audit.
+- Job results were fetched after workflow completion; this supersedes the earlier interim report that CodeQL and Python dependency audit were still running.
+- This verifies the documentation branch security workflow only. PR #351 remains draft/unmerged and stacked on PR #328. It does not prove runtime test acceptance, mainline remediation, deployment or production readiness.
+- No merge, deployment, database mutation, credential change or production traffic change was performed.
