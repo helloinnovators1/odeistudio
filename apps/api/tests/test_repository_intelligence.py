@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import pytest
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from odei_api.services.repository_analysis import analyze_repository
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
