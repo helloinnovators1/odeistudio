@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from contextlib import closing
 import hashlib
 import os
+from contextlib import closing
 
 import pytest
 
