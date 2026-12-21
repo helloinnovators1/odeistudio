@@ -758,3 +758,10 @@ This update reconciles the current open PR heads. These are branch-level validat
 
 - Vercel Hobby API deployment integration continues to report the daily deployment limit. No manual deploy, quota bypass, plan change or environment mutation was attempted.
 - MongoDB Atlas production readiness remains NO-GO pending network restriction, least-privilege review, backup/restore and migration validation, canonical data-source confirmation and authenticated staging acceptance.
+
+
+## NEXUS concurrent approval-consumption test — 2026-12-21
+
+- PR [#357](https://github.com/helloinnovators1/odeistudio/pull/357), head `b019815c6495b42b925c849788845765072c9fae`, adds a real-MongoDB integration test racing two consumers against one approved tool intent. It asserts one successful consumer, one rejection, and persisted organization/project/conversation/principal/run/tool/argument-digest bindings.
+- Exact-head API CI [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), Security Scanning [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), and API Container Build [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752) all completed successfully.
+- This is test-only evidence for concurrent atomic one-use consumption. It does not integrate approval consumption into the live model-tool loop, prove full crash/restart recovery, independently verify tool results, close issue #88, or authorize write-capable tools. PR #357 remains draft/open/unmerged.
