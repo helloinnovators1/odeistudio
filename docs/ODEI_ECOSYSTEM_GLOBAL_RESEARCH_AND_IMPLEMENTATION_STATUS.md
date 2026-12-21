@@ -2755,3 +2755,33 @@ This is the full returned job set for those three workflows. No Desktop Release 
 
 #### Global status note
 The 20-domain programme remains active. Continue NEXUS, Companion, repository intelligence, MAC, MAD, ODID, model-provider/training, MCP/skills, Studio/Desktop, automation and CI/CD work in parallel. Do not infer merged/production readiness from Draft PRs or focused green workflows. Keep NEXUS write capability, training execution and production cutover gated on their respective security, recovery, isolation, identity, database and authenticated end-to-end acceptance.
+
+
+## Exact-head NEXUS and dependency remediation refresh — 2026-12-21
+
+### PR #339 — NEXUS agent request validation
+- URL: https://github.com/helloinnovators1/odeistudio/pull/339
+- Branch: `fix/nexus-agent-runtime-input-types-20261221`
+- Head observed: `69422b87810e74bfcfd651c68f13575ff1784f56`.
+- Validates task, model and mode types before string operations/policy checks; bounds model/mode identifiers; uses normalized values in provider calls and lifecycle audit events; adds malformed-input regression tests.
+- Earlier exact-head API CI run 50763445699 passed; API Container Build run 50763445663 passed.
+- Earlier exact-head Security Scanning run 50763445661 failed at Web dependency audit: DOMPurify 3.4.17 was resolved through Monaco and matched GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. Other returned security jobs (CodeQL Python/TypeScript, Secret scanning, Desktop dependency audit, Python dependency audit) passed.
+- PR #339 was subsequently retargeted to `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`, the remediation branch used by PR #328, which pins DOMPurify 3.5.1. The earlier workflow results predate this base change and are not evidence for the updated merge head. Fresh exact-head checks remain required.
+- PR #339 remains Draft/unmerged. This is request-boundary hardening, not completion of encrypted continuation, atomic one-use approval consumption, restart recovery or full governed execution. NEXUS write-capable tools remain disabled.
+
+### PR #328 — Desktop native tar v8 and DOMPurify remediation
+- URL: https://github.com/helloinnovators1/odeistudio/pull/328
+- Branch: `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`.
+- Handles node-gyp 13.2.0 native tar v8 async-iterable extraction without applying a legacy stream patch; adds a regression fixture; updates the web dependency override/lockfile to DOMPurify 3.5.1.
+- PR remains Draft/unmerged. Exact-head dependency audit and native packaging acceptance must be refreshed before claiming the remediation verified.
+
+### Parallel Companion validation evidence
+- PR #337 (https://github.com/helloinnovators1/odeistudio/pull/337), head `a69a2e5ad41c36299822cb252cbec9ce5c1d9f39`, rejects boolean/non-numeric/NaN/infinite/out-of-range workspace lease timeouts and adds boundary tests.
+- Exact-head API CI run 50760135677 passed; API Container Build run 50760135644 passed; Security Scanning run 50760135666 passed.
+- PR #337 remains Draft/unmerged. It does not close issue #87 or prove multi-file crash recovery, cross-process lease exclusion or Windows/POSIX parity.
+
+### Current release and safety interpretation
+- Do not merge these Draft PRs solely because earlier focused workflows passed. Refresh checks against each current final merge head and obtain independent review.
+- Do not retry Vercel deployments while the account's free daily deployment quota blocks them; no quota workaround is appropriate.
+- Continue independent work on NEXUS lifecycle, Companion transactions, repository intelligence, MAC, MAD, ODID, training, MCP/skills, Studio/Desktop and CI/CD. Keep production, training and write-capable tools gated by their distinct acceptance evidence.
+- This ledger is an evidence snapshot, not proof that every defect has been discovered or every module is complete.
