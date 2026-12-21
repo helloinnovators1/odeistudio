@@ -2416,3 +2416,7 @@ The pending-journal reader previously checked only the outer record shape. It no
   - API CI, Desktop Release and Security workflows were pending at last inspection; its prior Container Build passed.
 - PR #333 persisted Companion recovery validation remains open; prior API and security checks were incomplete at last inspection.
 - All affected PRs remain Draft and unmerged. No production deployment, traffic switch, production database mutation or release publication was performed.
+
+- Follow-up: PR #331 desktop release matrix completed successfully on its exact tested head (Linux/macOS/Windows); API CI and CodeQL were still running at last poll, while secret scanning and all dependency audits passed.
+- PR #332's corrected native tar v8 detector is committed at cf04d82ea31355dde4c62a65c90b26420532d6b3; exact-head desktop packaging rerun is in progress. No success is claimed until all three platforms finish.
+- PR #333 had an inherited web dependency audit failure. The same targeted DOMPurify 3.5.1 override and lockfile resolution were added in commits 166cb5a74e678b6c714df876f50549c8ea35b9c0 and 92bcd67aa6c5cfa518c4a2101034f7af088cb07a; new exact-head security CI remains pending.
