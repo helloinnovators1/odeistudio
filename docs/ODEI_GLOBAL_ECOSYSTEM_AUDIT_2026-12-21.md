@@ -479,3 +479,20 @@ For corrected head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`:
 - Security Scanning `50787354622`: completed successfully; web and desktop dependency audits, secret scanning, Python dependency audit and CodeQL passed.
 - API CI `50787354488`: still in progress at latest poll. Ubuntu Python 3.12 and 3.10, MongoDB integration, desktop IPC and production smoke passed; browser E2E and Windows matrix jobs were still running.
 - Do not claim the API CI workflow as fully passed until its web E2E and Windows jobs complete.
+
+
+## 27. PR #343 corrected Companion commit — exact-head checks completed
+
+For head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`, all three exact-head workflows have now completed successfully:
+- API CI `50787354488`: all eight jobs passed — web browser E2E, Ubuntu and Windows Python 3.10/3.12, MongoDB integration, desktop IPC security and production smoke compatibility.
+- API Container Build `50787354559`: passed.
+- Security Scanning `50787354622`: passed — CodeQL, web and desktop dependency audits, secret scanning and Python dependency audit.
+This validates the corrected PR #343 commit's CI/security/container scope. It does not establish complete issue #87 multi-file transaction acceptance or production acceptance. PR #343 remains draft/unmerged.
+
+## 28. PR #347 exact-head workflow dispatch
+
+For repository-index strict-input branch head `5826ce3d33cbce568117457ec6477306969f0da8`:
+- API CI `50787788315`: queued at latest poll.
+- Security Scanning `50787788306`: queued at latest poll.
+- API Container Build `50787788284`: in progress.
+No checks are claimed as passed yet. PR #347 remains draft/unmerged.
