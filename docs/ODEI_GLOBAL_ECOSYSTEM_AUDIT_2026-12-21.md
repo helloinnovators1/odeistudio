@@ -731,3 +731,22 @@ The first main-based Web dependency audit also failed on the known Monaco/DOMPur
 - No Vercel deployment retry was attempted because the free daily deployment rate limit remains.
 
 PR #349 remains draft/open/unmerged. The indexer is not production-integrated and issue #86 remains open. The next acceptance step is to inspect the exact-head test results after the corrected ESM import, then fix any further compiler/API or test defects before review.
+
+## 46. Research refresh — specification-driven engineering, governance and TypeScript 7.1 — 2026-12-21
+
+- **Software Engineering 3.0: A Specification-Driven Agentic Engineering Paradigm** (2026-12-16): https://arxiv.org/abs/2612.25996. Proposes a linked model of specifications, constraints, tasks, agents, execution episodes, artifacts, verification obligations, evidence, risks and decisions. It is a conceptual framework, not an empirically validated universal solution. ODEI implication: make requirement-to-task-to-artifact-to-verification traceability explicit in NEXUS and MAD.
+- **SWE-CC: Repository Policy Compliance for Coding Agents** (2026-10-05): https://arxiv.org/abs/2610.06193. Converts repository contribution policies into machine-checkable rules and finds that passing functional tests alone does not ensure contribution-process compliance. ODEI implication: add policy checks for repository instructions, change scope, test evidence, protected files and CI integrity to agent completion.
+- **SpecBench / Spec2Repo** (2026-12-08): https://arxiv.org/abs/2612.13254. Evaluates repository generation from behavioral specifications using public-interface tests; reports that agents often miss cross-component handoff behaviors even when code for the requirement exists. ODEI implication: require cross-module contract tests and independent acceptance tests, not only component-local unit tests.
+- **MicroPerf-Bench** (2026-10-26): https://arxiv.org/abs/2610.35488. Evaluates coding agents on end-to-end microservice performance; functional fixes frequently fail to recover system-level performance. ODEI implication: MAD and NEXUS repair workflows need performance baselines and end-to-end measurements for optimization tasks.
+- **FeatureLoop** (2026-10-23): https://arxiv.org/abs/2610.32196. Studies agent behavior under evolving requirements and corrective feedback; repair within a small number of revisions remains difficult. ODEI implication: retain requirement versions, re-run regression suites after each change, and detect regressions against previously accepted behavior.
+- **TypeScript 7.1 API** (released 2026-12-17): https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/. TypeScript's compiler API is now split across sync/async compiler clients and dedicated AST modules; program/snapshot lifetimes require explicit disposal. ODEI implication: compiler-backed indexing must target the current TypeScript 7 API and manage compiler resource lifetimes explicitly, rather than relying on the legacy monolithic `typescript` namespace.
+- **Vercel durable agent harnesses**: https://changelog.vercel.com/docs/agent-harnesses. Documents durable harness options and queue-driven turn processing. ODEI implication: borrow durability concepts, but preserve ODEI's MongoDB-backed task/approval architecture and avoid Vercel Sandbox due current cost constraints.
+
+Research implications added to engineering gates:
+1. Completion requires repository policy compliance and cross-module contract evidence in addition to functional tests.
+2. Requirement changes must invalidate affected plans, approvals and stale verification evidence.
+3. Performance optimization requires measured end-to-end baselines and post-change comparison.
+4. TypeScript repository indexing must be compatible with the current compiler API and explicit resource disposal.
+5. Durable job processing remains a first-class architecture concern, but provider-specific execution environments must not become mandatory dependencies.
+
+These sources inform the roadmap; they do not establish that the above ODEI features are implemented.
