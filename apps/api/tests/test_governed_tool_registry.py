@@ -144,3 +144,57 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+def test_optional_tool_schema_properties_are_accepted_and_validated():
+    calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="read_project", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "include_metadata": {"type": "boolean"},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or {"ok": True},
+        approval_required=False,
+    ))
+
+    assert registry.execute("read_project", {"path": "src/main.py"}) == '{"ok": true}'
+    assert calls == [{"path": "src/main.py"}]
+
+    with pytest.raises(GovernedToolError, match="invalid type"):
+        registry.execute("read_project", {
+            "path": "src/main.py", "include_metadata": "yes",
+        })
+    assert calls == [{"path": "src/main.py"}]
+
+
+@pytest.mark.parametrize("required", [
+    ["missing"], ["path", "path"], [1],
+])
+def test_tool_schema_rejects_invalid_required_property_declarations(required):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="strict object schema"):
+        registry.register(ToolDefinition(
+            name="read_project", capability="workspace.read",
+            schema={
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": required,
+                "additionalProperties": False,
+            },
+            handler=lambda _: "ok", approval_required=False,
+        ))

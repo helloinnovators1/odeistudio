@@ -62,7 +62,10 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         schema.get("type") != "object"
         or not isinstance(properties, Mapping)
         or not isinstance(required, list)
-        or set(required) != set(properties)
+        or any(not isinstance(name, str) for name in required)
+        or len(required) != len(set(required))
+        or not set(required).issubset(properties)
+        or any(not isinstance(name, str) or not name for name in properties)
         or schema.get("additionalProperties") is not False
     ):
         raise ValueError("tool schema must be a strict object schema")
