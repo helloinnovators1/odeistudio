@@ -546,3 +546,8 @@ The safe dependency sequence remains: independently review and merge PR #328 und
 - Its PR base is confirmed as `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221` at `598b6cab60b1ffcee15bf37557679bff9eb6337a`, the branch containing DOMPurify 3.5.1 lockfile override.
 - Previous head `5405fa200b94269014f536a8eb77868ea3407698` had API Container Build success; API CI and Security Scanning were still running when inspected, with Web audit, secret scan, Desktop audit and Python audit already successful. These results do not validate the new head.
 - Exact-head workflow runs for `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc` were not yet visible at inspection. PR #347 remains draft/open/unmerged; no merge or deployment is claimed.
+
+
+## 34. Exact-head workflow identifiers for PR #347 boundary tests
+
+For head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`, GitHub created API CI `50788783289`, API Container Build `50788783273`, and Security Scanning `50788783562`. At the latest poll, API CI and Security Scanning were pending with no jobs exposed; Container Build's build-and-smoke job was in progress. These are pending, not passing. The PR body now records these exact run IDs.
