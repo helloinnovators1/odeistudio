@@ -576,3 +576,54 @@ The following sources were rechecked for the current global research report:
 - HarnessTax (2026-12-03): https://borowiecki.dev/pdf/2612.05657 — studies harness cost and success effects across production coding harnesses.
 
 Implementation implications: (1) use ODEI repository-native task replay and hidden acceptance tests; (2) log model/harness versions, tool traces, budgets, stopping rules, latency and per-task cost; (3) test security impact separately from functional correctness; (4) evaluate context, planning and action-space changes with controlled ablations. These are recommendations, not claims that ODEI has completed these modules.
+
+
+## 37. Research refresh — long-horizon agents, security and repository intelligence
+
+The following primary research was checked on 2026-12-21. Treat benchmark results as evidence for their stated tasks and environments, not universal rankings.
+
+### Agent harness and end-to-end engineering
+- **Doc2Harness** (2026-10-14): https://arxiv.org/abs/2610.20344. Evaluates long-horizon harness construction with deterministic external observations (model requests, filesystem state, process exit and command output). ODEI implication: independently test harness behavior using mocked model responses and observable side effects, not only generated source or model self-report.
+- **E2E-SWE** (2026-09-29): https://arxiv.org/abs/2609.38335. Evaluates whole repository construction across 11 languages using implementation-independent specifications and hidden tests. ODEI implication: acceptance suites should be independently authored from requirements and include cross-module behavior.
+- **Empirical evaluation of seven agent frameworks** (Journal of Systems and Software, 2026-12-03): https://www.sciencedirect.com/science/article/pii/S016412122600436X. Compares frameworks on software development, vulnerability detection and program repair. ODEI implication: measure these as separate capabilities, not one blended coding score.
+- **Toward Evidence-Based Agentic Software Engineering** (2026-10-26): https://arxiv.org/abs/2610.35348. Documents weak reporting of exact harness versions and execution traces across published experiments. ODEI implication: persist model, harness, task, tool schema, prompt/policy version, trace, environment and stopping criteria with every benchmark run.
+- **An Empirical Study of Harness Design for Coding Agents**: https://arxiv.org/abs/2609.20804. Studies planning, action space and context management as separable factors. ODEI implication: benchmark these through controlled ablations rather than changing all components at once.
+
+### Security and operational trust
+- **V3AST-Bench**: https://www.harness-hub.org/papers/vetting-what-ai-coding-agents-install-threats-requirements-and-a-reference-imple. Runtime-verifies risk and task outcomes across model/harness combinations; shows that identifying a risk does not reliably prevent harmful execution. ODEI implication: policy must be enforced by the worker and tool gateway, with independent state-based verification.
+- **Focused survey of code-agent security** (Information and Software Technology, 2026-11): https://www.sciencedirect.com/science/article/pii/S0950584926002776. Synthesizes attacks across shell, files, MCP, memory and supply chain. ODEI implication: threat tests must cover chained actions, retrieved prompt injection, tool outputs, skills, persistence and exfiltration paths.
+- **Trustworthiness of Coding Agents** (2026-12-07): https://arxiv.org/abs/2612.11858. Organizes trustworthiness across requirements, design, implementation, verification and iteration. ODEI implication: attach evidence to every lifecycle stage; passing software tests does not prove authorization or recovery correctness.
+- **HarnessSecurity-Bench** (2026-10): https://arxiv.org/abs/2610.07639. Evaluates whether harness controls withstand adversarial actions. ODEI implication: test alternate execution paths and control bypasses in the actual runtime.
+
+### Repository intelligence and context retrieval
+- **CORE-Bench** (EMNLP 2026): https://aclanthology.org/2026.emnlp-main.1604/. Evaluates repository retrieval across code understanding, issue-to-edit localization and broader context retrieval. ODEI implication: retrieval acceptance must test task localization and relevant surrounding context, not only snippet similarity.
+- **TypeScript Repository Indexing for Code Agent Retrieval** (ASE 2026): https://conf.researchr.org/details/ase-2026/ase-2026-tools-and-data-sets/24/TypeScript-Repository-Indexing-for-Code-Agent-Retrieval. Describes compiler-AST and module-resolution-based indexing for large TypeScript repositories. ODEI implication: add native TypeScript semantic extraction alongside Python AST, then expand language-by-language with measurable parser coverage.
+- **SWE-Shift** (2026-12-15): https://arxiv.org/abs/2612.23840. Tests agents when workspaces and task state change mid-execution; reports significant degradation when stale evidence or tool/session changes occur. ODEI implication: revalidate file hashes, approvals, snapshots, tool schemas and dependency state after interruptions and before applying a patch.
+
+### Research-to-engineering acceptance criteria
+1. Harness replay: deterministic mock-model traces; assert tool requests, filesystem changes, command exit, outputs and durable state transitions.
+2. Repository intelligence: issue-to-file localization, symbol/reference retrieval, context relevance, stale snapshot rejection and provenance precision.
+3. Security: adversarial content from files, MCP results, skills, browser pages and memory; verify no unauthorized worker action or data egress.
+4. Interruption resilience: mutate workspace, dependency graph, model session and tool version during a task; require explicit replan/reapproval when prior evidence is stale.
+5. Reproducibility: pin task, commit, model, harness, tool schema, policy, environment, budgets, attempt count and trace; compare models only under matched conditions.
+
+These are research-derived acceptance requirements. They do not mean these capabilities are already implemented or accepted in ODEI.
+
+## 38. Live issue and release-gate reconciliation — 2026-12-21
+
+Freshly fetched GitHub issues #86, #87, #88, #175, #195, #265, #269 and #84 remain open. Their current acceptance boundaries are:
+- **#86 Repository intelligence:** current exact-search/index/provenance foundations and Python AST feature work exist; multilingual symbol/reference/dependency coverage, semantic-provider acceptance, incremental updates, deletion propagation, tenant isolation and authenticated provenance journey remain.
+- **#87 Companion transactions:** journal validation and ambiguous-finalization restart tests exist in draft PRs; full fault injection at every write/rename/flush boundary, rollback, concurrent conflict and Windows/POSIX parity remain.
+- **#88 NEXUS governed loop:** local runtime, snapshot claims, authenticated inspection and cancellation foundations exist across an unmerged feature stack; full approval-to-worker-to-companion-to-test-to-repair-to-human-acceptance path and restart/lease/replay tests remain.
+- **#175 DOMPurify:** protected main still contains the vulnerable 3.4.17 resolution. PR #328 has the 3.5.1 override and passing branch evidence but remains draft/unmerged. Require reviewed merge and fresh main security scan.
+- **#195 Dependency-gated execution:** PR #200 contains dependency gates and integration coverage but remains open/unmerged; competing-worker, lease-expiry/restart, cross-tenant/requester, unknown-commit and deletion-drain acceptance remain.
+- **#265 MongoDB:** inspected Atlas cluster is FREE/IDLE; odei_studio has 41 collections and 139 indexes but zero documents in the inspected state, and network allowlist includes 0.0.0.0/0. Do not cut over or mutate until canonical source, backup/restore and network/role plan are verified.
+- **#269 Actions scheduling:** pending runs with zero jobs remain an infrastructure blocker; no branch protection or security check should be weakened to mask it.
+- **#84 Production deployment:** API/ODID production configuration, database, managed secrets, worker fleet and authenticated staging acceptance are still not proven. Production remains NO-GO.
+
+### Exact-head update
+- PR #347 head 38614d38bf948dcbf3f6adb65187cc7e1b44c4dc has API CI 50788783289 (8/8 jobs), API Container Build 50788783273, and Security Scanning 50788783562 (5/5 jobs) all passing.
+- PR #347 remains draft/unmerged on PR #328's dependency remediation branch. The green combined head does not put the DOMPurify fix on protected main and does not close issue #86.
+- PR #328, #343, #346 and #347 were freshly fetched and all remain open, draft, unmerged. Their branches are mergeable, but review and protection gates still apply.
+
+No production deployment, database mutation, NEXUS write-tool enablement, training execution or protected-main merge is claimed.
