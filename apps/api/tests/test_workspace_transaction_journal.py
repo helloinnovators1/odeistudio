@@ -529,3 +529,52 @@ def test_journal_accepts_only_canonical_lowercase_sha256_root_key(tmp_path):
     assert receipt["transaction_id"] == transaction_id
     assert receipt["state"] == "pending"
     assert receipt["receipt"] is None
+
+
+@pytest.mark.parametrize(
+    "invalid_receipt",
+    [
+        ["not", "an", "object"],
+        {"not_finite": float("nan")},
+        {"not_finite": float("inf")},
+        {"invalid_unicode": "\\ud800"},
+    ],
+)
+def test_finish_rejects_non_object_and_non_json_receipts_without_finalizing(
+    tmp_path, invalid_receipt,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+
+    with pytest.raises((TypeError, ValueError), match="object|valid JSON"):
+        journal.finish(
+            transaction_id, state="committed", receipt=invalid_receipt
+        )
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    assert journal.receipt(root_key, transaction_id) == {
+        "transaction_id": transaction_id,
+        "state": "pending",
+        "receipt": None,
+    }
+
+
+@pytest.mark.parametrize("transaction_id", [None, "", "x" * 129, 123])
+def test_finish_rejects_invalid_transaction_id_before_database_update(
+    tmp_path, transaction_id,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "0" * 64
+    valid_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed", receipt={"applied": []}
+        )
+
+    assert journal.pending(root_key)[0]["transaction_id"] == valid_id
