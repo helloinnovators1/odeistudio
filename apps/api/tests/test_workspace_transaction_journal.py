@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import os
 
 import pytest
@@ -526,3 +527,47 @@ def test_durable_workspace_lease_accepts_finite_numeric_timeout_boundaries(
 
     assert lease.timeout_seconds == timeout_seconds
     assert directory.is_dir()
+
+
+def _hold_workspace_lease(directory, root_key, acquired, release):
+    with DurableWorkspaceLease(directory, timeout_seconds=0.2).acquire(root_key):
+        acquired.put(True)
+        release.wait(10)
+
+
+def test_durable_workspace_lease_excludes_competing_process_and_recovers_after_exit(
+    tmp_path,
+):
+    context = multiprocessing.get_context("spawn")
+    acquired = context.Queue()
+    release = context.Event()
+    root_key = "c" * 64
+    directory = tmp_path / "cross-process-leases"
+    holder = context.Process(
+        target=_hold_workspace_lease,
+        args=(directory, root_key, acquired, release),
+    )
+
+    holder.start()
+    try:
+        assert acquired.get(timeout=15) is True
+
+        competing_lease = DurableWorkspaceLease(directory, timeout_seconds=0.2)
+        with pytest.raises(WorkspaceJournalError, match="busy"):
+            with competing_lease.acquire(root_key):
+                pytest.fail("A competing process acquired an already-held workspace lease")
+    finally:
+        if holder.is_alive():
+            holder.terminate()
+        holder.join(timeout=10)
+
+    assert not holder.is_alive()
+
+    # SQLite's OS-managed write lock must be released when the holder exits,
+    # even if it is terminated without a clean context-manager exit.
+    recovered_lease = DurableWorkspaceLease(directory, timeout_seconds=1)
+    with recovered_lease.acquire(root_key):
+        pass
+
+    acquired.close()
+    acquired.join_thread()
