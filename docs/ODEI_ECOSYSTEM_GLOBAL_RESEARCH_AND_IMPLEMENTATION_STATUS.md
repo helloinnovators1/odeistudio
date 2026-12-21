@@ -2429,3 +2429,16 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #331 Windows reparse-point hardening commit 59f64d972825b08cb7950d96dce11946a80649be: Desktop Release 50733034611 and Container Build 50733034609 passed; API CI 50733034626 queued and Security Scanning 50733034637 in progress.
 - Upstream node-gyp 13.2.0 release notes confirm tar 8.0.2 and the change to read the complete download after extraction. Reference: https://github.com/nodejs/node-gyp/releases (v13.2.0, 2026-12-08).
 - No PR was merged; no production deployment, production DB write, traffic switch, release asset publication or quota workaround occurred.
+
+
+## 2026-12-21 PR #333 desktop regression follow-up
+
+- Fresh inspection of PR #333 Desktop Release run 50733581812 showed Windows, macOS and Linux packaging all failed at `npm run patch:node-gyp`; the helper did not recognize upstream node-gyp 13.2.0's async-iterator downloader layout.
+- Corrected PR #333 branch `fix/companion-journal-pending-payload-revalidation-20261221`:
+  - 29dc55aae01cd3b490cf4c8e1001a573c08d86ef: recognize the upstream native tar 8 shape (`input: source.iterator({ destroyOnReturn: false })`, `await finished(source.resume())`, `await tar.extract({`) without modifying the already-compatible source.
+  - c21f87b006207ac7af9ecf041ee52fe97041142a: add regression coverage proving the upstream native layout is recognized and left unchanged.
+- The correction is committed but no new exact-head workflow run was returned at the time of this update. It must not be described as CI-verified.
+- PR #332 corrected branch: latest known desktop run 50733499680 had Linux pass, Windows/macOS still in progress at last poll; API CI pending; container build passed. Security checks queued.
+- PR #331: desktop and container builds passed; security scanning passed; API matrix had web, Windows, production smoke and MongoDB integration pass, with Ubuntu Python 3.10/3.12 still queued at last poll.
+- PR #333 dependency remediation was not yet fully verified: previous desktop matrix failed all three platforms, and API/security/container checks remained incomplete. New native-layout fix is awaiting fresh CI.
+- All affected PRs remain Draft and unmerged; production deployment and database mutation remain blocked.
