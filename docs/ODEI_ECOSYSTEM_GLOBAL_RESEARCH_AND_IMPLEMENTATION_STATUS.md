@@ -2713,3 +2713,13 @@ Latest head: `bd158d1f7fc7a0d8b47461db4369ee3d17c4ea42`.
 - All three results apply only to this exact head. PR #336 remains Draft/unmerged. Desktop workflow was not present in the returned exact-head run set.
 - This is focused journal hardening, not complete issue #87 acceptance: multi-file atomicity, fault-injected crash recovery, Windows/POSIX parity and independent review remain open.
 - No production data, credentials, deployments or write-capable NEXUS tools were changed.
+
+
+#### PR #336 exact-head job-level detail
+
+The three passing workflows above comprised:
+- API CI: Ubuntu and Windows Python 3.10/3.12 test jobs, MongoDB integration, web, desktop security and production smoke script — all passed.
+- API Container Build: build-and-smoke — passed.
+- Security Scanning: CodeQL Python/TypeScript, desktop dependency audit, Python dependency audit, secret scanning and web dependency audit — all passed.
+
+This is the full returned job set for those three workflows. No Desktop Release packaging workflow was returned for this head; do not infer native package acceptance from the desktop-security job.
