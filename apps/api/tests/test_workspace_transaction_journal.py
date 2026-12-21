@@ -524,4 +524,8 @@ def test_journal_accepts_only_canonical_lowercase_sha256_root_key(tmp_path):
     )
 
     assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
-    assert journal.receipt(root_key, transaction_id) is None
+    receipt = journal.receipt(root_key, transaction_id)
+    assert receipt is not None
+    assert receipt["transaction_id"] == transaction_id
+    assert receipt["state"] == "pending"
+    assert receipt["receipt"] is None
