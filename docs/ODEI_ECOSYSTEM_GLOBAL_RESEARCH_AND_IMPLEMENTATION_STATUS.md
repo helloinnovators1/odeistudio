@@ -2078,3 +2078,33 @@ PR #328 head `598b6cab60b1ffcee15bf37557679bff9eb6337a` now has:
 - The native node-gyp 13.2.0 tar v8 detection guard is now invoked by the patch routine. The earlier regression failure is corrected at this head.
 
 PR #328 remains Draft/open/unmerged until Windows packaging and all release acceptance requirements finish. The green API/security results do not establish release publication or production deployment.
+
+
+## Research refresh and live acceptance reconciliation — 2026-12-21
+
+### New external research
+- Google Cloud, "Designing Better Loops: How to Build Reliable Guardrails for Multi-Agent Coding" (2026-12-12): independent answer keys, mutation gates, workspace snapshots and central merge gates. Adopt independent verifier oracles and mutation testing for NEXUS patch acceptance. https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding
+- "Interpreting Coding Agents Through Their Behavioral Trajectories" (2026-11-12): analysis of 143,209 execution trajectories across 125 configurations. Adopt normalized, inspectable trajectories and evaluate search/edit/test behavior separately from binary task success. https://arxiv.org/abs/2611.17440
+- Vero (2026-08-13): repository-level joint implementation/proof synthesis benchmark. Adopt explicit invariants and property tests for critical components; claim formal verification only where machine-checked proofs exist. https://arxiv.org/abs/2608.13522
+- TraceTrial-Bench (2026): 95 mechanism-focused tasks across four harnesses and nine models; separates agent task performance from harness reliability and attributes failures. Adopt per-layer run evidence and normalized traces. https://github.com/TraceLite-AI/TraceTrial-Bench
+- Trustworthiness of Coding Agents (2026-12-07): survey of 344 primary studies across requirements/intent, design, implementation, verification/testing and retrospect/iteration. Require lifecycle-stage-labelled evidence. https://arcxiv.org/abs/2612.11858
+- SWE-Residual (2026-10-19): measures performance degradation when agents continue from incomplete predecessor work. Adopt fresh revalidation against original acceptance criteria before continuing any inherited change. https://arxiv.org/abs/2610.25899
+- Agentic AI architecture/collaboration/evaluation survey (2026): include multi-agent coordination, planning, tool use and safety in the system architecture evaluation. https://www.frontiersin.org/journals/neuroinformatics/articles/10.3389/fninf.2026.1998090/full
+
+### Issue acceptance status reconfirmed from GitHub — 2026-12-21
+- #88 NEXUS governed agent tool loop remains OPEN. Its acceptance still requires authenticated plan→approval→proposal→review→apply→test→diagnostic→repair→human acceptance, with hardened worker execution, fault injection, replay/idempotency and audit evidence.
+- #87 Companion multi-file transactions/crash recovery remains OPEN; before-images, journal, atomic apply/rollback and Windows/POSIX fault injection remain required.
+- #86 repository indexing/code intelligence remains OPEN; multi-language symbol/dependency references, exclusions, deletion propagation and measured retrieval quality remain incomplete.
+- #89 parallel agents remains OPEN; feature-branch specialist foundations do not prove protected-main merge, independent worktrees, concurrent isolation or production multi-agent service.
+- #90 browser/MCP/event-driven agents remains OPEN; isolated browser execution, OAuth grants, webhook replay protection and scheduled agent recovery remain outstanding.
+- #64 browser E2E/accessibility/responsive acceptance remains OPEN; authenticated journeys and keyboard/axe/screenshot coverage are incomplete.
+- #265 MongoDB production readiness remains P0/OPEN. The last recorded inspection (2026-12-19) found a FREE cluster, zero documents in the checked collections, and a public 0.0.0.0/0 access-list entry. These findings must be freshly verified and reconciled with the intended production data source before traffic cutover; no settings or data were changed.
+- #269 Actions pending-with-zero-jobs investigation remains OPEN. Do not weaken checks or treat empty jobs as a pass.
+
+### PR #328 latest exact-head state — 2026-12-21
+- Head remains `598b6cab60b1ffcee15bf37557679bff9eb6337a`, Draft/open/unmerged.
+- API CI `50723576304`: 8/8 jobs passed.
+- Security Scanning `50723576335`: 5/5 jobs passed.
+- Desktop Release `50723576254`: macOS and Linux package jobs passed; Windows package job remained in progress at the latest poll. No overall Desktop Release pass or release publication is claimed.
+- DOMPurify 3.5.1 targeted override resolves the web audit at this exact head without Monaco downgrade.
+- Production remains NO-GO; Vercel deployment and release artifact publication are not established by these CI results.
