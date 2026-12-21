@@ -861,3 +861,34 @@ A fresh inspection of PR #348 exact-head workflows found:
 The source of this failure was branch ancestry: PR #348 was stacked on the repository-index PR #347, whose feature branch did not carry the DOMPurify 3.5.1 override from the desktop/dependency remediation PR #328. Retargeted PR #348 directly onto PR #328's remediation branch while retaining its existing head and all stacked repository-index commits. This makes the dependency remediation part of the proposed comparison instead of duplicating or hand-editing the dependency tree.
 
 PR #348 remains draft/open. The prior exact-head security failure is recorded and must not be described as passing. Fresh post-retarget security scan and API/container checks are required; no merge or deployment is claimed.
+
+
+## 55. Exact-head follow-up: repository indexing and dependency remediation — 2026-12-21
+
+A fresh repository and PR inspection confirmed the default branch is `main`. PRs #348, #349, #343, #347 and #346 remain open, draft, and unmerged. Their current mergeability metadata is positive; this is not approval or merge evidence.
+
+### PR #348 — regex complexity guard
+- Current PR head: `c964eb0677f0658eaee22149e014829f86ab36b6`.
+- Current base: `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221` (PR #328 remediation branch).
+- Recorded API CI `50790382972` passed; container build `50790383059` passed.
+- Recorded security scan `50790382778` failed only Web dependency audit. The job log confirms the checked-out merge candidate still resolved DOMPurify `<=3.4.18` through Monaco, triggering GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j.
+- These workflow runs predate the latest base retarget. No fresh post-retarget run was returned by the exact-head workflow lookup. Therefore the retarget is a corrective branch change, not proof that the audit now passes. New exact-head API, container and security results are required.
+
+### PR #349 — TypeScript compiler indexing
+- Current PR head: `adc4c675ebee041f8504cd5e857006592a0ea485`.
+- API CI `50793656114`: 7 of 8 jobs passed; the web job failed in three compiler-index tests.
+- Security scan `50793656147`: all five jobs passed.
+- The failing web log identifies `ERR_PACKAGE_PATH_NOT_EXPORTED` for `typescript/sync`. PR branch `apps/web/package.json` still specifies TypeScript `^7.0.2`; its lockfile pins the same dependency range. The runtime error proves the installed package does not expose the required subpath.
+- Required correction: use a published TypeScript version that exports the compiler modular entrypoints, regenerate `apps/web/package-lock.json` with npm in a network-enabled reproducible environment, and validate with `npm ci`, targeted indexer tests, full web tests/build, exact-head CI and security scanning. Do not hand-edit package-lock metadata or invent integrity hashes.
+- This compiler-indexing PR still does not establish durable incremental persistence, deletion propagation, tenant isolation or authenticated NEXUS integration.
+
+### PR #343, #346 and #347
+- PR #343 head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`: API CI, container build and security scanning all passed on the recorded exact head.
+- PR #346 head `076b46f144518e7b0032e2426762422713b0732d`: prior exact-head API CI, container build and security scanning passed. Its ambiguous-finalization tests are targeted evidence, not full issue #87 acceptance.
+- PR #347 head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`: API CI, container build and all security-scan jobs passed on the recorded exact head. Its strict input validation does not complete issue #86.
+
+### Release and safety gates
+- Vercel daily API deployment quota remains a deployment blocker; no retry or bypass was attempted.
+- MongoDB canonical-source, allowlist, least-privilege, backup/restore and readiness acceptance remains outstanding.
+- NEXUS write-capable tools and model-training execution remain disabled pending their respective security and recovery gates.
+- No PR in this snapshot was merged, no production deployment was performed, and no production acceptance is claimed.
