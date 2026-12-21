@@ -40,7 +40,7 @@ describe("indexTypescriptRepository", () => {
     ].join("\n"));
 
     const index = indexTypescriptRepository(root);
-    expect(index.indexer).toBe("typescript-compiler-api-v7");
+    expect(index.indexer).toBe("typescript-compiler-api-v6");
     expect(index.files.map((file) => file.path)).toEqual(["src/consumer.ts", "src/service.ts"]);
     expect(index.symbols.map((symbol) => symbol.name)).toEqual(expect.arrayContaining([
       "Account", "loadAccount", "current",
