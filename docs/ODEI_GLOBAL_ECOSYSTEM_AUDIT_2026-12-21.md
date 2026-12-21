@@ -496,3 +496,8 @@ For repository-index strict-input branch head `5826ce3d33cbce568117457ec64773069
 - Security Scanning `50787788306`: queued at latest poll.
 - API Container Build `50787788284`: in progress.
 No checks are claimed as passed yet. PR #347 remains draft/unmerged.
+
+
+## 29. PR #347 dependency-stack correction
+
+The initial main-based PR #347 security workflow correctly detected the already-known vulnerable DOMPurify dependency inherited from protected main (versions <=3.4.18, advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j). This was not introduced by the repository-index change. PR #347 was retargeted onto PR #328's DOMPurify remediation branch so the combined change can be validated against the intended dependency correction. Fresh post-retarget exact-head workflows have not yet been returned. The initial Web audit failure remains recorded; do not claim remediation or checks passed until the new combined merge ref finishes.
