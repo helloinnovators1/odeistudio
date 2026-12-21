@@ -61,3 +61,25 @@ The web E2E viewport matrix includes mobile, tablet, short desktop and wide desk
 ## PR #252 security workflow latest poll
 
 Security Scanning run `50728044137` has now created all five jobs. Secret scanning, Python dependency audit, desktop dependency audit and web dependency audit passed. CodeQL Python/TypeScript remains in progress. The run is therefore incomplete, not a pass. Dedicated Training Worker CI `50728044083` passed.
+
+
+## PR #252 — completed exact-head security scan
+
+A later poll confirmed Security Scanning run `50728044137` completed successfully:
+- Secret scanning: passed.
+- CodeQL Python and TypeScript: passed.
+- Desktop dependency audit: passed.
+- Web dependency audit: passed.
+- Python dependency audit: passed.
+
+Dedicated Training Worker CI run `50728044083` also passed (`isolated-worker-tests`). Latest PR head remains `be1fa32f08264034567a78bdba357af2f10cf55e`. Evidence comment: https://github.com/helloinnovators1/odeistudio/pull/252#issuecomment-7901608983
+
+This is exact-head CI evidence for the subprocess environment-isolation change, not proof of production training isolation. OS-enforced sandboxing, quotas, multi-host fencing, GPU allocation acceptance, artifact promotion and recovery remain outstanding. Training execution remains disabled.
+
+## Exact-head status refresh — other active work
+
+- PR #308 head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313`: API CI, API Container Build and Security Scanning completed successfully. The API CI had 8 successful jobs; container build passed; security had 5 successful jobs.
+- PR #303 head `a3e7f4022adf417a65c24a01637d55a55948177b`: API CI (8 jobs), API Container Build, Security Scanning (5 jobs) and Desktop Release (Windows/macOS/Linux packaging) passed; release asset publication skipped.
+- PR #255 head `048897d34cbb90a48e30e8b6023354972feae3c3`: API CI (8 jobs), Security Scanning (5 jobs), and Windows/macOS/Linux packaging passed; release asset publication skipped.
+
+All remain Draft/open/unmerged in the reviewed state. Passing PR workflows does not equal protected-main merge, production deployment or end-to-end acceptance.
