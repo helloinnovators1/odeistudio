@@ -310,3 +310,17 @@ This section supersedes the interim pending/in-progress statements in sections 1
 - Issue #87 remains open; this refresh did not execute full fault-injection acceptance.
 - NEXUS write-capable tools and training execution remain disabled pending their respective security and recovery gates.
 - Production remains NO-GO pending canonical database/source-of-truth identification, backup/restore proof, network and credential hardening, and authenticated staging acceptance.
+
+
+## 17. Companion ambiguous-finalization fault-injection follow-up
+
+- New draft PR #346: https://github.com/helloinnovators1/odeistudio/pull/346
+- Branch: `test/companion-journal-ambiguous-finalize-recovery-20261221`
+- Head: `eec7a71629cdc966c5f0b73fb269d8234166ab51`
+- Adds parameterized coverage for the terminal journal commit acknowledgement boundary after filesystem mutations:
+  - If the terminal update did not persist, restart must restore before-images and record `recovered`.
+  - If the terminal update persisted but its acknowledgement was lost, restart must preserve the committed result and receipt.
+- The PR was just opened; no exact-head Actions runs were returned at audit time. Do not claim the new tests passed until CI reports them.
+- This is a focused addition to issue #87, not a closure of all Companion recovery requirements.
+
+PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2` is now fully green: API CI `50785190022` (8/8), API Container Build `50785190193`, Security Scanning `50785189958` (5/5). The PR remains draft/unmerged.
