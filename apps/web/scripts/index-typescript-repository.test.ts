@@ -72,6 +72,22 @@ describe("indexTypescriptRepository", () => {
     fs.rmSync(outside, { force: true });
   });
 
+  it("does not index compiler-loaded TypeScript files from ignored dependency directories", () => {
+    const root = workspace();
+    fs.mkdirSync(path.join(root, "node_modules", "fixture-package"), { recursive: true });
+    fs.writeFileSync(path.join(root, "node_modules", "fixture-package", "index.ts"),
+      "export function dependencyOnly() { return true; }");
+    fs.writeFileSync(path.join(root, "consumer.ts"), [
+      'import { dependencyOnly } from "./node_modules/fixture-package/index";',
+      "export const result = dependencyOnly();",
+    ].join("\\n"));
+    const index = indexTypescriptRepository(root);
+    expect(index.files.map((file) => file.path)).toEqual(["consumer.ts"]);
+    expect(index.symbols.map((symbol) => symbol.name)).not.toContain("dependencyOnly");
+    expect(index.imports).toEqual([]);
+    expect(index.references).toEqual([]);
+  });
+
   it("fails closed when indexing budgets are exceeded", () => {
     const root = workspace();
     fs.writeFileSync(path.join(root, "large.ts"), "x".repeat(2 * 1024 * 1024 + 1));
