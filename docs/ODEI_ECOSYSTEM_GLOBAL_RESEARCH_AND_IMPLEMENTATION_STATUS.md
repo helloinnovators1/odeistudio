@@ -2262,3 +2262,13 @@ The initial Security Scanning run for PR #329 exposed the existing web dependenc
 
 ### CI state for PR #330
 PR #330 head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`: API CI and Security Scanning queued; API Container Build in progress at last poll. No pass is claimed.
+
+
+### PR #331 — repository-intelligence search flag validation
+Draft PR https://github.com/helloinnovators1/odeistudio/pull/331, head `a856ae85962b03ef8b535d0334f930a3a991615d`. Exact-search options `regex` and `case_sensitive` now require actual booleans; integer, string and null values are rejected. Parameterized regression tests were added. API CI, Security Scanning and API Container Build were pending/queued at last poll; tests and exact-head CI are not yet accepted.
+
+### Current parallel PR check snapshot
+- #329 corrected head `54fffe2efc405fd3575ba97223323f3c0de6a7b8`: targeted DOMPurify 3.5.1 override is in place; rerun API CI, Security Scanning, container build and Desktop Release workflows were pending/queued/in progress at last poll. Earlier web dependency audit failure remains part of the audit history; corrected-head green evidence is required.
+- #330 head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`: container build passed; API CI and Security Scanning pending/queued.
+- #331 head `a856ae85962b03ef8b535d0334f930a3a991615d`: API CI, Security Scanning and container build pending/queued.
+- All three remain Draft and unmerged. No tests are claimed as locally executed.
