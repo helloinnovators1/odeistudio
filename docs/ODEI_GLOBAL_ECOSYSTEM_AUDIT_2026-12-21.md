@@ -324,3 +324,12 @@ This section supersedes the interim pending/in-progress statements in sections 1
 - This is a focused addition to issue #87, not a closure of all Companion recovery requirements.
 
 PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2` is now fully green: API CI `50785190022` (8/8), API Container Build `50785190193`, Security Scanning `50785189958` (5/5). The PR remains draft/unmerged.
+
+
+## 18. PR #346 first workflow attempt and dependency-base correction
+
+- Initial PR #346 workflow attempt `50786066025` failed the Web dependency audit because the initial PR base was `main`, whose lockfile still resolves Monaco's vulnerable DOMPurify 3.4.17 (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j).
+- The failure is unrelated to the new Python test file; the log confirms the npm audit failure originates from the existing mainline Monaco dependency tree.
+- PR #346 was retargeted to PR #328's remediation branch `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`. The PR's existing run still reflects its earlier merge ref; a fresh exact-head/base validation is required before claiming the dependency-base correction is verified.
+- In that first attempt, API CI passed production smoke, MongoDB integration, Ubuntu Python 3.10 and web jobs; Ubuntu Python 3.12 and both Windows Python jobs were still running at last poll. API Container Build was still running. CodeQL was still running; Python dependency audit and secret scanning passed; desktop dependency audit was still running.
+- Do not describe PR #346 as green. Track the inherited Web audit failure separately from the new regression test outcome.
