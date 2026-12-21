@@ -83,3 +83,52 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("node-gyp version detection recognizes native tar v8 support boundary", () => {
+  const { isNativeTarV8NodeGyp } = require("../scripts/patch-node-gyp.cjs");
+  assert.equal(isNativeTarV8NodeGyp("13.1.9"), false);
+  assert.equal(isNativeTarV8NodeGyp("13.2.0"), true);
+  assert.equal(isNativeTarV8NodeGyp("13.2.1"), true);
+  assert.equal(isNativeTarV8NodeGyp("14.0.0"), true);
+  assert.equal(isNativeTarV8NodeGyp("13.2.0-beta.1"), true);
+  assert.equal(isNativeTarV8NodeGyp("not-semver"), false);
+  assert.equal(isNativeTarV8NodeGyp("13"), false);
+});
+
+test("node-gyp native tar v8 version skips legacy source patch safely", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
+  const packageDirectory = path.join(directory, "node-gyp");
+  const libDirectory = path.join(packageDirectory, "lib");
+  const fixture = path.join(libDirectory, "install.js");
+  try {
+    fs.mkdirSync(libDirectory, { recursive: true });
+    fs.writeFileSync(path.join(packageDirectory, "package.json"), JSON.stringify({ version: "13.2.0" }));
+    fs.writeFileSync(fixture, "// upstream native tar v8 implementation");
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), "// upstream native tar v8 implementation");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("node-gyp unsupported layouts still fail closed below native tar v8 boundary", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-legacy-"));
+  const packageDirectory = path.join(directory, "node-gyp");
+  const libDirectory = path.join(packageDirectory, "lib");
+  const fixture = path.join(libDirectory, "install.js");
+  try {
+    fs.mkdirSync(libDirectory, { recursive: true });
+    fs.writeFileSync(path.join(packageDirectory, "package.json"), JSON.stringify({ version: "13.1.9" }));
+    fs.writeFileSync(fixture, "// unknown upstream layout");
+    assert.throws(() => patchNodeGypInstallFile(fixture), /Unsupported node-gyp install.js layout/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

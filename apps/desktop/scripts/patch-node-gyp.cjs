@@ -44,10 +44,30 @@ const PIPELINE_NEW = `            // tar v8 consumes input streams via its optio
               )
             ])`;
 
+
+function installedNodeGypVersion(filePath) {
+  const packagePath = path.join(path.dirname(filePath), "..", "package.json");
+  if (!fs.existsSync(packagePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(packagePath, "utf8")).version || null;
+  } catch {
+    throw new Error("Unable to read installed node-gyp package metadata; refusing an unsafe patch");
+  }
+}
+
+function isNativeTarV8NodeGyp(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+  if (!match) return false;
+  const [, major, minor] = match.map(Number);
+  return major > 13 || (major === 13 && minor >= 2);
+}
+
 function patchNodeGypInstallFile(filePath) {
   if (!fs.existsSync(filePath)) {
     throw new Error(`node-gyp install.js was not found: ${filePath}`);
   }
+  const version = installedNodeGypVersion(filePath);
+  if (version && isNativeTarV8NodeGyp(version)) return false;
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes("tar v8 consumes input streams via its options object")) return false;
   if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
@@ -66,4 +86,4 @@ if (require.main === module) {
     : "node-gyp tar v8 compatibility patch is already applied.\n");
 }
 
-module.exports = { patchNodeGypInstallFile };
+module.exports = { patchNodeGypInstallFile, isNativeTarV8NodeGyp };

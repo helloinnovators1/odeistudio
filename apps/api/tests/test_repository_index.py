@@ -157,3 +157,30 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+@pytest.mark.parametrize("flag,value", [
+    ("regex", 1),
+    ("regex", "true"),
+    ("regex", None),
+    ("case_sensitive", 0),
+    ("case_sensitive", "false"),
+    ("case_sensitive", None),
+])
+def test_search_rejects_non_boolean_mode_flags(tmp_path, flag, value):
+    (tmp_path / "a.txt").write_text("Alpha alpha", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+    kwargs = {flag: value}
+    with pytest.raises(RepositoryIndexError, match="boolean flags"):
+        index.search("alpha", **kwargs)
+
+
+def test_reparse_point_detection_rejects_windows_junction_attributes():
+    from types import SimpleNamespace
+
+    from odei_api.services.repository_index import _is_reparse_point
+
+    assert _is_reparse_point(SimpleNamespace(st_file_attributes=0x400))
+    assert not _is_reparse_point(SimpleNamespace(st_file_attributes=0))
+    assert not _is_reparse_point(SimpleNamespace())
