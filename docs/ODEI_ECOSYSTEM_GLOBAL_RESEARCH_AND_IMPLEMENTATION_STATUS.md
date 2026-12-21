@@ -1937,3 +1937,23 @@ The following 2026 research results add concrete acceptance criteria to the exis
 ### Follow-up validation results — latest fixes
 - PR #252 exact head d08730048635a597ad9ba61ac38db88ca61035fa: Training Worker CI run 50721169010 completed successfully. Security Scanning run 50721168989 remained queued at the latest poll. The previous pytest collection failure is fixed; no security pass is yet claimed for this head.
 - PR #325 exact head e3a8d35e03f09419a286bc20b4caf59c8ba691a4: API CI run 50721172904, API Container Build 50721172999, Security Scanning 50721172822 and Desktop Release 50721173014 were queued at the latest poll. The previous Ruff indentation defect is corrected in source; exact-head validation is pending.
+
+
+## Exact-head CI refresh — 2026-12-20 evening poll
+
+Completed successful checks were confirmed for the following recorded exact heads:
+- PR #308: API CI, API Container Build, Security Scanning.
+- PR #309: API CI, API Container Build, Security Scanning.
+- PR #311: API CI, API Container Build, Security Scanning.
+- PR #312: API CI, Security Scanning, Desktop Release.
+- PR #313: API CI, API Container Build, Security Scanning.
+- PR #314: API CI and Security Scanning.
+- PR #315: API CI and Security Scanning.
+- PR #316: API CI, API Container Build, Security Scanning.
+- PR #301: API CI, API Container Build, Security Scanning, Desktop Release.
+- PR #303: API CI, API Container Build, Security Scanning, Desktop Release.
+- PR #307: API CI, Security Scanning, Desktop Release.
+
+This is workflow evidence only, not independent review, merge, release asset publication, deployment or production acceptance. PRs remain Draft/open/unmerged.
+
+PR #252's latest training-worker CI passed after pytest parameter IDs were corrected; its latest security workflow was queued at the last poll. PR #325's latest source correction is awaiting exact-head API CI, container, security and desktop results.
