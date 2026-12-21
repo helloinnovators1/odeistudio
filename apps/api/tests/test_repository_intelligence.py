@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from odei_api.services.repository_analysis import analyze_repository
 from odei_api.services.repository_index_store import MongoRepositoryIndexStore
 
@@ -165,3 +167,15 @@ def test_cross_file_reference_analysis_has_a_repository_wide_cap():
     result = analyze_repository(files)
     assert len(result["references"]) == 50_000
     assert result["analysis_truncated"] is True
+
+
+@pytest.mark.parametrize("max_chunks", [True, False, 1.5, "1", None, 0, 2_001])
+def test_repository_analysis_rejects_non_integer_or_out_of_range_chunk_limits(max_chunks):
+    with pytest.raises(ValueError, match="integer between 1 and 2000"):
+        analyze_repository([], max_chunks=max_chunks)
+
+
+def test_repository_analysis_accepts_integer_chunk_limit():
+    result = analyze_repository([], max_chunks=1)
+    assert result["chunks"] == []
+    assert result["chunk_limit_reached"] is False

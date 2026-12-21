@@ -148,8 +148,12 @@ def _chunks(content: str) -> tuple[dict[str, Any], ...]:
 
 def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) -> dict[str, Any]:
     """Analyze already-sanitized file records and create bounded cross-file references."""
-    if not 1 <= max_chunks <= 2_000:
-        raise ValueError("max_chunks must be between 1 and 2000")
+    if (
+        not isinstance(max_chunks, int)
+        or isinstance(max_chunks, bool)
+        or not 1 <= max_chunks <= 2_000
+    ):
+        raise ValueError("max_chunks must be an integer between 1 and 2000")
     analyses: dict[str, dict[str, Any]] = {}
     global_names: set[str] = set()
     symbol_total = 0
