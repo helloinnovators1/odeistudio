@@ -1135,3 +1135,11 @@ This section supersedes the earlier suggestion that the repository indexer shoul
 - Issue #87 now records the Companion multi-file transaction acceptance gate: fault injection at every durable write boundary, before-images, approval binding, idempotent receipts, rollback/recovery, external-edit/path attack tests and Windows/POSIX parity. PR #343/#346/#350 passing checks are not full issue acceptance.
 - Issue #88 now records the NEXUS lifecycle gate: encrypted continuation, principal/project binding, atomic one-use approval, worker fencing, restart recovery, cancellation/idempotency, verified results and audit evidence in the actual model-tool loop. PR #200 exact-head checks passed but do not establish lifecycle integration. Write-capable tools remain disabled until end-to-end security and recovery acceptance passes.
 - These issue comments synchronize acceptance evidence; they do not close issues or assert application fixes. No production database, credentials, traffic, merge or deployment was changed.
+
+
+### 60.15 Cross-ecosystem design-system acceptance — 2026-12-21
+
+- Typography is a cross-ecosystem requirement: use a consistent, centrally managed Google Fonts family/typographic scale across the Studio shell, NEXUS, Projects, MAC, MAD, ODID, settings, desktop companion surfaces and responsive layouts.
+- Do not let each module independently introduce unrelated font stacks. Centralize font-family tokens, weights, line-height and fallback stacks in the shared design system; keep readable system fallbacks when remote font delivery is unavailable.
+- Acceptance must include visual checks at mobile, tablet and desktop breakpoints, keyboard/focus states, text zoom, loading/failure fallback and consistency across light/dark themes. Do not claim this requirement is complete until actual module-level adoption is audited and browser-tested.
+- This is a design-system acceptance requirement, not evidence that every current module already uses the shared typography.
