@@ -538,6 +538,8 @@ def test_journal_accepts_only_canonical_lowercase_sha256_root_key(tmp_path):
         {"not_finite": float("nan")},
         {"not_finite": float("inf")},
         {"invalid_unicode": "\ud800"},
+        {"tuple": ("not", "JSON")},
+        {1: "non-string object key"},
     ],
 )
 def test_finish_rejects_non_object_and_non_json_receipts_without_finalizing(
@@ -578,3 +580,23 @@ def test_finish_rejects_invalid_transaction_id_before_database_update(
         )
 
     assert journal.pending(root_key)[0]["transaction_id"] == valid_id
+
+
+def test_finish_rejects_excessive_receipt_nesting_without_finalizing(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    receipt = {}
+    nested = receipt
+    for _ in range(65):
+        child = {}
+        nested["child"] = child
+        nested = child
+
+    with pytest.raises(ValueError, match="nesting"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    assert journal.receipt(root_key, transaction_id)["state"] == "pending"
