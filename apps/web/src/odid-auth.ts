@@ -345,19 +345,14 @@ export async function completeODIDLogin(
   let rawTransaction: string | null = null;
   try {
     rawTransaction = storage.getItem(TRANSACTION_KEY);
-    storage.removeItem(TRANSACTION_KEY);
   } catch {
     throw new ODidOAuthError("ODID login state could not be read securely.");
   }
-  // Authorization error callbacks are still part of the same OAuth
-  // transaction. Validate the one-use state and transaction binding before
-  // accepting a provider error; otherwise an unsolicited callback could
-  // cancel a pending login without proving it belongs to this browser flow.
-  if (
-    !state || state.length > 256 || !rawTransaction
-    || providerErrors.length > 1
-    || (providerError !== null && (!providerError || code !== null))
-  ) {
+  // Do not consume the pending transaction until the callback proves it
+  // belongs to this browser flow. Otherwise an unsolicited callback with an
+  // attacker-controlled state can deny service by deleting the real PKCE
+  // transaction before its legitimate redirect arrives.
+  if (!state || state.length > 256 || !rawTransaction) {
     throw new ODidOAuthError("ODID authorization callback is incomplete.");
   }
   let transaction: LoginTransaction;
@@ -378,10 +373,23 @@ export async function completeODIDLogin(
   ) {
     throw new ODidOAuthError("ODID login state is invalid or expired. Start login again.");
   }
-  if (providerError) throw new ODidOAuthError("ODID authorization was not completed.");
-  if (!code || code.length > 4_096) {
+  if (
+    providerErrors.length > 1
+    || (providerErrors.length === 1
+      ? (!providerError || codes.length !== 0)
+      : (codes.length !== 1 || !code || code.length > 4_096))
+  ) {
     throw new ODidOAuthError("ODID authorization callback is incomplete.");
   }
+  // State and callback shape are now bound to the saved transaction. Consume
+  // it synchronously before any network request so it cannot be replayed.
+  try {
+    storage.removeItem(TRANSACTION_KEY);
+  } catch {
+    throw new ODidOAuthError("ODID login state could not be consumed securely.");
+  }
+  if (providerError) throw new ODidOAuthError("ODID authorization was not completed.");
+  if (!code) throw new ODidOAuthError("ODID authorization callback is incomplete.");
 
   const metadata = await discover(config, options.fetcher ?? fetch);
   const body = new URLSearchParams({
