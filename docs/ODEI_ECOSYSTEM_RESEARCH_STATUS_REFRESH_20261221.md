@@ -182,3 +182,11 @@ This addendum supersedes earlier status wording in this document where newer exa
 ### Operational safety disposition
 
 Production remains **NO-GO**. Do not enable NEXUS write-capable tools, model-training execution, production ODID or MAC provider operations until their respective security, recovery, isolation and authenticated staging acceptance gates pass. Do not retry Vercel deployment while the deployment quota is exhausted. No production database, secret, identity-provider or deployment setting was changed by this reconciliation.
+
+### Companion cross-platform recovery test follow-up — PR #344
+
+- PR #344 adds a test-only correction to the POSIX/Windows flush-boundary recovery test. It captures the actual selected-root identity from the original workspace grant and asserts that recovery clears pending journal entries for that exact root.
+- This replaces the previous Windows placeholder lookup, which could pass without checking the real Windows journal key.
+- Commit: `91c238b1b8d651e7077a299a8630c944934bfda1`.
+- Draft PR: https://github.com/helloinnovators1/odeistudio/pull/344.
+- Exact-head CI was not yet visible at the time of this update. Treat validation as pending; this focused test correction does not close issue #87.
