@@ -553,9 +553,11 @@ def test_durable_workspace_lease_excludes_competing_process_and_recovers_after_e
         assert acquired.get(timeout=15) is True
 
         competing_lease = DurableWorkspaceLease(directory, timeout_seconds=0.2)
-        with pytest.raises(WorkspaceJournalError, match="busy"):
-            with competing_lease.acquire(root_key):
-                pytest.fail("A competing process acquired an already-held workspace lease")
+        with (
+            pytest.raises(WorkspaceJournalError, match="busy"),
+            competing_lease.acquire(root_key),
+        ):
+            pytest.fail("A competing process acquired an already-held workspace lease")
     finally:
         if holder.is_alive():
             holder.terminate()
