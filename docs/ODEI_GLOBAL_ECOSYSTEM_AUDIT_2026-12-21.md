@@ -1104,3 +1104,15 @@ These sources update the research programme only; they do not imply the correspo
 - Job results were fetched after workflow completion; this supersedes the earlier interim report that CodeQL and Python dependency audit were still running.
 - This verifies the documentation branch security workflow only. PR #351 remains draft/unmerged and stacked on PR #328. It does not prove runtime test acceptance, mainline remediation, deployment or production readiness.
 - No merge, deployment, database mutation, credential change or production traffic change was performed.
+
+
+### 60.13 TypeScript compiler API migration decision — 2026-12-21
+
+This section supersedes the earlier suggestion that the repository indexer should wait for TypeScript 7.1 before choosing a supported compiler API.
+
+- Microsoft documents that TypeScript 7.0 ships its native `tsc` compiler without a programmatic API. The official compatibility package `@typescript/typescript6` re-exports the TypeScript 6.0 API and provides a separate `tsc6` executable. Microsoft documents the side-by-side npm alias arrangement: `@typescript/native: npm:typescript@^7.0.2` plus `typescript: npm:@typescript/typescript6@^6.0.2`. See [Microsoft's TypeScript 7.0 announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) and [the compatibility package](https://www.npmjs.com/package/@typescript/typescript6).
+- PR #349's current indexer imports TypeScript 7-only modular API entry points (`typescript/sync` and `typescript/ast`) and uses the new `API` / `Program` shape. The branch's locked TypeScript 7.0.2 package does not export those paths; the issue records that the package-root fallback also fails.
+- Recommended remediation: use the documented side-by-side package aliases, rewrite the offline indexer to use the stable TypeScript 6 compiler API (`import ts from "typescript"`, `ts.createProgram`, `program.getTypeChecker()`, `ts.SyntaxKind`, `ts.SymbolFlags`), and retain TypeScript 7's native compiler executable for the existing `tsc` build. Regenerate `apps/web/package-lock.json` with npm 10.9.4; never hand-edit lockfile integrity metadata.
+- Acceptance: clean `npm ci`; confirm both `npx tsc --version` and `npx tsc6 --version`; run the indexer Vitest suite, full web test suite, `npm run build`, and Web dependency audit on the exact PR head. Confirm Monaco/editor tooling still resolves the intended TypeScript API. No TypeScript API or repository-index capability is considered accepted until those checks pass.
+- PR #349 remains draft/unmerged. This migration decision is research/implementation guidance, not a claim that the PR has been fixed.
+
