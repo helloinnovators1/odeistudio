@@ -270,3 +270,12 @@ Do not reuse these run results for later commits: they apply only to the exact h
 - PR #328 remains draft and unmerged. A green PR head is not a green mainline; keep the DOMPurify mainline blocker open until merge requirements are satisfied and a fresh mainline scan passes.
 - A Vercel preview deployment comment reported an error. It is not a successful preview or production deployment. Existing deployment quota limits are not bypassed.
 - PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2`: API Container Build `50785190193` passed; API CI `50785190022` and Security Scanning `50785189958` remain in progress at this audit update. API CI Ubuntu Python 3.10/3.12, MongoDB integration, desktop security and production smoke passed; web and Windows Python 3.10/3.12 remained in progress. Security Web/Python/Desktop dependency audits and secret scanning passed; CodeQL remained in progress.
+
+
+## 15. PR #343 latest polling update
+
+At the latest poll of exact-head workflows for `276ea45d9ea879abcbac3c60a7741eed814f70a2`:
+- API Container Build `50785190193`: passed.
+- API CI `50785190022`: seven of eight jobs passed; Windows Python 3.10 remained in progress.
+- Security Scanning `50785189958`: Web/Python/Desktop dependency audits and secret scanning passed; CodeQL remained in progress.
+- No workflow failure was observed at this poll. Do not report either API CI or Security Scanning as complete until the remaining jobs finish.
