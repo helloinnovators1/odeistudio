@@ -22,6 +22,7 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+MAX_JOURNAL_PAYLOAD_BYTES = 32 * 1024 * 1024
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -372,8 +373,13 @@ class DurableWorkspaceJournal:
                 transaction_id = row["transaction_id"]
                 if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
                     raise ValueError("invalid transaction identifier")
+                payload_json = row["payload_json"]
+                if not isinstance(payload_json, str):
+                    raise ValueError("invalid serialized payload")
+                if len(payload_json.encode("utf-8", errors="strict")) > MAX_JOURNAL_PAYLOAD_BYTES:
+                    raise ValueError("serialized payload exceeds its limit")
                 payload = json.loads(
-                    row["payload_json"],
+                    payload_json,
                     object_pairs_hook=_reject_duplicate_json_keys,
                     parse_constant=_reject_json_constant,
                 )
@@ -392,7 +398,7 @@ class DurableWorkspaceJournal:
                 verified_payload = self._validate_payload(patches, before_images)
                 verified_entries = json.loads(verified_payload)
                 results.append({"transaction_id": transaction_id, "files": verified_entries})
-            except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError, RecursionError, UnicodeEncodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
         return results
 
