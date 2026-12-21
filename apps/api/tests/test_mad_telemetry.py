@@ -41,6 +41,14 @@ async def test_worker_heartbeat_is_bounded_and_never_stores_host_details():
     assert "environment" not in collection.document
     assert collection.document["protocol_version"] == 1
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [None, [], {}, 1, True])
+async def test_worker_heartbeat_rejects_non_string_status_without_type_error(status):
+    store = MongoWorkerHeartbeatStore(HeartbeatCollection())
+    with pytest.raises(ValueError, match="worker status"):
+        await store.heartbeat(worker_id="worker-01", status=status)
+
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("worker_id,status,run_id", [
