@@ -1965,3 +1965,28 @@ PR #252's latest training-worker CI passed after pytest parameter IDs were corre
 - PR #325 head `e3a8d35e03f09419a286bc20b4caf59c8ba691a4`: API CI run `50721172904`, API Container Build `50721172999`, and Security Scanning `50721172822` passed. Desktop Release run `50721173014` remains in progress: macOS and Linux packaging passed; Windows packaging is still rebuilding the native PTY dependency. No complete desktop pass is claimed yet.
 - These results validate the listed source heads only. Both PRs remain Draft/open/unmerged. Release publication, deployment and production acceptance are separate gates.
 - NEXUS lifecycle review reconfirmed that the lifecycle module explicitly describes itself as storage primitives and instructs callers to keep write-capable tools disabled until the full lifecycle acceptance suite passes. PR #296/#308 work on worker stop acknowledgement and lease cleanup; this does not establish a completed authenticated model-tool-to-approval-to-write lifecycle. Preserve the write-tool gate.
+
+
+## Global research refresh — 2026-12-20
+
+Recent benchmark and security work reinforces that ODEI must measure the complete agent system and contribution process, not just whether a patch passes a narrow test suite:
+
+- **E2E-SWE (2026-09-29)** evaluates complete, installable repository generation across 186 tasks and 11 languages. Add whole-project setup, build, runtime and hidden acceptance checks to ODEI's held-out evaluation. https://arxiv.org/abs/2609.38335
+- **SWE-CC (2026-10-05)** evaluates repository policy compliance using 823 machine-checkable policies across 12 repositories; the reported agents violated 43.1% of applicable policies. ODEI should convert repository contribution instructions into preflight and runtime policy checks, including intermediate actions—not only final diffs. https://arxiv.org/abs/2610.06193
+- **SpecEngineeringBench (2026-11-24)** separates test validity/coverage from defect exposure and localization. Add specification-to-test generation, clause-level coverage and file/function localization metrics; do not equate high test pass rates with adequate defect detection. https://arxiv.org/abs/2611.32973
+- **SWE-sweep-GUI (2026-12-15)** measures long-horizon testing of desktop applications and shows that test-scenario design and GUI perception remain difficult. ODEI Studio needs exploratory scenario generation, state capture, accessibility checks and replayable GUI evidence—not merely scripted click paths. https://arxiv.org/abs/2612.23840
+- **AgentLens (2026-11-18)** identifies “lucky pass” trajectories where passing patches are reached through blind retries, regressions or missing verification. Store and score trajectory evidence: targeted exploration, plan order, test selection, failed attempts, retry budgets and verification completeness. https://borowiecki.dev/pdf/2605.12925
+- **V³AST-Bench (2026-12)** evaluates both task capability and verified harmful outcomes across 212 risk tasks. ODEI must distinguish risk recognition from enforced prevention; test the actual runtime boundary, not just model statements or policy explanations. https://www.harness-hub.org/papers/vetting-what-ai-coding-agents-install-threats-requirements-and-a-reference-imple
+- **AgentOrdeal (2026-12-15)** proposes a reproducible 91-scenario agent-security battery with behavior-based detection and versioned evidence. Pin scenario versions, seeds, target capability surfaces and detector versions in ODEI security reports. https://borowiecki.dev/pdf/2612.25601
+- **Focused code-agent security survey (November 2026)** synthesizes 82 studies and identifies chained risks across tools, memory, MCP and supply chain. Extend ODEI red-team tests across prompt/retrieval injection, poisoned memory, malicious tool output, skill installation and cross-tool data flow. https://www.sciencedirect.com/science/article/pii/S0950584926002776
+- **TestSuiteBench (December 2026)** finds that agent-generated test suites can be syntactically valid and pass reference implementations while still having weak mutation scores. Add mutation testing and requirement-clause perturbation to prevent shallow test suites from certifying incomplete implementations. https://huggingface.co/papers?q=coding+agent
+
+### Engineering implications adopted for ODEI
+1. Add repository policy compliance as an execution-time guardrail and PR acceptance dimension.
+2. Track intent, requirement clauses, plan, tool actions, retries, test selection, verification and evidence as a signed/immutable trajectory.
+3. Add mutation testing, requirement perturbation and negative controls to estimate false acceptance.
+4. Test GUI workflows as long-horizon stateful tasks with replayable artifacts and accessibility assertions.
+5. Evaluate harmful outcomes through executable runtime observations, not policy-text recognition.
+6. Pin benchmark fixtures, model/harness/tool versions, budgets, seeds and verifier versions for reproducibility.
+
+These are research-derived evaluation requirements, not claims that the corresponding ODEI capabilities are already implemented or accepted.
