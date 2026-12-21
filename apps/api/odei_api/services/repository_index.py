@@ -330,6 +330,8 @@ class RepositoryIndex:
     ) -> list[SearchHit]:
         if not isinstance(query, str) or not query or len(query) > _MAX_QUERY_LENGTH:
             raise RepositoryIndexError("search query must contain 1 to 512 characters")
+        if not isinstance(regex, bool) or not isinstance(case_sensitive, bool):
+            raise RepositoryIndexError("regex and case_sensitive must be boolean flags")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= _MAX_RESULTS:
             raise RepositoryIndexError("search limit must be between 1 and 100")
         try:
