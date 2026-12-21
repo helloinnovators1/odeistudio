@@ -2612,3 +2612,30 @@ Commits on PR #334 branch:
 - `3adfdc7c656fa1107b7efd0a6c82bd27445884c0` — regression test verifies native layout is detected and left unchanged.
 
 Latest PR #334 head: `3adfdc7c656fa1107b7efd0a6c82bd27445884c0`. New exact-head workflows had not yet appeared at the time of this update; Desktop packaging, API CI and Security Scanning remain unverified on this latest head.
+
+
+## Research refresh and repository activity — 2026-12-21
+
+### Additional research references reviewed
+- **Anthropic, “Harness design for long-running application development” (2026-03-24):** planner/generator/evaluator separation, decomposed tasks and structured handoff artifacts for long-running work. Apply as design evidence for NEXUS planning, implementation and independent verification; do not treat it as a reason to add a competing orchestration framework. https://www.anthropic.com/research/harness-design-long-running-apps
+- **A Survey of Software Engineering Agent Benchmarks (2026-11):** maps benchmark tracks across development, issue resolution, test writing, configuration/operations, conformance and sustained composite work. Use it to avoid evaluating NEXUS on patch tests alone. https://www.preprints.org/manuscript/202611.3099
+- **E2E-SWE (2026-09-29):** evaluates complete repository generation across 186 tasks and 11 languages; reported pass@1 varies substantially across evaluated models. Supports adding whole-repository build/install/hidden-test acceptance alongside localized repair tests. https://arxiv.org/abs/2609.38335
+- **SecRepoBench (2026):** evaluates correctness and security together for repository-context code completion across 318 tasks in 27 C/C++ repositories and 15 CWE categories. Supports paired functional/security checks for any future write-capable agent workflow. https://doi.org/10.1145/3786181.3788703
+- **CodeScaleBench (2026-03-05):** evaluates repository-scale work with and without code-intelligence MCP retrieval; its reported paired results support measuring retrieval precision, recall, cost and task outcomes rather than assuming more context is better. https://github.com/sourcegraph/CodeScaleBench/blob/public/docs/technical_reports/TECHNICAL_REPORT.md
+- **Security Architecture for the Agentic SDLC (2026-08-05):** highlights runtime identity, authorization, sandboxing and human approval for agents handling untrusted repository content. Treat as secondary industry guidance; align implementation to established least-privilege and zero-trust controls. https://www.augmentcode.com/guides/security-architecture-agentic-sdlc
+
+### PR #335 exact-head correction and verification — 2026-12-21
+PR #335 (fix/repository-analysis-path-collisions-20261221) received additional fixes after exact-head CI exposed Ruff TRY004: malformed file collections and malformed file records must raise TypeError rather than ValueError. The implementation and regression test were corrected.
+
+Exact head 50616f645e9af0f6d17c506386ed97411ee35620:
+- API CI run 50754724792: passed (all eight jobs, including MongoDB integration).
+- API Container Build run 50754724717: passed.
+- Security Scanning run 50754724695: passed (all five jobs).
+- These results apply to that exact head only.
+
+A further inspection found the dot-only path . could pass PurePosixPath normalization despite not representing a file. The validator now rejects paths with no normalized path components, and the regression parameter set includes .
+
+Latest PR #335 head: c1162b9afb210417fc8f16387057f81903e64c7a. New exact-head workflows had not yet appeared at the time of this update; this latest correction is pending CI. PR #335 remains Draft/unmerged. No production data, credentials, deployment settings or NEXUS write-capable tools were changed.
+
+### Parallel programme status
+Continue the active NEXUS lifecycle, Companion transaction/recovery, repository intelligence, MAC, MAD, ODID, model-provider/training, MCP/Skills, Studio/Desktop, automation and CI/CD workstreams. Do not close issue acceptance based solely on focused unit tests or green CI. Preserve the existing gates: no NEXUS write capability before full authenticated approval/recovery/verification acceptance; no training execution before worker isolation and evaluation acceptance; no production cutover before MongoDB, identity, provider and authenticated end-to-end readiness evidence.
