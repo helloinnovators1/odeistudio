@@ -2,7 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { indexTypescriptRepository } from "./index-typescript-repository.mjs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const indexerScript = fileURLToPath(new URL("./index-typescript-repository.mjs", import.meta.url));
+function indexTypescriptRepository(root: string) {
+  const result = spawnSync(process.execPath, [indexerScript, root], { encoding: "utf8", timeout: 30_000 });
+  if (result.status !== 0) throw new Error(result.stderr || `Indexer exited with status ${result.status}`);
+  return JSON.parse(result.stdout);
+}
 
 const temporaryRoots = [];
 function workspace() {
@@ -32,7 +40,7 @@ describe("indexTypescriptRepository", () => {
     ].join("\n"));
 
     const index = indexTypescriptRepository(root);
-    expect(index.indexer).toBe("typescript-compiler-api");
+    expect(index.indexer).toBe("typescript-compiler-api-v7");
     expect(index.files.map((file) => file.path)).toEqual(["src/consumer.ts", "src/service.ts"]);
     expect(index.symbols.map((symbol) => symbol.name)).toEqual(expect.arrayContaining([
       "Account", "loadAccount", "current",
