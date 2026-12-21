@@ -137,10 +137,30 @@ class MacDeploymentWorker:
         return resolved
 
     async def execute_claimed(self, attempt: Mapping[str, Any]) -> dict[str, Any]:
-        attempt_id = str(attempt.get("_id", ""))
-        environment = str(attempt.get("environment", ""))
-        provider_name = str(attempt.get("provider", ""))
+        if not isinstance(attempt, Mapping):
+            raise MacDeploymentConflict("Claimed deployment attempt must be an object")
+        attempt_id = attempt.get("_id")
+        environment = attempt.get("environment")
+        provider_name = attempt.get("provider")
         revision_number = attempt.get("revision")
+        idempotency_key = attempt.get("idempotency_key")
+        for field, value, maximum in (
+            ("attempt id", attempt_id, 128),
+            ("environment", environment, 128),
+            ("provider", provider_name, 128),
+            ("worker id", attempt.get("worker_id"), 128),
+            ("idempotency key", idempotency_key, 256),
+        ):
+            if not isinstance(value, str) or not value or len(value) > maximum or value.strip() != value:
+                raise MacDeploymentConflict(f"Claimed deployment {field} is invalid")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}", attempt_id):
+            raise MacDeploymentConflict("Claimed deployment attempt id is invalid")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", environment):
+            raise MacDeploymentConflict("Claimed deployment environment is invalid")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", provider_name):
+            raise MacDeploymentConflict("Claimed deployment provider is invalid")
+        if isinstance(revision_number, bool) or not isinstance(revision_number, int) or revision_number < 1:
+            raise MacDeploymentConflict("Claimed deployment revision is invalid")
         if attempt.get("state") != "running" or attempt.get("worker_id") != self.worker_id:
             raise MacDeploymentConflict("Worker must own a claimed running deployment attempt")
         adapter = self.providers.get(provider_name)
