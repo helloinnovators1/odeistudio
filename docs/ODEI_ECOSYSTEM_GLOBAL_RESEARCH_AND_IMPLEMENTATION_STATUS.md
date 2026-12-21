@@ -2700,3 +2700,16 @@ Latest head: `83148e650bbd0b0ac401c9a133935614d50c562f`.
   - Security Scanning push run 50755824758; PR run 50755830392.
   - API Container Build PR run 50755830374.
 - No passing result is claimed for this head until these runs complete.
+
+
+### PR #336 exact-head remediation and CI verification — 2026-12-21
+
+Latest head: `bd158d1f7fc7a0d8b47461db4369ee3d17c4ea42`.
+- Added a deterministic maximum receipt nesting depth (64) enforced both before JSON serialization and after persisted JSON parsing. This avoids relying on implementation-dependent Python JSON recursion limits.
+- Corrected the malformed persisted-state test to use SQLite `PRAGMA ignore_check_constraints = ON` within the test connection, deliberately simulating on-disk corruption without weakening the production table constraint.
+- Exact-head API CI run 50756678873: passed.
+- Exact-head API Container Build run 50756678828: passed.
+- Exact-head Security Scanning run 50756678867: passed.
+- All three results apply only to this exact head. PR #336 remains Draft/unmerged. Desktop workflow was not present in the returned exact-head run set.
+- This is focused journal hardening, not complete issue #87 acceptance: multi-file atomicity, fault-injected crash recovery, Windows/POSIX parity and independent review remain open.
+- No production data, credentials, deployments or write-capable NEXUS tools were changed.
