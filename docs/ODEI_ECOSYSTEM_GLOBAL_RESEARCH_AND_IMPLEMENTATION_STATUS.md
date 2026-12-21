@@ -2532,3 +2532,14 @@ A subsequent poll of all four workflow runs for exact head `d3d8b57a3e2d6587a91b
 - Desktop Release run `50734217214`: completed successfully; Windows, Linux and macOS packaging passed. The separate `Publish GitHub release assets` job was skipped by workflow design and is not a packaging failure.
 - PR #333 remains Draft and unmerged. Green workflows do not complete issue #87 crash-recovery, device acceptance, independent review or branch-protection requirements.
 - A Vercel bot comment on the PR reports deployment blocked by the free-tier daily deployment limit. No quota workaround or repeat deployment attempt is authorized; deployment remains deferred.
+
+
+## Exact-head CI reconciliation correction — PR #332 — 2026-12-21
+
+A fresh poll confirms all four workflow runs for the PR #332 head `cf04d82ea31355dde4c62a65c90b26420532d6b3` completed successfully:
+
+- API CI run `50733499661`: success.
+- API Container Build run `50733499742`: success.
+- Security Scanning run `50733499687`: success.
+- Desktop Release run `50733499680`: success.
+- PR #332 remains Draft/unmerged pending independent review, protected-branch requirements and the broader issue #87 acceptance criteria.
