@@ -600,3 +600,22 @@ def test_finish_rejects_excessive_receipt_nesting_without_finalizing(tmp_path):
 
     assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
     assert journal.receipt(root_key, transaction_id)["state"] == "pending"
+
+
+@pytest.mark.parametrize("invalid_state", [None, True, 123, [], {}, "pending", "COMMITTED"])
+def test_finish_rejects_noncanonical_terminal_state_without_finalizing(
+    tmp_path, invalid_state,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "d" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish(
+            transaction_id, state=invalid_state, receipt={"applied": []}
+        )
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    assert journal.receipt(root_key, transaction_id)["state"] == "pending"
