@@ -338,9 +338,10 @@ export async function completeODIDLogin(
   }
   const codes = callback.searchParams.getAll("code");
   const states = callback.searchParams.getAll("state");
+  const providerErrors = callback.searchParams.getAll("error");
   const code = codes.length === 1 ? codes[0] : null;
   const state = states.length === 1 ? states[0] : null;
-  const providerError = callback.searchParams.get("error");
+  const providerError = providerErrors.length === 1 ? providerErrors[0] : null;
   let rawTransaction: string | null = null;
   try {
     rawTransaction = storage.getItem(TRANSACTION_KEY);
@@ -348,8 +349,15 @@ export async function completeODIDLogin(
   } catch {
     throw new ODidOAuthError("ODID login state could not be read securely.");
   }
-  if (providerError) throw new ODidOAuthError("ODID authorization was not completed.");
-  if (!code || code.length > 4_096 || !state || state.length > 256 || !rawTransaction) {
+  // Authorization error callbacks are still part of the same OAuth
+  // transaction. Validate the one-use state and transaction binding before
+  // accepting a provider error; otherwise an unsolicited callback could
+  // cancel a pending login without proving it belongs to this browser flow.
+  if (
+    !state || state.length > 256 || !rawTransaction
+    || providerErrors.length > 1
+    || (providerError !== null && (!providerError || code !== null))
+  ) {
     throw new ODidOAuthError("ODID authorization callback is incomplete.");
   }
   let transaction: LoginTransaction;
@@ -369,6 +377,10 @@ export async function completeODIDLogin(
     || transaction.createdAt > now || now - transaction.createdAt > TRANSACTION_TTL_MS
   ) {
     throw new ODidOAuthError("ODID login state is invalid or expired. Start login again.");
+  }
+  if (providerError) throw new ODidOAuthError("ODID authorization was not completed.");
+  if (!code || code.length > 4_096) {
+    throw new ODidOAuthError("ODID authorization callback is incomplete.");
   }
 
   const metadata = await discover(config, options.fetcher ?? fetch);
