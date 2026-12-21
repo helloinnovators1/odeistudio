@@ -175,7 +175,7 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
         if (
             not path
             or "\\" in path
-            or "\\x00" in path
+            or "\x00" in path
             or normalized_path.is_absolute()
             or normalized_path.as_posix() != path
             or any(part in {".", ".."} for part in normalized_path.parts)
