@@ -49,7 +49,7 @@ function hasNativeTarV8StreamSupport(source) {
   // input API and drains the remaining source for checksum verification.
   return source.includes("source.iterator({ destroyOnReturn: false })")
     && source.includes("finished(source.resume())")
-    && /input:\\s*source\\.iterator\\(/.test(source);
+    && /input:\s*source\.iterator\(/.test(source);
 }
 
 function patchNodeGypInstallFile(filePath) {
