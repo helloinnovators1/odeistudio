@@ -750,3 +750,17 @@ Research implications added to engineering gates:
 5. Durable job processing remains a first-class architecture concern, but provider-specific execution environments must not become mandatory dependencies.
 
 These sources inform the roadmap; they do not establish that the above ODEI features are implemented.
+
+## 47. PR #349 Node/Vite boundary correction — 2026-12-21
+
+Latest inspection of exact-head API CI run `50792116526` showed 138 existing web tests passing and the new indexer suite failing before test collection. Vite's resolver attempted to resolve the TypeScript 7 `./sync` subpath using import conditions, which the installed package does not export. The initial workaround (Node `createRequire` inside the ESM indexer) was insufficient while Vitest imported the ESM module through Vite.
+
+Correction pushed in commit `f09bd45267c235199eda9ce7f04a80dec0e2ace6`: the Vitest suite now launches the indexer as a child Node process and validates its JSON CLI output. This tests the real runtime boundary instead of asking Vite to transform a Node-only compiler entrypoint. The indexer itself retains `createRequire` for TypeScript 7 package exports and explicit compiler/program disposal.
+
+Fresh exact-head checks:
+- API CI run `50792465807`: pending, no jobs yet at poll.
+- Security Scanning run `50792465805`: queued, no jobs yet at poll.
+- Earlier API run `50792116526`: web suite failed (138 passed, indexer suite failed during module resolution); Windows Python 3.12, Ubuntu Python 3.10/3.12, MongoDB integration, desktop security and production smoke passed; Windows Python 3.10 was still running at inspection.
+- Security run `50792116570`: Web dependency audit, Desktop dependency audit, Python dependency audit and secret scanning passed; CodeQL remained in progress.
+
+PR #349 remains draft/open/unmerged. The Node-process test correction has not yet passed exact-head CI. No merge or deployment is claimed.
