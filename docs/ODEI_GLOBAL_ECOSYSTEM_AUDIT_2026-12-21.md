@@ -529,3 +529,11 @@ This refresh supersedes the earlier statement that no PR #347 runs had been retu
 - PR #347 is therefore not fully green. Its branch-push security workflow audits the PR branch itself, which does not contain PR #328's override; the PR merge-ref failure also needs a fresh run after confirming the current base branch. Do not claim retargeting alone resolves the security gate.
 
 The safe dependency sequence remains: independently review and merge PR #328 under protected-main rules; run a fresh security audit on the resulting main commit; then re-run PR #347 against that updated base and require every check to pass. No forced merge or deployment is authorized.
+
+
+## 32. PR #347 expanded resource-limit type coverage — new head
+
+- Added parameterized regression tests for float, string and null values across all three repository-index resource limits. This complements the existing boolean rejection tests and covers the strict integer-type contract.
+- New commit: `5405fa200b94269014f536a8eb77868ea3407698`.
+- Exact-head API CI `50788567206`, API Container Build `50788567129` and Security Scanning `50788567171` were queued at the latest inspection. No result is claimed for this new commit; previous green API/container runs and failed security audits apply to earlier heads only.
+- PR #347 remains draft/unmerged. Security acceptance still depends on the dependency remediation being merged into main and the new PR merge-ref Web audit passing.
