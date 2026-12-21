@@ -854,3 +854,14 @@ A fresh GitHub Actions lookup by exact commit SHA updates the workflow evidence 
 - **PR #357**, head `b019815c6495b42b925c849788845765072c9fae`: API CI [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), Security Scanning [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), and API Container Build [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752) all completed successfully.
 
 These results apply only to the exact SHAs above. They do not imply review approval, merge, successful Vercel preview, mainline remediation or production acceptance. The 30-module accounting remains 4 built foundations, 24 partial and 2 planned. NEXUS write-capable tools remain disabled pending live trusted approval dispatch and full recovery/verification acceptance.
+
+## Follow-up dependency remediation on M28/M29 branch — 2026-12-21
+
+The previously failing Web dependency audit on PR #355 was investigated and the known DOMPurify remediation from PR #328 was carried into the M28/M29 branch:
+
+- Updated `apps/web/package.json` to override transitive DOMPurify to `3.5.1`.
+- Updated `apps/web/package-lock.json` root override and the resolved DOMPurify package version, URL and integrity.
+- PR #355 head is now `6e4662f30e17cf17c06b0088450fa7c35b5ebe3c`; its description now accurately includes this dependency change and states validation is pending.
+- Exact-head workflow runs queued: Security Scanning [50899087640](https://github.com/helloinnovators1/odeistudio/actions/runs/50899087640), Desktop Release [50899087655](https://github.com/helloinnovators1/odeistudio/actions/runs/50899087655), and API CI [50899087641](https://github.com/helloinnovators1/odeistudio/actions/runs/50899087641).
+
+This is a source-level dependency remediation, not yet a verified security fix on PR #355. It requires the queued Web dependency audit and other exact-head checks to pass. No local npm install/audit, merge, deployment or production change is claimed.
