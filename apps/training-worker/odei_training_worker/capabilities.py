@@ -76,7 +76,11 @@ def _run_probe(command: list[str], timeout_seconds: float = 3.0) -> dict[str, An
             capture_output=True,
             text=True,
             timeout=timeout_seconds,
-            env={**os.environ, "LC_ALL": "C"},
+            # Hardware inventory commands are external executables. Do not expose
+            # API keys, cloud credentials, proxy passwords or other worker
+            # secrets inherited by the parent process to those subprocesses.
+            # The resolved executable path avoids needing PATH in the child.
+            env={"LC_ALL": "C"},
         )
     except (OSError, subprocess.TimeoutExpired):
         return {"available": False, "reason": "probe_failed"}
