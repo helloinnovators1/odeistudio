@@ -223,3 +223,27 @@ def test_repository_index_resource_limit_integer_boundaries(
     else:
         with pytest.raises(ValueError, match="outside the supported range"):
             RepositoryIndex(tmp_path, **{option: value})
+
+
+@pytest.mark.parametrize(
+    "query",
+    [r"(a+)+$", r"(a|aa)+$", r"\\1", r"a{1001}", r"a*a*"],
+)
+def test_regex_search_rejects_backtracking_and_unbounded_patterns(tmp_path, query):
+    (tmp_path / "a.txt").write_text("a" * 2000, encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    with pytest.raises(RepositoryIndexError):
+        index.search(query, regex=True)
+
+
+def test_regex_search_allows_bounded_safe_subset(tmp_path):
+    (tmp_path / "module.py").write_text("module.py\\nother.txt\\n", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    hits = index.search(r"\\w+\\.py", regex=True)
+
+    assert len(hits) == 1
+    assert hits[0].snippet == "module.py"
