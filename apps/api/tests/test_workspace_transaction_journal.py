@@ -596,6 +596,8 @@ def test_receipt_rejects_unknown_persisted_terminal_state(tmp_path):
         root_key, [_patch("main.py", "before", "after")], ["before"],
     )
     with closing(journal._connect()) as connection:
+        # Simulate on-disk corruption that bypassed SQLite's normal CHECK guard.
+        connection.execute("PRAGMA ignore_check_constraints = ON")
         connection.execute(
             "UPDATE patch_transactions SET state='unexpected' WHERE transaction_id=?",
             (transaction_id,),
@@ -676,7 +678,7 @@ def test_finish_rejects_excessively_nested_receipt_values(tmp_path):
         child = {}
         cursor["child"] = child
         cursor = child
-    with pytest.raises(ValueError, match="finite JSON"):
+    with pytest.raises(ValueError, match="nesting limit"):
         journal.finish(
             transaction_id, state="committed", receipt={"nested": nested},
         )
