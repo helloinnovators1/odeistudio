@@ -1990,3 +1990,16 @@ Recent benchmark and security work reinforces that ODEI must measure the complet
 6. Pin benchmark fixtures, model/harness/tool versions, budgets, seeds and verifier versions for reproducibility.
 
 These are research-derived evaluation requirements, not claims that the corresponding ODEI capabilities are already implemented or accepted.
+
+
+## Exact-head CI refresh — final poll for PRs #252 and #325
+
+- PR #252, head `d08730048635a597ad9ba61ac38db88ca61035fa`: Training Worker CI run `50721169010` passed. Security Scanning run `50721168989` completed successfully with all five jobs passed: desktop dependency audit, CodeQL Python/TypeScript, secret scanning, Python dependency audit and web dependency audit.
+- PR #325, head `e3a8d35e03f09419a286bc20b4caf59c8ba691a4`: API CI `50721172904`, API Container Build `50721172999`, Security Scanning `50721172822` and Desktop Release `50721173014` all completed successfully. Desktop packaging passed on macOS, Windows and Linux. GitHub release-asset publication was skipped, so no release assets or production deployment are claimed.
+- Both PRs remain Draft/open/unmerged. Exact-head CI success is not independent review, merge, release publication, deployment or production acceptance.
+
+## NEXUS governed agent-loop issue reconciliation
+
+Issue #88 remains the umbrella acceptance record for the full authenticated plan → owner approval → worker dispatch → durable continuation → proposal → owner approval → Companion apply → fresh snapshot → build/test → diagnostics → revised proposal → human acceptance journey. The feature stack has implemented important pieces including local execution, dependency-aware dispatch, cancellation, test-engineer worker bridge, evidence binding and governed provider tool-use conversion. It is still not accepted end-to-end: restart/lease-expiry/concurrency fault injection, complete Companion apply and fresh-snapshot verification, production worker hosting, live provider metering/failover, ODID staging and Windows 10 build 18362 acceptance remain open. Keep write-capable tools disabled until the end-to-end security and recovery suite passes.
+
+References: issue #88 https://github.com/helloinnovators1/odeistudio/issues/88; PR #252 https://github.com/helloinnovators1/odeistudio/pull/252; PR #325 https://github.com/helloinnovators1/odeistudio/pull/325.
