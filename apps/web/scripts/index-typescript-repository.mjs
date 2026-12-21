@@ -75,12 +75,17 @@ export function indexTypescriptRepository(workspaceRoot) {
     };
     program = api.createProgram(discovered.files, compilerOptions);
     const checker = program.getProject().checker;
+    // Only index files admitted by the bounded, symlink-aware discovery pass.
+    // The compiler may load additional project-local dependency files; those are
+    // needed for type checking but must never silently expand indexed scope.
+    const discoveredSet = new Set(discovered.files.map((file) => path.resolve(file)));
     const sourceFiles = program.getSourceFiles().filter((file) => {
       const absolute = path.resolve(file.fileName);
-      return inside(root, absolute) && EXTENSIONS.has(path.extname(file.fileName)) && !file.fileName.endsWith(".d.ts");
+      return discoveredSet.has(absolute);
     });
     const sourceSet = new Set(sourceFiles.map((file) => path.resolve(file.fileName)));
     const symbols = [], imports = [], references = [], declarationRecords = new Map(), symbolRecords = new Map();
+    let referencesTruncated = false;
 
     for (const source of sourceFiles) {
       const from = relative(root, path.resolve(source.fileName));
@@ -120,8 +125,12 @@ export function indexTypescriptRepository(workspaceRoot) {
           if (symbol && (symbol.flags & SymbolFlags.Alias)) symbol = checker.getAliasedSymbol(symbol);
           const declarations = symbol?.getDeclarations() ?? [];
           const target = declarations.map((declaration) => declarationRecords.get(declaration) ?? symbolRecords.get(symbol)).find(Boolean);
-          if (target && target.path !== from && references.length < MAX_REFERENCES) {
-            references.push({ from, to: target.path, symbol: target.name, symbol_id: target.id });
+          if (target && target.path !== from) {
+            if (references.length < MAX_REFERENCES) {
+              references.push({ from, to: target.path, symbol: target.name, symbol_id: target.id });
+            } else {
+              referencesTruncated = true;
+            }
           }
         }
         node.forEachChild(visit);
@@ -140,7 +149,7 @@ export function indexTypescriptRepository(workspaceRoot) {
       symbols: symbols.sort((a, b) => a.path.localeCompare(b.path) || a.start - b.start),
       imports: unique(imports, (row) => `${row.from}\0${row.to}\0${row.specifier}`).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
       references: unique(references, (row) => `${row.from}\0${row.symbol_id}`).sort((a, b) => a.from.localeCompare(b.from) || a.symbol.localeCompare(b.symbol)),
-      truncated: references.length >= MAX_REFERENCES,
+      truncated: referencesTruncated,
     };
   } finally {
     program?.dispose();
