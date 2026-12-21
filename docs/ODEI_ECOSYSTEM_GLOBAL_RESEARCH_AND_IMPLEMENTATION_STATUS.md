@@ -2688,3 +2688,15 @@ For head `c1162b9afb210417fc8f16387057f81903e64c7a`:
 - Added tests for oversized persisted receipt JSON and invalid receipt lookup transaction IDs in commit `d242f5e887a0bd61f1694d4954a4307ee18b1681`.
 - Latest PR #336 head is `d242f5e887a0bd61f1694d4954a4307ee18b1681`. No workflow runs were returned for this head at the latest poll; exact-head CI remains unverified.
 - PR #336 remains Draft/unmerged. This work does not close issue #87 or establish complete multi-file crash-recovery acceptance.
+
+
+#### PR #336 latest receipt-hardening coverage — 2026-12-21
+
+Latest head: `83148e650bbd0b0ac401c9a133935614d50c562f`.
+- Added guards for excessively nested receipt values during serialization and parsing; RecursionError is converted to a validation failure / corrupt-journal error rather than escaping the journal boundary.
+- Added regression tests for nested JSON and persisted nested payloads, in addition to oversized receipts and invalid lookup transaction IDs.
+- Exact-head workflows now queued/pending:
+  - API CI push run 50755824761; PR run 50755830528.
+  - Security Scanning push run 50755824758; PR run 50755830392.
+  - API Container Build PR run 50755830374.
+- No passing result is claimed for this head until these runs complete.
