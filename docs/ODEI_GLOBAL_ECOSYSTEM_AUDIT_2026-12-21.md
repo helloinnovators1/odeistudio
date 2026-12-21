@@ -248,3 +248,13 @@ Interpretation: this exact head demonstrates delayed job creation rather than a 
 The current workflow definitions inspected on main are `.github/workflows/security.yml` and `.github/workflows/api-ci.yml`. Security Scanning has push, pull_request, weekly schedule and workflow_dispatch triggers, no path filters, and `cancel-in-progress: false`. API CI intentionally has code-path filters plus workflow_dispatch. The latest Companion runtime change affects a code path and therefore correctly triggers API CI.
 
 Do not reuse these run results for later commits: they apply only to the exact head above.
+
+
+## 13. Companion terminal-state validation follow-up
+
+- PR #343 advanced to head `276ea45d9ea879abcbac3c60a7741eed814f70a2`.
+- `DurableWorkspaceJournal.finish` now checks the terminal state is a string before membership validation. This avoids leaking a Python `TypeError` for unhashable attacker-controlled values and normalizes invalid state input to the journal's documented `ValueError` boundary.
+- Added regression cases for `None`, booleans, integers, list/dict values, non-terminal state and non-canonical case.
+- The preceding exact head `8275aae83b616e8bf002f1e86fe6fd9e6e00aac5` completed all three workflows successfully: API Container Build `50784487636`, Security Scanning `50784487609`, API CI `50784487658` (all eight jobs, including Windows Python 3.10/3.12, Ubuntu Python 3.10/3.12, MongoDB integration, browser E2E and desktop IPC security).
+- The current head is newer; at audit time the commit-runs API returned no exact-head runs for `276ea45d9ea879abcbac3c60a7741eed814f70a2`. Previous green checks must not be represented as validation of this newest change.
+- PR #343 remains draft and unmerged; full issue #87 acceptance remains open.
