@@ -119,14 +119,9 @@ export function indexTypescriptRepository(workspaceRoot) {
       if (!discoveredSet.has(absolute)) {
         return originalGetSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
       }
-      try {
-        return ts.createSourceFile(
-          fileName, readStableFile(root, absolute).toString("utf8"), languageVersionOrOptions, true,
-        );
-      } catch (error) {
-        onError?.(error instanceof Error ? error.message : "Unable to safely read TypeScript source.");
-        return undefined;
-      }
+      return ts.createSourceFile(
+        fileName, readStableFile(root, absolute).toString("utf8"), languageVersionOrOptions, true,
+      );
     };
     program = ts.createProgram(discovered.files, compilerOptions, host);
     const checker = program.getTypeChecker();
