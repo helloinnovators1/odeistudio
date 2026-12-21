@@ -47,3 +47,17 @@ No data, credentials, cluster settings or access rules were changed. Confirm the
 - Keep NEXUS write-capable tools disabled until encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approvals, lease fencing, restart recovery and independently verified results pass end-to-end tests.
 - Keep training execution disabled until isolated worker enforcement, resource limits, signed worker identity, checkpoint/recovery, evaluation and artifact promotion pass.
 - Do not promote production or alter the production database until source identity and backup/restore acceptance are verified.
+
+
+## PR #255 responsive Studio/IDE validation refresh
+
+Exact head `048897d34cbb90a48e30e8b6023354972feae3c3` completed:
+- API CI run `50147773444`: 8/8 jobs passed, including web E2E and MongoDB integration.
+- Security Scanning run `50147773459`: 5/5 jobs passed, including CodeQL Python/TypeScript and dependency/secret audits.
+- Desktop Release run `50147773491`: Windows, Linux and macOS packaging passed; GitHub release asset publication skipped.
+
+The web E2E viewport matrix includes mobile, tablet, short desktop and wide desktop sizes and checks horizontal overflow for Studio home and IDE entry. This is automated viewport evidence, not full authenticated real-device, keyboard/screen-reader or production acceptance. PR #255 remains Draft/unmerged. Evidence comment: https://github.com/helloinnovators1/odeistudio/pull/255#issuecomment-7901588110
+
+## PR #252 security workflow latest poll
+
+Security Scanning run `50728044137` has now created all five jobs. Secret scanning, Python dependency audit, desktop dependency audit and web dependency audit passed. CodeQL Python/TypeScript remains in progress. The run is therefore incomplete, not a pass. Dedicated Training Worker CI `50728044083` passed.
