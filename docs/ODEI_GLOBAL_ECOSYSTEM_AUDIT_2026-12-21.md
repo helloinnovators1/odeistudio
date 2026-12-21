@@ -848,3 +848,16 @@ The active open-issue inventory was refreshed. Highest-priority acceptance track
 No new production settings, credentials, database data, branch protection, or deployment settings were changed in this refresh. NEXUS write-capable tools and model-training execution remain gated. Vercel quota is not bypassed. Draft PRs remain unmerged pending review and their specific acceptance evidence.
 
 This section records an audit/status refresh, not implementation completion. The next code changes must be made in isolated feature branches and validated against exact heads; no claim of autonomous background execution is made.
+
+
+## 54. Regex guard CI failure traced to stacked-branch dependency ancestry — 2026-12-21
+
+A fresh inspection of PR #348 exact-head workflows found:
+- API CI `50790382972`: all 8 jobs passed.
+- API Container Build `50790383059`: passed.
+- Security Scanning `50790382778`: failed only Web dependency audit; Python audit, desktop audit, CodeQL and secret scanning passed.
+- The Web audit log identified vulnerable DOMPurify `<=3.4.18` inherited through Monaco and advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j.
+
+The source of this failure was branch ancestry: PR #348 was stacked on the repository-index PR #347, whose feature branch did not carry the DOMPurify 3.5.1 override from the desktop/dependency remediation PR #328. Retargeted PR #348 directly onto PR #328's remediation branch while retaining its existing head and all stacked repository-index commits. This makes the dependency remediation part of the proposed comparison instead of duplicating or hand-editing the dependency tree.
+
+PR #348 remains draft/open. The prior exact-head security failure is recorded and must not be described as passing. Fresh post-retarget security scan and API/container checks are required; no merge or deployment is claimed.
