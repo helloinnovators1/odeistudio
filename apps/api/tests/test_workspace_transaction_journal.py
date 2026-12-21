@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from contextlib import closing
 
 import pytest
 
@@ -486,3 +487,53 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("root_key", [
+    "g" * 64,
+    "A" * 64,
+    "a" * 63,
+    "a" * 65,
+    None,
+])
+def test_journal_requires_canonical_sha256_root_key_at_all_read_write_boundaries(
+    tmp_path, root_key,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = _patch("main.py", "old", "new")
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [patch], ["old"])
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "transaction-1")
+
+
+def test_pending_revalidates_persisted_patch_hashes_and_paths(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "a" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+    with closing(journal._connect()) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            ('[{"patch":{"path":"../escape.py","operation":"update","base_sha256":"'
+             + hashlib.sha256(b"before").hexdigest()
+             + '","result_sha256":"' + hashlib.sha256(b"after").hexdigest()
+             + '","content":"after"},"before":"before"}]', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_pending_rejects_tampered_before_image_hash(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(root_key, [_patch("main.py", "before", "after")], ["before"])
+    with closing(journal._connect()) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            ('[{"patch":' + __import__("json").dumps(_patch("main.py", "before", "after"))
+             + ',"before":"tampered"}]', transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
