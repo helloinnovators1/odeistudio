@@ -163,7 +163,7 @@ class MacDeploymentWorker:
             raise MacDeploymentConflict("Claimed deployment revision is invalid")
         if attempt.get("state") != "running" or attempt.get("worker_id") != self.worker_id:
             raise MacDeploymentConflict("Worker must own a claimed running deployment attempt")
-                adapter = self.providers.get(provider_name)
+        adapter = self.providers.get(provider_name)
         try:
             if adapter is None:
                 raise ValueError("No approved provider adapter is configured")
