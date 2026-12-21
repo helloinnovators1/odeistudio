@@ -1,0 +1,137 @@
+# ODEI Studio — Global Ecosystem Research and Live Implementation Audit
+
+**Audit date:** 2026-12-21  
+**Repository:** `helloinnovators1/odeistudio`  
+**Product identity:** ODEI Studio. Zuri OS is an integration/deployment host, not the product.  
+**Release disposition:** PRODUCTION NO-GO. This document is a repository audit, not a production-readiness certification.
+
+## 1. Audit method and confidence
+
+This update reconciles the live `main` README, `docs/ECOSYSTEM.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/MODULE_CATALOG.md`, and current open GitHub issues/PRs inspected on 2026-12-21. The canonical module catalog currently labels itself a 2026-11-30 snapshot, while implementation status says its authoritative snapshot is 2026-11-29 and reconciliation date 2026-12-03. Therefore the historical 30-module counts (4 built foundations, 23 partial, 3 planned) are retained as historical counts only; they are not asserted as a freshly recounted live status.
+
+A feature is not complete merely because a branch, PR, design, test, or successful workflow exists. Distinguish: merged implementation; unmerged feature-branch implementation; exact-head CI evidence; staging/production acceptance. This audit does not claim any deployment, merge, credential rotation, migration, or production acceptance.
+
+## 2. Whole-ecosystem research map
+
+| Domain | Global systems / patterns to study | ODEI integration target |
+|---|---|---|
+| AI-native IDE | Cursor, Claude Code, Qoder, Copilot | Responsive multi-pane IDE, agent panel, contextual editing, diff/review |
+| Autonomous coding | OpenHands, SWE-agent, Aider, Continue | Repository-aware plan/implement/test/repair workflow |
+| Agent orchestration | LangGraph, AutoGen, CrewAI patterns | ODEI-owned durable state machine; do not add competing orchestration core |
+| Cloud models | OpenAI, Anthropic, Gemini, DeepSeek, Groq, Together, Fireworks, Mistral, Azure | Provider-neutral adapters, routing, budgets, usage reconciliation |
+| Local inference | Ollama, LM Studio, vLLM, llama.cpp | Local model discovery, health, context limits and safe routing |
+| Repository intelligence | ASTs, Tree-sitter, language servers, embeddings, Qdrant patterns | Project-scoped index, symbols, references, dependency graph, provenance |
+| Tool ecosystem | MCP, skills, browser automation | Typed/versioned schemas, capability grants, tenant-scoped credentials |
+| Identity | OIDC, OAuth 2.1, PKCE, JWKS, RBAC | ODID issuer/client/audience/scope lifecycle and server authorization |
+| Execution | OCI containers, isolated workers, worktrees | Hardened worker fleet, resource limits, restricted egress and artifacts |
+| Deployment | Vercel, VPS, Docker, Kubernetes | Explicit provider adapters and deployment-owned profiles |
+| MAC control plane | Provider APIs, secret managers, DNS/TLS and environment governance | Server-side secret references, approval, reconciliation and rollback |
+| MAD operations | OpenTelemetry, SLOs, incident response | Measured telemetry, alerts, MTTR, rollback and audit correlation |
+| Model training | Dataset lineage, isolated jobs, checkpoints, evaluation registries | Signed job envelopes, lease fencing, quotas, evaluation and promotion gates |
+| Desktop | Electron, secure IPC, code signing and auto-update | Windows/macOS/Linux packaging, secure bridge, upgrade/recovery |
+| Multimodal | Speech/realtime APIs, image understanding, video capture | Consent-led image/voice/realtime workflows and safe artifact handling |
+| Automation | Durable queues, schedulers, idempotency and workflow recovery | Restart-safe jobs, cancellation, retries, deduplication |
+| Security | Threat modeling, supply-chain security, sandbox escape prevention | Tenant isolation, least privilege, approval binding, audit, secret hygiene |
+| CI/CD | GitHub Actions, dependency review, SBOM, reproducible builds | Exact-head required checks, review gates, signed release artifacts |
+| Product UX | IDE interaction patterns, accessibility, responsive design | Shared Studio shell, NEXUS, Projects, Repositories and Settings |
+| Evaluation | SWE-bench family, repository benchmarks, agent trajectory and security evaluations | Independent task success, regression, retrieval, security and recovery tests |
+
+### Research library
+
+- Anthropic, [Harness design for long-running applications](https://www.anthropic.com/research/harness-design-long-running-apps).
+- Google Cloud, [Designing better loops for reliable multi-agent coding](https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding).
+- [Engineering Reliable Coding Agents](https://arxiv.org/abs/2608.13867).
+- [E2E-SWE](https://arxiv.org/abs/2609.38335).
+- [OmniCode](https://arxiv.org/abs/2602.02262).
+- [CodeScaleBench](https://github.com/sourcegraph/CodeScaleBench/blob/public/docs/technical_reports/TECHNICAL_REPORT.md).
+- [AgentSWE](https://github.com/VectorSpaceLab/AgentSWE).
+- [Agent Retrieval Bench](https://github.com/eyuansu62/agent-retrieval-bench).
+- [SWE Atlas](https://scale.com/blog/swe-atlas-complete).
+- [SecRepoBench](https://doi.org/10.1145/3786181.3788703).
+- [SecureVibeBench](https://aclanthology.org/2026.acl-long.1107/).
+- [ABC-Bench](https://aclanthology.org/2026.findings-acl.1142/).
+- [Agent Security League](https://www.endorlabs.com/research/ai-code-security-benchmark).
+- [Security Architecture for the Agentic SDLC](https://www.augmentcode.com/guides/security-architecture-agentic-sdlc).
+
+These references inform design and evaluation; they do not establish that ODEI has implemented or passed the corresponding capabilities.
+
+## 3. Live implementation reconciliation
+
+### Mainline foundations documented in repository
+
+- API service: FastAPI configuration, health and readiness endpoints; MongoDB readiness requires a transaction-capable replica set or sharded topology.
+- Identity and tenancy: ODID PKCE/token lifecycle and server-side organization/project authorization foundations; real issuer/audience/JWKS/scopes and full isolation acceptance remain.
+- NEXUS: consent-gated authenticated chat/SSE, durable owner-scoped conversations, task/event/run/lease foundations, planning and approval components; complete governed tool loop is not accepted.
+- Workspace Companion: loopback pairing, bounded read-only workspace access and signed challenge-bound single-file apply; full transactional multi-file apply/recovery remains open.
+- Repository intelligence: project-scoped indexing/search/provenance foundations; full multilingual symbols, references, dependency graph, semantic evaluation and authenticated acceptance remain open.
+- MAC/MAD: server-enforced policy, environment revision/approval, deployment ledger, metrics and incident foundations; external provider and operational acceptance remain.
+- MCP/GitHub: integration and schema/tool-governance foundations; production app installation, OAuth lifecycle, webhooks and end-to-end tool governance remain.
+- Desktop: Electron host and privileged bridge exist; installer signing, native packaging, target OS/device and update/recovery acceptance remain.
+- Browser QA: Playwright/Chromium shell and responsive baseline exist; authenticated user journeys, accessibility and visual regression remain incomplete.
+- Demo data: merged MAC-governed synthetic fixture lifecycle and audited read-only preview are documented; product-wide filtering/labeling and autonomous cross-module journeys remain incomplete.
+
+### Unmerged feature work must remain separate from mainline status
+
+The current open issue #89 explicitly records a NEXUS runtime feature stack containing PR work #216, #217, #219, #220, #221 and #223, merged into `feat/nexus-real-local-demo-runtime` but not into protected `main`. Treat that as feature-branch implementation, not mainline delivery.
+
+### Current module status summary
+
+| Workstream | Status | Remaining acceptance |
+|---|---|---|
+| Studio IDE and shell | Partial | Full editor parity, responsive/authenticated workflows, accessibility |
+| NEXUS lifecycle | Partial | Encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approval, restart recovery, independently verified tool results |
+| Companion transactions | Partial | Durable before-images, ordered multi-file commit, reverse rollback, crash recovery, idempotent receipts, Windows/POSIX parity |
+| Repository intelligence | Partial | Multilingual symbol/reference/dependency indexing, freshness, retrieval quality, tenant isolation |
+| ODID and tenancy | Partial | Production issuer/client/audience/JWKS/scopes, invitation and complete route isolation tests |
+| MAC | Partial | Production vault/KMS and provider adapters, DNS/TLS, deployment execution and rollback |
+| MAD | Partial | Live telemetry, alert delivery, SLOs, MTTR and incident/on-call acceptance |
+| Model providers | Partial | Full registry, credential lifecycle, health, budgets, failover and usage reconciliation |
+| Training | Foundation / incomplete | Isolated workers, signed envelopes, resource quotas, checkpoint/cancel, evaluation and promotion |
+| MCP and skills | Partial | OAuth/refresh, tenant-scoped grants, cloud receiver and governed dispatch |
+| Automation and parallel agents | Partial | Durable orchestration, worktree isolation, restart recovery, cancellation and resumable sessions |
+| Browser automation | Planned / incomplete | Isolated browser workers, allowlists, artifact capture and replay-safe triggers |
+| Desktop | Partial | Reproducible signed Windows/macOS/Linux installers and device acceptance |
+| Multimodal | Partial | Voice/realtime/video and secure capture acceptance |
+| CI/CD and governance | Partial | Resolve pending-with-zero-jobs control-plane issue, exact-head checks, independent review and protection verification |
+| Production infrastructure | Not accepted | Canonical data source, secrets, network policy, backups/restore, monitoring, staging and rollback |
+
+## 4. Live open blockers found on 2026-12-21
+
+- [#269 — Actions runs pending with zero jobs](https://github.com/helloinnovators1/odeistudio/issues/269): investigate GitHub Actions scheduling/control-plane issue; do not call empty job arrays a pass or weaken protection.
+- [#265 — MongoDB production readiness](https://github.com/helloinnovators1/odeistudio/issues/265): latest issue evidence says FREE/IDLE Atlas cluster, 41 collections, 139 indexes and zero documents in inspected `odei_studio` collections; canonical source/backup must be identified before traffic cutover. Network access list and DB roles also need hardening.
+- [#87 — Companion multi-file transactions](https://github.com/helloinnovators1/odeistudio/issues/87): full journal, before-images, crash/fault recovery, rollback and cross-platform parity.
+- [#88 — NEXUS governed tool loop](https://github.com/helloinnovators1/odeistudio/issues/88): complete authenticated plan→approval→proposal→apply→test→diagnosis→repair→verification lifecycle.
+- [#86 — Repository intelligence](https://github.com/helloinnovators1/odeistudio/issues/86): language-aware indexing, retrieval provenance and security acceptance.
+- [#89 — Parallel agents and resumable sessions](https://github.com/helloinnovators1/odeistudio/issues/89): feature-stack integration and mainline acceptance.
+- [#90 — Browser automation, MCP and event-driven agents](https://github.com/helloinnovators1/odeistudio/issues/90): isolated automation and governed external integrations.
+- [#175 — DOMPurify vulnerability](https://github.com/helloinnovators1/odeistudio/issues/175): main currently resolves vulnerable DOMPurify via Monaco; do not use breaking `npm audit fix --force`.
+- [#63 — Main branch protection and required checks](https://github.com/helloinnovators1/odeistudio/issues/63): ruleset exists, but required-check integration and independent review acceptance still need evidence.
+- [#64 — Browser E2E/accessibility](https://github.com/helloinnovators1/odeistudio/issues/64): authenticated journeys, keyboard/screen-reader/axe and deterministic visual regression.
+- [#84 — Production deployment](https://github.com/helloinnovators1/odeistudio/issues/84): API and ODID production configuration and authenticated release acceptance remain absent.
+- [#170 — Project deletion/Companion lease/GridFS recovery](https://github.com/helloinnovators1/odeistudio/issues/170): do not enable deletion before worker drain, transaction, retention and crash-recovery acceptance.
+
+## 5. Parallel engineering work plan
+
+1. **CI/dependency remediation:** validate the existing PR #328 branch's DOMPurify 3.5.1 override and desktop tar/node-gyp changes with regenerated npm lockfiles, npm ci, web tests/build, audit, desktop security and packaging. Do not downgrade Monaco blindly.
+2. **Companion transaction work:** add fault injection at every journal, staging, replacement, flush and receipt boundary; test external edits, duplicate/case-fold paths, symlinks/reparse points and rollback.
+3. **NEXUS lifecycle:** finish exact approval binding, encryption, one-use consumption, worker fencing, restart recovery and independently verified tool outputs. Write-capable tools remain disabled until all security/recovery acceptance passes.
+4. **Repository intelligence:** add language-aware symbol extraction and dependency graph coverage; measure retrieval provenance, freshness, context budgets and cross-tenant isolation.
+5. **Parallel agents and automation:** integrate durable jobs, worktree lifecycle, DAG gates, cancellation, leases and restart recovery without introducing a second executor.
+6. **ODID/MAC/MAD:** validate production identity and provider adapters in non-production accounts; keep secrets server-side; prove measured telemetry and rollback.
+7. **MongoDB:** identify canonical production data source, backup and restore path, then apply least-privilege/network restrictions only after owner-confirmed source-of-truth and recovery plan.
+8. **Studio/desktop/accessibility:** continue responsive shell, global Google Fonts tokens, keyboard/focus/screen-reader journeys and native packaging.
+9. **Training and multimodal:** build isolated worker and consent/safety foundations; keep execution disabled until acceptance.
+10. **Release governance:** exact-head CI, independent review, protected-main enforcement, signed artifacts, staging smoke, restore and rollback drills.
+
+## 6. Non-negotiable safety gates
+
+- Do not enable NEXUS write-capable tools before secure approval and recovery acceptance.
+- Do not enable training execution before isolation, resource-limit and evaluation acceptance.
+- Do not cut over production traffic to the inspected empty database without identifying canonical data and validating restore.
+- Do not expose provider credentials in browser code or commit secrets.
+- Do not bypass GitHub required checks, retry a Vercel deployment against exhausted quota, or merge draft PRs without review.
+- Do not describe unmerged branches as mainline capabilities or passing CI as production acceptance.
+
+## 7. Completion reporting contract
+
+For every workstream, report: changed files/commit/PR; exact head SHA; tests and exact-head CI outcomes; unresolved failures; security and operational acceptance; and whether work is merged. Keep the module catalog and implementation status synchronized with code changes. Never claim "all fixed" until every defined acceptance gate has independently verified evidence.
