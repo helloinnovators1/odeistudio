@@ -364,6 +364,11 @@ describe("ODID OAuth PKCE client", () => {
       config, { storage, fetcher, now: 2_000 },
     )).rejects.toThrow("callback is incomplete");
 
+    expect(storage.values.size).toBe(1);
+    await expect(completeODIDLogin(
+      `https://studio.example.test/auth/callback?error=access_denied&state=${state}`,
+      config, { storage, fetcher, now: 2_000 },
+    )).rejects.toThrow("ODID authorization was not completed");
     expect(storage.values.size).toBe(0);
     expect(fetcher).toHaveBeenCalledOnce();
   });
