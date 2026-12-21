@@ -537,7 +537,7 @@ def test_journal_accepts_only_canonical_lowercase_sha256_root_key(tmp_path):
         ["not", "an", "object"],
         {"not_finite": float("nan")},
         {"not_finite": float("inf")},
-        {"invalid_unicode": "\\ud800"},
+        {"invalid_unicode": "\ud800"},
     ],
 )
 def test_finish_rejects_non_object_and_non_json_receipts_without_finalizing(
