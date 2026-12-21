@@ -814,3 +814,31 @@ This metadata recheck confirms PR state only; it does not imply fresh workflow s
 The 30-module inventory remains 4 built foundations, 24 partial and 2 planned. The new NEXUS source inspection documented above remains a confirmed integration gap: durable approval consumption is not yet connected to the model-tool dispatch call. Write-capable tools remain disabled.
 
 No PR was merged, no main-branch protection was bypassed, and no production database, deployment, credential or environment setting was changed during this recheck.
+
+## Repository-wide source and workflow re-audit — 2026-12-21
+
+### Confirmed current state
+
+- The 30-module catalog remains 4 built foundations, 24 partial and 2 planned. No module was promoted to Built based only on a design document, feature branch or passing workflow.
+- Issue [#88](https://github.com/helloinnovators1/odeistudio/issues/88) remains open. Its own history records test-engineer and isolated worker progress in the feature stack (#237–#241), but the complete owner-approved proposal → apply → fresh snapshot → build/test → repair → human acceptance journey and fault-injection acceptance are still outstanding.
+- Direct source inspection of PR #296 head `09c121241db3e25346882294032bdff601989900` confirms the `/nexus/chat/inspect` model-tool path is still read-only. `run_nexus_agent` invokes `governed_registry.execute(name, arguments)` without a trusted approval. The route constructs `GovernedToolRegistry` without an `approval_consumer` and registers its attached-excerpt/MCP tools with `approval_required=False`. The registry's optional `ToolApproval` interface and async Mongo approval store therefore do not establish a live approved-write path.
+- PR #296 head has successful API CI, Security Scanning and API Container Build. These checks validate the continuation/stop-fencing branch, not the missing approval dispatcher or full issue #88 acceptance.
+- PR #357 has successful exact-head API CI, Security Scanning and API Container Build. Its MongoDB concurrency test covers the one-use approval-consumption race; it is not the runtime bridge.
+- PR #328, #346 and #350 have successful exact-head workflow sets (API CI/security/container for #346/#350; API CI/security/desktop release for #328). All remain draft/open/unmerged.
+- PR #354 has successful exact-head API CI and Security Scanning. It remains draft/open/unmerged; persistent incremental indexing, deletion propagation, tenant isolation and retrieval evaluation remain open.
+- PR #355 exact-head Security Scanning failed at the Web dependency audit. The log reports DOMPurify `<=3.4.18` through the inherited Monaco Editor dependency and advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. PR #328 contains a remediation branch, but the remediation is not merged into main; #355 must not be described as security-green.
+- PR #351 commit `1c80a6bdb17589c934a00b3e50752bd418e8ed46` and PR #353 commit `1e92d72a6db840af25b1ddcb8d754882420eb84a` had successful Security Scanning. Subsequent documentation commits were added after that evidence; exact-head checks for those newer commits must be refreshed.
+
+### Work performed in this audit session
+
+- Added December 2026 agent-harness, runtime enforcement, coding-agent supply-chain and harness comparison research to `docs/RESEARCH_DECISIONS.md` on PR #351 branch. Commit: `d5a88ca613ae2f95e4c2b2819fb604102796c8e4`.
+- Updated `docs/MODULE_CATALOG.md` on PR #353 branch with the exact-head workflow refresh and the live NEXUS approval-dispatch source finding. Commit: `6bf953d90698149c90b48e3434e8639ea1581c29`.
+- No runtime code, production database, secrets, deployment settings or protected-main branch were modified in this audit session.
+
+### Remaining blockers
+
+1. Implement the trusted asynchronous approval-to-dispatch bridge in the actual NEXUS model-tool loop, with intent/result journaling, uncertain-outcome reconciliation and independent verification.
+2. Complete issue #88's end-to-end owner approval, patch apply, snapshot, worker test, repair and human acceptance flow with process/worker/Companion crash and duplicate-request fault injection.
+3. Merge dependency remediation only after independent review and protected checks; then refresh dependent branches such as #355 and rerun exact-head audits.
+4. Continue M13 repository-index persistence, M12 Companion transaction/recovery, M14–M17 worker/queue isolation, M28/M29 agent experiences and MAC/MAD/provider production acceptance in separate reviewed workstreams.
+5. Keep MongoDB Atlas and Vercel production release NO-GO until their recorded network, identity, capacity, secrets, backup/restore, staging and authenticated workflow gates pass.
