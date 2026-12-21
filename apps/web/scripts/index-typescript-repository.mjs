@@ -37,6 +37,46 @@ function collectSources(root) {
   visit(root);
   return { files, totalBytes };
 }
+function readStableFile(root, file) {
+  const canonical = fs.realpathSync(file);
+  if (!inside(root, canonical)) throw new Error("TypeScript source escaped the workspace root.");
+  const beforePath = fs.lstatSync(canonical);
+  if (!beforePath.isFile() || beforePath.nlink !== 1 || beforePath.size > MAX_FILE_BYTES) {
+    throw new Error("TypeScript source is linked, non-regular or oversized.");
+  }
+  const flags = fs.constants.O_RDONLY
+    | (fs.constants.O_NOFOLLOW ?? 0)
+    | (fs.constants.O_CLOEXEC ?? 0)
+    | (fs.constants.O_NONBLOCK ?? 0);
+  const descriptor = fs.openSync(canonical, flags);
+  try {
+    const before = fs.fstatSync(descriptor);
+    if (!before.isFile() || before.nlink !== 1 || before.size > MAX_FILE_BYTES
+      || before.dev !== beforePath.dev || before.ino !== beforePath.ino) {
+      throw new Error("TypeScript source changed before it could be read safely.");
+    }
+    const chunks = [];
+    let total = 0;
+    while (total <= MAX_FILE_BYTES) {
+      const buffer = Buffer.alloc(Math.min(65_536, MAX_FILE_BYTES + 1 - total));
+      const count = fs.readSync(descriptor, buffer, 0, buffer.length, null);
+      if (count === 0) break;
+      chunks.push(buffer.subarray(0, count));
+      total += count;
+    }
+    const after = fs.fstatSync(descriptor);
+    if (total > MAX_FILE_BYTES || total !== before.size
+      || before.dev !== after.dev || before.ino !== after.ino
+      || before.size !== after.size || before.mtimeMs !== after.mtimeMs
+      || before.ctimeMs !== after.ctimeMs) {
+      throw new Error("TypeScript source changed while it was being read.");
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
 function declarationKind(node) {
   switch (node.kind) {
     case ts.SyntaxKind.FunctionDeclaration: return "function";
@@ -55,7 +95,7 @@ function declarationName(node) {
   return name?.kind === ts.SyntaxKind.Identifier ? name.text : null;
 }
 
-/** Offline TypeScript 7 compiler index; not an authorization boundary. */
+/** Offline TypeScript 6 compiler index; not an authorization boundary. */
 export function indexTypescriptRepository(workspaceRoot) {
   const suppliedRoot = path.resolve(workspaceRoot);
   if (fs.lstatSync(suppliedRoot).isSymbolicLink()) throw new TypeError("Workspace root cannot be a symbolic link.");
@@ -69,12 +109,29 @@ export function indexTypescriptRepository(workspaceRoot) {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
     };
-    program = ts.createProgram(discovered.files, compilerOptions);
-    const checker = program.getTypeChecker();
-    // Only index files admitted by the bounded, symlink-aware discovery pass.
-    // The compiler may load additional project-local dependency files; those are
-    // needed for type checking but must never silently expand indexed scope.
+    // Override compiler reads for admitted workspace files so a path swapped to a
+    // symlink, hard link or changing file after discovery is rejected at read time.
     const discoveredSet = new Set(discovered.files.map((file) => path.resolve(file)));
+    const host = ts.createCompilerHost(compilerOptions);
+    const originalGetSourceFile = host.getSourceFile.bind(host);
+    host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
+      const absolute = path.resolve(fileName);
+      if (!discoveredSet.has(absolute)) {
+        return originalGetSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+      }
+      try {
+        return ts.createSourceFile(
+          fileName, readStableFile(root, absolute), languageVersionOrOptions, true,
+        );
+      } catch (error) {
+        onError?.(error instanceof Error ? error.message : "Unable to safely read TypeScript source.");
+        return undefined;
+      }
+    };
+    program = ts.createProgram(discovered.files, compilerOptions, host);
+    const checker = program.getTypeChecker();
+    // Compiler-loaded dependencies can support type resolution, but only admitted
+    // workspace files are included in the resulting index.
     const sourceFiles = program.getSourceFiles().filter((file) => {
       const absolute = path.resolve(file.fileName);
       return discoveredSet.has(absolute);
@@ -135,7 +192,7 @@ export function indexTypescriptRepository(workspaceRoot) {
     }
 
     const files = discovered.files.map((file) => {
-      const bytes = fs.readFileSync(file);
+      const bytes = Buffer.from(readStableFile(root, file), "utf8");
       return { path: relative(root, file), sha256: crypto.createHash("sha256").update(bytes).digest("hex"), size_bytes: bytes.length };
     }).sort((a, b) => a.path.localeCompare(b.path));
     const unique = (rows, key) => [...new Map(rows.map((row) => [key(row), row])).values()];
