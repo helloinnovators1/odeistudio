@@ -7,7 +7,7 @@
 
 ## 1. Audit method and confidence
 
-This update reconciles the live `main` README, `docs/ECOSYSTEM.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/MODULE_CATALOG.md`, and current open GitHub issues/PRs inspected on 2026-12-21. The canonical module catalog currently labels itself a 2026-11-30 snapshot, while implementation status says its authoritative snapshot is 2026-11-29 and reconciliation date 2026-12-03. Therefore the historical 30-module counts (4 built foundations, 23 partial, 3 planned) are retained as historical counts only; they are not asserted as a freshly recounted live status.
+This update reconciles the live `main` README, `docs/ECOSYSTEM.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/MODULE_CATALOG.md`, and current open GitHub issues/PRs inspected on 2026-12-21. The canonical module catalog's previous executive count (4 built foundations, 23 partial, 3 planned) did not match its 30 module inventory rows. A row-level recount on 2026-12-21 yields 4 built foundations, 24 partial and 2 planned. The module classification remains subject to source-by-source acceptance; these counts describe the current catalog rows, not production readiness.
 
 A feature is not complete merely because a branch, PR, design, test, or successful workflow exists. Distinguish: merged implementation; unmerged feature-branch implementation; exact-head CI evidence; staging/production acceptance. This audit does not claim any deployment, merge, credential rotation, migration, or production acceptance.
 
