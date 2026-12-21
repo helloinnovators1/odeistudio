@@ -2255,3 +2255,10 @@ Draft PR https://github.com/helloinnovators1/odeistudio/pull/329, head `0ee24c44
 Draft PR https://github.com/helloinnovators1/odeistudio/pull/330, head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`. The durable workspace journal now requires lowercase 64-character SHA-256 hex root keys at prepare, pending-read and receipt-read boundaries. Regression tests cover non-hex, uppercase, short, long and non-string identities. Tests and exact-head CI have not been verified in this session.
 
 These targeted validations do not complete issue #87's broader multi-file transaction acceptance (Windows reparse-point and POSIX descriptor-relative protection, complete fault injection at every persistence boundary, and physical Windows acceptance remain open). Neither PR authorizes additional write capabilities or production actions.
+
+
+### CI follow-up for PR #329
+The initial Security Scanning run for PR #329 exposed the existing web dependency audit finding: Monaco's dependency tree resolved DOMPurify 3.4.17, affected by high-severity advisories. The audit log explicitly warned that `npm audit fix --force` would downgrade Monaco to 0.53.0. Instead, PR #329 now carries the targeted DOMPurify 3.5.1 override and matching lockfile resolution, following the compatibility-preserving remediation in PR #328. Latest head after this correction: `54fffe2efc405fd3575ba97223323f3c0de6a7b8`; API CI and Security Scanning push runs were pending at last poll. The earlier web audit failure is not erased; the corrected-head rerun must pass before PR #329 is accepted.
+
+### CI state for PR #330
+PR #330 head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`: API CI and Security Scanning queued; API Container Build in progress at last poll. No pass is claimed.
