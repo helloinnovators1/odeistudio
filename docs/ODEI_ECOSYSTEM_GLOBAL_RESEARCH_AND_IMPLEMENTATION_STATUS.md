@@ -2142,3 +2142,13 @@ Corrected on branch `fix/odid-error-callback-state-validation-20261221`:
 Regression tests now prove that an unsolicited attacker-state callback cannot consume the pending transaction, and that the legitimate state-bound provider error can still complete the one-use error path. The duplicate-error-parameter test also proves malformed parameters do not consume valid state.
 
 Latest PR #327 head after correction: `1d8e08870a25edac493d49602ac48040e395fa0d`. Fresh exact-head workflow runs had not yet appeared at the time of this ledger update; no passing validation is claimed. This supersedes the earlier PR #327 note that described the transaction as consumed on any callback attempt.
+
+
+### PR #327 corrected-head CI scheduling observation — 2026-12-21
+
+For exact head `1d8e08870a25edac493d49602ac48040e395fa0d`:
+- API CI run `50724291450`: pending, Jobs API returned zero jobs.
+- Security Scanning run `50724291472`: pending, Jobs API returned zero jobs.
+- Desktop Release run `50724291471`: queued with three platform jobs created (Windows, Linux, macOS).
+
+This is a current recurrence of issue #269 on PR #327 after its ODID security correction. Do not count the empty API/security job lists as passes and do not blindly cancel or rerun. Preserve exact run IDs for infrastructure escalation; keep PR Draft/unmerged until exact-head API, security and desktop checks complete.
