@@ -75,3 +75,8 @@ This catalog is the canonical module count/status table. Update it in the same P
 - PR #346 exact current head: API CI, API Container Build and Security Scanning succeeded. PR #350 exact current head: API CI, API Container Build and Security Scanning succeeded. Both remain draft/open/unmerged and do not complete issue #87.
 - PR #296 remains an unmerged NEXUS continuation implementation. Issue #88 remains open; no live write-capable tool is authorized.
 - The module totals remain 4 built foundations, 24 partial and 2 planned. Passing feature-branch checks do not change these module classifications or establish production readiness.
+
+
+### NEXUS concurrency regression evidence — 2026-12-21
+
+PR [#357](https://github.com/helloinnovators1/odeistudio/pull/357) adds a real-MongoDB race test for two consumers of the same approved tool intent, asserting exactly one winner and exact persisted authorization bindings. Its exact-head API CI, Security Scanning and API Container Build all passed (runs [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752)). The PR is test-only and unmerged; it does not complete M10/issue #88 or enable write-capable tools. The real-MongoDB test must execute with its configured replica-set URI; a skipped integration test is not acceptance.
