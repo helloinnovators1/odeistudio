@@ -771,3 +771,15 @@ This update reconciles the current open PR heads. These are branch-level validat
 - PR [#357](https://github.com/helloinnovators1/odeistudio/pull/357), head `b019815c6495b42b925c849788845765072c9fae`, adds a real-MongoDB integration test racing two consumers against one approved tool intent. It asserts one successful consumer, one rejection, and persisted organization/project/conversation/principal/run/tool/argument-digest bindings.
 - Exact-head API CI [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), Security Scanning [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), and API Container Build [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752) all completed successfully.
 - This is test-only evidence for concurrent atomic one-use consumption. It does not integrate approval consumption into the live model-tool loop, prove full crash/restart recovery, independently verify tool results, close issue #88, or authorize write-capable tools. PR #357 remains draft/open/unmerged.
+
+
+## Follow-up PR and workflow reconciliation — 2026-12-21
+
+A fresh read of open pull requests and the exact PR #357 commit workflows confirms:
+
+- PR #357 remains draft/open/unmerged. Its head `b019815c6495b42b925c849788845765072c9fae` has API CI run [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), Security Scanning [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), and API Container Build [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752), all completed successfully.
+- PR #355 remains draft/open/unmerged. Its earlier Security Scanning result had a Web dependency audit failure on inherited DOMPurify 3.4.17; do not describe this PR as security-green until its base/dependency state is refreshed and exact-head checks pass.
+- PR #351, #353, #354, #355 and #357 remain open drafts in the latest connected GitHub search snapshot. Other feature PRs also remain open; a passing feature-branch workflow is not a merge or production acceptance.
+- The repository's global research, implementation inventory and M28/M29 specification are documentation/architecture artifacts. They do not substitute for the missing runtime integration and acceptance work.
+
+No production settings, credentials, database data or deployment state were changed by this reconciliation.
