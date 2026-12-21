@@ -393,3 +393,13 @@ For PR #343 intermediate head `fba85b14edf230492bfd786137113be677735ff7`, exact-
 PR #200 (`feat/project-deletion-drain-mainline-20261209`, head `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13`) is **open, draft and unmerged**, based on `main`. Its description documents the dependency-gate implementation and the expired-lease recovery/competing-worker follow-up. The currently fetched `main` version of `apps/api/odei_api/services/execution_runs.py` does not contain the `dispatch_gate` predicate in `claim_next`. Therefore the gate implementation must be reported as present in the PR #200 integration branch, not as delivered in protected mainline. Issue #195 remains open until the branch is reviewed, merged and its acceptance evidence is reconciled against main.
 
 This correction supersedes any wording that implies PR #200's dependency-gate implementation is already merged into main.
+
+
+## 21. Corrected Companion head — fresh workflow dispatch
+
+For PR #343 corrected head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`, GitHub Actions has created fresh exact-head workflows:
+- API Container Build `50787354559`: in progress.
+- API CI `50787354488`: pending at latest run-list poll.
+- Security Scanning `50787354622`: in progress.
+
+The Ubuntu Python 3.12 Ruff failure on the preceding head was diagnosed from job logs and corrected from `ValueError` to `TypeError` for the non-string persisted payload type guard. The corrected head's workflows must complete before the correction is accepted. No manual rerun or bypass was used.
