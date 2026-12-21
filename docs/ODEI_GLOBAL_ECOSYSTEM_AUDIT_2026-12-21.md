@@ -996,3 +996,12 @@ These sources update the research programme only; they do not imply the correspo
 - Keep NEXUS write-capable tools disabled until approval binding, one-use consumption, worker fencing, restart recovery and independent verification pass the governed lifecycle tests.
 - Do not enable third-party skills or MCP servers merely because their schema parses; require provenance, pinning, capability review and explicit authorization.
 - No Vercel deployment was attempted; deployment quota constraints remain. No production database, credentials or production traffic were changed.
+
+
+### 60.1 TypeScript indexer compatibility correction — 2026-12-21
+- The failed PR #349 web job was inspected directly. All four new indexer tests failed before exercising their assertions because Node could not resolve `typescript/sync`; the checked-out workspace lockfile installs TypeScript 7.0.2, whose package exports do not include that subpath.
+- Rather than fabricating or manually editing npm lockfile integrity data, the indexer was changed to use the package-root TypeScript compiler API (`require("typescript")`, `createProgram`, `getTypeChecker`) supported by the currently pinned workspace dependency. The index metadata now reports the actual compiler version.
+- Updated test assertion to validate the indexer identity and actual TypeScript 7.x version.
+- Commits: `d406e46bdd494a2409f678257b8455f645868f6a` (compiler API compatibility), `3997afba498e01218362529996355365be3a5ea5` (test expectation).
+- New PR #349 head: `3997afba498e01218362529996355365be3a5ea5`. GitHub Actions has materialized 13 check runs, all queued at the time of this audit refresh. Do not report them as passed until completed.
+- This is a targeted compatibility correction, not proof of the complete repository-index contract. If the package-root API is unavailable or behavior differs in TypeScript 7.0.2, the new exact-head test run must determine the next correction. Persistence, incremental invalidation, deletion propagation, tenant isolation and authenticated NEXUS integration remain open.
