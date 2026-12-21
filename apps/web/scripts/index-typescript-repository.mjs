@@ -4,7 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import * as ts from "typescript";
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
 const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
