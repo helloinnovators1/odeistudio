@@ -2326,3 +2326,10 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #331 desktop packaging exposed a compatibility-script false negative: the installed node-gyp's native tar-v8 support did not match the script's source-pattern heuristic, causing all three OS packaging jobs to stop before packaging.
 - PR #331 now reads the installed node-gyp package version and recognizes node-gyp 13.2+ as providing native tar-v8 support, avoiding an unnecessary source patch. Commits: `68f9d21791cdb193ecc88d458e7697c7cd3973bb` and `86b18cf00d57078ee73e9c7028d39835aca884c2`.
 - This is a proposed correction only; exact-head Desktop Release and API/security workflows must pass before the issue is considered resolved.
+
+
+## Desktop packaging follow-up — PR #330 and PR #331
+
+- PR #331 exact-head Desktop Release failed because the compatibility script rejected the installed node-gyp layout before packaging. The script now checks the installed node-gyp version and recognizes native tar-v8 support in 13.2+; commit `86b18cf00d57078ee73e9c7028d39835aca884c2`. Exact-head workflows are queued/pending; not yet verified.
+- The same correction has been applied to PR #330, commit `ed349a3c7ee91014cb9a66f1fcd45af35cdac8ce`. No workflow runs were visible for that exact head at the latest poll; verification is outstanding.
+- PR #330's previous desktop workflow failure remains recorded against its earlier head and must not be represented as a successful packaging result.
