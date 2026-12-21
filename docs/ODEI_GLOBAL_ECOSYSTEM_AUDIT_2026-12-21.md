@@ -342,3 +342,21 @@ PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2` is now fully gree
 - Updated the regression's docstring to make the invariant explicit: both cases start with the filesystem post-image applied, and durable journal state—not the caller's exception—decides whether restart keeps or reverses the change.
 - GitHub recalculated the merge ref to `045b26273336a75568a774411d065b74cd5785bc`; no workflow runs were returned for the refreshed head/merge ref at the last poll.
 - The earlier Web audit failure `50786066025` belongs to the old merge ref based on main and reported the known DOMPurify 3.4.17 dependency. It is not evidence that the retargeted merge ref has passed; await fresh checks.
+
+
+## 18. Companion persisted-journal read hardening — 2026-12-21
+
+PR #343 advanced beyond the previously green exact head. New branch head: `fba85b14edf230492bfd786137113be677735ff7`.
+
+The journal's `pending(root_key)` read path previously checked the outer list/entry shape but did not re-run the complete manifest validation against persisted SQLite content. The updated implementation now:
+- Revalidates persisted patch schema, normalized paths, duplicate/case-fold path collisions, operation semantics, before-image and result hashes, strict UTF-8, and aggregate byte budgets before exposing recovery records.
+- Rejects duplicate JSON object keys and non-standard NaN/Infinity constants.
+- Validates transaction identifier shape when reading pending records.
+- Caps serialized payload reads at 32 MiB and fails closed on oversized, malformed, or excessively nested JSON.
+- Adds tests for traversal paths, invalid before-image types, duplicate JSON keys, non-standard constants, oversized payloads and deeply nested payloads.
+
+The test fixture imports SQLite explicitly. The changes are committed on the PR #343 feature branch, not mainline.
+
+**Validation boundary:** the prior PR #343 head `276ea45d9ea879abcbac3c60a7741eed814f70a2` passed API CI 8/8, API Container Build and Security Scanning 5/5. Those results do not validate the newer persisted-journal read changes. At this update, the latest head has no returned exact-head workflow runs yet. Do not reuse earlier green checks. Await exact-head API CI, container and security results before considering this increment validated.
+
+Issue #87 remains open for complete transaction fault-injection coverage, crash recovery, rollback guarantees and Windows/POSIX parity. PR #343 remains draft/unmerged. No production deployment or unsafe execution enablement is claimed.
