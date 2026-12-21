@@ -1374,3 +1374,26 @@ This research delta adds current 2026 literature and official documentation to t
 - **M29/M30:** shared runtime exposed through desktop, CLI, cloud/background agents and provider infrastructure.
 
 No implementation status is upgraded by this research update. The module catalog remains 4 built foundations, 24 partial and 2 planned; all feature PRs remain subject to review, merge and production acceptance.
+
+
+## 2.1 Research refresh — 2026-12-21
+
+Recent literature reinforces that the agent harness—not the base model alone—is the operational unit that must be designed and evaluated. A July 2026 governance report on agent harnesses identifies bounded iteration, read-only parallelism, controlled writes, resumable sessions, scoped permissions, lifecycle hooks and trajectory retention as recurring reliability patterns. It also identifies prompt injection, credential exposure, memory poisoning, delegation privilege escalation and long action chains as runtime risks. Source: [Engineering and Governing the Agent Harness (UNU, 2026-07-21)](https://unu.edu/publication/engineering-and-governing-agent-harness-technology-and-policy-framework-runtime-layer).
+
+A 2026 scoping survey of AI coding agents organizes systems by interaction paradigm, computational architecture, deployment form, orchestration and human oversight. It highlights repository context, planning, tool use, multi-agent coordination and benchmark limitations, and cautions that autonomy varies across bounded workflows. Source: [From Code Completion to Agentic Development (Springer, 2026)](https://link.springer.com/article/10.1007/s41019-026-00371-9).
+
+Additional 2026 work emphasizes system-level evaluation: [Engineering Reliable Coding Agents](https://arxiv.org/abs/2608.13867) studies the combined model, harness, execution state, retrieval, memory, permissions and verification system; [Harness-Native Software Engineering](https://research.chaitanya.science/papers/harness-native-software-engineering.pdf) frames the harness control plane around context ingress, action mediation, execution, persistence, verification, recovery, delegation and governance. A December 2026 specification-driven engineering proposal separates specification quality, execution control and output assurance; it is a proposed framework, not proven production effectiveness: [Software Engineering 3.0](https://arxiv.org/abs/2612.25996).
+
+Security research reinforces defense-in-depth for tool-using code agents. A November 2026 survey of code-agent security maps attack chains across untrusted inputs, tools, memory and supply chain, and recommends prevention, detection, containment and recovery rather than prompt-only safeguards. Source: [A focused survey of code agent security](https://www.sciencedirect.com/science/article/pii/S0950584926002776). A study of MCP code-execution designs reports potential coordination and token-efficiency benefits alongside a larger execution attack surface, supporting isolated execution and semantic authorization rather than unrestricted code execution: [From Tool Orchestration to Code Execution](https://arxiv.org/abs/2602.15945).
+
+### Architecture consequences for ODEI
+
+1. Treat NEXUS as a governed durable harness: persist task intent, plan version, actor/project scope, tool request, approval, execution receipt, verification evidence and recovery checkpoint as linked records.
+2. Separate read-only discovery from state-changing capabilities. Parallelize bounded reads; require scoped, one-use authorization and explicit approval for writes and external side effects.
+3. Bind every tool result to the exact principal, organization, project, run, tool schema/version, normalized arguments and idempotency key. Verify effects independently before reporting success.
+4. Make interruption and recovery first-class: checkpoint at safe boundaries, fence stale workers, persist results before acknowledging, and test process death at every transition.
+5. Treat repository files, issue text, browser pages, MCP responses, skills and model output as untrusted data. Enforce authorization and validation outside the model; sandbox execution and restrict egress.
+6. Evaluate the complete model–harness pair with long-horizon tasks, fault injection, adversarial tool inputs, retrieval provenance, security regressions, latency and cost—not model benchmarks alone.
+7. Keep M28/M29 runtime work aligned with ODEI's MongoDB task/event model and existing worker/approval architecture; do not add a competing orchestration framework as a substitute for missing lifecycle guarantees.
+
+These are design implications derived from the cited research, not claims that ODEI has already implemented the corresponding capabilities.
