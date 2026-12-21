@@ -2125,3 +2125,20 @@ PR #327 originally failed security scanning because Monaco resolved a vulnerable
 - Propagated the exact validated PR #328 versions of `apps/desktop/scripts/patch-node-gyp.cjs`, `apps/desktop/tests/security.test.cjs`, `apps/web/package.json` and `apps/web/package-lock.json` onto PR #327 branch `fix/odid-error-callback-state-validation-20261221`.
 - Resulting branch head: `2a52c73a058a3aa94a9ee190c2a182eeb8e19de7`.
 - GitHub had not created new exact-head workflow runs at the time of this update. No passing result is claimed until the new head's API, security and desktop workflows complete.
+
+
+## ODID PKCE callback non-consumption correction — 2026-12-21
+
+A follow-up code review of PR #327 identified a security flaw in the initial callback fix: the callback handler removed the pending PKCE transaction from session storage before validating the callback state. Although an unsolicited error callback could no longer be accepted as a provider error, an attacker-controlled invalid state could still delete the legitimate pending transaction and cause login denial of service.
+
+Corrected on branch `fix/odid-error-callback-state-validation-20261221`:
+- Read and validate the pending transaction without consuming it.
+- Verify exact state, issuer, client ID, redirect URI, resource, verifier shape and transaction TTL first.
+- Validate callback parameter cardinality and error/code ambiguity before consumption.
+- Consume the transaction synchronously only after state and callback shape are valid, before any network request.
+- A valid state-bound provider error still consumes the one-use transaction.
+- Invalid or unsolicited state and malformed callback parameters preserve the legitimate pending transaction.
+
+Regression tests now prove that an unsolicited attacker-state callback cannot consume the pending transaction, and that the legitimate state-bound provider error can still complete the one-use error path. The duplicate-error-parameter test also proves malformed parameters do not consume valid state.
+
+Latest PR #327 head after correction: `1d8e08870a25edac493d49602ac48040e395fa0d`. Fresh exact-head workflow runs had not yet appeared at the time of this ledger update; no passing validation is claimed. This supersedes the earlier PR #327 note that described the transaction as consumed on any callback attempt.
