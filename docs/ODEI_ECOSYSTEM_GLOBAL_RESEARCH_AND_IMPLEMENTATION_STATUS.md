@@ -2354,3 +2354,21 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #331 reran all exact-head workflows after node-gyp regression tests (`7a7b3dbb12b6bc4e1ff8c70d6ad1337f258b3aad`); Desktop Release in progress, API CI/container/security queued. No pass claimed yet.
 - PR #332 test suite exposed an exception-contract mismatch: non-object receipts intentionally raise `TypeError`, but tests expected `ValueError`. Corrected the tests to expect `TypeError` for non-object receipts and `ValueError` for non-finite JSON values in commit `6cacd1c0cac2ff231ce1ed0679f63b0104281ccd`. New exact-head API/container/security workflows queued/in progress.
 - PR #333 API CI exposed Ruff import ordering in the new journal test module. Corrected import ordering in commit `705511cd74b87d6e72a8810e49ef4e66fd254827`; exact-head workflows pending. No test pass claimed.
+
+
+## Research refresh and implementation evidence — 2026-12-21
+
+### Additional benchmark research
+- RepoCBench (2026): repository-level C code generation across 200 practical C tasks; supports language-specific repository acceptance rather than relying on Python-only coding tests. https://www.sciencedirect.com/science/article/pii/S0957417426021512
+- Coding Agent Index v2.1 methodology: combines repository issue work, terminal execution and repository Q&A; reports task-level reliability, cost, tokens and time. https://artificialanalysis.ai/methodology/coding-agents-benchmarking?v=20261011
+- ABC-Bench: 224 backend tasks across 8 languages and 19 frameworks, requiring containerized services and external E2E API tests. https://aclanthology.org/2026.findings-acl.1142/
+- SWE-Gate: functional tests alone miss review constraints; in its reported evaluation, 221 of 644 functionally passing repairs failed review-derived constraints. https://arxiv.org/abs/2609.04167
+- SWE-CC: repository governance/process policies matter in addition to output tests; reports policy violations during intermediate agent execution. https://arxiv.org/abs/2610.06193
+- CodeScaleBench: paired MCP/context retrieval comparison across 370 tasks; supports measuring retrieval quality and cost against matched baselines. https://github.com/sourcegraph/CodeScaleBench/blob/public/docs/technical_reports/TECHNICAL_REPORT.md
+
+### Implementation follow-up
+- PR #330: macOS and Linux desktop packaging jobs passed on head `a8ac35e049a327e98cd524ab37290f79bf1b91ec`; Windows was still in progress at the latest poll. Container build passed; API CI and Security were queued. Not a full platform pass.
+- PR #331: macOS and Linux desktop packaging jobs passed on head `7a7b3dbb12b6bc4e1ff8c70d6ad1337f258b3aad`; Windows was still in progress. Container build passed; API CI and Security were queued.
+- PR #332: receipt test expectations corrected in `6cacd1c0cac2ff231ce1ed0679f63b0104281ccd`; API CI, Security and Container were pending/queued at latest poll.
+- PR #333: Ruff import ordering corrected in `705511cd74b87d6e72a8810e49ef4e66fd254827`; exact-head API CI, Security and Container were pending/queued at latest poll.
+- These PRs remain drafts. No merge, production deployment or production database changes were made.
