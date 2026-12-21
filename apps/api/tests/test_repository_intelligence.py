@@ -191,6 +191,7 @@ def test_repository_analysis_accepts_integer_chunk_limit():
         "./src/module.py",
         "src\\\\module.py",
         "C:/workspace/module.py",
+        "\x00secret.py",
     ],
 )
 def test_repository_analysis_rejects_noncanonical_or_unsafe_paths(path):
