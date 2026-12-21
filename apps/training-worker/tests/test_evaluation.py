@@ -84,7 +84,7 @@ def test_malformed_metric_mappings_are_rejected(results, thresholds):
     (["min"], 0.95, 0.9),
     ("min", 10**10000, 0.9),
     ("max", 0.95, 10**10000),
-])
+], ids=["unhashable-direction", "overflowing-actual", "overflowing-threshold"])
 def test_malformed_direction_and_overflowing_numbers_are_rejected(direction, actual, threshold):
     with pytest.raises(EvaluationError):
         evaluate_metrics(
