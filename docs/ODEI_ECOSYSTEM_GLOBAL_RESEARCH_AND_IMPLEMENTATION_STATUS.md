@@ -2485,3 +2485,23 @@ The pending-journal reader previously checked only the outer record shape. It no
 - API CI: web, MongoDB integration and Windows Python 3.10 passed; Windows Python 3.12 remains in progress; Ubuntu Python 3.10/3.12, desktop-security and production-smoke-script remain queued.
 - Security Scanning: five jobs are queued; no security pass is claimed.
 - PR #333 remains Draft/unmerged. Do not promote to ready/merge until all required exact-head checks complete and independent review is satisfied.
+
+
+## Workflow reconciliation follow-up — 2026-12-21
+
+### PR #332
+- Exact-head API CI run `50733499661`: desktop-security, Windows Python 3.10, MongoDB integration, production-smoke-script, Ubuntu Python 3.12, Windows Python 3.12 and Ubuntu Python 3.10 passed; web job remains in progress.
+- Exact-head Security run `50733499687`: Web dependency audit, CodeQL Python/TypeScript, secret scanning, Python dependency audit and Desktop dependency audit all passed.
+- API CI is not fully green until the web job completes. PR remains Draft/unmerged.
+
+### PR #333
+- Exact-head Desktop Release: Linux and macOS passed; Windows remains in progress.
+- API CI: web, MongoDB integration, Windows Python 3.10 and Windows Python 3.12 passed; Ubuntu Python 3.10 remains in progress; Ubuntu Python 3.12, desktop-security and production-smoke-script remain queued.
+- API Container Build passed. Security: Desktop dependency audit passed; web/Python audits, secret scanning and CodeQL remain queued.
+- No full-green claim. PR remains Draft/unmerged pending exact-head checks and independent review.
+
+## Active acceptance priorities reaffirmed
+
+- Issue #88 remains open until the complete authenticated plan/approval/worker/proposal/approval/Companion apply/fresh-snapshot/test/repair/owner-acceptance journey is fault-injection tested.
+- Issue #87 remains open until multi-file journal, rollback, crash recovery, external-edit conflict, POSIX/Windows path safety and durable receipt acceptance pass.
+- Issue #86 remains open: current Python AST support is bounded, on-demand, single-file inspection; it is not multi-language repository indexing or a verified semantic retrieval service.
