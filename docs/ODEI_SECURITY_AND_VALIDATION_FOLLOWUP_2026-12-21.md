@@ -24,10 +24,10 @@ Correction:
 
 Latest head: `be1fa32f08264034567a78bdba357af2f10cf55e`.
 
-Exact-head validation at last poll:
-- Training Worker CI run `50728044083`: isolated-worker-tests job created and queued.
-- Security Scanning run `50728044137`: pending with zero jobs.
-- No exact-head pass is claimed.
+Exact-head validation:
+- Training Worker CI run `50728044083`: `isolated-worker-tests` completed successfully.
+- Security Scanning run `50728044137`: remains pending with zero jobs.
+- The dedicated worker tests passed; security scanning has not completed and is not counted as a pass.
 
 Evidence comment: https://github.com/helloinnovators1/odeistudio/pull/252#issuecomment-7901546195
 
