@@ -7,14 +7,14 @@
 
 **Audit state: OPEN; implementation and source-by-source review continue.**  
 **Production release: NO-GO.**  
-**Status snapshot:** 2026-11-29. The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point; subsequent work has been merged into main where noted below.
+**Status snapshot:** 2026-12-21. The baseline `41aeefeb6b3b27a197464e824da366f0e2e6a74c` is the pre-audit starting point; subsequent work has been merged into main where noted below.
 
 ### Module counts
 
 - **30 total logical modules**
 - **4 built foundations (13.3%)**
-- **23 partial/in progress (76.7%)**
-- **3 planned/not built (10.0%)**
+- **24 partial/in progress (80.0%)**
+- **2 planned/not built (6.7%)**
 
 The authoritative module-by-module status and acceptance gates are in [Canonical Module Catalog](MODULE_CATALOG.md). These labels do not mean production readiness.
 
@@ -714,8 +714,8 @@ This section is the current evidence delta. Earlier dated sections remain histor
 
 ### Repository intelligence and indexer
 
-- PR [#349](https://github.com/helloinnovators1/odeistudio/pull/349), head `615171c10fbab6b515c133f87870d05c5c566744`, is draft/open/unmerged. Exact-head API CI [50839612154](https://github.com/helloinnovators1/odeistudio/actions/runs/50839612154) passed 8/8 jobs; Security Scanning [50839612413](https://github.com/helloinnovators1/odeistudio/actions/runs/50839612413) passed 5/5 jobs. It adds the TypeScript compiler indexer primitive; it is not persistent storage, tenant authorization or full issue #86 acceptance.
-- PR [#354](https://github.com/helloinnovators1/odeistudio/pull/354), head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`, consolidates the TypeScript compiler indexer and bounded descriptor-based source reads, no-follow where available, identity/mutation checks and hard-link regression coverage on the current dependency-remediation base. Exact-head API CI and Security Scanning are pending; no pass is claimed.
+- PR [#349](https://github.com/helloinnovators1/odeistudio/pull/349) was closed as superseded; no code was merged from it.
+- PR [#354](https://github.com/helloinnovators1/odeistudio/pull/354), head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`, consolidates the TypeScript compiler indexer and bounded descriptor-based source reads, no-follow where available, identity/mutation checks and hard-link regression coverage on the current dependency-remediation base. Exact-head API CI [50841680867](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680867) passed 8/8 jobs and Security Scanning [50841680818](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680818) passed 5/5 jobs (13/13 combined). PR #354 remains draft/open/unmerged pending independent review; this is not full issue #86 acceptance.
 - Issue [#86](https://github.com/helloinnovators1/odeistudio/issues/86) remains open for persistent incremental indexing, multilingual symbols/references/dependency graph, deletion propagation, tenant isolation, configured semantic retrieval/evaluation and authenticated provenance acceptance.
 
 ### NEXUS and Companion
@@ -731,3 +731,14 @@ This section is the current evidence delta. Earlier dated sections remain histor
 ### Release and governance boundary
 
 No feature PR above is merged by virtue of these results. Do not enable NEXUS write tools, change production MongoDB network/users/data, deploy around Vercel quotas, bypass required reviews/checks or claim production readiness. Exact-head CI, independent review, merge, staging and production acceptance are separate gates.
+
+
+### Latest evidence correction — 2026-12-21
+
+This subsection supersedes stale counts and pending-check observations in earlier dated sections above.
+
+- The 30-module catalog row-level count is **4 built foundations, 24 partial, 2 planned**.
+- PR [#353](https://github.com/helloinnovators1/odeistudio/pull/353), head `b76ece988ae14409c5bebcd75c72ae987aac4344`, Security Scanning [50842222370](https://github.com/helloinnovators1/odeistudio/actions/runs/50842222370) passed **5/5**, including CodeQL Python/TypeScript, three dependency audits and secret scanning. PR #353 remains draft/open/unmerged.
+- PR [#354](https://github.com/helloinnovators1/odeistudio/pull/354), head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`, exact-head API CI [50841680867](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680867) passed **8/8** and Security Scanning [50841680818](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680818) passed **5/5**. PR remains draft/open/unmerged.
+- Companion PR #346 exact-head API CI/Security/Container runs `50802993131`, `50802993159`, `50802993144` all succeeded. PR #350 exact-head API CI/Security/Container runs `50802682407`, `50802682346`, `50802682513` all succeeded. Both remain draft/unmerged and do not complete issue #87.
+- No merge, production deployment, MongoDB mutation, credential/network change or NEXUS write-tool enablement is claimed.
