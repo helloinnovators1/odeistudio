@@ -2014,3 +2014,26 @@ References: issue #88 https://github.com/helloinnovators1/odeistudio/issues/88; 
 - Related release acceptance issue #64 remains open: ODID PKCE UI callback success/error, organization/project switching, conversation/task/patch/Companion/MAC/MAD journeys, keyboard/focus/accessibility and deterministic visual evidence still need comprehensive browser acceptance. Existing shell and authenticated happy-path tests are only partial coverage.
 
 References: PR #327 https://github.com/helloinnovators1/odeistudio/pull/327; issue #64 https://github.com/helloinnovators1/odeistudio/issues/64.
+
+
+## CI failure-driven remediations — 2026-12-21
+
+### PR #327 exact-head validation findings
+- API CI run `50722081770` completed successfully.
+- Security Scanning run `50722081910` failed the web dependency audit: `dompurify <=3.4.18` was pulled through Monaco and flagged by `GHSA-qm7q-q8h9-jg8q` and `GHSA-hrxw-jjj6-2g2j`. npm's forced fix proposed a breaking Monaco downgrade to 0.53.0; do not apply that downgrade.
+- Desktop Release run `50722081799` failed Linux and macOS packaging in the `patch:node-gyp` step. The installed node-gyp 13.2.0 source already uses tar's async-iterable input API (`source.iterator({ destroyOnReturn: false })`) and drains the stream for checksum verification. The existing compatibility script only recognized its older layout and failed closed on the newer supported upstream layout.
+- The Vercel API deployment check also reported an error for this PR. No deployment success or production change is claimed.
+
+### PR #328 — desktop native tar v8 and DOMPurify dependency remediation
+- PR: https://github.com/helloinnovators1/odeistudio/pull/328
+- Branch: `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`
+- Head: `9f3f80f0d7fcdb06eae262d99b624f474b7ce4ec`
+- The desktop compatibility script now recognizes the upstream node-gyp native tar v8 async-iterable extraction shape and leaves it unchanged, while retaining the legacy patch for the older supported source layout and fail-closed behavior for unknown layouts.
+- Added a regression test that exercises the native node-gyp 13.2.0 extraction shape and proves the file is not modified.
+- Added a targeted web dependency override to DOMPurify 3.5.1 and updated the lockfile to remediate the two high-severity advisories without downgrading Monaco.
+- Exact-head workflows were not yet returned by GitHub at the time of the update; validation is pending. Draft/open/unmerged.
+
+### Operational status
+- PR #327 remains Draft/open/unmerged; API CI passed, but the dependency audit and Linux/macOS packaging failures prevent acceptance.
+- PR #328 is the corrective follow-up. Do not mark the failures resolved until its exact-head web dependency audit, desktop tests, and all three platform packaging jobs pass.
+- Keep Vercel deployments subject to quota and deployment readiness; do not retry repeatedly or bypass limits.
