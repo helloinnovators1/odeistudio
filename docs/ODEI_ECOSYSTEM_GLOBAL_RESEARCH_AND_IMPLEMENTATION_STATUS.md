@@ -2046,3 +2046,35 @@ References: PR #327 https://github.com/helloinnovators1/odeistudio/pull/327; iss
 - Corrective commit: `598b6cab60b1ffcee15bf37557679bff9eb6337a`.
 - Exact-head PR workflows at this poll: web dependency audit passed; remaining API CI jobs, CodeQL/dependency scans and macOS/Windows/Linux packaging were still queued or in progress. No overall CI or desktop packaging pass is claimed yet.
 - PR #328 remains Draft/open/unmerged. The earlier PR #327 failures are not considered resolved until the corrected exact head passes desktop security tests and all platform packaging jobs.
+
+
+## Global research refresh — lifecycle reliability, residual-state recovery and verifier integrity (2026-12-21)
+
+The following research results strengthen ODEI's acceptance strategy. They are external research findings and evaluation requirements, not claims that the corresponding ODEI features are implemented.
+
+- **SWE-Residual (October 2026):** evaluates agents continuing from predecessor-modified but still failing repository states. The reported performance drop versus clean starts motivates explicit re-audit of inherited work against the original requirements and hidden acceptance criteria. ODEI must not treat predecessor code, comments, green partial tests or a claimed completion summary as ground truth. https://arxiv.org/abs/2610.25899
+- **SWE-Gate (September 2026):** separates functional correctness from repository review-constraint compliance. ODEI should verify contribution rules, API compatibility, architecture constraints, security requirements and review comments independently from functional tests. https://arxiv.org/abs/2609.04167
+- **Vero (August 2026):** studies repository-scale code and proof synthesis, illustrating the value of machine-checkable invariants where applicable. For security-critical ODEI lifecycle and authorization logic, use explicit invariants and executable property tests; do not imply formal verification where only conventional tests exist. https://arxiv.org/abs/2608.13522
+- **TraceTrial-Bench (2026):** separates agent task success from harness reliability and attributes failures to the model/agent or the execution harness. ODEI MAD and NEXUS evidence should preserve normalized traces of model calls, tool dispatch, approval checks, worker lease state, cancellation, persistence and verifier results so failures can be attributed to the correct layer. https://github.com/TraceLite-AI/TraceTrial-Bench
+- **Engineering Reliable Coding Agents (August 2026):** emphasizes that coding-agent reliability is a property of the complete system—harness, execution state, retrieval, memory, permissions, review and resource allocation—not model capability alone. https://arcxiv.org/abs/2608.13867
+- **Trustworthiness of Coding Agents: A Software Development Lifecycle-Oriented Survey (December 7, 2026):** organizes trustworthiness evidence across requirements, design, implementation, verification and iteration. ODEI acceptance records should explicitly identify which lifecycle stage each test or evidence artifact supports. https://arcxiv.org/abs/2612.11858
+- **E2E-SWE (September 2026):** evaluates whole-repository generation and installability, supporting held-out end-to-end tasks for ODEI's greenfield project creation rather than relying only on localized patch benchmarks. https://arxiv.org/abs/2609.38335
+
+### Adopted evaluation controls
+1. Revalidate inherited changes against original acceptance criteria before extending them (residual-state robustness).
+2. Keep functional tests and repository-policy/review-constraint checks as separate acceptance dimensions.
+3. Record agent and harness traces separately and attribute failures to model, tool, worker, storage, identity or verifier.
+4. Include negative controls, mutation tests and verifier false-pass audits; a passing test suite is not self-validating.
+5. Test whole-repository creation, installation and execution on held-out specifications.
+6. Label claims precisely: conventional test passed, property tested, independently reviewed, formally verified, deployed or production accepted.
+
+## PR #328 corrected exact-head validation — 2026-12-21
+
+PR #328 head `598b6cab60b1ffcee15bf37557679bff9eb6337a` now has:
+- API CI run `50723576304`: **8/8 jobs passed**, including Python 3.10/3.12 on Ubuntu and Windows, web, desktop security, MongoDB integration and production smoke.
+- Security Scanning run `50723576335`: **5/5 jobs passed**, including desktop/web/Python dependency audits, secret scanning and CodeQL.
+- Desktop Release run `50723576254`: macOS and Linux packaging passed; Windows packaging was still in progress at the latest poll.
+- The web dependency audit is green with the targeted DOMPurify 3.5.1 override; no Monaco downgrade was used.
+- The native node-gyp 13.2.0 tar v8 detection guard is now invoked by the patch routine. The earlier regression failure is corrected at this head.
+
+PR #328 remains Draft/open/unmerged until Windows packaging and all release acceptance requirements finish. The green API/security results do not establish release publication or production deployment.
