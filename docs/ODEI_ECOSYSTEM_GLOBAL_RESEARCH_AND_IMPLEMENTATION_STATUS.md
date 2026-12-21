@@ -2583,3 +2583,12 @@ These results apply only to the listed exact heads and workflows. All three PRs 
 ## Current-session implementation activity
 
 The repository work in this session includes the two documentation reconciliation commits recorded above and PR #334's focused feature-code change plus tests. No production deployment, database mutation, secret change, merge or enablement of NEXUS write-capable tools occurred.
+
+
+### PR #334 workflow update — 2026-12-21
+
+Exact head: `43f87154b1d48a2417994ab1d50d77269ebc2d5a`.
+- API Container Build: completed successfully (run 50735528205).
+- Security Scanning: in progress at last poll (run 50735528170).
+- API CI: queued at last poll (run 50735528290).
+- No overall green status is claimed while required workflows remain unfinished.
