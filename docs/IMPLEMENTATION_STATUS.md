@@ -783,3 +783,15 @@ A fresh read of open pull requests and the exact PR #357 commit workflows confir
 - The repository's global research, implementation inventory and M28/M29 specification are documentation/architecture artifacts. They do not substitute for the missing runtime integration and acceptance work.
 
 No production settings, credentials, database data or deployment state were changed by this reconciliation.
+
+
+## Runtime source inspection — governed approval dispatch boundary (2026-12-21)
+
+A source-level inspection of the current PR #296 head identified the precise remaining NEXUS integration boundary:
+
+- `apps/api/odei_api/services/governed_tool_registry.py` defines `ToolApproval`, validates organization/project/issuer/subject/tool/argument digest and expiry, and calls a configured `approval_consumer` before invoking a tool marked `approval_required`.
+- `apps/api/odei_api/services/agent_runtime.py` currently dispatches model function calls using `governed_registry.execute(name, arguments)` without an approval object. Consequently, the durable approval primitive is not yet connected to model-generated write calls through this runtime path.
+- The registry's approval-consumer callback is a synchronous callable, while the durable Mongo lifecycle store exposes asynchronous operations. A safe integration therefore needs an explicit, authenticated bridge at the API orchestration layer; it must not accept approval IDs or approval objects from model-supplied function arguments.
+- Do not solve this by allowing the model to supply an approval ID, by blocking the event loop, or by enabling write-capable tools globally. The trusted API must bind a user-approved request to the exact tool schema and canonical argument digest, consume it atomically, and only then dispatch. Persist intent/result evidence and recover uncertain side effects before considering write enablement.
+
+This is a source-inspection finding, not a completed runtime fix. Write-capable tools remain disabled. Required next implementation: design and test the trusted async approval-to-dispatch adapter and its crash-window semantics before connecting it to the live model-tool loop.
