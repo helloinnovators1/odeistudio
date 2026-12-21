@@ -71,7 +71,7 @@ function readStableFile(root, file) {
       || before.ctimeMs !== after.ctimeMs) {
       throw new Error("TypeScript source changed while it was being read.");
     }
-    return Buffer.concat(chunks).toString("utf8");
+    return Buffer.concat(chunks);
   } finally {
     fs.closeSync(descriptor);
   }
@@ -121,7 +121,7 @@ export function indexTypescriptRepository(workspaceRoot) {
       }
       try {
         return ts.createSourceFile(
-          fileName, readStableFile(root, absolute), languageVersionOrOptions, true,
+          fileName, readStableFile(root, absolute).toString("utf8"), languageVersionOrOptions, true,
         );
       } catch (error) {
         onError?.(error instanceof Error ? error.message : "Unable to safely read TypeScript source.");
@@ -192,7 +192,7 @@ export function indexTypescriptRepository(workspaceRoot) {
     }
 
     const files = discovered.files.map((file) => {
-      const bytes = Buffer.from(readStableFile(root, file), "utf8");
+      const bytes = readStableFile(root, file);
       return { path: relative(root, file), sha256: crypto.createHash("sha256").update(bytes).digest("hex"), size_bytes: bytes.length };
     }).sort((a, b) => a.path.localeCompare(b.path));
     const unique = (rows, key) => [...new Map(rows.map((row) => [key(row), row])).values()];
