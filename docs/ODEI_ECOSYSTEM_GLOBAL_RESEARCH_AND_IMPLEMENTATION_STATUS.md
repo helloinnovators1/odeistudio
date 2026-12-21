@@ -2194,3 +2194,15 @@ Evidence comment added to PR #327: comment ID `7901080677`.
 ## Current MongoDB production acceptance remains blocked
 
 See the fresh read-only verification above and issue #265 comment `7901072110`: the actual production-named Atlas cluster is still FREE/IDLE, its 41 `odei_studio` collections all return zero documents, and its project access list still includes `0.0.0.0/0`. No database or access-list changes were made. Confirm the intended canonical production data source before any migration or traffic switch.
+
+
+## PR #327 exact-head validation completed — 2026-12-21
+
+Correction head `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d` has now completed all three exact-head workflows:
+- API CI run `50724766821`: all 8 jobs passed (web, MongoDB integration, desktop security, production smoke script, Ubuntu and Windows Python 3.10/3.12).
+- Security Scanning run `50724766804`: all 5 jobs passed (CodeQL Python/TypeScript, secret scanning, Python/Desktop/Web dependency audits).
+- Desktop Release run `50724766803`: Windows, Linux and macOS packaging passed. GitHub release asset publication was skipped; no release was published.
+
+The updated state-mismatch regression test now asserts that invalid callback state preserves the pending PKCE transaction. New tests also cover unsolicited provider-error preservation, valid state-bound provider-error one-use consumption and ambiguous callback parameters.
+
+PR #327 remains Draft/open/unmerged pending independent review and branch protection. CI success does not establish production ODID configuration or authenticated production acceptance. Evidence comment on PR #327: `7901528882`.
