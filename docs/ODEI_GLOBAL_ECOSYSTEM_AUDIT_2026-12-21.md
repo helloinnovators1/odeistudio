@@ -79,9 +79,9 @@ The current open issue #89 explicitly records a NEXUS runtime feature stack cont
 | Workstream | Status | Remaining acceptance |
 |---|---|---|
 | Studio IDE and shell | Partial | Full editor parity, responsive/authenticated workflows, accessibility |
-| NEXUS lifecycle | Partial | Encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approval, restart recovery, independently verified tool results |
+| NEXUS lifecycle | Substantial feature-branch implementation; not production accepted | Encrypted continuation, actor/project scope, worker fencing, safe Stop/Resume and checkpoint reconstruction exist in open feature branches; live write-tool approval/one-use consumption, independent result verification, fault-injected restart/multi-worker acceptance and security review remain |
 | Companion transactions | Partial | Durable before-images, ordered multi-file commit, reverse rollback, crash recovery, idempotent receipts, Windows/POSIX parity |
-| Repository intelligence | Partial | Multilingual symbol/reference/dependency indexing, freshness, retrieval quality, tenant isolation |
+| Repository intelligence | Partial; TypeScript compiler indexer remains an unmerged prototype | Existing project-scoped chunks/search/provenance foundations and Python AST symbols; TypeScript indexer PR #349 adds compiler-based file/symbol/import/reference extraction but its exact-head web tests failed on the TypeScript package export mismatch; persistent incremental indexing, multilingual coverage, retrieval evaluation and tenant-isolation acceptance remain |
 | ODID and tenancy | Partial | Production issuer/client/audience/JWKS/scopes, invitation and complete route isolation tests |
 | MAC | Partial | Production vault/KMS and provider adapters, DNS/TLS, deployment execution and rollback |
 | MAD | Partial | Live telemetry, alert delivery, SLOs, MTTR and incident/on-call acceptance |
