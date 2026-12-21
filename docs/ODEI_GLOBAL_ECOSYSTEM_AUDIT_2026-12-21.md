@@ -561,3 +561,18 @@ For PR #347 head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`:
 - Security Scanning `50788783562`: **passed all five jobs**, including Python and Desktop dependency audits, secret scanning, CodeQL and Web dependency audit.
 - PR #347 is still draft/open/unmerged and based on PR #328's dependency-remediation branch. These checks validate the combined feature head; they do not mean PR #328 or PR #347 is merged into protected main, nor do they complete issue #86.
 - Scope remains strict repository-index resource/search input validation. Multilingual symbol/reference indexing, durable persistence, semantic retrieval, tenant-isolation and authenticated end-to-end acceptance remain open.
+
+
+## 36. Additional research cross-check — 2026-12-21
+
+The following sources were rechecked for the current global research report:
+- Uber SWE Benchmark (2026-12-16): https://www.uber.com/lc/en/blog/uber-swe-benchmark/ — repository-native replay of merged changes with hidden tests and cost-per-task measurement.
+- Empirical evaluation of seven code-agent frameworks (2026-12-03): https://www.sciencedirect.com/science/article/pii/S016412122600436X — evaluates development, vulnerability detection and repair; supports evaluating more than code-generation success.
+- Harness/model pairing study: https://arxiv.org/abs/2610.32131 — controlled comparisons across six harnesses and three lightweight models; highlights that pairing affects resolution rate, failure modes and token cost.
+- Harness design empirical study: https://arxiv.org/abs/2609.20804 — examines planning, action space and context management under controlled conditions.
+- Evidence-based agentic software engineering: https://arxiv.org/abs/2610.35348 — recommends reporting model, harness, task, version, interaction and trace details to make comparisons reproducible.
+- Focused code-agent security survey (2026-11): https://www.sciencedirect.com/science/article/pii/S0950584926002776 — maps attacks across shell, files, MCP, memory and supply chain.
+- V3AST-Bench: https://www.harness-hub.org/papers/vetting-what-ai-coding-agents-install-threats-requirements-and-a-reference-imple — runtime-verified risk and capability tasks; reinforces that risk recognition alone is not an execution control.
+- HarnessTax (2026-12-03): https://borowiecki.dev/pdf/2612.05657 — studies harness cost and success effects across production coding harnesses.
+
+Implementation implications: (1) use ODEI repository-native task replay and hidden acceptance tests; (2) log model/harness versions, tool traces, budgets, stopping rules, latency and per-task cost; (3) test security impact separately from functional correctness; (4) evaluate context, planning and action-space changes with controlled ablations. These are recommendations, not claims that ODEI has completed these modules.
