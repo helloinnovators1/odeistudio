@@ -655,3 +655,16 @@ This patch is an additional repository-search hardening increment, not full issu
 For every agent run record task/spec revision, repository commit, model/provider/version, harness and tool schema versions, policy and prompt revisions, workspace snapshot, tool calls/results, command exit status, artifact hashes, budgets, duration, retries, stop reason, approvals and independent validator output. Evaluate functionality, security, recovery, retrieval and cost separately. Use isolated deterministic mock-model replays for lifecycle tests and real-provider trials only after the harness contract is stable.
 
 These are recommendations from external research, not claims that the ODEI evaluation platform already implements all fields.
+
+
+## 41. PR #348 review hardening — 2026-12-21
+
+The regex guard was tightened after code review: it now permits at most one repetition operator total (not merely one unbounded operator), still rejects groups/alternation/backreferences, and caps explicit repetition bounds at 1,000. This avoids combinatorial backtracking from multiple bounded quantifiers as well as common nested/unbounded patterns. Added a regression case for multiple bounded quantifiers.
+
+- Latest head: `f96b4fbd652ff7ca4d014b4fd4d15a4ed2b33d11`.
+- PR #348 remains draft/open/unmerged and stacked on PR #347.
+- For the latest head, GitHub Actions workflow-run lookup currently returns no API CI or Security Scanning run. Earlier head runs `50789862431` (API CI) and `50789862486` (Security Scanning) were pending with zero jobs and are not evidence for this latest commit.
+- Latest combined status still reports Vercel `api-deployments-free-per-day` build-rate-limit failure. No deployment retry was attempted.
+- Required before merge: exact-head API CI, container build, security scan, reviewer compatibility approval for the intentionally restricted regex syntax.
+
+No issue #86 completion or production readiness is claimed.
