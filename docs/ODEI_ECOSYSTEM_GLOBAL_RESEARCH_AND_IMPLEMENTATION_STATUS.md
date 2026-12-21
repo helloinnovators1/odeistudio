@@ -2226,3 +2226,21 @@ Exact correction head \`ea9bbea07a46b9179792d8cf10e3ad820d43cd2d\` completed all
 - Security Scanning \`50724766804\`: 5/5 jobs passed, including CodeQL.
 - Desktop Release \`50724766803\`: Windows/Linux/macOS packaging passed; GitHub release publication skipped.
 PR remains Draft/open/unmerged; production ODID configuration and authenticated production acceptance remain outstanding. Evidence comment \`7901528882\`.
+
+
+## Current-session repository engineering update — 2026-12-21
+
+### README status reconciliation
+Commit `5b51ee67fb9f8f2e3fa228b82dc6c113151cb1c1` on this documentation branch replaces the stale 2026-11-29 module-count paragraph in README with a link to this current ledger, identifies the 2026-12-20 snapshot, separates mainline foundations from Draft PR work, and reiterates the NEXUS write-capability, training and production NO-GO gates. No workflow runs were returned for that documentation commit when queried; it is committed but not CI-verified.
+
+### PR #329 — optional governed NEXUS tool arguments
+Draft PR: https://github.com/helloinnovators1/odeistudio/pull/329
+- Branch: `fix/nexus-optional-tool-arguments-20261221`
+- Head: `0ee24c44b9deb8cd3272173b941ce9c901f07c6c`
+- The governed tool registry previously required every declared property to appear in the JSON Schema `required` array, preventing optional tool parameters.
+- Updated schema validation to allow optional declared properties while retaining `additionalProperties: false`; required property names must be strings, unique and present in the properties map.
+- Added tests for omitted optional values, type-checking supplied optional values, and malformed required-property declarations.
+- Tests have not been executed in this session. No workflow runs were returned when queried for the PR head. Keep Draft/unmerged pending exact-head API/security checks and independent review.
+- This change does not enable write-capable tools or change approval policy.
+
+The issue #88 lifecycle acceptance remains open: authenticated plan/approval/worker/proposal/apply/retest/review, fault-injected restart and lease recovery, provider cancellation and complete audit evidence are not yet demonstrated end to end.
