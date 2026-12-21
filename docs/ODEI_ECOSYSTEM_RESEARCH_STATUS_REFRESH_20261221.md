@@ -120,3 +120,8 @@ Google Fonts remains a cross-ecosystem design requirement with shared typography
 ## Outstanding main-branch web dependency issue
 
 Issue [#175](https://github.com/helloinnovators1/odeistudio/issues/175) remains open. It records Monaco resolving DOMPurify 3.4.17 on main and the associated high-severity web audit failure. PR #328's branch contains the proposed 3.5.1 override/lockfile correction, but until the remediation is merged and verified against current main, the main-branch dependency exposure must be treated as unresolved. Do not use `npm audit fix --force` or assume a Draft branch closes the issue.
+
+ 
+## Parallel Companion journal root-key hardening — 2026-12-21
+
+[PR #343](https://github.com/helloinnovators1/odeistudio/pull/343), head `6a9a11c0c2ee85252375ed62d0012abfb69c7e0a`, adds canonical lowercase SHA-256 workspace-root-key validation to journal prepare, pending and receipt boundaries. Regression tests cover null, booleans, numbers, wrong lengths, uppercase and non-hexadecimal values, plus valid canonical identity. PR #343 is Draft/unmerged; no exact-head workflow runs were visible at the latest check. This is a focused Companion journal boundary fix, not completion of issue #87.
