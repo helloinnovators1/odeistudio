@@ -279,3 +279,13 @@ At the latest poll of exact-head workflows for `276ea45d9ea879abcbac3c60a7741eed
 - API CI `50785190022`: seven of eight jobs passed; Windows Python 3.10 remained in progress.
 - Security Scanning `50785189958`: Web/Python/Desktop dependency audits and secret scanning passed; CodeQL remained in progress.
 - No workflow failure was observed at this poll. Do not report either API CI or Security Scanning as complete until the remaining jobs finish.
+
+
+## 16. PR #343 exact-head validation completed
+
+All workflows for Companion journal hardening head `276ea45d9ea879abcbac3c60a7741eed814f70a2` have now completed successfully:
+- API CI `50785190022`: all eight jobs passed, including Windows Python 3.10/3.12, Ubuntu Python 3.10/3.12, web, MongoDB integration, desktop security and production smoke.
+- API Container Build `50785190193`: passed.
+- Security Scanning `50785189958`: all five jobs passed, including Web/Python/Desktop dependency audits, secret scanning and CodeQL.
+
+This is exact-head PR validation only. PR #343 remains draft and unmerged. The journal input hardening does not close issue #87: multi-file process/host crash recovery, rollback, fault-injection boundaries and Windows/POSIX parity still need dedicated acceptance evidence.
