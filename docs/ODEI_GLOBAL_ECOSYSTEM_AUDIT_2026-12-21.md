@@ -1290,3 +1290,12 @@ This section supersedes earlier pending/in-progress observations in sections 60.
 - It decomposes M29 into a shared durable task/event API, Agents Window, authenticated CLI, cloud/background scheduler and privacy/retention controls. It also defines parallel dependencies with existing NEXUS, Companion, repository-indexing, ODID, MAC, MAD, MCP, provider and desktop tracks.
 - Architecture reuses ODEI's MongoDB task/event, tenant authorization, approval, worker, Companion and audit boundaries; it does not introduce a competing orchestration stack or authorize write-capable tools.
 - PR #355 is documentation-only, draft/open/unmerged. No workflow runs were returned for its exact head at this observation. No M28/M29 runtime implementation or production acceptance is claimed.
+
+
+### 60.30 Newly detected web dependency security finding — 2026-12-21
+
+- PR #355 exact-head Security Scanning run [50868656734](https://github.com/helloinnovators1/odeistudio/actions/runs/50868656734): CodeQL, Python dependency audit, desktop dependency audit and secret scanning passed; **Web dependency audit failed**.
+- The failed job log identifies Monaco's transitive `dompurify@3.4.17` as affected by GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. The npm audit output says a forced fix would downgrade Monaco to 0.53.0 (breaking), so do not apply that suggested downgrade.
+- Draft PR [#356](https://github.com/helloinnovators1/odeistudio/pull/356), head `e0b9dc364e4bd79058d45f27bede33adce380208`, instead pins the transitive DOMPurify dependency to 3.5.1 via npm override and updates the lockfile while preserving Monaco 0.58.0. This is a proposed remediation only until exact-head npm ci, npm audit and full CI pass.
+- PR #356 exact-head API CI [50868962517], Security Scanning [50868962521] and Desktop Release [50868962760] have been created and were queued at observation. PR #356 remains draft/open/unmerged.
+- PR #355 is not security-green as a whole until the dependency finding is fixed and the relevant checks pass. No production deployment or merge was performed.
