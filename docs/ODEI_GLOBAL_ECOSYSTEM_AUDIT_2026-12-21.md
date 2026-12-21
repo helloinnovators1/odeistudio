@@ -784,3 +784,11 @@ Latest exact-head run status:
 - Security Scanning `50792472904`: all five jobs passed (Web dependency audit, Python dependency audit, Desktop dependency audit, CodeQL, Secret scanning).
 
 PR #349 remains draft/open/unmerged. The compiler-indexer implementation is blocked on a proper lockfile upgrade and fresh exact-head validation. No merge or deployment is claimed.
+
+## 49. CI job materialization follow-up — 2026-12-21
+
+The previously pending/queued PR #349 workflow runs did eventually materialize their expected jobs:
+- API CI `50792472882`: all 8 jobs appeared; 7 passed and the web job failed on the TypeScript 7.0.2 versus 7.1 API mismatch.
+- Security Scanning `50792472904`: all 5 jobs appeared and passed (web, Python and desktop dependency audits, CodeQL, secret scanning).
+
+This narrows issue #269: the observed zero-job/pending state was temporary/delayed rather than a permanently empty workflow run. Issue #269 was updated with this follow-up and remains open until repeated-run evidence explains or bounds the delay. Do not weaken required checks.
