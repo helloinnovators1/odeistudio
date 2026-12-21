@@ -712,3 +712,23 @@ def test_receipt_rejects_excessively_nested_persisted_json(tmp_path):
         )
     with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
         journal.receipt(root_key, transaction_id)
+
+
+def test_finish_accepts_shared_non_circular_receipt_subobjects(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "8" * 64, [_patch("main.py", "before", "after")], ["before"],
+    )
+    shared = {"tool": "workspace.inspect", "count": 1}
+    receipt = {"first": shared, "second": shared, "items": [shared]}
+    journal.finish(transaction_id, state="committed", receipt=receipt)
+    result = journal.receipt("8" * 64, transaction_id)
+    assert result == {
+        "transaction_id": transaction_id,
+        "state": "committed",
+        "receipt": {
+            "first": {"tool": "workspace.inspect", "count": 1},
+            "second": {"tool": "workspace.inspect", "count": 1},
+            "items": [{"tool": "workspace.inspect", "count": 1}],
+        },
+    }
