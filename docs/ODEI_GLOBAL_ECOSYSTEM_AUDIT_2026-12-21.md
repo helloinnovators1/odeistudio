@@ -1073,3 +1073,15 @@ These sources update the research programme only; they do not imply the correspo
 - Correct next step for PR #349: move the web package's TypeScript dependency to a stable 7.1.x release and regenerate the package lock with npm in a registry-enabled environment. Then require `npm ci`, all web tests/build, exact-head Linux/Windows API CI and fresh security scanning. Do not hand-edit package-lock integrity or resolved dependency metadata. The PR remains draft and unmerged until this is done.
 - The same dependency lockfile/manifest correction propagated in sections 60.7–60.8 is a separate DOMPurify remediation; it does not solve the TypeScript API version mismatch.
 - No PR was merged and no production deployment was performed in this reconciliation.
+
+
+### 60.10 Exact-head validation after paired DOMPurify manifest/lockfile propagation — 2026-12-21
+- PR #339 head `f2a47924f97cdd84dea179d060c69934a88ba957`: API CI `50803021682`, API Container Build `50803021676`, Security Scanning `50803021716` all completed successfully.
+- PR #343 head `285278ed4026a7d334bddf50a2a3f8c641e2f28b`: API CI `50802979664`, API Container Build `50802979615`, Security Scanning `50802979779` all completed successfully.
+- PR #346 head `ced158f26f2258ff48f31cce17a7b3e8ddcbfe5e`: API CI `50802993131`, API Container Build `50802993144`, Security Scanning `50802993159` all completed successfully.
+- PR #347 head `8a23147b17b4ee570a2baa8e2eec0c880cf7d4a6`: API CI `50802997732`, API Container Build `50802997698`, Security Scanning `50802997874` all completed successfully.
+- PR #348 head `9d8ce0ed18a253e032e6c1e461cff71382491f7b`: API CI `50803004925`, API Container Build `50803005012`, Security Scanning `50803004924` all completed successfully. This confirms the paired DOMPurify package manifest/lockfile correction cleared the earlier Web dependency-audit failure for these exact heads.
+- PR #351 latest documentation head `15106b2ba44113680f2450867cad5d1b9be30644`: Security Scanning `50805517536` completed with all five jobs successful: CodeQL, secret scanning, Python dependency audit, Web dependency audit and Desktop dependency audit.
+- PR #350 latest head `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`: API CI `50802682407`, API Container Build `50802682513`, Security Scanning `50802682346` all completed successfully.
+- These results validate the listed PR heads and workflows only. All listed PRs remain draft/unmerged; issue #87's complete multi-file transaction acceptance, issue #86's complete multilingual/persistent repository indexing and issue #88's full governed NEXUS lifecycle remain open. No production deployment or release is claimed.
+- PR #349 remains the separate unresolved web-test blocker: installed TypeScript 7.0.2 does not expose the TypeScript 7.1 modular compiler API. Its security scan is green but its four new web tests still fail until the TypeScript dependency and npm lockfile are updated together and retested.
