@@ -360,3 +360,20 @@ The test fixture imports SQLite explicitly. The changes are committed on the PR 
 **Validation boundary:** the prior PR #343 head `276ea45d9ea879abcbac3c60a7741eed814f70a2` passed API CI 8/8, API Container Build and Security Scanning 5/5. Those results do not validate the newer persisted-journal read changes. At this update, the latest head has no returned exact-head workflow runs yet. Do not reuse earlier green checks. Await exact-head API CI, container and security results before considering this increment validated.
 
 Issue #87 remains open for complete transaction fault-injection coverage, crash recovery, rollback guarantees and Windows/POSIX parity. PR #343 remains draft/unmerged. No production deployment or unsafe execution enablement is claimed.
+
+
+## 19. Exact-head workflow dispatch status for persisted-journal hardening
+
+For PR #343 head `fba85b14edf230492bfd786137113be677735ff7`, GitHub Actions has now created these exact-head runs:
+
+| Workflow | Run ID | Latest state | Jobs API |
+|---|---:|---|---:|
+| API Container Build | 50786956196 | in progress | 1 job created; image build running |
+| API CI | 50786956245 | pending | 0 jobs at latest poll |
+| Security Scanning | 50786956244 | pending | 0 jobs at latest poll |
+
+Interpretation:
+- The container workflow is executing; no completion result yet.
+- API CI and Security Scanning have not created jobs at the latest poll. This is consistent with the delayed-dispatch symptom tracked in issue #269; pending/empty is neither pass nor failure.
+- No workflow was manually rerun, no check was bypassed, and no concurrency/branch-protection/security setting was weakened.
+- Continue polling these exact run IDs. Do not reuse the prior head's green workflows for this newer commit.
