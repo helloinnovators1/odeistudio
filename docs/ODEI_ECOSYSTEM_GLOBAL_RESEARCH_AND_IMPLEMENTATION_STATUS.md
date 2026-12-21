@@ -2420,3 +2420,12 @@ The pending-journal reader previously checked only the outer record shape. It no
 - Follow-up: PR #331 desktop release matrix completed successfully on its exact tested head (Linux/macOS/Windows); API CI and CodeQL were still running at last poll, while secret scanning and all dependency audits passed.
 - PR #332's corrected native tar v8 detector is committed at cf04d82ea31355dde4c62a65c90b26420532d6b3; exact-head desktop packaging rerun is in progress. No success is claimed until all three platforms finish.
 - PR #333 had an inherited web dependency audit failure. The same targeted DOMPurify 3.5.1 override and lockfile resolution were added in commits 166cb5a74e678b6c714df876f50549c8ea35b9c0 and 92bcd67aa6c5cfa518c4a2101034f7af088cb07a; new exact-head security CI remains pending.
+
+
+## 2026-12-21 latest exact-head CI poll
+
+- PR #332 commit cf04d82ea31355dde4c62a65c90b26420532d6b3: Desktop Release run 50733499680 has Linux packaging passed; Windows and macOS packaging were still in progress at the latest poll. API CI 50733499661 and Security Scanning 50733499687 remained pending; Container Build 50733499742 was queued. This is not a full green matrix yet.
+- PR #333 DOMPurify remediation commit 92bcd67aa6c5cfa518c4a2101034f7af088cb07a: API CI 50733581793 and Container Build 50733581786 queued; Desktop Release 50733581812 in progress; Security Scanning 50733581855 queued. The web audit fix is not yet accepted until the new security run completes.
+- PR #331 Windows reparse-point hardening commit 59f64d972825b08cb7950d96dce11946a80649be: Desktop Release 50733034611 and Container Build 50733034609 passed; API CI 50733034626 queued and Security Scanning 50733034637 in progress.
+- Upstream node-gyp 13.2.0 release notes confirm tar 8.0.2 and the change to read the complete download after extraction. Reference: https://github.com/nodejs/node-gyp/releases (v13.2.0, 2026-12-08).
+- No PR was merged; no production deployment, production DB write, traffic switch, release asset publication or quota workaround occurred.
