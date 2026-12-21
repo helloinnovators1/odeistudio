@@ -158,14 +158,16 @@ describe("ODID OAuth PKCE client", () => {
     })).rejects.toThrow("PKCE S256");
   });
 
-  it("rejects callback state mismatch and consumes the stored transaction", async () => {
+  it("rejects callback state mismatch without consuming the stored transaction", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(discovery));
     await beginODIDLogin(config, { storage, cryptoProvider: fakeCrypto(), fetcher });
     await expect(completeODIDLogin(
       "https://studio.example.test/auth/callback?code=code&state=wrong",
       config, { storage, fetcher },
     )).rejects.toBeInstanceOf(ODidOAuthError);
-    expect(storage.values.size).toBe(0);
+    // A forged or stale state must not destroy the legitimate in-flight PKCE
+    // transaction; only a correctly bound callback may consume it.
+    expect(storage.values.size).toBe(1);
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
