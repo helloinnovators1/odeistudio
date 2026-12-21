@@ -2372,3 +2372,10 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #332: receipt test expectations corrected in `6cacd1c0cac2ff231ce1ed0679f63b0104281ccd`; API CI, Security and Container were pending/queued at latest poll.
 - PR #333: Ruff import ordering corrected in `705511cd74b87d6e72a8810e49ef4e66fd254827`; exact-head API CI, Security and Container were pending/queued at latest poll.
 - These PRs remain drafts. No merge, production deployment or production database changes were made.
+
+
+### Desktop packaging completion update — 2026-12-21
+- PR #330 Desktop Release run `50731997031` completed successfully for Windows, macOS and Linux on head `a8ac35e049a327e98cd524ab37290f79bf1b91ec`; release-asset publication was skipped for the draft PR. API CI and Security remained queued at latest poll; container build passed. This is desktop packaging evidence, not full PR acceptance.
+- PR #331 Desktop Release run `50731983410`: Linux and macOS passed; Windows was still in progress at latest poll. Container build passed; API CI and Security queued.
+- PR #332 API CI run `50732413848`: desktop-security job passed; Windows Python 3.10 test running; remaining matrix, MongoDB integration, web and smoke jobs queued. Security and container workflows queued.
+- PR #333 exact-head API CI, Security and Container remained pending/queued after the import-order correction.
