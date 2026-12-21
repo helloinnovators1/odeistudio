@@ -94,4 +94,22 @@ describe("indexTypescriptRepository", () => {
     const index = indexTypescriptRepository(root);
     expect(index.files).toEqual([]);
   });
+
+  it("excludes hard-linked source files", () => {
+    const root = workspace();
+    const outside = path.join(os.tmpdir(), `odei-hardlink-${process.pid}-${Date.now()}.ts`);
+    fs.writeFileSync(outside, "export const external = 1;");
+    try {
+      fs.linkSync(outside, path.join(root, "linked.ts"));
+    } catch {
+      fs.rmSync(outside, { force: true });
+      return;
+    }
+
+    const index = indexTypescriptRepository(root);
+    expect(index.files).toEqual([]);
+    expect(index.symbols).toEqual([]);
+    fs.rmSync(outside, { force: true });
+  });
+
 });
