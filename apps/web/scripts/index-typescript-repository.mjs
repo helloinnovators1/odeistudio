@@ -6,10 +6,8 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// Use the package-root compiler API supported by the workspace's pinned TypeScript
-// version. The 7.1-only modular subpaths are not present in the current lockfile.
-const ts = require("typescript");
-const { ModuleKind, ModuleResolutionKind, ScriptTarget, SyntaxKind, SymbolFlags } = ts;
+const { API, ModuleKind, ModuleResolutionKind } = require("typescript/sync");
+const { ScriptTarget, SyntaxKind, SymbolFlags } = require("typescript/ast");
 
 const IGNORED = new Set([".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", ".venv", "venv", "__pycache__", ".pytest_cache", ".idea", ".vscode", ".ssh", ".aws", ".azure", ".kube"]);
 const EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
@@ -67,6 +65,7 @@ export function indexTypescriptRepository(workspaceRoot) {
   const root = fs.realpathSync(suppliedRoot);
   if (!fs.statSync(root).isDirectory()) throw new TypeError("Workspace root must be a directory.");
   const discovered = collectSources(root);
+  const api = new API();
   let program;
   try {
     const compilerOptions = {
@@ -74,8 +73,8 @@ export function indexTypescriptRepository(workspaceRoot) {
       target: ScriptTarget.ES2022, module: ModuleKind.ESNext,
       moduleResolution: ModuleResolutionKind.Bundler,
     };
-    program = ts.createProgram(discovered.files, compilerOptions);
-    const checker = program.getTypeChecker();
+    program = api.createProgram(discovered.files, compilerOptions);
+    const checker = program.getProject().checker;
     // Only index files admitted by the bounded, symlink-aware discovery pass.
     // The compiler may load additional project-local dependency files; those are
     // needed for type checking but must never silently expand indexed scope.
@@ -145,7 +144,7 @@ export function indexTypescriptRepository(workspaceRoot) {
     }).sort((a, b) => a.path.localeCompare(b.path));
     const unique = (rows, key) => [...new Map(rows.map((row) => [key(row), row])).values()];
     return {
-      schema_version: 1, indexer: "typescript-compiler-api", compiler_version: ts.version,
+      schema_version: 1, indexer: "typescript-compiler-api-v7", compiler_version: "7.x",
       total_bytes: discovered.totalBytes, files,
       symbols: symbols.sort((a, b) => a.path.localeCompare(b.path) || a.start - b.start),
       imports: unique(imports, (row) => `${row.from}\0${row.to}\0${row.specifier}`).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
@@ -153,7 +152,8 @@ export function indexTypescriptRepository(workspaceRoot) {
       truncated: referencesTruncated,
     };
   } finally {
-
+    program?.dispose();
+    api.close();
   }
 }
 
