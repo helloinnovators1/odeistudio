@@ -174,3 +174,13 @@ def test_search_rejects_non_boolean_mode_flags(tmp_path, flag, value):
     kwargs = {flag: value}
     with pytest.raises(RepositoryIndexError, match="boolean flags"):
         index.search("alpha", **kwargs)
+
+
+def test_reparse_point_detection_rejects_windows_junction_attributes():
+    from types import SimpleNamespace
+
+    from odei_api.services.repository_index import _is_reparse_point
+
+    assert _is_reparse_point(SimpleNamespace(st_file_attributes=0x400))
+    assert not _is_reparse_point(SimpleNamespace(st_file_attributes=0))
+    assert not _is_reparse_point(SimpleNamespace())
