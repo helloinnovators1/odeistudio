@@ -333,3 +333,12 @@ PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2` is now fully gree
 - PR #346 was retargeted to PR #328's remediation branch `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`. The PR's existing run still reflects its earlier merge ref; a fresh exact-head/base validation is required before claiming the dependency-base correction is verified.
 - In that first attempt, API CI passed production smoke, MongoDB integration, Ubuntu Python 3.10 and web jobs; Ubuntu Python 3.12 and both Windows Python jobs were still running at last poll. API Container Build was still running. CodeQL was still running; Python dependency audit and secret scanning passed; desktop dependency audit was still running.
 - Do not describe PR #346 as green. Track the inherited Web audit failure separately from the new regression test outcome.
+
+
+## 19. PR #346 retargeted-head refresh
+
+- Latest PR #346 head: `076b46f144518e7b0032e2426762422713b0732d`.
+- Base: `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221` (PR #328 remediation branch).
+- Updated the regression's docstring to make the invariant explicit: both cases start with the filesystem post-image applied, and durable journal state—not the caller's exception—decides whether restart keeps or reverses the change.
+- GitHub recalculated the merge ref to `045b26273336a75568a774411d065b74cd5785bc`; no workflow runs were returned for the refreshed head/merge ref at the last poll.
+- The earlier Web audit failure `50786066025` belongs to the old merge ref based on main and reported the known DOMPurify 3.4.17 dependency. It is not evidence that the retargeted merge ref has passed; await fresh checks.
