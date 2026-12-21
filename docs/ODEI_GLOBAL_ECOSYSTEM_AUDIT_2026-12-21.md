@@ -1316,3 +1316,12 @@ This section supersedes earlier pending/in-progress observations in sections 60.
 - Desktop Release [50868962760] failed on Windows and Linux; macOS was queued at observation. Both failures are the existing desktop node-gyp patch guard rejecting the installed `node-gyp@13.1.0` install.js layout. Exact error: `Unsupported node-gyp install.js layout; refusing an unsafe partial patch`.
 - This packaging failure is independent of the DOMPurify security fix. PR #356 is not fully green. The next remediation is to inspect the exact installed node-gyp 13.1.0 layout, add fixture-driven tests for the supported layouts, then rerun all desktop release targets. Do not weaken the fail-closed guard or apply an unverified textual replacement.
 - The result and evidence are recorded in PR #356. No production deployment or merge was performed.
+
+
+### 60.33 Consolidated desktop and DOMPurify remediation confirmed — 2026-12-21
+
+- PR [#328](https://github.com/helloinnovators1/odeistudio/pull/328), exact head `598b6cab60b1ffcee15bf37557679bff9eb6337a`, contains both the DOMPurify 3.5.1 lockfile/override remediation and the native node-gyp 13.2.0 tar v8 async-iterable compatibility guard, with regression coverage.
+- Rechecked exact-head workflows: API CI [50723576304] success; Security Scanning [50723576335] success; Desktop Release [50723576254] success. This is the consolidated candidate; it remains draft/open/unmerged and requires independent review and protected-main merge checks.
+- Duplicate PR [#356](https://github.com/helloinnovators1/odeistudio/pull/356) was closed as superseded. Its desktop workflow failed because it was based on the older branch without the native tar v8 compatibility change. No code was merged by closing it.
+- Upstream node-gyp 13.2.0 release notes confirm tar 8.0.2 and the extraction completion fix; this supports the chosen native-layout compatibility path. Source: https://github.com/nodejs/node-gyp/blob/v13.2.0/CHANGELOG.md
+- Do not claim mainline vulnerability resolution or production readiness until PR #328 is reviewed/merged and fresh mainline CI/security checks pass.
