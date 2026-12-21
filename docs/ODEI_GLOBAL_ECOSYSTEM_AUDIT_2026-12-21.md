@@ -220,3 +220,16 @@ Supporting long-horizon research: [LoopsBench](https://arxiv.org/abs/2608.00267)
 - Version the full evaluation tuple: model, harness commit, tool schemas, permissions, environment, task revision and verifier.
 - Measure completion, regression rate, repair iterations, wall time, token/cost, human intervention and security violations.
 - Preserve human approval for write/merge/deploy boundaries.
+
+
+## 11. Companion receipt follow-up — latest exact head
+
+- PR [#343](https://github.com/helloinnovators1/odeistudio/pull/343) latest head: `8275aae83b616e8bf002f1e86fe6fd9e6e00aac5`.
+- Receipt validation now performs iterative JSON-shape validation before serialization: maximum nesting depth 64, string-only object keys, JSON-native value types, finite floats and strict UTF-8 strings. Serialization also rejects recursion errors and remains capped at 64 KiB.
+- Added tests for excessive nesting, tuple/non-JSON values, non-string object keys, malformed Unicode, non-finite values, invalid transaction IDs and preservation of pending journal records after rejection.
+- Fresh exact-head workflows are present but all three remain pending with zero jobs:
+  - API Container Build: `50784487636`
+  - API CI: `50784487658`
+  - Security Scanning: `50784487609`
+- Therefore these new tests are committed but not yet executed by GitHub Actions. No local checkout was available in this execution environment; no local test run is claimed.
+- The Vercel bot has also reported the daily API deployment quota exhausted. No retry or bypass was attempted.
