@@ -358,3 +358,63 @@ def test_agent_dispatches_through_the_governed_registry(tmp_path):
     assert [event["event"] for event in audit_events] == [
         "nexus.tool.started", "nexus.tool.completed",
     ]
+
+
+@pytest.mark.parametrize("task", [None, 1, [], {}])
+def test_agent_rejects_non_text_task_before_provider_call(tmp_path, task):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "main.py", "content": "print('ok')"}])
+    client = FakeClient([])
+    with pytest.raises(TypeError, match="task must be text"):
+        run_nexus_agent(
+            client, model="test-model", task=task,
+            workspace_tools=tools, cloud_model_consent=True,
+        )
+    assert client.responses.calls == []
+
+
+@pytest.mark.parametrize("model", [None, 1, [], {}])
+def test_agent_rejects_non_text_model_before_provider_call(tmp_path, model):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "main.py", "content": "print('ok')"}])
+    client = FakeClient([])
+    with pytest.raises(TypeError, match="model must be text"):
+        run_nexus_agent(
+            client, model=model, task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+        )
+    assert client.responses.calls == []
+
+
+@pytest.mark.parametrize("mode", [None, 1, [], {}])
+def test_agent_rejects_non_text_mode_before_provider_call(tmp_path, mode):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "main.py", "content": "print('ok')"}])
+    client = FakeClient([])
+    with pytest.raises(TypeError, match="mode must be text"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect", mode=mode,
+            workspace_tools=tools, cloud_model_consent=True,
+        )
+    assert client.responses.calls == []
+
+
+def test_agent_rejects_oversized_model_and_mode_before_provider_call(tmp_path):
+    from odei_api.services.selected_excerpt_tools import SelectedExcerptTools
+
+    tools = SelectedExcerptTools([{"path": "main.py", "content": "print('ok')"}])
+    client = FakeClient([])
+    with pytest.raises(ValueError, match="model exceeds"):
+        run_nexus_agent(
+            client, model="m" * 257, task="Inspect",
+            workspace_tools=tools, cloud_model_consent=True,
+        )
+    with pytest.raises(ValueError, match="mode must contain"):
+        run_nexus_agent(
+            client, model="test-model", task="Inspect", mode="x" * 33,
+            workspace_tools=tools, cloud_model_consent=True,
+        )
+    assert client.responses.calls == []
