@@ -537,3 +537,68 @@ def test_pending_rejects_tampered_before_image_hash(tmp_path):
         )
     with pytest.raises(WorkspaceJournalError, match="corrupt"):
         journal.pending(root_key)
+
+
+@pytest.mark.parametrize("receipt", [None, [], "not-an-object", 1])
+def test_finish_rejects_non_object_terminal_receipts(tmp_path, receipt):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "c" * 64, [_patch("main.py", "before", "after")], ["before"],
+    )
+    with pytest.raises(TypeError, match="receipt must be an object"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+
+
+def test_finish_rejects_non_finite_receipt_values(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    transaction_id = journal.prepare(
+        "d" * 64, [_patch("main.py", "before", "after")], ["before"],
+    )
+    with pytest.raises(ValueError, match="finite JSON"):
+        journal.finish(
+            transaction_id, state="committed",
+            receipt={"metrics": {"duration": float("nan")}},
+        )
+
+
+@pytest.mark.parametrize("transaction_id", [None, "", "x" * 129])
+def test_finish_rejects_invalid_transaction_identifiers(tmp_path, transaction_id):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed", receipt={"files": []},
+        )
+
+
+@pytest.mark.parametrize("receipt_json", ['not-json', '[]', 'NaN', '{"value": Infinity}'])
+def test_receipt_rejects_corrupt_or_non_object_persisted_json(tmp_path, receipt_json):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"],
+    )
+    journal.finish(
+        transaction_id, state="committed", receipt={"files": []},
+    )
+    with closing(journal._connect()) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET receipt_json=? WHERE transaction_id=?",
+            (receipt_json, transaction_id),
+        )
+    with pytest.raises(WorkspaceJournalError, match="receipt is corrupt"):
+        journal.receipt(root_key, transaction_id)
+
+
+def test_receipt_rejects_unknown_persisted_terminal_state(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "before", "after")], ["before"],
+    )
+    with closing(journal._connect()) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET state='unexpected' WHERE transaction_id=?",
+            (transaction_id,),
+        )
+    with pytest.raises(WorkspaceJournalError, match="state is corrupt"):
+        journal.receipt(root_key, transaction_id)
