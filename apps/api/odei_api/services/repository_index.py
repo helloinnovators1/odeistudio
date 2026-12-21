@@ -96,19 +96,22 @@ def _compile_bounded_regex(query: str) -> re.Pattern[str]:
             continue
         if character == "{":
             match = re.match(r"\{(\d+)(?:,(\d*)?)?\}", query[index:])
-            if match:
-                lower = int(match.group(1))
-                upper_text = match.group(2)
-                if lower > 1000 or (upper_text and int(upper_text) > 1000):
-                    raise RepositoryIndexError("regex repetition bounds cannot exceed 1000")
-                if upper_text and lower > int(upper_text):
-                    raise RepositoryIndexError("regex repetition lower bound exceeds upper bound")
-                quantifiers += 1
-                if quantifiers > 1:
-                    raise RepositoryIndexError("regex permits only one repetition operator")
-                can_be_lazy = True
-                index += len(match.group(0))
-                continue
+            if not match:
+                raise RepositoryIndexError("regex repetition syntax is unsupported")
+            lower = int(match.group(1))
+            upper_text = match.group(2)
+            if lower > 1000 or (upper_text and int(upper_text) > 1000):
+                raise RepositoryIndexError("regex repetition bounds cannot exceed 1000")
+            if upper_text and lower > int(upper_text):
+                raise RepositoryIndexError("regex repetition lower bound exceeds upper bound")
+            quantifiers += 1
+            if quantifiers > 1:
+                raise RepositoryIndexError("regex permits only one repetition operator")
+            can_be_lazy = True
+            index += len(match.group(0))
+            continue
+        if character == "}":
+            raise RepositoryIndexError("regex repetition syntax is unsupported")
         can_be_lazy = False
         index += 1
 
