@@ -1200,3 +1200,15 @@ This section supersedes the earlier point-in-time statement that PR #348 still h
 - **PR #349** head `4420ebd3e7c454704435cc12e68a2c0aa48cc984`: API CI [50803013890](https://github.com/helloinnovators1/odeistudio/actions/runs/50803013890) failed only the `web` job; the other seven jobs passed. The job log confirms 138 passed and 4 failed, all in `scripts/index-typescript-repository.test.ts`, because `typescript/sync` is not exported by the locked TypeScript package. Security Scanning [50803014063](https://github.com/helloinnovators1/odeistudio/actions/runs/50803014063) passed. No package or lockfile change is claimed. The lockfile must be regenerated with the pinned npm toolchain before this PR can be accepted.
 
 All listed PRs remain draft/open/unmerged at this inspection. Exact-head checks are branch evidence only. No production deployment, database mutation, credential change, merge or traffic cutover was performed.
+
+### 60.21 TypeScript 7.0.2 indexer compatibility — 2026-12-21
+
+This section supersedes the older PR #349 notes above where they describe the indexer as still using stable typescript/sync and typescript/ast imports. The live branch has undergone multiple evidence-driven corrections:
+
+- PR #349 commit 3c8d8fb676d0f36d26e3863e42eea4c9ff8d98d2 switched to the TypeScript 7.0.2 unstable modular entry points after the stable paths were unavailable.
+- Commit a37257b7785040323d3be1e769b45851435b9423 replaced the unavailable ModuleResolutionKind.Bundler enum with the compiler option string "bundler".
+- Commit d9390327c09ebdcc0ae5199555907cf568090b52 moved program creation to the TypeScript 7.0 snapshot API (api.createSnapshot); exact-head API CI run [50838724579](https://github.com/helloinnovators1/odeistudio/actions/runs/50838724579) still failed the four indexer tests because ModuleKind was undefined while reading ESNext.
+- Commit e04d56d93841a3465c5f1f44f52fee0166cb15bb removed the remaining enum dependency for compiler options and uses literal target: "es2022" and module: "esnext". Exact-head API CI [50838944502](https://github.com/helloinnovators1/odeistudio/actions/runs/50838944502) and Security Scanning [50838944542](https://github.com/helloinnovators1/odeistudio/actions/runs/50838944542) were triggered. At the time of this update, API CI's web, Python, desktop-security and MongoDB jobs were still running; production smoke had passed. Security dependency audits and secret scanning had passed; CodeQL remained in progress. These are in-progress results, not a pass.
+- Required acceptance: inspect the completed exact-head web logs; all four indexer tests must pass, followed by all required CI/security jobs. Keep PR #349 draft/unmerged until then. Do not claim full repository-indexing acceptance from these focused tests.
+
+No production deployment, merge, database mutation, credential change or NEXUS write-tool enablement is authorized by this code correction.
