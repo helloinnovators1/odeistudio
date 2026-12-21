@@ -313,4 +313,54 @@ describe("ODID OAuth PKCE client", () => {
     clearODIDLoginTransaction(storage);
     expect(storage.values.size).toBe(0);
   });
+
+  it("rejects unsolicited provider-error callbacks without a matching PKCE state", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(discovery));
+    await beginODIDLogin(config, {
+      storage, cryptoProvider: fakeCrypto(), fetcher, now: 1_000,
+    });
+
+    await expect(completeODIDLogin(
+      "https://studio.example.test/auth/callback?error=access_denied&state=attacker-state",
+      config, { storage, fetcher, now: 2_000 },
+    )).rejects.toThrow("invalid or expired");
+
+    // The one-use transaction is consumed on any callback attempt and no
+    // token exchange or second discovery request is made for an invalid state.
+    expect(storage.values.size).toBe(0);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("accepts a provider-error callback only for the matching one-use transaction", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(discovery));
+    const authorizationUrl = await beginODIDLogin(config, {
+      storage, cryptoProvider: fakeCrypto(), fetcher, now: 1_000,
+    });
+    const state = new URL(authorizationUrl).searchParams.get("state");
+
+    await expect(completeODIDLogin(
+      `https://studio.example.test/auth/callback?error=access_denied&state=${state}`,
+      config, { storage, fetcher, now: 2_000 },
+    )).rejects.toThrow("ODID authorization was not completed");
+
+    expect(storage.values.size).toBe(0);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("rejects ambiguous provider-error callback parameters", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(discovery));
+    const authorizationUrl = await beginODIDLogin(config, {
+      storage, cryptoProvider: fakeCrypto(), fetcher, now: 1_000,
+    });
+    const state = new URL(authorizationUrl).searchParams.get("state");
+
+    await expect(completeODIDLogin(
+      `https://studio.example.test/auth/callback?error=access_denied&error=server_error&state=${state}`,
+      config, { storage, fetcher, now: 2_000 },
+    )).rejects.toThrow("callback is incomplete");
+
+    expect(storage.values.size).toBe(0);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
 });
