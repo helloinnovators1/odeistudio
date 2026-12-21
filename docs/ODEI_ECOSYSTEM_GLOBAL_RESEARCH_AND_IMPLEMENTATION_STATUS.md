@@ -2457,3 +2457,12 @@ The pending-journal reader previously checked only the outer record shape. It no
 - Exact current PR #333 head is `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19`. No workflow runs were returned for this new head at the time of recording; do not infer CI success from the prior head.
 - Prior exact head `c21f87b006207ac7af9ecf041ee52fe97041142a`: Container Build passed; Desktop Linux passed while macOS was in progress and Windows queued; API CI remained in progress/queued; Security had no job results returned. Re-run all required checks on the new exact head.
 - PR remains Draft/unmerged; Vercel bot reports API deployment rate-limit failures. No quota workaround or production deployment was attempted.
+
+
+## CI reconciliation — 2026-12-21 follow-up
+
+- PR #331 head `59f64d972825b08cb7950d96dce11946a80649be`: API CI, API Container Build, Desktop Release (Windows/macOS/Linux packaging), and Security Scanning all completed successfully. PR remains Draft/unmerged; this validates the scoped repository-index search-flag and reparse-point changes, not the entire repository-intelligence roadmap.
+- PR #330 head `a8ac35e049a327e98cd524ab37290f79bf1b91ec`: API CI, API Container Build, Desktop Release (Windows/macOS/Linux packaging), and Security Scanning all completed successfully. PR remains Draft/unmerged; scoped root-key boundary hardening only, not complete Companion recovery acceptance.
+- PR #332 head `cf04d82ea31355dde4c62a65c90b26420532d6b3`: API Container Build and Desktop Release completed successfully; API CI has two completed successful jobs and remaining jobs queued; Security has web audit, secret scan and desktop audit passed while CodeQL and Python audit remain in progress.
+- PR #333 exact head `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19`: Desktop packaging all three platforms in progress; API CI has Windows Python 3.10 in progress and remaining jobs queued; Container Build queued; Security returned no job results. Do not claim green until exact-head workflows complete.
+- PRs #330–#333 remain Draft/unmerged. No production deploy or production data mutation.
