@@ -8,9 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:auth": "playwright test --config=playwright.auth.config.ts",
-    "index:typescript": "node scripts/index-typescript-repository.mjs",
-    "test:typescript-index": "vitest run scripts/index-typescript-repository.test.ts"
+    "test:e2e:auth": "playwright test --config=playwright.auth.config.ts"
   },
   "dependencies": {
     "react": "^19.1.0",
@@ -31,5 +29,8 @@
   "engines": {
     "node": ">=22 <23",
     "npm": ">=10 <11"
+  },
+  "overrides": {
+    "dompurify": "3.5.1"
   }
 }
