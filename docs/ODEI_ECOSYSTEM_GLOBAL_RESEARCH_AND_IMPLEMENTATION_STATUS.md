@@ -2037,3 +2037,12 @@ References: PR #327 https://github.com/helloinnovators1/odeistudio/pull/327; iss
 - PR #327 remains Draft/open/unmerged; API CI passed, but the dependency audit and Linux/macOS packaging failures prevent acceptance.
 - PR #328 is the corrective follow-up. Do not mark the failures resolved until its exact-head web dependency audit, desktop tests, and all three platform packaging jobs pass.
 - Keep Vercel deployments subject to quota and deployment readiness; do not retry repeatedly or bypass limits.
+
+
+## PR #328 corrective validation update — 2026-12-21
+
+- The first PR #328 validation at head `9f3f80f0d7fcdb06eae262d99b624f474b7ce4ec` exposed a defect in the remediation itself: the native tar v8 detection helper existed but was not invoked by `patchNodeGypInstallFile`. The desktop patch script therefore still rejected node-gyp 13.2.0, and the new regression test correctly caught the same failure.
+- Corrected the guard to return without patching when the complete native async-iterable signature is detected. Legacy layouts still use the compatibility patch; unknown layouts still fail closed.
+- Corrective commit: `598b6cab60b1ffcee15bf37557679bff9eb6337a`.
+- Exact-head PR workflows at this poll: web dependency audit passed; remaining API CI jobs, CodeQL/dependency scans and macOS/Windows/Linux packaging were still queued or in progress. No overall CI or desktop packaging pass is claimed yet.
+- PR #328 remains Draft/open/unmerged. The earlier PR #327 failures are not considered resolved until the corrected exact head passes desktop security tests and all platform packaging jobs.
