@@ -155,7 +155,7 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
     ):
         raise ValueError("max_chunks must be an integer between 1 and 2000")
     if not isinstance(files, list):
-        raise ValueError("files must be a list of file records")
+        raise TypeError("files must be a list of file records")
 
     analyses: dict[str, dict[str, Any]] = {}
     global_names: set[str] = set()
@@ -166,10 +166,10 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
     analysis_truncated = False
     for record in files:
         if not isinstance(record, dict):
-            raise ValueError("each file record must be an object")
+            raise TypeError("each file record must be an object")
         path, content = record.get("path"), record.get("content")
         if not isinstance(path, str) or not isinstance(content, str):
-            raise ValueError("each file record requires string path and content")
+            raise TypeError("each file record requires string path and content")
 
         normalized_path = PurePosixPath(path)
         if (
