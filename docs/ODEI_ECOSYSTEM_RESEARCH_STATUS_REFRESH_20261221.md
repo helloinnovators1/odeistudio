@@ -137,3 +137,9 @@ Issue #195's core dependency-gate implementation is recorded in consolidated PR 
 
 ### Status interpretation
 A Draft PR, implementation note, or green check from an older head is not equivalent to a merged or production-accepted capability. The global implementation matrix remains a foundations-versus-acceptance ledger.
+
+ 
+### PR #343 exact-head test findings and correction
+The first PR #343 workflow set for head `6a9a11c0c2ee85252375ed62d0012abfb69c7e0a` completed with API CI failure and Security Scanning failure; API Container Build passed. API CI's four Python matrix jobs failed on the same positive-path test assertion: the test expected `receipt()` to return `None`, while the journal correctly returns a pending transaction receipt object. The test was corrected in commit `7e2afe038bd213113999e5f4df8fd81c5bbd221e` to assert the documented pending receipt shape. The rerun for this new head was not yet visible at the last query.
+
+The same first Security Scanning run failed Web dependency audit because its PR merge checkout still resolved DOMPurify <=3.4.18 through Monaco (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j). Retargeting #343 to PR #328's branch did not make that audit pass in the first run. The latest branch therefore still needs an exact-head successful web dependency audit; do not claim the DOMPurify exposure is fixed on this stacked merge base.
