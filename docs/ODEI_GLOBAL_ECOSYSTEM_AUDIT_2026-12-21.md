@@ -668,3 +668,15 @@ The regex guard was tightened after code review: it now permits at most one repe
 - Required before merge: exact-head API CI, container build, security scan, reviewer compatibility approval for the intentionally restricted regex syntax.
 
 No issue #86 completion or production readiness is claimed.
+
+
+## 42. PR #348 parser edge-case hardening — latest head 2026-12-21
+
+A parser review identified that Python's bounded repetition form `{,n}` was not recognized by the initial subset scanner. The scanner now rejects unsupported opening/closing brace syntax rather than passing it through to `re.compile`, and a regression test rejects repeated `{,3}` forms. Supported `{m}`, `{m,n}` and `{m,}` forms remain subject to the single-repetition rule and the 1,000 upper-bound cap.
+
+- Latest PR #348 head: `c964eb0677f0658eaee22149e014829f86ab36b6`.
+- PR remains draft/open/unmerged, stacked on PR #347.
+- GitHub workflow-run lookup for the latest head currently returns no runs; no CI or security pass is claimed.
+- Combined status lookup currently returns no statuses. Earlier free-tier Vercel build-rate-limit failures were observed on prior commits; no retry was attempted.
+- Reviewer should validate the restricted grammar against the intended UX and consider property-based/fuzz testing before merge.
+
