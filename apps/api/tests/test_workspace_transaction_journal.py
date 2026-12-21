@@ -619,3 +619,44 @@ def test_finish_rejects_noncanonical_terminal_state_without_finalizing(
 
     assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
     assert journal.receipt(root_key, transaction_id)["state"] == "pending"
+
+
+@pytest.mark.parametrize(
+    "corrupt_payload",
+    [
+        '[{"patch":{"path":"../escape.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":"before"}]',
+        '[{"patch":{"path":"main.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":42}]',
+        '[{"patch":{"path":"main.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":"before","before":"shadow"}]',
+        '[{"patch":{"path":"main.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":"before"} , NaN]',
+    ],
+)
+def test_pending_revalidates_untrusted_persisted_manifest(tmp_path, corrupt_payload):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "c" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (corrupt_payload, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
