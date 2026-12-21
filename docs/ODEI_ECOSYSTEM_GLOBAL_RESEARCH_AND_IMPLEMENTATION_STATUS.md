@@ -2152,3 +2152,25 @@ For exact head `1d8e08870a25edac493d49602ac48040e395fa0d`:
 - Desktop Release run `50724291471`: queued with three platform jobs created (Windows, Linux, macOS).
 
 This is a current recurrence of issue #269 on PR #327 after its ODID security correction. Do not count the empty API/security job lists as passes and do not blindly cancel or rerun. Preserve exact run IDs for infrastructure escalation; keep PR Draft/unmerged until exact-head API, security and desktop checks complete.
+
+
+## Fresh read-only production Atlas verification — 2026-12-21
+
+Rechecked the actual Atlas account/project rather than relying on the earlier issue note:
+- Atlas project: `ODEI-Studio-Production`, project ID `6b139bf994438fd312925e74`.
+- Cluster: `ODEICluster`, state `IDLE`, not paused; tier `FREE`; AWS `AF_SOUTH_1`; MongoDB `8.0.40-patch-1d3ae863dea`.
+- Database `odei_studio` exists, reported database size 737,280 bytes, with 41 collections.
+- Read-only count queries on all 41 collections returned zero documents. This includes projects, tasks, conversations, agent queue, approvals, execution runs/artifacts, repository-index state/files/symbols/chunks/references, MCP grants/credentials, MAC environments/providers/deployments, MAD incidents and audit events.
+- Project access list currently has one unrestricted `0.0.0.0/0` entry ("Owner-requested unrestricted access for ODEI Atlas project").
+
+This confirms the earlier zero-document/unrestricted-access finding remains current. It does NOT establish that this is the intended canonical production source. The empty dataset must be reconciled with the intended production environment before traffic cutover. No database writes, cluster changes, access-list changes, credential changes or production traffic changes were made.
+
+A detailed evidence comment was added to issue #265 (comment ID `7901072110`). Production remains NO-GO pending confirmation of the canonical target, backup/restore evidence, least-privilege network plan and authenticated production acceptance.
+
+## PR #327 workflow queue update — 2026-12-21
+
+Exact head `1d8e08870a25edac493d49602ac48040e395fa0d`:
+- API CI run `50724291450`: 8 jobs created, all queued at latest poll.
+- Security Scanning run `50724291472`: still pending with zero jobs.
+- Desktop Release run `50724291471`: Windows, Linux and macOS package jobs created, all queued at latest poll.
+No checks have completed; do not treat queued/pending as passes. This is recorded against CI scheduling issue #269.
