@@ -41,6 +41,92 @@ _SECRET_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
 ))
 
 
+def _compile_bounded_regex(query: str) -> re.Pattern[str]:
+    """Compile a deliberately restricted regex subset with bounded backtracking.
+
+    Groups, alternation and backreferences are excluded. At most one unbounded
+    quantifier is accepted; explicit repetition bounds are capped at 1,000.
+    This keeps user-supplied repository searches from creating catastrophic
+    backtracking workloads in the API process.
+    """
+    in_class = False
+    escaped = False
+    unbounded = 0
+    index = 0
+    can_be_lazy = False
+
+    while index < len(query):
+        character = query[index]
+        if escaped:
+            if character.isdigit() and character != "0":
+                raise RepositoryIndexError("regex backreferences are not supported")
+            escaped = False
+            can_be_lazy = False
+            index += 1
+            continue
+        if character == "\\\\":
+            escaped = True
+            can_be_lazy = False
+            index += 1
+            continue
+        if in_class:
+            if character == "]":
+                in_class = False
+            index += 1
+            continue
+        if character == "[":
+            in_class = True
+            can_be_lazy = False
+            index += 1
+            continue
+        if character in "()|":
+            raise RepositoryIndexError("regex groups and alternation are not supported")
+        if character == "?" and can_be_lazy:
+            # A trailing '?' makes the preceding quantifier lazy; it is not
+            # another repetition operator.
+            can_be_lazy = False
+            index += 1
+            continue
+        if character in "*+":
+            unbounded += 1
+            if unbounded > 1:
+                raise RepositoryIndexError("regex permits at most one unbounded quantifier")
+            can_be_lazy = True
+            index += 1
+            continue
+        if character == "?":
+            can_be_lazy = True
+            index += 1
+            continue
+        if character == "{":
+            match = re.match(r"\\{(\\d+)(?:,(\\d*)?)?\\}", query[index:])
+            if match:
+                lower = int(match.group(1))
+                upper_text = match.group(2)
+                is_unbounded = "," in match.group(0) and not upper_text
+                if lower > 1000 or (upper_text and int(upper_text) > 1000):
+                    raise RepositoryIndexError("regex repetition bounds cannot exceed 1000")
+                if upper_text and lower > int(upper_text):
+                    raise RepositoryIndexError("regex repetition lower bound exceeds upper bound")
+                if is_unbounded:
+                    unbounded += 1
+                    if unbounded > 1:
+                        raise RepositoryIndexError("regex permits at most one unbounded quantifier")
+                can_be_lazy = True
+                index += len(match.group(0))
+                continue
+        can_be_lazy = False
+        index += 1
+
+    if escaped or in_class:
+        # re.compile below will provide the canonical syntax error.
+        pass
+    try:
+        return re.compile(query)
+    except re.error as exc:
+        raise RepositoryIndexError("regex expression is invalid") from exc
+
+
 class RepositoryIndexError(ValueError):
     """The requested repository index operation violates safety or resource limits."""
 
@@ -335,10 +421,12 @@ class RepositoryIndex:
             raise RepositoryIndexError("regex and case_sensitive must be booleans")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= _MAX_RESULTS:
             raise RepositoryIndexError("search limit must be between 1 and 100")
-        try:
-            pattern = re.compile(query if regex else re.escape(query), 0 if case_sensitive else re.IGNORECASE)
-        except re.error as exc:
-            raise RepositoryIndexError("search expression is invalid") from exc
+        if regex:
+            pattern = _compile_bounded_regex(query)
+            if not case_sensitive:
+                pattern = re.compile(pattern.pattern, re.IGNORECASE)
+        else:
+            pattern = re.compile(re.escape(query), 0 if case_sensitive else re.IGNORECASE)
 
         hits: list[SearchHit] = []
         for relative in sorted(self._files):
