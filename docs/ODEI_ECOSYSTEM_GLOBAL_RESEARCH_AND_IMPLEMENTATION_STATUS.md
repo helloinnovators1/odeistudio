@@ -1913,3 +1913,22 @@ The following 2026 research results add concrete acceptance criteria to the exis
 ### Training-worker checkpoint follow-up — current source head
 - Added a literal NUL-byte path regression fixture in commit 6c40109510f77a7b98cf932ca4d24b36f6f7016f; this is now the latest PR #252 source head.
 - Workflow lookup for this exact head returned no run record at the latest poll. Earlier Training Worker CI run 50681939268 belongs to superseded head 7070d771384ad380d52eb77a8b52392ca825c8c1 and does not validate this head. Recheck the exact head before claiming CI.
+
+
+## 2026-12-20 latest CI failure remediation
+
+### PR #252 training-worker evaluation test collection
+- Exact head 6c40109510f77a7b98cf932ca4d24b36f6f7016f failed Training Worker CI during pytest collection, not in evaluation logic: pytest attempted to stringify a 10,000-digit integer parameter to create a test ID and hit Python's integer-string conversion limit.
+- Fixed by assigning explicit safe IDs to the three malformed-direction/overflow parameter cases. Commit d08730048635a597ad9ba61ac38db88ca61035fa.
+- Security Scanning passed on the preceding head; latest head Training Worker CI run 50721163611 and Security Scanning run 50721163614 were queued at poll time. No pass claimed yet.
+
+### PR #325 MAC worker syntax
+- Exact head fb0b07774b5ede4fa21ccbf294279db131e1de8f failed API CI Ruff lint on apps/api/odei_api/services/mac_deployment_worker.py:166 due to one over-indented adapter lookup statement.
+- Corrected indentation in commit e3a8d35e03f09419a286bc20b4caf59c8ba691a4.
+- The exact-head workflow lookup did not yet return runs for this new commit. Validation is pending/unverified; no pass claimed.
+
+### Exact-head CI refresh
+- PRs #317, #318, #319, #320, #321, #322, #323, #324 and #326 each have API CI, API Container Build, Security Scanning and Desktop Release completed successfully on their recorded exact heads in the latest poll.
+- PR #325 requires fresh exact-head validation after its syntax correction.
+- PR #252 requires fresh Training Worker CI after the pytest-ID correction.
+- All remain Draft/open/unmerged pending independent review and applicable branch protection. Successful CI is not merge approval or production acceptance.
