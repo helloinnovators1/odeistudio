@@ -1325,3 +1325,15 @@ This section supersedes earlier pending/in-progress observations in sections 60.
 - Duplicate PR [#356](https://github.com/helloinnovators1/odeistudio/pull/356) was closed as superseded. Its desktop workflow failed because it was based on the older branch without the native tar v8 compatibility change. No code was merged by closing it.
 - Upstream node-gyp 13.2.0 release notes confirm tar 8.0.2 and the extraction completion fix; this supports the chosen native-layout compatibility path. Source: https://github.com/nodejs/node-gyp/blob/v13.2.0/CHANGELOG.md
 - Do not claim mainline vulnerability resolution or production readiness until PR #328 is reviewed/merged and fresh mainline CI/security checks pass.
+
+
+### 60.33 Consolidated desktop + DOMPurify remediation supersedes PR #356 — 2026-12-21
+
+- PR #356 was closed unmerged as a duplicate after confirming that PR [#328](https://github.com/helloinnovators1/odeistudio/pull/328) already contains the correct consolidated solution. Do not treat PR #356's Windows/Linux failure as the current desktop blocker.
+- PR #328 exact head `598b6cab60b1ffcee15bf37557679bff9eb6337a` has three completed successful workflows:
+  - API CI [50723576304]: 8/8 jobs passed.
+  - Security Scanning [50723576335]: 5/5 jobs passed, including web dependency audit, desktop/Python audits, secret scanning and CodeQL.
+  - Desktop Release [50723576254]: macOS, Linux and Windows packaging all passed; release-asset publishing was skipped as expected for this draft PR.
+- PR #328 handles native node-gyp 13.2.0 tar-v8 async-iterable extraction without applying the legacy patch, retains a fail-closed legacy compatibility path, and adds fixture coverage. It also pins DOMPurify 3.5.1 through Monaco's dependency graph.
+- PR #328 remains draft/open/unmerged. The passing workflows validate that feature-branch head, not mainline. Keep the DOMPurify issue open until merge and a fresh mainline security scan pass.
+- A separate exploratory branch was created from the already-closed PR #356 base while checking whether a simpler dependency bump could replace the compatibility logic. Once PR #328's existing complete fix was verified, no PR was opened from that exploratory branch; it is not part of the recommended remediation.
