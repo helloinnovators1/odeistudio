@@ -492,7 +492,11 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
 def test_restart_resolves_ambiguous_terminal_journal_commit_after_file_apply(
     tmp_path, monkeypatch, terminal_record_persisted,
 ):
-    """A crash/exception around journal.finish must not leave an ambiguous batch."""
+    """Resolve lost finish acknowledgements from durable state, never caller outcome.
+
+    Both branches begin with the filesystem post-image already applied. Only the
+    persisted terminal journal state determines whether restart keeps or reverses it.
+    """
     from odei_api.services.workspace_handles import WorkspaceHandleRegistry
 
     project = tmp_path / "project"
