@@ -298,7 +298,7 @@ class DurableWorkspaceJournal:
             receipt_json = json.dumps(
                 receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
             )
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, RecursionError) as exc:
             raise ValueError("Transaction receipt must contain finite JSON values") from exc
         if len(receipt_json.encode("utf-8")) > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
@@ -384,7 +384,7 @@ class DurableWorkspaceJournal:
                 )
                 if not isinstance(receipt, dict):
                     raise TypeError("receipt is not an object")
-            except (TypeError, ValueError, UnicodeError) as exc:
+            except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
                 raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         if state == "pending" and receipt is not None:
             raise WorkspaceJournalError("Pending workspace transaction has a terminal receipt")
