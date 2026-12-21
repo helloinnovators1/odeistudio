@@ -1144,3 +1144,30 @@ This refresh incorporates current 2026 research and public guidance discovered d
 ### Research limitations
 
 These publications and product pages are design inputs, not proof of benchmark superiority or production readiness. Vendor feature claims require independent testing. Research findings do not replace ODEI-specific threat modelling, adversarial tests, code review or production acceptance.
+
+
+## 12. Parallel implementation evidence reconciliation — 2026-12-21
+
+The live open-PR inventory shows that parallel module work extends beyond the most recently highlighted NEXUS/indexing/desktop branches. The following exact-head evidence is recorded in the existing PR #351 audit description and must remain distinct from mainline/production acceptance:
+
+| PR | Module area | Recorded exact-head evidence | Acceptance still open |
+|---|---|---|---|
+| [#200](https://github.com/helloinnovators1/odeistudio/pull/200) | M17 parallel execution / dependency-gated dispatch | API CI, API Container Build, Security Scanning and Desktop Release passed on `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13` | Worker competition, lease expiry/restart, tenant/requester fencing, unknown-commit retry, cancellation and deletion-drain fault tests |
+| [#202](https://github.com/helloinnovators1/odeistudio/pull/202) | ODID/authenticated lifecycle and integration | API CI, API Container Build, Security Scanning and Desktop Release passed on `0cfe1dae1f1edd09a7ca532dbd706b28586af93c` | Full authenticated lifecycle, live MCP dispatch, ODID staging, target-device and production worker acceptance |
+| [#252](https://github.com/helloinnovators1/odeistudio/pull/252) | Model training worker foundation | Training Worker CI and Security Scanning passed on `be1fa32f08264034567a78bdba357af2f10cf55e` | Production multi-host orchestration, resource isolation, provider integration and operational acceptance |
+| [#327](https://github.com/helloinnovators1/odeistudio/pull/327) | ODID / production identity integration | API CI, Security Scanning and Desktop Release passed on `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d` | Production identity integration remains unaccepted |
+| [#338](https://github.com/helloinnovators1/odeistudio/pull/338) | MAD heartbeat hardening | API CI, API Container Build and Security Scanning passed on `306828dff9565ff10c482d11e9bd48bef0456022` | Live MAD telemetry, incident/alert operations and production acceptance |
+
+All five PRs were reported as draft/open/unmerged in the source audit snapshot. Their passing checks validate the stated branch heads only; they do not prove merged-mainline or production operation. Re-fetch each PR's current head and workflows before using this evidence for a merge decision.
+
+### Parallel work implications
+
+1. Keep M17 dependency-gated execution and M28/M29 agent orchestration as separate layers: dependency receipts gate execution runs; agent sessions coordinate task intent and user interaction.
+2. Reuse the training worker foundation for M30 only after adding production multi-host scheduling, signed job envelopes, lease fencing, resource quotas, artifact integrity and MAD telemetry.
+3. Treat #202 and #327 as identity/integration candidates, not as proof ODID is production configured.
+4. Treat #338 as heartbeat input hardening, not as proof of live MAD operations.
+5. Reconcile all PRs against current main and their dependency bases before merge. Do not merge stale stacks or close issues on the strength of green CI alone.
+
+### Inventory completeness warning
+
+The 30-module catalog is a product-module taxonomy, not a count of every active engineering workstream or pull request. PRs can implement cross-cutting slices across multiple modules. Maintain separate registers for module capability, PR/branch state, runtime acceptance and production readiness to avoid losing parallel work or inflating implementation counts.
