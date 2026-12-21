@@ -947,3 +947,24 @@ A fresh connector inspection reconfirmed the following recorded workflow outcome
 ### Reporting boundary
 - These are workflow outcomes on the exact SHAs above, not claims about newer branch heads or post-retarget runs.
 - No merge, deployment, production acceptance, or gate relaxation is recorded here.
+
+
+## 59. Global research refresh — agent security, governance topology and evaluation methodology
+
+Research sources checked in this follow-up:
+
+- Microsoft Security Research, [Trained to betray: How post-training supply chain attacks hijack coding agents](https://www.microsoft.com/en-us/security/blog/2026/11/12/trained-to-betray-how-post-training-supply-chain-attacks-hijack-coding-agents/) (2026-11-12). The report describes dataset and model post-training supply-chain risks. ODEI implication: treat model/provider provenance, fine-tuning datasets, training artifacts and model promotion as supply-chain-controlled inputs; retain independent runtime policy outside the model.
+- Morin and Sufi, [From model trust to software topology: a Perspective on structurally governed agentic AI systems](https://www.frontiersin.org/journals/computer-science/articles/10.3389/fcomp.2026.1919950/full) (2026-10-08). The paper proposes intent, orchestration, execution, oversight and adaptation planes. ODEI implication: map existing NEXUS/MAC/MAD/ODID controls to explicit planes and test cross-plane trust boundaries rather than relying on prompt-only restrictions.
+- [From Code Completion to Agentic Development: A Survey of AI Coding Agents, Ecosystems, and Evolving Software Engineering Practice](https://link.springer.com/article/10.1007/s41019-026-00371-9) (published 2026). The survey separates interaction paradigm, computational architecture, deployment form, orchestration and human oversight, and cautions that bounded task success does not prove reliable lifecycle-wide autonomy. ODEI implication: report autonomy scope and approval mode separately; measure task success, review burden, cost, variance and recovery.
+- GitHub, [Evaluating performance and efficiency of the Copilot agentic harness across models and tasks](https://blog.github.com/ai-and-ml/github-copilot/evaluating-performance-and-efficiency-of-the-github-copilot-agentic-harness-across-models-and-tasks/) (2026-06-25). The vendor describes matched-model/task harness comparisons and token-efficiency measurements. ODEI implication: benchmark harness changes with model, task, tools, budgets and stopping rules controlled; record exact versions and repeated-run variance.
+- OpenAI, [Harness engineering: leveraging Codex in an agent-first world](https://openai.com/index/harness-engineering/). ODEI implication: repository legibility, executable architecture constraints and repository knowledge as a system of record are engineering controls, not merely documentation polish.
+
+### New cross-ecosystem requirements
+
+1. Add provenance and trust metadata for model weights, provider endpoints, training datasets, fine-tunes and generated artifacts; require reviewable promotion records.
+2. Make the five governance planes explicit in architecture and threat-model documentation: intent, orchestration, execution, oversight and adaptation.
+3. Evaluate autonomy and human oversight independently. A bounded agent task, an approval-gated change and lifecycle-wide unattended operation are distinct capability claims.
+4. Benchmark the harness as well as the model: pin model/harness/tool versions, prompts, task set, budgets, permissions, environment, stopping rules and repeated-run variance.
+5. Report functional correctness separately from security, review burden, operational recovery, cost and latency. Passing tests alone are not a security or production-readiness certificate.
+
+These sources update the research programme only; they do not imply the corresponding ODEI implementation or acceptance gates have passed.
