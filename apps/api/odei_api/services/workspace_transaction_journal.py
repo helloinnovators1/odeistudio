@@ -383,7 +383,7 @@ class DurableWorkspaceJournal:
                     ),
                 )
                 if not isinstance(receipt, dict):
-                    raise ValueError("receipt is not an object")
+                    raise TypeError("receipt is not an object")
             except (TypeError, ValueError, UnicodeError) as exc:
                 raise WorkspaceJournalError("Workspace transaction receipt is corrupt") from exc
         if state == "pending" and receipt is not None:
