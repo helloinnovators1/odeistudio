@@ -185,6 +185,7 @@ def test_repository_analysis_accepts_integer_chunk_limit():
     "path",
     [
         "",
+        ".",
         "/absolute.py",
         "../escape.py",
         "src/../escape.py",
