@@ -516,3 +516,16 @@ A fresh Actions inspection after the earlier status entry found the following ru
 The Web audit failure is the previously identified DOMPurify dependency issue on the repository's dependency graph, not a failure in the repository-index type-validation tests. The PR's API CI and container workflows pass, but PR #347 is not fully green because Security Scanning is required and its Web audit failed. Confirm the PR's current base branch and rerun the PR merge-ref workflows after the dependency-remediation base is actually reflected in GitHub; do not infer that a retarget alone fixed the check. PR #347 remains draft/open/unmerged and issue #86 remains open.
 
 This refresh supersedes the earlier statement that no PR #347 runs had been returned. It does not supersede the recorded failed Web audit or claim a successful dependency remediation.
+
+
+## 31. Dependency remediation and final PR #347 branch-push result
+
+- Re-read `apps/web/package-lock.json` on protected `main`: it still resolves `dompurify@3.4.17` and remains affected by the recorded advisories.
+- Re-read the same lockfile on PR #328 branch `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`: it resolves `dompurify@3.5.1`. The remediation is present on that branch, not on protected main.
+- PR #328's recorded exact-head API CI, Security Scanning (including Web dependency audit) and Desktop Release checks passed for head `598b6cab60b1ffcee15bf37557679bff9eb6337a`. PR #328 remains draft/unmerged; the mainline vulnerability is therefore still open.
+- Final poll of PR #347 branch-push API CI `50787766794`: completed successfully (all eight jobs passed, including Windows Python 3.10).
+- PR #347 branch-push Security Scanning `50787766901`: completed with Web dependency audit failure; the other four security jobs passed.
+- PR #347 pull-request API CI `50787788315` and API Container Build `50787788284` passed; pull-request Security Scanning `50787788306` failed the Web dependency audit.
+- PR #347 is therefore not fully green. Its branch-push security workflow audits the PR branch itself, which does not contain PR #328's override; the PR merge-ref failure also needs a fresh run after confirming the current base branch. Do not claim retargeting alone resolves the security gate.
+
+The safe dependency sequence remains: independently review and merge PR #328 under protected-main rules; run a fresh security audit on the resulting main commit; then re-run PR #347 against that updated base and require every check to pass. No forced merge or deployment is authorized.
