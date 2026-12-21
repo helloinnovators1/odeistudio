@@ -2723,3 +2723,35 @@ The three passing workflows above comprised:
 - Security Scanning: CodeQL Python/TypeScript, desktop dependency audit, Python dependency audit, secret scanning and web dependency audit — all passed.
 
 This is the full returned job set for those three workflows. No Desktop Release packaging workflow was returned for this head; do not infer native package acceptance from the desktop-security job.
+
+
+### Research refresh and parallel remediation — 2026-12-21
+
+#### New research references and implications
+- Trustworthiness of Coding Agents: A Software Development Lifecycle-Oriented Survey (2026-12-07): https://arcxiv.org/abs/2612.11858. Surveys 344 primary studies across requirements, design, implementation, verification and retrospection. Implication: ODEI must make claims stage-specific and evidence-backed; passing output tests does not establish process-level trustworthiness.
+- A focused survey of code agent security: Attacks, defenses, and evaluation (Information and Software Technology 199, November 2026): https://www.sciencedirect.com/science/article/pii/S0950584926002776. Implication: assess cross-tool, memory, MCP and supply-chain attack chains with prevention, detection, containment and recovery controls.
+- ABC-Bench (Findings of ACL 2026): https://aclanthology.org/2026.findings-acl.1142/. Covers repository-level backend tasks, containerized service instantiation and external API tests. Implication: include deployed-service/API acceptance in ODEI agent evaluation.
+- OmniCode (Findings of ACL 2026): https://aclanthology.org/2026.findings-acl.2020/. Covers bug fixing, test generation, code review fixes and style fixes across Python, Java and C++. Implication: expand ODEI's regression benchmark beyond patch correctness.
+- Google Cloud, Designing Better Loops (2026-12-12): https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding. Implication: independent answer keys, mutation gates and controlled workspace/merge boundaries should be part of agent acceptance.
+- Terminal-Bench 4.0 (updated 2026-12-09): https://www.vals.ai/benchmarks/terminal-bench-4. Implication: use multi-step terminal workloads and trajectory evidence, not only single-function tests.
+
+#### PR #337 — strict Companion lease timeout validation
+- URL: https://github.com/helloinnovators1/odeistudio/pull/337
+- Branch: fix/companion-lease-timeout-validation-20261221
+- Exact head: a69a2e5ad41c36299822cb252cbec9ce5c1d9f39
+- Reject booleans, non-numeric values, NaN/infinity and out-of-range timeout values; add invalid-input and boundary tests.
+- Exact-head API CI run 50760135677: passed all eight returned jobs (web, Windows and Ubuntu Python 3.10/3.12, production smoke script, desktop security, MongoDB integration).
+- Exact-head API Container Build run 50760135644: build-and-smoke passed.
+- Exact-head Security Scanning run 50760135666: CodeQL Python/TypeScript, desktop dependency audit, Python dependency audit, secret scanning and web dependency audit all passed.
+- PR remains Draft/unmerged. This focused increment does not prove complete Companion crash recovery or platform release acceptance.
+
+#### PR #338 — strict MAD worker heartbeat state validation
+- URL: https://github.com/helloinnovators1/odeistudio/pull/338
+- Branch: fix/mad-heartbeat-state-type-validation-20261221
+- Exact head: 306828dff9565ff10c482d11e9bd48bef0456022
+- Validate heartbeat state is a string before set membership; add tests for null, list, dict, numeric and boolean values to prevent unhandled TypeError.
+- Exact-head API CI, container build and security scanning were queued after PR creation; results are pending and must be checked against this exact commit.
+- PR remains Draft/unmerged. This does not establish live MAD telemetry, alert delivery or production SLO acceptance.
+
+#### Global status note
+The 20-domain programme remains active. Continue NEXUS, Companion, repository intelligence, MAC, MAD, ODID, model-provider/training, MCP/skills, Studio/Desktop, automation and CI/CD work in parallel. Do not infer merged/production readiness from Draft PRs or focused green workflows. Keep NEXUS write capability, training execution and production cutover gated on their respective security, recovery, isolation, identity, database and authenticated end-to-end acceptance.
