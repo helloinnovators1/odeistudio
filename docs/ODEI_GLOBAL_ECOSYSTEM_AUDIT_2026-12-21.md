@@ -458,3 +458,24 @@ PR #346: https://github.com/helloinnovators1/odeistudio/pull/346
 - Security Scanning `50786366137`: passed.
 - This is targeted ambiguous-finalization evidence, not full issue #87 acceptance. It does not prove every process/host crash boundary, every file-operation fault boundary, concurrent conflict behavior or full production rollback guarantees.
 - Keep PR #346 and issue #87 open pending review and broader fault-injection/platform acceptance.
+
+
+## 25. Repository intelligence strict-input increment — PR #347
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/347
+- Branch: `fix/repository-index-strict-limit-types-20261221`
+- Head: `5826ce3d33cbce568117457ec6477306969f0da8`
+- Changes `apps/api/odei_api/services/repository_index.py` and `apps/api/tests/test_repository_index.py`.
+- Constructor resource limits now reject booleans for `max_files`, `max_file_bytes` and `max_total_bytes`; Python's bool subtype-of-int behavior previously let `True` pass a range check as integer 1.
+- Search now requires actual booleans for `regex` and `case_sensitive`, rejecting truthy strings, integers and null.
+- Adds parameterized regression tests for both True/False resource limit values and invalid search flag types.
+- PR is draft/open/unmerged. At first exact-head run lookup no workflow runs had yet been returned; treat checks as not dispatched/verified until fresh run IDs are observed. Mergeability was reported false at creation and must be rechecked after GitHub computes the PR merge state.
+- Scope is input validation only; it does not complete issue #86's multilingual symbols, durable persistence, semantic retrieval, tenant isolation or full authenticated acceptance.
+
+## 26. Corrected PR #343 security result
+
+For corrected head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`:
+- API Container Build `50787354559`: passed.
+- Security Scanning `50787354622`: completed successfully; web and desktop dependency audits, secret scanning, Python dependency audit and CodeQL passed.
+- API CI `50787354488`: still in progress at latest poll. Ubuntu Python 3.12 and 3.10, MongoDB integration, desktop IPC and production smoke passed; browser E2E and Windows matrix jobs were still running.
+- Do not claim the API CI workflow as fully passed until its web E2E and Windows jobs complete.
