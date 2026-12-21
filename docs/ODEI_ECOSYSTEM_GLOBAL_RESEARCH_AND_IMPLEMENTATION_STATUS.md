@@ -2592,3 +2592,12 @@ Exact head: `43f87154b1d48a2417994ab1d50d77269ebc2d5a`.
 - Security Scanning: in progress at last poll (run 50735528170).
 - API CI: queued at last poll (run 50735528290).
 - No overall green status is claimed while required workflows remain unfinished.
+
+
+### PR #334 follow-up — CI findings corrected (2026-12-21)
+
+PR #334 initial exact-head validation exposed two inherited issues, both corrected on its feature branch:
+- Ruff import-order failure in `apps/api/tests/test_repository_intelligence.py` corrected.
+- Web dependency audit failure from Monaco's transitive DOMPurify <=3.4.18 corrected by inheriting the repository's targeted `dompurify@3.5.1` override and matching lockfile from PR #328. No forced Monaco downgrade was used.
+
+Latest PR #334 head: `8964ba6742bd5b8dd9b5c3895ade4408156ff638`. New exact-head workflows had not yet appeared at the time of this update; validation remains pending. Previous exact-head API Container Build passed, while Security Scanning failed on the dependency finding and API CI failed on Ruff import order. These failures are recorded as corrected in code, not yet as re-verified.
