@@ -48,12 +48,12 @@ class RepositoryIndexError(ValueError):
 def _compile_bounded_regex(query: str) -> re.Pattern[str]:
     """Compile a deliberately restricted regex subset with bounded backtracking.
 
-    Groups, alternation and backreferences are excluded. At most one unbounded
-    quantifier is accepted; explicit repetition bounds are capped at 1,000.
+    Groups, alternation and backreferences are excluded. Only one repetition
+    operator is accepted per expression; explicit bounds cannot exceed 1,000.
     """
     in_class = False
     escaped = False
-    unbounded = 0
+    quantifiers = 0
     index = 0
     can_be_lazy = False
 
@@ -87,14 +87,10 @@ def _compile_bounded_regex(query: str) -> re.Pattern[str]:
             can_be_lazy = False
             index += 1
             continue
-        if character in "*+":
-            unbounded += 1
-            if unbounded > 1:
-                raise RepositoryIndexError("regex permits at most one unbounded quantifier")
-            can_be_lazy = True
-            index += 1
-            continue
-        if character == "?":
+        if character in "*+?":
+            quantifiers += 1
+            if quantifiers > 1:
+                raise RepositoryIndexError("regex permits only one repetition operator")
             can_be_lazy = True
             index += 1
             continue
@@ -103,15 +99,13 @@ def _compile_bounded_regex(query: str) -> re.Pattern[str]:
             if match:
                 lower = int(match.group(1))
                 upper_text = match.group(2)
-                is_unbounded = "," in match.group(0) and not upper_text
                 if lower > 1000 or (upper_text and int(upper_text) > 1000):
                     raise RepositoryIndexError("regex repetition bounds cannot exceed 1000")
                 if upper_text and lower > int(upper_text):
                     raise RepositoryIndexError("regex repetition lower bound exceeds upper bound")
-                if is_unbounded:
-                    unbounded += 1
-                    if unbounded > 1:
-                        raise RepositoryIndexError("regex permits at most one unbounded quantifier")
+                quantifiers += 1
+                if quantifiers > 1:
+                    raise RepositoryIndexError("regex permits only one repetition operator")
                 can_be_lazy = True
                 index += len(match.group(0))
                 continue
