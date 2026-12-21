@@ -1262,3 +1262,15 @@ No production deployment, database mutation, credential change, merge or NEXUS w
 - Experimental PRs #349 and #352 were closed as superseded by #354; neither was merged. Their prior checks remain historical branch evidence only.
 - A row-level recount of all 30 module entries in `docs/MODULE_CATALOG.md` found **4 built foundations, 24 partial, 2 planned**. This corrects the stale executive count of 4/23/3, which did not match the inventory rows. PR #353 updates both the catalog and implementation status with this correction.
 - No production deployment, MongoDB mutation, credential change, merge or NEXUS write-tool enablement was performed.
+
+
+### 60.27 Reconciled exact-head CI, security and Companion evidence — 2026-12-21
+
+This section supersedes earlier pending/in-progress observations in sections 60.25 and 60.26.
+
+- PR [#354](https://github.com/helloinnovators1/odeistudio/pull/354), head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`: API CI [50841680867](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680867) completed **8/8 successful** and Security Scanning [50841680818](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680818) completed **5/5 successful**. Combined exact-head API/security result: **13/13**. PR remains draft/open/unmerged; issue #86's persistence, multilingual, deletion propagation, tenant isolation and retrieval acceptance remain open.
+- PR [#353](https://github.com/helloinnovators1/odeistudio/pull/353), head `b76ece988ae14409c5bebcd75c72ae987aac4344`: Security Scanning [50842222370](https://github.com/helloinnovators1/odeistudio/actions/runs/50842222370) completed **5/5 successful**, including CodeQL Python/TypeScript, web/desktop/Python dependency audits and secret scanning. PR remains draft/open/unmerged.
+- Companion PR [#346](https://github.com/helloinnovators1/odeistudio/pull/346), head `ced158f26f2258ff48f31cce17a7b3e8ddcbfe5e`: API CI [50802993131], Security Scanning [50802993159] and API Container Build [50802993144] all completed successfully. This tests ambiguous terminal-journal-finalization recovery outcomes; issue #87 remains open.
+- Companion PR [#350](https://github.com/helloinnovators1/odeistudio/pull/350), head `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`: API CI [50802682407], Security Scanning [50802682346] and API Container Build [50802682513] all completed successfully. This validates strict lease-timeout type/range checks and spawned-process lock release; issue #87 remains open.
+- PRs #346 and #350 remain draft/open/unmerged. Their focused checks do not prove full multi-file transaction, rollback, fault-boundary, cross-platform or target-device acceptance.
+- The 30-module catalog recount remains 4 built foundations, 24 partial and 2 planned. No feature PR is merged by these checks; no production deployment, data/credential/network mutation or NEXUS write-tool enablement was performed.
