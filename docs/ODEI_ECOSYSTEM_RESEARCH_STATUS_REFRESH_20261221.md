@@ -1,0 +1,108 @@
+# ODEI Studio ecosystem research and implementation refresh
+
+Snapshot: 2026-12-21. Repository: helloinnovators1/odeistudio. Product identity: ODEI Studio; Zuri OS is integration/deployment-host context.
+
+## Global research programme
+
+| Domain | Research patterns | ODEI application |
+|---|---|---|
+| AI-native IDEs | Cursor, Claude Code, Qoder, Copilot, VS Code | Responsive IDE, repository context, agent modes and approvals |
+| Autonomous coding | OpenHands, SWE-agent, Aider, Continue, Cline | Bounded issue-to-plan, patch, test and evidence loop |
+| Orchestration | LangGraph, AutoGen, CrewAI | Durable state, delegation, checkpoint/recovery; preserve ODEI authority |
+| Cloud models | OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, Azure, Together, Fireworks | Provider registry, routing, usage and budgets |
+| Local inference | Ollama, LM Studio, vLLM, llama.cpp | Local discovery, health and capability routing |
+| Retrieval | Qdrant, embeddings, ASTs, symbol/dependency graphs | Tenant-bound indexing, provenance, freshness and hybrid retrieval |
+| Tool ecosystem | MCP, skills, browser automation | Typed schemas, allowlists, scoped credentials and untrusted-content controls |
+| Identity | OIDC, OAuth, JWT/JWKS, RBAC | Exact principal, tenant, project and resource binding |
+| Deployment | Vercel, VPS, Docker, Kubernetes | Governed plans, workers, readiness and rollback |
+| Infrastructure | KMS, secret managers, DNS, TLS, cloud APIs | MAC provider manager, server-side secret references and rotation |
+| Observability | OpenTelemetry, metrics, traces, SLOs | MAD telemetry, MTTR, incidents and rollback correlation |
+| Training | Dataset governance, isolated workers, checkpoints, evaluation | Signed jobs, resource limits, model registry and promotion gates |
+| Desktop | Electron, secure IPC, native packaging | Windows/macOS/Linux companion and release acceptance |
+| Multimodal | Vision, STT/TTS, WebRTC, realtime audio/video | Safe attachments, dictation, live voice and sampled video |
+| Automation | Durable queues, schedulers, leases, idempotency | Restart-safe jobs, cancellation and bounded concurrency |
+| Security | Zero-trust, sandboxing, supply-chain security, audit | Least privilege, one-use approvals, fencing and evidence |
+| CI/CD | GitHub Actions, CodeQL, dependency and secret scans | Exact-head gates, release protection and independent review |
+| Product UX | IDE shells, agent workspaces, settings systems | Studio, Projects, Repositories, NEXUS and Settings |
+| Developer experience | Diagnostics, code intelligence, test automation | Repository onboarding, traceable failures and repair |
+| Evaluation | SWE-bench family, E2E-SWE, SecRepoBench, Terminal-Bench | Functional, security, trajectory and end-to-end acceptance |
+
+Architecture decision: reuse patterns and adapters without installing a competing orchestration authority. ODEI retains its MongoDB-backed task, approval, tenant-isolation, execution-worker and audit architecture.
+
+## Research references
+
+- Anthropic, [Harness design for long-running applications](https://www.anthropic.com/research/harness-design-long-running-apps)
+- Google Cloud, [Designing better loops for multi-agent coding](https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding)
+- [E2E-SWE](https://arxiv.org/abs/2609.38335)
+- [SecRepoBench](https://doi.org/10.1145/3786181.3788703)
+- [CodeScaleBench](https://github.com/sourcegraph/CodeScaleBench/blob/public/docs/technical_reports/TECHNICAL_REPORT.md)
+- [AgentSWE](https://github.com/VectorSpaceLab/AgentSWE)
+- [Agent Retrieval Bench](https://github.com/eyuansu62/agent-retrieval-bench)
+- [SWE Atlas](https://scale.com/blog/swe-atlas-complete)
+- [SecureVibeBench](https://aclanthology.org/2026.acl-long.1107/)
+- [ABC-Bench](https://aclanthology.org/2026.findings-acl.1142/)
+- [AgentLAB](https://proceedings.mlr.press/v306/jiang26as.html)
+- [Security Architecture for the Agentic SDLC](https://www.augmentcode.com/guides/security-architecture-agentic-sdlc)
+
+## Implementation status
+
+| Module | Implemented foundations | Remaining acceptance |
+|---|---|---|
+| Studio/IDE | Shell, navigation, project/repository surfaces, Monaco/editor foundations | Responsive, accessibility and authenticated E2E |
+| NEXUS | Chat/streaming, model routing, planning, task APIs, queue/status, tool registry, approval and continuation foundations | Complete encrypted continuation, atomic one-use approval, restart recovery and independent result verification |
+| Companion | Selected workspace access, bounded reads, patch proposals, approval/apply and journal foundations | Multi-file atomicity, crash recovery, lease exclusion and Windows/POSIX parity |
+| Repository intelligence | Project-scoped chunks, provenance, stale checks, exact/semantic retrieval foundations | Multilingual AST/symbol/reference/dependency graph, incremental indexing and benchmarked retrieval |
+| MAC | RBAC, environment revisions, approvals, deployment ledger and worker lease foundations | KMS, provider adapters, deployment worker, DNS/TLS and rollback |
+| MAD | Metrics and incident foundations | Live telemetry, SLOs, alerts, MTTR and rollback correlation |
+| ODID | OIDC validation and project authorization foundations | Production issuer/client/audience/JWKS/scopes and authenticated acceptance |
+| Models | Cloud/local adapter foundations | Complete registry, health, budget and usage reconciliation |
+| Training | Job/lease foundations | Isolated workers, signed envelopes, resource limits, checkpoints and evaluation |
+| MCP/skills | Allowlisting, schema validation and tool gateway foundations | OAuth/refresh, credential lifecycle, cloud receiver and live acceptance |
+| Desktop | Electron host, preload and packaging workflows | Verified native packages and OS-specific acceptance |
+| Multimodal | Image attachment foundations | Safe scanning/decode, message binding, voice, realtime and video |
+| Automation | Jobs, queues and scheduler foundations | Durable background orchestration, recovery and bounded parallelism |
+| CI/release | API/web/security/container/desktop workflows | Clean exact-head checks, independent review, protected main and production acceptance |
+
+Google Fonts remains a cross-ecosystem design requirement with shared typography tokens and consistent UI/code font roles.
+
+## Latest repository evidence
+
+### PR #339 — NEXUS runtime input validation
+[PR #339](https://github.com/helloinnovators1/odeistudio/pull/339), head `69422b87810e74bfcfd651c68f13575ff1784f56`.
+- Validates task/model/mode types and bounds identifiers before provider calls; adds malformed-input tests.
+- Earlier exact-head API CI 50763445699 and API Container Build 50763445663 passed.
+- Earlier Security Scanning 50763445661 failed at Web dependency audit because Monaco resolved DOMPurify 3.4.17; report cited GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. Other returned security jobs passed.
+- PR #339 was retargeted to PR #328's remediation branch, which pins DOMPurify 3.5.1. Earlier checks predate that base change; fresh exact-head checks are required.
+- Draft/unmerged. Does not complete secure approval-to-write, encrypted continuation or restart recovery. NEXUS write-capable tools remain disabled.
+
+### PR #328 — desktop tar v8 and dependency remediation
+[PR #328](https://github.com/helloinnovators1/odeistudio/pull/328).
+- Handles node-gyp 13.2.0 native tar v8 async-iterable extraction; adds regression coverage; updates DOMPurify override/lockfile to 3.5.1.
+- Draft/unmerged; native packaging and exact-head dependency audit still require verification.
+
+### PR #337 — Companion lease timeout validation
+[PR #337](https://github.com/helloinnovators1/odeistudio/pull/337), head `a69a2e5ad41c36299822cb252cbec9ce5c1d9f39`.
+- Rejects booleans, nonnumeric values, NaN, infinity and out-of-range timeouts.
+- Exact-head API CI 50760135677, container build 50760135644 and security scan 50760135666 passed.
+- Draft/unmerged; does not prove complete Companion transaction recovery.
+
+## Parallel execution priorities
+
+1. NEXUS: complete actual model-tool approval/consumption/worker/recovery; test principal/project/tool/argument binding, replay, concurrency, restart and independent verification.
+2. Companion: multi-file staging, before-images, atomic replacement, rollback and recovery; fault-inject on POSIX and Windows.
+3. Repository intelligence: language-aware parsing, symbol/reference/dependency extraction, incremental updates and retrieval evaluation.
+4. MAC/MAD/ODID: provider control, live telemetry and production identity acceptance.
+5. Models/training: provider health/budgets and isolated training/evaluation lifecycle.
+6. MCP/skills and automation: scoped credential lifecycle, durable scheduling and cancellation.
+7. Studio/Desktop/multimodal: responsive/accessibility, native packaging and safe modality implementation.
+8. CI/release: exact-head checks, independent review and protected release gates.
+
+## Safety and release gates
+
+- NEXUS write-capable tools remain disabled until authenticated approval, atomic one-use consumption, recovery and independent verification pass.
+- Training execution remains disabled until worker isolation, resource limits, signed envelopes and evaluation gates pass.
+- No production cutover until MongoDB identity, schema/indexes, backups/restore, least-privilege access, ODID and authenticated workflows are verified.
+- Do not bypass Vercel's free daily deployment quota.
+- Do not infer readiness from a UI, Draft PR, isolated test or partial CI.
+
+**Production: NO-GO** until independent acceptance gates pass. This report is an evidence snapshot, not proof that every defect has been discovered or all modules are complete.
