@@ -2442,3 +2442,10 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #331: desktop and container builds passed; security scanning passed; API matrix had web, Windows, production smoke and MongoDB integration pass, with Ubuntu Python 3.10/3.12 still queued at last poll.
 - PR #333 dependency remediation was not yet fully verified: previous desktop matrix failed all three platforms, and API/security/container checks remained incomplete. New native-layout fix is awaiting fresh CI.
 - All affected PRs remain Draft and unmerged; production deployment and database mutation remain blocked.
+
+
+## PR #333 follow-up — exact commit workflow dispatch
+
+- Follow-up commits on `fix/companion-journal-pending-payload-revalidation-20261221`: `29dc55aae01cd3b490cf4c8e1001a573c08d86ef` (recognize upstream node-gyp 13.2.0 native tar v8 async-iterator implementation) and `c21f87b006207ac7af9ecf041ee52fe97041142a` (regression test).
+- Exact commit `c21f87b006207ac7af9ecf041ee52fe97041142a` has API CI run `50733871815` and Security Scanning run `50733871617` dispatched in pending state. GitHub returned no jobs yet; therefore no test result is available and no pass is claimed.
+- PR #333 remains Draft. The complete desktop packaging matrix has not yet rerun on the corrective commit. Keep release publication skipped and do not merge until exact-head API, security, container and Windows/macOS/Linux desktop checks complete successfully.
