@@ -233,3 +233,18 @@ Supporting long-horizon research: [LoopsBench](https://arxiv.org/abs/2608.00267)
   - Security Scanning: `50784487609`
 - Therefore these new tests are committed but not yet executed by GitHub Actions. No local checkout was available in this execution environment; no local test run is claimed.
 - The Vercel bot has also reported the daily API deployment quota exhausted. No retry or bypass was attempted.
+
+
+## 12. Exact-head Actions follow-up — 2026-12-21
+
+The latest PR #343 commit `8275aae83b616e8bf002f1e86fe6fd9e6e00aac5` has now progressed beyond the earlier pending/zero-job observation. The three workflow runs initially returned pending with empty Jobs API arrays, but a later poll showed jobs created:
+
+- API Container Build `50784487636`: **success**. Container build, non-root execution, read-only filesystem, dropped capabilities, liveness and fail-closed readiness steps passed.
+- Security Scanning `50784487609`: **success**. Web dependency audit, Python dependency audit, desktop dependency audit, secret scanning and CodeQL all passed.
+- API CI `50784487658`: **in progress at last poll**. Ubuntu Python 3.10/3.12, MongoDB integration, web tests/build/browser E2E, production smoke and desktop IPC security had completed successfully. Windows Python 3.12 had completed test execution; Windows Python 3.10 was still installing dependencies.
+
+Interpretation: this exact head demonstrates delayed job creation rather than a permanently empty job set. It does not establish that issue #269 is globally resolved. Keep the issue open until recurrence monitoring and GitHub-side root-cause evidence cover the other affected workflows and branches. No workflow filters, concurrency policy, branch protection or security gates were weakened.
+
+The current workflow definitions inspected on main are `.github/workflows/security.yml` and `.github/workflows/api-ci.yml`. Security Scanning has push, pull_request, weekly schedule and workflow_dispatch triggers, no path filters, and `cancel-in-progress: false`. API CI intentionally has code-path filters plus workflow_dispatch. The latest Companion runtime change affects a code path and therefore correctly triggers API CI.
+
+Do not reuse these run results for later commits: they apply only to the exact head above.
