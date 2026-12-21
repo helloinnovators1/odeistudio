@@ -45,6 +45,16 @@ const PIPELINE_NEW = `            // tar v8 consumes input streams via its optio
             ])`;
 
 
+function installedNodeGypVersion(filePath) {
+  const packagePath = path.join(path.dirname(filePath), "..", "package.json");
+  if (!fs.existsSync(packagePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(packagePath, "utf8")).version || null;
+  } catch {
+    throw new Error("Unable to read installed node-gyp package metadata; refusing an unsafe patch");
+  }
+}
+
 function isNativeTarV8NodeGyp(version) {
   const match = /^(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].*)?$/.exec(version);
   if (!match) return false;
