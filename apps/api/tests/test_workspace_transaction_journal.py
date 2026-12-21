@@ -535,9 +535,7 @@ def _hold_workspace_lease(directory, root_key, acquired, release):
         release.wait(10)
 
 
-def test_durable_workspace_lease_excludes_competing_process_and_recovers_after_exit(
-    tmp_path,
-):
+def test_durable_workspace_lease_releases_after_holder_process_termination(tmp_path):
     context = multiprocessing.get_context("spawn")
     acquired = context.Queue()
     release = context.Event()
@@ -552,12 +550,6 @@ def test_durable_workspace_lease_excludes_competing_process_and_recovers_after_e
     try:
         assert acquired.get(timeout=15) is True
 
-        competing_lease = DurableWorkspaceLease(directory, timeout_seconds=0.2)
-        with (
-            pytest.raises(WorkspaceJournalError, match="busy"),
-            competing_lease.acquire(root_key),
-        ):
-            pytest.fail("A competing process acquired an already-held workspace lease")
     finally:
         if holder.is_alive():
             holder.terminate()
@@ -565,8 +557,8 @@ def test_durable_workspace_lease_excludes_competing_process_and_recovers_after_e
 
     assert not holder.is_alive()
 
-    # SQLite's OS-managed write lock must be released when the holder exits,
-    # even if it is terminated without a clean context-manager exit.
+    # PR #300 covers competing-process exclusion. This test independently
+    # verifies that abrupt process termination releases SQLite's OS lock.
     recovered_lease = DurableWorkspaceLease(directory, timeout_seconds=1)
     with recovered_lease.acquire(root_key):
         pass
