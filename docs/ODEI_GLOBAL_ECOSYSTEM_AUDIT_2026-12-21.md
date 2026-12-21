@@ -1056,3 +1056,10 @@ These sources update the research programme only; they do not imply the correspo
 - PR #350 latest head: `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`. The previous test revision exposed Ruff SIM117; the nested context was corrected and the latest exact-head CI is pending.
 - PR #351's prior documentation head `a69d7a240a1fe3446c52e31d3defc9db994946fc` had 11/11 checks successful. This section update will trigger a new exact-head check set.
 - No feature PR was merged and no production deployment was performed.
+
+
+### 60.8 Lockfile pairing correction and latest CI snapshot — 2026-12-21
+- The first propagation attempt copied only PR #328's `apps/web/package-lock.json`. Exact-head CI then correctly rejected `npm ci` because the target branches' `apps/web/package.json` did not yet contain the matching `dompurify: 3.5.1` override (npm reported the Monaco-requested 3.4.17 entry missing from the lock).
+- Corrected by copying the matching PR #328 `apps/web/package.json` override as well as the exact lockfile onto PRs #343, #346, #347, #348, #349 and #339. This is a paired manifest/lockfile correction; the resulting commits are awaiting fresh CI. Do not treat the earlier lockfile-only CI failures as validation of the corrected pair.
+- Latest recorded exact-head snapshot: PR #328 29 successful, zero failed, zero active, one skipped. PR #350 latest head `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`: 7 successful, zero failed, 20 active. PR #351 latest audit head `564d9e85fb5b2ba115c599118dc4fc20031da146`: 10 active, no failures yet. PRs #339/#343/#346/#347/#348/#349 have fresh workflows running after paired manifest/lockfile propagation.
+- No local npm test is claimed; no manually fabricated integrity values were used.
