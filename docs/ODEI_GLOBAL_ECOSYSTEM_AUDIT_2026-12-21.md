@@ -1,0 +1,1041 @@
+# ODEI Studio — Global Ecosystem Research and Live Implementation Audit
+
+**Audit date:** 2026-12-21  
+**Repository:** `helloinnovators1/odeistudio`  
+**Product identity:** ODEI Studio. Zuri OS is an integration/deployment host, not the product.  
+**Release disposition:** PRODUCTION NO-GO. This document is a repository audit, not a production-readiness certification.
+
+## 1. Audit method and confidence
+
+This update reconciles the live `main` README, `docs/ECOSYSTEM.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/MODULE_CATALOG.md`, and current open GitHub issues/PRs inspected on 2026-12-21. The canonical module catalog currently labels itself a 2026-11-30 snapshot, while implementation status says its authoritative snapshot is 2026-11-29 and reconciliation date 2026-12-03. Therefore the historical 30-module counts (4 built foundations, 23 partial, 3 planned) are retained as historical counts only; they are not asserted as a freshly recounted live status.
+
+A feature is not complete merely because a branch, PR, design, test, or successful workflow exists. Distinguish: merged implementation; unmerged feature-branch implementation; exact-head CI evidence; staging/production acceptance. This audit does not claim any deployment, merge, credential rotation, migration, or production acceptance.
+
+## 2. Whole-ecosystem research map
+
+| Domain | Global systems / patterns to study | ODEI integration target |
+|---|---|---|
+| AI-native IDE | Cursor, Claude Code, Qoder, Copilot | Responsive multi-pane IDE, agent panel, contextual editing, diff/review |
+| Autonomous coding | OpenHands, SWE-agent, Aider, Continue | Repository-aware plan/implement/test/repair workflow |
+| Agent orchestration | LangGraph, AutoGen, CrewAI patterns | ODEI-owned durable state machine; do not add competing orchestration core |
+| Cloud models | OpenAI, Anthropic, Gemini, DeepSeek, Groq, Together, Fireworks, Mistral, Azure | Provider-neutral adapters, routing, budgets, usage reconciliation |
+| Local inference | Ollama, LM Studio, vLLM, llama.cpp | Local model discovery, health, context limits and safe routing |
+| Repository intelligence | ASTs, Tree-sitter, language servers, embeddings, Qdrant patterns | Project-scoped index, symbols, references, dependency graph, provenance |
+| Tool ecosystem | MCP, skills, browser automation | Typed/versioned schemas, capability grants, tenant-scoped credentials |
+| Identity | OIDC, OAuth 2.1, PKCE, JWKS, RBAC | ODID issuer/client/audience/scope lifecycle and server authorization |
+| Execution | OCI containers, isolated workers, worktrees | Hardened worker fleet, resource limits, restricted egress and artifacts |
+| Deployment | Vercel, VPS, Docker, Kubernetes | Explicit provider adapters and deployment-owned profiles |
+| MAC control plane | Provider APIs, secret managers, DNS/TLS and environment governance | Server-side secret references, approval, reconciliation and rollback |
+| MAD operations | OpenTelemetry, SLOs, incident response | Measured telemetry, alerts, MTTR, rollback and audit correlation |
+| Model training | Dataset lineage, isolated jobs, checkpoints, evaluation registries | Signed job envelopes, lease fencing, quotas, evaluation and promotion gates |
+| Desktop | Electron, secure IPC, code signing and auto-update | Windows/macOS/Linux packaging, secure bridge, upgrade/recovery |
+| Multimodal | Speech/realtime APIs, image understanding, video capture | Consent-led image/voice/realtime workflows and safe artifact handling |
+| Automation | Durable queues, schedulers, idempotency and workflow recovery | Restart-safe jobs, cancellation, retries, deduplication |
+| Security | Threat modeling, supply-chain security, sandbox escape prevention | Tenant isolation, least privilege, approval binding, audit, secret hygiene |
+| CI/CD | GitHub Actions, dependency review, SBOM, reproducible builds | Exact-head required checks, review gates, signed release artifacts |
+| Product UX | IDE interaction patterns, accessibility, responsive design | Shared Studio shell, NEXUS, Projects, Repositories and Settings |
+| Evaluation | SWE-bench family, repository benchmarks, agent trajectory and security evaluations | Independent task success, regression, retrieval, security and recovery tests |
+
+### Research library
+
+- Anthropic, [Harness design for long-running applications](https://www.anthropic.com/research/harness-design-long-running-apps).
+- Google Cloud, [Designing better loops for reliable multi-agent coding](https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding).
+- [Engineering Reliable Coding Agents](https://arxiv.org/abs/2608.13867).
+- [E2E-SWE](https://arxiv.org/abs/2609.38335).
+- [OmniCode](https://arxiv.org/abs/2602.02262).
+- [CodeScaleBench](https://github.com/sourcegraph/CodeScaleBench/blob/public/docs/technical_reports/TECHNICAL_REPORT.md).
+- [AgentSWE](https://github.com/VectorSpaceLab/AgentSWE).
+- [Agent Retrieval Bench](https://github.com/eyuansu62/agent-retrieval-bench).
+- [SWE Atlas](https://scale.com/blog/swe-atlas-complete).
+- [SecRepoBench](https://doi.org/10.1145/3786181.3788703).
+- [SecureVibeBench](https://aclanthology.org/2026.acl-long.1107/).
+- [ABC-Bench](https://aclanthology.org/2026.findings-acl.1142/).
+- [Agent Security League](https://www.endorlabs.com/research/ai-code-security-benchmark).
+- [Security Architecture for the Agentic SDLC](https://www.augmentcode.com/guides/security-architecture-agentic-sdlc).
+
+These references inform design and evaluation; they do not establish that ODEI has implemented or passed the corresponding capabilities.
+
+## 3. Live implementation reconciliation
+
+### Mainline foundations documented in repository
+
+- API service: FastAPI configuration, health and readiness endpoints; MongoDB readiness requires a transaction-capable replica set or sharded topology.
+- Identity and tenancy: ODID PKCE/token lifecycle and server-side organization/project authorization foundations; real issuer/audience/JWKS/scopes and full isolation acceptance remain.
+- NEXUS: consent-gated authenticated chat/SSE, durable owner-scoped conversations, task/event/run/lease foundations, planning and approval components; complete governed tool loop is not accepted.
+- Workspace Companion: loopback pairing, bounded read-only workspace access and signed challenge-bound single-file apply; full transactional multi-file apply/recovery remains open.
+- Repository intelligence: project-scoped indexing/search/provenance foundations; full multilingual symbols, references, dependency graph, semantic evaluation and authenticated acceptance remain open.
+- MAC/MAD: server-enforced policy, environment revision/approval, deployment ledger, metrics and incident foundations; external provider and operational acceptance remain.
+- MCP/GitHub: integration and schema/tool-governance foundations; production app installation, OAuth lifecycle, webhooks and end-to-end tool governance remain.
+- Desktop: Electron host and privileged bridge exist; installer signing, native packaging, target OS/device and update/recovery acceptance remain.
+- Browser QA: Playwright/Chromium shell and responsive baseline exist; authenticated user journeys, accessibility and visual regression remain incomplete.
+- Demo data: merged MAC-governed synthetic fixture lifecycle and audited read-only preview are documented; product-wide filtering/labeling and autonomous cross-module journeys remain incomplete.
+
+### Unmerged feature work must remain separate from mainline status
+
+The current open issue #89 explicitly records a NEXUS runtime feature stack containing PR work #216, #217, #219, #220, #221 and #223, merged into `feat/nexus-real-local-demo-runtime` but not into protected `main`. Treat that as feature-branch implementation, not mainline delivery.
+
+### Current module status summary
+
+| Workstream | Status | Remaining acceptance |
+|---|---|---|
+| Studio IDE and shell | Partial | Full editor parity, responsive/authenticated workflows, accessibility |
+| NEXUS lifecycle | Partial | Encrypted continuation, exact principal/project/tool/argument binding, atomic one-use approval, restart recovery, independently verified tool results |
+| Companion transactions | Partial | Durable before-images, ordered multi-file commit, reverse rollback, crash recovery, idempotent receipts, Windows/POSIX parity |
+| Repository intelligence | Partial | Multilingual symbol/reference/dependency indexing, freshness, retrieval quality, tenant isolation |
+| ODID and tenancy | Partial | Production issuer/client/audience/JWKS/scopes, invitation and complete route isolation tests |
+| MAC | Partial | Production vault/KMS and provider adapters, DNS/TLS, deployment execution and rollback |
+| MAD | Partial | Live telemetry, alert delivery, SLOs, MTTR and incident/on-call acceptance |
+| Model providers | Partial | Full registry, credential lifecycle, health, budgets, failover and usage reconciliation |
+| Training | Foundation / incomplete | Isolated workers, signed envelopes, resource quotas, checkpoint/cancel, evaluation and promotion |
+| MCP and skills | Partial | OAuth/refresh, tenant-scoped grants, cloud receiver and governed dispatch |
+| Automation and parallel agents | Partial | Durable orchestration, worktree isolation, restart recovery, cancellation and resumable sessions |
+| Browser automation | Planned / incomplete | Isolated browser workers, allowlists, artifact capture and replay-safe triggers |
+| Desktop | Partial | Reproducible signed Windows/macOS/Linux installers and device acceptance |
+| Multimodal | Partial | Voice/realtime/video and secure capture acceptance |
+| CI/CD and governance | Partial | Resolve pending-with-zero-jobs control-plane issue, exact-head checks, independent review and protection verification |
+| Production infrastructure | Not accepted | Canonical data source, secrets, network policy, backups/restore, monitoring, staging and rollback |
+
+## 4. Live open blockers found on 2026-12-21
+
+- [#269 — Actions runs pending with zero jobs](https://github.com/helloinnovators1/odeistudio/issues/269): investigate GitHub Actions scheduling/control-plane issue; do not call empty job arrays a pass or weaken protection.
+- [#265 — MongoDB production readiness](https://github.com/helloinnovators1/odeistudio/issues/265): latest issue evidence says FREE/IDLE Atlas cluster, 41 collections, 139 indexes and zero documents in inspected `odei_studio` collections; canonical source/backup must be identified before traffic cutover. Network access list and DB roles also need hardening.
+- [#87 — Companion multi-file transactions](https://github.com/helloinnovators1/odeistudio/issues/87): full journal, before-images, crash/fault recovery, rollback and cross-platform parity.
+- [#88 — NEXUS governed tool loop](https://github.com/helloinnovators1/odeistudio/issues/88): complete authenticated plan→approval→proposal→apply→test→diagnosis→repair→verification lifecycle.
+- [#86 — Repository intelligence](https://github.com/helloinnovators1/odeistudio/issues/86): language-aware indexing, retrieval provenance and security acceptance.
+- [#89 — Parallel agents and resumable sessions](https://github.com/helloinnovators1/odeistudio/issues/89): feature-stack integration and mainline acceptance.
+- [#90 — Browser automation, MCP and event-driven agents](https://github.com/helloinnovators1/odeistudio/issues/90): isolated automation and governed external integrations.
+- [#175 — DOMPurify vulnerability](https://github.com/helloinnovators1/odeistudio/issues/175): main currently resolves vulnerable DOMPurify via Monaco; do not use breaking `npm audit fix --force`.
+- [#63 — Main branch protection and required checks](https://github.com/helloinnovators1/odeistudio/issues/63): ruleset exists, but required-check integration and independent review acceptance still need evidence.
+- [#64 — Browser E2E/accessibility](https://github.com/helloinnovators1/odeistudio/issues/64): authenticated journeys, keyboard/screen-reader/axe and deterministic visual regression.
+- [#84 — Production deployment](https://github.com/helloinnovators1/odeistudio/issues/84): API and ODID production configuration and authenticated release acceptance remain absent.
+- [#170 — Project deletion/Companion lease/GridFS recovery](https://github.com/helloinnovators1/odeistudio/issues/170): do not enable deletion before worker drain, transaction, retention and crash-recovery acceptance.
+
+## 5. Parallel engineering work plan
+
+1. **CI/dependency remediation:** validate the existing PR #328 branch's DOMPurify 3.5.1 override and desktop tar/node-gyp changes with regenerated npm lockfiles, npm ci, web tests/build, audit, desktop security and packaging. Do not downgrade Monaco blindly.
+2. **Companion transaction work:** add fault injection at every journal, staging, replacement, flush and receipt boundary; test external edits, duplicate/case-fold paths, symlinks/reparse points and rollback.
+3. **NEXUS lifecycle:** finish exact approval binding, encryption, one-use consumption, worker fencing, restart recovery and independently verified tool outputs. Write-capable tools remain disabled until all security/recovery acceptance passes.
+4. **Repository intelligence:** add language-aware symbol extraction and dependency graph coverage; measure retrieval provenance, freshness, context budgets and cross-tenant isolation.
+5. **Parallel agents and automation:** integrate durable jobs, worktree lifecycle, DAG gates, cancellation, leases and restart recovery without introducing a second executor.
+6. **ODID/MAC/MAD:** validate production identity and provider adapters in non-production accounts; keep secrets server-side; prove measured telemetry and rollback.
+7. **MongoDB:** identify canonical production data source, backup and restore path, then apply least-privilege/network restrictions only after owner-confirmed source-of-truth and recovery plan.
+8. **Studio/desktop/accessibility:** continue responsive shell, global Google Fonts tokens, keyboard/focus/screen-reader journeys and native packaging.
+9. **Training and multimodal:** build isolated worker and consent/safety foundations; keep execution disabled until acceptance.
+10. **Release governance:** exact-head CI, independent review, protected-main enforcement, signed artifacts, staging smoke, restore and rollback drills.
+
+## 6. Non-negotiable safety gates
+
+- Do not enable NEXUS write-capable tools before secure approval and recovery acceptance.
+- Do not enable training execution before isolation, resource-limit and evaluation acceptance.
+- Do not cut over production traffic to the inspected empty database without identifying canonical data and validating restore.
+- Do not expose provider credentials in browser code or commit secrets.
+- Do not bypass GitHub required checks, retry a Vercel deployment against exhausted quota, or merge draft PRs without review.
+- Do not describe unmerged branches as mainline capabilities or passing CI as production acceptance.
+
+## 7. Completion reporting contract
+
+For every workstream, report: changed files/commit/PR; exact head SHA; tests and exact-head CI outcomes; unresolved failures; security and operational acceptance; and whether work is merged. Keep the module catalog and implementation status synchronized with code changes. Never claim "all fixed" until every defined acceptance gate has independently verified evidence.
+
+
+## 8. Follow-up evidence refresh — 2026-12-21 (UTC)
+
+This section records the subsequent live connector inspection; it supersedes any earlier implication that PR #345 has no workflow evidence.
+
+### PR #345 exact-head security result
+
+- PR: [#345](https://github.com/helloinnovators1/odeistudio/pull/345), draft and unmerged.
+- Head recorded for the research document: `e2db4e025e75403113f2a5746f66816efa0cc90a`.
+- Security Scanning run [50782389886](https://github.com/helloinnovators1/odeistudio/actions/runs/50782389886): **failed**.
+- Jobs passing: Python dependency audit, Secret scanning, Desktop dependency audit, CodeQL.
+- Job failing: Web dependency audit. The audit step is the release blocker; this run is not a green security result.
+
+### Dependency remediation branch evidence
+
+- PR [#328](https://github.com/helloinnovators1/odeistudio/pull/328), head `598b6cab60b1ffcee15bf37557679bff9eb6337a`, remains draft/unmerged.
+- Exact-head API CI run `50723576304`, Security Scanning run `50723576335`, and Desktop Release run `50723576254` completed successfully on that head.
+- Its patch pins the web transitive DOMPurify dependency to 3.5.1 and handles node-gyp 13.2.0 native tar v8 behavior. This is branch evidence only: it does not remediate protected main until reviewed and merged.
+- The green PR #328 branch and failing PR #345 branch are different heads with different dependency trees. Do not conflate their scan outcomes.
+
+### NEXUS parallel dependency-gate evidence
+
+- Issue [#195](https://github.com/helloinnovators1/odeistudio/issues/195) remains open by design.
+- PR [#200](https://github.com/helloinnovators1/odeistudio/pull/200), head `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13`, contains the worker-claim correction applying the dispatch-gate predicate to queued claims and expired-lease recovery, plus an atomic recheck at claim time.
+- Exact-head API CI run `50481402552`, API Container Build run `50481402569`, Security Scanning run `50481402551`, and Desktop Release run `50481402554` completed successfully.
+- The MongoDB integration coverage described in the PR includes blocked-dependent lease recovery, post-release competing worker claims and dispatch-gate ordering. This is still a draft PR, and the issue's separate tenant/requester binding, unknown-commit retry, project-deletion drain and broader fault-injection acceptance gates remain open.
+
+### Production and release boundary
+
+- PR #345 remains draft/unmerged; its security scan is not green.
+- PR #328 and PR #200 remain draft/unmerged, despite their cited exact-head checks.
+- No production deployment, MongoDB cutover, credential change, NEXUS write-tool enablement or training execution is authorized by these results.
+
+
+## 9. Follow-up engineering and Actions scheduler evidence — 2026-12-21
+
+### Companion terminal-receipt hardening (PR #343)
+
+- Extended `DurableWorkspaceJournal.finish` to validate transaction ID type/length before database mutation.
+- Terminal receipts must be JSON objects; NaN and infinity are rejected; UTF-8 encoding must be strict; serialized receipt size remains bounded at 64 KiB.
+- Invalid receipt input is rejected before the pending journal record is finalized, preserving recovery data.
+- Added parameterized tests for non-object receipts, non-finite values, invalid Unicode and invalid transaction IDs.
+- Latest PR head: `4b760e42e4c67a79db072f4a89f0b67ceb5ffaa5`.
+- Exact-head API CI, container build and security workflows have **not yet produced job results**. The earlier green checks belong to the older head and must not be reused as evidence for this change.
+- PR remains draft and stacked on PR #328. No merge or production readiness is claimed.
+
+### Actions scheduler issue #269 reproduced on the latest Companion head
+
+The latest PR #343 head produced the following workflow runs:
+
+| Workflow | Run ID | State | Jobs returned |
+|---|---:|---|---:|
+| Security Scanning (PR) | 50784136924 | pending | 0 |
+| API Container Build (PR) | 50784136321 | pending | 0 |
+| API CI (PR) | 50784136319 | pending | 0 |
+| API CI (push) | 50784130972 | pending | 0 |
+| Security Scanning (push) | 50784130981 | pending | 0 |
+
+All five workflow runs are pending and the GitHub jobs API returned empty job arrays. This reproduces issue #269 on a fresh head. It is a scheduler/control-plane validation blocker, not evidence of passing tests or a code-level failure. Do not weaken branch protection or call these runs green.
+
+### Required next actions
+
+- Restore reliable Actions job creation and then obtain exact-head checks for PR #343.
+- Independently review the receipt boundary changes and run the focused Companion journal suite on Linux and Windows.
+- Continue issue #87 fault-injection/recovery acceptance; this small hardening patch does not close the issue.
+
+
+## 10. Global research refresh — 2026-12-21
+
+Newly reviewed research strengthens four implementation decisions:
+
+1. **Evaluate the complete agent system, not just its model.** The December 2026 empirical study of seven code-centric agent frameworks evaluates development, vulnerability detection and program repair, and reports task-dependent trade-offs rather than universal automation. See [Evaluating agent frameworks for code-centric software engineering](https://www.sciencedirect.com/science/article/pii/S016412122600436X).
+2. **Treat code-agent security as a lifecycle property.** The November 2026 focused survey organizes 82 studies and highlights chained risks across tools, memory, skills, MCP and supply chain. Its prevention/detection/containment/recovery framing supports ODEI's capability grants, audit trail and recovery gates. See [A focused survey of code agent security](https://www.sciencedirect.com/science/article/pii/S0950584926002776).
+3. **Test security controls against utility and alternate paths.** HarnessSecurity-Bench evaluates 23 tasks across five attack surfaces and reports that auto-approval can materially increase attack success; allowlists and denylists require alternative-path testing. This supports keeping NEXUS write tools gated and testing every route to a protected operation. See [HarnessSecurity-Bench](https://arxiv.org/abs/2610.07639).
+4. **Benchmark on ODEI's own repository tasks.** Uber's December 16, 2026 SWE benchmark uses merged internal PRs, build/test obligations and cost per task. ODEI should create a versioned private benchmark from accepted issue/PR histories, controlling model, harness, tools, permissions and environment. See [Uber SWE Benchmark](https://www.uber.com/lc/en/blog/uber-swe-benchmark/).
+
+Supporting long-horizon research: [LoopsBench](https://arxiv.org/abs/2608.00267) models tasks as dependency DAGs with tests released along the ready frontier and completed work retained as regression obligations. This maps directly to NEXUS dependency-gated execution and regression verification.
+
+### Research-to-engineering changes
+- Add adversarial tool-path and memory/supply-chain cases to NEXUS security acceptance.
+- Keep security and functional correctness as separate score dimensions.
+- Version the full evaluation tuple: model, harness commit, tool schemas, permissions, environment, task revision and verifier.
+- Measure completion, regression rate, repair iterations, wall time, token/cost, human intervention and security violations.
+- Preserve human approval for write/merge/deploy boundaries.
+
+
+## 11. Companion receipt follow-up — latest exact head
+
+- PR [#343](https://github.com/helloinnovators1/odeistudio/pull/343) latest head: `8275aae83b616e8bf002f1e86fe6fd9e6e00aac5`.
+- Receipt validation now performs iterative JSON-shape validation before serialization: maximum nesting depth 64, string-only object keys, JSON-native value types, finite floats and strict UTF-8 strings. Serialization also rejects recursion errors and remains capped at 64 KiB.
+- Added tests for excessive nesting, tuple/non-JSON values, non-string object keys, malformed Unicode, non-finite values, invalid transaction IDs and preservation of pending journal records after rejection.
+- Fresh exact-head workflows are present but all three remain pending with zero jobs:
+  - API Container Build: `50784487636`
+  - API CI: `50784487658`
+  - Security Scanning: `50784487609`
+- Therefore these new tests are committed but not yet executed by GitHub Actions. No local checkout was available in this execution environment; no local test run is claimed.
+- The Vercel bot has also reported the daily API deployment quota exhausted. No retry or bypass was attempted.
+
+
+## 12. Exact-head Actions follow-up — 2026-12-21
+
+The latest PR #343 commit `8275aae83b616e8bf002f1e86fe6fd9e6e00aac5` has now progressed beyond the earlier pending/zero-job observation. The three workflow runs initially returned pending with empty Jobs API arrays, but a later poll showed jobs created:
+
+- API Container Build `50784487636`: **success**. Container build, non-root execution, read-only filesystem, dropped capabilities, liveness and fail-closed readiness steps passed.
+- Security Scanning `50784487609`: **success**. Web dependency audit, Python dependency audit, desktop dependency audit, secret scanning and CodeQL all passed.
+- API CI `50784487658`: **in progress at last poll**. Ubuntu Python 3.10/3.12, MongoDB integration, web tests/build/browser E2E, production smoke and desktop IPC security had completed successfully. Windows Python 3.12 had completed test execution; Windows Python 3.10 was still installing dependencies.
+
+Interpretation: this exact head demonstrates delayed job creation rather than a permanently empty job set. It does not establish that issue #269 is globally resolved. Keep the issue open until recurrence monitoring and GitHub-side root-cause evidence cover the other affected workflows and branches. No workflow filters, concurrency policy, branch protection or security gates were weakened.
+
+The current workflow definitions inspected on main are `.github/workflows/security.yml` and `.github/workflows/api-ci.yml`. Security Scanning has push, pull_request, weekly schedule and workflow_dispatch triggers, no path filters, and `cancel-in-progress: false`. API CI intentionally has code-path filters plus workflow_dispatch. The latest Companion runtime change affects a code path and therefore correctly triggers API CI.
+
+Do not reuse these run results for later commits: they apply only to the exact head above.
+
+
+## 13. Companion terminal-state validation follow-up
+
+- PR #343 advanced to head `276ea45d9ea879abcbac3c60a7741eed814f70a2`.
+- `DurableWorkspaceJournal.finish` now checks the terminal state is a string before membership validation. This avoids leaking a Python `TypeError` for unhashable attacker-controlled values and normalizes invalid state input to the journal's documented `ValueError` boundary.
+- Added regression cases for `None`, booleans, integers, list/dict values, non-terminal state and non-canonical case.
+- The preceding exact head `8275aae83b616e8bf002f1e86fe6fd9e6e00aac5` completed all three workflows successfully: API Container Build `50784487636`, Security Scanning `50784487609`, API CI `50784487658` (all eight jobs, including Windows Python 3.10/3.12, Ubuntu Python 3.10/3.12, MongoDB integration, browser E2E and desktop IPC security).
+- The current head is newer; at audit time the commit-runs API returned no exact-head runs for `276ea45d9ea879abcbac3c60a7741eed814f70a2`. Previous green checks must not be represented as validation of this newest change.
+- PR #343 remains draft and unmerged; full issue #87 acceptance remains open.
+
+
+## 14. Desktop packaging and DOMPurify remediation exact-head result
+
+- PR #328 head `598b6cab60b1ffcee15bf37557679bff9eb6337a` now has all three exact-head workflows complete and successful:
+  - API CI `50723576304`.
+  - Security Scanning `50723576335` (Web dependency audit, Python/Desktop dependency audits, secret scanning and CodeQL).
+  - Desktop Release `50723576254`.
+- The change recognizes node-gyp's native tar v8 async-iterable extraction path, preserves the legacy compatibility patch for older supported layouts and adds regression coverage. It also pins the vulnerable transitive DOMPurify dependency to 3.5.1 without downgrading Monaco.
+- PR #328 remains draft and unmerged. A green PR head is not a green mainline; keep the DOMPurify mainline blocker open until merge requirements are satisfied and a fresh mainline scan passes.
+- A Vercel preview deployment comment reported an error. It is not a successful preview or production deployment. Existing deployment quota limits are not bypassed.
+- PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2`: API Container Build `50785190193` passed; API CI `50785190022` and Security Scanning `50785189958` remain in progress at this audit update. API CI Ubuntu Python 3.10/3.12, MongoDB integration, desktop security and production smoke passed; web and Windows Python 3.10/3.12 remained in progress. Security Web/Python/Desktop dependency audits and secret scanning passed; CodeQL remained in progress.
+
+
+## 15. PR #343 latest polling update
+
+At the latest poll of exact-head workflows for `276ea45d9ea879abcbac3c60a7741eed814f70a2`:
+- API Container Build `50785190193`: passed.
+- API CI `50785190022`: seven of eight jobs passed; Windows Python 3.10 remained in progress.
+- Security Scanning `50785189958`: Web/Python/Desktop dependency audits and secret scanning passed; CodeQL remained in progress.
+- No workflow failure was observed at this poll. Do not report either API CI or Security Scanning as complete until the remaining jobs finish.
+
+
+## 16. PR #343 exact-head validation completed
+
+All workflows for Companion journal hardening head `276ea45d9ea879abcbac3c60a7741eed814f70a2` have now completed successfully:
+- API CI `50785190022`: all eight jobs passed, including Windows Python 3.10/3.12, Ubuntu Python 3.10/3.12, web, MongoDB integration, desktop security and production smoke.
+- API Container Build `50785190193`: passed.
+- Security Scanning `50785189958`: all five jobs passed, including Web/Python/Desktop dependency audits, secret scanning and CodeQL.
+
+This is exact-head PR validation only. PR #343 remains draft and unmerged. The journal input hardening does not close issue #87: multi-file process/host crash recovery, rollback, fault-injection boundaries and Windows/POSIX parity still need dedicated acceptance evidence.
+
+
+## 17. Final exact-head status refresh — 2026-12-21 (UTC)
+
+This section supersedes the interim pending/in-progress statements in sections 14 and 15 for PR #343 head `276ea45d9ea879abcbac3c60a7741eed814f70a2`.
+
+- API CI run `50785190022`: **success**, all eight jobs completed. This includes web tests/build/browser E2E, Windows Python 3.10 and 3.12, Ubuntu Python 3.10 and 3.12, desktop IPC security, production smoke-script compatibility and MongoDB transaction integration.
+- API Container Build run `50785190193`: **success**. The image built and passed non-root, read-only filesystem, dropped-capabilities, liveness and fail-closed readiness checks.
+- Security Scanning run `50785189958`: **success**, all five jobs completed: Web dependency audit, Python dependency audit, Desktop dependency audit, Secret scanning and CodeQL Python/TypeScript analysis.
+- PR #343 was updated to reflect these exact-head results. It remains draft and unmerged, stacked on PR #328.
+- The PR #343 change is narrowly scoped journal-boundary validation. Issue #87 remains open for complete multi-file transaction semantics, fault injection at all durability boundaries, rollback/recovery after process and host crashes, external modification conflicts, and Windows/POSIX parity.
+- PR #345 body was refreshed with the same exact-head evidence and the outstanding blockers.
+
+### Current delivery blockers confirmed during this refresh
+
+- PR #328 remains draft/unmerged. Its green exact-head audit is not a green mainline; issue #175 remains open until reviewed merge and a fresh mainline security scan.
+- PR #343 and PR #345 remain draft/unmerged. No PR was merged as part of this refresh.
+- Vercel bot comments on PR #343 and #345 continue to report `api-deployments-free-per-day` exhaustion (more than 100 deployments). No further deployment was attempted.
+- Issue #87 remains open; this refresh did not execute full fault-injection acceptance.
+- NEXUS write-capable tools and training execution remain disabled pending their respective security and recovery gates.
+- Production remains NO-GO pending canonical database/source-of-truth identification, backup/restore proof, network and credential hardening, and authenticated staging acceptance.
+
+
+## 17. Companion ambiguous-finalization fault-injection follow-up
+
+- New draft PR #346: https://github.com/helloinnovators1/odeistudio/pull/346
+- Branch: `test/companion-journal-ambiguous-finalize-recovery-20261221`
+- Head: `eec7a71629cdc966c5f0b73fb269d8234166ab51`
+- Adds parameterized coverage for the terminal journal commit acknowledgement boundary after filesystem mutations:
+  - If the terminal update did not persist, restart must restore before-images and record `recovered`.
+  - If the terminal update persisted but its acknowledgement was lost, restart must preserve the committed result and receipt.
+- The PR was just opened; no exact-head Actions runs were returned at audit time. Do not claim the new tests passed until CI reports them.
+- This is a focused addition to issue #87, not a closure of all Companion recovery requirements.
+
+PR #343 latest head `276ea45d9ea879abcbac3c60a7741eed814f70a2` is now fully green: API CI `50785190022` (8/8), API Container Build `50785190193`, Security Scanning `50785189958` (5/5). The PR remains draft/unmerged.
+
+
+## 18. PR #346 first workflow attempt and dependency-base correction
+
+- Initial PR #346 workflow attempt `50786066025` failed the Web dependency audit because the initial PR base was `main`, whose lockfile still resolves Monaco's vulnerable DOMPurify 3.4.17 (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j).
+- The failure is unrelated to the new Python test file; the log confirms the npm audit failure originates from the existing mainline Monaco dependency tree.
+- PR #346 was retargeted to PR #328's remediation branch `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`. The PR's existing run still reflects its earlier merge ref; a fresh exact-head/base validation is required before claiming the dependency-base correction is verified.
+- In that first attempt, API CI passed production smoke, MongoDB integration, Ubuntu Python 3.10 and web jobs; Ubuntu Python 3.12 and both Windows Python jobs were still running at last poll. API Container Build was still running. CodeQL was still running; Python dependency audit and secret scanning passed; desktop dependency audit was still running.
+- Do not describe PR #346 as green. Track the inherited Web audit failure separately from the new regression test outcome.
+
+
+## 19. PR #346 retargeted-head refresh
+
+- Latest PR #346 head: `076b46f144518e7b0032e2426762422713b0732d`.
+- Base: `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221` (PR #328 remediation branch).
+- Updated the regression's docstring to make the invariant explicit: both cases start with the filesystem post-image applied, and durable journal state—not the caller's exception—decides whether restart keeps or reverses the change.
+- GitHub recalculated the merge ref to `045b26273336a75568a774411d065b74cd5785bc`; no workflow runs were returned for the refreshed head/merge ref at the last poll.
+- The earlier Web audit failure `50786066025` belongs to the old merge ref based on main and reported the known DOMPurify 3.4.17 dependency. It is not evidence that the retargeted merge ref has passed; await fresh checks.
+
+
+## 18. Companion persisted-journal read hardening — 2026-12-21
+
+PR #343 advanced beyond the previously green exact head. New branch head: `fba85b14edf230492bfd786137113be677735ff7`.
+
+The journal's `pending(root_key)` read path previously checked the outer list/entry shape but did not re-run the complete manifest validation against persisted SQLite content. The updated implementation now:
+- Revalidates persisted patch schema, normalized paths, duplicate/case-fold path collisions, operation semantics, before-image and result hashes, strict UTF-8, and aggregate byte budgets before exposing recovery records.
+- Rejects duplicate JSON object keys and non-standard NaN/Infinity constants.
+- Validates transaction identifier shape when reading pending records.
+- Caps serialized payload reads at 32 MiB and fails closed on oversized, malformed, or excessively nested JSON.
+- Adds tests for traversal paths, invalid before-image types, duplicate JSON keys, non-standard constants, oversized payloads and deeply nested payloads.
+
+The test fixture imports SQLite explicitly. The changes are committed on the PR #343 feature branch, not mainline.
+
+**Validation boundary:** the prior PR #343 head `276ea45d9ea879abcbac3c60a7741eed814f70a2` passed API CI 8/8, API Container Build and Security Scanning 5/5. Those results do not validate the newer persisted-journal read changes. At this update, the latest head has no returned exact-head workflow runs yet. Do not reuse earlier green checks. Await exact-head API CI, container and security results before considering this increment validated.
+
+Issue #87 remains open for complete transaction fault-injection coverage, crash recovery, rollback guarantees and Windows/POSIX parity. PR #343 remains draft/unmerged. No production deployment or unsafe execution enablement is claimed.
+
+
+## 19. Exact-head workflow dispatch status for persisted-journal hardening
+
+For PR #343 head `fba85b14edf230492bfd786137113be677735ff7`, GitHub Actions has now created these exact-head runs:
+
+| Workflow | Run ID | Latest state | Jobs API |
+|---|---:|---|---:|
+| API Container Build | 50786956196 | in progress | 1 job created; image build running |
+| API CI | 50786956245 | pending | 0 jobs at latest poll |
+| Security Scanning | 50786956244 | pending | 0 jobs at latest poll |
+
+Interpretation:
+- The container workflow is executing; no completion result yet.
+- API CI and Security Scanning have not created jobs at the latest poll. This is consistent with the delayed-dispatch symptom tracked in issue #269; pending/empty is neither pass nor failure.
+- No workflow was manually rerun, no check was bypassed, and no concurrency/branch-protection/security setting was weakened.
+- Continue polling these exact run IDs. Do not reuse the prior head's green workflows for this newer commit.
+
+
+## 20. Companion persisted-payload lint failure and correction
+
+For PR #343 intermediate head `fba85b14edf230492bfd786137113be677735ff7`, exact-head API CI run `50786956245` exposed a real Ruff failure on Ubuntu Python 3.12:
+- `TRY004 Prefer TypeError exception for invalid type`
+- Location: `apps/api/odei_api/services/workspace_transaction_journal.py`, persisted `payload_json` type guard.
+- The guard raised `ValueError` for a non-string type; it was corrected to raise `TypeError`, which is already normalized into `WorkspaceJournalError` by the caller.
+- Correction committed to PR #343 as `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`.
+- Fresh exact-head Actions results for this corrected commit have not yet been returned. The previous API CI failure remains part of the history; do not claim it has passed until the new run completes.
+
+### Dependency dispatch status correction for issue #195
+
+PR #200 (`feat/project-deletion-drain-mainline-20261209`, head `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13`) is **open, draft and unmerged**, based on `main`. Its description documents the dependency-gate implementation and the expired-lease recovery/competing-worker follow-up. The currently fetched `main` version of `apps/api/odei_api/services/execution_runs.py` does not contain the `dispatch_gate` predicate in `claim_next`. Therefore the gate implementation must be reported as present in the PR #200 integration branch, not as delivered in protected mainline. Issue #195 remains open until the branch is reviewed, merged and its acceptance evidence is reconciled against main.
+
+This correction supersedes any wording that implies PR #200's dependency-gate implementation is already merged into main.
+
+
+## 21. Corrected Companion head — fresh workflow dispatch
+
+For PR #343 corrected head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`, GitHub Actions has created fresh exact-head workflows:
+- API Container Build `50787354559`: in progress.
+- API CI `50787354488`: pending at latest run-list poll.
+- Security Scanning `50787354622`: in progress.
+
+The Ubuntu Python 3.12 Ruff failure on the preceding head was diagnosed from job logs and corrected from `ValueError` to `TypeError` for the non-string persisted payload type guard. The corrected head's workflows must complete before the correction is accepted. No manual rerun or bypass was used.
+
+
+## 22. Fresh global research additions — 2026-12-21
+
+The following recent sources refine ODEI's evaluation and security architecture. They are research inputs, not proof that any ODEI capability is implemented.
+
+### Repository-native evaluation and cost
+- Uber SWE Benchmark (published 2026-12-16): https://www.uber.com/us/en/blog/uber-swe-benchmark/
+  - Replays real merged pull requests from internal repositories, evaluates build and hidden-test outcomes, and measures cost per task. ODEI implication: build an ODEI-specific benchmark from reviewed/merged change histories, include cost/latency and regression evidence, and compare models under identical repo, harness, and test conditions.
+- Vercel, 9 agent harnesses compared (2026-12-10): https://vercel.com/i/best-agent-harness
+  - Reinforces that interactive coding harnesses and unattended durable production agents have different requirements. ODEI implication: keep NEXUS's governed worker lifecycle separate from the interactive Studio surface; choose infrastructure according to execution duration, isolation and recovery requirements.
+- Agentic coding agent survey: https://link.springer.com/article/10.1007/s41019-026-00371-9
+  - Benchmark scores are not directly comparable unless task distribution, languages, harness, execution and test conditions match. ODEI implication: retain benchmark provenance and report per-task evidence rather than a single model leaderboard score.
+
+### Security, safety and lifecycle assurance
+- Focused code-agent security survey (Information and Software Technology, 2026-11): https://www.sciencedirect.com/science/article/pii/S0950584926002776
+  - Maps attack surfaces across shell, files, MCP, memory and supply chain; highlights gaps in adaptive attack and memory coverage. ODEI implication: test indirect prompt injection through retrieved files, skill metadata, tool outputs and durable memory, with prevention, detection, containment and recovery controls.
+- HarnessSecurity-Bench (2026-10): https://arxiv.org/abs/2610.07639
+  - Tests security controls against legitimate task utility and attack effects; warns that auto-approval can increase attack success, and that restricted commands may remain reachable through alternate paths. ODEI implication: test alternative execution paths, not just denylist matches; verify policy defaults and capability enforcement in the actual worker.
+- MLCommons Agentic Security 1.0 (2026-12-16): https://mlcommons.org/2026/12/agentic-security-1-0-launch/
+  - Describes agentic-specific adversarial evaluation and reports harmful actions even when benign task goals are also completed. ODEI implication: evaluate dual-intent prompt injection, exfiltration and sabotage as separate safety outcomes from task success.
+- Trustworthiness of Coding Agents: https://arxiv.org/abs/2612.11858
+  - Organizes lifecycle trustworthiness across requirements, design, implementation, verification and iteration; emphasizes that benchmark outcomes do not automatically establish process trustworthiness. ODEI implication: bind every lifecycle claim to evidence for authorization, provenance, tests, review and recovery.
+
+### Model routing and harness evolution
+- Google Gemini Helium announcement (2026-12-18): https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/
+  - Adds a current fast/high-volume model-provider candidate to MAC's model registry research. ODEI should benchmark actual provider cost, latency, quality and tool compatibility before enabling a production default.
+- Harness architecture evolution (InfoQ, 2026-10-26): https://www.infoq.com/articles/agentic-ai-architecture-harness-evolution/
+  - Useful context for choosing between graph and code-oriented orchestration; ODEI's existing durable task/approval architecture remains the integration boundary rather than adding a competing orchestration framework.
+
+### Research-derived work items
+1. Add ODEI repository-native replay benchmark with hidden tests, build evidence, task cost, latency and patch review outcomes.
+2. Add adversarial security suites for retrieved content, memory, MCP/skills, tool outputs and alternate execution paths.
+3. Record benchmark/harness/model versions and deterministic environment provenance for every result.
+4. Measure task utility and security impact together; do not trade away owner approvals for convenience.
+5. Add lifecycle evidence completeness metrics across plan, approval, worker, patch, verification, repair and human acceptance.
+
+## 23. Latest PR #343 corrected-head validation snapshot
+
+Latest corrected head: `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`.
+- API Container Build `50787354559`: completed successfully. Image build, non-root runtime, read-only filesystem, dropped capabilities, liveness and fail-closed readiness all passed.
+- API CI `50787354488`: still in progress at latest poll. Production smoke script, desktop IPC security, Ubuntu Python 3.12 and Ubuntu Python 3.10 jobs passed; MongoDB integration passed real transaction rollback/commit; web browser E2E was running; Windows Python 3.12 and 3.10 were still running.
+- Security Scanning `50787354622`: still in progress. Desktop dependency audit, web dependency audit, secret scanning and Python dependency audit passed; CodeQL analysis remained in progress.
+- The corrected head is not fully green until web browser E2E, both Windows matrix jobs, remaining API jobs and CodeQL finish successfully.
+
+## 24. PR #346 — ambiguous Companion finalization recovery
+
+PR #346: https://github.com/helloinnovators1/odeistudio/pull/346
+- Branch `test/companion-journal-ambiguous-finalize-recovery-20261221`, head `076b46f144518e7b0032e2426762422713b0732d`, draft/unmerged, based on PR #328's desktop/dependency remediation branch.
+- Adds restart tests for an ambiguous journal finish acknowledgement: one path where the terminal commit persisted despite a lost acknowledgement, and one where it did not persist and recovery must restore the before-image.
+- API CI `50786365877`: all eight jobs passed, including Windows/Ubuntu Python 3.10/3.12, web browser E2E, MongoDB transaction integration, desktop IPC security and production smoke compatibility.
+- API Container Build `50786366159`: passed.
+- Security Scanning `50786366137`: passed.
+- This is targeted ambiguous-finalization evidence, not full issue #87 acceptance. It does not prove every process/host crash boundary, every file-operation fault boundary, concurrent conflict behavior or full production rollback guarantees.
+- Keep PR #346 and issue #87 open pending review and broader fault-injection/platform acceptance.
+
+
+## 25. Repository intelligence strict-input increment — PR #347
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/347
+- Branch: `fix/repository-index-strict-limit-types-20261221`
+- Head: `5826ce3d33cbce568117457ec6477306969f0da8`
+- Changes `apps/api/odei_api/services/repository_index.py` and `apps/api/tests/test_repository_index.py`.
+- Constructor resource limits now reject booleans for `max_files`, `max_file_bytes` and `max_total_bytes`; Python's bool subtype-of-int behavior previously let `True` pass a range check as integer 1.
+- Search now requires actual booleans for `regex` and `case_sensitive`, rejecting truthy strings, integers and null.
+- Adds parameterized regression tests for both True/False resource limit values and invalid search flag types.
+- PR is draft/open/unmerged. At first exact-head run lookup no workflow runs had yet been returned; treat checks as not dispatched/verified until fresh run IDs are observed. Mergeability was reported false at creation and must be rechecked after GitHub computes the PR merge state.
+- Scope is input validation only; it does not complete issue #86's multilingual symbols, durable persistence, semantic retrieval, tenant isolation or full authenticated acceptance.
+
+## 26. Corrected PR #343 security result
+
+For corrected head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`:
+- API Container Build `50787354559`: passed.
+- Security Scanning `50787354622`: completed successfully; web and desktop dependency audits, secret scanning, Python dependency audit and CodeQL passed.
+- API CI `50787354488`: still in progress at latest poll. Ubuntu Python 3.12 and 3.10, MongoDB integration, desktop IPC and production smoke passed; browser E2E and Windows matrix jobs were still running.
+- Do not claim the API CI workflow as fully passed until its web E2E and Windows jobs complete.
+
+
+## 27. PR #343 corrected Companion commit — exact-head checks completed
+
+For head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`, all three exact-head workflows have now completed successfully:
+- API CI `50787354488`: all eight jobs passed — web browser E2E, Ubuntu and Windows Python 3.10/3.12, MongoDB integration, desktop IPC security and production smoke compatibility.
+- API Container Build `50787354559`: passed.
+- Security Scanning `50787354622`: passed — CodeQL, web and desktop dependency audits, secret scanning and Python dependency audit.
+This validates the corrected PR #343 commit's CI/security/container scope. It does not establish complete issue #87 multi-file transaction acceptance or production acceptance. PR #343 remains draft/unmerged.
+
+## 28. PR #347 exact-head workflow dispatch
+
+For repository-index strict-input branch head `5826ce3d33cbce568117457ec6477306969f0da8`:
+- API CI `50787788315`: queued at latest poll.
+- Security Scanning `50787788306`: queued at latest poll.
+- API Container Build `50787788284`: in progress.
+No checks are claimed as passed yet. PR #347 remains draft/unmerged.
+
+
+## 29. PR #347 dependency-stack correction
+
+The initial main-based PR #347 security workflow correctly detected the already-known vulnerable DOMPurify dependency inherited from protected main (versions <=3.4.18, advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j). This was not introduced by the repository-index change. PR #347 was retargeted onto PR #328's DOMPurify remediation branch so the combined change can be validated against the intended dependency correction. Fresh post-retarget exact-head workflows have not yet been returned. The initial Web audit failure remains recorded; do not claim remediation or checks passed until the new combined merge ref finishes.
+
+
+## 30. PR #347 exact-head and branch-push status refresh — 2026-12-21
+
+A fresh Actions inspection after the earlier status entry found the following runs for repository-index strict-input head `5826ce3d33cbce568117457ec6477306969f0da8`:
+
+- Pull-request API CI `50787788315`: completed successfully.
+- Pull-request API Container Build `50787788284`: completed successfully.
+- Pull-request Security Scanning `50787788306`: failed only the Web dependency audit. Secret scanning, Python dependency audit, CodeQL and Desktop dependency audit passed.
+- Branch-push API CI `50787766794`: seven of eight jobs had completed successfully at inspection; Windows Python 3.10 was still running. Do not call the push workflow fully green until it completes.
+- Branch-push Security Scanning `50787766901`: Web dependency audit failed; Secret scanning, Python dependency audit, CodeQL and Desktop dependency audit passed.
+
+The Web audit failure is the previously identified DOMPurify dependency issue on the repository's dependency graph, not a failure in the repository-index type-validation tests. The PR's API CI and container workflows pass, but PR #347 is not fully green because Security Scanning is required and its Web audit failed. Confirm the PR's current base branch and rerun the PR merge-ref workflows after the dependency-remediation base is actually reflected in GitHub; do not infer that a retarget alone fixed the check. PR #347 remains draft/open/unmerged and issue #86 remains open.
+
+This refresh supersedes the earlier statement that no PR #347 runs had been returned. It does not supersede the recorded failed Web audit or claim a successful dependency remediation.
+
+
+## 31. Dependency remediation and final PR #347 branch-push result
+
+- Re-read `apps/web/package-lock.json` on protected `main`: it still resolves `dompurify@3.4.17` and remains affected by the recorded advisories.
+- Re-read the same lockfile on PR #328 branch `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`: it resolves `dompurify@3.5.1`. The remediation is present on that branch, not on protected main.
+- PR #328's recorded exact-head API CI, Security Scanning (including Web dependency audit) and Desktop Release checks passed for head `598b6cab60b1ffcee15bf37557679bff9eb6337a`. PR #328 remains draft/unmerged; the mainline vulnerability is therefore still open.
+- Final poll of PR #347 branch-push API CI `50787766794`: completed successfully (all eight jobs passed, including Windows Python 3.10).
+- PR #347 branch-push Security Scanning `50787766901`: completed with Web dependency audit failure; the other four security jobs passed.
+- PR #347 pull-request API CI `50787788315` and API Container Build `50787788284` passed; pull-request Security Scanning `50787788306` failed the Web dependency audit.
+- PR #347 is therefore not fully green. Its branch-push security workflow audits the PR branch itself, which does not contain PR #328's override; the PR merge-ref failure also needs a fresh run after confirming the current base branch. Do not claim retargeting alone resolves the security gate.
+
+The safe dependency sequence remains: independently review and merge PR #328 under protected-main rules; run a fresh security audit on the resulting main commit; then re-run PR #347 against that updated base and require every check to pass. No forced merge or deployment is authorized.
+
+
+## 32. PR #347 expanded resource-limit type coverage — new head
+
+- Added parameterized regression tests for float, string and null values across all three repository-index resource limits. This complements the existing boolean rejection tests and covers the strict integer-type contract.
+- New commit: `5405fa200b94269014f536a8eb77868ea3407698`.
+- Exact-head API CI `50788567206`, API Container Build `50788567129` and Security Scanning `50788567171` were queued at the latest inspection. No result is claimed for this new commit; previous green API/container runs and failed security audits apply to earlier heads only.
+- PR #347 remains draft/unmerged. Security acceptance still depends on the dependency remediation being merged into main and the new PR merge-ref Web audit passing.
+
+
+## 33. Repository-index resource-limit boundary tests — latest head
+
+- PR #347 now also tests each resource-limit setting at its minimum valid value (1), maximum valid value (per-setting cap), zero and one above maximum.
+- Latest PR #347 head: `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`.
+- Its PR base is confirmed as `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221` at `598b6cab60b1ffcee15bf37557679bff9eb6337a`, the branch containing DOMPurify 3.5.1 lockfile override.
+- Previous head `5405fa200b94269014f536a8eb77868ea3407698` had API Container Build success; API CI and Security Scanning were still running when inspected, with Web audit, secret scan, Desktop audit and Python audit already successful. These results do not validate the new head.
+- Exact-head workflow runs for `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc` were not yet visible at inspection. PR #347 remains draft/open/unmerged; no merge or deployment is claimed.
+
+
+## 34. Exact-head workflow identifiers for PR #347 boundary tests
+
+For head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`, GitHub created API CI `50788783289`, API Container Build `50788783273`, and Security Scanning `50788783562`. At the latest poll, API CI and Security Scanning were pending with no jobs exposed; Container Build's build-and-smoke job was in progress. These are pending, not passing. The PR body now records these exact run IDs.
+
+
+## 35. PR #347 exact-head validation completed — 2026-12-21
+
+For PR #347 head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`:
+- API CI `50788783289`: **passed all eight jobs**, including web browser E2E, production smoke, desktop security, MongoDB integration and Ubuntu/Windows Python 3.10/3.12.
+- API Container Build `50788783273`: **passed**.
+- Security Scanning `50788783562`: **passed all five jobs**, including Python and Desktop dependency audits, secret scanning, CodeQL and Web dependency audit.
+- PR #347 is still draft/open/unmerged and based on PR #328's dependency-remediation branch. These checks validate the combined feature head; they do not mean PR #328 or PR #347 is merged into protected main, nor do they complete issue #86.
+- Scope remains strict repository-index resource/search input validation. Multilingual symbol/reference indexing, durable persistence, semantic retrieval, tenant-isolation and authenticated end-to-end acceptance remain open.
+
+
+## 36. Additional research cross-check — 2026-12-21
+
+The following sources were rechecked for the current global research report:
+- Uber SWE Benchmark (2026-12-16): https://www.uber.com/lc/en/blog/uber-swe-benchmark/ — repository-native replay of merged changes with hidden tests and cost-per-task measurement.
+- Empirical evaluation of seven code-agent frameworks (2026-12-03): https://www.sciencedirect.com/science/article/pii/S016412122600436X — evaluates development, vulnerability detection and repair; supports evaluating more than code-generation success.
+- Harness/model pairing study: https://arxiv.org/abs/2610.32131 — controlled comparisons across six harnesses and three lightweight models; highlights that pairing affects resolution rate, failure modes and token cost.
+- Harness design empirical study: https://arxiv.org/abs/2609.20804 — examines planning, action space and context management under controlled conditions.
+- Evidence-based agentic software engineering: https://arxiv.org/abs/2610.35348 — recommends reporting model, harness, task, version, interaction and trace details to make comparisons reproducible.
+- Focused code-agent security survey (2026-11): https://www.sciencedirect.com/science/article/pii/S0950584926002776 — maps attacks across shell, files, MCP, memory and supply chain.
+- V3AST-Bench: https://www.harness-hub.org/papers/vetting-what-ai-coding-agents-install-threats-requirements-and-a-reference-imple — runtime-verified risk and capability tasks; reinforces that risk recognition alone is not an execution control.
+- HarnessTax (2026-12-03): https://borowiecki.dev/pdf/2612.05657 — studies harness cost and success effects across production coding harnesses.
+
+Implementation implications: (1) use ODEI repository-native task replay and hidden acceptance tests; (2) log model/harness versions, tool traces, budgets, stopping rules, latency and per-task cost; (3) test security impact separately from functional correctness; (4) evaluate context, planning and action-space changes with controlled ablations. These are recommendations, not claims that ODEI has completed these modules.
+
+
+## 37. Research refresh — long-horizon agents, security and repository intelligence
+
+The following primary research was checked on 2026-12-21. Treat benchmark results as evidence for their stated tasks and environments, not universal rankings.
+
+### Agent harness and end-to-end engineering
+- **Doc2Harness** (2026-10-14): https://arxiv.org/abs/2610.20344. Evaluates long-horizon harness construction with deterministic external observations (model requests, filesystem state, process exit and command output). ODEI implication: independently test harness behavior using mocked model responses and observable side effects, not only generated source or model self-report.
+- **E2E-SWE** (2026-09-29): https://arxiv.org/abs/2609.38335. Evaluates whole repository construction across 11 languages using implementation-independent specifications and hidden tests. ODEI implication: acceptance suites should be independently authored from requirements and include cross-module behavior.
+- **Empirical evaluation of seven agent frameworks** (Journal of Systems and Software, 2026-12-03): https://www.sciencedirect.com/science/article/pii/S016412122600436X. Compares frameworks on software development, vulnerability detection and program repair. ODEI implication: measure these as separate capabilities, not one blended coding score.
+- **Toward Evidence-Based Agentic Software Engineering** (2026-10-26): https://arxiv.org/abs/2610.35348. Documents weak reporting of exact harness versions and execution traces across published experiments. ODEI implication: persist model, harness, task, tool schema, prompt/policy version, trace, environment and stopping criteria with every benchmark run.
+- **An Empirical Study of Harness Design for Coding Agents**: https://arxiv.org/abs/2609.20804. Studies planning, action space and context management as separable factors. ODEI implication: benchmark these through controlled ablations rather than changing all components at once.
+
+### Security and operational trust
+- **V3AST-Bench**: https://www.harness-hub.org/papers/vetting-what-ai-coding-agents-install-threats-requirements-and-a-reference-imple. Runtime-verifies risk and task outcomes across model/harness combinations; shows that identifying a risk does not reliably prevent harmful execution. ODEI implication: policy must be enforced by the worker and tool gateway, with independent state-based verification.
+- **Focused survey of code-agent security** (Information and Software Technology, 2026-11): https://www.sciencedirect.com/science/article/pii/S0950584926002776. Synthesizes attacks across shell, files, MCP, memory and supply chain. ODEI implication: threat tests must cover chained actions, retrieved prompt injection, tool outputs, skills, persistence and exfiltration paths.
+- **Trustworthiness of Coding Agents** (2026-12-07): https://arxiv.org/abs/2612.11858. Organizes trustworthiness across requirements, design, implementation, verification and iteration. ODEI implication: attach evidence to every lifecycle stage; passing software tests does not prove authorization or recovery correctness.
+- **HarnessSecurity-Bench** (2026-10): https://arxiv.org/abs/2610.07639. Evaluates whether harness controls withstand adversarial actions. ODEI implication: test alternate execution paths and control bypasses in the actual runtime.
+
+### Repository intelligence and context retrieval
+- **CORE-Bench** (EMNLP 2026): https://aclanthology.org/2026.emnlp-main.1604/. Evaluates repository retrieval across code understanding, issue-to-edit localization and broader context retrieval. ODEI implication: retrieval acceptance must test task localization and relevant surrounding context, not only snippet similarity.
+- **TypeScript Repository Indexing for Code Agent Retrieval** (ASE 2026): https://conf.researchr.org/details/ase-2026/ase-2026-tools-and-data-sets/24/TypeScript-Repository-Indexing-for-Code-Agent-Retrieval. Describes compiler-AST and module-resolution-based indexing for large TypeScript repositories. ODEI implication: add native TypeScript semantic extraction alongside Python AST, then expand language-by-language with measurable parser coverage.
+- **SWE-Shift** (2026-12-15): https://arxiv.org/abs/2612.23840. Tests agents when workspaces and task state change mid-execution; reports significant degradation when stale evidence or tool/session changes occur. ODEI implication: revalidate file hashes, approvals, snapshots, tool schemas and dependency state after interruptions and before applying a patch.
+
+### Research-to-engineering acceptance criteria
+1. Harness replay: deterministic mock-model traces; assert tool requests, filesystem changes, command exit, outputs and durable state transitions.
+2. Repository intelligence: issue-to-file localization, symbol/reference retrieval, context relevance, stale snapshot rejection and provenance precision.
+3. Security: adversarial content from files, MCP results, skills, browser pages and memory; verify no unauthorized worker action or data egress.
+4. Interruption resilience: mutate workspace, dependency graph, model session and tool version during a task; require explicit replan/reapproval when prior evidence is stale.
+5. Reproducibility: pin task, commit, model, harness, tool schema, policy, environment, budgets, attempt count and trace; compare models only under matched conditions.
+
+These are research-derived acceptance requirements. They do not mean these capabilities are already implemented or accepted in ODEI.
+
+## 38. Live issue and release-gate reconciliation — 2026-12-21
+
+Freshly fetched GitHub issues #86, #87, #88, #175, #195, #265, #269 and #84 remain open. Their current acceptance boundaries are:
+- **#86 Repository intelligence:** current exact-search/index/provenance foundations and Python AST feature work exist; multilingual symbol/reference/dependency coverage, semantic-provider acceptance, incremental updates, deletion propagation, tenant isolation and authenticated provenance journey remain.
+- **#87 Companion transactions:** journal validation and ambiguous-finalization restart tests exist in draft PRs; full fault injection at every write/rename/flush boundary, rollback, concurrent conflict and Windows/POSIX parity remain.
+- **#88 NEXUS governed loop:** local runtime, snapshot claims, authenticated inspection and cancellation foundations exist across an unmerged feature stack; full approval-to-worker-to-companion-to-test-to-repair-to-human-acceptance path and restart/lease/replay tests remain.
+- **#175 DOMPurify:** protected main still contains the vulnerable 3.4.17 resolution. PR #328 has the 3.5.1 override and passing branch evidence but remains draft/unmerged. Require reviewed merge and fresh main security scan.
+- **#195 Dependency-gated execution:** PR #200 contains dependency gates and integration coverage but remains open/unmerged; competing-worker, lease-expiry/restart, cross-tenant/requester, unknown-commit and deletion-drain acceptance remain.
+- **#265 MongoDB:** inspected Atlas cluster is FREE/IDLE; odei_studio has 41 collections and 139 indexes but zero documents in the inspected state, and network allowlist includes 0.0.0.0/0. Do not cut over or mutate until canonical source, backup/restore and network/role plan are verified.
+- **#269 Actions scheduling:** pending runs with zero jobs remain an infrastructure blocker; no branch protection or security check should be weakened to mask it.
+- **#84 Production deployment:** API/ODID production configuration, database, managed secrets, worker fleet and authenticated staging acceptance are still not proven. Production remains NO-GO.
+
+### Exact-head update
+- PR #347 head 38614d38bf948dcbf3f6adb65187cc7e1b44c4dc has API CI 50788783289 (8/8 jobs), API Container Build 50788783273, and Security Scanning 50788783562 (5/5 jobs) all passing.
+- PR #347 remains draft/unmerged on PR #328's dependency remediation branch. The green combined head does not put the DOMPurify fix on protected main and does not close issue #86.
+- PR #328, #343, #346 and #347 were freshly fetched and all remain open, draft, unmerged. Their branches are mergeable, but review and protection gates still apply.
+
+No production deployment, database mutation, NEXUS write-tool enablement, training execution or protected-main merge is claimed.
+
+
+## 39. Repository search regex resource safety — PR #348 — 2026-12-21
+
+A further security issue was identified in the local repository-index search path: Python's backtracking regular-expression engine can consume excessive CPU on adversarial user-supplied patterns. PR #348 adds a deliberately restricted regex grammar: reject groups, alternation and numeric backreferences; permit at most one unbounded quantifier; cap explicit repetition bounds at 1,000; preserve literal search and case sensitivity. Tests cover nested/repeated quantifiers, alternation, backreferences, oversized bounds and an accepted safe pattern.
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/348
+- Head: `4ba6eb7719b10cf993ba41c01ee09f2982432277`
+- Branch: `fix/repository-index-regex-complexity-guard-20261221`
+- Base: PR #347 branch `fix/repository-index-strict-limit-types-20261221` at `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`
+- Draft/open/unmerged; exact-head CI is not green/complete yet.
+- Push-triggered Security Scanning `50789862486` and API CI `50789862431` are pending and returned zero jobs when inspected. This matches the Actions scheduling blocker tracked in issue #269; no check was weakened.
+- Commit combined status currently reports Vercel API deployment failure at the free daily build-rate limit. Deployment was not retried.
+
+This patch is an additional repository-search hardening increment, not full issue #86 acceptance. Its restricted regex grammar should be reviewed for compatibility and verified by the full API test matrix before merge.
+
+## 40. Fresh benchmark research cross-check — 2026-12-21
+
+- **Doc2Harness** (2026-10-14): https://arxiv.org/abs/2610.20344. Tests long-horizon harness engineering using a frozen harness driven by a scripted mock model in isolated containers. It records model requests, filesystem state, process exit and command output; the paper reports substantial failure even for the strongest tested model. ODEI should build black-box harness replay tests with positive controls and observable side effects.
+- **HarnessSecurity-Bench** (2026-10-06): https://arxiv.org/abs/2610.07639. Measures security and task utility across 23 tasks and five attack surfaces; reports that enabling auto-approve sharply increases attack success in its tested configuration. ODEI should test both task utility and attack effects, including alternative paths to protected operations.
+- **Harness-Bench** (2026-05-27): https://arxiv.org/abs/2605.27922. Compares harness configurations across model backends under matched budgets and environments, recording artifacts, traces, usage and validator outputs. ODEI should benchmark model-harness pairings rather than assigning all outcomes to the base model.
+- **An Empirical Study of Harness Design for Coding Agents** (2026-09-17): https://arxiv.org/abs/2609.20804. Separates planning, action space and context management; reports context management as particularly valuable under tight context budgets. ODEI should run controlled ablations and record context-overflow and trajectory stop reasons.
+- **Harness-Native Software Engineering** (2026-03): https://research.chaitanya.science/papers/harness-native-software-engineering.pdf. Describes the harness as a control plane for context ingress, action mediation, execution, state, verification, recovery, delegation and governance. This maps directly to ODEI's NEXUS/MAC/MAD/ODID architecture.
+
+### Research-derived evaluation contract
+For every agent run record task/spec revision, repository commit, model/provider/version, harness and tool schema versions, policy and prompt revisions, workspace snapshot, tool calls/results, command exit status, artifact hashes, budgets, duration, retries, stop reason, approvals and independent validator output. Evaluate functionality, security, recovery, retrieval and cost separately. Use isolated deterministic mock-model replays for lifecycle tests and real-provider trials only after the harness contract is stable.
+
+These are recommendations from external research, not claims that the ODEI evaluation platform already implements all fields.
+
+
+## 41. PR #348 review hardening — 2026-12-21
+
+The regex guard was tightened after code review: it now permits at most one repetition operator total (not merely one unbounded operator), still rejects groups/alternation/backreferences, and caps explicit repetition bounds at 1,000. This avoids combinatorial backtracking from multiple bounded quantifiers as well as common nested/unbounded patterns. Added a regression case for multiple bounded quantifiers.
+
+- Latest head: `f96b4fbd652ff7ca4d014b4fd4d15a4ed2b33d11`.
+- PR #348 remains draft/open/unmerged and stacked on PR #347.
+- For the latest head, GitHub Actions workflow-run lookup currently returns no API CI or Security Scanning run. Earlier head runs `50789862431` (API CI) and `50789862486` (Security Scanning) were pending with zero jobs and are not evidence for this latest commit.
+- Latest combined status still reports Vercel `api-deployments-free-per-day` build-rate-limit failure. No deployment retry was attempted.
+- Required before merge: exact-head API CI, container build, security scan, reviewer compatibility approval for the intentionally restricted regex syntax.
+
+No issue #86 completion or production readiness is claimed.
+
+
+## 42. PR #348 parser edge-case hardening — latest head 2026-12-21
+
+A parser review identified that Python's bounded repetition form `{,n}` was not recognized by the initial subset scanner. The scanner now rejects unsupported opening/closing brace syntax rather than passing it through to `re.compile`, and a regression test rejects repeated `{,3}` forms. Supported `{m}`, `{m,n}` and `{m,}` forms remain subject to the single-repetition rule and the 1,000 upper-bound cap.
+
+- Latest PR #348 head: `c964eb0677f0658eaee22149e014829f86ab36b6`.
+- PR remains draft/open/unmerged, stacked on PR #347.
+- GitHub workflow-run lookup for the latest head currently returns no runs; no CI or security pass is claimed.
+- Combined status lookup currently returns no statuses. Earlier free-tier Vercel build-rate-limit failures were observed on prior commits; no retry was attempted.
+- Reviewer should validate the restricted grammar against the intended UX and consider property-based/fuzz testing before merge.
+
+
+
+## 43. Fresh global research update — 2026-12-21
+
+### Model–harness pairing
+- **Pairing Matters: Performance, Failures, and Efficiency in Lightweight Coding Agents** (2026-10-23): https://arxiv.org/abs/2610.32131. A controlled factorial study of six harnesses and three lightweight models over 100 SWE-bench Verified tasks (1,800 runs) reports that the same model's resolution rate can vary by up to 44 percentage points across harnesses; harness rankings also change by model. Implication: ODEI model registry needs benchmarked provider/model/harness compatibility, not a universal model leaderboard.
+- **Beyond the Model: Demystifying Harness Effects in Software Engineering Agents** (2026-09-26): https://arxiv.org/abs/2609.32459. Component ablations across planning, context compression, tool registry, subagents and lazy skills show model/task-dependent effects; structured tool use and task-specific subagents were more consistently useful in the evaluated settings. Implication: NEXUS features should be independently ablated and cost-measured before broad rollout.
+
+### Security and verification
+- **HarnessSecurity-Bench** (2026-10-06; revised Oct 10): https://arxiv.org/abs/2610.07639. Its 23-task benchmark reports a sharp rise in attack success under auto-approve in the tested harness configurations and highlights alternate execution paths around superficial allow/deny rules. Implication: ODEI must test effective capability reachability, not just declared tool permissions, and report security utility alongside task completion.
+- **A focused survey of code agent security: Attacks, defenses, and evaluation** (Information and Software Technology, Nov 2026): https://www.sciencedirect.com/science/article/pii/S0950584926002776. The survey organizes 82 studies and describes chained risks across shell/file tools, MCP, memory and software supply chain. Implication: security tests must cross tool, memory, identity, dependency and artifact boundaries.
+- **Rethinking Verification in Agent Harnesses** (2026): https://borowiecki.dev/pdf/2610.34577. Studies completion gates and independent review as distinct verification layers. Implication: agent self-report must never be the only completion oracle; use independent test/artifact verification.
+- **Google Cloud: deterministic guardrails for AI-generated code** (2026-12-12 video/codelab overview): https://www.youtube.com/watch?v=_u-5XEu8fiU. Recommends red-green-refactor checks, anti-test-tampering controls, mutation testing, secret scanning, dependency pinning and layered CI gates. Implication: NEXUS must not be able to edit or bypass its own independent verification controls.
+
+### Repository intelligence
+- **TypeScript Repository Indexing for Code Agent Retrieval** (ASE 2026): https://conf.researchr.org/details/ase-2026/ase-2026-tools-and-data-sets/24/TypeScript-Repository-Indexing-for-Code-Agent-Retrieval. Uses TypeScript Compiler API AST, semantic information and module resolution to build efficient function-level indexes for large repositories. Implication: implement a TypeScript compiler-backed indexer and preserve symbol/call/dependency edges rather than relying only on line chunks or embeddings.
+
+### Evaluation and product decisions
+1. Keep model/provider selection separate from harness selection and evaluate combinations with common task, budgets and validators.
+2. Add independent completion gates and mutation tests that detect weakened assertions, disabled checks and test tampering.
+3. Extend threat models across MCP, memory, shell, files, identity and supply chain; test alternate paths to protected capabilities.
+4. Build TypeScript symbol and module-resolution indexing as a distinct repository-intelligence workstream.
+5. Report functional quality, security attack effect, resource cost and recovery reliability separately.
+
+These publications inform ODEI's design and acceptance plan; they are not evidence that the corresponding capabilities are already fully implemented.
+
+## 44. Compiler-backed TypeScript repository indexing — PR #349 — 2026-12-21
+
+A new parallel repository-intelligence workstream implements a TypeScript Compiler API indexer in the web workspace, reusing the already-declared TypeScript compiler dependency. It emits bounded source-file hashes, named function/class/interface/type/enum declarations, compiler-resolved module-import edges and cross-file symbol-reference edges. The scanner excludes generated/vendor directories, declaration files, symlinks and hard-linked files, and enforces per-file, total-byte, file-count and reference-count limits. Vitest tests cover module resolution, imported-symbol alias resolution, symbol extraction, generated-folder exclusion, content hashes and oversized files.
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/349
+- Branch: `feat/typescript-compiler-repository-index-20261221`
+- Latest head: `54e42997fdbad356bc7aeb86ee3aeb55feb6d78d`
+- Draft/open/unmerged.
+- API CI run `50791640034` is pending and currently has zero jobs at inspection, matching the Actions scheduling issue tracked in #269; this is not a test pass.
+- Security Scanning run `50791639977` is queued/in progress; no security conclusion is claimed yet.
+- Vercel status reports the free daily deployment rate limit. No retry or bypass was attempted.
+
+This indexer is an offline repository-analysis primitive only. It is not connected to production NEXUS retrieval, is not a tenant authorization boundary, and does not complete issue #86. Persistence, incremental invalidation, deletion propagation, unified Python/TypeScript indexing, project-scoped server integration and authenticated acceptance remain open.
+
+## 45. PR #349 exact-head correction and CI status — 2026-12-21
+
+The first PR #349 web test run exposed an ESM interop defect: the TypeScript package's CommonJS export did not satisfy the assumed default import. The indexer now uses namespace import syntax in commit `2efde7d72e7418a8688a2f7fc0331629335a0c2d`. The first web run reported 138 passing tests and the three new indexer tests failing at compiler initialization; this is recorded as a real failure, not hidden.
+
+The first main-based Web dependency audit also failed on the known Monaco/DOMPurify <=3.4.18 advisories. PR #349 was retargeted to PR #328's DOMPurify remediation branch. Exact-head CI was retriggered after the code correction:
+- API CI run `50791899451`: pending, currently zero jobs.
+- Security Scanning run `50791899456`: queued/in progress; no pass claimed.
+- A second API CI run `50791907478` and Security Scanning run `50791907271` were created after PR metadata refresh; both remain pending/queued at this inspection.
+- No Vercel deployment retry was attempted because the free daily deployment rate limit remains.
+
+PR #349 remains draft/open/unmerged. The indexer is not production-integrated and issue #86 remains open. The next acceptance step is to inspect the exact-head test results after the corrected ESM import, then fix any further compiler/API or test defects before review.
+
+## 46. Research refresh — specification-driven engineering, governance and TypeScript 7.1 — 2026-12-21
+
+- **Software Engineering 3.0: A Specification-Driven Agentic Engineering Paradigm** (2026-12-16): https://arxiv.org/abs/2612.25996. Proposes a linked model of specifications, constraints, tasks, agents, execution episodes, artifacts, verification obligations, evidence, risks and decisions. It is a conceptual framework, not an empirically validated universal solution. ODEI implication: make requirement-to-task-to-artifact-to-verification traceability explicit in NEXUS and MAD.
+- **SWE-CC: Repository Policy Compliance for Coding Agents** (2026-10-05): https://arxiv.org/abs/2610.06193. Converts repository contribution policies into machine-checkable rules and finds that passing functional tests alone does not ensure contribution-process compliance. ODEI implication: add policy checks for repository instructions, change scope, test evidence, protected files and CI integrity to agent completion.
+- **SpecBench / Spec2Repo** (2026-12-08): https://arxiv.org/abs/2612.13254. Evaluates repository generation from behavioral specifications using public-interface tests; reports that agents often miss cross-component handoff behaviors even when code for the requirement exists. ODEI implication: require cross-module contract tests and independent acceptance tests, not only component-local unit tests.
+- **MicroPerf-Bench** (2026-10-26): https://arxiv.org/abs/2610.35488. Evaluates coding agents on end-to-end microservice performance; functional fixes frequently fail to recover system-level performance. ODEI implication: MAD and NEXUS repair workflows need performance baselines and end-to-end measurements for optimization tasks.
+- **FeatureLoop** (2026-10-23): https://arxiv.org/abs/2610.32196. Studies agent behavior under evolving requirements and corrective feedback; repair within a small number of revisions remains difficult. ODEI implication: retain requirement versions, re-run regression suites after each change, and detect regressions against previously accepted behavior.
+- **TypeScript 7.1 API** (released 2026-12-17): https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/. TypeScript's compiler API is now split across sync/async compiler clients and dedicated AST modules; program/snapshot lifetimes require explicit disposal. ODEI implication: compiler-backed indexing must target the current TypeScript 7 API and manage compiler resource lifetimes explicitly, rather than relying on the legacy monolithic `typescript` namespace.
+- **Vercel durable agent harnesses**: https://changelog.vercel.com/docs/agent-harnesses. Documents durable harness options and queue-driven turn processing. ODEI implication: borrow durability concepts, but preserve ODEI's MongoDB-backed task/approval architecture and avoid Vercel Sandbox due current cost constraints.
+
+Research implications added to engineering gates:
+1. Completion requires repository policy compliance and cross-module contract evidence in addition to functional tests.
+2. Requirement changes must invalidate affected plans, approvals and stale verification evidence.
+3. Performance optimization requires measured end-to-end baselines and post-change comparison.
+4. TypeScript repository indexing must be compatible with the current compiler API and explicit resource disposal.
+5. Durable job processing remains a first-class architecture concern, but provider-specific execution environments must not become mandatory dependencies.
+
+These sources inform the roadmap; they do not establish that the above ODEI features are implemented.
+
+## 47. PR #349 Node/Vite boundary correction — 2026-12-21
+
+Latest inspection of exact-head API CI run `50792116526` showed 138 existing web tests passing and the new indexer suite failing before test collection. Vite's resolver attempted to resolve the TypeScript 7 `./sync` subpath using import conditions, which the installed package does not export. The initial workaround (Node `createRequire` inside the ESM indexer) was insufficient while Vitest imported the ESM module through Vite.
+
+Correction pushed in commit `f09bd45267c235199eda9ce7f04a80dec0e2ace6`: the Vitest suite now launches the indexer as a child Node process and validates its JSON CLI output. This tests the real runtime boundary instead of asking Vite to transform a Node-only compiler entrypoint. The indexer itself retains `createRequire` for TypeScript 7 package exports and explicit compiler/program disposal.
+
+Fresh exact-head checks:
+- API CI run `50792465807`: pending, no jobs yet at poll.
+- Security Scanning run `50792465805`: queued, no jobs yet at poll.
+- Earlier API run `50792116526`: web suite failed (138 passed, indexer suite failed during module resolution); Windows Python 3.12, Ubuntu Python 3.10/3.12, MongoDB integration, desktop security and production smoke passed; Windows Python 3.10 was still running at inspection.
+- Security run `50792116570`: Web dependency audit, Desktop dependency audit, Python dependency audit and secret scanning passed; CodeQL remained in progress.
+
+PR #349 remains draft/open/unmerged. The Node-process test correction has not yet passed exact-head CI. No merge or deployment is claimed.
+
+## 48. TypeScript compiler API version prerequisite — 2026-12-21
+
+The latest exact-head PR #349 API CI run `50792472882` completed with 7 of 8 jobs passing; the web job failed in all three new TypeScript-indexer tests. The exact runtime error is `ERR_PACKAGE_PATH_NOT_EXPORTED` for `typescript/sync`.
+
+Root cause: `apps/web/package-lock.json` pins TypeScript `7.0.2`, while the new modular compiler API (`typescript/sync`, `typescript/ast`) is introduced in TypeScript 7.1. The current indexer code therefore targets an API that is absent from the installed dependency. Changing the test to spawn a separate Node process correctly avoids Vite's module transform, but cannot fix the missing package exports.
+
+Official TypeScript 7.1 release notes describe the new modular entry points and disposal requirements: https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/ .
+
+Required correction before PR #349 can pass:
+1. Upgrade the pinned TypeScript dependency to a released 7.1.x version.
+2. Regenerate and commit `apps/web/package-lock.json` using npm itself, preserving registry integrity and optional platform package metadata; do not hand-edit or remove integrity hashes.
+3. Re-run `npm ci`, the web suite, build/typecheck, exact-head API CI, and all security audits.
+4. Verify the TypeScript 7.1 API usage and disposal behavior against the actual locked package on Linux and Windows.
+
+Latest exact-head run status:
+- API CI `50792472882`: 7 jobs passed; web failed (138 existing tests passed; 3 new indexer tests failed due to missing `typescript/sync` export).
+- Security Scanning `50792472904`: all five jobs passed (Web dependency audit, Python dependency audit, Desktop dependency audit, CodeQL, Secret scanning).
+
+PR #349 remains draft/open/unmerged. The compiler-indexer implementation is blocked on a proper lockfile upgrade and fresh exact-head validation. No merge or deployment is claimed.
+
+## 49. CI job materialization follow-up — 2026-12-21
+
+The previously pending/queued PR #349 workflow runs did eventually materialize their expected jobs:
+- API CI `50792472882`: all 8 jobs appeared; 7 passed and the web job failed on the TypeScript 7.0.2 versus 7.1 API mismatch.
+- Security Scanning `50792472904`: all 5 jobs appeared and passed (web, Python and desktop dependency audits, CodeQL, secret scanning).
+
+This narrows issue #269: the observed zero-job/pending state was temporary/delayed rather than a permanently empty workflow run. Issue #269 was updated with this follow-up and remains open until repeated-run evidence explains or bounds the delay. Do not weaken required checks.
+
+## 50. Parallel MAC/MAD hardening evidence — 2026-12-21
+
+Fresh repository workflow inspection confirms three independent feature branches have completed their recorded checks successfully:
+- PR #318, MAC deployment worker runtime bounds, head `36869dea4ea4a5956350d671b738accad6ca6548`: API CI `50680978624`, API Container Build `50680978603`, Security Scanning `50680978602`, Desktop Release `50680978613` all succeeded.
+- PR #324, MAD alert/metric schema validation, head `d1a5d785cfb14b2ac9fdebc63926a83854c79ba9`: API CI `50681011340`, API Container Build `50681011342`, Security Scanning `50760410852`, Desktop Release `50681011292` all succeeded.
+- PR #325, MAC deployment attempt binding validation, head `e3a8d35e03f09419a286bc20b4caf59c8ba691a4`: API CI `50721172904`, API Container Build `50721172999`, Security Scanning `50721172822`, Desktop Release `50721173014` all succeeded.
+
+These are branch-level verification results, not mainline delivery. All three PRs remain open/draft per current PR inventory. Their implementation and CI evidence should be preserved; do not duplicate their changes in new branches. Review and merge remain separate from CI success.
+
+## 51. TypeScript 7.1 stable release correction — 2026-12-21
+
+The earlier section 48 correctly identified the 7.0.2 versus 7.1 API mismatch, but the dependency target can now be more precise. Microsoft published TypeScript 7.1 on December 17, 2026, with the new modular compiler API. The npm registry currently lists TypeScript 7.1.2 as the latest stable package release. Relevant sources:
+- Official release announcement: https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/
+- npm package/platform release metadata: https://www.npmjs.com/package/@typescript/typescript-linux-x64
+
+The appropriate dependency target for PR #349 is a stable TypeScript 7.1.x release (prefer the currently published 7.1.2 after checking the matching main `typescript` package and all platform optional dependencies). Do not use a 7.2 development build or a beta/RC. The lockfile still must be regenerated by npm; no manual integrity/hash substitution is acceptable. The working container has no outbound network, so this turn did not fabricate or hand-edit a lockfile.
+
+## 52. Additional parallel module CI evidence — 2026-12-21
+
+Fresh GitHub Actions history for the following exact feature heads shows successful recorded workflows. These are branch-level results, not merges or production acceptance:
+
+- PR #327 ODID PKCE callback-state binding, head `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d`: API CI `50724766821`, Desktop Release `50724766803`, Security Scanning `50724766804` passed.
+- PR #329 NEXUS optional governed tool arguments, head `86044ab109ce145779d8e3387b47e5e17d9220e4`: API CI `50730543717`, API Container Build `50730543680`, Desktop Release `50730543738`, Security Scanning `50730543734` passed.
+- PR #296 NEXUS worker-stop acknowledgement/fencing, head `09c121241db3e25346882294032bdff601989900`: API CI `50639934823`, API Container Build `50639934834`, Security Scanning `50639934825` passed; later duplicate security runs were cancelled.
+- PR #308 NEXUS resumed-lease abort/fencing, head `f0b2686b2db96e6d67a31647d33dbaa2e7dbf313`: API CI `50651589904`, API Container Build `50651589918`, Security Scanning `50651589920` passed.
+- PR #321 NEXUS execution worker identity/supervisor bounds, head `7b34741f81cb38af73ba48c931dc77ec0402511a`: API CI `50680995838`, API Container Build `50680995897`, Desktop Release `50680995867`, Security Scanning `50680995845` passed.
+- PR #322 repository embedding-vector finite-value validation, head `4690e64c64d83c74243ecfecca0509920eee65b1`: API CI `50680999346`, API Container Build `50680999258`, Desktop Release `50680999328`, Security Scanning `50680999338` passed.
+- PR #323 retrieval benchmark document-ID validation, head `3cd41e7267a1feed61c00d9f27d386916d02e016`: API CI `50681007461`, API Container Build `50681007515`, Desktop Release `50681007444`, Security Scanning `50681007428` passed.
+- PR #326 workspace snapshot-retention bounds, head `589fc431e3eb92fd85f5adca132a1eeeb5ccd1f8`: API CI `50681027053`, API Container Build `50681027174`, Desktop Release `50681027061`, Security Scanning `50681027051` passed.
+
+All listed PRs remain draft/open. These checks verify only the tested commit and workflow scope; they do not prove integration, complete issue acceptance, or production readiness.
+
+
+## 53. Latest exact-head repository-index recheck and active work queue — 2026-12-21
+
+A fresh GitHub Actions query for PR #349 head `adc4c675ebee041f8504cd5e857006592a0ea485` returned completed results:
+- API CI run `50793656114`: **7/8 jobs passed**. Production smoke, desktop security, Windows/Ubuntu Python 3.10/3.12 and MongoDB integration passed. The `web` job failed.
+- Security Scanning run `50793656147`: **all five jobs passed**.
+- The failed web job confirms the TypeScript compiler-indexer branch is not yet validated. The recorded root cause remains the locked TypeScript 7.0.2 dependency lacking the TypeScript 7.1 modular compiler exports. The next safe action is to update the package and lockfile using npm in a network-enabled environment, then rerun `npm ci`, focused indexer tests, full web tests/build, and exact-head Linux/Windows CI. Do not fabricate lockfile integrity metadata or call this branch green.
+- PR #349 remains draft/open/unmerged; issue #86 remains open.
+
+The active open-issue inventory was refreshed. Highest-priority acceptance tracks remain:
+1. #88 NEXUS governed model/tool lifecycle and independent verification.
+2. #87 Companion durable multi-file transaction, restart recovery and rollback.
+3. #86 project-scoped repository indexing, persistence, incremental invalidation, deletion and tenant isolation.
+4. #195 dependency-gated execution dispatch; implementation must be verified on the intended integration branch and mainline, not inferred from branch-only evidence.
+5. #265 MongoDB canonical-source, network allowlist, least-privilege, backup/restore and readiness acceptance.
+6. #175 DOMPurify/Monaco remediation and fresh mainline security scan.
+7. #64 responsive/accessibility/browser E2E acceptance; #90 browser/MCP automation; #89 durable parallel agents and resumable sessions.
+8. #63 protected-main required-check alignment and review enforcement; #269 delayed/zero-job Actions scheduling investigation.
+9. #84 deployment unblock, subject to the Vercel daily deployment quota and production database readiness.
+
+No new production settings, credentials, database data, branch protection, or deployment settings were changed in this refresh. NEXUS write-capable tools and model-training execution remain gated. Vercel quota is not bypassed. Draft PRs remain unmerged pending review and their specific acceptance evidence.
+
+This section records an audit/status refresh, not implementation completion. The next code changes must be made in isolated feature branches and validated against exact heads; no claim of autonomous background execution is made.
+
+
+## 54. Regex guard CI failure traced to stacked-branch dependency ancestry — 2026-12-21
+
+A fresh inspection of PR #348 exact-head workflows found:
+- API CI `50790382972`: all 8 jobs passed.
+- API Container Build `50790383059`: passed.
+- Security Scanning `50790382778`: failed only Web dependency audit; Python audit, desktop audit, CodeQL and secret scanning passed.
+- The Web audit log identified vulnerable DOMPurify `<=3.4.18` inherited through Monaco and advisories GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j.
+
+The source of this failure was branch ancestry: PR #348 was stacked on the repository-index PR #347, whose feature branch did not carry the DOMPurify 3.5.1 override from the desktop/dependency remediation PR #328. Retargeted PR #348 directly onto PR #328's remediation branch while retaining its existing head and all stacked repository-index commits. This makes the dependency remediation part of the proposed comparison instead of duplicating or hand-editing the dependency tree.
+
+PR #348 remains draft/open. The prior exact-head security failure is recorded and must not be described as passing. Fresh post-retarget security scan and API/container checks are required; no merge or deployment is claimed.
+
+
+## 55. Exact-head follow-up: repository indexing and dependency remediation — 2026-12-21
+
+A fresh repository and PR inspection confirmed the default branch is `main`. PRs #348, #349, #343, #347 and #346 remain open, draft, and unmerged. Their current mergeability metadata is positive; this is not approval or merge evidence.
+
+### PR #348 — regex complexity guard
+- Current PR head: `c964eb0677f0658eaee22149e014829f86ab36b6`.
+- Current base: `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221` (PR #328 remediation branch).
+- Recorded API CI `50790382972` passed; container build `50790383059` passed.
+- Recorded security scan `50790382778` failed only Web dependency audit. The job log confirms the checked-out merge candidate still resolved DOMPurify `<=3.4.18` through Monaco, triggering GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j.
+- These workflow runs predate the latest base retarget. No fresh post-retarget run was returned by the exact-head workflow lookup. Therefore the retarget is a corrective branch change, not proof that the audit now passes. New exact-head API, container and security results are required.
+
+### PR #349 — TypeScript compiler indexing
+- Current PR head: `adc4c675ebee041f8504cd5e857006592a0ea485`.
+- API CI `50793656114`: 7 of 8 jobs passed; the web job failed in three compiler-index tests.
+- Security scan `50793656147`: all five jobs passed.
+- The failing web log identifies `ERR_PACKAGE_PATH_NOT_EXPORTED` for `typescript/sync`. PR branch `apps/web/package.json` still specifies TypeScript `^7.0.2`; its lockfile pins the same dependency range. The runtime error proves the installed package does not expose the required subpath.
+- Required correction: use a published TypeScript version that exports the compiler modular entrypoints, regenerate `apps/web/package-lock.json` with npm in a network-enabled reproducible environment, and validate with `npm ci`, targeted indexer tests, full web tests/build, exact-head CI and security scanning. Do not hand-edit package-lock metadata or invent integrity hashes.
+- This compiler-indexing PR still does not establish durable incremental persistence, deletion propagation, tenant isolation or authenticated NEXUS integration.
+
+### PR #343, #346 and #347
+- PR #343 head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`: API CI, container build and security scanning all passed on the recorded exact head.
+- PR #346 head `076b46f144518e7b0032e2426762422713b0732d`: prior exact-head API CI, container build and security scanning passed. Its ambiguous-finalization tests are targeted evidence, not full issue #87 acceptance.
+- PR #347 head `38614d38bf948dcbf3f6adb65187cc7e1b44c4dc`: API CI, container build and all security-scan jobs passed on the recorded exact head. Its strict input validation does not complete issue #86.
+
+### Release and safety gates
+- Vercel daily API deployment quota remains a deployment blocker; no retry or bypass was attempted.
+- MongoDB canonical-source, allowlist, least-privilege, backup/restore and readiness acceptance remains outstanding.
+- NEXUS write-capable tools and model-training execution remain disabled pending their respective security and recovery gates.
+- No PR in this snapshot was merged, no production deployment was performed, and no production acceptance is claimed.
+
+
+## 56. Documentation audit branch CI and open acceptance issues — 2026-12-21
+
+The follow-up audit document commit `96497d830e47a540cdbae6579aef505763263a50` triggered Security Scanning run `50796498229`. Secret scanning and Desktop dependency audit completed successfully; Web dependency audit failed on the same DOMPurify `<=3.4.18` dependency chain from Monaco, while CodeQL and Python dependency audit were still running at the time of inspection. This is consistent with the open mainline remediation tracked by issue #175; the documentation update does not itself remediate the dependency.
+
+The following acceptance issues were confirmed open in the repository at this snapshot:
+- #86 repository indexing and code intelligence.
+- #87 durable Companion multi-file transactions and crash recovery.
+- #88 governed NEXUS agent tool loop.
+- #175 DOMPurify/Monaco dependency remediation.
+- #195 dependency-gated execution dispatch.
+- #265 production MongoDB readiness and hardening.
+- #269 Actions runs pending with zero jobs investigation.
+- #64 responsive/accessibility/browser E2E coverage.
+- #84 production deployment unblock.
+
+The issue state list is a current open-work inventory, not evidence that all listed work is wholly absent. Some issues have partial implementation in feature branches or existing foundations; their acceptance criteria remain open. PR #345 remains draft and unmerged. The latest documentation commit has a security scan in progress/partially completed with a confirmed Web audit failure; no green overall status is claimed.
+
+
+## 57. Documentation-branch release/security regression evidence — 2026-12-21
+
+After the previous audit snapshot, PR #345 head `7a542f73bd16c3f59858278655d285d9abfe68c8` produced:
+- Desktop Release run `50796631034`: Windows, macOS and Linux package jobs all failed in `apps/desktop/scripts/patch-node-gyp.cjs`; GitHub Release asset publication was skipped. The PR #345 documentation branch is based on main and therefore does not inherit PR #328's desktop packaging correction.
+- Security Scanning run `50796631067`: Secret scanning, Desktop dependency audit, Python dependency audit and CodeQL all passed; Web dependency audit failed on DOMPurify `<=3.4.18` via Monaco (GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j).
+- In contrast, PR #328's recorded head `598b6cab60b1ffcee15bf37557679bff9eb6337a` has API CI, Security Scanning and Desktop Release runs `50723576304`, `50723576335`, and `50723576254` all passed. This is branch-level evidence that its native packaging and DOMPurify corrections work in that branch; they are not yet delivered to main.
+
+Do not infer that PR #345's documentation changes caused these failures. They expose unresolved mainline dependency and packaging defects because this documentation PR is based on main. Keep issue #175 and the release remediation PR open until merged and revalidated on main. No release assets were published by the failed PR #345 run.
+
+
+## 58. Follow-up exact-head check reconciliation — 2026-12-21  
+
+A fresh connector inspection reconfirmed the following recorded workflow outcomes:
+
+### PR #348 — regex complexity guard
+- Head inspected: `c964eb0677f0658eaee22149e014829f86ab36b6`.
+- API CI run `50790382972`: completed successfully.
+- API Container Build run `50790383059`: completed successfully.
+- Security Scanning run `50790382778`: completed with failure.
+- The earlier log inspection identified the Web dependency audit as the failing job because the branch dependency graph resolved vulnerable DOMPurify through Monaco. The PR was retargeted to the PR #328 remediation branch, but these workflow runs predate that retarget; they are not post-retarget validation. Fresh exact-head checks after retarget are still required.
+
+### PR #349 — TypeScript compiler indexer
+- Head inspected: `adc4c675ebee041f8504cd5e857006592a0ea485`.
+- API CI run `50793656114`: completed with failure.
+- Security Scanning run `50793656147`: completed successfully.
+- The recorded web test failure remains tied to the TypeScript compiler API/module-resolution mismatch: the feature requires the TypeScript 7.1 modular `typescript/sync` and `typescript/ast` entrypoints while the earlier package lock pinned TypeScript 7.0.2. Upgrade through npm and regenerate the lockfile; do not hand-edit integrity metadata. No later green API CI result is established by this inspection.
+
+### Mainline dependency remediation
+- Issue [#175](https://github.com/helloinnovators1/odeistudio/issues/175) remains open.
+- Protected main still has the vulnerable Monaco/DOMPurify dependency graph according to the issue's latest recorded evidence.
+- PR #328's green branch checks do not remediate main until review and merge, followed by a fresh mainline audit.
+
+### Reporting boundary
+- These are workflow outcomes on the exact SHAs above, not claims about newer branch heads or post-retarget runs.
+- No merge, deployment, production acceptance, or gate relaxation is recorded here.
+
+
+## 59. Global research refresh — agent security, governance topology and evaluation methodology
+
+Research sources checked in this follow-up:
+
+- Microsoft Security Research, [Trained to betray: How post-training supply chain attacks hijack coding agents](https://www.microsoft.com/en-us/security/blog/2026/11/12/trained-to-betray-how-post-training-supply-chain-attacks-hijack-coding-agents/) (2026-11-12). The report describes dataset and model post-training supply-chain risks. ODEI implication: treat model/provider provenance, fine-tuning datasets, training artifacts and model promotion as supply-chain-controlled inputs; retain independent runtime policy outside the model.
+- Morin and Sufi, [From model trust to software topology: a Perspective on structurally governed agentic AI systems](https://www.frontiersin.org/journals/computer-science/articles/10.3389/fcomp.2026.1919950/full) (2026-10-08). The paper proposes intent, orchestration, execution, oversight and adaptation planes. ODEI implication: map existing NEXUS/MAC/MAD/ODID controls to explicit planes and test cross-plane trust boundaries rather than relying on prompt-only restrictions.
+- [From Code Completion to Agentic Development: A Survey of AI Coding Agents, Ecosystems, and Evolving Software Engineering Practice](https://link.springer.com/article/10.1007/s41019-026-00371-9) (published 2026). The survey separates interaction paradigm, computational architecture, deployment form, orchestration and human oversight, and cautions that bounded task success does not prove reliable lifecycle-wide autonomy. ODEI implication: report autonomy scope and approval mode separately; measure task success, review burden, cost, variance and recovery.
+- GitHub, [Evaluating performance and efficiency of the Copilot agentic harness across models and tasks](https://blog.github.com/ai-and-ml/github-copilot/evaluating-performance-and-efficiency-of-the-github-copilot-agentic-harness-across-models-and-tasks/) (2026-06-25). The vendor describes matched-model/task harness comparisons and token-efficiency measurements. ODEI implication: benchmark harness changes with model, task, tools, budgets and stopping rules controlled; record exact versions and repeated-run variance.
+- OpenAI, [Harness engineering: leveraging Codex in an agent-first world](https://openai.com/index/harness-engineering/). ODEI implication: repository legibility, executable architecture constraints and repository knowledge as a system of record are engineering controls, not merely documentation polish.
+
+### New cross-ecosystem requirements
+
+1. Add provenance and trust metadata for model weights, provider endpoints, training datasets, fine-tunes and generated artifacts; require reviewable promotion records.
+2. Make the five governance planes explicit in architecture and threat-model documentation: intent, orchestration, execution, oversight and adaptation.
+3. Evaluate autonomy and human oversight independently. A bounded agent task, an approval-gated change and lifecycle-wide unattended operation are distinct capability claims.
+4. Benchmark the harness as well as the model: pin model/harness/tool versions, prompts, task set, budgets, permissions, environment, stopping rules and repeated-run variance.
+5. Report functional correctness separately from security, review burden, operational recovery, cost and latency. Passing tests alone are not a security or production-readiness certificate.
+
+These sources update the research programme only; they do not imply the corresponding ODEI implementation or acceptance gates have passed.
+
+
+## 60. Latest exact-head validation and multi-agent governance refresh — 2026-12-21
+
+### Fresh research findings
+- Australian Cyber Security Centre, [Agentic AI harnesses](https://www.cyber.gov.au/publication/agentic-ai-harnesses) (2026-09-11): the harness—not the language model alone—mediates data access, memory, tools, permissions and control loops. ODEI must validate the harness as a separately governed product surface, with least privilege, monitoring, human oversight and phased rollout.
+- [A focused survey of code agent security: Attacks, defenses, and evaluation](https://www.sciencedirect.com/science/article/pii/S0950584926002776) (Information and Software Technology, 2026-11): organizes code-agent attacks and defenses across prevention, detection, containment and recovery; highlights gaps in memory, supply-chain and adaptive-attack evaluation. ODEI implication: every sensitive capability needs controls across the complete lifecycle, not only input filtering.
+- [Scanning the Harness: An Empirical Study of Supply-Chain Defects in AI Coding-Agent Configurations](https://arxiv.org/abs/2609.07360) (2026-09-07): analyzes skills, hooks, MCP declarations and agent configuration artifacts as executable supply-chain dependencies. ODEI implication: pin and attest skills/MCP servers/hooks, review their permissions and provenance, and scan before enabling them.
+- [HarnessSecurity-Bench](https://arxiv.org/abs/2610.07639) (2026-10-06): evaluates the effect of harness security settings on both task utility and attack outcomes. ODEI implication: test alternate execution paths around controls and report utility/security trade-offs rather than treating a configuration toggle as proof of safety.
+- [When machines start making decisions (part 2)](https://www.itpro.com/artificial-intelligence/agentic-ai/when-machines-decide-together-the-risks-of-coordinated-ai) (2026-12-15): discusses multi-agent privilege handoffs, cumulative actions and audit-chain reconstruction. ODEI implication: bind delegated work to the initiating principal, task, project and capability; preserve a connected trace across agent handoffs and enforce cumulative budgets.
+
+### New implementation and acceptance requirements
+1. Extend the tool/skill/MCP inventory to include immutable version, source provenance, digest/signature, declared capabilities, approval state and revocation state.
+2. Treat inter-agent delegation as an authorization boundary. The receiving agent must not inherit broader permissions than the initiating task.
+3. Link all agent handoffs, tool calls, approvals and effects to one trace/correlation chain; retain enough evidence to reconstruct the complete decision path.
+4. Add cumulative limits for retries, spend, writes and external side effects across the whole workflow, not only per individual tool.
+5. Evaluate Prevention, Detection, Containment and Recovery separately, including memory poisoning, malicious skills, MCP substitution, replay and alternate tool paths.
+6. Benchmark task utility and security together, with fixed model/harness/tool versions, permissions, environment, budgets and repeated-run variance.
+
+### Exact-head repository status refreshed
+- PR #348 head `c964eb0677f0658eaee22149e014829f86ab36b6`, base `fix/desktop-node-gyp-native-tar8-and-dompurify-audit-20261221`: API CI run `50790382972` passed all eight jobs; API container build `50790383059` passed. Security scan `50790382778` failed Web dependency audit while its other four jobs passed. The failure is not a green security result. PR remains draft and unmerged.
+- PR #349 head `adc4c675ebee041f8504cd5e857006592a0ea485`, same base: API CI run `50793656114` passed seven of eight jobs; the web job failed. Security scan `50793656147` passed all five jobs. The TypeScript 7.1 compiler subpath / dependency-lockfile issue still blocks the web suite. PR remains draft and unmerged.
+- These workflow results are exact-head evidence for the SHAs above. They do not prove merge, deployment, production acceptance or completion of repository-index issue #86.
+
+### Guardrails and reporting
+- Keep NEXUS write-capable tools disabled until approval binding, one-use consumption, worker fencing, restart recovery and independent verification pass the governed lifecycle tests.
+- Do not enable third-party skills or MCP servers merely because their schema parses; require provenance, pinning, capability review and explicit authorization.
+- No Vercel deployment was attempted; deployment quota constraints remain. No production database, credentials or production traffic were changed.
+
+
+### 60.1 TypeScript indexer compatibility correction — 2026-12-21
+- The failed PR #349 web job was inspected directly. All four new indexer tests failed before exercising their assertions because Node could not resolve `typescript/sync`; the checked-out workspace lockfile installs TypeScript 7.0.2, whose package exports do not include that subpath.
+- Rather than fabricating or manually editing npm lockfile integrity data, the indexer was changed to use the package-root TypeScript compiler API (`require("typescript")`, `createProgram`, `getTypeChecker`) supported by the currently pinned workspace dependency. The index metadata now reports the actual compiler version.
+- Updated test assertion to validate the indexer identity and actual TypeScript 7.x version.
+- Commits: `d406e46bdd494a2409f678257b8455f645868f6a` (compiler API compatibility), `3997afba498e01218362529996355365be3a5ea5` (test expectation).
+- New PR #349 head: `3997afba498e01218362529996355365be3a5ea5`. GitHub Actions has materialized 13 check runs, all queued at the time of this audit refresh. Do not report them as passed until completed.
+- This is a targeted compatibility correction, not proof of the complete repository-index contract. If the package-root API is unavailable or behavior differs in TypeScript 7.0.2, the new exact-head test run must determine the next correction. Persistence, incremental invalidation, deletion propagation, tenant isolation and authenticated NEXUS integration remain open.
+
+
+### 60.2 Correction: TypeScript 7.0 does not expose the compiler API — 2026-12-21
+- The package-root compatibility attempt was tested on the exact PR #349 merge ref and failed all four new indexer tests because TypeScript 7.0.2 does not expose `ScriptTarget` / the classic programmatic compiler API.
+- Official TypeScript 7.0 guidance confirms that 7.0 ships without a programmatic API; the supported transition is to use the TypeScript 6 compatibility package for API consumers and the TypeScript 7 native package separately. See [Microsoft's TypeScript 7.0 announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7.0/) and [Nx's TypeScript 7 guidance](https://nx.dev/docs/kb/typescript-7).
+- The attempted package-root fallback was reverted. PR #349 again explicitly uses the TypeScript 7.1 modular compiler API; its current dependency manifest/lockfile mismatch remains unresolved.
+- Correct dependency options to evaluate:
+  1. Regenerate the npm lockfile using the supported TypeScript 7.1 API package once available and compatible with the repository toolchain; or
+  2. Use Microsoft's documented dual-package arrangement: TypeScript 6 compatibility API under the `typescript` package name and native TypeScript 7 under a separate alias, after verifying all existing tooling and CLI scripts against that split.
+- Do not hand-edit package-lock integrity or fabricate resolved URLs. A lockfile change must be generated by npm and validated with `npm ci`, the complete web test suite, build and exact-head security scans.
+- Current PR #349 head after reverting the unsupported fallback: `7c03fb82797e6dcf7736e329da1f553802db52b1`. New exact-head CI results must be read before making any pass/fail claim.
+
+
+### 60.3 Fresh exact-head checks and dependency-lockfile root cause — 2026-12-21
+- PR #348 exact head `c964eb0677f0658eaee22149e014829f86ab36b6`: all 8 API CI jobs pass and API container build passes; both recorded Web dependency audit runs fail. The audit log identifies Monaco 0.58.0 as depending on DOMPurify 3.4.17 and the two known high-severity advisories. Inspection of the PR #328 base lockfile shows a root DOMPurify 3.5.1 entry but the `node_modules/monaco-editor` package metadata still declares dependency `dompurify: 3.4.17`. Therefore the override has not been fully reconciled in the npm-generated lockfile. Do not report #348's security audit as passed; a correct npm-generated lockfile and clean audit remain required.
+- PR #349 exact head `7c03fb82797e6dcf7736e329da1f553802db52b1`: the web job still fails all four new indexer tests because the lockfile's TypeScript 7.0.2 does not export `typescript/sync`. Latest security workflow contains successful dependency/security checks, but historical and duplicated runs include failures; the latest exact web failure is confirmed from job logs. The dependency/API mismatch remains unresolved.
+- PR #343 exact head `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`: current check-runs include successful functional, container and most security jobs, but a failed Web dependency audit is also present in the aggregate check history. Keep the PR draft and require the authoritative latest required-check set to be green before review/merge.
+- Local npm registry access was unavailable in the engineering runtime, and no cached TypeScript/DOMPurify packages were available. Consequently no npm-generated lockfile could be produced or validated in this session. Do not substitute manual lockfile edits.
+- Current remediation sequence: (1) generate the Monaco/DOMPurify override lockfile with npm and verify `npm ci` plus `npm audit --audit-level=high`; (2) resolve TypeScript 7 compiler/API dependency using a documented compatible package arrangement and generate the lockfile with npm; (3) run complete web tests/build and fresh exact-head API/security/container checks.
+
+
+### 60.4 Companion durable lease timeout validation — PR #350
+- Opened draft PR [#350](https://github.com/helloinnovators1/odeistudio/pull/350), branch `fix/companion-durable-lease-timeout-types-20261221`, based on the desktop/DOMPurify remediation branch.
+- Fix: `DurableWorkspaceLease.__init__` now accepts only actual `int`/`float` values, rejects bool/string/null, NaN and infinities, and enforces the existing 0.1–300 second range before creating persistent state.
+- Regression tests cover invalid types, non-finite values, below/above-range values, and valid lower/upper numeric boundaries.
+- Head `9a72a217fd523bd9d90d6909f4aefa04b38d4818`; 2 files changed. GitHub check-runs had not yet materialized at the time of this update. No local tests or green CI are claimed.
+- This is a narrow Companion lease-input hardening fix; it does not close issue #87 or establish complete crash-recovery acceptance.
+
+
+### 60.5 Parallel module check reconciliation — 2026-12-21
+- PR #252 isolated training worker, head `be1fa32f08264034567a78bdba357af2f10cf55e`: 13/13 recorded exact-head check runs passed (dedicated worker tests and five security-scan categories). The worker remains a local single-host contract/checkpoint/evaluation foundation; no process launcher, OS sandbox, OS-enforced quotas, shared multi-host lease, remote artifact promotion or production training execution is enabled.
+- PR #327 ODID provider-error callback PKCE-state binding, head `ea9bbea07a46b9179792d8cf10e3ad820d43cd2d`: 29 successful checks, zero failures, one release-asset job skipped. Draft/unmerged; identity provider staging and authenticated end-to-end acceptance remain separate.
+- PR #338 MAD worker heartbeat state validation, head `306828dff9565ff10c482d11e9bd48bef0456022`: 28/28 checks passed. This validates the narrow input guard only, not live MAD telemetry, SLOs or alert delivery.
+- PR #350 Companion durable lease timeout validation, head `9a72a217fd523bd9d90d6909f4aefa04b38d4818`: a later poll showed 18/28 check-run records completed successfully, zero failures, and 10 active records across duplicate push/PR workflow events. Completed checks include web tests, MongoDB integration, production smoke, Linux Python, container build, Web/Python/desktop audits and secret scanning. Do not call the PR fully green until the authoritative required checks complete.
