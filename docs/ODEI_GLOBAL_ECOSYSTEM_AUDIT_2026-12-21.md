@@ -892,3 +892,21 @@ A fresh repository and PR inspection confirmed the default branch is `main`. PRs
 - MongoDB canonical-source, allowlist, least-privilege, backup/restore and readiness acceptance remains outstanding.
 - NEXUS write-capable tools and model-training execution remain disabled pending their respective security and recovery gates.
 - No PR in this snapshot was merged, no production deployment was performed, and no production acceptance is claimed.
+
+
+## 56. Documentation audit branch CI and open acceptance issues — 2026-12-21
+
+The follow-up audit document commit `96497d830e47a540cdbae6579aef505763263a50` triggered Security Scanning run `50796498229`. Secret scanning and Desktop dependency audit completed successfully; Web dependency audit failed on the same DOMPurify `<=3.4.18` dependency chain from Monaco, while CodeQL and Python dependency audit were still running at the time of inspection. This is consistent with the open mainline remediation tracked by issue #175; the documentation update does not itself remediate the dependency.
+
+The following acceptance issues were confirmed open in the repository at this snapshot:
+- #86 repository indexing and code intelligence.
+- #87 durable Companion multi-file transactions and crash recovery.
+- #88 governed NEXUS agent tool loop.
+- #175 DOMPurify/Monaco dependency remediation.
+- #195 dependency-gated execution dispatch.
+- #265 production MongoDB readiness and hardening.
+- #269 Actions runs pending with zero jobs investigation.
+- #64 responsive/accessibility/browser E2E coverage.
+- #84 production deployment unblock.
+
+The issue state list is a current open-work inventory, not evidence that all listed work is wholly absent. Some issues have partial implementation in feature branches or existing foundations; their acceptance criteria remain open. PR #345 remains draft and unmerged. The latest documentation commit has a security scan in progress/partially completed with a confirmed Web audit failure; no green overall status is claimed.
