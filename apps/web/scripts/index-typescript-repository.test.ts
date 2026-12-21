@@ -80,7 +80,7 @@ describe("indexTypescriptRepository", () => {
     fs.writeFileSync(path.join(root, "consumer.ts"), [
       'import { dependencyOnly } from "./node_modules/fixture-package/index";',
       "export const result = dependencyOnly();",
-    ].join("\\n"));
+    ].join("\n"));
     const index = indexTypescriptRepository(root);
     expect(index.files.map((file) => file.path)).toEqual(["consumer.ts"]);
     expect(index.symbols.map((symbol) => symbol.name)).not.toContain("dependencyOnly");
