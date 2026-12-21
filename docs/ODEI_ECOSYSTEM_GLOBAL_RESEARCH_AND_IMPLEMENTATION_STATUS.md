@@ -2003,3 +2003,14 @@ These are research-derived evaluation requirements, not claims that the correspo
 Issue #88 remains the umbrella acceptance record for the full authenticated plan → owner approval → worker dispatch → durable continuation → proposal → owner approval → Companion apply → fresh snapshot → build/test → diagnostics → revised proposal → human acceptance journey. The feature stack has implemented important pieces including local execution, dependency-aware dispatch, cancellation, test-engineer worker bridge, evidence binding and governed provider tool-use conversion. It is still not accepted end-to-end: restart/lease-expiry/concurrency fault injection, complete Companion apply and fresh-snapshot verification, production worker hosting, live provider metering/failover, ODID staging and Windows 10 build 18362 acceptance remain open. Keep write-capable tools disabled until the end-to-end security and recovery suite passes.
 
 References: issue #88 https://github.com/helloinnovators1/odeistudio/issues/88; PR #252 https://github.com/helloinnovators1/odeistudio/pull/252; PR #325 https://github.com/helloinnovators1/odeistudio/pull/325.
+
+
+## ODID callback-state security follow-up — PR #327
+
+- Repository review of the browser OAuth callback found that `completeODIDLogin` rejected a provider-supplied `error` parameter before validating the stored PKCE state. An unsolicited callback could therefore consume/cancel the pending one-use login transaction without proving that the callback belonged to the active browser authorization request.
+- PR #327 adds exact state, issuer, client ID, redirect URI, API resource and transaction-TTL validation before accepting provider-error callbacks. It rejects duplicate provider-error parameters and ambiguous error-plus-code callbacks; valid provider errors remain generic and do not trigger token discovery/exchange.
+- Regression tests cover unsolicited mismatched state, valid state-bound provider error and duplicate error parameters.
+- PR #327 head: `0baf183e3eea3ab966075b997c65968cbee66afa`. API CI run `50722081770`, Desktop Release `50722081799` and Security Scanning `50722081910` are queued at this poll. No test or security pass is claimed yet. Draft/open/unmerged; no production ODID configuration was changed.
+- Related release acceptance issue #64 remains open: ODID PKCE UI callback success/error, organization/project switching, conversation/task/patch/Companion/MAC/MAD journeys, keyboard/focus/accessibility and deterministic visual evidence still need comprehensive browser acceptance. Existing shell and authenticated happy-path tests are only partial coverage.
+
+References: PR #327 https://github.com/helloinnovators1/odeistudio/pull/327; issue #64 https://github.com/helloinnovators1/odeistudio/issues/64.
