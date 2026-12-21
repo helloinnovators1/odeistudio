@@ -1160,3 +1160,14 @@ Earlier summary rows that described the NEXUS lifecycle as only a planning/appro
 
 - PR #296 remains Draft/open/unmerged. Passing exact-head workflows validate the recorded branch commit, not independent review, merge, deployment or production acceptance.
 - Related NEXUS stack PRs #290, #291 and #294 also remain Draft/open/unmerged at this inspection. No production deployment, traffic switch or production database mutation was performed.
+
+
+### 60.17 Production and CI control-plane gates — evidence reconciliation
+
+This section consolidates the two repository-wide blockers that must not be confused with application-code defects.
+
+**MongoDB production readiness — issue #265 (P0, open / NO-GO).** The latest recorded Atlas inspection in the issue is dated 2026-12-19 UTC. It identified cluster `ODEICluster` on FREE tier (AWS AF_SOUTH_1, MongoDB 8.0.40, state IDLE); database `odei_studio` with 41 collections and 139 indexes but zero objects/dataSize; zero documents in the ten inspected application collections; an unrestricted `0.0.0.0/0` network access rule; and five database users with `readWrite` on `odei_studio`. These are recorded findings, not a claim that a fresh live Atlas query was run in this audit pass. The empty database may be an unseeded database or the wrong target. Confirm the canonical production source and expected data before changing anything. Required gates: source-of-truth confirmation, schema/index/migration validation, transaction/change-stream checks, narrow network access, least-privilege user review, backup/restore and point-in-time recovery evidence, and authenticated smoke tests against a safe test record. No database, access-list, user, cluster or traffic changes were made.
+
+**GitHub Actions scheduling — issue #269 (open / infrastructure escalation).** The issue records repeated runs pending before job creation with empty Jobs API responses across independent PR heads, including the #291 run set. The fresh #292 PR did demonstrate that some workflows can create jobs, with API CI and Security Scanning passing on its recorded head; its Desktop Release run was cancelled. This is evidence of intermittent scheduling, not a proven root cause or complete recovery. The GitHub connection does not expose the repository/organization runner, billing, policy or GitHub Support control-plane telemetry needed to resolve the service-side cause. Do not weaken branch protection, disable security scanning, or count pending runs with zero jobs as passes. Re-run exact-head workflows only after normal job creation is confirmed.
+
+**Release consequence:** Production remains NO-GO until MongoDB readiness and deployment configuration are verified. Vercel quota remains a deployment constraint from the latest user-reported state; do not use Vercel Sandbox or attempt a quota bypass. Keep deployment, traffic cutover, and production database changes separate from documentation and branch-level engineering work.
