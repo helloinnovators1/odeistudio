@@ -154,6 +154,9 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
         or not 1 <= max_chunks <= 2_000
     ):
         raise ValueError("max_chunks must be an integer between 1 and 2000")
+    if not isinstance(files, list):
+        raise ValueError("files must be a list of file records")
+
     analyses: dict[str, dict[str, Any]] = {}
     global_names: set[str] = set()
     symbol_total = 0
@@ -162,10 +165,27 @@ def analyze_repository(files: list[dict[str, Any]], *, max_chunks: int = 500) ->
     import_total = 0
     analysis_truncated = False
     for record in files:
+        if not isinstance(record, dict):
+            raise ValueError("each file record must be an object")
         path, content = record.get("path"), record.get("content")
         if not isinstance(path, str) or not isinstance(content, str):
-            continue
-        suffix = PurePosixPath(path).suffix.casefold()
+            raise ValueError("each file record requires string path and content")
+
+        normalized_path = PurePosixPath(path)
+        if (
+            not path
+            or "\\\\" in path
+            or "\\x00" in path
+            or normalized_path.is_absolute()
+            or normalized_path.as_posix() != path
+            or any(part in {".", ".."} for part in normalized_path.parts)
+            or (normalized_path.parts and re.match(r"^[A-Za-z]:", normalized_path.parts[0]))
+        ):
+            raise ValueError("file path must be a normalized relative POSIX path")
+        if path in analyses:
+            raise ValueError("duplicate file paths are not allowed")
+
+        suffix = normalized_path.suffix.casefold()
         if suffix == ".py":
             symbols, loaded, imports = _python_analysis(path, content)
         elif suffix in {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}:
