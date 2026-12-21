@@ -795,3 +795,22 @@ A source-level inspection of the current PR #296 head identified the precise rem
 - Do not solve this by allowing the model to supply an approval ID, by blocking the event loop, or by enabling write-capable tools globally. The trusted API must bind a user-approved request to the exact tool schema and canonical argument digest, consume it atomically, and only then dispatch. Persist intent/result evidence and recover uncertain side effects before considering write enablement.
 
 This is a source-inspection finding, not a completed runtime fix. Write-capable tools remain disabled. Required next implementation: design and test the trusted async approval-to-dispatch adapter and its crash-window semantics before connecting it to the live model-tool loop.
+
+
+## Connected GitHub PR state recheck — 2026-12-21 (latest session)
+
+A fresh connected GitHub metadata read confirms the following seven workstreams remain **open, draft and unmerged**:
+
+- [#296](https://github.com/helloinnovators1/odeistudio/pull/296) — NEXUS worker stop/acknowledgement and continuation fencing.
+- [#328](https://github.com/helloinnovators1/odeistudio/pull/328) — desktop packaging and dependency remediation.
+- [#351](https://github.com/helloinnovators1/odeistudio/pull/351) — global ecosystem research.
+- [#353](https://github.com/helloinnovators1/odeistudio/pull/353) — module status/catalog.
+- [#354](https://github.com/helloinnovators1/odeistudio/pull/354) — hardened TypeScript repository indexer.
+- [#355](https://github.com/helloinnovators1/odeistudio/pull/355) — M28/M29 autonomous agent specification.
+- [#357](https://github.com/helloinnovators1/odeistudio/pull/357) — concurrent MongoDB approval-consumption regression test.
+
+This metadata recheck confirms PR state only; it does not imply fresh workflow success, review approval, mergeability or production acceptance. Preserve the previously recorded exact-head workflow evidence with its original commit SHA. Re-run checks after any head/base change before promoting a result.
+
+The 30-module inventory remains 4 built foundations, 24 partial and 2 planned. The new NEXUS source inspection documented above remains a confirmed integration gap: durable approval consumption is not yet connected to the model-tool dispatch call. Write-capable tools remain disabled.
+
+No PR was merged, no main-branch protection was bypassed, and no production database, deployment, credential or environment setting was changed during this recheck.
