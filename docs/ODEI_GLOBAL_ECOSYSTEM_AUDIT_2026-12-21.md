@@ -377,3 +377,19 @@ Interpretation:
 - API CI and Security Scanning have not created jobs at the latest poll. This is consistent with the delayed-dispatch symptom tracked in issue #269; pending/empty is neither pass nor failure.
 - No workflow was manually rerun, no check was bypassed, and no concurrency/branch-protection/security setting was weakened.
 - Continue polling these exact run IDs. Do not reuse the prior head's green workflows for this newer commit.
+
+
+## 20. Companion persisted-payload lint failure and correction
+
+For PR #343 intermediate head `fba85b14edf230492bfd786137113be677735ff7`, exact-head API CI run `50786956245` exposed a real Ruff failure on Ubuntu Python 3.12:
+- `TRY004 Prefer TypeError exception for invalid type`
+- Location: `apps/api/odei_api/services/workspace_transaction_journal.py`, persisted `payload_json` type guard.
+- The guard raised `ValueError` for a non-string type; it was corrected to raise `TypeError`, which is already normalized into `WorkspaceJournalError` by the caller.
+- Correction committed to PR #343 as `93da547ce07a02bf58eb28ae8d793c1a1040bfb0`.
+- Fresh exact-head Actions results for this corrected commit have not yet been returned. The previous API CI failure remains part of the history; do not claim it has passed until the new run completes.
+
+### Dependency dispatch status correction for issue #195
+
+PR #200 (`feat/project-deletion-drain-mainline-20261209`, head `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13`) is **open, draft and unmerged**, based on `main`. Its description documents the dependency-gate implementation and the expired-lease recovery/competing-worker follow-up. The currently fetched `main` version of `apps/api/odei_api/services/execution_runs.py` does not contain the `dispatch_gate` predicate in `claim_next`. Therefore the gate implementation must be reported as present in the PR #200 integration branch, not as delivered in protected mainline. Issue #195 remains open until the branch is reviewed, merged and its acceptance evidence is reconciled against main.
+
+This correction supersedes any wording that implies PR #200's dependency-gate implementation is already merged into main.
