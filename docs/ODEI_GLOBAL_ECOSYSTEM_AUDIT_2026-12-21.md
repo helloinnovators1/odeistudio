@@ -680,3 +680,28 @@ A parser review identified that Python's bounded repetition form `{,n}` was not 
 - Combined status lookup currently returns no statuses. Earlier free-tier Vercel build-rate-limit failures were observed on prior commits; no retry was attempted.
 - Reviewer should validate the restricted grammar against the intended UX and consider property-based/fuzz testing before merge.
 
+
+
+## 43. Fresh global research update — 2026-12-21
+
+### Model–harness pairing
+- **Pairing Matters: Performance, Failures, and Efficiency in Lightweight Coding Agents** (2026-10-23): https://arxiv.org/abs/2610.32131. A controlled factorial study of six harnesses and three lightweight models over 100 SWE-bench Verified tasks (1,800 runs) reports that the same model's resolution rate can vary by up to 44 percentage points across harnesses; harness rankings also change by model. Implication: ODEI model registry needs benchmarked provider/model/harness compatibility, not a universal model leaderboard.
+- **Beyond the Model: Demystifying Harness Effects in Software Engineering Agents** (2026-09-26): https://arxiv.org/abs/2609.32459. Component ablations across planning, context compression, tool registry, subagents and lazy skills show model/task-dependent effects; structured tool use and task-specific subagents were more consistently useful in the evaluated settings. Implication: NEXUS features should be independently ablated and cost-measured before broad rollout.
+
+### Security and verification
+- **HarnessSecurity-Bench** (2026-10-06; revised Oct 10): https://arxiv.org/abs/2610.07639. Its 23-task benchmark reports a sharp rise in attack success under auto-approve in the tested harness configurations and highlights alternate execution paths around superficial allow/deny rules. Implication: ODEI must test effective capability reachability, not just declared tool permissions, and report security utility alongside task completion.
+- **A focused survey of code agent security: Attacks, defenses, and evaluation** (Information and Software Technology, Nov 2026): https://www.sciencedirect.com/science/article/pii/S0950584926002776. The survey organizes 82 studies and describes chained risks across shell/file tools, MCP, memory and software supply chain. Implication: security tests must cross tool, memory, identity, dependency and artifact boundaries.
+- **Rethinking Verification in Agent Harnesses** (2026): https://borowiecki.dev/pdf/2610.34577. Studies completion gates and independent review as distinct verification layers. Implication: agent self-report must never be the only completion oracle; use independent test/artifact verification.
+- **Google Cloud: deterministic guardrails for AI-generated code** (2026-12-12 video/codelab overview): https://www.youtube.com/watch?v=_u-5XEu8fiU. Recommends red-green-refactor checks, anti-test-tampering controls, mutation testing, secret scanning, dependency pinning and layered CI gates. Implication: NEXUS must not be able to edit or bypass its own independent verification controls.
+
+### Repository intelligence
+- **TypeScript Repository Indexing for Code Agent Retrieval** (ASE 2026): https://conf.researchr.org/details/ase-2026/ase-2026-tools-and-data-sets/24/TypeScript-Repository-Indexing-for-Code-Agent-Retrieval. Uses TypeScript Compiler API AST, semantic information and module resolution to build efficient function-level indexes for large repositories. Implication: implement a TypeScript compiler-backed indexer and preserve symbol/call/dependency edges rather than relying only on line chunks or embeddings.
+
+### Evaluation and product decisions
+1. Keep model/provider selection separate from harness selection and evaluate combinations with common task, budgets and validators.
+2. Add independent completion gates and mutation tests that detect weakened assertions, disabled checks and test tampering.
+3. Extend threat models across MCP, memory, shell, files, identity and supply chain; test alternate paths to protected capabilities.
+4. Build TypeScript symbol and module-resolution indexing as a distinct repository-intelligence workstream.
+5. Report functional quality, security attack effect, resource cost and recovery reliability separately.
+
+These publications inform ODEI's design and acceptance plan; they are not evidence that the corresponding capabilities are already fully implemented.
