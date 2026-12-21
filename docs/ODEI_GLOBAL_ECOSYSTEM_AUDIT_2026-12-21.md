@@ -1253,3 +1253,12 @@ The latest successful PR #349 workflow materialization demonstrates that the cur
 **Automatic Vercel integration response.** The Vercel GitHub bot automatically attempted a deployment for PR #354 and reported the Hobby daily deployment limit: `api-deployments-free-per-day`, more than 100 deployments in 24 hours. This was an automatic integration event, not a manual deployment or quota bypass. No project settings or production environment were changed; issue [#84](https://github.com/helloinnovators1/odeistudio/issues/84) remains blocked.
 
 No production deployment, database mutation, credential change, merge or NEXUS write-tool enablement was performed in this follow-up.
+
+
+### 60.26 Final exact-head indexer CI/security result and row-count correction — 2026-12-21
+
+- PR [#354](https://github.com/helloinnovators1/odeistudio/pull/354), head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`: API CI [50841680867](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680867) completed **8/8 jobs successful**; Security Scanning [50841680818](https://github.com/helloinnovators1/odeistudio/actions/runs/50841680818) completed **5/5 jobs successful**. The branch is draft/open/unmerged, stacked on PR #328's dependency/desktop-remediation base. It does not close issue #86 or establish persistent indexing, multilingual coverage, tenant isolation, semantic retrieval or production acceptance. The PR's own exact-head Desktop Release was not returned on its non-main base; PR #328's separate recorded desktop packaging pass is not a substitute for a final combined-head package run.
+- PR [#353](https://github.com/helloinnovators1/odeistudio/pull/353), current head `b76ece988ae14409c5bebcd75c72ae987aac4344`: Security Scanning [50842222370](https://github.com/helloinnovators1/odeistudio/actions/runs/50842222370) had four jobs successful (web/desktop/Python dependency audits and secret scanning) with CodeQL still in progress at this observation. No overall pass is claimed yet.
+- Experimental PRs #349 and #352 were closed as superseded by #354; neither was merged. Their prior checks remain historical branch evidence only.
+- A row-level recount of all 30 module entries in `docs/MODULE_CATALOG.md` found **4 built foundations, 24 partial, 2 planned**. This corrects the stale executive count of 4/23/3, which did not match the inventory rows. PR #353 updates both the catalog and implementation status with this correction.
+- No production deployment, MongoDB mutation, credential change, merge or NEXUS write-tool enablement was performed.
