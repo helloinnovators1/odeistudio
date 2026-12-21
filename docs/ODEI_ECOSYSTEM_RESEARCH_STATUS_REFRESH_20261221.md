@@ -160,3 +160,25 @@ The same first Security Scanning run failed Web dependency audit because its PR 
 
 ### Correction to previous provisional entries
 Any earlier statement that PR #343's latest head still awaited checks is superseded by the successful exact-head runs above. The initial failed runs remain documented as useful regression evidence, not the current status.
+
+## Live repository reconciliation — 2026-12-21 (follow-up)
+
+This addendum supersedes earlier status wording in this document where newer exact-head evidence is available. It does not imply that open PR work is merged or production accepted.
+
+### Newly confirmed pull-request evidence
+
+- **PR #343 — Companion journal root-key validation:** head `7e2afe038bd213113999e5f4df8fd81c5bbd221e`. Exact-head API CI passed, API Container Build passed, and Security Scanning passed all five jobs. This is a focused journal-key validation change, not multi-file crash-recovery acceptance. It remains Draft and unmerged.
+- **PR #342 — this research/status refresh:** its Security Scanning run failed only the Web dependency audit because the current main dependency graph still resolves the vulnerable DOMPurify version through Monaco. Desktop dependency audit, Secret scanning, Python dependency audit and CodeQL passed. This is documentation work and does not implement the modules listed here.
+- **PR #328 — dependency remediation:** proposes the targeted DOMPurify 3.5.1 override and node-gyp/tar v8 packaging correction. The available evidence in this reconciliation does not establish a merged fix or a green exact-head run on current main.
+- **PR #339 — NEXUS request validation:** focused malformed-input validation only; it does not complete encrypted continuation, atomic one-use approval consumption, worker recovery or verified tool execution. Write-capable NEXUS tools remain disabled.
+- **PR #340 — Companion receipt graph validation:** focused acyclic shared-reference correctness fix; exact-head CI evidence was not confirmed in this audit.
+
+### Acceptance gates still open
+
+- **Issue #87:** multi-file proposal manifest, exact approval binding, durable before-images, ordered commit/reverse rollback, idempotent receipts, process/host crash recovery, external-edit conflict detection, Windows reparse-point and POSIX descriptor-relative protections, and cross-platform fault-injection acceptance.
+- **Issue #88:** complete authenticated plan → owner approval → worker dispatch → durable continuation → proposal → owner approval → Companion apply → fresh snapshot → build/test → diagnostics → revised proposal → human acceptance, with cancellation, replay, tenant-isolation, lease/restart and audit-failure tests.
+- **Issue #175:** remains open. A green security scan on a feature branch stacked on PR #328 does not establish that the vulnerable dependency is gone from main.
+
+### Operational safety disposition
+
+Production remains **NO-GO**. Do not enable NEXUS write-capable tools, model-training execution, production ODID or MAC provider operations until their respective security, recovery, isolation and authenticated staging acceptance gates pass. Do not retry Vercel deployment while the deployment quota is exhausted. No production database, secret, identity-provider or deployment setting was changed by this reconciliation.
