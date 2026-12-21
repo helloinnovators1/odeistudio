@@ -2108,3 +2108,20 @@ PR #328 remains Draft/open/unmerged until Windows packaging and all release acce
 - Desktop Release `50723576254`: macOS and Linux package jobs passed; Windows package job remained in progress at the latest poll. No overall Desktop Release pass or release publication is claimed.
 - DOMPurify 3.5.1 targeted override resolves the web audit at this exact head without Monaco downgrade.
 - Production remains NO-GO; Vercel deployment and release artifact publication are not established by these CI results.
+
+
+## Final desktop remediation result and ODID follow-up — 2026-12-21
+
+### PR #328 final exact-head workflows
+Head `598b6cab60b1ffcee15bf37557679bff9eb6337a`, Draft/open/unmerged:
+- API CI `50723576304`: 8/8 passed.
+- Security Scanning `50723576335`: 5/5 passed.
+- Desktop Release `50723576254`: macOS, Linux and Windows packaging all passed.
+- GitHub release asset publication was skipped by workflow policy; this is not a published release.
+- No Vercel production deployment or traffic cutover is claimed.
+
+### PR #327 ODID remediation propagation
+PR #327 originally failed security scanning because Monaco resolved a vulnerable DOMPurify version and failed desktop packaging because the node-gyp 13.2.0 native tar v8 layout was not recognized. Its ODID-specific source changes did not overlap the four remediation files.
+- Propagated the exact validated PR #328 versions of `apps/desktop/scripts/patch-node-gyp.cjs`, `apps/desktop/tests/security.test.cjs`, `apps/web/package.json` and `apps/web/package-lock.json` onto PR #327 branch `fix/odid-error-callback-state-validation-20261221`.
+- Resulting branch head: `2a52c73a058a3aa94a9ee190c2a182eeb8e19de7`.
+- GitHub had not created new exact-head workflow runs at the time of this update. No passing result is claimed until the new head's API, security and desktop workflows complete.
