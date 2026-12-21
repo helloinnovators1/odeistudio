@@ -2639,3 +2639,23 @@ Latest PR #335 head: c1162b9afb210417fc8f16387057f81903e64c7a. New exact-head wo
 
 ### Parallel programme status
 Continue the active NEXUS lifecycle, Companion transaction/recovery, repository intelligence, MAC, MAD, ODID, model-provider/training, MCP/Skills, Studio/Desktop, automation and CI/CD workstreams. Do not close issue acceptance based solely on focused unit tests or green CI. Preserve the existing gates: no NEXUS write capability before full authenticated approval/recovery/verification acceptance; no training execution before worker isolation and evaluation acceptance; no production cutover before MongoDB, identity, provider and authenticated end-to-end readiness evidence.
+
+
+### Companion journal receipt validation PR — 2026-12-21
+
+- PR #336: https://github.com/helloinnovators1/odeistudio/pull/336
+- Branch: fix/companion-journal-receipt-validation-20261221
+- Base: fix/companion-journal-pending-payload-revalidation-20261221 (stacked on PR #333)
+- Exact head: 8850eba71719a0138922129c3d2dcd363666e6ac
+- Changes: validate transaction ID and terminal-state types before writing; require object receipts; reject NaN/Infinity during serialization; validate persisted receipt size, JSON object shape, state and pending/terminal consistency during reads; add regression tests for malformed IDs, non-object receipts, non-finite JSON, malformed JSON and invalid stored states.
+- Scope: focused issue #87 hardening. Does not establish complete crash-safe multi-file acceptance or enable NEXUS write tools.
+- PR #336 is Draft/unmerged and mergeable at creation. No exact-head workflow runs were returned at the time of this record; checks are pending/unverified.
+
+### PR #335 latest path-validation follow-up — 2026-12-21
+
+Latest head: c1162b9afb210417fc8f16387057f81903e64c7a.
+- API Container Build run 50755000062: passed.
+- API CI run 50755000333: queued at latest poll.
+- Security Scanning run 50755000043: in progress at latest poll.
+- The previous head 50616f645e9af0f6d17c506386ed97411ee35620 passed API CI (8 jobs), container build and security scanning (5 jobs), but the dot-only path rejection added after that head still requires its own exact-head verification.
+- PR #335 remains Draft and unmerged.
