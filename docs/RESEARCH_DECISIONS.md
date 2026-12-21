@@ -184,3 +184,38 @@ Primary sources: https://developers.openai.com/api/docs/guides/conversation-stat
 - Verification update (2026-11-20): the real MongoDB 7.0 replica-set integration test passed in API CI [44794850821](https://github.com/helloinnovators1/odeistudio/actions/runs/44794850821), job `mongodb-integration`. It covered planned-task creation, rollback on simulated audit failure, and successful approval. This is not a substitute for production Atlas connection testing or broader failure/retention testing.
 
 - Implementation update (2026-11-20): `/api/v1/health/ready` now checks both `ping` and `hello`; standalone topology is not ready for the NEXUS task/audit transaction requirement. Tests cover replica set, mongos, standalone and unavailable MongoDB responses.
+
+## Agent harness security and operational research refresh — 2026-12-21
+
+### Current findings
+
+Recent agent-harness and tool-governance research reinforces the existing ODEI architecture decisions:
+
+- **Separate model judgment from deterministic authority.** The model may interpret repository context and propose an action; server-side policy must independently decide whether the principal, tenant, project, resource, tool, arguments, environment and current state authorize it.
+- **Treat skills and MCP schemas as interfaces, not authorization.** Tool discovery, prompt instructions and skill descriptions do not grant access. The execution gateway must validate typed/versioned contracts and enforce action-level policy.
+- **Use action-level approval and ephemeral authority.** High-impact actions require a human-visible intent/diff, approval bound to canonical arguments and exact identity/resource scope, and short-lived one-use authorization.
+- **Make side effects recoverable and auditable.** Persist intent before dispatch, record result/receipt after dispatch, use idempotency and reconciliation for uncertain outcomes, and preserve identity, policy decision, approval, execution ID and artifact digest.
+- **Isolate code execution beyond the tool gateway.** Untrusted code should run without ambient credentials and with outbound network denied unless a specific egress policy permits it. Tool authorization does not replace execution isolation.
+- **Instrument the whole agent lifecycle.** Trace model requests, tool calls, policy decisions, execution, verification and recovery using OpenTelemetry GenAI conventions; do not put secrets or raw private source content into telemetry.
+- **Keep human review and protected release gates.** Agent-produced changes remain reviewable proposals; independent CI/security checks, protected branches and staged rollout remain authoritative.
+
+### ODEI implementation decisions
+
+1. Keep NEXUS write-capable tools disabled until the async trusted approval-to-dispatch bridge is integrated into the actual model-tool loop and passes race, crash-window, restart, tenant-isolation and independent-result-verification tests.
+2. Never accept approval IDs, approval objects, tenant IDs, project IDs, identity claims or capability overrides from model-supplied function arguments.
+3. Resolve the synchronous GovernedToolRegistry.execute callback versus asynchronous Mongo lifecycle-store boundary in the authenticated API orchestration layer. Do not block the event loop or introduce an untrusted model-controlled approval lookup.
+4. Persist an immutable tool-intent record before side effects. For a timeout or process crash after dispatch, mark the outcome uncertain and reconcile using a provider/worker operation ID before retrying; do not blindly repeat a non-idempotent action.
+5. Keep provider credentials server-side and inject only scoped, short-lived credentials into the authorized worker boundary.
+6. Adopt OpenTelemetry GenAI semantic conventions for spans/metrics/events as an observability contract, with privacy-safe attributes and bounded cardinality.
+7. Continue reusing ODEI's MongoDB task/event, tenant authorization, approval, execution-worker and audit architecture; do not add a second competing orchestrator merely to match a vendor workflow.
+
+### Fresh external references
+
+- OWASP GenAI Security Project, **ASI02: Tool Misuse and Exploitation** (2026): https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/
+- Microsoft, **Security and governance for agents that execute code**: https://github.com/microsoft/agenticai-design-patterns/blob/main/assets/security-and-governance/agent-security-and-governance/docs/code-execution-governance.md
+- OpenTelemetry, **Building an Agent Harness for OTel Instrumentation with GenAI Semantic Conventions and Weaver** (2026-11-12): https://opentelemetry.io/blog/2026/agent-harness-genai-instrumentation/
+- OpenTelemetry GenAI Semantic Conventions: https://github.com/open-telemetry/semantic-conventions-genai
+- HashiCorp Consul, **Agentic Runtime Fabric**: https://developer.hashicorp.com/consul/docs/agentic-mesh
+- Harness, **Official MCP Server**: https://github.com/harness/mcp-server
+
+These references inform design and verification requirements; they do not establish that the corresponding capability is implemented or accepted in ODEI.
