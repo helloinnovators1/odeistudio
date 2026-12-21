@@ -25,20 +25,26 @@ MAX_RECEIPT_DEPTH = 64
 
 
 def _validate_receipt_depth(value: Any) -> None:
-    """Bound nested receipt structures consistently across supported Python versions."""
-    pending = [(value, 0)]
-    visited_containers: set[int] = set()
+    """Bound receipt nesting and reject cycles without rejecting shared subobjects."""
+    pending: list[tuple[Any, int, bool]] = [(value, 0, False)]
+    active_containers: set[int] = set()
     while pending:
-        current, depth = pending.pop()
-        if depth > MAX_RECEIPT_DEPTH:
-            raise ValueError("Transaction receipt exceeds its nesting limit")
+        current, depth, leaving = pending.pop()
         if isinstance(current, (dict, list, tuple)):
             identity = id(current)
-            if identity in visited_containers:
+            if leaving:
+                active_containers.remove(identity)
+                continue
+            if depth > MAX_RECEIPT_DEPTH:
+                raise ValueError("Transaction receipt exceeds its nesting limit")
+            if identity in active_containers:
                 raise ValueError("Transaction receipt contains a circular reference")
-            visited_containers.add(identity)
-            children = current.values() if isinstance(current, dict) else current
-            pending.extend((child, depth + 1) for child in children)
+            active_containers.add(identity)
+            pending.append((current, depth, True))
+            children = list(current.values()) if isinstance(current, dict) else list(current)
+            pending.extend((child, depth + 1, False) for child in reversed(children))
+        elif depth > MAX_RECEIPT_DEPTH:
+            raise ValueError("Transaction receipt exceeds its nesting limit")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
