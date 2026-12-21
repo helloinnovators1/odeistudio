@@ -2244,3 +2244,14 @@ Draft PR: https://github.com/helloinnovators1/odeistudio/pull/329
 - This change does not enable write-capable tools or change approval policy.
 
 The issue #88 lifecycle acceptance remains open: authenticated plan/approval/worker/proposal/apply/retest/review, fault-injected restart and lease recovery, provider cancellation and complete audit evidence are not yet demonstrated end to end.
+
+
+## Additional parallel engineering — 2026-12-21
+
+### PR #329 — optional governed NEXUS tool arguments
+Draft PR https://github.com/helloinnovators1/odeistudio/pull/329, head `0ee24c44b9deb8cd3272173b941ce9c901f07c6c`. The governed registry now permits optional declared JSON Schema properties while rejecting undeclared fields; required-property names must be unique strings that exist in the properties map. Regression tests were added for omitted and invalid optional values and malformed required declarations. Tests and exact-head CI have not been verified in this session.
+
+### PR #330 — canonical Companion journal root-key validation
+Draft PR https://github.com/helloinnovators1/odeistudio/pull/330, head `b980a37d0a6c4527d66ee588fc2e1aadf185516d`. The durable workspace journal now requires lowercase 64-character SHA-256 hex root keys at prepare, pending-read and receipt-read boundaries. Regression tests cover non-hex, uppercase, short, long and non-string identities. Tests and exact-head CI have not been verified in this session.
+
+These targeted validations do not complete issue #87's broader multi-file transaction acceptance (Windows reparse-point and POSIX descriptor-relative protection, complete fault injection at every persistence boundary, and physical Windows acceptance remain open). Neither PR authorizes additional write capabilities or production actions.
