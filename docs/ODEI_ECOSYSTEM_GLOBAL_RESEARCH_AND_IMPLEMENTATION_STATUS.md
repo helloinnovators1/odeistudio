@@ -2476,3 +2476,12 @@ The pending-journal reader previously checked only the outer record shape. It no
 - PR #332: container and desktop release workflows passed; API CI and security still have queued/in-progress jobs at last poll.
 - PR #333: latest exact head has Desktop, API CI, Container and Security workflows queued/in-progress; no full green claim.
 - Work in this session updated this ledger and corrected PR #333's native tar v8 fixture to use actual newlines. No further code change to #87 or #88 is claimed in this session; their next implementation increments remain separately tracked rather than implied complete.
+
+
+## Latest PR #333 exact-head workflow poll — 2026-12-21
+
+- Exact head `d3d8b57a3e2d6587a91b2d3770cf50b6fec16e19` API Container Build completed successfully (`build-and-smoke`).
+- Desktop Release: Linux and macOS packaging passed; Windows packaging remains in progress.
+- API CI: web, MongoDB integration and Windows Python 3.10 passed; Windows Python 3.12 remains in progress; Ubuntu Python 3.10/3.12, desktop-security and production-smoke-script remain queued.
+- Security Scanning: five jobs are queued; no security pass is claimed.
+- PR #333 remains Draft/unmerged. Do not promote to ready/merge until all required exact-head checks complete and independent review is satisfied.
