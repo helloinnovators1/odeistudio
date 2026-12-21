@@ -157,3 +157,33 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+@pytest.mark.parametrize(
+    "option",
+    ["max_files", "max_file_bytes", "max_total_bytes"],
+)
+@pytest.mark.parametrize("value", [True, False])
+def test_rejects_boolean_index_resource_limits(tmp_path, option, value):
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path, **{option: value})
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("regex", "false"),
+        ("regex", 1),
+        ("case_sensitive", "false"),
+        ("case_sensitive", 0),
+        ("regex", None),
+        ("case_sensitive", None),
+    ],
+)
+def test_search_rejects_non_boolean_mode_flags(tmp_path, option, value):
+    (tmp_path / "a.txt").write_text("hello", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    with pytest.raises(RepositoryIndexError, match="must be booleans"):
+        index.search("hello", **{option: value})
