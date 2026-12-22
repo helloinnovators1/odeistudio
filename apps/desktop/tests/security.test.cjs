@@ -94,6 +94,8 @@ test("node-gyp 13.2.0+ native tar v8 layout is detected without legacy patching"
     isNativeTarV8CompatibleVersion,
   } = require("../scripts/patch-node-gyp.cjs");
   assert.equal(isNativeTarV8CompatibleVersion("13.2.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0+build.5"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0-rc.1"), false);
   assert.equal(isNativeTarV8CompatibleVersion("13.2.1"), true);
   assert.equal(isNativeTarV8CompatibleVersion("14.0.0"), true);
   assert.equal(isNativeTarV8CompatibleVersion("13.1.9"), false);
