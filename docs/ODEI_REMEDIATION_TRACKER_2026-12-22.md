@@ -56,13 +56,14 @@ All PRs below are **open and unmerged** at the time of this tracker. Passing bra
 |---|---|---|
 | #351 | Global ecosystem audit | Open draft; audit document updated through session 60.46 |
 | #353 | Module catalogue | Open draft; 30-module classification and follow-up evidence |
-| #354 | TypeScript repository indexer hardening | Open draft; exact-head API CI and Security Scanning passed on `33eb723499d1e0cc3c4785220393e67a478a08e5`; CI includes MongoDB integration, browser E2E and desktop-security jobs. Persistent incremental/index-store and full M13 acceptance remain |
+| #354 | TypeScript repository indexer hardening | Open draft; exact-head API CI and Security Scanning passed on `33eb723499d1e0cc3c4785220393e67a478a08e5`; CI includes MongoDB integration, browser E2E and desktop-security jobs. The offline indexer is still not a persistent/authorization boundary; multilingual graph, deletion propagation, tenant isolation and authenticated provenance acceptance remain |
 | #360 | MCP local read-only capability grants | Open draft; Windows/Linux/macOS package jobs passed on recorded head; grants remain deployment-owned, not tenant/project-scoped |
 | #361 | Reject ambiguous remote MCP catalogues | Open; API/security/container checks were previously green on recorded head; recheck exact-head checks before merge |
 | #362 | Reject non-finite MCP schema bounds | Open; Security Scanning and API Container Build passed on recorded head; recheck API CI exact head |
 | #363 | NEXUS governed tool numeric validation | Open; API CI, Desktop Release, API Container Build and Security Scanning passed on recorded head |
 | #364 | NEXUS approval metadata validation | Open draft; API CI and container build passed; earlier security failure was addressed in #365 |
-| #365 | Dependency remediation plus approval validation | Open draft; API CI 8/8, Security Scanning 5/5 and API Container Build passed on recorded head. Windows/Linux desktop package jobs passed. Targeted macOS retry is queued; do not call the desktop matrix green until it succeeds |
+| #365 | Dependency remediation plus approval validation | Open draft; API CI 8/8, Security Scanning 5/5 and API Container Build passed on recorded head. Latest Desktop Release retry has Windows/Linux passing and macOS queued; do not call the desktop matrix green until it succeeds |
+| #367 | Ecosystem remediation tracker | Open draft; documentation-only, based on #365 dependency-remediation head so its tree includes the patched web/desktop dependencies. Awaiting exact-head workflow evidence |
 | #366 | Ecosystem remediation tracker | Open draft; documentation-only PR. Its first Security Scanning run fails web/desktop dependency audits because its base (`main`) still contains vulnerable DOMPurify, plist and semver dependency resolutions; PR #365 carries the remediation. Secret scanning passed; Python audit and CodeQL were still running at last poll. |
 
 ### PR #354 exact-head checks
@@ -149,3 +150,29 @@ Do not weaken or skip dependency audits to make a documentation-only PR green. R
 PR #366 now targets `fix/nexus-and-dependency-audit-20261222` (PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`) so the dependency fixes are part of its merge base. The earlier PR #366 Security Scanning run `51120085770` completed before the base retarget and therefore tested the old `main` dependency baseline; its DOMPurify/plist/semver failures are not a validation of the retargeted merge ref. A new exact-head/merge-ref security run is required after this synchronization commit.
 
 PR #365's latest Desktop Release rerun has Windows and Linux passing; macOS job `157889099352` is queued. Keep both PRs open until macOS and the refreshed tracker security scan complete.
+
+
+## Companion transaction foundation — corrected inventory
+
+Issue #87's current source inventory already contains a durable multi-file transaction foundation in:
+- `workspace_transaction_journal.py`
+- `workspace_patch_apply.py`
+- `workspace_handles.py`
+
+The foundation includes bounded manifests and before-images, SQLite WAL/FULL durability, cross-process workspace leases, case-folded duplicate-path and traversal rejection, hash-guarded reverse compensation, restart recovery, and external-edit conflict preservation. Existing tests cover simulated process restart, external-edit conflicts, POSIX flush-boundary faults and Windows native namespace mutation faults.
+
+Related work:
+- PR #300 adds a spawn-based multiprocessing test for cross-process lease exclusion; exact-head API CI, container, security and desktop checks passed on `eac93cabc2dba68defd804010ce501ce7eec6a52`.
+- PR #343 addresses journal-root key guards; its exact-head API CI, Security Scanning and container checks passed, but GitHub reports the PR branch is not mergeable against its current base.
+- PR #346 covers ambiguous journal-finalization recovery; API CI, Security Scanning and container checks passed, but the branch is currently not mergeable.
+- PR #350 covers durable lease timeout/termination types; API CI, Security Scanning and container checks passed, but the branch is currently not mergeable.
+
+These PRs and existing tests are scoped increments, not full issue acceptance. Remaining #87 gates include exhaustive fault injection at every journal/write/rename/flush boundary, real multi-process contention and idempotency/replay, Windows reparse/hard-link/case-fold behavior on supported devices, macOS/Linux parity, receipt semantics across retries, exact approval/path/base/result binding and authenticated UI approval.
+
+## Repository intelligence — current acceptance boundary
+
+PR #354 validates the TypeScript compiler-backed offline indexer and exact guarded-source snapshot provenance. It does not yet supply persistent incremental storage, deletion propagation, tenant-scoped persistence/authorization, complete multilingual symbols/references/dependency graphs, semantic-provider configuration/evaluation or authenticated NEXUS UI provenance. Semantic retrieval must remain partial until a real embedding/index provider is configured and tested.
+
+## PR #367 workflow sequencing
+
+PR #367 is intentionally based on PR #365's exact head so the dependency remediation is present in its commit ancestry. The earlier PR #366 was closed as superseded because it was created from `main` and its push-triggered dependency audit evaluated the vulnerable baseline even after its PR base was retargeted. Do not weaken the audit; require green checks on #365 and then the replacement tracker branch.
