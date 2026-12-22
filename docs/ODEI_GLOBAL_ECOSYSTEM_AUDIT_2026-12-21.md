@@ -1656,3 +1656,28 @@ The script detects supported native tar-v8 node-gyp versions/source layout and a
 - NEXUS write-capable tools remain disabled until principal/project-bound approvals, atomic one-use consumption, encrypted continuation, restart recovery and independent side-effect verification pass end-to-end security tests.
 - No production configuration, credentials, database records or deployment were changed.
 
+
+
+## 60.43 Exact-head validation refresh — 2026-12-22
+
+### PR #363 governed numeric validation and desktop remediation
+
+PR #363 head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff` completed all four required workflows successfully:
+- API CI: run 51030552938 — success.
+- Desktop Release: run 51030552960 — success.
+- API Container Build: run 51030552820 — success.
+- Security Scanning: run 51030553611 — success.
+
+This validates the nested non-finite argument/schema regression changes and the carried desktop compatibility script on that exact branch head. PR #363 remains open and unmerged; these results do not establish mainline or production acceptance.
+
+### Parallel remediation carried into PR #360
+
+PR #360 had API CI, API Container Build and Security Scanning pass on its prior head, but Desktop Release failed (run 51026154364). The audited compatibility script and regression tests were copied from PR #363 into PR #360:
+- Script commit: `a3aa691565d3b1ef8593b477f0642813ea97d747`.
+- Test commit: `ae609533a570efa55f34a00e47a3eec97c319e07`.
+
+PR #360's new head is `ae609533a570efa55f34a00e47a3eec97c319e07`; its fresh exact-head workflows had not yet appeared at the time of this refresh. Do not claim the desktop correction is validated until the new Desktop Release run succeeds.
+
+### Continuing safety boundaries
+
+The MCP local grants are deployment-owned read-only grants, not yet tenant/project-specific operator policy. The NEXUS inspection model-tool route still does not connect a trusted approval consumer to live dispatch. Do not enable write-capable tools, merge protected branches, or deploy production based on the above workflow successes alone.
