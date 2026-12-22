@@ -1552,3 +1552,25 @@ PR #359 security remediation follow-up:
 - Latest branch commit after these three manifest/lockfile updates: `9a8891f835be5c27bc90ac2cdb28623a6864a14d`. No workflow runs were returned yet for this exact head at the time of this note. These overrides are candidate remediations, not proof of a clean dependency graph; wait for npm install/audit, lockfile consistency and exact-head CI/security scans.
 
 PR #359 remains draft/open/unmerged. Its API CI and API Container Build passed on the prior head, but those results must be rechecked against the new exact head. NEXUS write-capable tools remain disabled until live approval dispatch, durable crash reconciliation and independent side-effect verification pass.
+
+## 60.39 Exact-head validation and live MCP boundary review — 2026-12-22
+
+### PR #359 exact-head results (corrected)
+
+- Latest head: `9a8891f835be5c27bc90ac2cdb28623a6864a14d`.
+- API CI run [51018028265](https://github.com/helloinnovators1/odeistudio/actions/runs/51018028265): **passed**. Jobs include web test/build and browser E2E, Python lint/tests on Ubuntu and Windows across Python 3.10–3.12, MongoDB replica-set transaction integration, production smoke-script compatibility and desktop IPC security.
+- API Container Build run [51018028310](https://github.com/helloinnovators1/odeistudio/actions/runs/51018028310): **passed**, including non-root image execution, read-only filesystem, dropped capabilities, liveness and fail-closed readiness.
+- Security Scanning run [51018028307](https://github.com/helloinnovators1/odeistudio/actions/runs/51018028307): **passed**. CodeQL, web dependency audit, desktop dependency audit, Python dependency audit and secret scanning all passed.
+- The carried DOMPurify 3.5.1 web override/lockfile and desktop plist 5.0.1 / semver 7.8.6 overrides therefore passed this exact-head workflow matrix. This is branch-specific evidence; PR #359 remains draft/open/unmerged and does not establish production readiness.
+
+### Additional live source finding: MCP read-only annotation boundary
+
+- Mainline `apps/api/odei_api/services/mcp_gateway.py` exposes configured MCP tools only when the remote tool catalogue includes `annotations.readOnlyHint === true` and does not set `destructiveHint === true`; it also rechecks the annotation and input-schema digest at call time.
+- Mainline `apps/api/odei_api/services/nexus_inspection.py` registers these exposed MCP handlers as `workspace.read` with `approval_required=False`.
+- The schema digest check is useful against schema drift, but the remote server's read-only annotation is still metadata supplied by that remote server. It is not independent proof that a tool has no side effects. An allowlisted MCP server can therefore be mistaken for a trusted read-only authority if its tool behavior is misrepresented.
+- Required next control: add an operator-owned, tenant/project-scoped capability classification for each configured MCP server/tool; bind the approved classification to server identity, tool name and schema digest; deny tools with no explicit local read-only grant; treat the remote annotation as an additional consistency check, not the authorization source. Add adversarial tests where a tool claims read-only but is classified as write-capable or its classification/schema changes. Keep all MCP write tools disabled until the governed approval lifecycle is integrated and independently verified.
+- This is a newly identified hardening requirement, not a claim that an exploit has occurred. It should be tracked as a distinct implementation slice before expanding MCP authority.
+
+### Release boundary
+
+PR #359's exact-head CI/security matrix is now green, superseding the earlier pending-check note for head `9a8891f...`. The PR is still unmerged and draft. The NEXUS live async approval-consumer bridge, crash reconciliation and independent side-effect verification remain incomplete. Do not enable write-capable tools or deploy to production on the strength of these checks alone.
