@@ -342,3 +342,15 @@ Do not enable write-capable tools until a server-owned durable approval-intent s
 ### Safety and production boundary
 
 No PR listed here was merged by this refresh. No production deployment, production database mutation, secret rotation, or NEXUS write-capability enablement was performed. Green CI proves only the tested commit/workflow matrix; it is not a production acceptance certificate.
+
+
+## 2026-12-22 latest exact-head refresh
+
+- PR #365 remains open/draft/unmerged and reports mergeable. Exact head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`: API CI `51038968061`, Security Scanning `51038968010`, API Container Build `51038968355`, and Desktop Release `51038968020` all completed successfully.
+- PR #369 remains open/draft/unmerged and reports mergeable. Exact head `408976e2f6582fb3258010327cfecd55f38a3b6a`: API CI `51136961466`, API Container Build `51136961279`, and Security Scanning `51136961219` all completed successfully.
+- PR #367 remains open/draft/unmerged and reports mergeable. Latest head `68aad4ba1e365bba52e2decdd6cdfe6bb7fab864`: Security Scanning `51156451236` completed successfully. This is a documentation-only tracker branch.
+- PR #351 remains open/draft/unmerged but currently reports non-mergeable after the latest audit-documentation commit; its exact-head workflow lookup returned no runs. Resolve the branch/base conflict and obtain required exact-head checks before merge.
+- PR #353 remains open/draft/unmerged and was reported non-mergeable in the latest metadata refresh. Resolve its base conflict and re-run required checks.
+- PR #354's most recent recorded green results predate its latest head; fresh exact-head checks are required. PRs #360–#363 remain feature branches with their previously recorded check evidence and dependency ancestry; revalidate exact heads before merge.
+
+No merge, production change, or NEXUS write enablement is authorized by these check results. The #369 registry retry fix remains separate from live route integration and durable approval intent/consumption.
