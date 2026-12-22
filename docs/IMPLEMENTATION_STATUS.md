@@ -865,3 +865,27 @@ The previously failing Web dependency audit on PR #355 was investigated and the 
 - Exact-head workflow runs queued: Security Scanning [50899087640](https://github.com/helloinnovators1/odeistudio/actions/runs/50899087640), Desktop Release [50899087655](https://github.com/helloinnovators1/odeistudio/actions/runs/50899087655), and API CI [50899087641](https://github.com/helloinnovators1/odeistudio/actions/runs/50899087641).
 
 This is a source-level dependency remediation, not yet a verified security fix on PR #355. It requires the queued Web dependency audit and other exact-head checks to pass. No local npm install/audit, merge, deployment or production change is claimed.
+
+
+## NEXUS dispatch source audit — latest PR #296 head (2026-12-21)
+
+Direct inspection of PR #296's declared latest head `fdc425faecd3da9c27bcae277cb06274b45e326d` reconfirmed the key remaining integration gap:
+
+1. The authenticated inspection route constructs the governed registry without an `approval_consumer`.
+2. It registers attached-excerpt and MCP inspection tools as read-only `workspace.read` tools with `approval_required=False`.
+3. The runtime dispatches with `governed_registry.execute(name, arguments)`, without a trusted approval object.
+4. The lifecycle store already has async approval issuance/decision/consumption primitives, while the registry supports a typed approval interface; the async store-to-sync-dispatch bridge is absent.
+5. The route is still read-only. Do not add write-capable tool registrations or enable write tools until this integration is complete and accepted.
+
+PR #357's declared head `b019815c6495b42b925c849788845765072c9fae` has successful API CI, Security Scanning and API Container Build, including its real-MongoDB concurrent one-use approval test. It remains test-only and unmerged. This is not evidence of live tool-loop approval enforcement.
+
+### Next code-level acceptance slice
+
+- Add a trusted server-owned approval intent/decision flow bound to the exact organization, project, conversation, actor issuer/subject, run, tool and canonical argument digest.
+- Add an asynchronous approval consumption boundary before the synchronous handler can execute; the model must never provide approval IDs or authority fields.
+- Persist intent, approval decision, consumed state, dispatch start, result digest and reconciliation status so an API/worker crash cannot silently repeat an uncertain side effect.
+- Ensure the actual dispatcher rejects any write-capable definition unless an approval consumer is configured and a matching one-use approval is supplied.
+- Independently verify effects and persist evidence; do not treat a tool's own success string as verification.
+- Add adversarial tests for cross-tenant replay, changed arguments, duplicate calls, concurrent consumers, crash between consumption and handler, crash after handler before result persistence, audit outage, cancellation and worker lease rotation.
+
+The 4 built / 24 partial / 2 planned classification is unchanged. This is a source-level finding and implementation contract, not a claim that the bridge is implemented.
