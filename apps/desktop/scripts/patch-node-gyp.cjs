@@ -77,7 +77,11 @@ function isAtLeastVersion(actual, minimum) {
 
 function patchInstalledNodeGyp(nodeModulesDirectory) {
   const nodeGypDirectory = path.join(nodeModulesDirectory, "node-gyp");
-  const tarDirectory = path.join(nodeModulesDirectory, "tar");
+  const nestedTarDirectory = path.join(nodeGypDirectory, "node_modules", "tar");
+  const rootTarDirectory = path.join(nodeModulesDirectory, "tar");
+  const tarDirectory = fs.existsSync(path.join(nestedTarDirectory, "package.json"))
+    ? nestedTarDirectory
+    : rootTarDirectory;
   const nodeGypPackage = JSON.parse(fs.readFileSync(path.join(nodeGypDirectory, "package.json"), "utf8"));
   const tarPackage = JSON.parse(fs.readFileSync(path.join(tarDirectory, "package.json"), "utf8"));
   const tarMajor = Number(String(tarPackage.version).split(".")[0]);
