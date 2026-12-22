@@ -434,3 +434,12 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - PR #374 fixes registry-level transient-consumer retry poisoning, but does not close route integration, durable approval intent, atomic cross-process one-use consumption, encrypted continuation or restart recovery.
 - Safety decision: keep write-capable tools disabled until approval-to-execution and crash-recovery acceptance is complete.
 - Latest check snapshot: PR #374 API CI `51175396658` pending and Security Scanning `51175396686` queued; PR #373 Security Scanning `51175053445` succeeded and API CI `51175053490` in progress; PR #367 Security Scanning `51175707508` in progress. Statuses are head-specific and must be refreshed before merge decisions.
+
+
+## Workflow refresh — 2026-12-22
+
+- PR #373 exact head `250f69e86f57a998c679a10148f26cfb6c8e08c9`: Security Scanning run `51175053445` completed successfully; API CI run `51175053490` completed successfully. These are exact-head passes, not evidence of merge or release publication.
+- PR #374 exact head `26c9bf3e96c516a88c41ed6ba2484dbe081451cf`: API CI run `51175396658` and Security Scanning run `51175396686` were still in progress at refresh time.
+- PR #367 exact head `5008c98d0b7b60fa3609771e91a7706fa7ddf62b`: Security Scanning run `51176044861` was in progress at refresh time.
+- Keep PR #369 and #374 behavior reconciled; do not independently merge duplicate registry-level retry implementations.
+- PR #373's passing checks do not remove the outstanding mainline merge/review requirements or the production blockers recorded in issues #63, #84, #265 and #269.
