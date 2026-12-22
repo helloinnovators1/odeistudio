@@ -386,3 +386,10 @@ Latest PR #371 head: 76a454715777cb714a08b25b146c6db77dff684a.
 Exact-head checks are running. At the latest poll, production-smoke-script passed; web, MongoDB integration, Python matrix, desktop security, dependency audits, CodeQL and packaging jobs were in progress or queued. No complete green result is claimed. Vercel separately reported a build-rate-limit failure, not a successful preview. PR #371 remains open/draft/unmerged.
 
 The NEXUS live route remains read/proposal-only. PR #369's registry retry hardening does not provide durable server-owned approval intents or live consumer integration. Keep write-capable tools disabled. MongoDB/ODID production readiness and deployment remain NO-GO pending evidence.
+
+ 
+## 2026-12-22 — Desktop packaging compatibility correction
+
+PR #371's API CI and Security Scanning passed on head `76a454715777cb714a08b25b146c6db77dff684a`, but Desktop Release failed on Windows and Linux in `npm run patch:node-gyp`. Both logs showed the old compatibility patcher rejecting the changed `node-gyp install.js` layout. The dependency branch now resolves node-gyp 13.2.0, whose upstream source already supports tar v8; the local patcher still expected the older 13.1.x source pattern.
+
+Corrective stacked PR #372 was opened against PR #371's branch. It detects installed versions, skips the legacy patch for node-gyp 13.2.0+, preserves the legacy path for older versions, and adds tests for both. Head: `c32477d8877a6dc340de66632586f4b012037819`. Exact-head workflow runs had not appeared at the latest poll; validation is pending. Do not count Desktop packaging as passed until the full Windows/macOS/Linux matrix succeeds.
