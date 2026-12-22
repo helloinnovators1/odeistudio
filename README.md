@@ -27,7 +27,7 @@ Production acceptance is still blocked by verified ODID setup, production MongoD
 
 ## Desktop distribution
 
-The Electron desktop host is being prepared for independently downloadable Windows, macOS and Linux installers. The in-app Downloads centre reads published assets from the official [GitHub Releases page](https://github.com/helloinnovators1/odeistudio/releases). **No public installer release is available yet**; the packaging and release workflow is under review in [PR #159](https://github.com/helloinnovators1/odeistudio/pull/159).
+The Electron desktop host is being prepared for independently downloadable Windows, macOS and Linux installers. The in-app Downloads centre reads published assets from the official [GitHub Releases page](https://github.com/helloinnovators1/odeistudio/releases). **No public installer release is available yet**; desktop packaging compatibility and dependency remediation are being reviewed in [PR #328](https://github.com/helloinnovators1/odeistudio/pull/328).
 
 Current planned artifacts are Windows x64 NSIS, macOS x64/arm64 DMG and Linux x64 AppImage packages, with SHA-256 manifests. Releases are created as drafts for maintainer review. Production signing/notarization, Windows 10 build 18362 device acceptance, install/update journeys, PWA and Android packages remain separate acceptance items. See [desktop distribution and release gates](docs/DESKTOP_DISTRIBUTION.md).
 
