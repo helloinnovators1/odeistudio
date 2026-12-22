@@ -60,7 +60,7 @@ function patchNodeGypInstallFile(filePath) {
 
 function isAtLeastVersion(actual, minimum) {
   const parse = (value) => {
-    const match = typeof value === "string" && value.match(/^(\d+)\\.(\d+)\\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
+    const match = typeof value === "string" && value.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
     return match ? {
       parts: match.slice(1, 4).map(Number),
       prerelease: match[4] || null,
