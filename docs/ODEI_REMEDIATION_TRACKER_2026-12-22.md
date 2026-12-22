@@ -228,3 +228,18 @@ PR #368 was created as a draft and was reported mergeable on its initial metadat
 - PR #367 Security Scanning run `51128651586` was pending and also returned an empty jobs list at the latest poll.
 - PR #365 Desktop Release still had Linux and Windows completed successfully while macOS job `157889099352` was in progress.
 - PR #367 and #368 both refreshed to mergeable=true on the latest metadata poll. This is GitHub mergeability metadata only; neither PR is merged.
+
+
+## Approval registry validation extension — 2026-12-22
+
+PR #368 latest head: `3725f83f245ccfe97f2c3ae1b0bd469c1c92fb97`.
+
+Additional defense-in-depth checks now reject:
+- Boolean, non-numeric, non-finite floating-point, and expired approval expiries.
+- Blank, non-string, and overlong approval IDs.
+
+Tests cover NaN, positive/negative infinity, booleans, expired values, blank IDs, null, non-string IDs and oversized IDs. This supplements the transient consumer failure, concurrency and replay tests.
+
+The PR is stacked on PR #365's dependency-remediation branch. Its web manifests/lockfile and desktop overrides now match that audited branch. Fresh exact-head API CI run `51136686714` and Security Scanning run `51136686696` were pending at the last poll, with no jobs yet returned. Previous API CI success applies to an earlier head only. No exact-head pass is claimed.
+
+PR #367 Security Scanning run `51128727481` completed successfully for the tracker branch's previously recorded head. The module catalogue PR #353 has a new Security Scanning run `51136746232` in progress; its latest documentation commit must be verified separately.
