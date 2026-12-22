@@ -54,12 +54,19 @@ function installedNodeGypVersion(filePath) {
   }
 }
 
+function isNativeTarV8CompatibleVersion(version) {
+  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].*)?$/.exec(version);
+  if (!match) return false;
+  const [major, minor, patch] = match.slice(1).map(Number);
+  return major > 13 || (major === 13 && (minor > 2 || (minor === 2 && patch >= 0)));
+}
+
 function hasNativeTarV8StreamSupport(source) {
   // node-gyp 13.2.0+ consumes the tarball through tar's async-iterable
   // input API and drains the remaining source for checksum verification.
   return source.includes("source.iterator({ destroyOnReturn: false })")
     && source.includes("finished(source.resume())")
-    && /input:\s*source\.iterator\(/.test(source);
+    && /input:\\s*source\\.iterator\\(/.test(source);
 }
 
 function patchNodeGypInstallFile(filePath) {
@@ -68,6 +75,11 @@ function patchNodeGypInstallFile(filePath) {
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes("tar v8 consumes input streams via its options object")) return false;
+
+  // node-gyp 13.2.0 upgraded its tar dependency to v8 and fixed download
+  // draining after extraction. Do not apply the legacy patch to that layout.
+  const version = installedNodeGypVersion(filePath);
+  if (version && isNativeTarV8CompatibleVersion(version)) return false;
   if (hasNativeTarV8StreamSupport(source)) return false;
   if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
     throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
@@ -81,8 +93,12 @@ if (require.main === module) {
   const installFile = path.join(__dirname, "..", "node_modules", "node-gyp", "lib", "install.js");
   const changed = patchNodeGypInstallFile(installFile);
   process.stdout.write(changed
-    ? "Applied tar v8 stream compatibility patch to node-gyp.\n"
-    : "node-gyp tar v8 compatibility patch is already applied.\n");
+    ? "Applied tar v8 stream compatibility patch to node-gyp.\\n"
+    : "node-gyp tar v8 compatibility patch is already applied.\\n");
 }
 
-module.exports = { patchNodeGypInstallFile, hasNativeTarV8StreamSupport };
+module.exports = {
+  patchNodeGypInstallFile,
+  hasNativeTarV8StreamSupport,
+  isNativeTarV8CompatibleVersion,
+};
