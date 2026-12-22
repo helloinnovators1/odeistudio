@@ -108,8 +108,8 @@ def run_nexus_agent(
             return
         payload = {
             "event": event,
-            "mode": mode,
-            "model": model,
+            "mode": clean_mode,
+            "model": clean_model,
             "elapsed_ms": max(0, int((time.monotonic() - started_at) * 1000)),
             **attributes,
         }
@@ -127,18 +127,29 @@ def run_nexus_agent(
         # Floating-point monotonic-clock resolution can make the first
         # subtraction a few ULPs larger than the configured timeout.
         return min(remaining, float(timeout_seconds))
-    try:
-        NexusCapabilityPolicy.require(mode, "workspace.inspect")
-    except NexusCapabilityDenied as exc:
-        raise AgentRuntimeError("The selected mode cannot run the workspace agent") from exc
-
+    if not isinstance(task, str):
+        raise TypeError("task must be text")
+    if not isinstance(model, str):
+        raise TypeError("model must be text")
+    if not isinstance(mode, str):
+        raise TypeError("mode must be text")
     clean_task = task.strip()
     if not clean_task:
         raise ValueError("task must not be empty")
     if len(clean_task) > MAX_AGENT_TASK_CHARS:
         raise ValueError(f"task exceeds {MAX_AGENT_TASK_CHARS} characters")
-    if not model.strip():
+    clean_model = model.strip()
+    if not clean_model:
         raise ValueError("model must be configured")
+    if len(clean_model) > 256:
+        raise ValueError("model exceeds 256 characters")
+    clean_mode = mode.strip()
+    if not clean_mode or len(clean_mode) > 32:
+        raise ValueError("mode must contain 1 to 32 characters")
+    try:
+        NexusCapabilityPolicy.require(clean_mode, "workspace.inspect")
+    except NexusCapabilityDenied as exc:
+        raise AgentRuntimeError("The selected mode cannot run the workspace agent") from exc
     if not cloud_model_consent:
         raise AgentRuntimeError("Explicit user consent is required before sending workspace context to a cloud model")
 
@@ -171,7 +182,7 @@ def run_nexus_agent(
     emit_event("agent.provider.requested", request_number=1)
     response = client.responses.create(
         timeout=remaining_seconds(),
-        model=model,
+        model=clean_model,
         instructions=AGENT_INSTRUCTIONS,
         input=list(history),
         tools=tools,
@@ -197,7 +208,7 @@ def run_nexus_agent(
             emit_event("agent.run.completed", tool_calls=total_calls, tool_rounds=rounds)
             return AgentRunResult(
                 answer=redact_secrets(answer[:MAX_AGENT_OUTPUT_CHARS]),
-                model=model,
+                model=clean_model,
                 tool_calls=total_calls,
                 tool_rounds=rounds,
                 tool_names=tuple(dict.fromkeys(invoked_tools)),
@@ -259,7 +270,7 @@ def run_nexus_agent(
         emit_event("agent.provider.requested", request_number=rounds + 2)
         response = client.responses.create(
             timeout=remaining_seconds(),
-            model=model,
+            model=clean_model,
             instructions=AGENT_INSTRUCTIONS,
             input=history,
             tools=tools,
