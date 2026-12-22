@@ -41,17 +41,19 @@ class McpServerConfig:
     server_id: str
     endpoint: str
     allowed_tools: tuple[str, ...]
+    read_only_tools: tuple[str, ...]
     bearer_token_env: str | None = None
 
     @classmethod
     def parse(cls, value: Any) -> McpServerConfig:
         if not isinstance(value, dict) or set(value) - {
-            "id", "endpoint", "allowed_tools", "bearer_token_env"
+            "id", "endpoint", "allowed_tools", "read_only_tools", "bearer_token_env"
         }:
             raise ValueError("MCP server configuration contains unsupported fields")
         server_id = value.get("id")
         endpoint = value.get("endpoint")
         allowed = value.get("allowed_tools")
+        read_only = value.get("read_only_tools")
         token_env = value.get("bearer_token_env")
         if not isinstance(server_id, str) or not _SERVER_ID.fullmatch(server_id):
             raise ValueError("MCP server id is invalid")
@@ -81,11 +83,30 @@ class McpServerConfig:
             or len(set(allowed)) != len(allowed)
         ):
             raise ValueError("MCP allowed tool names are invalid or duplicated")
+        if (
+            not isinstance(read_only, list)
+            or any(not isinstance(name, str) or not _TOOL_NAME.fullmatch(name) for name in read_only)
+            or len(set(read_only)) != len(read_only)
+            or set(allowed) != set(read_only)
+        ):
+            raise ValueError(
+                "MCP read_only_tools must exactly match the configured allowed read-only tools"
+            )
         if token_env is not None and (
             not isinstance(token_env, str) or not _ENV_NAME.fullmatch(token_env)
         ):
             raise ValueError("MCP bearer token environment variable name is invalid")
-        return cls(server_id, endpoint, tuple(allowed), token_env)
+        return cls(server_id, endpoint, tuple(allowed), tuple(read_only), token_env)
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous duplicate keys in operator-owned MCP configuration."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("NEXUS_MCP_SERVERS_JSON contains duplicate object keys")
+        result[key] = value
+    return result
 
 
 def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
@@ -95,7 +116,7 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     if len(raw) > 65_536:
         raise ValueError("NEXUS_MCP_SERVERS_JSON exceeds the configuration limit")
     try:
-        values = json.loads(raw)
+        values = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
     except json.JSONDecodeError as exc:
         raise ValueError("NEXUS_MCP_SERVERS_JSON must be valid JSON") from exc
     if not isinstance(values, list) or not 1 <= len(values) <= _MAX_SERVERS:
@@ -278,6 +299,8 @@ class McpGateway:
                 if isinstance(item, dict) and isinstance(item.get("name"), str)
             }
             for tool_name in server.allowed_tools:
+                if tool_name not in server.read_only_tools:
+                    raise McpGatewayError("MCP tool has no operator-owned read-only capability grant")
                 tool = by_name.get(tool_name)
                 if tool is None:
                     raise McpGatewayError("A configured MCP tool is not available")
@@ -317,6 +340,8 @@ class McpGateway:
         server = self._servers.get(server_id)
         if server is None or tool_name not in server.allowed_tools:
             raise McpGatewayError("MCP tool is not allowlisted")
+        if tool_name not in server.read_only_tools:
+            raise McpGatewayError("MCP tool has no operator-owned read-only capability grant")
         if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
