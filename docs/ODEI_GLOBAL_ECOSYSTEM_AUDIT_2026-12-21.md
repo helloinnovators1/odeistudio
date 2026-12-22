@@ -1881,3 +1881,13 @@ No write-capable NEXUS tools, merge authority or deployment authority are grante
 PR #370 (`fix/mcp-tenant-project-scoped-grants-20261222`) adds explicit operator-owned organization/project scope pairs to the existing deployment-owned MCP read-only grants. The authenticated NEXUS inspection route now supplies its verified organization and project IDs when requesting MCP tools. The gateway exposes tools only for an exact configured pair, captures that scope in the handler, and rechecks it at dispatch. Configuration rejects missing, malformed, duplicate and excessive scope pairs. Regression tests cover cross-organization/project exposure denial and dispatch-time scope mismatch.
 
 PR #370 is draft/open/unmerged, stacked on PR #360, head `5c20b8d3e481b02b7e02215645ca213b8a794dd0`. The exact-head workflow lookup returned no runs at the time of this update; no CI pass is claimed. This is static deployment-owned scoping, not a dynamic tenant grant-management API. It does not authorize write-capable tools. Revalidate the PR ancestry, API tests, security scans and container build before merge. The live NEXUS route remains read/proposal-only and production configuration is unchanged.
+
+
+## 60.51 — 2026-12-22 PR metadata and workflow scheduling poll
+
+- PR #370 latest head remains `5c20b8d3e481b02b7e02215645ca213b8a794dd0`; GitHub reports mergeable. Security Scanning run `51161992282`, API CI run `51161992306` and API Container Build run `51161992307` are queued, not completed. No pass is claimed.
+- PR #351 latest audit-documentation head `72841b2e7c639775536e508cac8825cbabd30d25` reports mergeable, but the exact-head workflow query returned no runs.
+- PR #353 latest module-catalogue head `8ee7601653965f1c538e6748ccfd64ef1a6eafa8` reports mergeable, but the exact-head workflow query returned no runs.
+- PR #367 latest tracker head `3233b1aeab388fd28fee5dd3de66d469db81b9b9` reports non-mergeable; its exact-head workflow query returned no runs. Resolve ancestry/mergeability and revalidate before merge.
+
+Queued is not passed. No PR was merged and no production state changed during this poll.
