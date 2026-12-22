@@ -486,3 +486,70 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize("terminal_record_persisted", [False, True])
+def test_restart_resolves_ambiguous_terminal_journal_commit_after_file_apply(
+    tmp_path, monkeypatch, terminal_record_persisted,
+):
+    """Resolve lost finish acknowledgements from durable state, never caller outcome.
+
+    Both branches begin with the filesystem post-image already applied. Only the
+    persisted terminal journal state determines whether restart keeps or reverses it.
+    """
+    from odei_api.services.workspace_handles import WorkspaceHandleRegistry
+
+    project = tmp_path / "project"
+    project.mkdir()
+    target = project / "main.py"
+    target.write_text("before", encoding="utf-8")
+    journal = DurableWorkspaceJournal(tmp_path / "state" / "journal.sqlite3")
+    registry = WorkspaceHandleRegistry(journal=journal)
+    workspace_id = registry.register_selected_root(project, allow_patch_apply=True)
+    root_key = registry._grants[workspace_id].root_key
+    real_finish = journal.finish
+    captured = {"transaction_id": None}
+
+    def fail_with_unknown_outcome(transaction_id, *, state, receipt):
+        captured["transaction_id"] = transaction_id
+        if terminal_record_persisted:
+            real_finish(transaction_id, state=state, receipt=receipt)
+        raise WorkspaceJournalError("simulated lost acknowledgement after terminal journal write")
+
+    monkeypatch.setattr(journal, "finish", fail_with_unknown_outcome)
+    patch = {
+        "path": "main.py",
+        "operation": "update",
+        "base_sha256": hashlib.sha256(b"before").hexdigest(),
+        "result_sha256": hashlib.sha256(b"after").hexdigest(),
+        "content": "after",
+    }
+
+    try:
+        with pytest.raises(WorkspaceJournalError, match="lost acknowledgement"):
+            registry.apply_patch_batch(workspace_id, [patch])
+        assert target.read_text(encoding="utf-8") == "after"
+    finally:
+        registry.close()
+        monkeypatch.setattr(journal, "finish", real_finish)
+
+    restarted = WorkspaceHandleRegistry(journal=journal)
+    try:
+        recovered_id = restarted.register_selected_root(project, allow_patch_apply=True)
+        current = restarted.read_text(recovered_id, "main.py")
+        receipt = journal.receipt(root_key, captured["transaction_id"])
+
+        if terminal_record_persisted:
+            # The terminal commit actually reached durable storage. Recovery must
+            # recognize it as committed and must not undo a successful patch.
+            assert current == "after"
+            assert journal.pending(root_key) == []
+            assert receipt is not None and receipt["state"] == "committed"
+        else:
+            # The terminal record did not persist. The durable before-image is
+            # still pending, so startup recovery must restore the pre-image.
+            assert current == "before"
+            assert journal.pending(root_key) == []
+            assert receipt is not None and receipt["state"] == "recovered"
+    finally:
+        restarted.close()
