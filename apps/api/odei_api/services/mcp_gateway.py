@@ -170,6 +170,23 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
     return {"type": "object", "properties": narrowed, "required": list(required), "additionalProperties": False}
 
 
+def _index_tool_catalogue(value: Any) -> dict[str, dict[str, Any]]:
+    """Index an MCP catalogue without accepting ambiguous or malformed names."""
+    if not isinstance(value, list) or len(value) > 256:
+        raise McpGatewayError("MCP tool catalogue is invalid")
+    indexed: dict[str, dict[str, Any]] = {}
+    for item in value:
+        if not isinstance(item, dict):
+            raise McpGatewayError("MCP tool catalogue contains an invalid entry")
+        name = item.get("name")
+        if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name):
+            raise McpGatewayError("MCP tool catalogue contains an invalid tool name")
+        if name in indexed:
+            raise McpGatewayError("MCP tool catalogue contains duplicate tool names")
+        indexed[name] = item
+    return indexed
+
+
 class McpGateway:
     """Bounded MCP JSON-RPC client; only configured read-only tools are exposed."""
 
@@ -291,13 +308,7 @@ class McpGateway:
         for server in self._servers.values():
             self._initialize(server)
             result = self._rpc(server, "tools/list", {})
-            available = result.get("tools")
-            if not isinstance(available, list) or len(available) > 256:
-                raise McpGatewayError("MCP tool catalogue is invalid")
-            by_name = {
-                item.get("name"): item for item in available
-                if isinstance(item, dict) and isinstance(item.get("name"), str)
-            }
+            by_name = _index_tool_catalogue(result.get("tools"))
             for tool_name in server.allowed_tools:
                 if tool_name not in server.read_only_tools:
                     raise McpGatewayError("MCP tool has no operator-owned read-only capability grant")
@@ -345,13 +356,8 @@ class McpGateway:
         if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
-        current = self._rpc(server, "tools/list", {}).get("tools")
-        if not isinstance(current, list):
-            raise McpGatewayError("MCP tool catalogue is invalid")
-        current_tool = next(
-            (item for item in current if isinstance(item, dict) and item.get("name") == tool_name),
-            None,
-        )
+        current = _index_tool_catalogue(self._rpc(server, "tools/list", {}).get("tools"))
+        current_tool = current.get(tool_name)
         if current_tool is None:
             raise McpGatewayError("MCP tool is no longer available")
         current_digest = __import__("hashlib").sha256(
