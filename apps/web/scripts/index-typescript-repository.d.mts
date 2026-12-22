@@ -16,4 +16,4 @@ export interface TypeScriptRepositoryIndex {
   references: TypeScriptReferenceEdge[];
   truncated: boolean;
 }
-export function indexTypescriptRepository(workspaceRoot: string, configPath?: string): TypeScriptRepositoryIndex;
+export function indexTypescriptRepository(workspaceRoot: string): TypeScriptRepositoryIndex;
