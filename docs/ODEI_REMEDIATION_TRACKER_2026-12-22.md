@@ -142,3 +142,10 @@ For head `5b7e762c7ffabdaeffc047c9b03ec28d66c36748`, Security Scanning run `5111
 - This is a baseline dependency defect on `main`, not a dependency introduced by the documentation file. PR #365 contains the corresponding web/desktop dependency remediation; its exact-head API/security/container checks passed, while its macOS package retry remains queued.
 
 Do not weaken or skip dependency audits to make a documentation-only PR green. Reconcile the tracker PR with the dependency-remediation branch after #365's required checks and review are complete, or refresh its base once the remediation is safely merged.
+
+
+## Follow-up after stacking tracker on dependency remediation
+
+PR #366 now targets `fix/nexus-and-dependency-audit-20261222` (PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`) so the dependency fixes are part of its merge base. The earlier PR #366 Security Scanning run `51120085770` completed before the base retarget and therefore tested the old `main` dependency baseline; its DOMPurify/plist/semver failures are not a validation of the retargeted merge ref. A new exact-head/merge-ref security run is required after this synchronization commit.
+
+PR #365's latest Desktop Release rerun has Windows and Linux passing; macOS job `157889099352` is queued. Keep both PRs open until macOS and the refreshed tracker security scan complete.
