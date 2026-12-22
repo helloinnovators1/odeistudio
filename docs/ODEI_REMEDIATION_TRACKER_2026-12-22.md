@@ -220,3 +220,11 @@ PR #368 (`fix/nexus-approval-consumer-failure-retry-20261222`, latest head `b326
 This is a reliability fix, not the durable approval system. The live inspection route still does not supply an approval consumer and all registered inspection/MCP tools remain read-only/review-only. The agent runtime currently invokes governed tools without an approval argument; therefore approval-required tools remain unusable until a trusted server-side approval-intent flow is designed and integrated. No write-capable tools were enabled.
 
 PR #368 was created as a draft and was reported mergeable on its initial metadata refresh. At the latest poll, push-triggered API CI run `51128597641` was pending; no PR-triggered run was returned. No test result can be claimed until the exact-head checks complete. PR mergeability refreshed to true.
+
+
+## Actions scheduling recheck — latest poll
+
+- PR #368 exact-head API CI run `51128597641` and Security Scanning run `51128597662` were both returned as pending; the jobs endpoint returned an empty job list for each at the latest poll. This is not a pass and matches the scheduling symptom tracked by issue #269.
+- PR #367 Security Scanning run `51128651586` was pending and also returned an empty jobs list at the latest poll.
+- PR #365 Desktop Release still had Linux and Windows completed successfully while macOS job `157889099352` was in progress.
+- PR #367 and #368 both refreshed to mergeable=true on the latest metadata poll. This is GitHub mergeability metadata only; neither PR is merged.
