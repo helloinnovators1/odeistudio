@@ -209,3 +209,10 @@ PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` passed API CI (8/8), Sec
 ### PR #369 replacement note
 
 The initial approval-registry PR #368 was closed unmerged after dependency-file duplication caused a mergeability conflict against the dependency remediation base. Its code and tests were carried into replacement PR #369, based directly on PR #365's dependency branch. PR #369 changes only the governed registry and its tests; exact-head API CI and Security Scanning are pending. The module remains partial and write-capable NEXUS tools remain disabled.
+
+
+### 2026-12-22 exact-head verification update
+
+PR #369 (`408976e2f6582fb3258010327cfecd55f38a3b6a`) API CI run `51136934499` passed all eight jobs; Security Scanning run `51136934530` passed all five jobs. It adds retry-safe registry approval consumption, same-registry replay serialization, expiry and approval-ID validation, and regression tests. PR #369 is open/draft/unmerged and based on PR #365. This is not live approval-to-execution acceptance: no durable approval-intent service is wired into the NEXUS inspection route, and write tools remain disabled.
+
+PR #365's exact-head API CI, Security Scanning, API Container Build and Desktop Release workflows passed, including macOS, Linux and Windows. PR #367's latest Security Scanning run `51137123260` passed. These PRs remain open/unmerged. All other module acceptance criteria remain as described in the catalogue; passing branch workflows do not upgrade partially implemented modules to production-ready.
