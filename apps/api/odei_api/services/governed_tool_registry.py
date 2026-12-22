@@ -143,6 +143,8 @@ class GovernedToolRegistry:
                 raise ValueError("tool execution scope is invalid")
         if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://"):
             raise ValueError("actor issuer must be HTTPS")
+        if approval_consumer is not None and not callable(approval_consumer):
+            raise TypeError("approval_consumer must be callable")
         if not callable(audit_sink):
             raise TypeError("a durable audit sink is required")
         self._mode = mode
@@ -223,12 +225,22 @@ class GovernedToolRegistry:
             )
             if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
                 raise GovernedToolError("approval does not match this action or has expired")
+            # Serialize this registry instance while the durable consumer performs
+            # its atomic one-use transition. Only cache success locally after the
+            # durable consumer confirms it; a transient failure must not poison the
+            # approval for the lifetime of this process.
             with self._lock:
                 if approval.approval_id in self._consumed:
                     raise GovernedToolError("approval has already been consumed")
+                try:
+                    consumed = self._approval_consumer(approval)
+                except Exception as exc:
+                    raise GovernedToolError(
+                        "approval could not be verified or consumed"
+                    ) from exc
+                if not consumed:
+                    raise GovernedToolError("approval could not be verified or consumed")
                 self._consumed.add(approval.approval_id)
-            if not self._approval_consumer(approval):
-                raise GovernedToolError("approval could not be verified or consumed")
 
         event = {
             "organization_id": self._organization_id,
