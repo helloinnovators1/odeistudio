@@ -1716,3 +1716,28 @@ The 30-module inventory remains 4 built foundations, 24 partial and 2 planned. U
 - PR #359 remains conflicted and requires a deliberate base/head reconciliation. Do not merge or infer that the lifecycle bridge is complete.
 
 The ecosystem inventory remains 4 built foundations, 24 partial and 2 planned. Open feature branches and queued jobs do not change these classifications. No production release or NEXUS write-capability enablement is authorized by this status update.
+
+
+## 60.45 Exact-head follow-up — 2026-12-22 (dependency and desktop matrix)
+
+### PR #365 latest head and checks
+
+Latest PR #365 head: `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`. The desktop compatibility script now patches only the recognized legacy node-gyp/tar-v8 source layout; it treats an unfamiliar upstream layout as not requiring the legacy patch and rejects a partially matching layout. This avoids an unconditional failure on newer upstream layouts while refusing unsafe partial rewrites.
+
+Fresh exact-head pull-request workflows:
+- API CI run 51038968061: all eight jobs passed, including MongoDB integration, Windows and Ubuntu Python matrices, web, desktop security and production smoke.
+- Security Scanning run 51038968010: all five jobs passed, including CodeQL, secret scanning, Python, desktop and web dependency audits.
+- API Container Build run 51038968355: build-and-smoke passed.
+- Desktop Release run 51038968020: Windows and Linux packaging passed, including compatibility patch step, native PTY rebuild, application packaging, packaged renderer verification, checksums and artifact upload. macOS job 157611875662 was queued at the latest poll and has not yet completed.
+
+PR #365 is open, draft and currently reported mergeable. It is not merged. Do not claim the desktop matrix fully green until the macOS job passes. No production deployment or NEXUS write enablement is implied.
+
+### PR #360 desktop matrix completion
+
+PR #360 Desktop Release run 51032549838 now shows all three platform package jobs completed successfully: Windows job 157579866932, Linux job 157579867997 and macOS job 157579865077. This supersedes the prior snapshot that described macOS as queued. API CI, API Container Build and Security Scanning on PR #360's recorded head also passed. PR #360 remains draft/open/unmerged; its deployment-owned grants are not yet tenant/project-scoped and do not complete the live MCP governance lifecycle.
+
+### Current pull request state and release boundary
+
+PRs #351, #353, #360, #361, #362, #363, #364 and #365 are open and unmerged at this refresh; #351, #353, #360, #364 and #365 are draft. GitHub reports these PRs mergeable at the current metadata poll. Mergeability does not mean independent review, merge approval or release acceptance.
+
+The module catalogue remains 4 built foundations, 24 partial and 2 planned. Feature branches and passing checks do not change mainline module classification. The live NEXUS approval-consumer bridge, durable patch-apply transaction/recovery, tenant/project-scoped MCP grant lifecycle, persistent worker acceptance and ODID/MongoDB/production deployment acceptance remain outstanding. Keep write-capable tools disabled and production deployment on hold until those gates have exact evidence.
