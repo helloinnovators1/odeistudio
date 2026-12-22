@@ -1926,3 +1926,20 @@ The branch now carries the already-tested dependency remediation from PR #365:
 The new exact-head CI/security/desktop matrix for 76a454715777cb714a08b25b146c6db77dff684a is running: production-smoke-script passed; web, MongoDB integration, Python test jobs, desktop-security, dependency audits, CodeQL and platform packaging remain in progress or queued at the latest poll. No green result is claimed. The separate Vercel status failed with a build-rate-limit message; no preview or production deployment is claimed.
 
 PR #371 remains open/draft/unmerged. This remediation does not alter production configuration or database state. NEXUS write-capable tools remain disabled pending the complete durable approval-to-execution lifecycle.
+
+ 
+## 60.51 — Desktop Release failure root cause and corrective PR (2026-12-22)
+
+After PR #371's API CI and Security Scanning suites passed, its Desktop Release workflow failed on Windows and Linux; macOS was cancelled after the matrix failure. The exact logs for jobs 158029672924 (Windows) and 158029673881 (Linux) show both failed at `npm run patch:node-gyp` with:
+`Unsupported node-gyp install.js layout; refusing an unsafe partial patch`.
+
+The failure was caused by a compatibility-script assumption, not a native compiler error: PR #371 resolves node-gyp 13.2.0 and tar 8.0.5, while the local patcher only recognizes the older node-gyp 13.1.x stream pipeline. I inspected the upstream node-gyp v13.2.0 `lib/install.js`; it already implements tar v8 input-stream handling using `tar.extract({ input: source.iterator(...) })` and `finished(source.resume())`.
+
+Opened stacked corrective PR #372, targeting PR #371's dependency-remediated branch:
+- Adds installed node-gyp/tar version detection.
+- Skips the legacy source patch for pre-tar-v8 or node-gyp 13.2.0+.
+- Retains the legacy compatibility patch for older node-gyp versions paired with tar 8.
+- Adds regression tests for both paths.
+- PR #372 head: `c32477d8877a6dc340de66632586f4b012037819`.
+
+PR #372 was reported mergeable after initial GitHub metadata refresh. Its exact-head workflow runs had not yet appeared at the latest poll; no passing result is claimed. PR #371 remains open/draft/unmerged. No release assets were published and no production deployment occurred.
