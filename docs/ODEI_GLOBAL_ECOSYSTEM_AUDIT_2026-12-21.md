@@ -1857,3 +1857,20 @@ The live NEXUS inspection route remains read-only/review-only: it constructs a p
 The module catalogue's branch-local count remains 30 entries: 4 built foundations, 24 partial and 2 planned. These are not 30 completed production modules. Unmerged PRs must be reported as branch work, not mainline implementation.
 
 No PR was merged, no production database or deployment was modified, no Vercel quota was bypassed, and no NEXUS write-capable tool was enabled in this refresh.
+
+
+## 60.49 — 2026-12-22 NEXUS multi-agent feature-branch reconciliation
+
+### Issue #89 verified capability inventory
+
+A fresh read of issue #89 confirms that the NEXUS runtime feature branch `feat/nexus-real-local-demo-runtime` contains a substantial governed multi-agent implementation, not yet integrated into protected `main`. The issue records feature-branch integrations for immutable snapshot/DAG provenance (#216, #226, #229), authenticated cancellation (#217, #219), Companion receipts and continuation consent (#220), authorization-boundary tests (#221), specialist role ceilings and durable child consent/identity/leases/checkpoints/revocation (#223–#225), a governed read-only specialist worker (#227), planner and review-only implementer (#230–#231), approved test-engineer run binding and isolated execution-worker bridge (#237–#239), bounded secret-redacted execution evidence (#240), and Anthropic governed tool-use conversion/replay (#241).
+
+This means the multi-agent workstream is substantially implemented in a feature branch, but it is not a live production multi-agent service. Remaining acceptance includes independent per-child worktrees and concurrent workspace isolation, conflict resolution and human-reviewed merge handoff, parent/child result aggregation and richer progress/checkpoint history, persistent production worker hosting and monitoring, live provider/ODID acceptance, Companion apply and fresh-snapshot verification, and the complete owner-approved plan → proposal → apply → test → repair → acceptance journey. The alternative architecture in #222 is explicitly not to be merged wholesale; #228 is superseded; #232 needs exact-head revalidation.
+
+### Catalogue reconciliation rule
+
+M17 must describe the feature-branch specialist orchestration and worker foundations while retaining a partial status until independent worktrees, conflict controls and production acceptance pass. M10 remains partial because the live inspection route does not wire the durable approval consumer. M28 remains planned as a complete end-to-end autonomous agent loop even though substantial components exist in feature branches. Feature-branch integration is not protected-main integration.
+
+### Safety boundary
+
+No write-capable NEXUS tools, merge authority or deployment authority are granted to specialist agents by this finding. Owner approvals, isolated execution and Companion hash-checked application remain separate gates. No production deployment or protected-main merge was performed.
