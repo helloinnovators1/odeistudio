@@ -1706,3 +1706,13 @@ GitHub currently reports PRs #351 and #353 as mergeable, but both remain draft/o
 ### Safety and completeness boundary
 
 The 30-module inventory remains 4 built foundations, 24 partial and 2 planned. Unmerged feature branches must not be counted as mainline implementation. The live NEXUS approval-consumer integration, tenant/project-scoped MCP policy, durable patch transactions, production worker acceptance and production ODID/MongoDB/deployment acceptance remain outstanding. No production write capability or production deployment is enabled by this documentation refresh.
+
+
+## Exact-head security and desktop follow-up — 2026-12-22 (continued)
+
+- PR #364 head `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98`: API CI run 51034277784 and API Container Build run 51034277814 passed. Security Scanning run 51034277780 failed in both Desktop and Web dependency audits; Python dependency audit, CodeQL and secret scanning passed. Desktop audit identified vulnerable `plist <5.0.1` and `semver <=7.8.5` in the Electron Builder dependency tree. Web audit identified vulnerable `dompurify <=3.4.18` through Monaco. These failures are actionable dependency findings, not application-code scan findings.
+- PR #365 was opened to carry the NEXUS validation slice plus web DOMPurify 3.5.1 lockfile/manifest remediation and desktop plist 5.0.1 / semver 7.8.6 overrides. Its exact head is `dd153cd68aeaf2f948346f316db7d59c886e2dc3`. API CI run 51038344001, Desktop Release 51038344018, Security Scanning 51038344023 and API Container Build 51038344118 were queued at the latest refresh; no result is claimed.
+- PR #360 Desktop Release run 51032549838 had Linux and Windows package jobs succeed but macOS was cancelled. The cancelled macOS job was explicitly re-run (GitHub accepted the rerun); its new result is pending.
+- PR #359 remains conflicted and requires a deliberate base/head reconciliation. Do not merge or infer that the lifecycle bridge is complete.
+
+The ecosystem inventory remains 4 built foundations, 24 partial and 2 planned. Open feature branches and queued jobs do not change these classifications. No production release or NEXUS write-capability enablement is authorized by this status update.
