@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -70,6 +71,34 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
     for specification in properties.values():
         if not isinstance(specification, Mapping) or specification.get("type") not in allowed_types:
             raise ValueError("tool property schema is unsupported")
+        for key in ("minimum", "maximum"):
+            bound = specification.get(key)
+            if bound is not None and (
+                isinstance(bound, bool) or not isinstance(bound, (int, float))
+                or (isinstance(bound, float) and not math.isfinite(bound))
+            ):
+                raise ValueError("tool numeric bound is invalid")
+        for key in ("minLength", "maxLength", "minItems", "maxItems"):
+            bound = specification.get(key)
+            if bound is not None and (isinstance(bound, bool) or not isinstance(bound, int) or bound < 0):
+                raise ValueError("tool size bound is invalid")
+        enum = specification.get("enum")
+        if enum is not None and (
+            not isinstance(enum, list)
+            or _contains_non_finite_number(enum)
+        ):
+            raise ValueError("tool enum is invalid")
+
+
+def _contains_non_finite_number(value: Any) -> bool:
+    """Detect NaN/Infinity recursively in JSON-like values, including nested containers."""
+    if isinstance(value, float):
+        return not math.isfinite(value)
+    if isinstance(value, Mapping):
+        return any(_contains_non_finite_number(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_non_finite_number(item) for item in value)
+    return False
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
@@ -90,7 +119,8 @@ def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) ->
         valid = (
             (expected == "string" and isinstance(value, str))
             or (expected == "integer" and isinstance(value, int) and not isinstance(value, bool))
-            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+            or (expected == "number" and isinstance(value, (int, float)) and not isinstance(value, bool)
+                and (not isinstance(value, float) or math.isfinite(value)))
             or (expected == "boolean" and isinstance(value, bool))
             or (expected == "object" and isinstance(value, dict))
             or (expected == "array" and isinstance(value, list))
@@ -188,7 +218,8 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
