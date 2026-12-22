@@ -204,3 +204,8 @@ PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` passed API CI (8/8), Sec
 - PR #367's latest recorded Security Scanning workflow completed successfully on its then-current head. The PR remains open and unmerged; its exact-head state must be refreshed after any further docs commits.
 - PR #368 adds registry-level approval-consumer retry handling, per-registry concurrent replay protection, strict callback validation, finite expiry checks and approval-ID validation. API CI passed on an earlier head, but its latest added approval-validation tests are awaiting exact-head workflow evidence. Its initial security failures were caused by dependency versions on the branch before it carried PR #365's overrides; dependency files were copied from PR #365's branch into #368, and the PR is stacked on that dependency branch. Re-run exact-head security checks before acceptance.
 - These PR results do not change module acceptance classifications: NEXUS approval-to-execution remains partial, write tools remain disabled, and production release remains blocked by identity, database, worker and deployment acceptance.
+
+
+### PR #369 replacement note
+
+The initial approval-registry PR #368 was closed unmerged after dependency-file duplication caused a mergeability conflict against the dependency remediation base. Its code and tests were carried into replacement PR #369, based directly on PR #365's dependency branch. PR #369 changes only the governed registry and its tests; exact-head API CI and Security Scanning are pending. The module remains partial and write-capable NEXUS tools remain disabled.
