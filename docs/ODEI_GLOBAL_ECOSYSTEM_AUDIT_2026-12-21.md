@@ -1426,3 +1426,33 @@ The following primary and research sources were reviewed for this refresh. These
 7. **Supply-chain release:** pin dependencies, generate SBOM/provenance, scan lockfiles and packaged artifacts, and require exact-head CI plus independent review.
 
 These are new research-derived acceptance requirements, not claims of completed implementation. Existing production NO-GO gates remain unchanged.
+
+
+### 60.35 Exact-head CI reconciliation and module-catalog source-of-truth warning — 2026-12-21
+
+This entry records a fresh workflow inspection after the prior audit update. It distinguishes the current mainline baseline from open branch candidates.
+
+#### Current module-count reconciliation
+
+- `main:docs/MODULE_CATALOG.md` still reports the historical 4 built / 23 partial / 3 planned count and carries a 2026-12-03 status header.
+- The corrected row-level inventory is on branch `docs/current-module-status-20261221`: 30 rows, 4 built foundations / 24 partial / 2 planned. That correction is not yet merged to main.
+- PR #358 updates README status language/counts but does not itself update the canonical catalog. Keep PR #353 (catalog correction) and PR #358 (README reconciliation) coordinated; do not represent the corrected catalog as mainline state until the catalog PR is merged.
+- The module classification still means foundations, not production-ready modules. Open PRs and green feature-branch checks are not merged implementation.
+
+#### Fresh exact-head workflow evidence
+
+- PR #351 audit-branch commit `4ef15567b62956fecab8f3e71d2d0227fc95fd5a` has a completed Security Scanning run `50994575158`. CodeQL, secret scanning, web dependency audit and Python dependency audit passed; Desktop dependency audit failed.
+- The failing desktop audit reports `plist <5.0.1` (high severity) and nested `semver 7.0.0–7.8.5` (moderate), with the vulnerable dependency path through Electron packaging dependencies. Do not mark PR #351 fully green.
+- PR #358 README commit `0135a70a8ebb6cfd2410d8c7f63c1da357109544` has completed Security Scanning run `50992981007`: CodeQL, secret scanning and Python audit passed; web dependency audit failed on vulnerable `dompurify <=3.4.18`; desktop audit failed on `plist <5.0.1` and nested `semver`.
+- PR #358 Desktop Release run `50992981115` failed on Windows and Linux packaging; macOS was cancelled. This is not a successful desktop validation.
+- The known consolidated candidate PR #328 records a separate exact-head green API/security/desktop matrix at `598b6cab60b1ffcee15bf37557679bff9eb6337a`, including DOMPurify 3.5.1 and the node-gyp/tar-v8 compatibility fix. PR #328 is still open/draft/unmerged. Its green run does not transfer to PR #351 or #358, and main remains vulnerable until the fix is merged and re-scanned.
+
+#### Required follow-up
+
+1. Coordinate the catalog correction in PR #353 with README reconciliation in PR #358; after merge, verify both files on main show the same 4/24/2 count and current date.
+2. Rebase or otherwise integrate the reviewed dependency remediation from PR #328 into documentation PR validation branches without weakening audits; rerun exact-head web, desktop, API and security checks.
+3. Inspect the PR #358 Windows/Linux packaging failures separately from dependency audit failures; do not assume the PR #328 fix alone resolves them.
+4. Keep PR #351 and #358 unmerged until exact-head required checks and independent review are complete.
+5. Preserve the production NO-GO gate until MongoDB, ODID, NEXUS write authorization, worker/Companion recovery and authenticated staging acceptance are evidenced.
+
+This is a status/evidence reconciliation only. It does not claim that the failed checks have been fixed, that any PR is merged, or that production is ready.
