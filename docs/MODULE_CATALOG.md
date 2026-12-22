@@ -38,7 +38,7 @@ No “built foundation” label implies production-ready.
 | M14 | Durable execution runs, events and history | Partial | Persisted runs, leases, cancellation/history foundations; failure/race/recovery acceptance |
 | M15 | Isolated OCI execution sandbox | Partial | OCI restrictions and bounded execution; dedicated hardened runtime and hostile-code acceptance |
 | M16 | Execution worker lifecycle and fleet operations | Partial | Worker/lease foundations; deployed fleet, monitoring, scale, crash/recovery drills |
-| M17 | Parallel jobs/worktree orchestration | Partial | Durable job foundations; end-to-end agent/worktree orchestration |
+| M17 | Parallel agents and worktree orchestration | Partial | Issue #89 records specialist role ceilings, durable owner consent/child identity/leases/checkpoints/revocation, governed read-only workers, planner and review-only implementer, approved test-engineer binding, isolated worker bridge and bounded secret-redacted reviewer evidence integrated in `feat/nexus-real-local-demo-runtime` (PRs #223–#241). Not protected-main/live-service acceptance. Independent child worktrees, concurrent workspace isolation, conflict resolution, parent/child aggregation, production worker hosting and live end-to-end acceptance remain open. |
 | M18 | MAC server-enforced platform RBAC | Partial | Server-owned issuer/subject assignments; operator provisioning, full policy tests and review |
 | M19 | MAC environment revisions and approvals | Partial | Draft/revision/two-person approval/promote/rollback draft; external vault/provider acceptance |
 | M20 | MAC deployment ledger and worker | Partial | Deployment attempt/worker foundation; real provider reconciliation, rollback and worker operations |
