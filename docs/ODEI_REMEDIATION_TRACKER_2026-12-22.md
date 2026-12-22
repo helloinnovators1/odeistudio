@@ -393,3 +393,10 @@ The NEXUS live route remains read/proposal-only. PR #369's registry retry harden
 PR #371's API CI and Security Scanning passed on head `76a454715777cb714a08b25b146c6db77dff684a`, but Desktop Release failed on Windows and Linux in `npm run patch:node-gyp`. Both logs showed the old compatibility patcher rejecting the changed `node-gyp install.js` layout. The dependency branch now resolves node-gyp 13.2.0, whose upstream source already supports tar v8; the local patcher still expected the older 13.1.x source pattern.
 
 Corrective stacked PR #372 was opened against PR #371's branch. It detects installed versions, skips the legacy patch for node-gyp 13.2.0+, preserves the legacy path for older versions, and adds tests for both. Head: `c32477d8877a6dc340de66632586f4b012037819`. Exact-head workflow runs had not appeared at the latest poll; validation is pending. Do not count Desktop packaging as passed until the full Windows/macOS/Linux matrix succeeds.
+
+ 
+## 2026-12-22 — PR #372 exact-head Actions scheduling
+
+Latest PR #372 head: `910214e2925f510890fce5ea4df4b224d4793517`. The compatibility fix now checks node-gyp's nested tar package before the root-hoisted package and tests both upstream node-gyp 13.2.0 + tar 8.0.5 and legacy node-gyp 13.1.0 + tar 8.0.5 behavior.
+
+GitHub created exact-head API CI run 51173140823 and Security Scanning run 51173140867, but both are pending with zero jobs. This matches the Actions scheduling issue #269. No validation pass is claimed until jobs are assigned and complete. PR #372 remains open/draft/mergeable, stacked on PR #371. Desktop packaging is still blocked pending exact-head Windows/Linux/macOS acceptance.
