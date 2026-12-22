@@ -1397,3 +1397,32 @@ Security research reinforces defense-in-depth for tool-using code agents. A Nove
 7. Keep M28/M29 runtime work aligned with ODEI's MongoDB task/event model and existing worker/approval architecture; do not add a competing orchestration framework as a substitute for missing lifecycle guarantees.
 
 These are design implications derived from the cited research, not claims that ODEI has already implemented the corresponding capabilities.
+
+
+## 2.1 Current external research additions and architecture decisions
+
+The following primary and research sources were reviewed for this refresh. These references inform design decisions; they do not establish that ODEI has implemented or passed the corresponding controls.
+
+| Research source | Findings relevant to ODEI | Required architecture consequence |
+|---|---|---|
+| [MCP Authorization specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization) | HTTP-based MCP authorization is based on OAuth security conventions and protected-resource / authorization-server metadata discovery. | ODID/MCP remote authorization must validate issuer, audience/resource, scopes, expiry and discovery metadata. Do not forward upstream bearer tokens blindly. |
+| [OWASP MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html) | Least privilege, narrow per-server credentials, short-lived tokens, tool-schema integrity, and server-enforced read-only controls are central. | Keep capability grants per tenant, principal, server and tool; enforce read-only at the downstream service/database, not only in model prompt or argument inspection. |
+| [MCP Security Best Practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices) | Confused-deputy, consent binding, state-handle hijacking, URL validation and local command execution are material threats. | Bind continuation/approval handles to authenticated principal + tenant + project + operation + expiry; require explicit consent for local MCP configuration; validate OAuth URL schemes; sandbox local servers. |
+| [OWASP Secure MCP Development guide](https://github.com/OWASP/MCP-Security-Testing-Guide/blob/main/04.%20Secure%20MCP%20Development.md) | Authentication and authorization must be checked at client, user, session, server, tool, downstream API and object levels. | Add object-level authorization at every tool dispatch and downstream call; never treat local transport or possession of a random handle as identity. |
+| [MongoDB multi-tenant architecture guidance](https://www.mongodb.com/docs/atlas/build-multi-tenant-arch/) | Shared collections with a tenant key can scale but application-layer isolation must be correct; database-per-tenant offers stronger isolation at higher operational cost. | Choose and document ODEI tenancy model explicitly; enforce tenant predicates centrally, test cross-tenant negative cases, and index for tenant-scoped access. Avoid per-tenant collections in one database. |
+| [MongoDB transactions](https://www.mongodb.com/docs/manual/core/transactions/) | Multi-document ACID transactions are supported on suitable replica-set/sharded deployments; single-document writes are already atomic. | Use transactions only where atomicity spans documents (approval consume + task/lease/evidence); test on the actual production topology. Do not infer transaction readiness from a successful connection. |
+| [OpenHands Software Agent SDK paper](https://arxiv.org/abs/2511.03690) | Production agent architecture benefits from composable agent interfaces, portable sandboxed execution, lifecycle control and model-agnostic routing. | Reuse the architectural patterns, not an additional orchestration core: keep ODEI's durable task, approval, tenant and audit state authoritative. |
+| [Survey of AI coding agents and ecosystems](https://link.springer.com/article/10.1007/s41019-026-00371-9) | Coding agents span IDE, CLI, task-agent and platform patterns; public evidence supports bounded task execution rather than dependable unrestricted end-to-end ownership. | Define autonomy as bounded, observable, permissioned tasks with measurable acceptance—not unrestricted production autonomy. |
+| [Google Cloud AI workload security guidance](https://docs.cloud.google.com/kubernetes-engine/security/ai-security-best-practices) | AI workloads require isolation, workload identity, network policy and least-privilege access. | Run training and hostile-code execution outside public API processes with isolated workers, workload identity, default-deny egress, resource quotas and tenant-specific artifact permissions. |
+
+### Cross-cutting acceptance tests derived from this research
+
+1. **Authorization matrix:** deny cross-tenant, cross-project, wrong-owner, wrong-audience, expired, revoked and replayed credentials/handles for every API and tool route.
+2. **Approval replay/race:** two or more concurrent workers cannot consume one approval; binding changes invalidate the approval; expired approvals cannot execute.
+3. **MCP threat suite:** malicious tool descriptions, prompt-injected tool output, confused-deputy OAuth, forged state handles, unsafe authorization URLs, and local command/configuration injection are rejected or safely contained.
+4. **Execution isolation:** verify filesystem, process, network, CPU, memory, time and artifact boundaries under adversarial workloads; test worker crash and lease expiry.
+5. **MongoDB readiness:** validate replica-set/sharded transaction behavior, least-privilege roles, tenant indexes, backup/PITR and an actual restore drill before traffic cutover.
+6. **Agent reliability:** evaluate task success, patch correctness, independent test verification, recovery after interruption, reproducibility, cost and human approval burden on representative repository tasks.
+7. **Supply-chain release:** pin dependencies, generate SBOM/provenance, scan lockfiles and packaged artifacts, and require exact-head CI plus independent review.
+
+These are new research-derived acceptance requirements, not claims of completed implementation. Existing production NO-GO gates remain unchanged.
