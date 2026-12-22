@@ -83,7 +83,7 @@ def test_mcp_gateway_rejects_unannotated_or_mutating_tools():
 
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     with pytest.raises(McpGatewayError):
-        McpGateway(config(), client=client).agent_tools()
+        McpGateway(config(), client=client).agent_tools(organization_id="org-1", project_id="project-1")
     client.close()
 
 
@@ -115,7 +115,7 @@ def test_mcp_gateway_rejects_schema_changes_between_discovery_and_call():
 
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     gateway = McpGateway(config(), client=client)
-    definition = gateway.agent_tools()[0]
+    definition = gateway.agent_tools(organization_id="org-1", project_id="project-1")[0]
     with pytest.raises(McpGatewayError, match="schema changed"):
         definition["handler"]({"query": "test"})
     client.close()
@@ -171,7 +171,7 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
 
     client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
     with pytest.raises(McpGatewayError):
-        McpGateway(config(), client=client).agent_tools()
+        McpGateway(config(), client=client).agent_tools(organization_id="org-1", project_id="project-1")
     client.close()
 
 def test_mcp_configuration_rejects_duplicate_json_object_keys():
