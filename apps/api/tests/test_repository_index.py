@@ -157,3 +157,93 @@ def test_rejects_workspace_root_replacement_after_index_authorization(tmp_path):
     assert result.indexed == 0
     assert result.skipped == 1
     assert index.search("untrusted replacement") == []
+
+
+@pytest.mark.parametrize(
+    "option",
+    ["max_files", "max_file_bytes", "max_total_bytes"],
+)
+@pytest.mark.parametrize("value", [True, False])
+def test_rejects_boolean_index_resource_limits(tmp_path, option, value):
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path, **{option: value})
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("regex", "false"),
+        ("regex", 1),
+        ("case_sensitive", "false"),
+        ("case_sensitive", 0),
+        ("regex", None),
+        ("case_sensitive", None),
+    ],
+)
+def test_search_rejects_non_boolean_mode_flags(tmp_path, option, value):
+    (tmp_path / "a.txt").write_text("hello", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    with pytest.raises(RepositoryIndexError, match="must be booleans"):
+        index.search("hello", **{option: value})
+
+
+@pytest.mark.parametrize(
+    "option",
+    ["max_files", "max_file_bytes", "max_total_bytes"],
+)
+@pytest.mark.parametrize("value", [1.0, "10", None])
+def test_rejects_non_integer_index_resource_limits(tmp_path, option, value):
+    with pytest.raises(ValueError, match="outside the supported range"):
+        RepositoryIndex(tmp_path, **{option: value})
+
+
+@pytest.mark.parametrize(
+    ("option", "maximum"),
+    [
+        ("max_files", 5_000),
+        ("max_file_bytes", 1_048_576),
+        ("max_total_bytes", 64 * 1024 * 1024),
+    ],
+)
+@pytest.mark.parametrize("boundary", ["minimum", "maximum", "zero", "above_maximum"])
+def test_repository_index_resource_limit_integer_boundaries(
+    tmp_path, option, maximum, boundary
+):
+    value = {
+        "minimum": 1,
+        "maximum": maximum,
+        "zero": 0,
+        "above_maximum": maximum + 1,
+    }[boundary]
+    if boundary in {"minimum", "maximum"}:
+        index = RepositoryIndex(tmp_path, **{option: value})
+        assert getattr(index, option) == value
+    else:
+        with pytest.raises(ValueError, match="outside the supported range"):
+            RepositoryIndex(tmp_path, **{option: value})
+
+
+@pytest.mark.parametrize(
+    "query",
+    [r"(a+)+$", r"(a|aa)+$", r"\1", r"a{1001}", r"a*a*", r"a{2}b{2}", r"a{,3}b{,3}"],
+)
+def test_regex_search_rejects_backtracking_and_unbounded_patterns(tmp_path, query):
+    (tmp_path / "a.txt").write_text("a" * 2000, encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    with pytest.raises(RepositoryIndexError):
+        index.search(query, regex=True)
+
+
+def test_regex_search_allows_bounded_safe_subset(tmp_path):
+    (tmp_path / "module.py").write_text("module.py\nother.txt\n", encoding="utf-8")
+    index = RepositoryIndex(tmp_path)
+    index.rebuild_or_update()
+
+    hits = index.search(r"\w+\.py", regex=True)
+
+    assert len(hits) == 1
+    assert hits[0].snippet == "module.py"

@@ -45,6 +45,82 @@ class RepositoryIndexError(ValueError):
     """The requested repository index operation violates safety or resource limits."""
 
 
+def _compile_bounded_regex(query: str) -> re.Pattern[str]:
+    """Compile a deliberately restricted regex subset with bounded backtracking.
+
+    Groups, alternation and backreferences are excluded. Only one repetition
+    operator is accepted per expression; explicit bounds cannot exceed 1,000.
+    """
+    in_class = False
+    escaped = False
+    quantifiers = 0
+    index = 0
+    can_be_lazy = False
+
+    while index < len(query):
+        character = query[index]
+        if escaped:
+            if character.isdigit() and character != "0":
+                raise RepositoryIndexError("regex backreferences are not supported")
+            escaped = False
+            can_be_lazy = False
+            index += 1
+            continue
+        if character == "\\":
+            escaped = True
+            can_be_lazy = False
+            index += 1
+            continue
+        if in_class:
+            if character == "]":
+                in_class = False
+            index += 1
+            continue
+        if character == "[":
+            in_class = True
+            can_be_lazy = False
+            index += 1
+            continue
+        if character in "()|":
+            raise RepositoryIndexError("regex groups and alternation are not supported")
+        if character == "?" and can_be_lazy:
+            can_be_lazy = False
+            index += 1
+            continue
+        if character in "*+?":
+            quantifiers += 1
+            if quantifiers > 1:
+                raise RepositoryIndexError("regex permits only one repetition operator")
+            can_be_lazy = True
+            index += 1
+            continue
+        if character == "{":
+            match = re.match(r"\{(\d+)(?:,(\d*)?)?\}", query[index:])
+            if not match:
+                raise RepositoryIndexError("regex repetition syntax is unsupported")
+            lower = int(match.group(1))
+            upper_text = match.group(2)
+            if lower > 1000 or (upper_text and int(upper_text) > 1000):
+                raise RepositoryIndexError("regex repetition bounds cannot exceed 1000")
+            if upper_text and lower > int(upper_text):
+                raise RepositoryIndexError("regex repetition lower bound exceeds upper bound")
+            quantifiers += 1
+            if quantifiers > 1:
+                raise RepositoryIndexError("regex permits only one repetition operator")
+            can_be_lazy = True
+            index += len(match.group(0))
+            continue
+        if character == "}":
+            raise RepositoryIndexError("regex repetition syntax is unsupported")
+        can_be_lazy = False
+        index += 1
+
+    try:
+        return re.compile(query)
+    except re.error as exc:
+        raise RepositoryIndexError("regex expression is invalid") from exc
+
+
 @dataclass(frozen=True)
 class IndexedFile:
     path: str
@@ -207,12 +283,13 @@ class RepositoryIndex:
         self.root = supplied.resolve(strict=True)
         root_info = self.root.stat()
         self._root_identity = (root_info.st_dev, root_info.st_ino)
-        if not (1 <= max_files <= _MAX_FILES):
-            raise ValueError("max_files is outside the supported range")
-        if not (1 <= max_file_bytes <= _MAX_FILE_BYTES):
-            raise ValueError("max_file_bytes is outside the supported range")
-        if not (1 <= max_total_bytes <= _MAX_TOTAL_BYTES):
-            raise ValueError("max_total_bytes is outside the supported range")
+        for name, value, maximum in (
+            ("max_files", max_files, _MAX_FILES),
+            ("max_file_bytes", max_file_bytes, _MAX_FILE_BYTES),
+            ("max_total_bytes", max_total_bytes, _MAX_TOTAL_BYTES),
+        ):
+            if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= maximum:
+                raise ValueError(f"{name} is outside the supported range")
         self.max_files = max_files
         self.max_file_bytes = max_file_bytes
         self.max_total_bytes = max_total_bytes
@@ -330,12 +407,16 @@ class RepositoryIndex:
     ) -> list[SearchHit]:
         if not isinstance(query, str) or not query or len(query) > _MAX_QUERY_LENGTH:
             raise RepositoryIndexError("search query must contain 1 to 512 characters")
+        if not isinstance(regex, bool) or not isinstance(case_sensitive, bool):
+            raise RepositoryIndexError("regex and case_sensitive must be booleans")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= _MAX_RESULTS:
             raise RepositoryIndexError("search limit must be between 1 and 100")
-        try:
-            pattern = re.compile(query if regex else re.escape(query), 0 if case_sensitive else re.IGNORECASE)
-        except re.error as exc:
-            raise RepositoryIndexError("search expression is invalid") from exc
+        if regex:
+            pattern = _compile_bounded_regex(query)
+            if not case_sensitive:
+                pattern = re.compile(pattern.pattern, re.IGNORECASE)
+        else:
+            pattern = re.compile(re.escape(query), 0 if case_sensitive else re.IGNORECASE)
 
         hits: list[SearchHit] = []
         for relative in sorted(self._files):
