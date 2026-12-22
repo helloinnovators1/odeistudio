@@ -1789,3 +1789,14 @@ This remains a bounded registry correctness improvement. It does not add approva
 ### Approval hardening PR replacement
 
 PR #368 was closed unmerged because its branch duplicated dependency changes against its stacked base and GitHub reported it non-mergeable. Its registry implementation and tests were preserved in PR #369, a clean branch based directly on PR #365's dependency-remediation branch. PR #369 head is `408976e2f6582fb3258010327cfecd55f38a3b6a`, and GitHub metadata reported mergeable=true. Exact-head API CI run `51136934499` and Security Scanning run `51136934530` were pending with no jobs at the latest poll. The approval fix is not yet validated or merged.
+
+
+### Exact-head CI completion — PR #369
+
+PR #369 head `408976e2f6582fb3258010327cfecd55f38a3b6a` completed:
+- API CI run `51136934499`: all eight jobs passed.
+- Security Scanning run `51136934530`: all five jobs passed.
+- PR metadata reports mergeable=true; the PR remains draft/open/unmerged and is stacked on PR #365.
+The passing results validate the current registry-level retry/replay/expiry/identifier changes, not a live production approval-to-execution workflow. Approval intents, durable cross-process one-use consumption, encrypted continuation and principal/project/task binding remain outstanding.
+
+PR #367 latest Security Scanning run `51137123260` passed on head `124098b3990ad53acb8cdb96ab193237d1ada352`. PR #365 retains successful API CI, security, container and macOS/Linux/Windows Desktop Release results on head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`. All remain unmerged.
