@@ -927,3 +927,15 @@ This validates the narrow malformed-approval-metadata rejection tests and the ca
 New MCP governance finding from mainline source review: `mcp_gateway.py` requires remote `readOnlyHint` and schema-digest consistency, while `nexus_inspection.py` registers the resulting tools as `workspace.read` with `approval_required=False`. Because the read-only annotation is supplied by the remote server, it must not be treated as the sole authority grant. Require a tenant/project-scoped operator-owned local classification bound to server identity, tool name and schema digest; deny unclassified tools and treat remote annotations as consistency checks only. This is a newly documented hardening requirement, not a claim of a confirmed exploit.
 
 Module classification remains 4 built foundations / 24 partial / 2 planned on this branch. No module is promoted to production-complete by this update; mainline catalog remains stale until PR #353 is merged.
+
+## 2026-12-22 MCP local capability-grant implementation slice
+
+PR #360 (`fix/mcp-local-readonly-capability-grants-20261222`) introduces a fail-closed deployment-owned read-only grant:
+- Each MCP server configuration must now include `read_only_tools`.
+- Every configured `allowed_tools` entry must be explicitly present in that local grant list.
+- Discovery and call dispatch both re-check the local grant; remote `readOnlyHint` and schema-digest checks remain additional consistency controls.
+- Regression tests cover missing grants, incomplete grants and unrecognized grant names.
+
+This is intentionally a deployment-scoped first slice, not the final tenant/project-scoped operator registry. Existing non-empty MCP configurations require an explicit `read_only_tools` migration before this code can be deployed; otherwise startup fails closed. No production environment configuration was changed. MCP write tools remain disabled.
+
+PR #360 checks were in progress at the latest inspection; no passing result is claimed.
