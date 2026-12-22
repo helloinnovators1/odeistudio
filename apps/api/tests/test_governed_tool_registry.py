@@ -183,3 +183,35 @@ def test_approval_consumer_exception_fails_closed_without_poisoning_retry():
     assert registry.execute("run_diagnostics", args, approval=approval) == "ok"
     assert len(attempts) == 2
     assert calls == [args]
+
+
+
+def test_concurrent_calls_cannot_consume_the_same_approval_twice():
+    from concurrent.futures import ThreadPoolExecutor
+
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    args = {"profile": "python"}
+    approval = _approval(args)
+
+    def invoke():
+        try:
+            return registry.execute("run_diagnostics", args, approval=approval)
+        except GovernedToolError as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: invoke(), range(2)))
+
+    assert results.count("ok") == 1
+    assert sum("already been consumed" in item for item in results) == 1
+    assert calls == [args]
+
+
+def test_non_callable_approval_consumer_is_rejected_at_construction():
+    with pytest.raises(TypeError, match="approval_consumer must be callable"):
+        GovernedToolRegistry(
+            mode="agent", organization_id="org", project_id="project",
+            actor_issuer="https://identity.example", actor_subject="user",
+            approval_consumer=True, audit_sink=lambda _: None,
+        )
