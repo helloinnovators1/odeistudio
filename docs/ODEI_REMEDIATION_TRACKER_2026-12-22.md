@@ -243,3 +243,19 @@ Tests cover NaN, positive/negative infinity, booleans, expired values, blank IDs
 The PR is stacked on PR #365's dependency-remediation branch. Its web manifests/lockfile and desktop overrides now match that audited branch. Fresh exact-head API CI run `51136686714` and Security Scanning run `51136686696` were pending at the last poll, with no jobs yet returned. Previous API CI success applies to an earlier head only. No exact-head pass is claimed.
 
 PR #367 Security Scanning run `51128727481` completed successfully for the tracker branch's previously recorded head. The module catalogue PR #353 has a new Security Scanning run `51136746232` in progress; its latest documentation commit must be verified separately.
+
+
+## PR restructuring and latest approval hardening — 2026-12-22
+
+PR #368 was closed as superseded after its duplicated dependency-file edits caused a mergeability conflict against the dependency remediation base. No implementation was discarded.
+
+Replacement PR #369:
+- URL: https://github.com/helloinnovators1/odeistudio/pull/369
+- Branch: `fix/nexus-approval-consumer-retry-on-dependency-base-20261222`
+- Head: `408976e2f6582fb3258010327cfecd55f38a3b6a`
+- Base: `fix/nexus-and-dependency-audit-20261222` (PR #365)
+- Only the NEXUS registry and its tests are changed; audited dependency fixes are inherited from the base.
+- PR metadata currently reports mergeable=true.
+- Exact-head API CI run `51136934499` and Security Scanning run `51136934530` were pending at the last poll, with no jobs returned yet. Do not claim success until they complete.
+
+PR #368 is closed/unmerged and superseded by #369. Keep PR #365 open until its review and merge requirements are met. The NEXUS write gate remains closed.
