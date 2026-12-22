@@ -176,3 +176,32 @@ PR #354 validates the TypeScript compiler-backed offline indexer and exact guard
 ## PR #367 workflow sequencing
 
 PR #367 is intentionally based on PR #365's exact head so the dependency remediation is present in its commit ancestry. The earlier PR #366 was closed as superseded because it was created from `main` and its push-triggered dependency audit evaluated the vulnerable baseline even after its PR base was retargeted. Do not weaken the audit; require green checks on #365 and then the replacement tracker branch.
+
+
+## Production and CI infrastructure blockers — refreshed 2026-12-22
+
+### MongoDB readiness — issue #265 (P0, open)
+
+The latest recorded Atlas inspection of project ODEI-Studio-Production / cluster ODEICluster found:
+- FREE tier, AWS AF_SOUTH_1, MongoDB 8.0.40, state IDLE.
+- `odei_studio` reports 41 collections and 139 indexes but zero objects / zero dataSize; direct counts for core collections (projects, conversations, approvals, tasks, execution runs, provider connections, audit events, preferences, skills and repository-index state) also returned zero.
+- Atlas network access includes `0.0.0.0/0`.
+- Five database users have `readWrite` on `odei_studio`.
+
+This may be a new/unseeded database or a non-canonical production target. It is not safe to assume either. Before traffic cutover, confirm the canonical source and backup, verify migrations/collections/indexes/replica-set transaction support, audit users and narrow network access with a coordinated rollback plan, and run a restore drill. No database changes or traffic changes were performed. Keep production NO-GO.
+
+### Production frontend/API deployment — issue #84 (open)
+
+The latest recorded Vercel inspection found the ODEI project has only `VITE_BASE_PATH=/odeistudio/` in its environment inventory; the API base URL and ODID issuer/client/redirect/resource/scopes are absent. The separate API project has no verified live production deployment, production configuration or worker fleet. A READY standalone frontend does not prove that `https://zurios.vercel.app/odeistudio` serves a functioning authenticated ODEI application. Do not invent credentials or deploy around these missing dependencies.
+
+### GitHub Actions scheduling — issue #269 (open)
+
+GitHub Actions has previously shown workflow runs stuck pending with zero jobs across multiple unrelated PRs. This is a GitHub Actions control-plane/runner scheduling issue, not a successful check and not necessarily an application defect. Current PR #367 Security Scanning run `51127902684` was pending and returned zero jobs at the latest poll; PR #365 Desktop Release has Windows/Linux jobs passed but macOS job `157889099352` queued. Continue to distinguish queued, pending-with-zero-jobs, failed and passed states. Do not weaken protection or mark empty job arrays green. Repository/organization Actions settings, runner assignment and billing/policy telemetry are not available through this connector; escalate to repository/organization administrators or GitHub Support if the empty-job state persists.
+
+### Branch protection — issue #63 (open)
+
+The main branch ruleset is active and requires review plus CI/security contexts, but the exact emitted check-context mapping and independent-review acceptance still need a demonstration PR. Do not bypass the ruleset. Required-check manifests and workflow names must remain synchronized.
+
+### Project deletion and recovery — issue #170 (open)
+
+Project deletion remains disabled/not accepted until execution drain, Companion write barriers, snapshot archive validation, GridFS upload-intent recovery, audit atomicity, tenant isolation and fault-injected process restart are proven together. Preserve older stacked PRs until unique behavior is reconciled; do not merge legacy branches blindly.
