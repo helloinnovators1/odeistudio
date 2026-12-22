@@ -173,3 +173,8 @@ This addendum records the connected-repository refresh performed on 2026-12-22. 
 - PRs #361 and #362 remain open and non-draft; PR #363 remains open and non-draft. All three were reported mergeable at this refresh. Their prior exact-head security/container/API evidence must be tracked per commit; PR state alone is not a CI result.
 
 The live NEXUS inspection route remains read-only and does not pass a trusted approval consumer to its model-tool dispatcher. Keep write-capable tools disabled until a principal/project/task/run/tool/argument-bound approval intent is atomically consumed and durable restart/replay/competing-worker/audit-failure/result-verification tests pass. No production deployment or production database change is implied by this documentation refresh.
+
+
+### Exact-head follow-up — 2026-12-22 (dependency audit and packaging)
+
+PR #364 exact head `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98`: API CI and API Container Build passed. Security Scanning failed in Web and Desktop dependency audits: DOMPurify `<=3.4.18` via Monaco, plist `<5.0.1`, and semver `<=7.8.5` via Electron Builder. Python dependency audit, CodeQL and secret scanning passed. PR #365 was created to remediate these transitive dependencies and retain the NEXUS approval metadata validation tests; exact-head API CI, Desktop Release, Security Scanning and API Container Build were queued for head `dd153cd68aeaf2f948346f316db7d59c886e2dc3` at this refresh. PR #360's macOS packaging job was cancelled while Linux/Windows passed; the cancelled job was rerun and remains pending. None of these unmerged changes changes module status or production readiness.
