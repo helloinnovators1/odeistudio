@@ -1,9 +1,9 @@
 # Canonical ODEI Studio Module Catalog
 
-> **Current repository state (2026-12-03):** Module status must be read alongside the latest [PR and Branch Reconciliation](PR_RECONCILIATION_2026-12-03.md); open PRs and passing checks are not counted as merged or production accepted.
+> **Current repository state (2026-12-21):** The 30 module rows were recounted on 2026-12-21: 4 built foundations, 24 partial and 2 planned. This corrects the stale executive count (4/23/3) that did not match the row-level inventory. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
 
 
-**Snapshot date:** 2026-11-30 (branch-local; unmerged changes are identified in the inventory)  
+**Row-level recount:** 2026-12-21 (30 module rows; 4 built foundations, 24 partial, 2 planned)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -12,8 +12,8 @@
 | Status | Modules | Share |
 |---|---:|---:|
 | Built foundation | 4 | 13.3% |
-| Partial / in progress | 23 | 76.7% |
-| Planned / not built | 3 | 10.0% |
+| Partial / in progress | 24 | 80.0% |
+| Planned / not built | 2 | 6.7% |
 | **Total** | **30** | **100%** |
 
 No “built foundation” label implies production-ready.
@@ -31,24 +31,24 @@ No “built foundation” label implies production-ready.
 | M07 | Durable owner-scoped conversations | Built | Persistence, bounded transcripts, optimistic concurrency and tests; retention/encryption operational proof |
 | M08 | Attached-excerpt inspection tools | Partial | Bounded read-only excerpt tools; safe project-wide retrieval and provenance |
 | M09 | Durable task records and append-only task events | Built | Mongo-backed task persistence/events and workspace snapshot retention cleanup (PR #139); transaction-capable Mongo and full operational acceptance |
-| M10 | Task planning, approval and execution lifecycle | Partial | Plan/approval and task foundations; complete execution loop and failure handling |
+| M10 | Task planning, approval and execution lifecycle | Partial | PR #296 adds durable encrypted continuation, worker fencing and authenticated Stop/Resume on an unmerged branch. PR #357 adds a real-MongoDB concurrent approval-consumption race test on a separate unmerged branch; exact-head API CI passed 8/8, Security Scanning and API Container Build passed. This validates the tested one-use race, not full model-tool-loop integration or restart recovery. Live write-tool approval/atomic consumption integration, independent result verification, heartbeat/sweeper and crash/multi-worker security acceptance remain open. Keep write-capable tools disabled. |
 | M11 | Patch proposal creation and review | Partial | Persisted bounded proposals; complete multi-file transactional application |
-| M12 | Companion-approved local patch apply | Partial | Signed challenge-bound single-file apply; journaled multi-file transactions, rollback, crash recovery |
-| M13 | Repository indexing, intelligence and retrieval | Partial | PR #128 path/index hardening and PR #139 marker-safe deletion/lifecycle cleanup merged; this branch adds authenticated project-scoped exact search and source citations in the browser. Owner-approved retrieval-quality benchmark and semantic-provider acceptance remain |
+| M12 | Companion-approved local patch apply | Partial | Signed challenge-bound single-file apply; PRs #346/#350 add scoped journal/lease recovery hardening on unmerged branches. PR #346 exact-head API CI, API Container Build and Security Scanning succeeded; PR #350 exact-head API CI, API Container Build and Security Scanning succeeded. Complete multi-file transaction, before-image rollback, crash recovery and Windows/POSIX acceptance remain open. |
+| M13 | Repository indexing, intelligence and retrieval | Partial | Mainline path/index hardening and marker-safe deletion foundations are merged. PR #354 consolidates the TypeScript compiler indexer and guarded file reads/hard-link regression coverage on the dependency-remediation base; exact-head API CI passed 8/8 and Security Scanning passed 5/5. It remains draft/unmerged. Persistent incremental storage, multilingual coverage, deletion propagation, tenant isolation and measured semantic retrieval remain open. |
 | M14 | Durable execution runs, events and history | Partial | Persisted runs, leases, cancellation/history foundations; failure/race/recovery acceptance |
 | M15 | Isolated OCI execution sandbox | Partial | OCI restrictions and bounded execution; dedicated hardened runtime and hostile-code acceptance |
 | M16 | Execution worker lifecycle and fleet operations | Partial | Worker/lease foundations; deployed fleet, monitoring, scale, crash/recovery drills |
-| M17 | Parallel jobs/worktree orchestration | Partial | Durable job foundations; end-to-end agent/worktree orchestration |
+| M17 | Parallel agents and worktree orchestration | Partial | Issue #89 records specialist role ceilings, durable owner consent/child identity/leases/checkpoints/revocation, governed read-only workers, planner and review-only implementer, approved test-engineer binding, isolated worker bridge and bounded secret-redacted reviewer evidence integrated in `feat/nexus-real-local-demo-runtime` (PRs #223–#241). Not protected-main/live-service acceptance. Independent child worktrees, concurrent workspace isolation, conflict resolution, parent/child aggregation, production worker hosting and live end-to-end acceptance remain open. |
 | M18 | MAC server-enforced platform RBAC | Partial | Server-owned issuer/subject assignments; operator provisioning, full policy tests and review |
 | M19 | MAC environment revisions and approvals | Partial | Draft/revision/two-person approval/promote/rollback draft; external vault/provider acceptance |
 | M20 | MAC deployment ledger and worker | Partial | Deployment attempt/worker foundation; real provider reconciliation, rollback and worker operations |
 | M21 | MAD telemetry, incidents and alerting | Partial | Metrics/incident APIs and dashboard foundations; real telemetry, delivery, SLOs and on-call acceptance |
-| M22 | MCP gateway and tool governance | Partial | Configured server/schema foundation; provider lifecycle, policy and end-to-end governed tool loop |
+| M22 | MCP gateway and tool governance | Partial | PR #360 adds operator-owned read-only tool grants and strict config/catalogue checks; PR #370 (draft, unmerged, stacked on #360) adds exact organization/project scope pairs, authenticated request binding and dispatch-time scope recheck. Static deployment-owned scope only; dynamic grant lifecycle, tenant-admin provisioning/revocation and complete governed write-tool loop remain unimplemented. |
 | M23 | GitHub App and repository integration | Partial | GitHub App client foundations; production app installation, scopes, webhook and action acceptance |
-| M24 | Electron desktop host and privileged bridge | Partial | Desktop host/bridge exists; IPC security remediation PR, signing, installers and OS acceptance |
+| M24 | Electron desktop host and privileged bridge | Partial | Desktop host/bridge exists; PR #328 contains the consolidated node-gyp tar-v8 compatibility and DOMPurify 3.5.1 remediation; exact-head API CI, Security Scanning and macOS/Linux/Windows packaging passed. It remains draft/unmerged; signing, installer distribution and OS acceptance |
 | M25 | MAC synthetic demo-data controls | Partial / in implementation | PR #136 merged lifecycle API/console; PR #137 merged bounded read-only fixture preview. Product-wide demo filtering/labels and autonomous cross-module test journeys remain |
 | M26 | CI, unit/integration/browser automation and supply-chain checks | Partial | CI and security workflows exist; full coverage, deterministic acceptance, branch protection and platform matrix |
-| M27 | Authenticated browser QA, accessibility and visual regression | Partial | Playwright shell coverage plus this branch's authenticated ODID project repository-search/citation journey; conversation/task/patch/companion/MAC/MAD journeys, keyboard/screen-reader/axe checks and deterministic visual baselines remain |
+| M27 | Authenticated browser QA, accessibility and visual regression | Partial | Playwright shell coverage and the TypeScript indexer branch's browser E2E checks exist; authenticated end-to-end conversation/task/patch/Companion/MAC/MAD journeys, keyboard/screen-reader/axe checks and deterministic visual baselines remain. |
 | M28 | Complete autonomous agent loop: tools, verify, repair, review | Planned | Governed tools, isolated tests, repair loop, approvals and complete audit |
 | M29 | Agents Window, CLI, cloud/background agent experiences | Planned | Durable resumable sessions, user-facing UI/CLI and production runtime |
 | M30 | Provider/infrastructure operations and production release | Partial | Deployment matrix/docs; concrete adapters, staging, secrets, storage, monitoring, backup/restore and rollback acceptance |
@@ -66,3 +66,178 @@ A module is only **Built** after:
 ## Reconciliation policy
 
 This catalog is the canonical module count/status table. Update it in the same PR as module code, tests and roadmap changes. Historical snapshots are preserved but must be labeled historical and must not override the newest snapshot. Never infer completion from a design doc, PR existence, passing CI alone or a deployment status from an older commit.
+
+
+## Exact-head evidence refresh — 2026-12-21 (feature branches, not mainline)
+
+- PR #328 head `598b6cab60b1ffcee15bf37557679bff9eb6337a`: API CI, Security Scanning and Desktop Release completed successfully. The desktop workflow packaged macOS, Linux and Windows. PR remains draft/open/unmerged; mainline remediation still requires review, merge and a fresh mainline scan.
+- PR #354 head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`: API CI and Security Scanning both completed successfully (8/8 and 5/5 jobs). It remains draft/open/unmerged and does not complete issue #86.
+- PR #346 exact current head: API CI, API Container Build and Security Scanning succeeded. PR #350 exact current head: API CI, API Container Build and Security Scanning succeeded. Both remain draft/open/unmerged and do not complete issue #87.
+- PR #296 remains an unmerged NEXUS continuation implementation. Issue #88 remains open; no live write-capable tool is authorized.
+- The module totals remain 4 built foundations, 24 partial and 2 planned. Passing feature-branch checks do not change these module classifications or establish production readiness.
+
+
+### NEXUS concurrency regression evidence — 2026-12-21
+
+PR [#357](https://github.com/helloinnovators1/odeistudio/pull/357) adds a real-MongoDB race test for two consumers of the same approved tool intent, asserting exactly one winner and exact persisted authorization bindings. Its exact-head API CI, Security Scanning and API Container Build all passed (runs [50873652751](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652751), [50873652753](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652753), [50873652752](https://github.com/helloinnovators1/odeistudio/actions/runs/50873652752)). The PR is test-only and unmerged; it does not complete M10/issue #88 or enable write-capable tools. The real-MongoDB test must execute with its configured replica-set URI; a skipped integration test is not acceptance.
+
+## Fresh connected source and exact-head audit — 2026-12-21 (session refresh)
+
+### NEXUS live dispatch boundary
+
+Inspection of PR #296 head `09c121241db3e25346882294032bdff601989900` confirms that the bounded `run_nexus_agent` path still calls `governed_registry.execute(name, arguments)` without a trusted `ToolApproval`. The authenticated `/nexus/chat/inspect` route constructs its registry without an `approval_consumer` and registers attached-excerpt/MCP inspection tools with `approval_required=False`. The registry can validate and consume a typed approval when configured, and the Mongo lifecycle store has asynchronous approval issuance/approval/one-use consumption, but these pieces are not wired into this live model-tool dispatch path. The inspect route remains read-only; do not enable write tools by changing tool registration alone.
+
+Issue #88 also records a separate feature-stack test-engineer/worker integration (#237–#241). That progress must not be collapsed into a claim that the entire authenticated plan → approval → proposal → companion apply → fresh snapshot → test → repair → human acceptance journey is complete. Its stated acceptance and fault-injection gates remain open.
+
+### Exact-head workflow refresh
+
+- PR #296 head `09c121241db3e25346882294032bdff601989900`: API CI, Security Scanning and API Container Build completed successfully. This is continuation/stop-fencing validation, not governed write-dispatch acceptance.
+- PR #328 head `598b6cab60b1ffcee15bf37557679bff9eb6337a`: API CI, Security Scanning and Desktop Release completed successfully; macOS/Linux/Windows packaging jobs passed. PR remains draft/open/unmerged.
+- PR #346 head `ced158f26f2258ff48f31cce17a7b3e8ddcbfe5e` and PR #350 head `b05a7b772b2ae8fe85d46fb9a3a06cf72635ec0b`: API CI, API Container Build and Security Scanning completed successfully for both. Both remain draft/open/unmerged; focused Companion recovery/lease hardening does not complete all multi-file transaction acceptance.
+- PR #354 head `e0019abb1b19b03afa757f4032287ca6dd6aaedf`: API CI and Security Scanning passed; the hardened TypeScript indexer remains draft/open/unmerged and still lacks persistent incremental indexing, deletion propagation, tenant isolation and evaluated semantic retrieval.
+- PR #357 head `b019815c6495b42b925c849788845765072c9fae`: API CI, Security Scanning and API Container Build completed successfully. It adds concurrent MongoDB one-use approval-consumption coverage; it does not wire approvals into the model-tool loop.
+- PR #351 head `1c80a6bdb17589c934a00b3e50752bd418e8ed46` and PR #353 head `1e92d72a6db840af25b1ddcb8d754882420eb84a`: Security Scanning completed successfully for these documentation commits. The new #351 research commit created during this session is newer and must have its own exact-head checks before any green claim.
+- PR #355 head `023159d12a8d547b7ffe4992b298504a47ab8e7c`: Security Scanning failed in Web dependency audit. `npm audit --audit-level=high` reports DOMPurify `<=3.4.18` pulled by the inherited Monaco Editor dependency, including GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. PR #328 contains a remediation branch but is not merged; do not call #355 security-green until the base/dependency state is remediated and exact-head scanning passes.
+
+All listed PRs remain draft/open/unmerged at the time of this audit. Passing feature-branch workflows do not constitute protected-main merge or production acceptance. The catalog remains 4 built foundations, 24 partial and 2 planned.
+
+
+### NEXUS live-dispatch source recheck — 2026-12-21
+
+A subsequent direct source inspection was performed against PR #296's latest declared source head, `fdc425faecd3da9c27bcae277cb06274b45e326d`, rather than relying only on the earlier `09c121...` snapshot.
+
+- `apps/api/odei_api/services/nexus_inspection.py` still constructs `GovernedToolRegistry` with an audit sink but without `approval_consumer`.
+- Attached-excerpt and configured MCP inspection tools are registered with `approval_required=False`; the registered capability is `workspace.read`.
+- The live `run_nexus_agent` dispatcher calls `governed_registry.execute(name, arguments)` without supplying a `ToolApproval`.
+- `governed_tool_registry.py` supports a typed approval and consumer interface, and `nexus_agent_lifecycle.py` implements asynchronous issuance/decision/atomic one-use consumption primitives. These are not yet connected to this synchronous model-tool dispatch path.
+- The inspected route remains bounded/read-only. This is a deliberate safety boundary, not permission to register write-capable tools with `approval_required=False`.
+
+Therefore M10/M28 remain partial. The next implementation slice must introduce a trusted async approval bridge and durable intent/result reconciliation at the actual dispatch boundary, with principal/tenant/project/conversation/run/tool/argument binding. It must not expose an approval consumer to model-controlled arguments, and it must not enable write-capable tools until process-kill, duplicate-dispatch, replay, competing-worker, audit-failure and independent-result-verification tests pass.
+
+PR #357 remains a valuable test-only concurrency slice: its latest declared head `b019815c6495b42b925c849788845765072c9fae` has API CI, Security Scanning and API Container Build passing. This proves the database one-use race test on that PR head, not live dispatcher integration.
+
+This update supersedes the earlier source-head reference for the direct-dispatch finding. It does not change module counts or claim runtime completion.
+
+
+## Current exact-head status refresh — 2026-12-22
+
+This refresh supplements the 2026-12-21 row-level inventory. It does not change the 4 built-foundation / 24 partial / 2 planned counts because the new work remains on open, unmerged branches.
+
+| PR | Latest inspected head | Evidence / status |
+|---|---|---|
+| #351 global research | `027b459b0f4e590d1278d53b19847bb12119416b` | Research audit updated with OWASP 2026 agentic security, configuration integrity and MCP least-agency controls. Documentation-only commit; no workflow run returned. Open/unmerged. |
+| #353 module status | `4bc5767f1b9a846990612e8eb96fc231fa107978` | DOMPurify 3.5.1 web override and matching lockfile carried into this branch after its prior web dependency audit failed. New API CI run 51026279113 and Security Scanning run 51026279067 were pending. Open/unmerged. |
+| #354 repository indexer | `e0019abb1b19b03afa757f4032287ca6dd6aaedf` | Recorded exact-head API CI and Security Scanning succeeded. Open/unmerged; incremental persistence, retrieval quality, tenant isolation and deletion propagation remain incomplete. |
+| #359 approval validation | `9a8891f835be5c27bc90ac2cdb28623a6864a14d` | Exact-head API CI run 51018020756 and Security Scanning run 51018020487 succeeded. PR is open/unmerged and currently reported non-mergeable; resolve branch/base conflict before merge. This does not complete the live approval-consumer bridge. |
+| #360 MCP grants | `b60594ba6bb7cc91b778529b9dfc835a02952ab7` | Requires operator-owned read-only tool grants, rejects duplicate JSON object keys and tests duplicate server/grant fields. API CI run 51026137113 pending; Security Scanning run 51026137188 had Web dependency audit pass while other jobs remained queued. Open/unmerged. |
+| #328 desktop/dependency remediation | `e94d26eca83ed33647a7b45dd65a2bfa30792102` | Latest API CI run 51025360083 had Ubuntu 3.12, Windows 3.12, Mongo integration, desktop security and smoke jobs pass; Ubuntu 3.10/web queued and Windows 3.10 in progress at inspection. Security run 51025359960 still had jobs running/queued. Desktop packaging on this head was not yet fully complete. Open/unmerged. |
+| #296 NEXUS worker fencing | `09c121241db3e25346882294032bdff601989900` | Earlier exact-head API CI and Security Scanning succeeded; this is continuation/stop-fencing evidence, not live governed write-dispatch acceptance. Open/unmerged. |
+| #357 approval race test | `b019815c6495b42b925c849788845765072c9fae` | Recorded exact-head API CI and Security Scanning succeeded. Test branch remains open/unmerged; integration test execution must be confirmed against configured MongoDB replica set. |
+
+### Newly verified MCP parser control
+
+PR #360 additionally rejects duplicate JSON object keys with a strict `object_pairs_hook` during parsing, preventing ambiguous last-key-wins operator configuration. Regression tests cover duplicate server IDs and duplicate `read_only_tools` keys. The local grants remain deployment-scoped: tenant/project-specific grant administration, emergency revocation and full live dispatch governance are still required.
+
+### Count and release rule
+
+The canonical totals remain **4 built foundations, 24 partial and 2 planned**. No open PR, passing feature-branch check or documentation update is counted as a merged implementation. Production release remains **NO-GO** pending ODID/MongoDB acceptance, live NEXUS governed dispatch and recovery, worker isolation, provider integrations, browser/desktop acceptance, monitoring/backup/rollback and branch protection.
+
+
+## Exact-head engineering refresh — 2026-12-22 (unmerged branches)
+
+The module totals remain **4 built foundations, 24 partial and 2 planned**. The following evidence is newer than the prior table and does not change mainline status:
+
+- **PR #360 — MCP local read-only capability grants**, head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI run [51032549706](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549706), API Container Build [51032549783](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549783), and Security Scanning [51032549674](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549674) completed successfully. Desktop Release [51032549838](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549838) was still running at inspection: Linux packaging passed, Windows native PTY rebuild was in progress, and macOS packaging was queued. Do not mark the workflow fully green until all platform jobs finish.
+- **PR #363 — governed NEXUS numeric validation**, head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`: API CI [51030552938](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552938), Desktop Release [51030552960](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552960), API Container Build [51030552820](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552820), and Security Scanning [51030553611](https://github.com/helloinnovators1/odeistudio/actions/runs/51030553611) completed successfully. The change rejects non-finite governed arguments/schema values and validates size constraints. It does not connect the durable approval consumer to the live NEXUS model-tool loop.
+- PRs #360 and #363 remain open and unmerged. Their passing checks are exact-head branch evidence only. MCP grants in #360 are deployment-owned rather than tenant/project-scoped; that policy-management gap remains open.
+- The live inspection route on main still constructs the governed registry without an approval consumer and registers only read/proposal inspection tools without approval. The full plan → approval → execution → independently verified result → recovery lifecycle remains incomplete. Keep write-capable tools disabled.
+
+No production deployment, production configuration change, or production database operation is represented by this update.
+
+
+### Desktop workflow follow-up — 2026-12-22 (poll after prior snapshot)
+
+PR #360 exact-head Desktop Release run [51032549838](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549838) has Linux and Windows packaging jobs completed successfully. The macOS packaging job remains queued. Therefore the three non-desktop checks are green, and two of the three platform packaging jobs are green; the complete desktop matrix is not yet green. PR #360 remains open/unmerged.
+
+The module-status PR #353 head is `99e2b654f356e4695fab9d376dc7ad3500e90d83`; GitHub currently reports it mergeable, but it remains draft/open and requires review and required checks. The global audit PR #351 is also currently reported mergeable, draft/open. Neither status implies approval or merge.
+
+
+## Exact-head status refresh — 2026-12-22 (continued session)
+
+This addendum records the connected-repository refresh performed on 2026-12-22. It does not change the module counts: all listed implementation work remains on open, unmerged PRs, so the inventory remains 4 built foundations, 24 partial and 2 planned.
+
+- PR #351 head `c57b7a8fddfd9f02558a3191942515f17d4de16f`: API CI run 51033752761 and Security Scanning run 51033752775 completed successfully. PR remains draft/open/unmerged.
+- PR #353 head `1bea3d17c81df22c6b869c4753912e42f13056ae`: API CI run 51033507099 and Security Scanning run 51033507066 completed successfully. PR remains draft/open/unmerged.
+- PR #360 head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI run 51032549706, API Container Build run 51032549783 and Security Scanning run 51032549674 completed successfully. Desktop Release run 51032549838 was still queued at this refresh; earlier Linux and Windows package jobs had succeeded, while macOS was not yet confirmed.
+- PR #359 remains open/draft and GitHub reports it non-mergeable due to a branch conflict. Its approval metadata validation must not be described as integrated into the live NEXUS model-tool loop.
+- PRs #361 and #362 remain open and non-draft; PR #363 remains open and non-draft. All three were reported mergeable at this refresh. Their prior exact-head security/container/API evidence must be tracked per commit; PR state alone is not a CI result.
+
+The live NEXUS inspection route remains read-only and does not pass a trusted approval consumer to its model-tool dispatcher. Keep write-capable tools disabled until a principal/project/task/run/tool/argument-bound approval intent is atomically consumed and durable restart/replay/competing-worker/audit-failure/result-verification tests pass. No production deployment or production database change is implied by this documentation refresh.
+
+
+### Exact-head follow-up — 2026-12-22 (dependency audit and packaging)
+
+PR #364 exact head `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98`: API CI and API Container Build passed. Security Scanning failed in Web and Desktop dependency audits: DOMPurify `<=3.4.18` via Monaco, plist `<5.0.1`, and semver `<=7.8.5` via Electron Builder. Python dependency audit, CodeQL and secret scanning passed. PR #365 was created to remediate these transitive dependencies and retain the NEXUS approval metadata validation tests; exact-head API CI, Desktop Release, Security Scanning and API Container Build were queued for head `dd153cd68aeaf2f948346f316db7d59c886e2dc3` at this refresh. PR #360's macOS packaging job was cancelled while Linux/Windows passed; the cancelled job was rerun and remains pending. None of these unmerged changes changes module status or production readiness.
+
+
+### Exact-head follow-up — 2026-12-22 (desktop compatibility and dependency audit)
+
+- PR #365 head `dd153cd68aeaf2f948346f316db7d59c886e2dc3`: API CI run 51038344001 and API Container Build run 51038344118 passed. Security Scanning run 51038344023 passed, including Web and Desktop dependency audits, Python dependency audit, CodeQL and secret scanning. Desktop Release run 51038344018 failed on Windows, macOS and Linux because the node-gyp compatibility script rejected an upstream `install.js` layout before native packaging. This is a packaging-script failure, not a demonstrated native compilation failure.
+- Follow-up commit `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` makes the tar-v8 compatibility patch conditional: it patches only the exact known legacy layout, treats a fully unfamiliar upstream layout as not requiring that legacy patch, and still fails closed for a partially matching layout. Exact-head API CI and Security Scanning are pending; Desktop Release must be re-run and pass on all supported platforms before packaging is accepted.
+- PR #365 remains open/draft/unmerged and GitHub reported it non-mergeable at the latest metadata refresh. Do not infer merge readiness from the passing security scan. Resolve the base conflict and complete exact-head checks before review/merge.
+- PR #360 Desktop Release run 51032549838 now has Windows and Linux packaging passed; the macOS job 157579865077 remains queued. The desktop matrix is therefore not fully accepted.
+- PR #351 and #353 remain draft/open/unmerged. Their documentation does not change mainline module counts. Canonical status remains 4 built foundations, 24 partial and 2 planned.
+
+No production deployment, production configuration change, or NEXUS write-capability enablement is represented by this refresh.
+
+
+### Repository-index provenance follow-up — 2026-12-22
+
+PR #354 (M13 repository intelligence) now captures the exact guarded source bytes supplied to the TypeScript compiler and derives file hashes and total-byte accounting from those same bytes. The declaration signature was aligned with runtime and a byte-accounting regression assertion was added. Latest PR head `33eb723499d1e0cc3c4785220393e67a478a08e5` has no newly returned exact-head CI/security runs at the latest poll; prior green checks on `e0019abb1b19b03afa757f4032287ca6dd6aaedf` do not validate this follow-up. M13 remains partial: persistent incremental storage, multilingual indexing, deletion propagation, tenant-scoped authorization and authenticated NEXUS retrieval acceptance remain outstanding.
+
+PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` passed API CI (8/8), Security Scanning (5/5) and API Container Build. Desktop Windows and Linux package jobs passed; macOS remained queued at the latest poll. PR #360 desktop matrix has since completed successfully on Windows, Linux and macOS. Both PRs remain open/unmerged.
+
+
+## 2026-12-22 verification addendum
+
+- PR #365 (`d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`) now has successful exact-head API CI, Security Scanning, API Container Build and Desktop Release workflows. The Desktop Release matrix completed successfully on macOS, Linux and Windows. Release-asset publishing was skipped because this was a validation PR, not a release publication.
+- PR #367's latest recorded Security Scanning workflow completed successfully on its then-current head. The PR remains open and unmerged; its exact-head state must be refreshed after any further docs commits.
+- PR #368 adds registry-level approval-consumer retry handling, per-registry concurrent replay protection, strict callback validation, finite expiry checks and approval-ID validation. API CI passed on an earlier head, but its latest added approval-validation tests are awaiting exact-head workflow evidence. Its initial security failures were caused by dependency versions on the branch before it carried PR #365's overrides; dependency files were copied from PR #365's branch into #368, and the PR is stacked on that dependency branch. Re-run exact-head security checks before acceptance.
+- These PR results do not change module acceptance classifications: NEXUS approval-to-execution remains partial, write tools remain disabled, and production release remains blocked by identity, database, worker and deployment acceptance.
+
+
+### PR #369 replacement note
+
+The initial approval-registry PR #368 was closed unmerged after dependency-file duplication caused a mergeability conflict against the dependency remediation base. Its code and tests were carried into replacement PR #369, based directly on PR #365's dependency branch. PR #369 changes only the governed registry and its tests; exact-head API CI and Security Scanning are pending. The module remains partial and write-capable NEXUS tools remain disabled.
+
+
+### 2026-12-22 exact-head verification update
+
+PR #369 (`408976e2f6582fb3258010327cfecd55f38a3b6a`) API CI run `51136934499` passed all eight jobs; Security Scanning run `51136934530` passed all five jobs. It adds retry-safe registry approval consumption, same-registry replay serialization, expiry and approval-ID validation, and regression tests. PR #369 is open/draft/unmerged and based on PR #365. This is not live approval-to-execution acceptance: no durable approval-intent service is wired into the NEXUS inspection route, and write tools remain disabled.
+
+PR #365's exact-head API CI, Security Scanning, API Container Build and Desktop Release workflows passed, including macOS, Linux and Windows. PR #367's latest Security Scanning run `51137123260` passed. These PRs remain open/unmerged. All other module acceptance criteria remain as described in the catalogue; passing branch workflows do not upgrade partially implemented modules to production-ready.
+
+
+## Evidence refresh — 2026-12-22
+
+The canonical 30-module count remains **4 built foundations / 24 partial / 2 planned**. This is a branch-local status snapshot; no open PR is counted as merged or production accepted.
+
+### Exact-head validation
+
+- PR #365 dependency remediation, head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`: API CI, Security Scanning, API Container Build and Desktop Release all completed successfully; Windows, Linux and macOS package jobs passed. PR remains open/draft/unmerged.
+- PR #369 approval-consumer retry hardening, head `408976e2f6582fb3258010327cfecd55f38a3b6a`: API CI, Security Scanning and API Container Build completed successfully. PR remains open/draft/unmerged.
+- PR #360 MCP local read-only grants, head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI, API Container Build, Security Scanning and Desktop Release completed successfully.
+- PR #361 remote MCP catalogue validation, head `7bb35a50ac76466368aed13f4d857e4a50fa2ad9`: API CI, API Container Build and Security Scanning completed successfully.
+- PR #362 MCP schema numeric validation, head `d4f8334d5266dbb3c61e4ce7bbcc001e4b903211`: API CI, API Container Build and Security Scanning completed successfully.
+- PR #363 NEXUS governed numeric validation, head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`: API CI, API Container Build, Security Scanning and Desktop Release completed successfully.
+- PR #367 remediation tracker, head `ef2c0fa9e7e75e4a73b9c84f111151b8dd04c9c8`: Security Scanning completed successfully.
+
+### NEXUS live-route boundary
+
+Source review of mainline `nexus_inspection.py` confirms the authenticated attached-excerpt route creates a governed registry with principal, organization and project scope but does not provide an approval consumer. It registers attached-excerpt and MCP tools with `approval_required=False`; the route only creates persisted review proposals and reports `application_enabled=False`. Registry-level retry hardening in PR #369 does not complete the live approval-to-execution lifecycle.
+
+The next release gate remains a server-owned durable approval intent integrated into the actual NEXUS model-tool loop: exact principal/tenant/project/task/tool/argument binding, atomic cross-process one-use consumption, encrypted continuation, restart recovery and independently verified execution evidence. Keep write-capable tools disabled.
+
+### Production boundary
+
+No production deployment, database mutation, secret change or write-capability enablement is included in this documentation refresh. Passing exact-head workflows are scoped validation evidence, not proof of production readiness.
