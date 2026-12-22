@@ -196,3 +196,67 @@ def test_mcp_configuration_requires_operator_owned_read_only_grant():
     # Unknown local grants are rejected rather than silently ignored.
     with pytest.raises(ValueError, match="read_only_tools"):
         load_mcp_servers(json.dumps([{**base, "read_only_tools": ["search_docs", "write_file"]}]))
+
+
+def test_mcp_gateway_rejects_duplicate_tool_names_in_remote_catalogue():
+    def respond(request):
+        body = json.loads(request.content)
+        if body.get("method") == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if body.get("method") == "notifications/initialized":
+            return httpx.Response(202)
+        return httpx.Response(200, json={
+            "jsonrpc": "2.0", "id": body["id"],
+            "result": {"tools": [
+                {"name": "search_docs", "inputSchema": {"type": "object"},
+                 "annotations": {"readOnlyHint": True}},
+                {"name": "search_docs", "inputSchema": {"type": "object"},
+                 "annotations": {"readOnlyHint": True}},
+            ]},
+        })
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    with pytest.raises(McpGatewayError, match="duplicate tool names"):
+        McpGateway(config(), client=client).agent_tools()
+    client.close()
+
+
+def test_mcp_gateway_rejects_duplicate_tool_names_during_dispatch_revalidation():
+    list_count = 0
+
+    def respond(request):
+        nonlocal list_count
+        body = json.loads(request.content)
+        if body.get("method") == "initialize":
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"protocolVersion": "2025-03-26"},
+            })
+        if body.get("method") == "notifications/initialized":
+            return httpx.Response(202)
+        if body.get("method") == "tools/list":
+            list_count += 1
+            entries = [{
+                "name": "search_docs", "inputSchema": {"type": "object"},
+                "annotations": {"readOnlyHint": True},
+            }]
+            if list_count > 1:
+                entries.append({
+                    "name": "search_docs", "inputSchema": {"type": "object"},
+                    "annotations": {"readOnlyHint": True},
+                })
+            return httpx.Response(200, json={
+                "jsonrpc": "2.0", "id": body["id"],
+                "result": {"tools": entries},
+            })
+        raise AssertionError("ambiguous catalogue must block tool dispatch")
+
+    client = httpx.Client(transport=httpx.MockTransport(respond), trust_env=False)
+    gateway = McpGateway(config(), client=client)
+    definition = gateway.agent_tools()[0]
+    with pytest.raises(McpGatewayError, match="duplicate tool names"):
+        definition["handler"]({})
+    client.close()
