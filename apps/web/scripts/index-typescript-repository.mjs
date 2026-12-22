@@ -112,6 +112,9 @@ export function indexTypescriptRepository(workspaceRoot) {
     // Override compiler reads for admitted workspace files so a path swapped to a
     // symlink, hard link or changing file after discovery is rejected at read time.
     const discoveredSet = new Set(discovered.files.map((file) => path.resolve(file)));
+    // Hash the exact bytes supplied to the compiler. Re-reading files after
+    // parsing could pair symbols from one version with a digest from another.
+    const indexedBytes = new Map();
     const host = ts.createCompilerHost(compilerOptions);
     const originalGetSourceFile = host.getSourceFile.bind(host);
     host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
@@ -119,8 +122,10 @@ export function indexTypescriptRepository(workspaceRoot) {
       if (!discoveredSet.has(absolute)) {
         return originalGetSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
       }
+      const bytes = readStableFile(root, absolute);
+      indexedBytes.set(absolute, bytes);
       return ts.createSourceFile(
-        fileName, readStableFile(root, absolute).toString("utf8"), languageVersionOrOptions, true,
+        fileName, bytes.toString("utf8"), languageVersionOrOptions, true,
       );
     };
     program = ts.createProgram(discovered.files, compilerOptions, host);
@@ -187,13 +192,16 @@ export function indexTypescriptRepository(workspaceRoot) {
     }
 
     const files = discovered.files.map((file) => {
-      const bytes = readStableFile(root, file);
+      const absolute = path.resolve(file);
+      const bytes = indexedBytes.get(absolute);
+      if (!bytes) throw new Error("A discovered TypeScript file was not captured by the compiler snapshot.");
       return { path: relative(root, file), sha256: crypto.createHash("sha256").update(bytes).digest("hex"), size_bytes: bytes.length };
     }).sort((a, b) => a.path.localeCompare(b.path));
+    const indexedTotalBytes = files.reduce((total, file) => total + file.size_bytes, 0);
     const unique = (rows, key) => [...new Map(rows.map((row) => [key(row), row])).values()];
     return {
       schema_version: 1, indexer: "typescript-compiler-api-v6", compiler_version: ts.version,
-      total_bytes: discovered.totalBytes, files,
+      total_bytes: indexedTotalBytes, files,
       symbols: symbols.sort((a, b) => a.path.localeCompare(b.path) || a.start - b.start),
       imports: unique(imports, (row) => `${row.from}\0${row.to}\0${row.specifier}`).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)),
       references: unique(references, (row) => `${row.from}\0${row.symbol_id}`).sort((a, b) => a.from.localeCompare(b.from) || a.symbol.localeCompare(b.symbol)),
