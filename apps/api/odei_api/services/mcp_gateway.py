@@ -87,10 +87,10 @@ class McpServerConfig:
             not isinstance(read_only, list)
             or any(not isinstance(name, str) or not _TOOL_NAME.fullmatch(name) for name in read_only)
             or len(set(read_only)) != len(read_only)
-            or not set(allowed).issubset(set(read_only))
+            or set(allowed) != set(read_only)
         ):
             raise ValueError(
-                "MCP read_only_tools must explicitly grant every allowed tool as read-only"
+                "MCP read_only_tools must exactly match the configured allowed read-only tools"
             )
         if token_env is not None and (
             not isinstance(token_env, str) or not _ENV_NAME.fullmatch(token_env)
