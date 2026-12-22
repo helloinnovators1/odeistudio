@@ -55,7 +55,7 @@ function installedNodeGypVersion(filePath) {
 }
 
 function isNativeTarV8CompatibleVersion(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/.exec(version);
   if (!match) return false;
   const [major, minor, patch] = match.slice(1).map(Number);
   return major > 13 || (major === 13 && (minor > 2 || (minor === 2 && patch >= 0)));
