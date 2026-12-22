@@ -153,3 +153,10 @@ The module totals remain **4 built foundations, 24 partial and 2 planned**. The 
 - The live inspection route on main still constructs the governed registry without an approval consumer and registers only read/proposal inspection tools without approval. The full plan → approval → execution → independently verified result → recovery lifecycle remains incomplete. Keep write-capable tools disabled.
 
 No production deployment, production configuration change, or production database operation is represented by this update.
+
+
+### Desktop workflow follow-up — 2026-12-22 (poll after prior snapshot)
+
+PR #360 exact-head Desktop Release run [51032549838](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549838) has Linux and Windows packaging jobs completed successfully. The macOS packaging job remains queued. Therefore the three non-desktop checks are green, and two of the three platform packaging jobs are green; the complete desktop matrix is not yet green. PR #360 remains open/unmerged.
+
+The module-status PR #353 head is `99e2b654f356e4695fab9d376dc7ad3500e90d83`; GitHub currently reports it mergeable, but it remains draft/open and requires review and required checks. The global audit PR #351 is also currently reported mergeable, draft/open. Neither status implies approval or merge.
