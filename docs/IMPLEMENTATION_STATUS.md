@@ -889,3 +889,12 @@ PR #357's declared head `b019815c6495b42b925c849788845765072c9fae` has successfu
 - Add adversarial tests for cross-tenant replay, changed arguments, duplicate calls, concurrent consumers, crash between consumption and handler, crash after handler before result persistence, audit outage, cancellation and worker lease rotation.
 
 The 4 built / 24 partial / 2 planned classification is unchanged. This is a source-level finding and implementation contract, not a claim that the bridge is implemented.
+
+
+## Exact-head security follow-up — 2026-12-22
+
+A fresh workflow lookup for the module-status branch's latest documentation commit `839fde6c29a0f7e88b64ab1f3e4e9031b35bb36b` found Security Scanning run [50998856865](https://github.com/helloinnovators1/odeistudio/actions/runs/50998856865), completed with failure. Four of five jobs passed (Web dependency audit, Python dependency audit, Secret scanning and CodeQL); **Desktop dependency audit failed**. The job's `npm audit --audit-level=high` output reports `plist <5.0.1` (high severity) through the Electron packaging dependency tree and `semver 7.0.0–7.8.5` (moderate severity) under `app-builder-lib`. This is an active failure on this branch, not a successful scan.
+
+The remediation PR #328 has separate green exact-head API CI, Security Scanning and Desktop Release results on `598b6cab60b1ffcee15bf37557679bff9eb6337a`, but it remains unmerged and its result does not transfer to this branch. Do not mark the dependency issue resolved until the remediation is present in the effective dependency graph and a fresh exact-head desktop audit passes. The earlier documentation commit `4181b59a21489cdb975ba5c6c7768187f10de1ff` returned no pull-request workflow runs in the current lookup.
+
+No dependency manifest was changed as part of this evidence-only update. Avoid applying an unverified override: first reconcile the actual Electron Builder dependency graph with the tested PR #328 remediation, then rerun npm audit and the desktop build matrix. PR #353 remains draft/unmerged; no mainline or production readiness claim is made.
