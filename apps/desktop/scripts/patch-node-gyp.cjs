@@ -60,7 +60,7 @@ function patchNodeGypInstallFile(filePath) {
 
 function isAtLeastVersion(actual, minimum) {
   const parse = (value) => {
-    const match = typeof value === "string" && value.match(/^(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?/);
+    const match = typeof value === "string" && value.match(/^(\d+)\\.(\d+)\\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
     return match ? {
       parts: match.slice(1, 4).map(Number),
       prerelease: match[4] || null,
@@ -98,8 +98,8 @@ if (require.main === module) {
   const nodeModulesDirectory = path.join(__dirname, "..", "node_modules");
   const changed = patchInstalledNodeGyp(nodeModulesDirectory);
   process.stdout.write(changed
-    ? "Applied tar v8 stream compatibility patch to legacy node-gyp.\\n"
-    : "Installed node-gyp already supports its resolved tar version; no patch needed.\\n");
+    ? "Applied tar v8 stream compatibility patch to legacy node-gyp.\n"
+    : "Installed node-gyp already supports its resolved tar version; no patch needed.\n");
 }
 
 module.exports = { patchNodeGypInstallFile, patchInstalledNodeGyp, isAtLeastVersion };
