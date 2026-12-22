@@ -400,3 +400,12 @@ Corrective stacked PR #372 was opened against PR #371's branch. It detects insta
 Latest PR #372 head: `910214e2925f510890fce5ea4df4b224d4793517`. The compatibility fix now checks node-gyp's nested tar package before the root-hoisted package and tests both upstream node-gyp 13.2.0 + tar 8.0.5 and legacy node-gyp 13.1.0 + tar 8.0.5 behavior.
 
 GitHub created exact-head API CI run 51173140823 and Security Scanning run 51173140867, but both are pending with zero jobs. This matches the Actions scheduling issue #269. No validation pass is claimed until jobs are assigned and complete. PR #372 remains open/draft/mergeable, stacked on PR #371. Desktop packaging is still blocked pending exact-head Windows/Linux/macOS acceptance.
+
+ 
+## 2026-12-22 — Canonical desktop packaging correction PR
+
+PR #372 was closed unmerged as superseded because its stacked non-main base prevented the Desktop Release workflow (configured for PRs targeting main) from triggering. The same code and tests were moved to mainline-based PR #373:
+https://github.com/helloinnovators1/odeistudio/pull/373
+Head: `4d7e816112671c24a1267ee8571448c9bab84f9d`.
+
+PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the obsolete patch for node-gyp 13.2+, preserves the legacy patch path for 13.1.x, adds tests for both, and sets the desktop node-gyp override to ^13.2.0. Exact-head API CI and Security Scanning runs were pending; Desktop Release had not appeared at latest poll. No validation pass is claimed.
