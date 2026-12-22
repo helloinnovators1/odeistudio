@@ -1874,3 +1874,10 @@ M17 must describe the feature-branch specialist orchestration and worker foundat
 ### Safety boundary
 
 No write-capable NEXUS tools, merge authority or deployment authority are granted to specialist agents by this finding. Owner approvals, isolated execution and Companion hash-checked application remain separate gates. No production deployment or protected-main merge was performed.
+
+
+## 60.50 — 2026-12-22 tenant/project-scoped MCP read-only grants
+
+PR #370 (`fix/mcp-tenant-project-scoped-grants-20261222`) adds explicit operator-owned organization/project scope pairs to the existing deployment-owned MCP read-only grants. The authenticated NEXUS inspection route now supplies its verified organization and project IDs when requesting MCP tools. The gateway exposes tools only for an exact configured pair, captures that scope in the handler, and rechecks it at dispatch. Configuration rejects missing, malformed, duplicate and excessive scope pairs. Regression tests cover cross-organization/project exposure denial and dispatch-time scope mismatch.
+
+PR #370 is draft/open/unmerged, stacked on PR #360, head `5c20b8d3e481b02b7e02215645ca213b8a794dd0`. The exact-head workflow lookup returned no runs at the time of this update; no CI pass is claimed. This is static deployment-owned scoping, not a dynamic tenant grant-management API. It does not authorize write-capable tools. Revalidate the PR ancestry, API tests, security scans and container build before merge. The live NEXUS route remains read/proposal-only and production configuration is unchanged.
