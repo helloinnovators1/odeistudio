@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import threading
@@ -152,12 +153,18 @@ def _strict_tool_schema(value: Any) -> dict[str, Any]:
                 candidate = spec[key]
                 if key == "enum" and (
                     not isinstance(candidate, list) or len(candidate) > 32
-                    or any(not isinstance(x, (str, int, float, bool)) for x in candidate)
+                    or any(
+                        not isinstance(x, (str, int, float, bool))
+                        or (isinstance(x, float) and not math.isfinite(x))
+                        for x in candidate
+                    )
                 ):
                     raise McpGatewayError("MCP tool enum is invalid")
                 if key != "enum" and (
                     isinstance(candidate, bool) or not isinstance(candidate, (int, float))
+                    or (isinstance(candidate, float) and not math.isfinite(candidate))
                     or candidate < 0
+                    or (key in {"minLength", "maxLength"} and not isinstance(candidate, int))
                 ):
                     raise McpGatewayError("MCP tool argument bound is invalid")
                 item[key] = candidate
