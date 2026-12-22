@@ -1624,3 +1624,35 @@ PR #360 now rejects duplicate JSON object keys in the deployment-owned MCP confi
 - OWASP, [Secure Coding with AI Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html).
 
 These references are research inputs and acceptance criteria, not proof of production implementation.
+
+
+## 60.42 NEXUS governed argument and desktop compatibility follow-up — 2026-12-22
+
+### Governed tool argument validation
+
+PR #363 extends numeric validation in the NEXUS governed-tool registry. In addition to validating approval metadata and top-level numeric constraints, its latest commits reject nested non-finite values during canonical JSON serialization and reject nested non-finite enum values. Regression tests cover nested object/array payloads and nested enum definitions.
+
+The same PR carries forward the audited web DOMPurify 3.5.1 override and desktop dependency overrides from the dependency remediation branch. These are feature-branch changes and require exact-head API, container, security and desktop validation before acceptance.
+
+### Desktop workflow failure found by exact-head validation
+
+The PR #363 Desktop Release workflow exposed that the old `patch-node-gyp.cjs` script was still present on that branch. Although package overrides had been copied, the script still assumed the legacy node-gyp install.js source layout and failed on both Windows and Linux at the compatibility-patch step.
+
+This is a real failure, not a transient queue status. The workflow logs show the web build succeeded before the desktop compatibility step failed; native packaging did not proceed.
+
+### Corrective change
+
+The audited node-gyp compatibility script and its regression tests were copied from the dependency-remediation branch into PR #363:
+- Script commit: `a5f69508e39f9cd794033f9a65040b753bce8814`.
+- Test commit: `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`.
+
+The script detects supported native tar-v8 node-gyp versions/source layout and avoids applying the legacy patch to an incompatible layout. The new exact-head workflow run must demonstrate the fix; no pass is claimed yet.
+
+### Current acceptance boundary
+
+- PR #363 remains open/unmerged. The latest head is `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`; API CI, container build, Security Scanning and Desktop Release must all be checked on this exact head.
+- PR #360 remains deployment-scoped. Tenant/project-specific MCP grants and emergency revocation remain open.
+- The live NEXUS inspection route still does not connect a trusted approval consumer to its model-tool dispatch loop. Read-only inspection/proposal behavior must not be confused with the complete governed write lifecycle.
+- NEXUS write-capable tools remain disabled until principal/project-bound approvals, atomic one-use consumption, encrypted continuation, restart recovery and independent side-effect verification pass end-to-end security tests.
+- No production configuration, credentials, database records or deployment were changed.
+
