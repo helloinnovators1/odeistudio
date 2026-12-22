@@ -354,3 +354,8 @@ No PR listed here was merged by this refresh. No production deployment, producti
 - PR #354's most recent recorded green results predate its latest head; fresh exact-head checks are required. PRs #360–#363 remain feature branches with their previously recorded check evidence and dependency ancestry; revalidate exact heads before merge.
 
 No merge, production change, or NEXUS write enablement is authorized by these check results. The #369 registry retry fix remains separate from live route integration and durable approval intent/consumption.
+
+
+## 2026-12-22 — PR #370 tenant/project-scoped MCP grants
+
+PR #370 (`fix/mcp-tenant-project-scoped-grants-20261222`) is a draft implementation stacked on PR #360. It requires explicit deployment-owned organization/project pairs for configured MCP read-only tools, binds tool exposure to the authenticated NEXUS request scope and rechecks scope at dispatch. Regression tests cover malformed/duplicate scopes, cross-project exposure and dispatch mismatch. Head: `5c20b8d3e481b02b7e02215645ca213b8a794dd0`. The exact-head workflow lookup returned no runs at the time of this update; validation is pending, not passed. This is not a dynamic tenant grant manager and does not enable write tools.
