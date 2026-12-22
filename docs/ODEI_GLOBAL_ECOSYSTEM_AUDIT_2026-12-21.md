@@ -1574,3 +1574,17 @@ PR #359 remains draft/open/unmerged. Its API CI and API Container Build passed o
 ### Release boundary
 
 PR #359's exact-head CI/security matrix is now green, superseding the earlier pending-check note for head `9a8891f...`. The PR is still unmerged and draft. The NEXUS live async approval-consumer bridge, crash reconciliation and independent side-effect verification remain incomplete. Do not enable write-capable tools or deploy to production on the strength of these checks alone.
+
+## 60.40 MCP local read-only capability grant implementation — 2026-12-22
+
+PR #360 (`fix/mcp-local-readonly-capability-grants-20261222`) implements the first fail-closed control identified in section 60.39:
+- MCP server configuration now requires an explicit `read_only_tools` list, separately from `allowed_tools`.
+- Every exposed tool must be locally classified as read-only; incomplete or unknown grants are rejected during configuration parsing.
+- Discovery and dispatch both check the local grant. Remote `readOnlyHint` and the pinned input-schema digest remain defense-in-depth consistency checks, not authority grants.
+- Regression tests exercise absent, partial and overbroad local grant lists.
+
+**Scope limitation:** this is a deployment-scoped local grant, not yet an operator-managed tenant/project-specific registry. The final design must bind grants to organization/project, server identity, tool name and schema digest, and make the policy available to live dispatch. MCP write tools remain disabled.
+
+**Migration:** existing non-empty `NEXUS_MCP_SERVERS_JSON` configurations must add `read_only_tools` explicitly for every currently allowed read-only tool before deploying this change. The application intentionally fails closed otherwise. No production configuration was changed.
+
+PR #360 is draft/open; API CI, container and security workflows were running at the latest inspection. No successful validation is claimed until those exact-head runs complete.
