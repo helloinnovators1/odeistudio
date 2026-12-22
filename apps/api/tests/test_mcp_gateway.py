@@ -196,3 +196,33 @@ def test_mcp_configuration_requires_operator_owned_read_only_grant():
     # Unknown local grants are rejected rather than silently ignored.
     with pytest.raises(ValueError, match="read_only_tools"):
         load_mcp_servers(json.dumps([{**base, "read_only_tools": ["search_docs", "write_file"]}]))
+
+
+@pytest.mark.parametrize("bound,value", [
+    ("minimum", float("nan")),
+    ("maximum", float("inf")),
+    ("minimum", float("-inf")),
+    ("minLength", 1.5),
+    ("maxLength", float("inf")),
+])
+def test_mcp_tool_schema_rejects_nonfinite_or_noninteger_bounds(bound, value):
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError, match="bound is invalid"):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"query": {"type": "string", bound: value}},
+            "required": ["query"],
+        })
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_mcp_tool_schema_rejects_nonfinite_enum_values(value):
+    from odei_api.services.mcp_gateway import _strict_tool_schema
+
+    with pytest.raises(McpGatewayError, match="enum is invalid"):
+        _strict_tool_schema({
+            "type": "object",
+            "properties": {"query": {"type": "number", "enum": [value]}},
+            "required": ["query"],
+        })
