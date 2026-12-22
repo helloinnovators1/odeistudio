@@ -50,8 +50,14 @@ function patchNodeGypInstallFile(filePath) {
   }
   let source = fs.readFileSync(filePath, "utf8");
   if (source.includes("tar v8 consumes input streams via its options object")) return false;
-  if (!source.includes(IMPORT_OLD) || !source.includes(PIPELINE_OLD)) {
-    throw new Error("Unsupported node-gyp install.js layout; refusing an unsafe partial patch");
+  const hasLegacyImport = source.includes(IMPORT_OLD);
+  const hasLegacyPipeline = source.includes(PIPELINE_OLD);
+  // Newer node-gyp releases may no longer use the exact legacy stream layout
+  // this compatibility patch targets. Never rewrite unfamiliar upstream code.
+  // A partially matching legacy layout remains unsafe and fails closed.
+  if (!hasLegacyImport && !hasLegacyPipeline) return false;
+  if (!hasLegacyImport || !hasLegacyPipeline) {
+    throw new Error("Partially recognized node-gyp install.js layout; refusing an unsafe partial patch");
   }
   source = source.replace(IMPORT_OLD, IMPORT_NEW).replace(PIPELINE_OLD, PIPELINE_NEW);
   fs.writeFileSync(filePath, source, "utf8");
@@ -63,7 +69,7 @@ if (require.main === module) {
   const changed = patchNodeGypInstallFile(installFile);
   process.stdout.write(changed
     ? "Applied tar v8 stream compatibility patch to node-gyp.\n"
-    : "node-gyp tar v8 compatibility patch is already applied.\n");
+    : "node-gyp tar v8 compatibility patch is already applied or not required by this upstream layout.\n");
 }
 
 module.exports = { patchNodeGypInstallFile };
