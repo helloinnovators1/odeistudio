@@ -1741,3 +1741,15 @@ PR #360 Desktop Release run 51032549838 now shows all three platform package job
 PRs #351, #353, #360, #361, #362, #363, #364 and #365 are open and unmerged at this refresh; #351, #353, #360, #364 and #365 are draft. GitHub reports these PRs mergeable at the current metadata poll. Mergeability does not mean independent review, merge approval or release acceptance.
 
 The module catalogue remains 4 built foundations, 24 partial and 2 planned. Feature branches and passing checks do not change mainline module classification. The live NEXUS approval-consumer bridge, durable patch-apply transaction/recovery, tenant/project-scoped MCP grant lifecycle, persistent worker acceptance and ODID/MongoDB/production deployment acceptance remain outstanding. Keep write-capable tools disabled and production deployment on hold until those gates have exact evidence.
+
+
+## 60.46 Repository indexer provenance hardening — 2026-12-22
+
+PR #354 (issue #86) received a follow-up fix on head `33eb723499d1e0cc3c4785220393e67a478a08e5`:
+- The compiler host now captures the guarded file bytes that are actually parsed by the TypeScript compiler.
+- File SHA-256 digests and total-byte accounting are derived from those same captured bytes, rather than reopening source files after parsing. This avoids a time-of-check/time-of-use provenance mismatch where symbols could describe one file version but the stored digest describe a later edit.
+- The declaration file now matches the runtime function signature; tests assert total-byte accounting matches the indexed file snapshot.
+
+PR #354's earlier head `e0019abb1b19b03afa757f4032287ca6dd6aaedf` passed API CI 8/8 and Security Scanning 5/5. No new exact-head workflow runs were returned for `33eb723499d1e0cc3c4785220393e67a478a08e5` at the latest poll, so the latest code changes remain unvalidated. PR #354 is draft/open, currently reported mergeable, and stacked on the desktop dependency remediation branch. It remains an offline TypeScript indexer, not persistent incremental multi-language indexing, tenant authorization or a production NEXUS search endpoint.
+
+No mainline merge or production deployment is implied. The module inventory remains 4 built foundations, 24 partial and 2 planned.
