@@ -85,6 +85,70 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
 });
 
 
+test("node-gyp native tar v8 async-iterable layout is recognized without patching", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchNodeGypInstallFile, hasNativeTarV8StreamSupport } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-tar8-"));
+  const fixture = path.join(directory, "install.js");
+  const source = [
+    "const { Transform, promises: { finished, pipeline } } = require('stream')",
+    "            await pipeline(",
+    "              res.body,",
+    "              new ShaSum((_, checksum) => {}),",
+    "              async (source) => {",
+    "                await tar.extract({",
+    "                  input: source.iterator({ destroyOnReturn: false }),",
+    "                  strip: 1,",
+    "                  cwd: tarExtractDir",
+    "                })",
+    "                await finished(source.resume())",
+    "              }",
+    "            )",
+  ].join("\n");
+  try {
+    fs.writeFileSync(fixture, source);
+    assert.equal(hasNativeTarV8StreamSupport(source), true);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), source);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("node-gyp 13.2.0+ uses native tar v8 support without compatibility patching", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const {
+    patchNodeGypInstallFile,
+    isNativeTarV8CompatibleVersion,
+  } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-version-"));
+  const packageDirectory = path.join(directory, "node_modules", "node-gyp");
+  const libraryDirectory = path.join(packageDirectory, "lib");
+  const fixture = path.join(libraryDirectory, "install.js");
+  const unsupportedLegacyLayout = "upstream implementation intentionally differs from the legacy patch fixture";
+  try {
+    fs.mkdirSync(libraryDirectory, { recursive: true });
+    fs.writeFileSync(path.join(packageDirectory, "package.json"), JSON.stringify({ version: "13.2.0" }));
+    fs.writeFileSync(fixture, unsupportedLegacyLayout);
+
+    assert.equal(isNativeTarV8CompatibleVersion("13.1.9"), false);
+    assert.equal(isNativeTarV8CompatibleVersion("13.2.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0+build.5"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0-rc.1"), false);
+    assert.equal(isNativeTarV8CompatibleVersion("13.2.1"), true);
+    assert.equal(isNativeTarV8CompatibleVersion("14.0.0"), true);
+    assert.equal(isNativeTarV8CompatibleVersion("not-semver"), false);
+    assert.equal(patchNodeGypInstallFile(fixture), false);
+    assert.equal(fs.readFileSync(fixture, "utf8"), unsupportedLegacyLayout);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
 test("node-gyp 13.2.0+ native tar v8 layout is detected without legacy patching", () => {
   const fs = require("node:fs");
   const os = require("node:os");
@@ -94,8 +158,6 @@ test("node-gyp 13.2.0+ native tar v8 layout is detected without legacy patching"
     isNativeTarV8CompatibleVersion,
   } = require("../scripts/patch-node-gyp.cjs");
   assert.equal(isNativeTarV8CompatibleVersion("13.2.0"), true);
-  assert.equal(isNativeTarV8CompatibleVersion("13.2.0+build.5"), true);
-  assert.equal(isNativeTarV8CompatibleVersion("13.2.0-rc.1"), false);
   assert.equal(isNativeTarV8CompatibleVersion("13.2.1"), true);
   assert.equal(isNativeTarV8CompatibleVersion("14.0.0"), true);
   assert.equal(isNativeTarV8CompatibleVersion("13.1.9"), false);
