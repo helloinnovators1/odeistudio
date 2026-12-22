@@ -42,6 +42,8 @@ describe("indexTypescriptRepository", () => {
     const index = indexTypescriptRepository(root);
     expect(index.indexer).toBe("typescript-compiler-api-v6");
     expect(index.files.map((file) => file.path)).toEqual(["src/consumer.ts", "src/service.ts"]);
+    expect(index.total_bytes).toBe(index.files.reduce((total, file) => total + file.size_bytes, 0));
+    expect(index.files.every((file) => file.sha256.length === 64)).toBe(true);
     expect(index.symbols.map((symbol) => symbol.name)).toEqual(expect.arrayContaining([
       "Account", "loadAccount", "current",
     ]));
