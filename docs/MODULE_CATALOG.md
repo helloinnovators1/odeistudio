@@ -117,3 +117,27 @@ Therefore M10/M28 remain partial. The next implementation slice must introduce a
 PR #357 remains a valuable test-only concurrency slice: its latest declared head `b019815c6495b42b925c849788845765072c9fae` has API CI, Security Scanning and API Container Build passing. This proves the database one-use race test on that PR head, not live dispatcher integration.
 
 This update supersedes the earlier source-head reference for the direct-dispatch finding. It does not change module counts or claim runtime completion.
+
+
+## Current exact-head status refresh — 2026-12-22
+
+This refresh supplements the 2026-12-21 row-level inventory. It does not change the 4 built-foundation / 24 partial / 2 planned counts because the new work remains on open, unmerged branches.
+
+| PR | Latest inspected head | Evidence / status |
+|---|---|---|
+| #351 global research | `027b459b0f4e590d1278d53b19847bb12119416b` | Research audit updated with OWASP 2026 agentic security, configuration integrity and MCP least-agency controls. Documentation-only commit; no workflow run returned. Open/unmerged. |
+| #353 module status | `4bc5767f1b9a846990612e8eb96fc231fa107978` | DOMPurify 3.5.1 web override and matching lockfile carried into this branch after its prior web dependency audit failed. New API CI run 51026279113 and Security Scanning run 51026279067 were pending. Open/unmerged. |
+| #354 repository indexer | `e0019abb1b19b03afa757f4032287ca6dd6aaedf` | Recorded exact-head API CI and Security Scanning succeeded. Open/unmerged; incremental persistence, retrieval quality, tenant isolation and deletion propagation remain incomplete. |
+| #359 approval validation | `9a8891f835be5c27bc90ac2cdb28623a6864a14d` | Exact-head API CI run 51018020756 and Security Scanning run 51018020487 succeeded. PR is open/unmerged and currently reported non-mergeable; resolve branch/base conflict before merge. This does not complete the live approval-consumer bridge. |
+| #360 MCP grants | `b60594ba6bb7cc91b778529b9dfc835a02952ab7` | Requires operator-owned read-only tool grants, rejects duplicate JSON object keys and tests duplicate server/grant fields. API CI run 51026137113 pending; Security Scanning run 51026137188 had Web dependency audit pass while other jobs remained queued. Open/unmerged. |
+| #328 desktop/dependency remediation | `e94d26eca83ed33647a7b45dd65a2bfa30792102` | Latest API CI run 51025360083 had Ubuntu 3.12, Windows 3.12, Mongo integration, desktop security and smoke jobs pass; Ubuntu 3.10/web queued and Windows 3.10 in progress at inspection. Security run 51025359960 still had jobs running/queued. Desktop packaging on this head was not yet fully complete. Open/unmerged. |
+| #296 NEXUS worker fencing | `09c121241db3e25346882294032bdff601989900` | Earlier exact-head API CI and Security Scanning succeeded; this is continuation/stop-fencing evidence, not live governed write-dispatch acceptance. Open/unmerged. |
+| #357 approval race test | `b019815c6495b42b925c849788845765072c9fae` | Recorded exact-head API CI and Security Scanning succeeded. Test branch remains open/unmerged; integration test execution must be confirmed against configured MongoDB replica set. |
+
+### Newly verified MCP parser control
+
+PR #360 additionally rejects duplicate JSON object keys with a strict `object_pairs_hook` during parsing, preventing ambiguous last-key-wins operator configuration. Regression tests cover duplicate server IDs and duplicate `read_only_tools` keys. The local grants remain deployment-scoped: tenant/project-specific grant administration, emergency revocation and full live dispatch governance are still required.
+
+### Count and release rule
+
+The canonical totals remain **4 built foundations, 24 partial and 2 planned**. No open PR, passing feature-branch check or documentation update is counted as a merged implementation. Production release remains **NO-GO** pending ODID/MongoDB acceptance, live NEXUS governed dispatch and recovery, worker isolation, provider integrations, browser/desktop acceptance, monitoring/backup/rollback and branch protection.
