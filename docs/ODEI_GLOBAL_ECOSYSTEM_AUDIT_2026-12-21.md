@@ -1950,3 +1950,16 @@ PR #372 was reported mergeable after initial GitHub metadata refresh. Its exact-
 PR #372's latest head is `910214e2925f510890fce5ea4df4b224d4793517`. The version-aware compatibility dispatcher now inspects the tar package resolved beneath node-gyp before falling back to a root-hoisted tar package. Regression coverage uses node-gyp 13.2.0 with nested tar 8.0.5 and an unrelated root tar 7.9.9; a separate test retains the legacy node-gyp 13.1.0 + tar 8 patch path. The existing idempotency test remains.
 
 For the latest PR #372 head, GitHub created API CI run 51173140823 and Security Scanning run 51173140867. Both are pending with zero jobs at the latest poll. This is consistent with Actions scheduling issue #269. No latest-head test pass is claimed. PR #372 is open/draft/mergeable and stacked on PR #371. PR #371's earlier exact-head API CI and Security Scanning passed, but its Desktop Release failed due to the now-targeted patcher mismatch. Desktop packaging remains unaccepted pending a successful validation on the corrected code.
+
+ 
+## 60.53 — Mainline Desktop Release validation path (2026-12-22)
+
+PR #372 was closed unmerged as superseded. Its stacked base targeted PR #371's documentation branch; the Desktop Release workflow is configured for pull requests targeting `main`, so no Desktop Release matrix was triggered for #372. The fix was transferred to mainline-based PR #373 to ensure the intended platform packaging workflow is eligible.
+
+PR #373:
+- URL: https://github.com/helloinnovators1/odeistudio/pull/373
+- Branch: `fix/desktop-node-gyp-13-2-tar8-mainline-20261222`
+- Head: `4d7e816112671c24a1267ee8571448c9bab84f9d`
+- Changes: version-aware node-gyp/tar compatibility dispatcher, nested dependency resolution, upstream 13.2+ bypass, legacy 13.1.x patch retention, regression tests, and desktop node-gyp override `^13.2.0`.
+- Exact-head push API CI and Security Scanning runs were created but pending at the latest poll. The Desktop Release pull_request run had not yet appeared at that poll. No exact-head green result is claimed.
+- PR #373 remains open/draft; initial mergeability was false and requires a fresh metadata poll.
