@@ -215,3 +215,30 @@ def test_non_callable_approval_consumer_is_rejected_at_construction():
             actor_issuer="https://identity.example", actor_subject="user",
             approval_consumer=True, audit_sink=lambda _: None,
         )
+
+
+
+@pytest.mark.parametrize("expiry", [True, float("nan"), float("inf"), float("-inf"), 0])
+def test_registry_rejects_invalid_approval_expiry_values(expiry):
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, expires_at=expiry),
+        )
+    assert calls == []
+
+
+@pytest.mark.parametrize("approval_id", ["", "   ", None, 7, "x" * 129])
+def test_registry_rejects_invalid_approval_identifiers(approval_id):
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, approval_id=approval_id),
+        )
+    assert calls == []
