@@ -1838,3 +1838,22 @@ Parallel workstreams remain: Companion transaction fault-injection and cross-pla
 ### Production and release boundary
 
 This refresh did not merge PRs, alter production infrastructure, mutate MongoDB, rotate credentials, bypass Vercel quota, or enable NEXUS writes. MongoDB canonical-target/readiness and network/user-hardening gates, ODID/API production configuration, Actions scheduling, and branch-protection review requirements remain release blockers.
+
+
+## 60.48 — 2026-12-22 latest workflow and PR metadata refresh
+
+### Exact-head results
+
+- PR #365 remains open, draft and unmerged; GitHub reports mergeable. On exact head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`, API CI run `51038968061`, Security Scanning run `51038968010`, API Container Build run `51038968355` and Desktop Release run `51038968020` are all completed successfully. The passing Desktop Release workflow is validation, not release-asset publication.
+- PR #369 remains open, draft and unmerged; GitHub reports mergeable. On exact head `408976e2f6582fb3258010327cfecd55f38a3b6a`, API CI run `51136961466`, API Container Build run `51136961279` and Security Scanning run `51136961219` are all completed successfully. This validates registry-level retry/replay/expiry/identifier hardening only; it does not establish a durable live approval consumer or enable writes.
+- PR #367 remains open, draft and unmerged; GitHub reports mergeable. Its latest exact head is `68aad4ba1e365bba52e2decdd6cdfe6bb7fab864`; Security Scanning run `51156451236` is now completed successfully. The tracker remains documentation, not module implementation.
+- PR #351 remains open, draft and unmerged; GitHub reports mergeable. PR #353 remains open and draft; the prior metadata refresh reported it non-mergeable. Resolve its base conflict before relying on it as merge-ready.
+- PR #354, #360, #361, #362 and #363 remain separate open feature branches. Previously recorded green checks do not substitute for a fresh exact-head check after any later commit.
+
+### Implementation truth and safety gates
+
+The live NEXUS inspection route remains read-only/review-only: it constructs a principal/project-bound governed registry but does not provide an approval consumer; current attached-excerpt and MCP registrations are not write-capable approvals; patch proposals explicitly return `application_enabled=False`. The retry-safe consumer implementation in PR #369 is a registry primitive, not the missing production approval-intent store, cross-process atomic claim, encrypted continuation recovery, or verified side-effect execution loop.
+
+The module catalogue's branch-local count remains 30 entries: 4 built foundations, 24 partial and 2 planned. These are not 30 completed production modules. Unmerged PRs must be reported as branch work, not mainline implementation.
+
+No PR was merged, no production database or deployment was modified, no Vercel quota was bypassed, and no NEXUS write-capable tool was enabled in this refresh.
