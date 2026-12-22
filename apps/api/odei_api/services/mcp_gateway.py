@@ -99,6 +99,16 @@ class McpServerConfig:
         return cls(server_id, endpoint, tuple(allowed), tuple(read_only), token_env)
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous duplicate keys in operator-owned MCP configuration."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("NEXUS_MCP_SERVERS_JSON contains duplicate object keys")
+        result[key] = value
+    return result
+
+
 def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     """Parse a bounded deployment-owned MCP allowlist; never accept client URLs."""
     if not isinstance(raw, str) or not raw.strip():
@@ -106,7 +116,7 @@ def load_mcp_servers(raw: str) -> tuple[McpServerConfig, ...]:
     if len(raw) > 65_536:
         raise ValueError("NEXUS_MCP_SERVERS_JSON exceeds the configuration limit")
     try:
-        values = json.loads(raw)
+        values = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
     except json.JSONDecodeError as exc:
         raise ValueError("NEXUS_MCP_SERVERS_JSON must be valid JSON") from exc
     if not isinstance(values, list) or not 1 <= len(values) <= _MAX_SERVERS:
