@@ -422,3 +422,15 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - PR #373 head `250f69e86f57a998c679a10148f26cfb6c8e08c9` includes the corrected web lockfile, but API CI `51175053490` and Security Scanning `51175053445` remain pending/queued. No exact-head green result is claimed.
 - Open acceptance issues #86, #87 and #88 remain open: repository intelligence, durable multi-file Companion transactions, and the complete governed agent loop respectively.
 - GitHub Actions scheduling issue #269 remains a control-plane blocker while runs are pending with zero jobs.
+
+
+## 2026-12-22 live NEXUS route integration audit
+
+- Main source reviewed: `apps/api/odei_api/services/nexus_inspection.py` (blob `f79059c3138e83c27e94b7f50240bdd4b0a49100`).
+- The route constructs `GovernedToolRegistry` without an `approval_consumer`.
+- Attached-excerpt tools and configured MCP tools are registered with `approval_required=False`, under read/workspace capabilities. Patch proposal creation is a separate persisted review-only path; application remains disabled.
+- `apps/api/main.py` initializes task, conversation, patch-proposal, execution-run, repository-index, snapshot and artifact stores, but does not wire a dedicated durable governed-tool approval intent/consumption store into the inspection route.
+- This is direct source evidence that the live inspection endpoint is not a governed write-capable approval-to-execution lifecycle. The finding was recorded on issue #88 in comment `7968579254`.
+- PR #374 fixes registry-level transient-consumer retry poisoning, but does not close route integration, durable approval intent, atomic cross-process one-use consumption, encrypted continuation or restart recovery.
+- Safety decision: keep write-capable tools disabled until approval-to-execution and crash-recovery acceptance is complete.
+- Latest check snapshot: PR #374 API CI `51175396658` pending and Security Scanning `51175396686` queued; PR #373 Security Scanning `51175053445` succeeded and API CI `51175053490` in progress; PR #367 Security Scanning `51175707508` in progress. Statuses are head-specific and must be refreshed before merge decisions.
