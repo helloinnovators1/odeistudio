@@ -359,3 +359,12 @@ No merge, production change, or NEXUS write enablement is authorized by these ch
 ## 2026-12-22 — PR #370 tenant/project-scoped MCP grants
 
 PR #370 (`fix/mcp-tenant-project-scoped-grants-20261222`) is a draft implementation stacked on PR #360. It requires explicit deployment-owned organization/project pairs for configured MCP read-only tools, binds tool exposure to the authenticated NEXUS request scope and rechecks scope at dispatch. Regression tests cover malformed/duplicate scopes, cross-project exposure and dispatch mismatch. Head: `5c20b8d3e481b02b7e02215645ca213b8a794dd0`. The exact-head workflow lookup returned no runs at the time of this update; validation is pending, not passed. This is not a dynamic tenant grant manager and does not enable write tools.
+
+
+## 2026-12-22 latest scheduling poll
+
+- PR #370 exact head `5c20b8d3e481b02b7e02215645ca213b8a794dd0`: API CI `51161992306`, Security Scanning `51161992282` and API Container Build `51161992307` are queued, not completed.
+- PR #351 head `72841b2e7c639775536e508cac8825cbabd30d25` and PR #353 head `8ee7601653965f1c538e6748ccfd64ef1a6eafa8` report mergeable but have no workflow runs returned for their latest documentation commits.
+- PR #367 head `3233b1aeab388fd28fee5dd3de66d469db81b9b9` reports non-mergeable and has no workflow runs returned for its latest tracker commit.
+
+Do not merge or claim validation from queued/missing workflows. Resolve ancestry and protected checks before merge.
