@@ -341,7 +341,7 @@ async def inspect_attached_project_excerpts(
             ))
         mcp_gateway = getattr(request.app.state, "nexus_mcp_gateway", None)
         if mcp_gateway is not None and mcp_gateway.configured:
-            for definition in await run_in_threadpool(mcp_gateway.agent_tools):
+            for definition in await run_in_threadpool(mcp_gateway.agent_tools, organization_id=organization_id, project_id=project_id):
                 governed_tools.register(ToolDefinition(
                     name=definition["name"],
                     capability="workspace.read",
