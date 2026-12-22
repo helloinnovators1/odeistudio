@@ -139,8 +139,8 @@ def test_mcp_configuration_rejects_insecure_endpoints(endpoint):
 def test_mcp_configuration_rejects_duplicate_server_ids_and_tool_names():
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([
-            {"id": "docs", "endpoint": "https://one.example/mcp", "allowed_tools": ["search"]},
-            {"id": "docs", "endpoint": "https://two.example/mcp", "allowed_tools": ["search"]},
+            {"id": "docs", "endpoint": "https://one.example/mcp", "allowed_tools": ["search"], "read_only_tools": ["search"]},
+            {"id": "docs", "endpoint": "https://two.example/mcp", "allowed_tools": ["search"], "read_only_tools": ["search"]},
         ]))
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([{
