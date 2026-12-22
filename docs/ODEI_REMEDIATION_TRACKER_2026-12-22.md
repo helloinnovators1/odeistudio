@@ -368,3 +368,8 @@ PR #370 (`fix/mcp-tenant-project-scoped-grants-20261222`) is a draft implementat
 - PR #367 head `3233b1aeab388fd28fee5dd3de66d469db81b9b9` reports non-mergeable and has no workflow runs returned for its latest tracker commit.
 
 Do not merge or claim validation from queued/missing workflows. Resolve ancestry and protected checks before merge.
+
+
+## PR #370 workflow progress — latest poll
+
+On exact head `5c20b8d3e481b02b7e02215645ca213b8a794dd0`, API CI run `51161992306` remains queued; API Container Build run `51161992307` and Security Scanning run `51161992282` are in progress. None has completed. This supersedes the earlier queued-only snapshot above; no pass is claimed.
