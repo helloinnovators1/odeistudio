@@ -180,3 +180,42 @@ def test_tool_schema_rejects_nonfinite_numeric_bounds(bound):
                 "required": ["threshold"], "additionalProperties": False},
             handler=lambda _: None, approval_required=False,
         ))
+
+
+@pytest.mark.parametrize("value", [
+    {"nested": float("nan")},
+    {"nested": [float("inf")]},
+    [{"nested": float("-inf")}],
+])
+def test_nested_nonfinite_arguments_rejected_before_approval_or_execution(value):
+    calls = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_payload", capability="execution.run",
+        schema={"type": "object", "properties": {"payload": {"type": "object"}},
+                "required": ["payload"], "additionalProperties": False},
+        handler=lambda args: calls.append(args), approval_required=False,
+    ))
+    with pytest.raises(GovernedToolError, match="canonical JSON"):
+        registry.execute("inspect_payload", {"payload": value})
+    assert calls == []
+
+
+def test_tool_schema_rejects_nested_nonfinite_enum_values():
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org", project_id="project",
+        actor_issuer="https://identity.example", actor_subject="user",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError, match="enum is invalid"):
+        registry.register(ToolDefinition(
+            name="inspect_payload", capability="execution.run",
+            schema={"type": "object", "properties": {
+                "payload": {"type": "object", "enum": [{"nested": [float("nan")]}]}},
+                "required": ["payload"], "additionalProperties": False},
+            handler=lambda _: None, approval_required=False,
+        ))
