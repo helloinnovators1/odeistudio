@@ -141,3 +141,15 @@ PR #360 additionally rejects duplicate JSON object keys with a strict `object_pa
 ### Count and release rule
 
 The canonical totals remain **4 built foundations, 24 partial and 2 planned**. No open PR, passing feature-branch check or documentation update is counted as a merged implementation. Production release remains **NO-GO** pending ODID/MongoDB acceptance, live NEXUS governed dispatch and recovery, worker isolation, provider integrations, browser/desktop acceptance, monitoring/backup/rollback and branch protection.
+
+
+## Exact-head engineering refresh — 2026-12-22 (unmerged branches)
+
+The module totals remain **4 built foundations, 24 partial and 2 planned**. The following evidence is newer than the prior table and does not change mainline status:
+
+- **PR #360 — MCP local read-only capability grants**, head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI run [51032549706](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549706), API Container Build [51032549783](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549783), and Security Scanning [51032549674](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549674) completed successfully. Desktop Release [51032549838](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549838) was still running at inspection: Linux packaging passed, Windows native PTY rebuild was in progress, and macOS packaging was queued. Do not mark the workflow fully green until all platform jobs finish.
+- **PR #363 — governed NEXUS numeric validation**, head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`: API CI [51030552938](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552938), Desktop Release [51030552960](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552960), API Container Build [51030552820](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552820), and Security Scanning [51030553611](https://github.com/helloinnovators1/odeistudio/actions/runs/51030553611) completed successfully. The change rejects non-finite governed arguments/schema values and validates size constraints. It does not connect the durable approval consumer to the live NEXUS model-tool loop.
+- PRs #360 and #363 remain open and unmerged. Their passing checks are exact-head branch evidence only. MCP grants in #360 are deployment-owned rather than tenant/project-scoped; that policy-management gap remains open.
+- The live inspection route on main still constructs the governed registry without an approval consumer and registers only read/proposal inspection tools without approval. The full plan → approval → execution → independently verified result → recovery lifecycle remains incomplete. Keep write-capable tools disabled.
+
+No production deployment, production configuration change, or production database operation is represented by this update.
