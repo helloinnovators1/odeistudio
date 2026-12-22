@@ -144,6 +144,8 @@ class GovernedToolRegistry:
                 raise ValueError("tool execution scope is invalid")
         if not isinstance(actor_issuer, str) or not actor_issuer.startswith("https://"):
             raise ValueError("actor issuer must be HTTPS")
+        if approval_consumer is not None and not callable(approval_consumer):
+            raise TypeError("approval_consumer must be callable")
         if not callable(audit_sink):
             raise TypeError("a durable audit sink is required")
         self._mode = mode
@@ -222,24 +224,37 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            expires_at = approval.expires_at
+            expiry = approval.expires_at
             approval_id = approval.approval_id
-            if (
-                actual != expected
-                or type(expires_at) not in (int, float)
-                or not math.isfinite(expires_at)
-                or expires_at <= time.time()
-                or not isinstance(approval_id, str)
+            invalid_expiry = (
+                isinstance(expiry, bool)
+                or not isinstance(expiry, (int, float))
+                or (isinstance(expiry, float) and not math.isfinite(expiry))
+                or expiry <= time.time()
+            )
+            invalid_id = (
+                not isinstance(approval_id, str)
                 or not approval_id.strip()
-                or len(approval_id) > 256
-            ):
+                or len(approval_id) > 128
+            )
+            if actual != expected or invalid_expiry or invalid_id:
                 raise GovernedToolError("approval does not match this action or has expired")
+            # Serialize this registry instance while the durable consumer performs
+            # its atomic one-use transition. Only cache success locally after the
+            # durable consumer confirms it; a transient failure must not poison the
+            # approval for the lifetime of this process.
             with self._lock:
                 if approval.approval_id in self._consumed:
                     raise GovernedToolError("approval has already been consumed")
+                try:
+                    consumed = self._approval_consumer(approval)
+                except Exception as exc:
+                    raise GovernedToolError(
+                        "approval could not be verified or consumed"
+                    ) from exc
+                if not consumed:
+                    raise GovernedToolError("approval could not be verified or consumed")
                 self._consumed.add(approval.approval_id)
-            if not self._approval_consumer(approval):
-                raise GovernedToolError("approval could not be verified or consumed")
 
         event = {
             "organization_id": self._organization_id,
