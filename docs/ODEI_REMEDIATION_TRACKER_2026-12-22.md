@@ -1,0 +1,151 @@
+# ODEI Studio Ecosystem Remediation Tracker — 2026-12-22
+
+## Purpose and status semantics
+
+This tracker records the current repository evidence, parallel workstreams, and acceptance gates. It supplements (does not replace) the global ecosystem audit and module catalogue.
+
+- **Foundation**: a working code foundation exists; this is not a production-readiness claim.
+- **Partial**: code exists but integration, coverage, operational configuration, or acceptance is incomplete.
+- **Planned**: no complete module implementation has been accepted; related components may exist elsewhere.
+- **Production accepted**: requires exact-head CI, security and integration evidence, authenticated end-to-end acceptance, operational readiness, and independent review. No module is promoted to this status by this tracker.
+
+The canonical product is **ODEI Studio**, an African-built AI-native development operating system (AI-DOS), powered by ODEI AI. Zuri OS is deployment/integration context only.
+
+## Module inventory (30)
+
+Current catalogue count: **4 foundations, 24 partial, 2 planned**.
+
+| ID | Module | Status | Remaining acceptance focus |
+|---|---|---|---|
+| M01 | API service, configuration and health | Foundation | Production config, operational readiness and release smoke |
+| M02 | ODID authentication and identity | Partial | Issuer/client/resource/scopes, token validation and live authenticated acceptance |
+| M03 | Organizations, projects and tenancy | Partial | Cross-tenant isolation, authorization propagation and lifecycle tests |
+| M04 | Local Companion and workspace reads | Foundation | Authenticated integration and reliable synchronization |
+| M05 | Workspace editor and multi-card UI | Partial | Responsive UX, complete IDE workflow and accessibility |
+| M06 | NEXUS chat and streaming | Partial | Live provider lifecycle, cancellation, persistence and governed tools |
+| M07 | Durable conversations | Foundation | Recovery, retention and operational acceptance |
+| M08 | Context and attached-excerpt tools | Partial | Provenance, bounded context and secret/path exclusion |
+| M09 | Durable task records and events | Foundation | Competing-worker, lease expiry, restart and deletion-drain acceptance |
+| M10 | Planning, approvals and execution | Partial | Server-owned approval intents, atomic one-use consumption, durable continuation and worker recovery |
+| M11 | Patch proposals and review | Partial | Full proposal-to-owner-approval-to-apply journey |
+| M12 | Companion patch application | Partial | Hash-checked transactional apply, receipts, rollback and crash recovery |
+| M13 | Repository intelligence and retrieval | Partial | Multi-language parsing, references/graphs, incremental updates, deletion propagation and retrieval evaluation |
+| M14 | Execution runs and history | Partial | Durable evidence, cancellation, idempotency and owner-visible history |
+| M15 | Isolated OCI execution | Partial | Hardened runtime, resource/network/filesystem policy and adversarial tests |
+| M16 | Execution worker fleet | Partial | Persistent hosting, fencing, health, restart and production credentials |
+| M17 | Parallel agents and worktrees | Partial | Independent worktrees, conflict resolution, aggregation and human-reviewed handoff |
+| M18 | MAC platform RBAC | Partial | Tenant/project-scoped roles and permission verification |
+| M19 | MAC environment revisions and approvals | Partial | Encrypted revisions, scoped approval and rollback |
+| M20 | MAC deployment ledger and workers | Partial | Provider-backed deployment, durable receipts and rollback verification |
+| M21 | MAD telemetry and incident management | Partial | Production telemetry, alerting, SLOs and incident/rollback drills |
+| M22 | MCP gateway and tool governance | Partial | Tenant/project-scoped grants, pinned schemas, policy and dispatch revalidation |
+| M23 | GitHub integration | Partial | Least-privilege auth, webhook/reconciliation and protected-branch acceptance |
+| M24 | Electron desktop host | Partial | Full Windows/Linux/macOS packaging and runtime acceptance |
+| M25 | MAC synthetic demo-data controls | Partial | Explicit environment separation and non-production-only safeguards |
+| M26 | CI/CD and automated testing | Partial | Exact-head required checks, protected-main review and reproducible releases |
+| M27 | Browser QA and accessibility | Partial | Authenticated end-to-end coverage, responsive checks and accessibility acceptance |
+| M28 | Complete autonomous agent loop | Planned | Full governed plan → approval → worker → proposal → apply → test → repair → human acceptance |
+| M29 | Agents Window, CLI and cloud agents | Planned | Authenticated headless/cloud lifecycle, job isolation and operational controls |
+| M30 | Provider infrastructure and production release | Partial | Provider credentials/routing, metering, MongoDB readiness and production release gates |
+
+## Current verified repository workstreams
+
+All PRs below are **open and unmerged** at the time of this tracker. Passing branch checks do not imply protected-main integration or production acceptance.
+
+| PR | Workstream | Latest recorded evidence / outstanding item |
+|---|---|---|
+| #351 | Global ecosystem audit | Open draft; audit document updated through session 60.46 |
+| #353 | Module catalogue | Open draft; 30-module classification and follow-up evidence |
+| #354 | TypeScript repository indexer hardening | Open draft; exact-head API CI and Security Scanning passed on `33eb723499d1e0cc3c4785220393e67a478a08e5`; CI includes MongoDB integration, browser E2E and desktop-security jobs. Persistent incremental/index-store and full M13 acceptance remain |
+| #360 | MCP local read-only capability grants | Open draft; Windows/Linux/macOS package jobs passed on recorded head; grants remain deployment-owned, not tenant/project-scoped |
+| #361 | Reject ambiguous remote MCP catalogues | Open; API/security/container checks were previously green on recorded head; recheck exact-head checks before merge |
+| #362 | Reject non-finite MCP schema bounds | Open; Security Scanning and API Container Build passed on recorded head; recheck API CI exact head |
+| #363 | NEXUS governed tool numeric validation | Open; API CI, Desktop Release, API Container Build and Security Scanning passed on recorded head |
+| #364 | NEXUS approval metadata validation | Open draft; API CI and container build passed; earlier security failure was addressed in #365 |
+| #365 | Dependency remediation plus approval validation | Open draft; API CI 8/8, Security Scanning 5/5 and API Container Build passed on recorded head. Windows/Linux desktop package jobs passed. Targeted macOS retry is queued; do not call the desktop matrix green until it succeeds |
+| #366 | Ecosystem remediation tracker | Open draft; documentation-only PR. Its first Security Scanning run fails web/desktop dependency audits because its base (`main`) still contains vulnerable DOMPurify, plist and semver dependency resolutions; PR #365 carries the remediation. Secret scanning passed; Python audit and CodeQL were still running at last poll. |
+
+### PR #354 exact-head checks
+
+For head `33eb723499d1e0cc3c4785220393e67a478a08e5`:
+- API CI run `51047992658`: all returned jobs succeeded, including desktop security, web unit/build/browser E2E, MongoDB replica-set transaction integration, Python 3.10/3.12 Linux and Windows, and production smoke-script compatibility.
+- Security Scanning run `51047993124`: all five returned jobs succeeded, including web/desktop/Python dependency audits, CodeQL Python/TypeScript and secret scanning.
+- These results support the indexer PR's branch-level checks only; they do not establish protected-main merge or complete repository-intelligence acceptance.
+
+### PR #365 exact-head checks
+
+For head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`:
+- API CI run `51038968061`: success.
+- Security Scanning run `51038968010`: success.
+- API Container Build run `51038968355`: success.
+- Desktop Release run `51038968020`: Windows and Linux jobs succeeded; macOS job `157611875662` was cancelled. A targeted rerun was accepted by GitHub; result must be polled before claiming success.
+- The dependency remediation includes web DOMPurify and desktop node-gyp/plist/semver compatibility updates. Keep the PR open until the macOS rerun and all required reviews/checks are complete.
+
+## NEXUS security and lifecycle gates
+
+The live inspection route currently registers read/proposal tools and does not wire an approval consumer into a complete write-capable tool lifecycle. The write boundary must remain disabled until the following are implemented and tested:
+
+1. Server-owned approval intent binds exact principal, tenant/organization, project, task/run, tool, policy version and canonical argument digest.
+2. Approval is single-use and atomically consumed; duplicate/replayed requests cannot dispatch.
+3. Continuation state is encrypted, durable and bound to the exact identity and project.
+4. Worker dispatch uses durable leases/fencing, idempotency and restart reconciliation.
+5. API, worker and Companion restarts, lease expiry, cancellation, duplicate delivery and audit-sink failures are fault-injected.
+6. Worker execution occurs outside the public API/browser process in a hardened boundary with deployment-owned command profiles.
+7. Patch application requires an owner-approved immutable proposal and hash-checked Companion apply; successful tool return is not proof of side effect.
+8. Fresh workspace snapshot, build/test diagnostics and independently verified evidence are persisted before claiming success.
+9. Repair creates a new proposal and repeats approval; there is no automatic patch apply, merge or deploy.
+10. Live authenticated staging acceptance covers the complete journey and all evidence is retained.
+
+Related acceptance issues: [#88](https://github.com/helloinnovators1/odeistudio/issues/88), [#89](https://github.com/helloinnovators1/odeistudio/issues/89), [#86](https://github.com/helloinnovators1/odeistudio/issues/86).
+
+## Parallel remediation lanes
+
+These lanes are independent where their code boundaries permit; shared API contracts and schema changes must be coordinated before integration.
+
+- **NEXUS lifecycle (M06/M10/M11/M12/M14/M28):** approval intent/consumer, continuation recovery, one-use consumption, evidence, Companion apply and end-to-end fault injection.
+- **Repository intelligence (M08/M13):** preserve exact compiler input snapshot integrity; extend supported language parsing, references/graphs, incremental updates, deletion propagation and retrieval evaluation.
+- **MCP governance (M22):** complete tenant/project-bound grants, pinned catalogue/schema identity, duplicate/ambiguous input rejection, strict JSON parsing and dispatch-time revalidation.
+- **Execution and multi-agent (M15/M16/M17/M29):** worker isolation, dual lease fencing, persistent worker health, cancellation/restart and independent worktree conflict handling.
+- **Identity and MAC (M02/M03/M18/M19/M20):** configure and test ODID issuer/client/resource/scopes; tenant-scoped provider connections, encrypted secrets, environment revisions and deployment approvals.
+- **MAD and release engineering (M21/M26/M27/M30):** actionable telemetry, exact-head CI, protected-main reviews, browser acceptance and release evidence.
+- **IDE and Companion (M04/M05/M12/M24):** responsive shell, Google Fonts consistency, accessible editor/agent panel, hash-guarded writes, recovery and platform packaging.
+- **Training and model infrastructure (M14/M15/M21/M30):** isolate training workloads in workers; signed job envelopes, resource limits, checkpoint/cancel, evaluation and registry evidence.
+
+## Release and operating constraints
+
+- Do not merge or deploy production solely because feature-branch checks pass.
+- Do not enable NEXUS write-capable tools until all lifecycle security/recovery gates above pass.
+- Verify MongoDB readiness, indexes, replica-set/transaction behavior and data ownership before production traffic changes.
+- Keep Vercel Sandbox out of the workflow; respect deployment allowance and do not trigger unnecessary paid deployments.
+- Do not move production traffic or alter production secrets/provider credentials without explicit operational authorization and a reviewed plan.
+- Preserve Google Fonts as a cross-ecosystem UI requirement.
+- Classify work as implemented, partially implemented, planned, blocked or production accepted using evidence—not intent.
+
+## Next acceptance sequence
+
+1. Finish exact-head PR checks and independent review; reconcile stacked branches before merging.
+2. Complete the approval-to-execution security and recovery lifecycle while writes remain disabled.
+3. Complete repository-index persistence/incrementality and tenant/project isolation.
+4. Complete MCP tenant-scoped governance and worker isolation.
+5. Verify ODID and MongoDB readiness in staging.
+6. Run authenticated end-to-end NEXUS, Companion, MAC/MAD, desktop and browser acceptance.
+7. Only then consider protected-main integration and staged production release.
+
+
+### PR #366 exact-head security finding
+
+For head `5b7e762c7ffabdaeffc047c9b03ec28d66c36748`, Security Scanning run `51119914438` started on the documentation PR's merge ref:
+- Secret scanning passed.
+- Web dependency audit failed because the merge ref resolves DOMPurify `<=3.4.18` through Monaco; the log reports the two high-severity advisories `GHSA-qm7q-q8h9-jg8q` and `GHSA-hrxw-jjj6-2g2j`.
+- Desktop dependency audit failed because the merge ref resolves plist `<5.0.1` and semver `<=7.8.5` through Electron packaging dependencies.
+- Python dependency audit and CodeQL were still running at last poll.
+- This is a baseline dependency defect on `main`, not a dependency introduced by the documentation file. PR #365 contains the corresponding web/desktop dependency remediation; its exact-head API/security/container checks passed, while its macOS package retry remains queued.
+
+Do not weaken or skip dependency audits to make a documentation-only PR green. Reconcile the tracker PR with the dependency-remediation branch after #365's required checks and review are complete, or refresh its base once the remediation is safely merged.
+
+
+## Follow-up after stacking tracker on dependency remediation
+
+PR #366 now targets `fix/nexus-and-dependency-audit-20261222` (PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`) so the dependency fixes are part of its merge base. The earlier PR #366 Security Scanning run `51120085770` completed before the base retarget and therefore tested the old `main` dependency baseline; its DOMPurify/plist/semver failures are not a validation of the retargeted merge ref. A new exact-head/merge-ref security run is required after this synchronization commit.
+
+PR #365's latest Desktop Release rerun has Windows and Linux passing; macOS job `157889099352` is queued. Keep both PRs open until macOS and the refreshed tracker security scan complete.
