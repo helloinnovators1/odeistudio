@@ -1943,3 +1943,10 @@ Opened stacked corrective PR #372, targeting PR #371's dependency-remediated bra
 - PR #372 head: `c32477d8877a6dc340de66632586f4b012037819`.
 
 PR #372 was reported mergeable after initial GitHub metadata refresh. Its exact-head workflow runs had not yet appeared at the latest poll; no passing result is claimed. PR #371 remains open/draft/unmerged. No release assets were published and no production deployment occurred.
+
+ 
+## 60.52 — Latest node-gyp compatibility fix and workflow scheduling (2026-12-22)
+
+PR #372's latest head is `910214e2925f510890fce5ea4df4b224d4793517`. The version-aware compatibility dispatcher now inspects the tar package resolved beneath node-gyp before falling back to a root-hoisted tar package. Regression coverage uses node-gyp 13.2.0 with nested tar 8.0.5 and an unrelated root tar 7.9.9; a separate test retains the legacy node-gyp 13.1.0 + tar 8 patch path. The existing idempotency test remains.
+
+For the latest PR #372 head, GitHub created API CI run 51173140823 and Security Scanning run 51173140867. Both are pending with zero jobs at the latest poll. This is consistent with Actions scheduling issue #269. No latest-head test pass is claimed. PR #372 is open/draft/mergeable and stacked on PR #371. PR #371's earlier exact-head API CI and Security Scanning passed, but its Desktop Release failed due to the now-targeted patcher mismatch. Desktop packaging remains unaccepted pending a successful validation on the corrected code.
