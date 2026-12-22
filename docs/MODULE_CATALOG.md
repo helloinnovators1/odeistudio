@@ -216,3 +216,28 @@ The initial approval-registry PR #368 was closed unmerged after dependency-file 
 PR #369 (`408976e2f6582fb3258010327cfecd55f38a3b6a`) API CI run `51136934499` passed all eight jobs; Security Scanning run `51136934530` passed all five jobs. It adds retry-safe registry approval consumption, same-registry replay serialization, expiry and approval-ID validation, and regression tests. PR #369 is open/draft/unmerged and based on PR #365. This is not live approval-to-execution acceptance: no durable approval-intent service is wired into the NEXUS inspection route, and write tools remain disabled.
 
 PR #365's exact-head API CI, Security Scanning, API Container Build and Desktop Release workflows passed, including macOS, Linux and Windows. PR #367's latest Security Scanning run `51137123260` passed. These PRs remain open/unmerged. All other module acceptance criteria remain as described in the catalogue; passing branch workflows do not upgrade partially implemented modules to production-ready.
+
+
+## Evidence refresh — 2026-12-22
+
+The canonical 30-module count remains **4 built foundations / 24 partial / 2 planned**. This is a branch-local status snapshot; no open PR is counted as merged or production accepted.
+
+### Exact-head validation
+
+- PR #365 dependency remediation, head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`: API CI, Security Scanning, API Container Build and Desktop Release all completed successfully; Windows, Linux and macOS package jobs passed. PR remains open/draft/unmerged.
+- PR #369 approval-consumer retry hardening, head `408976e2f6582fb3258010327cfecd55f38a3b6a`: API CI, Security Scanning and API Container Build completed successfully. PR remains open/draft/unmerged.
+- PR #360 MCP local read-only grants, head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI, API Container Build, Security Scanning and Desktop Release completed successfully.
+- PR #361 remote MCP catalogue validation, head `7bb35a50ac76466368aed13f4d857e4a50fa2ad9`: API CI, API Container Build and Security Scanning completed successfully.
+- PR #362 MCP schema numeric validation, head `d4f8334d5266dbb3c61e4ce7bbcc001e4b903211`: API CI, API Container Build and Security Scanning completed successfully.
+- PR #363 NEXUS governed numeric validation, head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`: API CI, API Container Build, Security Scanning and Desktop Release completed successfully.
+- PR #367 remediation tracker, head `ef2c0fa9e7e75e4a73b9c84f111151b8dd04c9c8`: Security Scanning completed successfully.
+
+### NEXUS live-route boundary
+
+Source review of mainline `nexus_inspection.py` confirms the authenticated attached-excerpt route creates a governed registry with principal, organization and project scope but does not provide an approval consumer. It registers attached-excerpt and MCP tools with `approval_required=False`; the route only creates persisted review proposals and reports `application_enabled=False`. Registry-level retry hardening in PR #369 does not complete the live approval-to-execution lifecycle.
+
+The next release gate remains a server-owned durable approval intent integrated into the actual NEXUS model-tool loop: exact principal/tenant/project/task/tool/argument binding, atomic cross-process one-use consumption, encrypted continuation, restart recovery and independently verified execution evidence. Keep write-capable tools disabled.
+
+### Production boundary
+
+No production deployment, database mutation, secret change or write-capability enablement is included in this documentation refresh. Passing exact-head workflows are scoped validation evidence, not proof of production readiness.
