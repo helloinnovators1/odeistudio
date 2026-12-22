@@ -189,3 +189,10 @@ PR #364 exact head `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98`: API CI and API Co
 - PR #351 and #353 remain draft/open/unmerged. Their documentation does not change mainline module counts. Canonical status remains 4 built foundations, 24 partial and 2 planned.
 
 No production deployment, production configuration change, or NEXUS write-capability enablement is represented by this refresh.
+
+
+### Repository-index provenance follow-up — 2026-12-22
+
+PR #354 (M13 repository intelligence) now captures the exact guarded source bytes supplied to the TypeScript compiler and derives file hashes and total-byte accounting from those same bytes. The declaration signature was aligned with runtime and a byte-accounting regression assertion was added. Latest PR head `33eb723499d1e0cc3c4785220393e67a478a08e5` has no newly returned exact-head CI/security runs at the latest poll; prior green checks on `e0019abb1b19b03afa757f4032287ca6dd6aaedf` do not validate this follow-up. M13 remains partial: persistent incremental storage, multilingual indexing, deletion propagation, tenant-scoped authorization and authenticated NEXUS retrieval acceptance remain outstanding.
+
+PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` passed API CI (8/8), Security Scanning (5/5) and API Container Build. Desktop Windows and Linux package jobs passed; macOS remained queued at the latest poll. PR #360 desktop matrix has since completed successfully on Windows, Linux and macOS. Both PRs remain open/unmerged.
