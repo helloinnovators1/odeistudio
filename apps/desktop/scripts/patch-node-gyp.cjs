@@ -55,7 +55,7 @@ function installedNodeGypVersion(filePath) {
 }
 
 function isNativeTarV8CompatibleVersion(version) {
-  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].*)?$/.exec(version);
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
   if (!match) return false;
   const [major, minor, patch] = match.slice(1).map(Number);
   return major > 13 || (major === 13 && (minor > 2 || (minor === 2 && patch >= 0)));
@@ -66,7 +66,7 @@ function hasNativeTarV8StreamSupport(source) {
   // input API and drains the remaining source for checksum verification.
   return source.includes("source.iterator({ destroyOnReturn: false })")
     && source.includes("finished(source.resume())")
-    && /input:\\s*source\\.iterator\\(/.test(source);
+    && /input:\s*source\.iterator\(/.test(source);
 }
 
 function patchNodeGypInstallFile(filePath) {
@@ -93,8 +93,8 @@ if (require.main === module) {
   const installFile = path.join(__dirname, "..", "node_modules", "node-gyp", "lib", "install.js");
   const changed = patchNodeGypInstallFile(installFile);
   process.stdout.write(changed
-    ? "Applied tar v8 stream compatibility patch to node-gyp.\\n"
-    : "node-gyp tar v8 compatibility patch is already applied.\\n");
+    ? "Applied tar v8 stream compatibility patch to node-gyp.\n"
+    : "node-gyp tar v8 compatibility patch is already applied.\n");
 }
 
 module.exports = {
