@@ -1506,3 +1506,15 @@ This section separates implementation present on feature branches from mainline 
 ### Current module/release consequence
 
 The parallel work is real and broad, but its integration state is fragmented across draft branches. The module inventory's 4 built / 24 partial / 2 planned classification remains the conservative aggregate. No module should be promoted to complete solely because a feature branch contains substantial code or a subset of CI jobs passed. Each workstream still needs exact-head CI, independent review, protected-main integration, relevant security/recovery acceptance, and production validation before its status changes.
+
+
+## 60.38 Governed-tool numeric canonicalization — 2026-12-22
+
+A fresh source audit of `main` at blob `d26473864e362bd22bb3ae11a4e3c5c0f96cca96` confirms the governed dispatcher still lacks finite-number rejection and uses default JSON serialization for approval argument digests. This is a real fail-closed input-validation gap: NaN can evade ordinary numeric minimum/maximum comparisons, and nested non-finite values can be encoded using non-standard JSON.
+
+The fix already exists in open PR #313, head `0c315aa8a5936abbf7388dec9fd3facd0722a77e`:
+- reject NaN and positive/negative infinity for numeric tool arguments before approval or dispatch;
+- set `allow_nan=False` for canonical argument digest serialization, covering nested non-finite values;
+- add regression tests asserting invalid arguments reach neither handler nor audit sink.
+
+Exact-head validation for PR #313 passed: API CI [50671918855](https://github.com/helloinnovators1/odeistudio/actions/runs/50671918855), API Container Build [50671918908](https://github.com/helloinnovators1/odeistudio/actions/runs/50671918908), and Security Scanning [50671918987](https://github.com/helloinnovators1/odeistudio/actions/runs/50671918987). This is a concrete validated fix candidate, but PR #313 remains open/unmerged; the vulnerable behavior remains on main until the change is integrated and mainline revalidated. No write-capable tool is enabled by this fix.
