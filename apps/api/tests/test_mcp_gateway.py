@@ -173,6 +173,14 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
         McpGateway(config(), client=client).agent_tools()
     client.close()
 
+def test_mcp_configuration_rejects_duplicate_json_object_keys():
+    # Duplicate keys are ambiguous: parsers commonly keep only the last value.
+    with pytest.raises(ValueError, match="duplicate object keys"):
+        load_mcp_servers('[{"id":"docs","id":"other","endpoint":"https://mcp.example.com/mcp","allowed_tools":["search_docs"],"read_only_tools":["search_docs"]}]')
+    with pytest.raises(ValueError, match="duplicate object keys"):
+        load_mcp_servers('[{"id":"docs","endpoint":"https://mcp.example.com/mcp","allowed_tools":["search_docs"],"read_only_tools":["search_docs"],"read_only_tools":["write_file"]}]')
+
+
 def test_mcp_configuration_requires_operator_owned_read_only_grant():
     base = {
         "id": "docs",
