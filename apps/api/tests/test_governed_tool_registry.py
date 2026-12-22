@@ -144,3 +144,42 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+
+def test_transient_approval_consumer_failure_does_not_poison_retry():
+    attempts = []
+    calls = []
+    def consume(approval):
+        attempts.append(approval.approval_id)
+        return len(attempts) > 1
+
+    registry, _ = _registry(lambda args: calls.append(args) or {"ok": True}, consume=consume)
+    args = {"profile": "python"}
+    approval = _approval(args)
+    with pytest.raises(GovernedToolError, match="could not be verified or consumed"):
+        registry.execute("run_diagnostics", args, approval=approval)
+
+    assert registry.execute("run_diagnostics", args, approval=approval) == '{"ok": true}'
+    assert attempts == ["approval-1", "approval-1"]
+    assert calls == [args]
+
+
+def test_approval_consumer_exception_fails_closed_without_poisoning_retry():
+    attempts = []
+    calls = []
+    def consume(approval):
+        attempts.append(approval.approval_id)
+        if len(attempts) == 1:
+            raise RuntimeError("temporary storage failure")
+        return True
+
+    registry, _ = _registry(lambda args: calls.append(args) or "ok", consume=consume)
+    args = {"profile": "python"}
+    approval = _approval(args)
+    with pytest.raises(GovernedToolError, match="could not be verified or consumed"):
+        registry.execute("run_diagnostics", args, approval=approval)
+
+    assert registry.execute("run_diagnostics", args, approval=approval) == "ok"
+    assert len(attempts) == 2
+    assert calls == [args]
