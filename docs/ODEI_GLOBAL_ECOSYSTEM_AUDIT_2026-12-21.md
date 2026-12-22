@@ -1784,3 +1784,8 @@ This remains a bounded registry correctness improvement. It does not add approva
 - Production API/frontend/ODID configuration issue #84 remains unresolved.
 - GitHub Actions scheduling issue #269 remains tracked; queued or pending runs with empty job lists must not be represented as successful.
 - Main branch ruleset issue #63 and project-deletion safety issue #170 remain acceptance gates.
+
+
+### Approval hardening PR replacement
+
+PR #368 was closed unmerged because its branch duplicated dependency changes against its stacked base and GitHub reported it non-mergeable. Its registry implementation and tests were preserved in PR #369, a clean branch based directly on PR #365's dependency-remediation branch. PR #369 head is `408976e2f6582fb3258010327cfecd55f38a3b6a`, and GitHub metadata reported mergeable=true. Exact-head API CI run `51136934499` and Security Scanning run `51136934530` were pending with no jobs at the latest poll. The approval fix is not yet validated or merged.
