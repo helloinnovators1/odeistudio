@@ -409,3 +409,16 @@ https://github.com/helloinnovators1/odeistudio/pull/373
 Head: `4d7e816112671c24a1267ee8571448c9bab84f9d`.
 
 PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the obsolete patch for node-gyp 13.2+, preserves the legacy patch path for 13.1.x, adds tests for both, and sets the desktop node-gyp override to ^13.2.0. Exact-head API CI and Security Scanning runs were pending; Desktop Release had not appeared at latest poll. No validation pass is claimed.
+
+
+## 2026-12-22 follow-up: clean-mainline NEXUS approval hardening
+
+- PR #374 was opened directly against `main` from `fix/nexus-approval-consumer-retry-mainline-20261222`.
+- Head: `26c9bf3e96c516a88c41ed6ba2484dbe081451cf`.
+- Scope: registry-level approval-consumer retry safety, consumer callable validation, finite expiry and approval-ID validation, per-registry serialization, and regression tests for transient failures, exceptions and concurrent replay.
+- PR #374 is open/draft and currently mergeable. Exact-head API CI run `51175396658` and Security Scanning run `51175396686` are pending; no passing result is claimed.
+- This clean-mainline PR supersedes the same registry-level behavior in stacked PR #369 for reconciliation purposes; do not merge duplicate implementations independently.
+- It does not supply durable approval issuance, cross-process atomic consumption, live NEXUS route wiring, encrypted continuation or restart recovery. NEXUS write-capable tools remain disabled.
+- PR #373 head `250f69e86f57a998c679a10148f26cfb6c8e08c9` includes the corrected web lockfile, but API CI `51175053490` and Security Scanning `51175053445` remain pending/queued. No exact-head green result is claimed.
+- Open acceptance issues #86, #87 and #88 remain open: repository intelligence, durable multi-file Companion transactions, and the complete governed agent loop respectively.
+- GitHub Actions scheduling issue #269 remains a control-plane blocker while runs are pending with zero jobs.
