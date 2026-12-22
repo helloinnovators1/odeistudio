@@ -15,6 +15,7 @@ def config():
         "id": "docs",
         "endpoint": "https://mcp.example.com/mcp",
         "allowed_tools": ["search_docs"],
+        "read_only_tools": ["search_docs"],
     }]))
 
 
@@ -131,6 +132,7 @@ def test_mcp_configuration_rejects_insecure_endpoints(endpoint):
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": endpoint, "allowed_tools": ["search_docs"],
+        "read_only_tools": ["search_docs"],
         }]))
 
 
@@ -143,7 +145,7 @@ def test_mcp_configuration_rejects_duplicate_server_ids_and_tool_names():
     with pytest.raises(ValueError):
         load_mcp_servers(json.dumps([{
             "id": "docs", "endpoint": "https://one.example/mcp",
-            "allowed_tools": ["search", "search"],
+            "allowed_tools": ["search", "search"], "read_only_tools": ["search"],
         }]))
 
 
@@ -170,3 +172,19 @@ def test_mcp_tool_schema_rejects_nested_or_unsupported_argument_types():
     with pytest.raises(McpGatewayError):
         McpGateway(config(), client=client).agent_tools()
     client.close()
+
+def test_mcp_configuration_requires_operator_owned_read_only_grant():
+    base = {
+        "id": "docs",
+        "endpoint": "https://mcp.example.com/mcp",
+        "allowed_tools": ["search_docs"],
+    }
+    # A remote readOnlyHint cannot create local authority when no local grant exists.
+    with pytest.raises(ValueError, match="read_only_tools"):
+        load_mcp_servers(json.dumps([base]))
+    # Local grants must cover every exposed tool; partial grants fail closed.
+    with pytest.raises(ValueError, match="read_only_tools"):
+        load_mcp_servers(json.dumps([{**base, "read_only_tools": []}]))
+    # Unknown local grants are rejected rather than silently ignored.
+    with pytest.raises(ValueError, match="read_only_tools"):
+        load_mcp_servers(json.dumps([{**base, "read_only_tools": ["search_docs", "write_file"]}]))
