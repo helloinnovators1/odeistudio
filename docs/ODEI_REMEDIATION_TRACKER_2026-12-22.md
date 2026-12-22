@@ -205,3 +205,18 @@ The main branch ruleset is active and requires review plus CI/security contexts,
 ### Project deletion and recovery — issue #170 (open)
 
 Project deletion remains disabled/not accepted until execution drain, Companion write barriers, snapshot archive validation, GridFS upload-intent recovery, audit atomicity, tenant isolation and fault-injected process restart are proven together. Preserve older stacked PRs until unique behavior is reconciled; do not merge legacy branches blindly.
+
+
+## NEXUS approval-consumer retry hardening — PR #368
+
+PR #368 (`fix/nexus-approval-consumer-failure-retry-20261222`, head `6e40c0dc09c974f3aabbec69af1a7890fd83c85b`) adds a narrow fail-closed correction to `GovernedToolRegistry`:
+- Reject a non-callable approval-consumer dependency at construction.
+- Serialize approval consumption within a registry instance.
+- Call the durable consumer before adding the approval ID to the process-local consumed cache.
+- Cache only after durable success; transient false/exception responses no longer poison retries for the process lifetime.
+- Convert consumer exceptions to a governed-tool failure and never invoke the handler on that failed attempt.
+- Add regression tests for false-return and exception-then-success consumer behavior.
+
+This is a reliability fix, not the durable approval system. The live inspection route still does not supply an approval consumer and all registered inspection/MCP tools remain read-only/review-only. The agent runtime currently invokes governed tools without an approval argument; therefore approval-required tools remain unusable until a trusted server-side approval-intent flow is designed and integrated. No write-capable tools were enabled.
+
+PR #368 was created as a draft and was reported mergeable on its initial metadata refresh. No exact-head workflow runs were returned immediately after creation; do not claim tests passed until those checks appear and complete.
