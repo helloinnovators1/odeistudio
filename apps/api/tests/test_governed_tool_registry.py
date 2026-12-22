@@ -144,3 +144,101 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+
+def test_transient_approval_consumer_failure_does_not_poison_retry():
+    attempts = []
+    calls = []
+    def consume(approval):
+        attempts.append(approval.approval_id)
+        return len(attempts) > 1
+
+    registry, _ = _registry(lambda args: calls.append(args) or {"ok": True}, consume=consume)
+    args = {"profile": "python"}
+    approval = _approval(args)
+    with pytest.raises(GovernedToolError, match="could not be verified or consumed"):
+        registry.execute("run_diagnostics", args, approval=approval)
+
+    assert registry.execute("run_diagnostics", args, approval=approval) == '{"ok": true}'
+    assert attempts == ["approval-1", "approval-1"]
+    assert calls == [args]
+
+
+def test_approval_consumer_exception_fails_closed_without_poisoning_retry():
+    attempts = []
+    calls = []
+    def consume(approval):
+        attempts.append(approval.approval_id)
+        if len(attempts) == 1:
+            raise RuntimeError("temporary storage failure")
+        return True
+
+    registry, _ = _registry(lambda args: calls.append(args) or "ok", consume=consume)
+    args = {"profile": "python"}
+    approval = _approval(args)
+    with pytest.raises(GovernedToolError, match="could not be verified or consumed"):
+        registry.execute("run_diagnostics", args, approval=approval)
+
+    assert registry.execute("run_diagnostics", args, approval=approval) == "ok"
+    assert len(attempts) == 2
+    assert calls == [args]
+
+
+
+def test_concurrent_calls_cannot_consume_the_same_approval_twice():
+    from concurrent.futures import ThreadPoolExecutor
+
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    args = {"profile": "python"}
+    approval = _approval(args)
+
+    def invoke():
+        try:
+            return registry.execute("run_diagnostics", args, approval=approval)
+        except GovernedToolError as exc:
+            return str(exc)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: invoke(), range(2)))
+
+    assert results.count("ok") == 1
+    assert sum("already been consumed" in item for item in results) == 1
+    assert calls == [args]
+
+
+def test_non_callable_approval_consumer_is_rejected_at_construction():
+    with pytest.raises(TypeError, match="approval_consumer must be callable"):
+        GovernedToolRegistry(
+            mode="agent", organization_id="org", project_id="project",
+            actor_issuer="https://identity.example", actor_subject="user",
+            approval_consumer=True, audit_sink=lambda _: None,
+        )
+
+
+
+@pytest.mark.parametrize("expiry", [True, float("nan"), float("inf"), float("-inf"), 0])
+def test_registry_rejects_invalid_approval_expiry_values(expiry):
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, expires_at=expiry),
+        )
+    assert calls == []
+
+
+@pytest.mark.parametrize("approval_id", ["", "   ", None, 7, "x" * 129])
+def test_registry_rejects_invalid_approval_identifiers(approval_id):
+    calls = []
+    registry, _ = _registry(lambda args: calls.append(args) or "ok")
+    args = {"profile": "python"}
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, approval_id=approval_id),
+        )
+    assert calls == []
