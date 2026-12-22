@@ -136,6 +136,8 @@ test("node-gyp 13.2.0+ uses native tar v8 support without compatibility patching
 
     assert.equal(isNativeTarV8CompatibleVersion("13.1.9"), false);
     assert.equal(isNativeTarV8CompatibleVersion("13.2.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0+build.5"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0-rc.1"), false);
     assert.equal(isNativeTarV8CompatibleVersion("13.2.1"), true);
     assert.equal(isNativeTarV8CompatibleVersion("14.0.0"), true);
     assert.equal(isNativeTarV8CompatibleVersion("not-semver"), false);
