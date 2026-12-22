@@ -443,3 +443,30 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - PR #367 exact head `5008c98d0b7b60fa3609771e91a7706fa7ddf62b`: Security Scanning run `51176044861` was in progress at refresh time.
 - Keep PR #369 and #374 behavior reconciled; do not independently merge duplicate registry-level retry implementations.
 - PR #373's passing checks do not remove the outstanding mainline merge/review requirements or the production blockers recorded in issues #63, #84, #265 and #269.
+
+
+## Autonomous remediation refresh — 2026-12-22 (latest session)
+
+### NEXUS approval-consumer retry reconciliation
+
+- PR #374 was retargeted from `main` to PR #365's dependency-remediation branch, but GitHub reported a merge conflict because both PRs change `governed_tool_registry.py` and its tests. PR #374 is now closed unmerged as superseded.
+- Replacement PR #375: https://github.com/helloinnovators1/odeistudio/pull/375
+- Branch: `fix/nexus-approval-consumer-retry-dependency-base-20261222`; base: PR #365 branch `fix/nexus-and-dependency-audit-20261222`.
+- Head: `2c19185fa7b6cbdc39f4576c126ebd6f32e2720d`.
+- Reconciles strict approval expiry/identifier validation with retry-safe consumer handling: per-registry serialized consumption, cache only after durable consumer success, and fail-closed handling of false/exception results.
+- Extends tests for malformed expiry/IDs, retry after false/exception, concurrency and replay.
+- Exact-head API CI run `51176763592` and Security Scanning run `51176763480` are queued; API Container Build run `51176763518` is in progress. No green result is claimed.
+- Scope remains registry-level only. It does not add durable approval issuance, cross-process atomic consumption, live route integration, encrypted continuation or restart recovery. Keep NEXUS write-capable tools disabled.
+
+### Desktop node-gyp compatibility — PR #373
+
+- Head: `250f69e86f57a998c679a10148f26cfb6c8e08c9`.
+- API CI run `51175072926` and Security Scanning run `51175072963` completed successfully.
+- Windows and Linux package jobs in Desktop Release run `51175073083` completed successfully; macOS remains queued. Do not call the full platform matrix green until macOS completes.
+- PR #373 is open/draft/unmerged. No release assets or production deployment are claimed.
+
+### Tracker and dependency workflow refresh
+
+- PR #367 head `7375932ae58cce1069e2fa1264fdf5cb19dfbb47`: Security Scanning run `51176328975` completed successfully.
+- PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`: API CI, Security Scanning, API Container Build and Desktop Release remain recorded as successful; PR is open/draft/unmerged.
+- PR #375 and #373 remain open/unmerged. These branch results do not change mainline module counts or establish production acceptance.
