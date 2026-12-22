@@ -1800,3 +1800,41 @@ PR #369 head `408976e2f6582fb3258010327cfecd55f38a3b6a` completed:
 The passing results validate the current registry-level retry/replay/expiry/identifier changes, not a live production approval-to-execution workflow. Approval intents, durable cross-process one-use consumption, encrypted continuation and principal/project/task binding remain outstanding.
 
 PR #367 latest Security Scanning run `51137123260` passed on head `124098b3990ad53acb8cdb96ab193237d1ada352`. PR #365 retains successful API CI, security, container and macOS/Linux/Windows Desktop Release results on head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`. All remain unmerged.
+
+
+## 60.47 — 2026-12-22 exact-head evidence refresh and live NEXUS boundary
+
+### Current module count
+
+The branch-local canonical catalogue remains 30 modules: **4 built foundations, 24 partial, 2 planned**. “Built foundation” is not a production-readiness label. The latest catalogue and remediation tracker remain documentation PRs and have not been merged into mainline.
+
+### Exact-head PR validation refresh
+
+The following workflow runs were re-queried by exact commit SHA:
+
+| Workstream / PR | Exact head | Workflow evidence |
+|---|---|---|
+| #365 dependency + desktop remediation | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | API CI `51038968061`, Security `51038968010`, Container `51038968355`, Desktop `51038968020` all success |
+| #369 NEXUS approval-consumer retry | `408976e2f6582fb3258010327cfecd55f38a3b6a` | API CI `51136961466`, Security `51136961219`, Container `51136961279` all success |
+| #360 MCP local read-only grant | `ae609533a570efa55f34a00e47a3eec97c319e07` | API CI `51032549706`, Container `51032549783`, Security `51032549674`, Desktop `51032549838` all success |
+| #361 MCP catalogue ambiguity | `7bb35a50ac76466368aed13f4d857e4a50fa2ad9` | API CI `51027109310`, Container `51027109350`, Security `51027109556` all success |
+| #362 MCP numeric schema bounds | `d4f8334d5266dbb3c61e4ce7bbcc001e4b903211` | API CI `51028817352`, Container `51028817426`, Security `51028817432` all success |
+| #363 governed numeric arguments | `fa82e4e169d5178c74b3b960095a86e3abdfa6ff` | API CI `51030552938`, Container `51030552820`, Security `51030553611`, Desktop `51030552960` all success |
+
+The latest docs-only tracker commit `68aad4ba1e365bba52e2decdd6cdfe6bb7fab864` has Security Scanning run `51156451236` queued at this poll; it is not yet a pass. The module catalogue documentation commit `31ecd570390dcbf72f315adb9d7633f31dbf8f47` had no workflow run returned at the time of this poll. PR #353 is reported non-mergeable on the latest metadata refresh; resolve its branch/base conflict before treating the docs as merge-ready. PR #351 and #367 remain open/draft/unmerged.
+
+### Live NEXUS source review
+
+Mainline `apps/api/odei_api/services/nexus_inspection.py` was re-read. The authenticated attached-excerpt inspection route constructs `GovernedToolRegistry` with mode, organization, project and principal issuer/subject, plus durable audit callback. It does **not** pass an `approval_consumer`. Attached-excerpt tools and MCP tools are registered with `approval_required=False`. Patch proposals are stored separately and the response explicitly sets `application_enabled=False`.
+
+The registry's approval-required path is therefore not connected to this live model-tool route. PR #369 improves retry behavior for a supplied consumer but does not add durable approval issuance, MongoDB-backed atomic cross-process consumption, continuation recovery or write execution. No write-capable tool should be enabled by this evidence.
+
+### Immediate implementation lane
+
+The next safe engineering increment is a server-owned approval-intent store and model-tool-loop adapter behind a disabled-by-default feature gate. It must bind exact issuer/subject, organization, project, task/run, tool name, canonical argument digest, expiry and policy version; use a MongoDB transaction/unique one-use claim; persist encrypted continuation and recoverable execution state; and emit an independently verifiable execution receipt. Add replica-set concurrency, transient failure, process-restart, tenant-crossing, stale-approval and side-effect/audit fault tests before any write-capable registration is considered.
+
+Parallel workstreams remain: Companion transaction fault-injection and cross-platform acceptance; persistent multilingual repository indexing and deletion propagation; tenant/project-scoped MCP grants; MAC provider lifecycle and deployment reconciliation; MAD live telemetry/alert delivery; ODID staging identity; and desktop signing/update acceptance. No workstream is complete merely because its feature branch has green CI.
+
+### Production and release boundary
+
+This refresh did not merge PRs, alter production infrastructure, mutate MongoDB, rotate credentials, bypass Vercel quota, or enable NEXUS writes. MongoDB canonical-target/readiness and network/user-hardening gates, ODID/API production configuration, Actions scheduling, and branch-protection review requirements remain release blockers.
