@@ -1528,3 +1528,27 @@ Exact-head validation for PR #313 passed: API CI [50671918855](https://github.co
 - The corrected module count remains 4 built foundations, 24 partial and 2 planned on PR #353; mainline catalog is still historical at 4/23/3. No merge or production readiness claim is made. NEXUS write-capable tools remain disabled because the async approval lifecycle is still not wired into the live model-tool dispatcher.
 
 This correction supersedes earlier statements that PR #328's current branch is security-green. Preserve the exact commit SHA for each workflow claim.
+
+
+## 60.37 Agent authority propagation and least-agency research update — 2026-12-22
+
+Newly reviewed primary/maintainer guidance:
+- OWASP DevSecOps AI Agent and MCP Security (https://owasp.github.io/DevSecOpsGuideline/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security/) frames the control objective as least agency: task-scoped autonomy, short-lived scoped credentials, isolated execution, egress restrictions, explicit human approval for high-impact actions, pre-execution policy enforcement and audit records outside agent control.
+- OWASP MCP Security Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet) highlights tool poisoning/rug pulls, confused-deputy behavior, replay, OAuth audience validation, pinned tool definitions, output minimization and explicit approval for consequential effects.
+- MongoDB's 2026 agent security architecture discussion (https://www.mongodb.com/company/blog/technical/three-questions-agent-security-has-to-answer) emphasizes carrying originating human authority across every tool hop, audience-bound token exchange rather than bearer-token passthrough, decision-level interception/audit, and infrastructure isolation.
+- OpenHands current product architecture (https://docs.openhands.dev/overview/introduction) separates agent execution, automation scheduling, sandboxes, integrations and user-facing workspaces; ODEI can reuse these separation patterns without importing a competing orchestration system.
+
+ODEI implementation implications:
+1. Preserve the original actor, tenant, project and run identity through every model, tool, worker and provider boundary; where downstream APIs support delegation, mint audience-bound, least-scope credentials rather than forwarding a user's bearer token.
+2. Add a deterministic pre-execution authorization decision outside model control. It must inspect canonical tool arguments and actual data flow, fail closed on policy unavailability, and write a tamper-resistant audit record unavailable to the agent.
+3. Bind approval to a pinned tool schema/version/hash and exact canonical argument digest; reject replay, schema drift and changed arguments.
+4. Keep execution isolation and network egress restrictions underneath approval prompts. Approval is not a sandbox.
+5. Minimize MCP/tool outputs before placing them into model context; treat tool descriptions, issue text, repository files, logs and returned content as untrusted data.
+6. Evaluate delegated-agent chains for authority narrowing: child agents must not gain broader privileges than their parent task or initiating principal.
+
+PR #359 security remediation follow-up:
+- Carried the tested DOMPurify 3.5.1 web manifest/lockfile from the desktop remediation branch into the NEXUS branch, because the PR merge-check security job still audited the vulnerable Monaco dependency tree.
+- Added desktop package overrides for plist 5.0.1 and semver 7.8.6 to address the exact high/moderate advisories reported by the Electron packaging audit.
+- Latest branch commit after these three manifest/lockfile updates: `9a8891f835be5c27bc90ac2cdb28623a6864a14d`. No workflow runs were returned yet for this exact head at the time of this note. These overrides are candidate remediations, not proof of a clean dependency graph; wait for npm install/audit, lockfile consistency and exact-head CI/security scans.
+
+PR #359 remains draft/open/unmerged. Its API CI and API Container Build passed on the prior head, but those results must be rechecked against the new exact head. NEXUS write-capable tools remain disabled until live approval dispatch, durable crash reconciliation and independent side-effect verification pass.
