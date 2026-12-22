@@ -1753,3 +1753,34 @@ PR #354 (issue #86) received a follow-up fix on head `33eb723499d1e0cc3c47852203
 PR #354's earlier head `e0019abb1b19b03afa757f4032287ca6dd6aaedf` passed API CI 8/8 and Security Scanning 5/5. No new exact-head workflow runs were returned for `33eb723499d1e0cc3c4785220393e67a478a08e5` at the latest poll, so the latest code changes remain unvalidated. PR #354 is draft/open, currently reported mergeable, and stacked on the desktop dependency remediation branch. It remains an offline TypeScript indexer, not persistent incremental multi-language indexing, tenant authorization or a production NEXUS search endpoint.
 
 No mainline merge or production deployment is implied. The module inventory remains 4 built foundations, 24 partial and 2 planned.
+
+
+## Session verification addendum — 2026-12-22
+
+### Confirmed exact-head workflow evidence
+
+- PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`: API CI passed; Security Scanning passed; API Container Build passed; Desktop Release passed. Desktop packaging passed on macOS, Linux and Windows. The optional publish-release-assets job was skipped, as expected for a validation PR.
+- PR #367 Security Scanning run `51128727481` completed successfully on the then-current tracker head. The documentation PR remains open and unmerged.
+- PR #368 API CI run `51128611853` passed on its earlier head. Security Scanning run `51128612106` failed its web and desktop dependency audits because its original branch tree still contained vulnerable DOMPurify, plist and semver versions. The branch was retargeted to PR #365's dependency branch and the corresponding audited package manifests/lockfile were copied into its head tree. Additional registry-level approval expiry and ID validation tests were added after the earlier successful API run; those latest changes require fresh exact-head CI/security evidence.
+
+### NEXUS governed registry hardening
+
+PR #368 now contains:
+- Approval-consumer callback type validation.
+- Per-registry serialization around approval consumption.
+- Process-local consumed-ID caching only after durable consumer success.
+- Fail-closed behavior for consumer exceptions and false returns.
+- Regression tests for retry after transient false/exception responses and concurrent replay.
+- Registry-level rejection of boolean/non-numeric/non-finite/expired expiry values.
+- Registry-level rejection of blank, non-string and oversized approval identifiers.
+
+This remains a bounded registry correctness improvement. It does not add approval issuance, a durable MongoDB approval-intent store, crash-safe atomic consumption across processes, or live integration into the NEXUS route. The route still supplies no approval consumer, and write-capable tools remain disabled.
+
+### Current safety and release boundaries
+
+- PR #365 is not merged despite all recorded workflows passing.
+- PR #367 and #368 are not merged.
+- Production MongoDB issue #265 remains a no-go pending canonical-database confirmation, backup/restore proof, transaction and network/user hardening.
+- Production API/frontend/ODID configuration issue #84 remains unresolved.
+- GitHub Actions scheduling issue #269 remains tracked; queued or pending runs with empty job lists must not be represented as successful.
+- Main branch ruleset issue #63 and project-deletion safety issue #170 remain acceptance gates.
