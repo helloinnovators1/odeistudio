@@ -259,3 +259,13 @@ Replacement PR #369:
 - Exact-head API CI run `51136934499` and Security Scanning run `51136934530` were pending at the last poll, with no jobs returned yet. Do not claim success until they complete.
 
 PR #368 is closed/unmerged and superseded by #369. Keep PR #365 open until its review and merge requirements are met. The NEXUS write gate remains closed.
+
+
+### PR #369 Actions scheduling recheck
+
+A subsequent PR-event poll returned active job records (not the earlier empty job lists):
+- API CI run `51136961466`: eight jobs queued, including Linux/Windows tests, MongoDB integration, web, desktop security and production smoke.
+- Security Scanning run `51136961219`: five jobs queued, including dependency audits, CodeQL and secret scanning.
+- API Container Build run `51136961279`: `build-and-smoke` in progress.
+- Push-event runs `51136934499` and `51136934530` still reported pending with empty job lists; PR-event jobs are the actionable checks currently being tracked.
+No PR #369 workflow is yet reported successful at this point.
