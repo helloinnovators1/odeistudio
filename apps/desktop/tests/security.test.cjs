@@ -83,3 +83,68 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("node-gyp 13.2+ uses its upstream tar v8 compatibility without the legacy patch", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchInstalledNodeGyp } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-upstream-"));
+  const nodeGyp = path.join(directory, "node-gyp");
+  const tar = path.join(directory, "tar");
+  try {
+    fs.mkdirSync(path.join(nodeGyp, "lib"), { recursive: true });
+    fs.mkdirSync(path.join(nodeGyp, "node_modules", "tar"), { recursive: true });
+    fs.mkdirSync(tar, { recursive: true });
+    fs.writeFileSync(path.join(nodeGyp, "package.json"), JSON.stringify({ version: "13.2.0" }));
+    // The node-gyp-resolved tar must win over an unrelated root hoist.
+    fs.writeFileSync(path.join(tar, "package.json"), JSON.stringify({ version: "7.9.9" }));
+    fs.writeFileSync(path.join(nodeGyp, "node_modules", "tar", "package.json"), JSON.stringify({ version: "8.0.5" }));
+    // The upstream 13.2 layout intentionally does not match the old patch's
+    // string anchors. The compatibility dispatcher must skip it safely.
+    fs.writeFileSync(path.join(nodeGyp, "lib", "install.js"), "const upstreamTarInput = true;\n");
+    assert.equal(patchInstalledNodeGyp(directory), false);
+    assert.equal(fs.readFileSync(path.join(nodeGyp, "lib", "install.js"), "utf8"), "const upstreamTarInput = true;\n");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("legacy node-gyp still receives the tar v8 compatibility patch", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { patchInstalledNodeGyp } = require("../scripts/patch-node-gyp.cjs");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-legacy-"));
+  const nodeGyp = path.join(directory, "node-gyp");
+  const tar = path.join(directory, "tar");
+  const source = [
+    "const { Transform, promises: { pipeline } } = require('stream')",
+    "            await pipeline(",
+    "              res.body,",
+    "              // content checksum",
+    "              new ShaSum((_, checksum) => {",
+    "                const filename = path.basename(release.tarballUrl).trim()",
+    "                contentShasums[filename] = checksum",
+    "                log.verbose('content checksum', filename, checksum)",
+    "              }),",
+    "              tar.extract({",
+    "                strip: 1,",
+    "                cwd: tarExtractDir,",
+    "                filter: isValid,",
+    "                onwarn",
+    "              })",
+    "            )",
+  ].join("\n");
+  try {
+    fs.mkdirSync(path.join(nodeGyp, "lib"), { recursive: true });
+    fs.mkdirSync(tar, { recursive: true });
+    fs.writeFileSync(path.join(nodeGyp, "package.json"), JSON.stringify({ version: "13.1.0" }));
+    fs.writeFileSync(path.join(tar, "package.json"), JSON.stringify({ version: "8.0.5" }));
+    const installFile = path.join(nodeGyp, "lib", "install.js");
+    fs.writeFileSync(installFile, source);
+    assert.equal(patchInstalledNodeGyp(directory), true);
+    assert.match(fs.readFileSync(installFile, "utf8"), /input: tarballStream/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
