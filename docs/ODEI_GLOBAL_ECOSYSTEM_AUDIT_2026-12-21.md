@@ -1588,3 +1588,39 @@ PR #360 (`fix/mcp-local-readonly-capability-grants-20261222`) implements the fir
 **Migration:** existing non-empty `NEXUS_MCP_SERVERS_JSON` configurations must add `read_only_tools` explicitly for every currently allowed read-only tool before deploying this change. The application intentionally fails closed otherwise. No production configuration was changed.
 
 PR #360 is draft/open; API CI, container and security workflows were running at the latest inspection. No successful validation is claimed until those exact-head runs complete.
+
+
+## 60.41 Agentic security and configuration integrity research update — 2026-12-22
+
+### External research update
+
+The December 2026 OWASP agentic security guidance reinforces a least-agency model: agent permissions must be narrow, task-scoped and independently enforced. The 2026 OWASP Agentic Applications Top 10 and its prevention guidance emphasize provenance/SBOM and AI-BOM controls, dependency pinning, sandbox containment, inter-agent authentication, runtime monitoring, content-hash pinning for tools/prompts/configuration, staged rollout and emergency revocation.
+
+The OWASP AI Agent and MCP security guidance additionally recommends:
+- Distinct agent identities instead of reusing a developer's ambient credentials.
+- Short-lived, audience- and scope-bound credentials, with no long-lived secrets in prompts or agent context.
+- Treating repository issues, PR text, documentation, logs, tool descriptions and MCP responses as untrusted instruction-bearing content.
+- Reviewing and pinning MCP tool definitions, and revalidating when schemas or server identities change.
+- Deterministic pre-execution policy checks outside the model, plus an audit store the agent cannot alter.
+- Independent human review for irreversible actions; agents must not approve or merge their own changes.
+
+### New ODEI implementation implications
+
+1. Reject duplicate JSON object keys in operator-controlled tool/provider configuration. Ambiguous last-key-wins parsing can silently override endpoint, identity or capability fields.
+2. Record configuration provenance and immutable content digests for MCP servers, tool schemas, skills, prompts and model/provider profiles.
+3. Separate agent identity from the initiating user's identity while preserving attributable delegation and limiting child-agent authority to the parent's task scope.
+4. Introduce an emergency revocation path for tool grants, server identities, provider credentials and active execution leases.
+5. Add CI policy checks for wildcard permissions, unpinned MCP servers, unreviewed instruction files and missing isolation declarations.
+6. Continue to enforce network egress restrictions and OS-level sandboxing independently of approval prompts and gateway policy.
+
+### Implementation evidence and limitation
+
+PR #360 now rejects duplicate JSON object keys in the deployment-owned MCP configuration parser and adds regression tests for duplicate server IDs and duplicate read-only grant keys. It also requires operator-owned read-only tool grants rather than trusting a remote MCP `readOnlyHint` annotation. This is a deployment-scoped first layer only; tenant/project-specific grant administration, emergency revocation and complete live dispatch governance remain unfinished. Exact-head CI/security checks must pass before this slice is accepted.
+
+### References
+
+- OWASP GenAI Security Project, [OWASP Top 10 for Agentic Applications 2026](https://genai.owasp.org/wp-content/uploads/2026/11/OWASP-Top-10-for-Agentic-Applications-2026-12.6-1-1.pdf).
+- OWASP, [AI Agent and MCP Security](https://github.com/OWASP/DevSecOpsGuideline/blob/master/current-version/2-Process/2-2-Develop/2-2-5-AI-Agent-and-MCP-Security.md).
+- OWASP, [Secure Coding with AI Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html).
+
+These references are research inputs and acceptance criteria, not proof of production implementation.
