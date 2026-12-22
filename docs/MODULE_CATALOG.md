@@ -178,3 +178,14 @@ The live NEXUS inspection route remains read-only and does not pass a trusted ap
 ### Exact-head follow-up — 2026-12-22 (dependency audit and packaging)
 
 PR #364 exact head `1afa28edbbfe4ef9f5e572bf1a72d13ce73b9b98`: API CI and API Container Build passed. Security Scanning failed in Web and Desktop dependency audits: DOMPurify `<=3.4.18` via Monaco, plist `<5.0.1`, and semver `<=7.8.5` via Electron Builder. Python dependency audit, CodeQL and secret scanning passed. PR #365 was created to remediate these transitive dependencies and retain the NEXUS approval metadata validation tests; exact-head API CI, Desktop Release, Security Scanning and API Container Build were queued for head `dd153cd68aeaf2f948346f316db7d59c886e2dc3` at this refresh. PR #360's macOS packaging job was cancelled while Linux/Windows passed; the cancelled job was rerun and remains pending. None of these unmerged changes changes module status or production readiness.
+
+
+### Exact-head follow-up — 2026-12-22 (desktop compatibility and dependency audit)
+
+- PR #365 head `dd153cd68aeaf2f948346f316db7d59c886e2dc3`: API CI run 51038344001 and API Container Build run 51038344118 passed. Security Scanning run 51038344023 passed, including Web and Desktop dependency audits, Python dependency audit, CodeQL and secret scanning. Desktop Release run 51038344018 failed on Windows, macOS and Linux because the node-gyp compatibility script rejected an upstream `install.js` layout before native packaging. This is a packaging-script failure, not a demonstrated native compilation failure.
+- Follow-up commit `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` makes the tar-v8 compatibility patch conditional: it patches only the exact known legacy layout, treats a fully unfamiliar upstream layout as not requiring that legacy patch, and still fails closed for a partially matching layout. Exact-head API CI and Security Scanning are pending; Desktop Release must be re-run and pass on all supported platforms before packaging is accepted.
+- PR #365 remains open/draft/unmerged and GitHub reported it non-mergeable at the latest metadata refresh. Do not infer merge readiness from the passing security scan. Resolve the base conflict and complete exact-head checks before review/merge.
+- PR #360 Desktop Release run 51032549838 now has Windows and Linux packaging passed; the macOS job 157579865077 remains queued. The desktop matrix is therefore not fully accepted.
+- PR #351 and #353 remain draft/open/unmerged. Their documentation does not change mainline module counts. Canonical status remains 4 built foundations, 24 partial and 2 planned.
+
+No production deployment, production configuration change, or NEXUS write-capability enablement is represented by this refresh.
