@@ -295,3 +295,50 @@ Security Scanning run `51137123260` passed on latest recorded head `124098b3990a
 - PRs #360, #361 and #362 remain open and mergeable, but #361/#362 are stacked on #360 and must be validated as a coherent dependency chain.
 - PR #363 remains open and mergeable; its prior exact-head API, desktop, container and security workflows passed.
 - No PR was merged during this session.
+
+
+## Exact-head verification refresh — 2026-12-22 (latest poll)
+
+This addendum supersedes earlier pending/queued wording above where it refers to the same exact commit SHA. Workflow status below is tied to the recorded head SHA, not inferred from a different branch head.
+
+### Dependency and desktop remediation — PR #365
+
+- Head: `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`.
+- API CI run `51038968061`: completed successfully.
+- Security Scanning run `51038968010`: completed successfully.
+- API Container Build run `51038968355`: completed successfully.
+- Desktop Release run `51038968020`: completed successfully. The recorded platform matrix passed Windows, Linux and macOS.
+- PR #365 remains open and draft; it has not been merged. Passing checks do not waive required review or branch protection.
+
+### NEXUS approval-consumer retry hardening — PR #369
+
+- Head: `408976e2f6582fb3258010327cfecd55f38a3b6a`.
+- API CI run `51136961466`: completed successfully.
+- Security Scanning run `51136961219`: completed successfully.
+- API Container Build run `51136961279`: completed successfully.
+- PR #369 remains open and draft; it has not been merged.
+- Scope is registry-level callback validation, serialized same-registry consumption, retry-safe success caching and malformed expiry/ID validation. This does not provide cross-process atomic one-use approval consumption, durable approval-intent storage, encrypted continuation, live route integration, or verified write execution.
+
+### MCP and governed-tool validation branches
+
+- PR #360 head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI `51032549706`, API Container Build `51032549783`, Security Scanning `51032549674`, and Desktop Release `51032549838` completed successfully.
+- PR #361 head `7bb35a50ac76466368aed13f4d857e4a50fa2ad9`: API CI `51027109310`, API Container Build `51027109350`, and Security Scanning `51027109556` completed successfully.
+- PR #362 head `d4f8334d5266dbb3c61e4ce7bbcc001e4b903211`: API CI `51028817352`, API Container Build `51028817426`, and Security Scanning `51028817432` completed successfully.
+- PR #363 head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`: API CI `51030552938`, API Container Build `51030552820`, Security Scanning `51030553611`, and Desktop Release `51030552960` completed successfully.
+- These branches remain open and unmerged in the latest PR metadata poll. #361 and #362 depend on #360's MCP grant branch; preserve and validate the ancestry rather than treating each PR as independently deployable.
+
+### Tracker branch
+
+- PR #367 head: `ef2c0fa9e7e75e4a73b9c84f111151b8dd04c9c8`.
+- Security Scanning run `51149923350`: completed successfully.
+- PR #367 remains open and draft, unmerged, and reported mergeable.
+
+### Live NEXUS route boundary re-confirmed from main
+
+The authenticated attached-excerpt inspection route constructs a `GovernedToolRegistry` with principal issuer/subject, organization and project identifiers, but does not supply an `approval_consumer`. It registers attached-excerpt and MCP tools with `approval_required=False`; attached patch proposals are persisted separately and returned with `application_enabled=False`. The route is therefore read/proposal-only. Registry retry hardening in #369 does not silently change that route into an approval-to-execution system.
+
+Do not enable write-capable tools until a server-owned durable approval-intent store is integrated into the actual NEXUS model-tool loop with exact principal/tenant/project/task/tool/argument binding, atomic cross-process one-use consumption, encrypted continuation, restart recovery, and independently verified execution evidence.
+
+### Safety and production boundary
+
+No PR listed here was merged by this refresh. No production deployment, production database mutation, secret rotation, or NEXUS write-capability enablement was performed. Green CI proves only the tested commit/workflow matrix; it is not a production acceptance certificate.
