@@ -1911,3 +1911,18 @@ A new documentation-only PR #371 was created from current `main` to avoid the pr
 - PR #371 remains draft/open/unmerged. It is documentation, not module code implementation.
 
 The new branch does not close or supersede the need to reconcile code PRs and protected-main review requirements. No production or database change was made.
+
+ 
+## 60.50 — Mainline catalogue PR dependency-audit correction (2026-12-22)
+
+PR #371 is based directly on mainline and refreshes the 30-module catalogue. Its first Security Scanning run (51163033607) failed the Web and Desktop dependency audits: DOMPurify <=3.4.18 via Monaco, plist <5.0.1 and semver <=7.8.5 in the Electron Builder tree. The failure was confirmed from job logs, not inferred from PR metadata.
+
+The branch now carries the already-tested dependency remediation from PR #365:
+- apps/web/package.json: DOMPurify 3.5.1 override.
+- apps/web/package-lock.json: lockfile pins DOMPurify 3.5.1.
+- apps/desktop/package.json: plist 5.0.1, semver 7.8.6, root/nested node-gyp ^13.2.0 overrides.
+- Commits: 3c9b2eaf090a7350f8fa0ee859a04cf950bce7b7, a9b3dae992cda5bcfeb220d35268fc69e2c6476b, 76a454715777cb714a08b25b146c6db77dff684a.
+
+The new exact-head CI/security/desktop matrix for 76a454715777cb714a08b25b146c6db77dff684a is running: production-smoke-script passed; web, MongoDB integration, Python test jobs, desktop-security, dependency audits, CodeQL and platform packaging remain in progress or queued at the latest poll. No green result is claimed. The separate Vercel status failed with a build-rate-limit message; no preview or production deployment is claimed.
+
+PR #371 remains open/draft/unmerged. This remediation does not alter production configuration or database state. NEXUS write-capable tools remain disabled pending the complete durable approval-to-execution lifecycle.
