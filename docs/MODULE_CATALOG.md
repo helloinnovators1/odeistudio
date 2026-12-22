@@ -160,3 +160,16 @@ No production deployment, production configuration change, or production databas
 PR #360 exact-head Desktop Release run [51032549838](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549838) has Linux and Windows packaging jobs completed successfully. The macOS packaging job remains queued. Therefore the three non-desktop checks are green, and two of the three platform packaging jobs are green; the complete desktop matrix is not yet green. PR #360 remains open/unmerged.
 
 The module-status PR #353 head is `99e2b654f356e4695fab9d376dc7ad3500e90d83`; GitHub currently reports it mergeable, but it remains draft/open and requires review and required checks. The global audit PR #351 is also currently reported mergeable, draft/open. Neither status implies approval or merge.
+
+
+## Exact-head status refresh — 2026-12-22 (continued session)
+
+This addendum records the connected-repository refresh performed on 2026-12-22. It does not change the module counts: all listed implementation work remains on open, unmerged PRs, so the inventory remains 4 built foundations, 24 partial and 2 planned.
+
+- PR #351 head `c57b7a8fddfd9f02558a3191942515f17d4de16f`: API CI run 51033752761 and Security Scanning run 51033752775 completed successfully. PR remains draft/open/unmerged.
+- PR #353 head `1bea3d17c81df22c6b869c4753912e42f13056ae`: API CI run 51033507099 and Security Scanning run 51033507066 completed successfully. PR remains draft/open/unmerged.
+- PR #360 head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI run 51032549706, API Container Build run 51032549783 and Security Scanning run 51032549674 completed successfully. Desktop Release run 51032549838 was still queued at this refresh; earlier Linux and Windows package jobs had succeeded, while macOS was not yet confirmed.
+- PR #359 remains open/draft and GitHub reports it non-mergeable due to a branch conflict. Its approval metadata validation must not be described as integrated into the live NEXUS model-tool loop.
+- PRs #361 and #362 remain open and non-draft; PR #363 remains open and non-draft. All three were reported mergeable at this refresh. Their prior exact-head security/container/API evidence must be tracked per commit; PR state alone is not a CI result.
+
+The live NEXUS inspection route remains read-only and does not pass a trusted approval consumer to its model-tool dispatcher. Keep write-capable tools disabled until a principal/project/task/run/tool/argument-bound approval intent is atomically consumed and durable restart/replay/competing-worker/audit-failure/result-verification tests pass. No production deployment or production database change is implied by this documentation refresh.
