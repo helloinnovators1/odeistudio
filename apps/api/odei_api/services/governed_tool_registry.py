@@ -85,9 +85,20 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         enum = specification.get("enum")
         if enum is not None and (
             not isinstance(enum, list)
-            or any(isinstance(item, float) and not math.isfinite(item) for item in enum)
+            or _contains_non_finite_number(enum)
         ):
             raise ValueError("tool enum is invalid")
+
+
+def _contains_non_finite_number(value: Any) -> bool:
+    """Detect NaN/Infinity recursively in JSON-like values, including nested containers."""
+    if isinstance(value, float):
+        return not math.isfinite(value)
+    if isinstance(value, Mapping):
+        return any(_contains_non_finite_number(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_non_finite_number(item) for item in value)
+    return False
 
 
 def _validate_arguments(schema: Mapping[str, Any], arguments: dict[str, Any]) -> None:
@@ -207,7 +218,8 @@ class GovernedToolRegistry:
     def _digest(arguments: dict[str, Any]) -> str:
         try:
             encoded = json.dumps(
-                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
             ).encode("utf-8")
         except (TypeError, ValueError, UnicodeEncodeError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
