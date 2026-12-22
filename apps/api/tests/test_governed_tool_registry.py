@@ -144,3 +144,49 @@ def test_tool_schema_description_is_exposed_to_model():
         approval_required=False,
     ))
     assert registry.schemas()[0]["description"] == "Read a bounded project file."
+
+
+
+@pytest.mark.parametrize(
+    "expires_at",
+    [True, False, float("nan"), float("inf"), float("-inf"), "2099-01-01T00:00:00Z", None],
+)
+def test_approval_rejects_non_finite_or_non_numeric_expiry_before_consumption(expires_at):
+    calls = []
+    consumed = []
+    registry, events = _registry(
+        lambda args: calls.append(args),
+        consume=lambda approval: consumed.append(approval) or True,
+    )
+    args = {"profile": "python"}
+
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, expires_at=expires_at),
+        )
+
+    assert calls == []
+    assert consumed == []
+    assert events == []
+
+
+@pytest.mark.parametrize("approval_id", ["", "   ", None, 257 * "a"])
+def test_approval_rejects_empty_or_oversized_identifier_before_consumption(approval_id):
+    calls = []
+    consumed = []
+    registry, events = _registry(
+        lambda args: calls.append(args),
+        consume=lambda approval: consumed.append(approval) or True,
+    )
+    args = {"profile": "python"}
+
+    with pytest.raises(GovernedToolError, match="approval"):
+        registry.execute(
+            "run_diagnostics", args,
+            approval=_approval(args, approval_id=approval_id),
+        )
+
+    assert calls == []
+    assert consumed == []
+    assert events == []
