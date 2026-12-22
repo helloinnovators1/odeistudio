@@ -905,3 +905,12 @@ No dependency manifest was changed as part of this evidence-only update. Avoid a
 The Security Scanning run [51007927742](https://github.com/helloinnovators1/odeistudio/actions/runs/51007927742) for commit `a92f623621f2af7080df18cfab0829e276a2531f` has now completed with **failure**, not an in-progress status. The desktop dependency audit remains the failed job; the other security jobs passed. This is the latest exact-head result observed for the module-status branch. The earlier documentation commit `4e1272302f18847df2ca4a7675cbd98d275f70cb` on the global audit branch has no pull-request workflow run returned. Do not merge these documentation branches on the assumption that security checks passed.
 
 The remediation work must reconcile the actual Electron packaging dependency graph, including the reported vulnerable `plist` and nested `semver` versions, and then rerun exact-head desktop audit and packaging. PR #328's green checks remain isolated to its own unmerged head. No dependency override is added here without verified lockfile and package-manager evidence.
+
+
+## NEXUS validation and dependency follow-up — 2026-12-22
+
+PR #359 adds a narrow fail-closed validation fix to the governed tool registry: approval expiry must be a finite numeric value (booleans excluded), and approval IDs must be non-empty bounded strings. Regression tests verify malformed metadata cannot reach the approval consumer, tool handler or audit sink. API CI and API Container Build passed on the earlier source head `65579977abbfc60f90735acc33885f7654dbc56f`; later dependency-manifest/lockfile updates changed the branch head to `9a8891f835be5c27bc90ac2cdb28623a6864a14d`, for which exact-head CI/security results were not yet returned at this update.
+
+The same PR branch now carries DOMPurify 3.5.1 in the web manifest/lockfile and desktop overrides for plist 5.0.1 and semver 7.8.6. These are candidate fixes until the exact-head npm audits pass. PR #359 is draft/open/unmerged and does not complete the async-to-sync approval bridge, durable dispatch recovery or independent side-effect verification. Do not enable write-capable tools.
+
+Latest confirmed state: 4 built foundations / 24 partial / 2 planned on this branch. The main branch catalog remains stale until the status PR is merged. Production remains NO-GO.
