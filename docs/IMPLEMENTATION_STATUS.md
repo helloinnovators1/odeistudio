@@ -914,3 +914,16 @@ PR #359 adds a narrow fail-closed validation fix to the governed tool registry: 
 The same PR branch now carries DOMPurify 3.5.1 in the web manifest/lockfile and desktop overrides for plist 5.0.1 and semver 7.8.6. These are candidate fixes until the exact-head npm audits pass. PR #359 is draft/open/unmerged and does not complete the async-to-sync approval bridge, durable dispatch recovery or independent side-effect verification. Do not enable write-capable tools.
 
 Latest confirmed state: 4 built foundations / 24 partial / 2 planned on this branch. The main branch catalog remains stale until the status PR is merged. Production remains NO-GO.
+
+## 2026-12-22 exact-head NEXUS approval validation and security update
+
+PR #359 latest head `9a8891f835be5c27bc90ac2cdb28623a6864a14d` now has a complete passing workflow matrix:
+- API CI [51018028265](https://github.com/helloinnovators1/odeistudio/actions/runs/51018028265): passed, including Python matrix, web/browser E2E, MongoDB transaction integration and desktop IPC security.
+- API Container Build [51018028310](https://github.com/helloinnovators1/odeistudio/actions/runs/51018028310): passed.
+- Security Scanning [51018028307](https://github.com/helloinnovators1/odeistudio/actions/runs/51018028307): passed; CodeQL, web/desktop/Python dependency audits and secret scanning all passed.
+
+This validates the narrow malformed-approval-metadata rejection tests and the carried dependency remediation on that PR head. PR #359 is still draft/open/unmerged; these checks do not complete NEXUS's live async approval-consumer bridge, durable crash reconciliation or independent side-effect verification.
+
+New MCP governance finding from mainline source review: `mcp_gateway.py` requires remote `readOnlyHint` and schema-digest consistency, while `nexus_inspection.py` registers the resulting tools as `workspace.read` with `approval_required=False`. Because the read-only annotation is supplied by the remote server, it must not be treated as the sole authority grant. Require a tenant/project-scoped operator-owned local classification bound to server identity, tool name and schema digest; deny unclassified tools and treat remote annotations as consistency checks only. This is a newly documented hardening requirement, not a claim of a confirmed exploit.
+
+Module classification remains 4 built foundations / 24 partial / 2 planned on this branch. No module is promoted to production-complete by this update; mainline catalog remains stale until PR #353 is merged.
