@@ -269,3 +269,29 @@ A subsequent PR-event poll returned active job records (not the earlier empty jo
 - API Container Build run `51136961279`: `build-and-smoke` in progress.
 - Push-event runs `51136934499` and `51136934530` still reported pending with empty job lists; PR-event jobs are the actionable checks currently being tracked.
 No PR #369 workflow is yet reported successful at this point.
+
+
+## Latest exact-head CI acceptance refresh — 2026-12-22
+
+### PR #369 — NEXUS approval-consumer retry hardening
+
+- Exact head: `408976e2f6582fb3258010327cfecd55f38a3b6a`.
+- API CI run `51136934499`: **passed**, all eight jobs successful (Windows Python 3.10/3.12, Ubuntu Python 3.10/3.12, web, MongoDB integration, desktop security and production smoke script).
+- Security Scanning run `51136934530`: **passed**, all five jobs successful (CodeQL, desktop dependency audit, web dependency audit, secret scanning and Python dependency audit).
+- PR metadata reports mergeable=true. PR #369 remains open, draft and unmerged. It is based on PR #365's dependency remediation branch.
+- This confirms the registry-level hardening and its current regression tests pass CI. It does not establish a live durable approval-intent integration or authorize write tools.
+
+### PR #365 — dependency remediation
+
+The recorded exact-head workflows remain successful: API CI, Security Scanning, API Container Build and Desktop Release. The Desktop Release matrix passed macOS, Linux and Windows. PR #365 remains open/unmerged.
+
+### PR #367 — tracker
+
+Security Scanning run `51137123260` passed on latest recorded head `124098b3990ad53acb8cdb96ab193237d1ada352`. PR #367 remains open/unmerged and mergeable according to GitHub metadata.
+
+### Other branch caveats
+
+- PRs #351 and #353 are documentation branches based on the desktop/dependency remediation branch; both are open and reported mergeable. The module catalogue was updated to note the replacement PR #369. Their latest docs commits still require exact-head checks where workflows are required.
+- PRs #360, #361 and #362 remain open and mergeable, but #361/#362 are stacked on #360 and must be validated as a coherent dependency chain.
+- PR #363 remains open and mergeable; its prior exact-head API, desktop, container and security workflows passed.
+- No PR was merged during this session.
