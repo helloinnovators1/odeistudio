@@ -185,7 +185,7 @@ def test_tool_schema_rejects_nonfinite_numeric_bounds(bound):
 @pytest.mark.parametrize("value", [
     {"nested": float("nan")},
     {"nested": [float("inf")]},
-    [{"nested": float("-inf")}],
+    {"nested": {"deeper": float("-inf")}},
 ])
 def test_nested_nonfinite_arguments_rejected_before_approval_or_execution(value):
     calls = []
