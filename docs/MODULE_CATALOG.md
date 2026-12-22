@@ -100,3 +100,20 @@ Issue #88 also records a separate feature-stack test-engineer/worker integration
 - PR #355 head `023159d12a8d547b7ffe4992b298504a47ab8e7c`: Security Scanning failed in Web dependency audit. `npm audit --audit-level=high` reports DOMPurify `<=3.4.18` pulled by the inherited Monaco Editor dependency, including GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. PR #328 contains a remediation branch but is not merged; do not call #355 security-green until the base/dependency state is remediated and exact-head scanning passes.
 
 All listed PRs remain draft/open/unmerged at the time of this audit. Passing feature-branch workflows do not constitute protected-main merge or production acceptance. The catalog remains 4 built foundations, 24 partial and 2 planned.
+
+
+### NEXUS live-dispatch source recheck — 2026-12-21
+
+A subsequent direct source inspection was performed against PR #296's latest declared source head, `fdc425faecd3da9c27bcae277cb06274b45e326d`, rather than relying only on the earlier `09c121...` snapshot.
+
+- `apps/api/odei_api/services/nexus_inspection.py` still constructs `GovernedToolRegistry` with an audit sink but without `approval_consumer`.
+- Attached-excerpt and configured MCP inspection tools are registered with `approval_required=False`; the registered capability is `workspace.read`.
+- The live `run_nexus_agent` dispatcher calls `governed_registry.execute(name, arguments)` without supplying a `ToolApproval`.
+- `governed_tool_registry.py` supports a typed approval and consumer interface, and `nexus_agent_lifecycle.py` implements asynchronous issuance/decision/atomic one-use consumption primitives. These are not yet connected to this synchronous model-tool dispatch path.
+- The inspected route remains bounded/read-only. This is a deliberate safety boundary, not permission to register write-capable tools with `approval_required=False`.
+
+Therefore M10/M28 remain partial. The next implementation slice must introduce a trusted async approval bridge and durable intent/result reconciliation at the actual dispatch boundary, with principal/tenant/project/conversation/run/tool/argument binding. It must not expose an approval consumer to model-controlled arguments, and it must not enable write-capable tools until process-kill, duplicate-dispatch, replay, competing-worker, audit-failure and independent-result-verification tests pass.
+
+PR #357 remains a valuable test-only concurrency slice: its latest declared head `b019815c6495b42b925c849788845765072c9fae` has API CI, Security Scanning and API Container Build passing. This proves the database one-use race test on that PR head, not live dispatcher integration.
+
+This update supersedes the earlier source-head reference for the direct-dispatch finding. It does not change module counts or claim runtime completion.
