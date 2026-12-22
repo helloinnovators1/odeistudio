@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -223,7 +224,20 @@ class GovernedToolRegistry:
                 approval.organization_id, approval.project_id, approval.actor_issuer,
                 approval.actor_subject, approval.tool_name, approval.arguments_sha256,
             )
-            if actual != expected or approval.expires_at <= time.time() or not approval.approval_id:
+            expiry = approval.expires_at
+            approval_id = approval.approval_id
+            invalid_expiry = (
+                isinstance(expiry, bool)
+                or not isinstance(expiry, (int, float))
+                or (isinstance(expiry, float) and not math.isfinite(expiry))
+                or expiry <= time.time()
+            )
+            invalid_id = (
+                not isinstance(approval_id, str)
+                or not approval_id.strip()
+                or len(approval_id) > 128
+            )
+            if actual != expected or invalid_expiry or invalid_id:
                 raise GovernedToolError("approval does not match this action or has expired")
             # Serialize this registry instance while the durable consumer performs
             # its atomic one-use transition. Only cache success locally after the
