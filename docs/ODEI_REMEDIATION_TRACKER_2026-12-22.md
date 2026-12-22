@@ -62,7 +62,8 @@ All PRs below are **open and unmerged** at the time of this tracker. Passing bra
 | #362 | Reject non-finite MCP schema bounds | Open; Security Scanning and API Container Build passed on recorded head; recheck API CI exact head |
 | #363 | NEXUS governed tool numeric validation | Open; API CI, Desktop Release, API Container Build and Security Scanning passed on recorded head |
 | #364 | NEXUS approval metadata validation | Open draft; API CI and container build passed; earlier security failure was addressed in #365 |
-| #365 | Dependency remediation plus approval validation | Open draft; API CI 8/8, Security Scanning 5/5 and API Container Build passed on recorded head. Windows/Linux desktop package jobs passed. macOS job was cancelled in the first recorded run and a targeted rerun was requested; do not call the desktop matrix green until that rerun succeeds |
+| #365 | Dependency remediation plus approval validation | Open draft; API CI 8/8, Security Scanning 5/5 and API Container Build passed on recorded head. Windows/Linux desktop package jobs passed. Targeted macOS retry is queued; do not call the desktop matrix green until it succeeds |
+| #366 | Ecosystem remediation tracker | Open draft; documentation-only PR. Its first Security Scanning run fails web/desktop dependency audits because its base (`main`) still contains vulnerable DOMPurify, plist and semver dependency resolutions; PR #365 carries the remediation. Secret scanning passed; Python audit and CodeQL were still running at last poll. |
 
 ### PR #354 exact-head checks
 
@@ -129,3 +130,15 @@ These lanes are independent where their code boundaries permit; shared API contr
 5. Verify ODID and MongoDB readiness in staging.
 6. Run authenticated end-to-end NEXUS, Companion, MAC/MAD, desktop and browser acceptance.
 7. Only then consider protected-main integration and staged production release.
+
+
+### PR #366 exact-head security finding
+
+For head `5b7e762c7ffabdaeffc047c9b03ec28d66c36748`, Security Scanning run `51119914438` started on the documentation PR's merge ref:
+- Secret scanning passed.
+- Web dependency audit failed because the merge ref resolves DOMPurify `<=3.4.18` through Monaco; the log reports the two high-severity advisories `GHSA-qm7q-q8h9-jg8q` and `GHSA-hrxw-jjj6-2g2j`.
+- Desktop dependency audit failed because the merge ref resolves plist `<5.0.1` and semver `<=7.8.5` through Electron packaging dependencies.
+- Python dependency audit and CodeQL were still running at last poll.
+- This is a baseline dependency defect on `main`, not a dependency introduced by the documentation file. PR #365 contains the corresponding web/desktop dependency remediation; its exact-head API/security/container checks passed, while its macOS package retry remains queued.
+
+Do not weaken or skip dependency audits to make a documentation-only PR green. Reconcile the tracker PR with the dependency-remediation branch after #365's required checks and review are complete, or refresh its base once the remediation is safely merged.
