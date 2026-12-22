@@ -94,9 +94,12 @@ test("node-gyp 13.2+ uses its upstream tar v8 compatibility without the legacy p
   const tar = path.join(directory, "tar");
   try {
     fs.mkdirSync(path.join(nodeGyp, "lib"), { recursive: true });
+    fs.mkdirSync(path.join(nodeGyp, "node_modules", "tar"), { recursive: true });
     fs.mkdirSync(tar, { recursive: true });
     fs.writeFileSync(path.join(nodeGyp, "package.json"), JSON.stringify({ version: "13.2.0" }));
-    fs.writeFileSync(path.join(tar, "package.json"), JSON.stringify({ version: "8.0.5" }));
+    // The node-gyp-resolved tar must win over an unrelated root hoist.
+    fs.writeFileSync(path.join(tar, "package.json"), JSON.stringify({ version: "7.9.9" }));
+    fs.writeFileSync(path.join(nodeGyp, "node_modules", "tar", "package.json"), JSON.stringify({ version: "8.0.5" }));
     // The upstream 13.2 layout intentionally does not match the old patch's
     // string anchors. The compatibility dispatcher must skip it safely.
     fs.writeFileSync(path.join(nodeGyp, "lib", "install.js"), "const upstreamTarInput = true;\n");
