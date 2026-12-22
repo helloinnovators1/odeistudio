@@ -1681,3 +1681,28 @@ PR #360's new head is `ae609533a570efa55f34a00e47a3eec97c319e07`; its fresh exac
 ### Continuing safety boundaries
 
 The MCP local grants are deployment-owned read-only grants, not yet tenant/project-specific operator policy. The NEXUS inspection model-tool route still does not connect a trusted approval consumer to live dispatch. Do not enable write-capable tools, merge protected branches, or deploy production based on the above workflow successes alone.
+
+
+## 60.44 Follow-up exact-head status — 2026-12-22
+
+### PR #360 desktop matrix poll
+
+On PR #360 head `ae609533a570efa55f34a00e47a3eec97c319e07`:
+- API CI run 51032549706: success.
+- API Container Build run 51032549783: success.
+- Security Scanning run 51032549674: success.
+- Desktop Release run 51032549838: Windows and Linux packaging jobs completed successfully; macOS packaging remained queued at the latest poll.
+
+The desktop workflow is therefore incomplete. Do not report the full platform matrix green until macOS finishes.
+
+### Documentation branch validation
+
+The module catalogue update on PR #353 branch `docs/current-module-status-20261221` is now at commit `1bea3d17c81df22c6b869c4753912e42f13056ae`. Its API CI run 51033507099 and Security Scanning run 51033507066 were in progress at the latest poll. No success is claimed yet.
+
+### PR metadata refresh
+
+GitHub currently reports PRs #351 and #353 as mergeable, but both remain draft/open and require independent review and required checks. PR #354, #355, #357, #360, #361, #362 and #363 are also open/unmerged; PR #359 still reports a mergeability conflict. Mergeability is not approval.
+
+### Safety and completeness boundary
+
+The 30-module inventory remains 4 built foundations, 24 partial and 2 planned. Unmerged feature branches must not be counted as mainline implementation. The live NEXUS approval-consumer integration, tenant/project-scoped MCP policy, durable patch transactions, production worker acceptance and production ODID/MongoDB/deployment acceptance remain outstanding. No production write capability or production deployment is enabled by this documentation refresh.
