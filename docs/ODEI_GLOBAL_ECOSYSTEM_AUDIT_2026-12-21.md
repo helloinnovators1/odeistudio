@@ -1456,3 +1456,27 @@ This entry records a fresh workflow inspection after the prior audit update. It 
 5. Preserve the production NO-GO gate until MongoDB, ODID, NEXUS write authorization, worker/Companion recovery and authenticated staging acceptance are evidenced.
 
 This is a status/evidence reconciliation only. It does not claim that the failed checks have been fixed, that any PR is merged, or that production is ready.
+
+
+## 60.35 Fresh dependency and desktop packaging diagnosis — 2026-12-21
+
+### Exact-head failures rechecked
+
+- PR #351 head `4ef15567b62956fecab8f3e71d2d0227fc95fd5a`: Security Scanning run [50994575158](https://github.com/helloinnovators1/odeistudio/actions/runs/50994575158) failed only the Desktop dependency audit. CodeQL, secret scanning, Web dependency audit and Python dependency audit passed. The desktop audit reports 8 transitive vulnerabilities (4 moderate, 4 high), including vulnerable `plist` and `semver` paths under the Electron Builder dependency tree.
+- PR #358 head `0135a70a8ebb6cfd2410d8c7f63c1da357109544`: Security Scanning [50992981007](https://github.com/helloinnovators1/odeistudio/actions/runs/50992981007) failed Web and Desktop dependency audits. The web failure is DOMPurify `<=3.4.18` resolved through Monaco; the desktop failure reports the same Electron Builder transitive tree. CodeQL, Python dependency audit and secret scanning passed.
+- PR #358 Desktop Release [50992981115](https://github.com/helloinnovators1/odeistudio/actions/runs/50992981115): Windows and Linux failed in `patch:node-gyp` because the script rejected the installed `node-gyp/lib/install.js` layout; macOS was cancelled and release publication was skipped. This is a real build failure, not a successful packaging result.
+
+### Corrective code increment on PR #328
+
+- Inspected the current patch script and found an existing `installedNodeGypVersion` helper that was not used for compatibility decisions.
+- Official node-gyp v13.2.0 release notes state that this release upgrades its tar dependency to 8.0.2 and fixes download draining after extraction: https://github.com/nodejs/node-gyp/releases/tag/v13.2.0
+- Updated `apps/desktop/scripts/patch-node-gyp.cjs` on PR #328 branch to recognize node-gyp 13.2.0+ as having native tar v8 support and to avoid applying the legacy patch to that version. The older-layout patch remains fail-closed for versions without the native support.
+- Added a regression test covering version thresholds and proving the script leaves an unsupported legacy fixture unchanged when package metadata reports node-gyp 13.2.0.
+- Commits: [37a08e4](https://github.com/helloinnovators1/odeistudio/commit/37a08e4953b3a3997a79cb0e782897fae1319998) and [631fa93](https://github.com/helloinnovators1/odeistudio/commit/631fa93f33e8e5e00c68c49057874dd1876744b1), plus test commit [7c074b2](https://github.com/helloinnovators1/odeistudio/commit/7c074b244b55d009040bde9467e331be318cd831).
+- New PR #328 exact-head workflows were queued/pending at the time of this update: Desktop Release [50998187828](https://github.com/helloinnovators1/odeistudio/actions/runs/50998187828), API CI [50998188038](https://github.com/helloinnovators1/odeistudio/actions/runs/50998188038), Security Scanning [50998187975](https://github.com/helloinnovators1/odeistudio/actions/runs/50998187975). No pass is claimed until those runs complete.
+
+### Remaining dependency and release gates
+
+- The PR #328 branch still requires the exact-head desktop dependency audit to resolve the reported `plist`/`semver` tree, plus fresh Windows/macOS/Linux packaging checks. Do not suppress the audit or weaken the compatibility script.
+- PR #358's DOMPurify finding must be fixed with a compatible Monaco/DOMPurify dependency and lockfile pair, then validated using clean `npm ci`, web tests/build and exact-head dependency audit. Do not use `npm audit fix --force` or claim the PR #328 desktop patch fixes the separate web dependency tree.
+- PRs #351, #353 and #358 remain open/unmerged. This evidence update does not change mainline module status or production readiness.
