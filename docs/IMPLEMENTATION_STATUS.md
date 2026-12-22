@@ -898,3 +898,10 @@ A fresh workflow lookup for the module-status branch's latest documentation comm
 The remediation PR #328 has separate green exact-head API CI, Security Scanning and Desktop Release results on `598b6cab60b1ffcee15bf37557679bff9eb6337a`, but it remains unmerged and its result does not transfer to this branch. Do not mark the dependency issue resolved until the remediation is present in the effective dependency graph and a fresh exact-head desktop audit passes. The earlier documentation commit `4181b59a21489cdb975ba5c6c7768187f10de1ff` returned no pull-request workflow runs in the current lookup.
 
 No dependency manifest was changed as part of this evidence-only update. Avoid applying an unverified override: first reconcile the actual Electron Builder dependency graph with the tested PR #328 remediation, then rerun npm audit and the desktop build matrix. PR #353 remains draft/unmerged; no mainline or production readiness claim is made.
+
+
+## Security scan completion correction — 2026-12-22
+
+The Security Scanning run [51007927742](https://github.com/helloinnovators1/odeistudio/actions/runs/51007927742) for commit `a92f623621f2af7080df18cfab0829e276a2531f` has now completed with **failure**, not an in-progress status. The desktop dependency audit remains the failed job; the other security jobs passed. This is the latest exact-head result observed for the module-status branch. The earlier documentation commit `4e1272302f18847df2ca4a7675cbd98d275f70cb` on the global audit branch has no pull-request workflow run returned. Do not merge these documentation branches on the assumption that security checks passed.
+
+The remediation work must reconcile the actual Electron packaging dependency graph, including the reported vulnerable `plist` and nested `semver` versions, and then rerun exact-head desktop audit and packaging. PR #328's green checks remain isolated to its own unmerged head. No dependency override is added here without verified lockfile and package-manager evidence.
