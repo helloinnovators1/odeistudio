@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sqlite3
 
 import pytest
 
@@ -486,3 +487,212 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize(
+    "root_key",
+    [
+        None,
+        True,
+        123,
+        "a" * 63,
+        "a" * 65,
+        "A" * 64,
+        "g" * 64,
+    ],
+)
+def test_journal_rejects_noncanonical_root_keys_at_all_public_boundaries(
+    tmp_path, root_key,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    patch = _patch("main.py", "old", "new")
+
+    with pytest.raises(ValueError, match="root key"):
+        journal.prepare(root_key, [patch], ["old"])
+
+    with pytest.raises(ValueError, match="root key"):
+        journal.pending(root_key)
+
+    with pytest.raises(ValueError, match="root key"):
+        journal.receipt(root_key, "transaction-id")
+
+
+def test_journal_accepts_only_canonical_lowercase_sha256_root_key(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "a" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    receipt = journal.receipt(root_key, transaction_id)
+    assert receipt is not None
+    assert receipt["transaction_id"] == transaction_id
+    assert receipt["state"] == "pending"
+    assert receipt["receipt"] is None
+
+
+@pytest.mark.parametrize(
+    "invalid_receipt",
+    [
+        ["not", "an", "object"],
+        {"not_finite": float("nan")},
+        {"not_finite": float("inf")},
+        {"invalid_unicode": "\ud800"},
+        {"tuple": ("not", "JSON")},
+        {1: "non-string object key"},
+    ],
+)
+def test_finish_rejects_non_object_and_non_json_receipts_without_finalizing(
+    tmp_path, invalid_receipt,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "f" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+
+    with pytest.raises((TypeError, ValueError), match="object|valid JSON"):
+        journal.finish(
+            transaction_id, state="committed", receipt=invalid_receipt
+        )
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    assert journal.receipt(root_key, transaction_id) == {
+        "transaction_id": transaction_id,
+        "state": "pending",
+        "receipt": None,
+    }
+
+
+@pytest.mark.parametrize("transaction_id", [None, "", "x" * 129, 123])
+def test_finish_rejects_invalid_transaction_id_before_database_update(
+    tmp_path, transaction_id,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "0" * 64
+    valid_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+
+    with pytest.raises(ValueError, match="Transaction ID"):
+        journal.finish(
+            transaction_id, state="committed", receipt={"applied": []}
+        )
+
+    assert journal.pending(root_key)[0]["transaction_id"] == valid_id
+
+
+def test_finish_rejects_excessive_receipt_nesting_without_finalizing(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "e" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    receipt = {}
+    nested = receipt
+    for _ in range(65):
+        child = {}
+        nested["child"] = child
+        nested = child
+
+    with pytest.raises(ValueError, match="nesting"):
+        journal.finish(transaction_id, state="committed", receipt=receipt)
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    assert journal.receipt(root_key, transaction_id)["state"] == "pending"
+
+
+@pytest.mark.parametrize("invalid_state", [None, True, 123, [], {}, "pending", "COMMITTED"])
+def test_finish_rejects_noncanonical_terminal_state_without_finalizing(
+    tmp_path, invalid_state,
+):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "d" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+
+    with pytest.raises(ValueError, match="terminal state"):
+        journal.finish(
+            transaction_id, state=invalid_state, receipt={"applied": []}
+        )
+
+    assert journal.pending(root_key)[0]["transaction_id"] == transaction_id
+    assert journal.receipt(root_key, transaction_id)["state"] == "pending"
+
+
+@pytest.mark.parametrize(
+    "corrupt_payload",
+    [
+        '[{"patch":{"path":"../escape.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":"before"}]',
+        '[{"patch":{"path":"main.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":42}]',
+        '[{"patch":{"path":"main.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":"before","before":"shadow"}]',
+        '[{"patch":{"path":"main.py","operation":"update","base_sha256":"'
+        + "a" * 64
+        + '","result_sha256":"'
+        + "b" * 64
+        + '","content":"after"},"before":"before"} , NaN]',
+    ],
+)
+def test_pending_revalidates_untrusted_persisted_manifest(tmp_path, corrupt_payload):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "c" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (corrupt_payload, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_pending_rejects_oversized_persisted_payload_before_json_decode(tmp_path):
+    from odei_api.services.workspace_transaction_journal import MAX_JOURNAL_PAYLOAD_BYTES
+
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "b" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (" " * (MAX_JOURNAL_PAYLOAD_BYTES + 1), transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)
+
+
+def test_pending_rejects_excessively_nested_persisted_json(tmp_path):
+    journal = DurableWorkspaceJournal(tmp_path / "journal.sqlite3")
+    root_key = "9" * 64
+    transaction_id = journal.prepare(
+        root_key, [_patch("main.py", "old", "new")], ["old"]
+    )
+    deeply_nested = "[" * 2000 + "0" + "]" * 2000
+    with sqlite3.connect(journal.path) as connection:
+        connection.execute(
+            "UPDATE patch_transactions SET payload_json=? WHERE transaction_id=?",
+            (deeply_nested, transaction_id),
+        )
+
+    with pytest.raises(WorkspaceJournalError, match="corrupt"):
+        journal.pending(root_key)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -21,6 +22,7 @@ from typing import Any
 
 MAX_FILES = 20
 MAX_TOTAL_BYTES = 5 * 1024 * 1024
+MAX_JOURNAL_PAYLOAD_BYTES = 32 * 1024 * 1024
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patch_transactions (
     transaction_id TEXT PRIMARY KEY,
@@ -34,6 +36,21 @@ CREATE TABLE IF NOT EXISTS patch_transactions (
 CREATE INDEX IF NOT EXISTS patch_transactions_root_state
     ON patch_transactions(root_key, state, created_at);
 """
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous JSON objects when reading durable journal state."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    """Reject non-standard NaN/Infinity tokens in persisted JSON."""
+    raise ValueError(f"Invalid JSON numeric constant: {value}")
 
 
 class WorkspaceJournalError(RuntimeError):
@@ -259,12 +276,18 @@ class DurableWorkspaceJournal:
             raise ValueError("Journal transaction exceeds the aggregate before-image and patch limit")
         return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
 
+    @staticmethod
+    def _validate_root_key(root_key: Any) -> str:
+        """Require the canonical lowercase SHA-256 workspace identity at every boundary."""
+        if not isinstance(root_key, str) or re.fullmatch(r"[a-f0-9]{64}", root_key) is None:
+            raise ValueError("Workspace root key is invalid")
+        return root_key
+
     def prepare(
         self, root_key: str, files: list[dict[str, Any]], before_images: list[str | None]
     ) -> str:
         """Commit the complete write-ahead record before any target file is changed."""
-        if not isinstance(root_key, str) or len(root_key) != 64:
-            raise ValueError("Workspace root key is invalid")
+        self._validate_root_key(root_key)
         payload = self._validate_payload(files, before_images)
         transaction_id = secrets.token_urlsafe(24)
         now = time.time()
@@ -282,10 +305,42 @@ class DurableWorkspaceJournal:
 
     def finish(self, transaction_id: str, *, state: str, receipt: dict[str, Any]) -> None:
         """Persist a terminal transaction state and compact away source before-images."""
-        if state not in {"committed", "recovered", "conflict"}:
+        if not isinstance(state, str) or state not in {"committed", "recovered", "conflict"}:
             raise ValueError("Journal terminal state is invalid")
-        receipt_json = json.dumps(receipt, ensure_ascii=False, separators=(",", ":"))
-        if len(receipt_json.encode("utf-8")) > 64 * 1024:
+        if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
+            raise ValueError("Transaction ID is invalid")
+        if not isinstance(receipt, dict):
+            raise TypeError("Transaction receipt must be an object")
+        # Validate iteratively so hostile nesting cannot exhaust the Python stack.
+        values = [(receipt, 0)]
+        while values:
+            value, depth = values.pop()
+            if depth > 64:
+                raise ValueError("Transaction receipt nesting exceeds its limit")
+            if isinstance(value, dict):
+                if any(not isinstance(key, str) for key in value):
+                    raise ValueError("Transaction receipt object keys must be strings")
+                values.extend((child, depth + 1) for child in value.values())
+            elif isinstance(value, list):
+                values.extend((child, depth + 1) for child in value)
+            elif isinstance(value, str):
+                try:
+                    value.encode("utf-8", errors="strict")
+                except UnicodeEncodeError as exc:
+                    raise ValueError("Transaction receipt must contain valid JSON values") from exc
+            elif type(value) is float:
+                if not math.isfinite(value):
+                    raise ValueError("Transaction receipt must contain valid JSON values")
+            elif value is not None and type(value) not in {bool, int}:
+                raise ValueError("Transaction receipt must contain valid JSON values")
+        try:
+            receipt_json = json.dumps(
+                receipt, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            )
+            receipt_size = len(receipt_json.encode("utf-8", errors="strict"))
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise ValueError("Transaction receipt must contain valid JSON values") from exc
+        if receipt_size > 64 * 1024:
             raise ValueError("Transaction receipt exceeds its size limit")
         try:
             with closing(self._connect()) as connection:
@@ -302,6 +357,7 @@ class DurableWorkspaceJournal:
 
     def pending(self, root_key: str) -> list[dict[str, Any]]:
         """Return verified pending records for one exact selected workspace identity."""
+        self._validate_root_key(root_key)
         try:
             with closing(self._connect()) as connection:
                 rows = connection.execute(
@@ -314,19 +370,41 @@ class DurableWorkspaceJournal:
         results = []
         for row in rows:
             try:
-                payload = json.loads(row["payload_json"])
+                transaction_id = row["transaction_id"]
+                if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
+                    raise ValueError("invalid transaction identifier")
+                payload_json = row["payload_json"]
+                if not isinstance(payload_json, str):
+                    raise TypeError("invalid serialized payload")
+                if len(payload_json.encode("utf-8", errors="strict")) > MAX_JOURNAL_PAYLOAD_BYTES:
+                    raise ValueError("serialized payload exceeds its limit")
+                payload = json.loads(
+                    payload_json,
+                    object_pairs_hook=_reject_duplicate_json_keys,
+                    parse_constant=_reject_json_constant,
+                )
                 if not isinstance(payload, list) or not 1 <= len(payload) <= MAX_FILES:
                     raise ValueError("invalid payload")
+                patches: list[dict[str, Any]] = []
+                before_images: list[str | None] = []
                 for entry in payload:
                     if not isinstance(entry, dict) or set(entry) != {"patch", "before"}:
                         raise ValueError("invalid entry")
-                results.append({"transaction_id": row["transaction_id"], "files": payload})
-            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                    patches.append(entry["patch"])
+                    before_images.append(entry["before"])
+                # Re-run the same manifest/path/hash/UTF-8/size validation used
+                # before writes. The local SQLite file is durable state, not a
+                # trusted source: corruption or manual modification must fail closed.
+                verified_payload = self._validate_payload(patches, before_images)
+                verified_entries = json.loads(verified_payload)
+                results.append({"transaction_id": transaction_id, "files": verified_entries})
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError, RecursionError, UnicodeEncodeError) as exc:
                 raise WorkspaceJournalError("Pending workspace journal record is corrupt") from exc
         return results
 
     def receipt(self, root_key: str, transaction_id: str) -> dict[str, Any] | None:
         """Read one transaction receipt only within the matching selected root."""
+        self._validate_root_key(root_key)
         if not isinstance(transaction_id, str) or not 1 <= len(transaction_id) <= 128:
             raise ValueError("Transaction ID is invalid")
         try:
