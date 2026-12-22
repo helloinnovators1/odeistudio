@@ -83,3 +83,40 @@ test("node-gyp tar v8 compatibility patch is safe and idempotent", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("node-gyp 13.2.0+ native tar v8 layout is detected without legacy patching", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const {
+    patchNodeGypInstallFile,
+    hasNativeTarV8StreamSupport,
+    isNativeTarV8CompatibleVersion,
+  } = require("../scripts/patch-node-gyp.cjs");
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.2.1"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("14.0.0"), true);
+  assert.equal(isNativeTarV8CompatibleVersion("13.1.9"), false);
+  assert.equal(isNativeTarV8CompatibleVersion("12.0.0"), false);
+  assert.equal(isNativeTarV8CompatibleVersion("not-a-version"), false);
+  const nativeSource = [
+    "const extraction = tar.extract({",
+    "  input: source.iterator({ destroyOnReturn: false }),",
+    "})",
+    "await finished(source.resume())",
+  ].join("\\n");
+  assert.equal(hasNativeTarV8StreamSupport(nativeSource), true);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "odei-node-gyp-native-"));
+  const packageDirectory = path.join(directory, "node_modules", "node-gyp");
+  const libraryDirectory = path.join(packageDirectory, "lib");
+  const installFile = path.join(libraryDirectory, "install.js");
+  try {
+    fs.mkdirSync(libraryDirectory, { recursive: true });
+    fs.writeFileSync(path.join(packageDirectory, "package.json"), JSON.stringify({ version: "13.2.0" }));
+    fs.writeFileSync(installFile, "/* native tar v8 install layout */\\n");
+    assert.equal(patchNodeGypInstallFile(installFile), false);
+    assert.equal(fs.readFileSync(installFile, "utf8"), "/* native tar v8 install layout */\\n");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
