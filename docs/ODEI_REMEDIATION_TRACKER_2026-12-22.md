@@ -373,3 +373,16 @@ Do not merge or claim validation from queued/missing workflows. Resolve ancestry
 ## PR #370 workflow progress — latest poll
 
 On exact head `5c20b8d3e481b02b7e02215645ca213b8a794dd0`, API CI run `51161992306` remains queued; API Container Build run `51161992307` and Security Scanning run `51161992282` are in progress. None has completed. This supersedes the earlier queued-only snapshot above; no pass is claimed.
+
+ 
+## 2026-12-22 — Mainline catalogue dependency-audit remediation
+
+PR #371 (mainline catalogue reconciliation) initially failed Security Scanning run 51163033607. The failed Web and Desktop dependency audit logs identified vulnerable DOMPurify <=3.4.18 (via Monaco), plist <5.0.1 and semver <=7.8.5 (via Electron Builder). The branch was updated with the dependency overrides and web lockfile from the validated PR #365 dependency branch:
+- DOMPurify 3.5.1 in apps/web/package.json and package-lock.json.
+- plist 5.0.1 and semver 7.8.6 in apps/desktop/package.json.
+- root and nested node-gyp ^13.2.0 compatibility overrides.
+Latest PR #371 head: 76a454715777cb714a08b25b146c6db77dff684a.
+
+Exact-head checks are running. At the latest poll, production-smoke-script passed; web, MongoDB integration, Python matrix, desktop security, dependency audits, CodeQL and packaging jobs were in progress or queued. No complete green result is claimed. Vercel separately reported a build-rate-limit failure, not a successful preview. PR #371 remains open/draft/unmerged.
+
+The NEXUS live route remains read/proposal-only. PR #369's registry retry hardening does not provide durable server-owned approval intents or live consumer integration. Keep write-capable tools disabled. MongoDB/ODID production readiness and deployment remain NO-GO pending evidence.
