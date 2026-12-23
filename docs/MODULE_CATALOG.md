@@ -533,3 +533,23 @@ Companion issue #87 remains open. Its acceptance still requires fault injection 
 Issue #195 remains open for dependency-gated execution dispatch. Existing PR #377 adds cross-tenant/requester/stale-run rejection, lease and dependency tests, but the wider transaction retry/unknown-commit, deletion-drain and competing-worker evidence remains required.
 
 Issue #265 remains P0 and production NO-GO. The previously observed empty database, broad Atlas network rule and database-user privileges must be resolved against the canonical production target before data or traffic changes. No production mutation is authorized by these CI results.
+
+
+## New clean-mainline Companion work — PR #380 (2026-12-23)
+
+PR #380: https://github.com/helloinnovators1/odeistudio/pull/380
+
+Branch: `fix/companion-lease-timeout-mainline-20261223`  
+Latest head: `2c25d2555c49f880de947e8d147ac7cbb954ac95`  
+Base: `main`; draft/open/unmerged; GitHub reports mergeable at the latest check.
+
+Changes:
+- `DurableWorkspaceLease` now rejects booleans, strings, null, NaN, positive/negative infinity, out-of-range values and oversized integers as invalid timeout configuration.
+- The numeric range is checked before calling `math.isfinite`, preventing conversion overflow for arbitrarily large Python integers.
+- Invalid configuration is tested to fail before persistent lease-state directory creation.
+- Added valid lower/upper boundary tests.
+- Added a spawn-based process termination test: a child acquires the workspace SQLite lease, is terminated while holding it, and a new process then successfully acquires the same lease.
+
+This is a clean-mainline port of focused Companion lease hardening previously present on the older stacked PR #350 line. It is intentionally a narrow increment, not full issue #87 acceptance. At the latest check, GitHub had not yet returned workflow runs for the new PR #380 head; no CI pass is claimed. Await exact-head API CI, MongoDB integration where applicable, container and security checks before considering acceptance.
+
+Issue #87 remains open for full transaction-boundary fault injection, restart recovery, path/reparse/hard-link attacks, external-edit conflict preservation, Windows/POSIX parity, idempotent durable receipts and exact approval binding.
