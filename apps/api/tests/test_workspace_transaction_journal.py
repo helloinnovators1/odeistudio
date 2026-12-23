@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import os
 
 import pytest
 
 from odei_api.services.workspace_transaction_journal import (
     DurableWorkspaceJournal,
+    DurableWorkspaceLease,
     WorkspaceJournalError,
     workspace_root_key,
 )
@@ -486,3 +488,78 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
             assert target.read_text(encoding="utf-8") == before
     finally:
         registry.close()
+
+
+@pytest.mark.parametrize(
+    "timeout_seconds",
+    [
+        True,
+        False,
+        "1",
+        None,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        0.099,
+        300.001,
+    ],
+)
+def test_durable_workspace_lease_rejects_invalid_timeout_types_and_values(
+    tmp_path, timeout_seconds,
+):
+    directory = tmp_path / "lease-state"
+
+    with pytest.raises(ValueError, match="lease timeout"):
+        DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+
+    # Invalid configuration must fail before creating any persistent state.
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize("timeout_seconds", [0.1, 1, 30.0, 300])
+def test_durable_workspace_lease_accepts_finite_numeric_timeout_boundaries(
+    tmp_path, timeout_seconds,
+):
+    directory = tmp_path / "lease-state"
+
+    lease = DurableWorkspaceLease(directory, timeout_seconds=timeout_seconds)
+
+    assert lease.timeout_seconds == timeout_seconds
+    assert directory.is_dir()
+
+
+def _hold_workspace_lease(directory, root_key, acquired, release):
+    with DurableWorkspaceLease(directory, timeout_seconds=0.2).acquire(root_key):
+        acquired.put(True)
+        release.wait(10)
+
+
+def test_durable_workspace_lease_releases_after_holder_process_termination(tmp_path):
+    context = multiprocessing.get_context("spawn")
+    acquired = context.Queue()
+    release = context.Event()
+    root_key = "c" * 64
+    directory = tmp_path / "cross-process-leases"
+    holder = context.Process(
+        target=_hold_workspace_lease,
+        args=(directory, root_key, acquired, release),
+    )
+
+    holder.start()
+    try:
+        assert acquired.get(timeout=15) is True
+    finally:
+        if holder.is_alive():
+            holder.terminate()
+        holder.join(timeout=10)
+
+    assert not holder.is_alive()
+
+    # Existing contention coverage checks exclusion; this verifies that abrupt
+    # process termination releases SQLite's OS lock and does not strand the root.
+    recovered_lease = DurableWorkspaceLease(directory, timeout_seconds=1)
+    with recovered_lease.acquire(root_key):
+        pass
+
+    acquired.close()
+    acquired.join_thread()
