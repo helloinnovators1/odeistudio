@@ -633,3 +633,33 @@ No PR was merged and no production environment, database, secret, deployment or 
 - Inspected failing desktop audit job log [158426960895](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393249): its clean install resolved vulnerable `plist <5.0.1` (high severity uncontrolled recursion, GHSA-rwwr-mcmf-whxp) and `semver 7.0.0–7.8.5` (moderate ReDoS, GHSA-rfgr-cjwv-66j6) through the Electron Builder dependency tree. The dependency remediation in PR #365 contains overrides for plist 5.0.1 and semver 7.8.6, but those fixes are not present in the PR #200 base branch tree used by PR #377's merge validation. Do not describe the security workflow as passed. Reconcile the stack so the dependency fixes are inherited before treating #377 as fully green; avoid duplicating lockfile overrides in multiple feature branches.
 - PR #200's base was briefly retargeted during dependency-stack investigation and restored to `main`; it remains open/unmerged. Its latest GitHub mergeability calculation returned false and requires a fresh recheck/reconciliation before merge. No merge was attempted.
 - No production data, deployment, credentials or traffic were changed.
+
+
+## Autonomous engineering checkpoint — 2026-12-23 UTC (latest refresh)
+
+### PR #378 — canonical JSON checkpoint hardening
+
+- Exact head: `16c487dc8546354956a161d332ebeb63da744a40`.
+- `MongoParallelJobStore.checkpoint` now rejects NaN and positive/negative infinity through `json.dumps(..., allow_nan=False)` before persistence.
+- Parameterized tests cover top-level and nested non-finite values and assert checkpoint payload, digest and job version remain unchanged.
+- Exact-head API CI [51312285636](https://github.com/helloinnovators1/odeistudio/actions/runs/51312285636), API Container Build [51312285641](https://github.com/helloinnovators1/odeistudio/actions/runs/51312285641), and Security Scanning [51312285556](https://github.com/helloinnovators1/odeistudio/actions/runs/51312285556) all completed successfully.
+- PR #378 remains open/draft/unmerged. This is checkpoint serialization hardening, not completion of parallel dispatch/recovery or authorization lifecycle.
+
+### PR #370 — MCP tenant/project scopes and canonical argument hardening
+
+- PR #370 remains open/draft; latest head after this update: `2fff2ea084475fefe72eb71362e295b719baf453`.
+- Added dispatch-time canonical JSON encoding for MCP tool arguments with `allow_nan=False`, UTF-8 validation and controlled rejection of unsupported values before network dispatch.
+- Added regression cases for NaN, positive infinity, nested negative infinity and unsupported Python values; tests assert no MCP network request occurs.
+- Commits: service `3a52ec61617fc780a9e4aa0d758317c310238ebd`; tests `2fff2ea084475fefe72eb71362e295b719baf453`.
+- No workflow runs were returned for this new exact head at the time of this refresh. GitHub reported `mergeable=false`; resolve/recheck branch conflicts and require fresh exact-head API CI, Security Scanning and Container Build before treating this change as validated.
+- Existing MCP security boundaries remain: deployment-owned static tenant/project allowlist, read-only-only tools, remote schema revalidation and no write-capable dispatch.
+
+### Parallel work and release boundaries
+
+- Issue #86 remains open: TypeScript indexing is still an offline foundation; persistent incremental storage, multilingual parsing, deletion propagation, tenant-scoped storage and evaluated retrieval remain incomplete.
+- Issue #87 remains open: multi-file Companion application still needs exhaustive fault injection, cross-platform path/reparse protections, durable receipts and restart acceptance.
+- Issue #195 remains open: dependency-gate retry/unknown-commit semantics, broader competing-worker tests, cancellation and project-deletion-drain integration remain outstanding.
+- PR #376 remains a durable approval-store foundation only; the live NEXUS tool loop still lacks complete authenticated approval issuance, encrypted continuation, durable dispatch intent, restart recovery and independently verified side-effect evidence.
+- NEXUS write-capable tools remain disabled. Production MongoDB, credentials, deployments and traffic were not changed.
+
+- The 30-module catalogue remains 4 built foundations, 24 partial and 2 planned. A green feature-branch workflow does not move a module to production-ready status.
