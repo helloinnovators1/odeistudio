@@ -177,3 +177,36 @@ async def test_invalid_binding_and_expiry_are_rejected():
         await store.create(**values(arguments_sha256="not-a-digest"))
     with pytest.raises(ValueError):
         await store.create(**values(expires_in_seconds=True))
+
+@pytest.mark.asyncio
+async def test_concurrent_consumers_cannot_claim_the_same_approval():
+    import asyncio
+
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    approval = await store.create(**values())
+    results = await asyncio.gather(
+        store.consume(approval_id=approval["approval_id"], **values()),
+        store.consume(approval_id=approval["approval_id"], **values()),
+    )
+    assert sum(result is not None for result in results) == 1
+
+
+@pytest.mark.asyncio
+async def test_completion_requires_the_exact_claim_id():
+    collection = Collection()
+    store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
+    approval = await store.create(**values())
+    consumed = await store.consume(approval_id=approval["approval_id"], **values())
+    wrong = await store.finish(
+        approval_id=approval["approval_id"], claim_id="0" * 32,
+        organization_id="org-1", project_id="project-1",
+        status="succeeded", result_sha256="b" * 64,
+    )
+    assert wrong is None
+    correct = await store.finish(
+        approval_id=approval["approval_id"], claim_id=consumed["claim_id"],
+        organization_id="org-1", project_id="project-1",
+        status="succeeded", result_sha256="b" * 64,
+    )
+    assert correct["status"] == "succeeded"
