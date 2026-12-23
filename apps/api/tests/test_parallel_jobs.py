@@ -178,8 +178,15 @@ async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
         )
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
-async def test_checkpoint_rejects_non_finite_numbers(non_finite):
+@pytest.mark.parametrize(
+    "checkpoint",
+    [
+        {"measurement": float("nan")},
+        {"series": [{"value": float("inf")}]},
+        {"nested": {"values": [float("-inf")]}},
+    ],
+)
+async def test_checkpoint_rejects_non_finite_numbers_at_any_depth(checkpoint):
     jobs, groups, events = Collection(), Collection(), Collection()
     store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
     await store.create_group(
@@ -191,7 +198,7 @@ async def test_checkpoint_rejects_non_finite_numbers(non_finite):
         await store.checkpoint(
             organization_id="org", job_id=job.id, worker_id="worker",
             lease_token=job.lease_token, expected_version=job.version,
-            checkpoint={"measurement": non_finite},
+            checkpoint=checkpoint,
         )
 
 
