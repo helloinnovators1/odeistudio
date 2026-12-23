@@ -196,6 +196,26 @@ async def test_checkpoint_rejects_non_finite_numbers(non_finite):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_payload_rejects_non_finite_numbers_before_persisting(non_finite):
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+
+    with pytest.raises(ValueError, match="canonical JSON"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="non-finite-payload",
+            jobs=[{
+                "job_id": "invalid-payload",
+                "payload": {"diagnostics": {"measurement": non_finite}},
+            }],
+        )
+
+    assert jobs.rows == {}
+    assert groups.rows == {}
+    assert events.rows == {}
+
+
+@pytest.mark.asyncio
 async def test_dependency_cycles_and_unknown_dependencies_are_rejected():
     store = MongoParallelJobStore(Collection(), Collection(), Collection(), FakeClient(), FakeProjects())
     with pytest.raises(ValueError, match="dependencies"):
