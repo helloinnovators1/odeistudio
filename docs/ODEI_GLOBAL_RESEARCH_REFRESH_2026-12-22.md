@@ -277,3 +277,47 @@ Add these longitudinal and multi-agent metrics to ODEI's evaluation plan:
 - Unauthorized side effects and policy violations across the entire run.
 
 These are research-derived design requirements, not claims that ODEI already has adaptive swarms or has passed the Multi-step SWE benchmark.
+
+
+### Additional research update — 2026-12-23 (retrieval, authorization and harness evaluation)
+
+#### Repository localization is a first-order bottleneck
+
+LoLBench evaluates 100 long-horizon proposal-to-implementation tasks across 29 software systems. Its reported best agent resolves 14% of tasks; supplying file trees and API specifications improved resolution by 16–22 percentage points in the reported settings. ODEI implication: before autonomous implementation, NEXUS should construct a revision-pinned repository map containing directory structure, symbols, public APIs, dependencies and relevant tests. Planning should cite the evidence used to select files and should explicitly report when localization confidence is insufficient.
+
+Source: https://arxiv.org/abs/2609.37143
+
+#### Runtime MCP authorization must be independent of model behavior
+
+MCP-Secure describes host-side mediation using scoped access, read-only defaults and approval-gated privilege elevation across 1,080 executions. Its central architectural relevance is the separation of enforcement from the agent and server. ODEI implication: the NEXUS dispatcher must call deterministic policy for every invocation; the model must not choose or carry tenant identity, elevate its own permissions, or treat a tool annotation as a grant.
+
+Source: https://doi.org/10.1109/OJCS.2026.3664314
+
+#### Multitenant agent identity must be deterministic at every tool boundary
+
+Microsoft's multitenant agent guidance warns against relying on prompts or model-generated tenant IDs, and recommends tenant-scoped identities, deterministic authorization, tenant-specific tool discovery and invocation-time checks. ODEI implication: tenant/project scope must be derived from the authenticated server principal and bound into tool discovery, retrieval, execution, artifacts and audit records. Child agents inherit no more authority than the parent task grants.
+
+Source: https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/considerations/agentic-systems
+
+#### MCP metadata and tool definitions are part of the attack surface
+
+The OWASP MCP Security Cheat Sheet identifies tool poisoning, rug-pull changes, confused-deputy behavior, over-scoped credentials, replay, sandbox escape and data exfiltration risks. It recommends least privilege, full tool-schema integrity checks, server-side enforcement, sandboxing and explicit human confirmation for sensitive actions. ODEI implication: pin and hash the complete reviewed tool definition (including schemas and annotations), revalidate it at dispatch, use scoped ephemeral credentials, isolate server processes and maintain independent server-side authorization. Metadata hashes detect definition drift, not malicious behavior behind an unchanged schema.
+
+Source: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet
+
+#### Harness evaluation must separate capability from reliability and cost
+
+The 2026 coding-agent survey argues that agent count, planning style and autonomy should be compared under matched model, tool, token and stopping conditions. ODEI implication: benchmark single-agent and delegated workflows using the same tasks and budgets; report accepted-task rate, regression rate, review effort, recovery, policy violations, latency and cost. Do not assume multi-agent decomposition is inherently better.
+
+Source: https://link.springer.com/article/10.1007/s41019-026-00371-9
+
+#### Additional ODEI acceptance rules
+
+1. Pin repository maps and retrieval evidence to a commit; reject stale index results after relevant changes or deletions.
+2. Make repository localization an explicit plan phase with evidence-backed file/API/test references.
+3. Enforce tenant and principal context in trusted server code at discovery and every tool call; never accept model-supplied tenant IDs as authority.
+4. Hash the complete MCP tool definition and require re-review on schema/annotation drift; separately verify server identity and runtime behavior.
+5. Treat read-only as a capability enforced at the underlying resource, not merely a prompt or UI label.
+6. Evaluate single-agent versus multi-agent designs with matched budgets and independently verifiable subtasks.
+7. Record human review time and rejection reasons alongside model success, runtime and cost.
+8. Preserve the fail-closed rule: approval uncertainty, identity mismatch, stale arguments, changed tool definitions or unverifiable side effects block execution.
