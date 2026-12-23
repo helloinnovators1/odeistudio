@@ -508,3 +508,28 @@ Follow-up commit `ee8ab72006eb88d2034006ba1d3ba123c25be6c0` updates `apps/api/te
 - Exact-head workflows for this correction were not yet returned at the time of this catalogue update. Do not mark PR #379 green until API CI (all four Python jobs and MongoDB integration), API Container Build and Security Scanning pass on this exact commit.
 
 PR #379 remains draft/open/unmerged, stacked on #376. No live approval issuance/consumption route integration, write-capability activation or production changes are included. Module inventory remains 30 (4 built foundations, 24 partial, 2 planned).
+
+
+## Exact-head validation correction — PR #379 (2026-12-23, rechecked)
+
+The prior section's instruction to wait for exact-head validation is superseded by the completed runs for head `ee8ab72006eb88d2034006ba1d3ba123c25be6c0`.
+
+- API CI run `51349740507`: all eight jobs completed successfully, including Ubuntu and Windows Python 3.10/3.12, MongoDB integration, web, desktop security and production smoke.
+- API Container Build run `51349740498`: build-and-smoke succeeded.
+- Security Scanning run `51349740516`: all five jobs succeeded — CodeQL Python/TypeScript, secret scanning, Python dependency audit, web dependency audit and desktop dependency audit.
+
+PR #379 remains open, draft, unmerged, and mergeable at the latest check. This is exact-head CI/security evidence for recursive governed-tool schema validation and its regression tests. It does not establish authenticated approval issuance, durable approval consumption in the live `nexus_inspection` route, encrypted continuation, crash-safe dispatch reconciliation, independent side-effect verification, or production acceptance. Do not enable write-capable tools on this basis.
+
+## Parallel workstream revalidation — 2026-12-23
+
+Current PR states rechecked:
+- #376 durable governed approval store: open/draft/unmerged; exact-head API CI, container and security checks previously passed. Live route integration remains missing.
+- #377 execution dispatch acceptance: open/draft/unmerged; exact-head API CI, container and security checks previously passed. Transaction unknown-commit, competing-worker and deletion-drain acceptance remains open.
+- #378 checkpoint serialization: open/draft/unmerged; exact-head API CI, container and security checks previously passed. This is serialization hardening, not complete durable worker recovery.
+- #379 recursive schema validation: open/draft/unmerged; all three exact-head workflows now passed as recorded above.
+
+Companion issue #87 remains open. Its acceptance still requires fault injection at every journal/write/rename/flush boundary; concurrent modification, duplicate/case-folded path, traversal, symlink/reparse and hard-link tests; crash recovery before/during/after commit; Windows/POSIX parity; and durable receipt semantics. Existing journal, before-image, lease and recovery foundations are not equivalent to full multi-file transaction acceptance.
+
+Issue #195 remains open for dependency-gated execution dispatch. Existing PR #377 adds cross-tenant/requester/stale-run rejection, lease and dependency tests, but the wider transaction retry/unknown-commit, deletion-drain and competing-worker evidence remains required.
+
+Issue #265 remains P0 and production NO-GO. The previously observed empty database, broad Atlas network rule and database-user privileges must be resolved against the canonical production target before data or traffic changes. No production mutation is authorized by these CI results.
