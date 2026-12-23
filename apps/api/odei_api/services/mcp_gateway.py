@@ -378,7 +378,15 @@ class McpGateway:
             raise McpGatewayError("MCP tool has no operator-owned read-only capability grant")
         if (organization_id, project_id) not in server.scopes:
             raise McpGatewayError("MCP tool has no grant for this organization/project")
-        if not isinstance(arguments, dict) or len(json.dumps(arguments, separators=(",", ":"))) > 16_384:
+        if not isinstance(arguments, dict):
+            raise McpGatewayError("MCP tool arguments must be a JSON object")
+        try:
+            encoded_arguments = json.dumps(
+                arguments, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise McpGatewayError("MCP tool arguments must contain canonical JSON values") from exc
+        if len(encoded_arguments) > 16_384:
             raise McpGatewayError("MCP tool arguments exceed the size limit")
         self._initialize(server)
         current = self._rpc(server, "tools/list", {}).get("tools")
