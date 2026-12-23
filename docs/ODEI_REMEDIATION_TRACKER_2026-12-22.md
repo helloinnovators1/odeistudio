@@ -470,3 +470,16 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - PR #367 head `7375932ae58cce1069e2fa1264fdf5cb19dfbb47`: Security Scanning run `51176328975` completed successfully.
 - PR #365 head `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`: API CI, Security Scanning, API Container Build and Desktop Release remain recorded as successful; PR is open/draft/unmerged.
 - PR #375 and #373 remain open/unmerged. These branch results do not change mainline module counts or establish production acceptance.
+
+
+### Durable governed NEXUS approval store — PR #376
+
+- PR: https://github.com/helloinnovators1/odeistudio/pull/376
+- Branch: `feat/nexus-durable-governed-approval-store-20261222`
+- Latest head: `8914fa303ebddf00546ed2d1e0f98f445dae2943`.
+- Adds a MongoDB approval-intent store bound to organization, project, task, run, verified actor issuer/subject, tool name and canonical argument digest.
+- Approval consumption is an atomic conditional update inside a transaction with project lifecycle write fencing. Completion is bound to a unique claim ID.
+- Expired in-flight claims move to `recovery_required`; they are never automatically requeued because a side effect may have occurred before a crash.
+- API lifespan initializes the store when MongoDB is configured; no production DB mutation or traffic change was made.
+- Unit tests cover scope mismatch, expiry, one-use consumption, claim-bound completion and stale-claim recovery. Exact-head CI has not yet been returned; no test-pass claim is made.
+- This is a store foundation, not live NEXUS approval integration. The inspection route still does not provide an approval consumer to the governed registry. Encrypted continuation, durable dispatch intent, independent side-effect verification, and restart reconciliation remain required. Keep write-capable tools disabled.
