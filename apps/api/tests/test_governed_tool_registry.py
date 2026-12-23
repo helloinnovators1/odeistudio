@@ -244,9 +244,11 @@ def test_registry_rejects_invalid_approval_identifiers(approval_id):
     assert calls == []
 
 @pytest.mark.parametrize("value", [
-    float("nan"), float("inf"), float("-inf"),
     {"nested": float("nan")},
-    [float("inf")],
+    {"nested": float("inf")},
+    {"nested": float("-inf")},
+    {"nested": {"deeper": float("nan")}},
+    {"nested": [float("inf")]},
 ])
 def test_non_finite_tool_arguments_are_rejected_before_audit_or_handler(value):
     calls = []
