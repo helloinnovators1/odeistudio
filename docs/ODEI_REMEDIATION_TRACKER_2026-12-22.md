@@ -621,3 +621,15 @@ This is an additional acceptance artifact, not an implementation claim.
 - Independent worktrees/conflict resolution, full authenticated patch-apply/retest lifecycle, persistent production worker hosting, live provider/ODID staging and end-to-end human acceptance remain outstanding.
 
 No PR was merged and no production environment, database, secret, deployment or traffic configuration was changed by this work.
+
+
+
+### PR #377 exact-head CI result update — 2026-12-23
+
+- PR #377 head remains `361bc8ec580e477c22059a1c19852eb565675056`, open/draft/unmerged and stacked on PR #200.
+- API CI [51286393268](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393268) completed successfully: all 8 jobs passed, including web, MongoDB integration, Linux/Windows Python 3.10/3.12, desktop security and production-smoke script.
+- API Container Build [51286393241](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393241) passed.
+- Security Scanning [51286393249](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393249) failed only in Desktop dependency audit; secret scanning, CodeQL, Python dependency audit and Web dependency audit passed.
+- Inspected failing desktop audit job log [158426960895](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393249): its clean install resolved vulnerable `plist <5.0.1` (high severity uncontrolled recursion, GHSA-rwwr-mcmf-whxp) and `semver 7.0.0–7.8.5` (moderate ReDoS, GHSA-rfgr-cjwv-66j6) through the Electron Builder dependency tree. The dependency remediation in PR #365 contains overrides for plist 5.0.1 and semver 7.8.6, but those fixes are not present in the PR #200 base branch tree used by PR #377's merge validation. Do not describe the security workflow as passed. Reconcile the stack so the dependency fixes are inherited before treating #377 as fully green; avoid duplicating lockfile overrides in multiple feature branches.
+- PR #200's base was briefly retargeted during dependency-stack investigation and restored to `main`; it remains open/unmerged. Its latest GitHub mergeability calculation returned false and requires a fresh recheck/reconciliation before merge. No merge was attempted.
+- No production data, deployment, credentials or traffic were changed.
