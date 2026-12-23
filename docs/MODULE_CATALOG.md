@@ -347,3 +347,18 @@ The parallel-job checkpoint serializer previously relied on Python's default JSO
 - Production MongoDB remains NO-GO pending canonical-target confirmation, backup/restore evidence, transaction capability, least-privilege users and network restrictions.
 - Production API/ODID/worker configuration, authenticated staging acceptance, branch-protection demonstration and rollback evidence remain separate release gates.
 - Open PRs and passing feature-branch checks are not merged mainline or production acceptance.
+
+
+## Exact-head verification update — 2026-12-23 (latest inspection)
+
+- PR #378 code head `16c487dc8546354956a161d332ebeb63da744a40` completed all three recorded workflows successfully:
+  - API CI `51312285636`: 8/8 jobs passed, including MongoDB integration, Windows/Ubuntu Python 3.10/3.12, web, desktop security and production smoke.
+  - API Container Build `51312285641`: build-and-smoke passed.
+  - Security Scanning `51312285556`: all 5 jobs passed, including CodeQL, Python/Web/Desktop dependency audits and secret scanning.
+  - Scope: strict JSON serialization for durable parallel-job checkpoints plus top-level and nested non-finite-number regression tests. PR #378 remains open/draft/unmerged; these checks do not close issue #195.
+- PR #371 documentation head before this update, `2cf1f75be14a5e5444a25d7474bb05b41d058858`, has API CI `51312103805` passed (8/8) and Security Scanning `51312103761` passed (5/5). Desktop Release `51312103831` has Windows and Linux package jobs passed; macOS package job remains queued. Do not mark the complete desktop matrix green until macOS finishes.
+- PR #376 durable governed approval store head `89ee491012cc81c2a255bd3720a08236498898e5` remains validated by API CI `51244575694` (8/8), API Container Build `51244575689`, and Security Scanning `51244575763` (5/5). The live NEXUS model-tool-loop integration and recovery lifecycle gaps remain.
+- PR #377 execution-dispatch acceptance head `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` remains validated by API CI `51290267165` (8/8), API Container Build `51290267146`, and Security Scanning `51290267007` (5/5). Transaction ambiguity and full competing-worker/deletion-drain acceptance remain.
+- PR #367 research/remediation documentation head `990b7c0510838d7031fb7e20bac58b9fa0fde2d6` has Security Scanning `51290693331` passed (5/5).
+
+All listed PRs remain separate from mainline until reviewed and merged. A green feature-branch workflow is not production readiness.
