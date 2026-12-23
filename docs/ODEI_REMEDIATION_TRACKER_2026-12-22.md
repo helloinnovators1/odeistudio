@@ -663,3 +663,28 @@ No PR was merged and no production environment, database, secret, deployment or 
 - NEXUS write-capable tools remain disabled. Production MongoDB, credentials, deployments and traffic were not changed.
 
 - The 30-module catalogue remains 4 built foundations, 24 partial and 2 planned. A green feature-branch workflow does not move a module to production-ready status.
+
+## Latest connected verification — 2026-12-23 (follow-up)
+
+### PR #370 MCP tenant/project scope and canonical argument validation
+
+- Exact head `2fff2ea084475fefe72eb71362e295b719baf453` now has successful exact-head workflows: API CI `51314075095`, API Container Build `51314075136`, Security Scanning `51314075112`.
+- The latest commits add strict UTF-8 canonical JSON argument encoding (`allow_nan=False`) and regression tests rejecting NaN, positive/negative infinity and unsupported values before any remote MCP request.
+- PR #370 is open/draft/unmerged and stacked on PR #360. GitHub now reports mergeable=true. Its static operator-owned scope allowlist is not a dynamic tenant grant-management system; write-capable MCP tools remain disabled.
+
+### PR #371 desktop validation retry
+
+- Exact head `c9b40cecfbb34ccbe0676eb6035cbc7655a11036`: API CI `51313400114` passed and Security Scanning `51313400139` passed.
+- Desktop Release `51313400029`: Windows and Linux packaging passed; macOS job `158518101876` was cancelled. The cancelled macOS job was explicitly re-run; the rerun result was accepted by GitHub, but no completion result is claimed yet.
+- PR #371 remains open/unmerged. Do not call the full desktop matrix green until the macOS rerun completes successfully.
+
+### PR #367 tracker state
+
+- Latest tracker head `e7e4e23e36fc9ef72335330276c345c9af6aa7ae` has Security Scanning `51314129451` passed.
+- GitHub reports PR #367 mergeable=true at this latest inspection. It remains open/draft/unmerged and is documentation/research tracking, not product implementation.
+
+### Safety boundary unchanged
+
+- PR #378's checkpoint hardening remains validated by API CI `51312285636`, API Container Build `51312285641` and Security Scanning `51312285556`.
+- PR #376 remains a durable approval-store foundation, not a live approval-to-dispatch lifecycle.
+- NEXUS write-capable tools remain disabled; production database, secrets, deployment and traffic were not changed.
