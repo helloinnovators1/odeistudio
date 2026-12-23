@@ -273,3 +273,105 @@ def test_non_finite_tool_arguments_are_rejected_before_audit_or_handler(value):
         registry.execute("inspect_value", {"value": value})
     assert calls == []
     assert events == []
+
+
+
+def test_nested_object_and_array_arguments_are_validated_recursively():
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_manifest", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {
+                "manifest": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "minLength": 1, "maxLength": 40},
+                        "labels": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": ["source", "test"]},
+                            "minItems": 1,
+                            "maxItems": 3,
+                        },
+                    },
+                    "required": ["name", "labels"],
+                    "additionalProperties": False,
+                },
+            },
+            "required": ["manifest"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
+    valid = {"manifest": {"name": "api", "labels": ["source", "test"]}}
+    assert registry.execute("inspect_manifest", valid) == "ok"
+    assert calls == [valid]
+    assert len(events) == 2
+
+
+@pytest.mark.parametrize("invalid", [
+    {"manifest": {"name": "api", "labels": ["source"], "admin": True}},
+    {"manifest": {"name": "api", "labels": ["source", "unknown"]}},
+    {"manifest": {"name": "", "labels": ["source"]}},
+    {"manifest": {"name": "api", "labels": []}},
+    {"manifest": {"name": "api", "labels": [42]}},
+    {"manifest": {"name": "api", "labels": ["source"], "extra": "value"}},
+])
+def test_nested_schema_violations_stop_before_audit_or_handler(invalid):
+    calls = []
+    events = []
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=events.append,
+    )
+    registry.register(ToolDefinition(
+        name="inspect_manifest", capability="workspace.read",
+        schema={
+            "type": "object",
+            "properties": {
+                "manifest": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "minLength": 1},
+                        "labels": {"type": "array", "items": {"type": "string", "enum": ["source", "test"]}},
+                    },
+                    "required": ["name", "labels"],
+                    "additionalProperties": False,
+                },
+            },
+            "required": ["manifest"],
+            "additionalProperties": False,
+        },
+        handler=lambda args: calls.append(args) or "ok",
+        approval_required=False,
+    ))
+    with pytest.raises(GovernedToolError):
+        registry.execute("inspect_manifest", invalid)
+    assert calls == []
+    assert events == []
+
+
+@pytest.mark.parametrize("schema", [
+    {"type": "object", "properties": {"items": {"type": "array"}}, "required": ["items"], "additionalProperties": False},
+    {"type": "object", "properties": {"nested": {"type": "object", "properties": {}, "required": [], "additionalProperties": True}}, "required": ["nested"], "additionalProperties": False},
+    {"type": "object", "properties": {"nested": {"type": "object", "properties": {"x": {"type": "string"}}, "required": [], "additionalProperties": False}}, "required": ["nested"], "additionalProperties": False},
+])
+def test_incomplete_or_non_strict_nested_schemas_are_rejected_at_registration(schema):
+    registry = GovernedToolRegistry(
+        mode="agent", organization_id="org-1", project_id="project-1",
+        actor_issuer="https://identity.example", actor_subject="user-1",
+        audit_sink=lambda _: None,
+    )
+    with pytest.raises(ValueError):
+        registry.register(ToolDefinition(
+            name="inspect_manifest", capability="workspace.read",
+            schema=schema, handler=lambda _: "ok", approval_required=False,
+        ))
