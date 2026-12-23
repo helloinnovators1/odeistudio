@@ -66,7 +66,7 @@ def _bounded_integer(value: Any) -> bool:
 def _validate_property_schema(specification: Mapping[str, Any], depth: int) -> None:
     """Validate every nested schema node before it is exposed to a model."""
     if depth > _MAX_SCHEMA_DEPTH or specification.get("type") not in _ALLOWED_SCHEMA_TYPES:
-        raise ValueError("tool property schema is unsupported")
+        raise TypeError("tool property schema is unsupported")
     expected = specification["type"]
     if "enum" in specification and not isinstance(specification["enum"], list):
         raise ValueError("tool enum must be an array")
@@ -101,7 +101,7 @@ def _validate_property_schema(specification: Mapping[str, Any], depth: int) -> N
             raise ValueError("nested tool object schema must be strict")
         for child in properties.values():
             if not isinstance(child, Mapping):
-                raise ValueError("nested tool property schema is invalid")
+                raise TypeError("nested tool property schema is invalid")
             _validate_property_schema(child, depth + 1)
     elif expected == "array":
         items = specification.get("items")
@@ -165,9 +165,11 @@ def _validate_value(specification: Mapping[str, Any], value: Any, depth: int) ->
             raise GovernedToolInputError("tool argument is below the allowed minimum")
         if "maximum" in specification and value > specification["maximum"]:
             raise GovernedToolInputError("tool argument exceeds the allowed maximum")
-    if "enum" in specification:
-        if not any(type(value) is type(option) and value == option for option in specification["enum"]):
-            raise GovernedToolInputError("tool argument is not an allowed value")
+    if "enum" in specification and not any(
+        type(value) is type(option) and value == option
+        for option in specification["enum"]
+    ):
+        raise GovernedToolInputError("tool argument is not an allowed value")
     if expected == "object":
         properties = specification["properties"]
         if set(value) - set(properties):
