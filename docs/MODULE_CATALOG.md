@@ -1,9 +1,9 @@
 # Canonical ODEI Studio Module Catalog
 
-> **Current repository state (2026-12-21):** The 30 module rows were recounted on 2026-12-21: 4 built foundations, 24 partial and 2 planned. This corrects the stale executive count (4/23/3) that did not match the row-level inventory. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
+> **Current repository state (2026-12-23):** The 30 module rows were recounted on 2026-12-21: 4 built foundations, 24 partial and 2 planned. This corrects the stale executive count (4/23/3) that did not match the row-level inventory. The live audit is in [Global Ecosystem Audit](https://github.com/helloinnovators1/odeistudio/blob/docs/global-ecosystem-audit-on-remediated-base-20261221/docs/ODEI_GLOBAL_ECOSYSTEM_AUDIT_2026-12-21.md). Open PRs and passing checks are not counted as merged or production accepted.
 
 
-**Row-level recount:** 2026-12-21 (30 module rows; 4 built foundations, 24 partial, 2 planned)  
+**Row-level recount:** 2026-12-23 (30 module rows; 4 built foundations, 24 partial, 2 planned)  
 **Audit-start baseline:** repository `main` at `41aeefeb6b3b27a197464e824da366f0e2e6a74c`; current implementation status is reconciled to the 2026-11-29 main snapshot.  
 **Counting rule:** Modules are logical product/workstream units, not every package, route, file or upstream specification. “Built” means a capability has a merged implementation and baseline tests; “Partial” means foundation exists but the complete acceptance contract is unfinished; “Planned” means no complete implementation exists. CI is evidence for a commit, not production acceptance.
 
@@ -264,3 +264,35 @@ Mainline `apps/api/odei_api/services/nexus_inspection.py` creates a governed reg
 ### Production acceptance
 
 A passing feature-branch workflow is not proof of merged implementation or production readiness. Production remains blocked on canonical MongoDB target/backup/restore and network/user hardening, ODID/API production configuration, worker availability, authenticated end-to-end acceptance, branch protection and release/rollback evidence. No production changes are implied by this documentation update.
+
+
+## Exact-head and source reconciliation — 2026-12-23
+
+The 30-module count remains **4 built foundations, 24 partial and 2 planned**. None of the feature branches below changes a module's mainline classification until merged and independently accepted.
+
+| PR | Latest inspected head | Current evidence | Classification impact |
+|---|---|---|---|
+| #365 dependency remediation | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | API CI, Security Scanning, API Container Build and Desktop Release passed on that exact head. PR open/unmerged. | No mainline change. |
+| #367 research/remediation | `d0dc0fe8eda4500f91db4eb01e96632e53841659` | Research refresh adds NL2Repo-Bench, RoadmapBench, CORE-Bench, CoQuIR and longitudinal repository-evolution requirements. PR is open/draft and currently reports mergeable=false against its dependency base; no workflow run returned for this latest head. | Documentation/research only; no implementation completion. |
+| #373 desktop compatibility | `250f69e86f57a998c679a10148f26cfb6c8e08c9` | API CI, Security Scanning and Desktop Release passed on its own head. PR open/unmerged. | M24 remains partial until merge and release acceptance. |
+| #376 durable approval store | `89ee491012cc81c2a255bd3720a08236498898e5` | API CI 51244575694, API Container Build 51244575689 and Security Scanning 51244575763 passed. Mongo-backed bound approval intents, one-use consumption, leases and recovery-required handling are present. PR open/unmerged. Live NEXUS route/async dispatcher/continuation/reconciliation integration is absent. | M10 remains partial; write tools remain disabled. |
+| #377 dispatch gate acceptance and payload hardening | `82ec628b112d2f78740a1603b4609b4aae0fcd25` | Adds tenant/requester/stale-run dispatch-gate tests and strict canonical JSON rejection for NaN/+Infinity/-Infinity payload values. At last check API Container Build run 51289953518 passed; API CI run 51289953450 had in-progress and cancelled jobs including MongoDB integration; Security Scanning run 51289953457 was pending with zero jobs returned. | M17 remains partial; issue #195 remains open. No exact-head full validation claim. |
+| #371 module catalogue | `76a454715777cb714a08b25b146c6db77dff684a` | API CI and Security Scanning passed on the recorded head; its own Desktop Release run 51167838221 failed. PR remains open/draft. #373's separate desktop pass does not transfer. | Catalog itself remains a proposed unmerged correction. |
+
+### Source-level NEXUS approval contract — rechecked 2026-12-23
+
+On current mainline, `nexus_inspection.py` constructs the governed registry without an approval consumer. Attached-excerpt and configured MCP inspection tools are registered as read-only with `approval_required=False`. The agent runtime calls `governed_registry.execute(name, arguments)` without a trusted approval object. The existing synchronous registry callback contract lacks task/run identifiers, while PR #376's durable Mongo store is asynchronous and requires task/run binding.
+
+This is not safely solved by wiring a callback or copying model-supplied approval IDs. A complete integration needs server-owned task/run authorization context, authenticated owner issuance, encrypted continuation, async dispatch, atomic approval/dispatch state, idempotency and worker fencing, restart reconciliation, and independent side-effect verification. Keep write-capable tools disabled.
+
+### Production and merge gates remain independent
+
+- Issue #265: production MongoDB canonical target, data/backup/restore, transaction support, network allowlists and least-privilege users remain unverified. Production database changes and traffic changes remain NO-GO.
+- Issue #84: production API, ODID issuer/client/callback configuration and worker fleet remain unverified.
+- Issue #269: GitHub Actions zero-job/pending scheduling continues to affect validation; never bypass required checks.
+- Issue #63: verify actual required branch-protection contexts and independent review through a demonstration PR.
+- Issue #170: project deletion remains blocked pending execution drain, Companion barriers, archive validation, upload recovery and audit atomicity.
+
+### Current status interpretation
+
+A commit on an open PR is not merged mainline code. Passing feature-branch workflows are not production acceptance. Cancelled, skipped, pending, zero-job or missing workflow results are not passes. This catalog records the evidence visible at the stated inspection time and must be refreshed after each branch update.
