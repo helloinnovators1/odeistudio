@@ -419,3 +419,27 @@ This section records a fresh connected-source recheck. These are branch-level fa
 ### Status accounting rule
 
 The canonical inventory remains 30 modules: 4 built foundations, 24 partial and 2 planned. No module status is upgraded by a draft PR, a documentation change, or a passing feature-branch workflow. Every new code head must be checked at its exact SHA; production acceptance requires a separate staged operational proof.
+
+
+## Connected repository recheck — 2026-12-23 (current PR heads; not mainline)
+
+This section supersedes older feature-branch evidence where the same PR has a newer head. It does not change the 30-module classification (4 built foundations, 24 partial, 2 planned). All listed PRs below were observed open, draft and unmerged at this recheck; exact-head workflow success is not a merge or production acceptance.
+
+| PR | Exact head | Latest observed validation | Remaining boundary |
+|---|---|---|---|
+| [#365](https://github.com/helloinnovators1/odeistudio/pull/365) | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | Previously recorded API CI, Security Scanning, API Container Build and Windows/Linux/macOS packaging passed | Dependency remediation remains unmerged; rerun mainline audit after merge |
+| [#367](https://github.com/helloinnovators1/odeistudio/pull/367) | `4383686d40a4e64cdbc119f71f92eb675e6feba5` | Latest observed Security Scanning passed; no API CI/container run returned for this head | Research/remediation documentation only; no product implementation |
+| [#370](https://github.com/helloinnovators1/odeistudio/pull/370) | `2fff2ea084475fefe72eb71362e295b719baf453` | API CI, API Container Build and Security Scanning passed | Static deployment-owned org/project scope pairs; dynamic grant administration/revocation and governed write lifecycle remain open |
+| [#371](https://github.com/helloinnovators1/odeistudio/pull/371) | `cf29c6502803ddd14c632ee181702e748810ae61` | API CI and Security Scanning passed; Desktop Release run `51331010529` was queued, then restarted after a cancelled macOS job and was observed in progress | Await final desktop matrix result; PR is documentation/catalogue reconciliation, not feature code |
+| [#376](https://github.com/helloinnovators1/odeistudio/pull/376) | `2162994c87dbb868658cf371e4edd7a22a2885de` | API CI, API Container Build and Security Scanning passed | Durable approval store/recovery foundation only; no live authenticated model-tool dispatch integration, approval issuance UI/API, encrypted continuation or independent side-effect verification |
+| [#377](https://github.com/helloinnovators1/odeistudio/pull/377) | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | API CI, API Container Build and Security Scanning passed | Dispatch binding/regression tests and strict JSON payload hardening; transaction unknown-commit and deletion-drain integration remain open |
+| [#378](https://github.com/helloinnovators1/odeistudio/pull/378) | `16c487dc8546354956a161d332ebeb63da744a40` | API CI, API Container Build and Security Scanning passed | Checkpoint serialization guard only; no claim of complete worker recovery |
+
+### Current production and safety gates
+
+- Keep NEXUS write-capable tools disabled until authenticated issuance, live dispatch, atomic one-use consumption, restart-safe recovery, independently verified side effects and fault-injected MongoDB concurrency tests are integrated and accepted.
+- Do not mutate or seed the reported production Atlas database until its canonical status, backup/restore, migration history, transaction support and access controls are independently verified.
+- Do not treat the frontend deployment as production readiness without verified API and ODID issuer/client/audience/callback configuration and authenticated staging journeys.
+- Keep project deletion disabled until writer fencing, execution drain, Companion barriers, snapshot/GridFS recovery and audit atomicity pass together.
+- A workflow run with no jobs, queued jobs or cancelled jobs is not a pass. Record each platform and job outcome separately.
+- The current default-branch catalogue remains older than this branch proposal; this proposal itself is still unmerged. Do not describe the 4/24/2 refresh as already merged to main.
