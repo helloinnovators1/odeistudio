@@ -502,6 +502,7 @@ def test_windows_batch_compensates_when_native_namespace_operation_mutates_then_
         float("-inf"),
         0.099,
         300.001,
+        10**1000,
     ],
 )
 def test_durable_workspace_lease_rejects_invalid_timeout_types_and_values(
