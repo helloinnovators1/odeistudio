@@ -510,3 +510,42 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - Corrected import order and added an explicit assertion that the test's approval claim entered `consuming` before forcing its lease expiry.
 - New PR #376 head: `89ee491012cc81c2a255bd3720a08236498898e5`. Exact-head API CI run `51244575694`, API Container Build run `51244575689`, and Security Scanning run `51244575763` have started; jobs were queued/in progress at the latest poll. No pass is claimed.
 - PR #373 Desktop Release run `51175073083`: Windows and Linux packaging succeeded; macOS job was cancelled on the earlier attempt and has been re-queued as job `158288908065`. No full cross-platform pass is claimed until macOS completes.
+
+
+
+### Exact-head verification update — 2026-12-23 UTC
+
+This addendum supersedes the earlier pending/queued observations for the exact heads below. All statuses are from GitHub Actions runs queried against the current PR head at this refresh.
+
+#### PR #376 — durable governed approval store
+
+- Exact head: `89ee491012cc81c2a255bd3720a08236498898e5`.
+- API CI run [51244575694](https://github.com/helloinnovators1/odeistudio/actions/runs/51244575694): **8/8 jobs passed**, including MongoDB integration, Ubuntu/Windows Python 3.10/3.12, web, desktop security and production smoke script.
+- API Container Build run [51244575689](https://github.com/helloinnovators1/odeistudio/actions/runs/51244575689): **passed**.
+- Security Scanning run [51244575763](https://github.com/helloinnovators1/odeistudio/actions/runs/51244575763): **5/5 jobs passed**, including CodeQL, secret scanning and Python/Web/Desktop dependency audits.
+- PR remains open, draft and unmerged. This validates the approval-store and recovery-worker change on its tested branch head; it does not complete the NEXUS lifecycle.
+- Live `nexus_inspection` still constructs `GovernedToolRegistry` without an approval consumer. The current model-tool dispatch path does not provide a trusted `ToolApproval`. Authenticated approval issuance, encrypted continuation, durable dispatch intent, independent side-effect verification and crash reconciliation remain outstanding. **Keep write-capable tools disabled.**
+
+#### PR #373 — desktop node-gyp / tar-v8 compatibility
+
+- Exact head: `250f69e86f57a998c679a10148f26cfb6c8e08c9`.
+- API CI run [51175072926](https://github.com/helloinnovators1/odeistudio/actions/runs/51175072926): passed.
+- Security Scanning run [51175072963](https://github.com/helloinnovators1/odeistudio/actions/runs/51175072963): passed.
+- Desktop Release run [51175073083](https://github.com/helloinnovators1/odeistudio/actions/runs/51175073083): Windows, Linux and macOS packaging jobs all passed. GitHub release-asset publication was skipped as expected for a pull-request validation run.
+- PR remains open, draft and unmerged. This is packaging validation, not a published or signed production release.
+
+#### PR #367 — remediation tracker / global research refresh
+
+- Exact head: `db8a5c4c7658d2de55345a6c5bee6ad0df56063b`.
+- Security Scanning run [51244640230](https://github.com/helloinnovators1/odeistudio/actions/runs/51244640230): **5/5 jobs passed**, including CodeQL, secret scanning and dependency audits.
+- PR remains open, draft and unmerged. It is documentation and research; it does not itself implement the modules it inventories.
+
+#### PR #365 — dependency remediation
+
+- Exact head: `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6`.
+- API CI [51038968061](https://github.com/helloinnovators1/odeistudio/actions/runs/51038968061), Security Scanning [51038968010](https://github.com/helloinnovators1/odeistudio/actions/runs/51038968010), API Container Build [51038968355](https://github.com/helloinnovators1/odeistudio/actions/runs/51038968355), and Desktop Release [51038968020](https://github.com/helloinnovators1/odeistudio/actions/runs/51038968020) all passed. Desktop packaging passed on Windows, Linux and macOS; release-asset publishing was skipped for PR validation.
+- PR remains open, draft and unmerged.
+
+#### Production and integration boundary
+
+These exact-head CI results do not change the canonical module classification or production readiness. The canonical inventory remains **4 built foundations, 24 partial and 2 planned**. Mainline still requires review and merge of these changes. The known production blockers remain: confirm the canonical MongoDB target and restore/transaction readiness before any data or traffic change; complete ODID/API production configuration; verify deployed worker availability; and perform authenticated end-to-end release, monitoring, backup and rollback acceptance. No production database, secrets, traffic or deployment were modified by this update.
