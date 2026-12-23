@@ -263,3 +263,25 @@ def test_mcp_configuration_rejects_invalid_or_duplicate_tenant_project_scopes(sc
     }
     with pytest.raises(ValueError, match="scope"):
         load_mcp_servers(json.dumps([value]))
+
+
+@pytest.mark.parametrize("arguments", [
+    {"measurement": float("nan")},
+    {"measurement": float("inf")},
+    {"nested": {"measurements": [0, float("-inf")]}},
+    {"unsupported": object()},
+])
+def test_mcp_gateway_rejects_non_canonical_json_arguments_before_network_dispatch(arguments):
+    calls = []
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: calls.append(request) or httpx.Response(500)),
+        trust_env=False,
+    )
+    gateway = McpGateway(config(), client=client)
+    with pytest.raises(McpGatewayError, match="canonical JSON"):
+        gateway.call_tool(
+            "docs", "search_docs", arguments,
+            organization_id="org-1", project_id="project-1",
+        )
+    assert calls == []
+    client.close()
