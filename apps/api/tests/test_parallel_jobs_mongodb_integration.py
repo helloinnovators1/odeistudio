@@ -12,6 +12,7 @@ from pymongo.errors import PyMongoError
 from odei_api.services.audit_store import MongoAuditEventStore
 from odei_api.services.execution_runs import (
     ExecutionRun,
+    ExecutionRunConflict,
     ExecutionRunStatus,
     MongoExecutionRunStore,
 )
@@ -798,6 +799,124 @@ async def test_execution_dispatch_gate_rejects_stale_or_mismatched_run_bindings(
             assert "dispatch_gate" not in stored
             if binding_error == "already_claimed":
                 assert stored["status"] == ExecutionRunStatus.LEASED.value
+    finally:
+        await client.drop_database(database_name)
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_execution_dispatch_gate_survives_expired_predecessor_lease_and_worker_restart():
+    """A replacement worker may resume the predecessor, never bypass its dependent."""
+    uri = os.getenv("MONGODB_TEST_URI")
+    if not uri:
+        pytest.skip("MONGODB_TEST_URI is not configured")
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=5_000)
+    database_name = f"odei_dispatch_gate_restart_{uuid4().hex}"
+    database = client[database_name]
+    audit = MongoAuditEventStore(database["audit_events"])
+    runs = MongoExecutionRunStore(
+        database["execution_runs"], database["execution_run_events"], client,
+        audit_store=audit, projects=database["projects"],
+    )
+    jobs = MongoParallelJobStore(
+        database["nexus_parallel_jobs"], database["nexus_parallel_job_groups"],
+        database["nexus_parallel_job_events"], client, database["projects"],
+    )
+    tasks, task_events = database["tasks"], database["task_events"]
+    organization_id, project_id = "org-restart-gate", "project-restart-gate"
+    issuer, subject = "https://identity.example.test/", "owner"
+    run_ids, task_ids = [uuid4().hex, uuid4().hex], [uuid4().hex, uuid4().hex]
+    try:
+        topology = await client.admin.command("hello")
+        assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        await database["projects"].insert_one({
+            "organization_id": organization_id, "project_id": project_id, "status": "active",
+        })
+        await audit.initialize()
+        await runs.initialize()
+        await jobs.initialize()
+        await task_events.create_index(
+            [("organization_id", 1), ("task_id", 1), ("version", 1)], unique=True,
+        )
+        for index, (run_id, task_id) in enumerate(zip(run_ids, task_ids)):
+            await tasks.insert_one({
+                "_id": task_id, "organization_id": organization_id,
+                "project_id": project_id, "status": "executing", "version": 1,
+            })
+            await runs.create(
+                ExecutionRun(
+                    id=run_id, organization_id=organization_id, project_id=project_id,
+                    task_id=task_id, requester_issuer=issuer, requester_subject=subject,
+                    profile_id="python-tests", snapshot_sha256=("a" if index == 0 else "b") * 64,
+                    arguments=(),
+                ),
+                audit_event=_audit_event(organization_id, run_id, "nexus.execution.create"),
+            )
+        await jobs.create_group(
+            organization_id=organization_id, project_id=project_id, group_id="restart-workflow",
+            jobs=[
+                {"job_id": "restart-parent", "payload": {
+                    "execution_run_id": run_ids[0],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+                {"job_id": "restart-child", "depends_on": ["restart-parent"], "payload": {
+                    "execution_run_id": run_ids[1],
+                    "requested_by_issuer": issuer, "requested_by_subject": subject,
+                }},
+            ],
+            audit_store=audit,
+            audit_event=_parallel_audit_event(
+                organization_id, "restart-workflow", "nexus.parallel_jobs.create",
+            ),
+            execution_runs=database["execution_runs"],
+            execution_run_events=database["execution_run_events"],
+            requester_issuer=issuer, requester_subject=subject,
+        )
+
+        first = await runs.claim_next(worker_id="worker-before-restart", lease_seconds=5)
+        assert first is not None and first.id == run_ids[0]
+        await runs.mark_running(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id="worker-before-restart", lease_token=first.lease_token,
+        )
+        await database["execution_runs"].update_one(
+            {"_id": run_ids[0], "organization_id": organization_id},
+            {"$set": {"lease_expires_at": datetime.now(timezone.utc) - timedelta(seconds=1)}},
+        )
+
+        # Recreate stores to model a fresh API/worker process using durable MongoDB state.
+        restarted_runs = MongoExecutionRunStore(
+            database["execution_runs"], database["execution_run_events"], client,
+            audit_store=audit, projects=database["projects"],
+        )
+        replacement = await restarted_runs.claim_next(worker_id="worker-after-restart")
+        assert replacement is not None and replacement.id == run_ids[0]
+        assert replacement.attempts == first.attempts + 1
+        assert await restarted_runs.claim_next(worker_id="worker-third") is None
+
+        with pytest.raises(ExecutionRunConflict):
+            await restarted_runs.mark_running(
+                organization_id=organization_id, run_id=run_ids[0],
+                worker_id="worker-before-restart", lease_token=first.lease_token,
+            )
+
+        await restarted_runs.mark_running(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id="worker-after-restart", lease_token=replacement.lease_token,
+        )
+        await restarted_runs.mark_collecting(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id="worker-after-restart", lease_token=replacement.lease_token,
+        )
+        await restarted_runs.finish(
+            organization_id=organization_id, run_id=run_ids[0],
+            worker_id="worker-after-restart", lease_token=replacement.lease_token,
+            outcome=ExecutionRunStatus.COMPLETED,
+            audit_event=_audit_event(organization_id, run_ids[0], "nexus.execution.complete"),
+            tasks=tasks, task_events=task_events,
+        )
+        child = await restarted_runs.claim_next(worker_id="worker-child")
+        assert child is not None and child.id == run_ids[1]
     finally:
         await client.drop_database(database_name)
         await client.close()
