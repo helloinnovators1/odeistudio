@@ -483,3 +483,12 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - API lifespan initializes the store when MongoDB is configured; no production DB mutation or traffic change was made.
 - Unit tests cover scope mismatch, expiry, one-use consumption, claim-bound completion and stale-claim recovery. Exact-head CI has not yet been returned; no test-pass claim is made.
 - This is a store foundation, not live NEXUS approval integration. The inspection route still does not provide an approval consumer to the governed registry. Encrypted continuation, durable dispatch intent, independent side-effect verification, and restart reconciliation remain required. Keep write-capable tools disabled.
+
+
+### PR #376 validation refresh — 2026-12-22
+
+- Latest PR #376 head: `61474f8a129065c028036aff6a5fa9bade55dade`.
+- Added unique claim IDs to bind terminal approval completion to the exact consumer claim, plus tests for concurrent one-use consumption and rejection of completion by a different claim.
+- API CI run `51237306884`, API Container Build run `51237306829`, and Security Scanning run `51237306972` are pending and each currently reports zero jobs. This is an Actions scheduling/control-plane blocker, not a test result.
+- Escalation recorded on issue #269. Do not mark PR #376 validated until jobs are scheduled and complete.
+- PR #376 is open/draft/unmerged. It remains a durable-store foundation only; the live route integration and encrypted continuation/dispatch recovery remain unimplemented.
