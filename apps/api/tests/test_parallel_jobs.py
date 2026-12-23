@@ -166,6 +166,32 @@ async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
+async def test_checkpoint_rejects_non_finite_numbers_without_persisting(non_finite):
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="non-finite",
+        jobs=[{"job_id": "job"}],
+    )
+    claimed = await store.claim_next(worker_id="worker")
+    for checkpoint in (
+        {"measurement": non_finite},
+        {"nested": {"measurements": [0, non_finite]}},
+    ):
+        with pytest.raises(ValueError, match="canonical JSON"):
+            await store.checkpoint(
+                organization_id="org", job_id="job", worker_id="worker",
+                lease_token=claimed.lease_token, expected_version=claimed.version,
+                checkpoint=checkpoint,
+            )
+    row = next(row for row in jobs.rows.values() if row["job_id"] == "job")
+    assert row["checkpoint"] is None
+    assert row["checkpoint_sha256"] is None
+    assert row["version"] == claimed.version
+
+
+@pytest.mark.asyncio
 async def test_dependency_cycles_and_unknown_dependencies_are_rejected():
     store = MongoParallelJobStore(Collection(), Collection(), Collection(), FakeClient(), FakeProjects())
     with pytest.raises(ValueError, match="dependencies"):
