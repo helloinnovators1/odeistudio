@@ -8,6 +8,7 @@ primitive. A pending record is durable before the first workspace mutation.
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 import os
 import re
@@ -75,7 +76,11 @@ class DurableWorkspaceLease:
     """
 
     def __init__(self, directory: str | os.PathLike[str], *, timeout_seconds: float = 30):
-        if not 0.1 <= timeout_seconds <= 300:
+        if (
+            type(timeout_seconds) not in (int, float)
+            or not math.isfinite(timeout_seconds)
+            or not 0.1 <= timeout_seconds <= 300
+        ):
             raise ValueError("Workspace lease timeout is invalid")
         self.directory = Path(directory).expanduser()
         self.timeout_seconds = timeout_seconds
