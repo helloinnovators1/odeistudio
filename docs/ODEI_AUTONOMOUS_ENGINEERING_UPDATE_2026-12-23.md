@@ -17,7 +17,7 @@ Pull request [#377](https://github.com/helloinnovators1/odeistudio/pull/377) add
 - Verify the previous worker's lease token is fenced.
 - Verify a dependent run remains blocked until the replacement worker records predecessor completion.
 
-The tests are designed for `MONGODB_TEST_URI` against a MongoDB replica set. The exact-head workflow results below are green, but the workflow summary alone does not prove every test branch exercised a live replica-set instance; inspect the MongoDB integration job logs before closing issue #195 or claiming full acceptance.
+The API CI MongoDB integration job ran a real MongoDB 7.0 replica set (`rs0`), set `MONGODB_TEST_URI=mongodb://127.0.0.1:27017/?replicaSet=rs0`, verified transaction rollback and commit, and executed the configured integration suite: **34 tests passed in 6.93 seconds**. This confirms the configured MongoDB integration suite ran against a live replica set on this commit. It does not close all issue #195 acceptance: transaction retry/unknown-commit behavior, deletion-drain integration, broader competing-worker races and additional fault injection remain open.
 
 ### Exact-head validation
 
@@ -29,7 +29,7 @@ Latest PR #377 head: `579a5076e059863b2f6807233dec9e88a000bf89`.
 
 The initial PR #377 head `361bc8ec580e477c22059a1c19852eb565675056` had a Security Scanning failure because the desktop npm audit found high-severity `plist <5.0.1` and nested `semver 7.0.0–7.8.5` resolutions. The follow-up commit `579a5076e059863b2f6807233dec9e88a000bf89` carries the dependency overrides: `plist: 5.0.1`, `semver: 7.8.6`, `node-gyp: ^13.2.0` (including nested `@electron/rebuild`), `tar: 8.0.5`, and `minimatch: ^11.0.9`. All three exact-head workflows now report success.
 
-PR #377 remains open, draft and unmerged, stacked on PR #200. Keep issue #195 open for transaction retry/unknown-commit acceptance, deletion-drain integration, competing-worker races and further fault injection. Do not infer that the tests ran against a live replica set without checking the integration job logs.
+PR #377 remains open, draft and unmerged, stacked on PR #200. Keep issue #195 open for transaction retry/unknown-commit acceptance, deletion-drain integration, competing-worker races and further fault injection. The API CI `mongodb-integration` job log confirms the replica set was started and initialized, transaction rollback/commit were verified, and the configured MongoDB integration suite passed 34 tests. This is evidence for the configured suite only, not a complete sign-off of issue #195.
 
 ## Desktop compatibility reconciliation — PRs #371 and #373
 
