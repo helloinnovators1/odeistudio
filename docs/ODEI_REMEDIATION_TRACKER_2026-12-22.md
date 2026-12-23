@@ -594,3 +594,30 @@ This is an additional acceptance artifact, not an implementation claim.
 - Required next design boundary: authenticated owner-issued approval envelope, encrypted identity-bound continuation, durable dispatch intent, asynchronous dispatcher, worker fencing/idempotency, uncertain-outcome reconciliation and independently verified side-effect evidence.
 - A new documentation commit `062f33b55116cca63da7fa23613c2a43001b7b69` adds the integration analysis. Security Scanning run `51285684078` was in progress when queried; no result is claimed here.
 - PR #367 remains open/draft/unmerged. NEXUS write-capable tools remain disabled; no production data, configuration, traffic or deployment was changed.
+
+
+
+## Parallel dispatch-gate acceptance work — 2026-12-23 UTC
+
+### Existing implementation line: PR #200
+
+- PR [#200](https://github.com/helloinnovators1/odeistudio/pull/200) is open, draft and unmerged; current inspected head `02bf8b5bd6976a9a8ba9f885ea813b4a64462a13`, base `main`.
+- The branch implements execution-run dependency gates in the MongoDB transaction that creates parallel job groups. Workers only claim queued runs without a gate or with a `ready` gate. Terminal predecessor completion releases descendants; failed/cancelled predecessor outcomes cancel blocked descendants.
+- Exact-head workflows all passed on the current inspected head: API CI [50481402552](https://github.com/helloinnovators1/odeistudio/actions/runs/50481402552), Security Scanning [50481402551](https://github.com/helloinnovators1/odeistudio/actions/runs/50481402551), API Container Build [50481402569](https://github.com/helloinnovators1/odeistudio/actions/runs/50481402569), Desktop Release [50481402554](https://github.com/helloinnovators1/odeistudio/actions/runs/50481402554). This is feature-branch validation, not mainline or production acceptance.
+- Issue #195 remains open for competing-worker, lease-expiry/restart, cross-tenant/requester/stale-reference, unknown-commit, cancellation and project-deletion-drain acceptance.
+
+### New acceptance coverage: PR #377
+
+- PR [#377](https://github.com/helloinnovators1/odeistudio/pull/377) adds MongoDB replica-set integration tests on top of #200.
+- Test coverage includes rejection of cross-organization, cross-project, wrong-requester, stale and already-claimed execution-run references; rejected group creation must leave no group/job rows and no dispatch gate on the mismatched run.
+- A second test simulates an expired predecessor lease and store recreation after process restart. It checks the replacement worker reclaims the predecessor, the dependent remains blocked, the old lease token is fenced, and the dependent becomes claimable only after successful predecessor completion.
+- PR #377 current head: `361bc8ec580e477c22059a1c19852eb565675056`; open, draft, unmerged, stacked on #200. API CI run [51286393268](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393268) and API Container Build [51286393241](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393241) were in progress at the time of this tracker update; Security Scanning [51286393249](https://github.com/helloinnovators1/odeistudio/actions/runs/51286393249) was pending. No pass is claimed.
+- Because #377 is stacked on #200, it is intentionally not targeted at `main` until the underlying dispatch-gate implementation is merged and independently accepted. Keep #195 open.
+
+### Other NEXUS feature stack
+
+- PR [#202](https://github.com/helloinnovators1/odeistudio/pull/202) remains open, draft and unmerged at `0cfe1dae1f1edd09a7ca532dbd706b28586af93c`; API CI, API Container Build, Security Scanning and Desktop Release passed on that inspected head.
+- Issue #88 records a substantial governed multi-agent implementation integrated into the NEXUS runtime feature branch, including child-consent APIs, least-privilege specialist roles, durable jobs/checkpoints, planner/implementer/reviewer/test-engineer paths, isolated execution-worker bridge, and bounded secret-redacted evidence. These are feature-stack capabilities, not protected-main or deployed production acceptance.
+- Independent worktrees/conflict resolution, full authenticated patch-apply/retest lifecycle, persistent production worker hosting, live provider/ODID staging and end-to-end human acceptance remain outstanding.
+
+No PR was merged and no production environment, database, secret, deployment or traffic configuration was changed by this work.
