@@ -199,3 +199,42 @@ Keep separate leaderboards for repository generation, repository repair, feature
 ### 5. Implementation boundary
 
 These studies strengthen the evaluation requirements; they do not mean ODEI has implemented their benchmarks or passed them. The benchmark harness, task corpus, verifiers, multilingual test coverage and longitudinal repository-state runner remain planned engineering work until committed code and exact-head test evidence demonstrate otherwise.
+
+
+## Research delta — agentic retrieval and runtime security (2026-12-23)
+
+A fresh literature scan adds several findings that should affect ODEI's repository-intelligence and security workstreams.
+
+### Repository-grounded retrieval
+
+- **CORE-Bench (EMNLP 2026):** evaluates code understanding, issue-to-edit localization and broader repository context retrieval. It includes more than 180,000 queries and 106,000 broader-context relevance labels. Its results show that retrieval performance drops materially when moving from snippet matching to agentic repository search. https://aclanthology.org/2026.emnlp-main.1604/
+- **CoQuIR (ACL 2026):** evaluates retrieval quality across correctness, efficiency, security and maintainability, using 42,725 queries and 134,907 snippets across 11 languages. Its findings warn that high semantic relevance does not guarantee that retrieved code is safe or maintainable. https://aclanthology.org/2026.acl-long.512/
+- **LoLBench (2026):** tests the proposal-to-implementation process across 100 tasks, 29 software systems and five domains. It highlights intent grounding and code localization as important bottlenecks in large software systems. https://arxiv.org/abs/2609.37143
+- **DeepSWE (2026):** uses original long-horizon tasks and hand-written verifiers across active repositories to reduce reliance on public merged fixes and overly narrow patch-specific test oracles. https://arxiv.org/abs/2607.07946
+
+**ODEI decision:** retrieval must be evaluated in the actual coding workflow, not only through isolated query/snippet similarity. Test issue-to-edit localization, auxiliary-context recall, false-positive distractors, stale revisions and "no useful local context" decisions. Rank candidate context using provenance and quality signals; do not promote semantically similar but insecure, stale or low-maintainability code.
+
+### Runtime security and autonomous oversight
+
+- **Google DeepMind, A Stateful Neuro-Symbolic Security Oversight Agent (2026-12-16):** describes the risks of autonomous agents operating across files, browsers, package managers, shells and remote deployments. It motivates stateful oversight that reasons over the workflow rather than relying only on repeated user prompts or isolated tool-call checks. https://deepmind.google/documents/63/SecurityOversightAgent.pdf
+
+**ODEI decision:** keep deterministic authorization enforcement outside the model. Add stateful, event-aware policy monitoring over the task lifecycle, but never let a model-generated safety judgement grant authority. The oversight layer should observe identity, scope, tool, arguments, execution environment, network policy, state transitions and verified effects. It should be able to stop or quarantine a run without granting the agent broader access.
+
+### Long-horizon system evaluation
+
+- **Long-Horizon Software Engineering Agents: From Tasks to Projects (2026 survey):** argues that real software work accumulates across sessions and changes, while many benchmarks discard each task's patch and restart from a clean repository. https://longhorizonswe.github.io/
+- **RoadmapBench:** evaluates version upgrades and multi-target repository evolution; reported results show that large coordinated changes remain difficult even for frontier agents. https://arxiv.org/abs/2605.15846
+- **Doc2Harness:** evaluates the harness itself through deterministic end-to-end observations, including model requests, filesystem state, process exit and command output. https://www.geyuyao.com/doc2harness/paper/
+
+**ODEI decision:** run longitudinal evaluations against persistent repository states, with external commits, interrupted tasks, dependency changes, multi-agent handoffs and repair regressions. Harness tests must assert both required effects and forbidden effects; a rejected operation is not a pass if the feature under test never actually ran.
+
+### Additional ODEI acceptance controls
+
+1. Record retrieval provenance (repository revision, file path, symbol, line span, content hash and index version) for every context item.
+2. Separate retrieval relevance from retrieval quality; report correctness, security and maintainability alongside nDCG/recall.
+3. Include adversarial repository content and prompt-injection attempts in read-tool and browser-context tests.
+4. Make oversight event-driven and stateful, but retain a deterministic policy engine as the final authority.
+5. Include positive controls in negative security tests to prevent vacuous passes.
+6. Preserve a tamper-evident trace from user request through approval, dispatch, process execution and independently verified side effects.
+
+These findings update research priorities only. They do not imply that the corresponding ODEI retrieval benchmark, oversight agent or longitudinal evaluator has already been implemented.
