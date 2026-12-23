@@ -139,7 +139,7 @@ async def test_approval_is_durable_scope_bound_and_one_use():
     finished = await store.finish(
         approval_id=approval["approval_id"],
         organization_id="org-1", project_id="project-1",
-        status="succeeded", result_sha256="b" * 64,
+        claim_id=consumed["claim_id"], status="succeeded", result_sha256="b" * 64,
     )
     assert finished["status"] == "succeeded"
     assert finished["version"] == 3
