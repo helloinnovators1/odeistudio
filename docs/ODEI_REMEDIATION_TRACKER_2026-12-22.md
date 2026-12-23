@@ -492,3 +492,13 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - API CI run `51237306884`, API Container Build run `51237306829`, and Security Scanning run `51237306972` are pending and each currently reports zero jobs. This is an Actions scheduling/control-plane blocker, not a test result.
 - Escalation recorded on issue #269. Do not mark PR #376 validated until jobs are scheduled and complete.
 - PR #376 is open/draft/unmerged. It remains a durable-store foundation only; the live route integration and encrypted continuation/dispatch recovery remain unimplemented.
+
+
+### PR #376 approval recovery worker update — 2026-12-23 UTC
+
+- Latest PR #376 head: `0e854516a8124356f45bdfd04a99a6cf8639ef67`.
+- Added `governed_approval_recovery.py`: bounded periodic stale-claim fencing, transient MongoDB error retry, cancellation propagation and lifecycle-managed shutdown.
+- API lifespan starts the recovery worker only when the MongoDB-backed approval store is initialized; it cancels and awaits the task during shutdown.
+- Added worker retry/bounds tests in `test_governed_approval_recovery.py`.
+- Exact-head API CI run `51237664781`: active; one Windows/Python 3.10 job is in progress and the remaining jobs are queued. API Container Build `51237664826` and Security Scanning `51237664776` are pending with no jobs reported at this poll. No exact-head pass is claimed.
+- Live route integration, authenticated approval issuance, encrypted continuation, durable dispatch intent and independent side-effect verification remain outstanding. Write-capable NEXUS tools remain disabled.
