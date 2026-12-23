@@ -54,7 +54,7 @@ class Collection:
     async def insert_one(self, document, **_kwargs):
         self.rows[document["_id"]] = dict(document)
     async def find_one_and_update(self, query, update, **_kwargs):
-        row = self.rows.get(query["_id"], self.rows.get(query.get("approval_id")))
+        row = self.rows.get(query.get("_id") or query.get("approval_id"))
         if row is None:
             return None
         for key, expected in query.items():
