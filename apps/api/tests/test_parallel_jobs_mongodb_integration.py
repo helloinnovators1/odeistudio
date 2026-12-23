@@ -742,9 +742,13 @@ async def test_execution_dispatch_gate_rejects_stale_or_mismatched_run_bindings(
     try:
         topology = await client.admin.command("hello")
         assert topology.get("setName") or topology.get("msg") == "isdbgrid"
+        project_rows = {
+            (expected_org, expected_project),
+            (run_org, run_project),
+        }
         await database["projects"].insert_many([
-            {"organization_id": expected_org, "project_id": expected_project, "status": "active"},
-            {"organization_id": run_org, "project_id": run_project, "status": "active"},
+            {"organization_id": org, "project_id": project, "status": "active"}
+            for org, project in project_rows
         ])
         await audit.initialize()
         await runs.initialize()
