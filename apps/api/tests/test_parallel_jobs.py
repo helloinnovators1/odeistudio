@@ -177,6 +177,50 @@ async def test_checkpoint_rejects_stale_lease_and_bounds_payload():
             checkpoint={"session_token": "should-not-be-persisted"},
         )
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "checkpoint",
+    [
+        {"measurement": float("nan")},
+        {"series": [{"value": float("inf")}]},
+        {"nested": {"values": [float("-inf")]}},
+    ],
+)
+async def test_checkpoint_rejects_non_finite_numbers_at_any_depth(checkpoint):
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+    await store.create_group(
+        organization_id="org", project_id="project", group_id="finite-checkpoint",
+        jobs=[{"job_id": "finite-job"}],
+    )
+    job = await store.claim_next(worker_id="worker")
+    with pytest.raises(ValueError, match="non-finite number"):
+        await store.checkpoint(
+            organization_id="org", job_id=job.id, worker_id="worker",
+            lease_token=job.lease_token, expected_version=job.version,
+            checkpoint=checkpoint,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
+async def test_parallel_job_payload_rejects_non_finite_numbers_before_persisting(non_finite):
+    jobs, groups, events = Collection(), Collection(), Collection()
+    store = MongoParallelJobStore(jobs, groups, events, FakeClient(), FakeProjects())
+
+    with pytest.raises(ValueError, match="canonical JSON"):
+        await store.create_group(
+            organization_id="org", project_id="project", group_id="non-finite-payload",
+            jobs=[{
+                "job_id": "invalid-payload",
+                "payload": {"diagnostics": {"measurement": non_finite}},
+            }],
+        )
+
+    assert jobs.rows == {}
+    assert groups.rows == {}
+    assert events.rows == {}
+
 
 @pytest.mark.asyncio
 async def test_dependency_cycles_and_unknown_dependencies_are_rejected():

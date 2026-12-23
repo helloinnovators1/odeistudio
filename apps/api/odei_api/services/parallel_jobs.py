@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -73,11 +74,16 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
                 raise ValueError("checkpoint array exceeds the item limit")
             for nested in item:
                 validate(nested, depth=depth + 1)
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("checkpoint contains a non-finite number")
         elif item is not None and not isinstance(item, (str, int, float, bool)):
             raise ValueError("checkpoint contains a non-JSON value")
     validate(value)
     try:
-        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        encoded = json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode()
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise ValueError("checkpoint must contain canonical JSON values") from exc
     if len(encoded) > _MAX_CHECKPOINT_BYTES:
@@ -135,7 +141,13 @@ class MongoParallelJobStore:
             payload = item.get("payload", {})
             if not isinstance(payload, dict):
                 raise TypeError("job payload must be an object")
-            encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+            try:
+                encoded = json.dumps(
+                    payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                    allow_nan=False,
+                ).encode()
+            except (TypeError, ValueError, UnicodeEncodeError) as exc:
+                raise ValueError("job payload must contain canonical JSON values") from exc
             if len(encoded) > 32_768:
                 raise ValueError("job payload exceeds the size limit")
             dependencies = item.get("depends_on", [])
