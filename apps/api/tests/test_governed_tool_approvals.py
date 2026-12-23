@@ -160,6 +160,7 @@ async def test_expired_consumption_lease_requires_recovery_and_is_not_requeued()
     store = MongoGovernedToolApprovalStore(collection, FakeClient(), FakeProjects())
     approval = await store.create(**values())
     consumed = await store.consume(approval_id=approval["approval_id"], **values())
+    assert consumed["status"] == "consuming"
     collection.rows[approval["_id"]]["lease_expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
 
     assert await store.mark_expired_claims_for_recovery() == 1
