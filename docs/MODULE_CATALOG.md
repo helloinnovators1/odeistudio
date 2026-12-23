@@ -382,3 +382,40 @@ This section supersedes earlier workflow-status notes above where the same pull 
 - NEXUS write-capable tools remain disabled until the complete authenticated approval-to-dispatch lifecycle, durable continuation/recovery, independent side-effect verification and security/fault-injection acceptance are integrated and proven.
 - Production remains NO-GO pending confirmation of the canonical Atlas target, verified backup/restore and migrations, transaction-capable topology, narrowed network/database access, and verified API/ODID/worker configuration. Do not seed or mutate an uncertain production database.
 - Desktop Release PR validation proves packaging jobs only; it is not a signed public release or production deployment.
+
+
+## Connected repository status refresh — 2026-12-23 (live PR and workflow evidence)
+
+This section records a fresh connected-source recheck. These are branch-level facts, not merged-mainline or production acceptance.
+
+### Current active engineering proposals
+
+| PR | Current head | Status | Latest observed validation | Boundary |
+|---|---|---|---|---|
+| [#365](https://github.com/helloinnovators1/odeistudio/pull/365) | `d8cf4d33d41cc9c9fdf315dd8e782ef3a83714b6` | Open, draft, unmerged | Prior exact-head API CI 8/8, Security Scanning 5/5, API Container Build and Windows/Linux/macOS packaging passed | Dependency remediation is not on mainline until reviewed and merged; rerun mainline audits after merge. |
+| [#367](https://github.com/helloinnovators1/odeistudio/pull/367) | `4383686d40a4e64cdbc119f71f92eb675e6feba5` | Open, draft, unmerged | Security Scanning passed for this exact head | Research/remediation documentation only; not product implementation. |
+| [#370](https://github.com/helloinnovators1/odeistudio/pull/370) | `2fff2ea084475fefe72eb71362e295b719baf453` | Open, draft, unmerged | API CI, API Container Build and Security Scanning passed | Adds tenant/project-scoped static MCP grant enforcement and canonical JSON argument checks; dynamic grant lifecycle and production governance remain open. |
+| [#371](https://github.com/helloinnovators1/odeistudio/pull/371) | `62144668d03b06b52340515575f9d9f0b5965fd4` | Open, draft, unmerged | API CI, Security Scanning and desktop packaging passed on the recorded head | Documentation/catalogue reconciliation only; this follow-up commit requires its own exact-head validation. |
+| [#376](https://github.com/helloinnovators1/odeistudio/pull/376) | `2162994c87dbb868658cf371e4edd7a22a2885de` | Open, draft, unmerged | API Container Build passed; API CI and Security Scanning were still in progress at observation | Adds MongoDB-backed approval intents, atomic claim consumption and recovery fencing. It does not yet wire live NEXUS model-tool dispatch, approval issuance UI/API, encrypted continuation or independent side-effect verification. |
+| [#377](https://github.com/helloinnovators1/odeistudio/pull/377) | `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324` | Open, draft, unmerged | API CI 8/8, Security Scanning 5/5 and API Container Build passed | Adds execution dispatch binding/dependency tests and strict JSON payload rejection; does not complete project deletion drain or all worker race acceptance. |
+| [#378](https://github.com/helloinnovators1/odeistudio/pull/378) | `16c487dc8546354956a161d332ebeb63da744a40` | Open, draft, unmerged | API CI, API Container Build and Security Scanning passed | Rejects non-finite durable checkpoint values; does not complete parallel-agent orchestration/recovery. |
+
+### Updated module implications
+
+- **M10 — planning, approval and execution:** PR #376 now provides a durable approval store and a recovery fence on an unmerged branch. Exact-head API CI and CodeQL/security checks were still running at this observation. The live inspection route remains read-only and is not connected to the new approval consumer. Keep all write-capable tools disabled.
+- **M17 — parallel jobs/worktrees:** PRs #377 and #378 strengthen dispatch binding and checkpoint serialization. These are focused safety improvements, not proof of complete multi-agent worktree orchestration, conflict resolution or restart-safe aggregation.
+- **M22 — MCP governance:** PR #370 adds organization/project scope pairs and dispatch-time revalidation on top of the local read-only grant foundation. It remains static deployment-owned configuration; a tenant-admin grant/revoke lifecycle is still absent.
+- **M13 — repository intelligence:** PR #354 remains a separate unmerged TypeScript indexer improvement. Persistent incremental indexing, multilingual coverage, deletion propagation, tenant-scoped storage and evaluated semantic retrieval remain open.
+- **M12 — Companion transactions:** focused journal/lease branches do not replace the outstanding fault-injection, multi-process, filesystem-edge-case and authenticated approval acceptance for issue #87.
+
+### Release and production blockers remain unchanged
+
+1. Issue #265 remains P0: confirm the canonical Atlas database, backups, migrations, replica-set transaction behavior and access controls before any production traffic or data mutation. The previously observed production database was empty; do not seed or redirect traffic based on assumption.
+2. Issue #84 remains open: production frontend/API base URL and ODID issuer/client/callback/audience configuration and authenticated staging proof are not established by a READY frontend deployment.
+3. Issue #269 remains open: some Actions runs have been observed pending with zero jobs; a pending workflow is not a passing check.
+4. Issue #170 remains open: project deletion remains gated on execution drain, Companion write barriers, snapshot/GridFS recovery, audit atomicity and tenant-isolation fault tests.
+5. Issue #63 remains open: protected-main review and required-check mapping must be demonstrated; do not bypass review or branch protection.
+
+### Status accounting rule
+
+The canonical inventory remains 30 modules: 4 built foundations, 24 partial and 2 planned. No module status is upgraded by a draft PR, a documentation change, or a passing feature-branch workflow. Every new code head must be checked at its exact SHA; production acceptance requires a separate staged operational proof.
