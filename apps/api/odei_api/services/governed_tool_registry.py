@@ -267,7 +267,7 @@ class GovernedToolRegistry:
                 arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
                 allow_nan=False,
             ).encode("utf-8")
-        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise GovernedToolError("tool arguments are not canonical JSON") from exc
         if len(encoded) > _MAX_ARGUMENT_BYTES:
             raise GovernedToolError("tool arguments exceed the size limit")
@@ -285,8 +285,10 @@ class GovernedToolRegistry:
             raise GovernedToolError("tool is not registered")
         if not isinstance(arguments, dict):
             raise GovernedToolError("tool arguments must be an object")
-        _validate_arguments(definition.schema, arguments)
+        # Bound and canonicalize the complete payload before recursively walking it.
+        # This prevents oversized/deep model payloads from consuming unbounded validator work.
         digest = self._digest(arguments)
+        _validate_arguments(definition.schema, arguments)
         if definition.approval_required:
             if approval is None or self._approval_consumer is None:
                 raise GovernedToolError("explicit user approval is required")
