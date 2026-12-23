@@ -147,6 +147,7 @@ class MongoGovernedToolApprovalStore:
                 {
                     "$set": {
                         "status": "consuming",
+                        "claim_id": uuid4().hex,
                         "consumed_at": now,
                         "lease_expires_at": now + timedelta(seconds=lease_seconds),
                     },
@@ -157,10 +158,12 @@ class MongoGovernedToolApprovalStore:
             )
 
     async def finish(
-        self, *, approval_id: str, organization_id: str, project_id: str,
+        self, *, approval_id: str, claim_id: str, organization_id: str, project_id: str,
         status: str, result_sha256: str | None = None,
         failure_code: str | None = None,
     ) -> dict[str, Any] | None:
+        if not isinstance(claim_id, str) or not re.fullmatch(r"[0-9a-f]{32}", claim_id):
+            raise ValueError("approval claim identifier is invalid")
         if status not in {"succeeded", "failed"}:
             raise ValueError("approval final status is invalid")
         if result_sha256 is not None and (
@@ -183,6 +186,7 @@ class MongoGovernedToolApprovalStore:
                     "approval_id": approval_id,
                     "organization_id": organization_id,
                     "project_id": project_id,
+                    "claim_id": claim_id,
                     "status": "consuming",
                 },
                 {
