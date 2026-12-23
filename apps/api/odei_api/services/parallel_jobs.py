@@ -141,7 +141,13 @@ class MongoParallelJobStore:
             payload = item.get("payload", {})
             if not isinstance(payload, dict):
                 raise TypeError("job payload must be an object")
-            encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+            try:
+                encoded = json.dumps(
+                    payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                    allow_nan=False,
+                ).encode()
+            except (TypeError, ValueError, UnicodeEncodeError) as exc:
+                raise ValueError("job payload must contain canonical JSON values") from exc
             if len(encoded) > 32_768:
                 raise ValueError("job payload exceeds the size limit")
             dependencies = item.get("depends_on", [])
