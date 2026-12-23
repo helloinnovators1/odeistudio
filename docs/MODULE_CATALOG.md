@@ -492,3 +492,19 @@ The first API CI attempt for PR #379 head `f9c2b76a62fcbbf5d0cc9c7fc449c1eb49ffb
 A follow-up commit `26033c558b7e1536d580e0f9ec55b6b7a8508c4f` changed the invalid-schema exception types and simplified the enum condition to address those exact lint findings. API Container Build and Security Scanning had passed on the preceding code head; they do not substitute for validation of this follow-up commit. At the latest recheck, no workflow runs had yet been returned for `26033c5...`. The current PR #379 head is mergeable=true, draft/open/unmerged. Re-run and inspect exact-head API CI, MongoDB integration, container build and security before acceptance.
 
 This is an example of a useful harness feedback loop: inspect failing job logs, fix the specific cross-platform lint defect, then demand fresh exact-head checks. Do not call the PR green until the rerun completes.
+
+
+## CI follow-up — PR #379 strict-schema fixture correction (2026-12-23)
+
+A fresh exact-head run for PR #379 commit `e4d00f05725ed2cc026aa4461d7e76d62f90213d` completed:
+- API web, MongoDB integration, desktop-security and production-smoke-script jobs passed.
+- Security Scanning passed all five jobs (Web dependency audit, CodeQL, secret scanning, Desktop dependency audit and Python dependency audit).
+- All four Python test-matrix jobs failed with the same six test failures (686–691 passed depending on platform): five non-finite-value tests registered an incomplete nested object schema, and one empty-array test expected rejection without declaring `minItems`.
+- This is a test-fixture/contract mismatch revealed by recursive strict-schema enforcement, not evidence that non-finite payloads were dispatched. The failing assertions confirmed no handler/audit execution for the cases that passed validation; fixtures needed to satisfy registration rules and explicitly declare array bounds.
+
+Follow-up commit `ee8ab72006eb88d2034006ba1d3ba123c25be6c0` updates `apps/api/tests/test_governed_tool_registry.py`:
+- Makes the non-finite test's nested object schema complete and strict while preserving NaN/+Infinity/-Infinity at payload depths.
+- Declares `minItems: 1` in the test that expects empty arrays to be rejected.
+- Exact-head workflows for this correction were not yet returned at the time of this catalogue update. Do not mark PR #379 green until API CI (all four Python jobs and MongoDB integration), API Container Build and Security Scanning pass on this exact commit.
+
+PR #379 remains draft/open/unmerged, stacked on #376. No live approval issuance/consumption route integration, write-capability activation or production changes are included. Module inventory remains 30 (4 built foundations, 24 partial, 2 planned).
