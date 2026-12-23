@@ -362,3 +362,23 @@ The parallel-job checkpoint serializer previously relied on Python's default JSO
 - PR #367 research/remediation documentation head `990b7c0510838d7031fb7e20bac58b9fa0fde2d6` has Security Scanning `51290693331` passed (5/5).
 
 All listed PRs remain separate from mainline until reviewed and merged. A green feature-branch workflow is not production readiness.
+
+
+## Fresh repository evidence refresh — 2026-12-23
+
+This section supersedes earlier workflow-status notes above where the same pull request has a newer exact-head result. It does not change the 30-module classification (4 built foundations, 24 partial, 2 planned), and none of the listed feature branches is counted as merged mainline implementation.
+
+### Latest exact-head checks
+
+- PR #371 catalogue branch head `c9b40cecfbb34ccbe0676eb6035cbc7655a11036`: API CI run [51313400114](https://github.com/helloinnovators1/odeistudio/actions/runs/51313400114) passed; Security Scanning run [51313400139](https://github.com/helloinnovators1/odeistudio/actions/runs/51313400139) passed; Desktop Release run [51313400029](https://github.com/helloinnovators1/odeistudio/actions/runs/51313400029) passed. The run's macOS, Linux and Windows packaging jobs each completed successfully. Release publication was skipped because this was PR validation. PR #371 remains open/draft/unmerged.
+- PR #370 head `2fff2ea084475fefe72eb71362e295b719baf453`: API CI, API Container Build and Security Scanning passed. The change adds static operator-configured organization/project scope pairs and dispatch-time scope revalidation for read-only MCP grants. It does not provide dynamic tenant grant lifecycle or authorize write tools. PR remains open/draft/unmerged.
+- PR #376 head `89ee491012cc81c2a255bd3720a08236498898e5`: API CI (8 jobs), API Container Build and Security Scanning (5 jobs) passed. The MongoDB-backed approval intent store binds organization, project, task, run, issuer/subject, tool and canonical argument digest; it atomically consumes one-use approvals, fences claim ownership and moves expired uncertain claims to `recovery_required` rather than replaying side effects. This remains a foundation only: live `nexus_inspection` dispatch is not connected to its approval consumer; authenticated approval issuance, encrypted continuation, durable dispatch intent, independent side-effect verification and complete crash reconciliation remain open. Keep write-capable NEXUS tools disabled.
+- PR #377 head `c5679eb7dcf6cb0f3937cdaa5b5b8987db839324`: API CI (8 jobs), API Container Build and Security Scanning passed. Its MongoDB replica-set integration evidence includes 34 passing tests for the configured integration suite. The PR remains stacked and unmerged; transaction unknown-commit handling, deletion-drain integration and broader competing-worker/fault-injection acceptance remain open.
+- PR #378 head `16c487dc8546354956a161d332ebeb63da744a40`: API CI, API Container Build and Security Scanning passed. It rejects NaN and infinities before durable checkpoint persistence and verifies rejected writes do not mutate checkpoint payload, digest or version. PR remains open/draft/unmerged.
+
+### Current implementation and production boundaries
+
+- The module catalogue remains 4 built foundations, 24 partial and 2 planned. Open PRs and green feature-branch checks do not increase the built count.
+- NEXUS write-capable tools remain disabled until the complete authenticated approval-to-dispatch lifecycle, durable continuation/recovery, independent side-effect verification and security/fault-injection acceptance are integrated and proven.
+- Production remains NO-GO pending confirmation of the canonical Atlas target, verified backup/restore and migrations, transaction-capable topology, narrowed network/database access, and verified API/ODID/worker configuration. Do not seed or mutate an uncertain production database.
+- Desktop Release PR validation proves packaging jobs only; it is not a signed public release or production deployment.
