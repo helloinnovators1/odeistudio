@@ -579,3 +579,18 @@ These PRs are still open and unmerged. Their validation does not mean the fixes 
 #### Merge/release status
 
 All PRs listed above remain unmerged. Passing CI is not a substitute for the required independent review, branch protection, integration acceptance or production release gates. Do not report these features as part of mainline or production until merged and verified there.
+
+
+
+## NEXUS approval integration contract audit — 2026-12-23 UTC
+
+A focused source-level integration review is recorded in
+[`docs/ODEI_NEXUS_APPROVAL_INTEGRATION_GAP_2026-12-23.md`](ODEI_NEXUS_APPROVAL_INTEGRATION_GAP_2026-12-23.md).
+This is an additional acceptance artifact, not an implementation claim.
+
+- PR #376 remains open/unmerged at exact head `89ee491012cc81c2a255bd3720a08236498898e5`; API CI (8/8), API Container Build and Security Scanning (5/5) passed on that head.
+- The registry's approval consumer is synchronous and accepts a `ToolApproval`; the MongoDB store's consume operation is asynchronous and requires task/run binding. The current runtime tool loop does not resolve a trusted approval object.
+- The live inspection route does not supply an approval consumer and still registers read/proposal operations. No live write dispatch is enabled.
+- Required next design boundary: authenticated owner-issued approval envelope, encrypted identity-bound continuation, durable dispatch intent, asynchronous dispatcher, worker fencing/idempotency, uncertain-outcome reconciliation and independently verified side-effect evidence.
+- A new documentation commit `062f33b55116cca63da7fa23613c2a43001b7b69` adds the integration analysis. Security Scanning run `51285684078` was in progress when queried; no result is claimed here.
+- PR #367 remains open/draft/unmerged. NEXUS write-capable tools remain disabled; no production data, configuration, traffic or deployment was changed.
