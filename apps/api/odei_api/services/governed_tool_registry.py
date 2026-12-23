@@ -134,7 +134,7 @@ def _validate_schema(schema: Mapping[str, Any]) -> None:
         raise ValueError("tool schema must be a strict object schema")
     for specification in properties.values():
         if not isinstance(specification, Mapping):
-            raise ValueError("tool property schema is unsupported")
+            raise TypeError("tool property schema is unsupported")
         _validate_property_schema(specification, 1)
 
 
