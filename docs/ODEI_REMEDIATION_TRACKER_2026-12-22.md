@@ -502,3 +502,11 @@ PR #373 detects node-gyp's actual nested/root-resolved tar version, skips the ob
 - Added worker retry/bounds tests in `test_governed_approval_recovery.py`.
 - Exact-head API CI run `51237664781`: active; one Windows/Python 3.10 job is in progress and the remaining jobs are queued. API Container Build `51237664826` and Security Scanning `51237664776` are pending with no jobs reported at this poll. No exact-head pass is claimed.
 - Live route integration, authenticated approval issuance, encrypted continuation, durable dispatch intent and independent side-effect verification remain outstanding. Write-capable NEXUS tools remain disabled.
+
+
+### Exact-head validation correction and follow-up — 2026-12-23 UTC
+
+- PR #376 head `0e854516a8124356f45bdfd04a99a6cf8639ef67` had API CI fail because Ruff reported an import-order issue in `apps/api/odei_api/main.py` and an unused `consumed` local in the stale-claim recovery test. The failure was in lint, not a reported runtime or Mongo integration assertion.
+- Corrected import order and added an explicit assertion that the test's approval claim entered `consuming` before forcing its lease expiry.
+- New PR #376 head: `89ee491012cc81c2a255bd3720a08236498898e5`. Exact-head API CI run `51244575694`, API Container Build run `51244575689`, and Security Scanning run `51244575763` have started; jobs were queued/in progress at the latest poll. No pass is claimed.
+- PR #373 Desktop Release run `51175073083`: Windows and Linux packaging succeeded; macOS job was cancelled on the earlier attempt and has been re-queued as job `158288908065`. No full cross-platform pass is claimed until macOS completes.
