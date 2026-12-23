@@ -549,3 +549,33 @@ This addendum supersedes the earlier pending/queued observations for the exact h
 #### Production and integration boundary
 
 These exact-head CI results do not change the canonical module classification or production readiness. The canonical inventory remains **4 built foundations, 24 partial and 2 planned**. Mainline still requires review and merge of these changes. The known production blockers remain: confirm the canonical MongoDB target and restore/transaction readiness before any data or traffic change; complete ODID/API production configuration; verify deployed worker availability; and perform authenticated end-to-end release, monitoring, backup and rollback acceptance. No production database, secrets, traffic or deployment were modified by this update.
+
+
+
+### Follow-up exact-head evidence refresh — 2026-12-23 UTC
+
+#### Research/remediation tracker branch
+
+- Tracker head: `d6b4de5d44438b7c29ef0376a1c113044f02c4b0`.
+- Security Scanning run [51253918864](https://github.com/helloinnovators1/odeistudio/actions/runs/51253918864): **passed** after the previous update. This validates the documentation-only tracker commit against the repository security workflow; it does not certify module implementation.
+
+#### MCP hardening PRs
+
+The following exact PR heads were re-queried and their listed workflows all completed successfully:
+
+- PR #360, head `ae609533a570efa55f34a00e47a3eec97c319e07`: API CI [51032549706](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549706), API Container Build [51032549783](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549783), Security Scanning [51032549674](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549674), Desktop Release [51032549838](https://github.com/helloinnovators1/odeistudio/actions/runs/51032549838) passed.
+- PR #361, head `7bb35a50ac76466368aed13f4d857e4a50fa2ad9`: API CI [51027109310](https://github.com/helloinnovators1/odeistudio/actions/runs/51027109310), API Container Build [51027109350](https://github.com/helloinnovators1/odeistudio/actions/runs/51027109350), Security Scanning [51027109556](https://github.com/helloinnovators1/odeistudio/actions/runs/51027109556) passed.
+- PR #362, head `d4f8334d5266dbb3c61e4ce7bbcc001e4b903211`: API CI [51028817352](https://github.com/helloinnovators1/odeistudio/actions/runs/51028817352), API Container Build [51028817426](https://github.com/helloinnovators1/odeistudio/actions/runs/51028817426), Security Scanning [51028817432](https://github.com/helloinnovators1/odeistudio/actions/runs/51028817432) passed.
+- PR #363, head `fa82e4e169d5178c74b3b960095a86e3abdfa6ff`: API CI [51030552938](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552938), API Container Build [51030552820](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552820), Security Scanning [51030553611](https://github.com/helloinnovators1/odeistudio/actions/runs/51030553611), Desktop Release [51030552960](https://github.com/helloinnovators1/odeistudio/actions/runs/51030552960) passed.
+
+These PRs are still open and unmerged. Their validation does not mean the fixes are on main. PR #360 addresses deployment-owned read-only grants; #361 rejects ambiguous remote tool catalogues; #362 rejects non-finite MCP schema constraints; #363 rejects non-finite governed tool values. Tenant/project-scoped MCP grant lifecycle remains a separate governance gap.
+
+#### NEXUS approval PR state
+
+- PR #376 remains open/draft/unmerged at `89ee491012cc81c2a255bd3720a08236498898e5`; its API CI, container build and security scan all passed.
+- PR #374 is now closed and should not be treated as an active implementation line; PR #375 is the active retry-hardening line and PR #376 builds the durable store on top.
+- Live inspection still does not connect the approval store to the model-tool dispatch route. The security boundary remains unchanged: no write-capable tool enablement.
+
+#### Merge/release status
+
+All PRs listed above remain unmerged. Passing CI is not a substitute for the required independent review, branch protection, integration acceptance or production release gates. Do not report these features as part of mainline or production until merged and verified there.
