@@ -262,7 +262,21 @@ def test_non_finite_tool_arguments_are_rejected_before_audit_or_handler(value):
         name="inspect_value", capability="workspace.read",
         schema={
             "type": "object",
-            "properties": {"value": {"type": "object"}},
+            "properties": {
+                "value": {
+                    "type": "object",
+                    "properties": {
+                        "nested": {
+                            "type": "object",
+                            "properties": {"deeper": {"type": "number"}},
+                            "required": ["deeper"],
+                            "additionalProperties": False,
+                        },
+                    },
+                    "required": ["nested"],
+                    "additionalProperties": False,
+                },
+            },
             "required": ["value"],
             "additionalProperties": False,
         },
@@ -341,7 +355,11 @@ def test_nested_schema_violations_stop_before_audit_or_handler(invalid):
                     "type": "object",
                     "properties": {
                         "name": {"type": "string", "minLength": 1},
-                        "labels": {"type": "array", "items": {"type": "string", "enum": ["source", "test"]}},
+                        "labels": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": ["source", "test"]},
+                            "minItems": 1,
+                        },
                     },
                     "required": ["name", "labels"],
                     "additionalProperties": False,
