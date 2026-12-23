@@ -238,3 +238,42 @@ A fresh literature scan adds several findings that should affect ODEI's reposito
 6. Preserve a tamper-evident trace from user request through approval, dispatch, process execution and independently verified side effects.
 
 These findings update research priorities only. They do not imply that the corresponding ODEI retrieval benchmark, oversight agent or longitudinal evaluator has already been implemented.
+
+
+## Research delta — cumulative multi-step engineering and agent-team organization (2026-12-23)
+
+A further scan of December 2026 work adds two directly relevant findings for NEXUS planning, parallel execution and long-term repository evolution.
+
+### Multi-step SWE: evaluate cumulative repository quality, not isolated task wins
+
+- **Multi-step SWE (2026-11-04):** 69 tasks, 574 dependent engineering steps and nine programming languages. Each task chains 5–15 complete engineering requests on the same evolving repository. The strongest evaluated model+harness solves 18.5% of complete task rollouts; 38 of 69 tasks remain unsolved by every evaluated model. https://arxiv.org/abs/2611.07166
+- The benchmark's central lesson is that passing individual steps is not equivalent to completing a sustained engineering programme. Early architecture and maintenance decisions affect later steps, and the task is only complete when the full chain passes.
+
+**ODEI decision:** add a private longitudinal benchmark that carries real ODEI repository state forward across feature additions, dependency upgrades, migrations, regressions and operational changes. Score whole-task completion, cumulative regression rate, maintainability and recoverability—not only per-PR test success. Keep task instructions and verifiers grounded in a source of truth independent of the agent.
+
+### Agent swarms: parallelism requires ownership and integration controls
+
+- **Decentralized Agent Swarms (2026-12-18):** evaluates communication, workspace and integration choices across coding-agent teams. It reports that more parallel activity does not automatically create cumulative progress: peer verification was uncommon, competing file versions frequent, and successful work was not consistently reused. Explicit ownership and stopping rules reduced token consumption while preserving performance. https://arxiv.org/abs/2612.31265
+- **Self-Managing Agent Teams (SMAT, 2026-12-21):** explores teams that can adapt membership and shared context as work changes, rather than relying only on fixed roles and team size. Its results motivate adaptive team organization as a research direction, not an automatic production design. https://arxiv.org/abs/2612.34628
+
+**ODEI decision:** do not equate agent count with throughput. Preserve ODEI's MongoDB-backed task orchestration and add:
+1. Explicit file/module ownership and conflict domains before parallel dispatch.
+2. A single canonical artifact/worktree per task branch, with immutable candidate patches from workers.
+3. Required integration/verification before another worker may build on a candidate.
+4. A deterministic merge arbiter that checks base revision, ownership, overlapping paths, test evidence and policy.
+5. Bounded worker count, token/time budgets, stop conditions and cancellation propagation.
+6. Shared context as versioned, provenance-bearing facts and artifacts—not an unrestricted shared prompt.
+7. Parent/child authority attenuation: a delegated worker cannot acquire permissions unavailable to the parent run.
+
+### Updated benchmark acceptance
+
+Add these longitudinal and multi-agent metrics to ODEI's evaluation plan:
+- Whole-chain completion rate and step-to-step regression rate.
+- Percentage of worker outputs integrated into the final accepted artifact.
+- Conflicting-write rate, stale-base rejection rate and merge rework.
+- Independent verification coverage and peer-verification rate.
+- Recovery after worker crash, cancellation and context handoff.
+- Cost per accepted integrated change, not cost per generated patch.
+- Unauthorized side effects and policy violations across the entire run.
+
+These are research-derived design requirements, not claims that ODEI already has adaptive swarms or has passed the Multi-step SWE benchmark.
