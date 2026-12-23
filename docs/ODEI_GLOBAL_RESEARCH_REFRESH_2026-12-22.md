@@ -125,3 +125,34 @@ Score at least:
 The 30-module inventory remains 4 built foundations, 24 partial and 2 planned on the current catalogue proposal. Research recommendations do not imply implementation. Open pull requests, passing branch checks and unconfigured production dependencies must be tracked separately from merged and production-accepted capability.
 
 NEXUS write-capable tools remain disabled until durable approval-to-execution integration, encrypted continuation, crash recovery and independent side-effect verification pass security and restart tests.
+
+
+## Research addendum — 2026-12-23
+
+This addendum incorporates late-2026 work that sharpens ODEI's evaluation and long-horizon architecture. These findings are design inputs, not claims that ODEI has implemented the referenced systems.
+
+### New research signals
+
+1. **Harness engineering is itself a measurable capability.** Doc2Harness evaluates long-horizon harness construction across 328 deterministic cases and reports that even the top evaluated model fails a substantial fraction. Its key implication for ODEI is to test cross-cutting behavior across tool calls, persisted state, filesystem effects, process outcomes and command output—not just whether an agent generated plausible code. Source: https://arxiv.org/abs/2610.20344
+2. **Planning, action-space design and context management have different effects.** The 176-setting empirical study finds context management increasingly valuable under tighter context budgets; staged rule-based elision before model summarization can improve efficiency, while planning may save cost for stronger models without necessarily increasing accuracy. ODEI should measure these components independently and preserve recoverable source evidence. Source: https://arxiv.org/abs/2609.20804
+3. **Repository-scale generation requires system-level acceptance.** E2E-SWE evaluates 186 complete-repository tasks across 11 languages, with substantial variation among models. ODEI's private benchmark should include project setup, configuration, tests, packaging and executable behavior rather than isolated patch correctness. Source: https://arxiv.org/abs/2609.38335
+4. **Long-running context has an operational cost.** CompactionBench analyzes 13.5 million agentic sessions and studies asynchronous progressive compaction. ODEI should measure context-compaction latency, token cost, cache reuse and task quality; compaction must preserve provenance and must not silently discard unresolved approvals or task constraints. Source: https://www.microsoft.com/en-us/research/wp-content/uploads/2026/10/CompactionBench_preprint.pdf
+5. **Agent evaluation needs multidimensional reporting.** The Artificial Analysis Coding Agent Index methodology combines repository Q&A, terminal work and implementation tasks while reporting cost, tokens and time. ODEI should publish task success alongside reliability, latency, token/cost consumption and recovery rate. Source: https://artificialanalysis.ai/methodology/coding-agents-benchmarking?v=20261011
+6. **Language-specific repository benchmarks matter.** RepoCBench evaluates C repository-level tasks, illustrating why one Python/TypeScript-centric benchmark cannot establish multilingual repository competence. Source: https://doi.org/10.1016/j.eswa.2026.133242
+7. **Feature evolution compounds defects.** Multi-stage repository tasks should measure whether agents preserve previous behavior as features evolve. ODEI's internal benchmark should include pass-to-pass regression tests and inherited-defect tracking, not only fail-to-pass fixes. Research index: https://trove.briskstack.com/w/ai?layout=grid&n=90&sort=az&tag=coding-agents&type=paper
+
+### Resulting ODEI design and evaluation decisions
+
+- Create a deterministic ODEI Agent Harness Benchmark with scripted model responses and observable traces: model requests, tool authorization decisions, persisted state transitions, filesystem changes, worker process exit codes, command output and evidence artifacts.
+- Evaluate each model+harness configuration across repository Q&A, bug fixes, feature evolution, whole-repository generation, terminal tasks and restart/recovery.
+- Track pass@1, regression rate, policy-violation rate, unauthorized-side-effect rate, recovery success, task completion time, token/cost use and human-review rejection rate.
+- Add context-budget experiments: staged deterministic elision, provenance-preserving summaries, asynchronous compaction and exact restoration of critical constraints.
+- Add multilingual suites (Python, TypeScript/JavaScript, Go, Rust, Java and C as supported by actual indexers) and do not claim a language is supported until indexing, retrieval, references and tests pass.
+- Keep approval and authorization state outside compaction summaries. Rehydrate it from trusted durable records; never infer an approval from summarized conversation text.
+- Use evolving-feature tasks with pass-to-pass tests to detect regressions that single-issue benchmarks miss.
+- Run benchmark tasks in isolated workers with deterministic fixtures and no production credentials or tenant data.
+
+### Research limitations
+
+Preprints and benchmark papers are evidence about their stated experimental settings, not universal rankings. Scores from different benchmarks are not directly comparable unless task distributions, models, harness versions, time budgets and verifier behavior are controlled. ODEI should reproduce a subset of public tasks and build a sanitized private benchmark from its own repository history.
+
