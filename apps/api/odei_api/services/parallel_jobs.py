@@ -77,7 +77,7 @@ def _checkpoint(value: dict[str, Any] | None) -> tuple[dict[str, Any] | None, st
             raise ValueError("checkpoint contains a non-JSON value")
     validate(value)
     try:
-        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise ValueError("checkpoint must contain canonical JSON values") from exc
     if len(encoded) > _MAX_CHECKPOINT_BYTES:
